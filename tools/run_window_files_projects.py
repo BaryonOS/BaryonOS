@@ -20,7 +20,8 @@ each row of starts has its own copy of the disk, and three rows run at the same 
   history, and an export that is allowed saves an ordinary document with the text of the other file;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document;
-* the time zone is changed in Settings: the clock shows its hour, also after a restart;
+* the time zone is changed in Settings, undone and changed again: the clock shows its
+  hour, also after a restart;
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
   not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text;
 * "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
@@ -28,9 +29,9 @@ each row of starts has its own copy of the disk, and three rows run at the same 
 * with a damaged sector in the newest copy of the volume's table Files opens the state before it,
   says that the last saved change may be missing, and changes nothing on the disk.
 
-With kernel feature test-window-session-projects-files-end the service faults after it has the text
-of a first save and before it stores it. The text must stay on screen, no protected file may exist,
-and after that an ordinary document must still be saved.
+With kernel feature test-window-session-projects-files-end the service faults when the text of
+a first save is in its queue and before it stores it. The text must stay on screen, no protected
+file may exist, and after that an ordinary document must still be saved.
 
 With kernel feature test-window-session-projects-files-shell the kernel disturbs four questions, in
 the name of the process that could do the same:
@@ -119,6 +120,7 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+TYPED = "05f98c7f98e32bce"  # orchard notes, as `line` reads it in the editor
 ZONE = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d+)\r?$", re.M)
 HOURS = (1198, 690, 1212, 712)  # of the clock at the bottom, before the colon
 CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
@@ -320,6 +322,12 @@ def line(frame: bytes) -> bytes:
     if not any(map(any, text)):
         return b""
     return b"".join(text)
+
+
+def typed_line(frame: bytes, known: str) -> bytes | None:
+    """The first line of the editor, once it reads the text with the fingerprint `known`."""
+    found = line(frame)
+    return found if hashlib.sha256(found).hexdigest()[:16] == known else None
 
 
 def absent(image: bytes, *texts: str) -> None:
@@ -566,6 +574,10 @@ def time_zone(start, image: bytes) -> None:
             # A key while the last choice is still being stored would ask for the same zone again.
             files.keys("ret")
             files.until(f"stored: {city}", lambda: zone(files) == number)
+        # The row after the zone undoes the last change, and pressed again brings it back.
+        for keys, city, number in ((("tab", "ret"), "Berlin", 4), (("ret",), "Athens", 5)):
+            files.keys(*keys)
+            files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
         files.settle()
         files.until("the hour of Athens", lambda: hours(files) != universal)
@@ -621,7 +633,8 @@ def faults(start, report: dict) -> None:
         files.protected()
         files.keys("shift+tab", "shift+tab", "shift+tab")
         files.new("orchard notes")
-        typed = line(files.frame())
+        # A slow machine paints the letters late. A lost letter fails at the time limit of the run.
+        typed = files.until("the typed text", lambda: typed_line(files.frame(), TYPED))
         files.keys("ctrl+s")
         frame = files.says("lost")
         expect("text after the fault", line(frame) == typed and any(typed), True)

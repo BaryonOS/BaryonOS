@@ -128,7 +128,7 @@ display-input = ["framebuffer", "milestone-m4", "monotonic-clock", "fpu-context"
 native-display-probe = ["display-input"]
 native-system-display-input = ["native-system", "display-input"]
 native-system-materiaal = ["native-system-display-input", "ipc-wait"]
-native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock"]
+native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock", "dep:ui-core"]
 # H05-T5f-1 (#564): advance the auth epoch on every granted LOCK.
 native-auth-signal = ["native-window-session-keylock"]
 native-window-session-auth = ["native-auth-signal"]
@@ -407,6 +407,9 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 test-window-session-assist = ["native-window-session-keylock"]
 # TEST only: AUTH is launched with the enrolment right of syscall 0x94.
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
+# TEST only: the desktop behind a sign-in. AUTH has the enrolment right, so that it can
+# make the first account on a disposable TPM. No key opens with it.
+test-window-session-sign-in = ["native-window-session-net", "native-window-session-auth", "native-auth-tpm"]
 # The two gates of an unlock (window_keys.rs): the Key Service and the project
 # service run only between an unlock and the next LOCK. TEST only while the project
 # profile is: its key state still has a public secret.
@@ -674,6 +677,8 @@ test-m6c-observer-live-flush = ["milestone-m6c"]
 native-volume = ["milestone-m6a"]
 test-volume-recover = ["native-volume"]
 test-volume-cut-data = ["native-volume"]
+# The disk is reset between a write or a read and the next flush, and nobody is told (red control).
+test-volume-reset-data = ["native-volume"]
 test-volume-cut-table = ["native-volume"]
 test-volume-recover-cut = ["native-volume"]
 test-volume-corrupt = ["native-volume"]

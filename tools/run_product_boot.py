@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """B03 P1 native cases (ADR-B03-PRODUCT-TPM-20261217): the product trial
-loader (`product-boot-test`) classifies the TPM, decides with
+loader (`product-boot-test`, here `enroll-file-test`, which also reads ENROLL) classifies the TPM, decides with
 `update_core::trial::product_step` and boots only the slot at the UEFI floor.
 When no release slot may run, it boots the lowest qualifying signed recovery
 image (ADR-B03-RECOVERY-SLOTS-20261222) or halts. The TEST recovery image is the
@@ -29,12 +29,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
+import re
 import shutil
 import struct
 import sys
 import time
 import uuid
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
 import run_tpm
 import run_update as ru
@@ -141,7 +142,7 @@ CASES = {
                                      "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
     "enrolled-forged": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
                             enroll="forged", rng=True,
-                            lines=("BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_B, EMPTY_R0, EMPTY_R1,
+                            lines=(EMPTY_B, "BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_R0, EMPTY_R1,
                                    "BOOT:FAIL:TPM_IDENTITY", REQUIRED), boots=False),
     # A recovery image that is not newer than the selected one is refused, so the floor cannot rise.
     "enrolled-install-refused": dict(loader="product", slots=("a",), active="A",
@@ -158,7 +159,7 @@ CASES = {
 }
 # Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
 DESKTOP_IMAGE = 6 * 1024 * 1024
-LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test",
+LOADERS = {"test": "signed-boot-test", "strict": "product-boot-test", "product": "enroll-file-test", "fault": "product-tpm-fault-test",
            "cut": "product-cut-test"}
 INSTALLED = (EMPTY_R1, "BOOT:RECOVERY:1:INSTALLED")
 RETIRED = "BOOT:RECOVERY:0:RETIRED"
@@ -242,6 +243,25 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
     if timed_out or rc != (33 if boots else halt):
         raise ValueError(f"raw exit {rc}, timeout {timed_out}")
     return kept
+
+
+# The codes of issue 1854 that a person can read out.
+CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
+             NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8")
+
+
+def screen(lines, boots: bool, stdout: str) -> None:
+    """What a person sees: a message with the reason of the stop, and nothing at a start. The console of the firmware
+    is also on the serial port. A missing floor beside another reason is only an addition."""
+    said = stdout.count("Baryon OS did not start."), re.findall(r"^Reason: (.+?)\r?$", stdout, re.M)
+    reasons = [line.split(":")[2] for line in lines if line.startswith("BOOT:FAIL:")]
+    reasons = ([reason for reason in reasons if reason != "UEFI_FLOOR_MISSING"] or reasons)[-1:]
+    reasons = [f"{CODES.get(re.sub('_[0-9]$', '', reason), 'L0')} ({reason})" for reason in reasons]
+    if said != ((0, []) if boots or "BOOT:CUT" in lines else (1, reasons)):
+        raise ValueError(f"the message on the screen is wrong: {said}")
+    text = stdout.partition("Baryon OS did not start.")[2].partition("Reason: ")[0]
+    if any(len(line) > 60 for line in text.splitlines()):
+        raise ValueError("a line of the message is too long")
 
 
 def floor_records(variables: bytes, name: bytes = FLOOR_NAME) -> list[tuple[int, int, bytes]]:
@@ -347,8 +367,7 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
                  "-device", "virtio-rng-pci,rng=rng0,addr=0x6"]
     if tpm_control is not None:
-        args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
-                 "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        args += tpm_args(tpm_control, ROOT)
     start = time.monotonic()
     rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
     (run_dir / "serial.txt").write_text(out, encoding="utf-8")
@@ -413,6 +432,7 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
                       floor_records_after=[[s, a, d.hex()] for s, a, d in floor_records(vars_after)])
         report["markers"] = evaluate(case["lines"], case["boots"], report["stdout"], report["raw_qemu_exit"],
                                      report["timed_out"])
+        screen(case["lines"], case["boots"], report["stdout"])
         if not report["store_unchanged"]:
             raise ValueError("the slot store changed")
         if floor_records(vars_after) != floor_records(vars_before):
@@ -479,6 +499,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                                        enrollment, True, cut))
                 markers = evaluate(lines, code == RUNS, result["stdout"], result["raw_qemu_exit"],
                                    result["timed_out"], code)
+                screen(lines, code == RUNS, result["stdout"])
                 facts = result["tpm"] = tpm_seed.snapshot(*swtpm, directory)
                 store = (state_dir / "store.img").read_bytes()
                 now = (live_floor((state_dir / "OVMF_VARS.fd").read_bytes()) or 0,

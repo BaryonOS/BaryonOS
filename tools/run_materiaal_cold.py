@@ -467,7 +467,11 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
         if counts["black"] * 10 < counts["total"] * 6 or counts["white"] < 300 or counts["dark"]:
             raise ValueError("Product Settings panel is not painted in the contrast theme")
     elif theme == "light":
-        if counts["light"] * 10 < counts["total"] * 6 or counts["dark"] or counts["black"]:
+        # Each row trades pane for white control: count both. The bare
+        # pane was 59.9 % on 24 December 2026; the floor just below it shows stray white.
+        painted = counts["light"] + counts["white"]
+        if (counts["light"] * 100 < counts["total"] * 58 or painted * 10 < counts["total"] * 9
+                or counts["dark"] or counts["black"]):
             raise ValueError("Product Settings panel is not painted in the light theme")
         # settings.rs Layout::bounds. Motion off uses Theme's gear, while
         # Keep pointer visible is checked. Ignore the focus border.

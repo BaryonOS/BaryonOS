@@ -15,7 +15,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="es_ES">
-  <meta property="og:title" content="Contribuir · Baryon OS">
+  <meta property="og:title" content="Participar · Baryon OS">
   <meta property="og:description" content="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto.">
   <meta property="og:url" content="https://baryonos.org/es/contribute/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
@@ -25,129 +25,141 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Contribuir · Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Participar · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
 </head>
-<body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/es/" aria-label="Página de inicio de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navegación principal">
-        <ul class="nav-list">
-          <li><a href="/es/">Visión general</a></li>
-          <li><a href="/es/docs/">Documentación</a></li>
-          <li><a href="/es/status/">Estado</a></li>
-          <li><a href="/es/contribute/" aria-current="page">Contribuir</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Buscar en el sitio de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Buscar">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Idioma: </span>Español</summary>
-              <ul>
-                <li><a href="/contribute/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/contribute/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/contribute/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/contribute/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/contribute/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/es/">Inicio</a><span aria-hidden="true">/</span>Contribuir</p>
-        <h1 id="guide-title">Contribuir</h1>
-        <p class="lead">Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto.</p>
-      </div>
-    </section>
-    <div class="wrap standalone-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Elige el tipo de contribución</h2>
-        <p>Baryon OS agradece las preguntas, los comentarios y los informes orientados a la evidencia. Un informe útil puede señalar una explicación confusa, describir un defecto reproducible o describir un problema de accesibilidad. Todavía no se aceptan cambios en el propio repositorio; la sección sobre cómo proponer código explica el motivo.</p>
-
-        <h2>Pregunta, debate o mejora la dirección del producto</h2>
-        <p>Utiliza <a href="https://github.com/BaryonOS/BaryonOS/discussions">GitHub Discussions</a> para preguntas, ideas sobre el producto y comentarios sobre accesibilidad. Describe la tarea, el comportamiento confuso y el resultado que sería de ayuda. Busca primero si ya existe un tema, para que la evidencia relacionada permanezca reunida.</p>
-
-        <h2>Notifica un defecto o un problema de la documentación</h2>
-        <p>Utiliza los <a href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">formularios de incidencias</a> para un defecto reproducible, una corrección de la documentación o una propuesta de implementación acotada. Incluye la versión exacta del código fuente, el entorno, los pasos, el resultado observado y el resultado esperado. No presentes un comportamiento del anfitrión o simulado como evidencia del sistema operativo nativo.</p>
-
-        <h2>Propón código</h2>
-        <p>Los cambios en el repositorio de personas distintas del propietario del proyecto no se aceptan mientras no se publiquen las condiciones para colaboradores; así lo establecen las <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">condiciones de licencia</a>. Las preguntas, los informes de defectos y los comentarios siguen siendo bienvenidos por las vías anteriores. El método de trabajo que se describe a continuación se aplicará cuando existan esas condiciones.</p>
-        <p>Lee la guía de contribución, el estado actual del proyecto y los contratos del subsistema antes de editar. Mantén un único responsable por cada conjunto de archivos que se pueden modificar, conserva el trabajo ajeno a la tarea e indica qué comprobaciones se han ejecutado. Los pull requests siguen siendo borradores hasta que se hayan completado sus comprobaciones vinculadas al código fuente y las revisiones exigidas.</p>
-        <div class="decision-callout"><strong>Empieza por una interfaz pequeña.</strong> El proyecto es amplio, pero un cambio que se pueda revisar debería tener un solo objetivo, un solo invariante, un conjunto exacto de archivos que se pueden modificar, comandos de aceptación y un límite explícito de la evidencia.</div>
-
-        <h2>Notifica un problema de seguridad de forma privada</h2>
-        <p>Envía los detalles que permitan explotar el problema a través de <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">la notificación privada de vulnerabilidades de GitHub</a>. No incluyas detalles de vulnerabilidades, secretos ni datos reales de usuarios en una incidencia, un debate, un pull request o un registro de pruebas públicos.</p>
-
-        <h2>Comprueba la licencia antes de reutilizar</h2>
-        <p>Baryon OS es software propietario con el código fuente disponible y no es software de código abierto. El código fuente se puede leer y bifurcar en GitHub. Para cualquier otro uso, incluidos compilarlo, ejecutarlo, modificarlo o redistribuirlo, se necesita una licencia por escrito del propietario del proyecto. Las versiones de archivos del proyecto que figuraban en MPL-2.0-FILES.txt o llevaban un aviso de MPL-2.0, y que se publicaron antes de la transición de licencia del 16 de diciembre de 2026, siguen disponibles bajo la MPL-2.0 según sus propias condiciones. Los componentes de terceros conservan sus propias condiciones, y no se concede ningún derecho sobre el nombre ni las marcas de Baryon OS.</p>
-        <div class="guide-links">
-          <a href="/es/docs/workflow/">Flujo de trabajo de desarrollo <span aria-hidden="true">→</span></a>
-          <a href="/es/docs/repository/">Guía del repositorio <span aria-hidden="true">→</span></a>
-          <a href="/es/docs/testing/">Pruebas y evidencia <span aria-hidden="true">→</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/CONTRIBUTING.md">Reglas de contribución <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Detalles de la licencia <span aria-hidden="true">↗</span></a>
-        </div>
-      </article>
-      <aside class="standalone-aside" aria-label="Vías de contribución">
-        <h2>Empieza aquí</h2>
-        <p>Utiliza los canales públicos para las preguntas normales y la notificación privada para los detalles de seguridad que se puedan explotar.</p>
-        <a class="button button-primary" href="https://github.com/BaryonOS/BaryonOS/discussions">Abrir Discussions <span aria-hidden="true">↗</span></a>
-        <a class="button button-secondary" href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">Abrir una incidencia <span aria-hidden="true">↗</span></a>
-      </aside>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Investigación independiente sobre sistemas operativos</p>
-      <div>
-        <a href="/es/docs/">Documentación</a>
-        <a href="/es/status/">Estado</a>
-        <a href="/es/contribute/">Contribuir</a>
-        <a href="/search/">Búsqueda</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
-      </div>
-      <div id="languages">
-        <h2>Idioma</h2>
-        <a href="/contribute/" lang="en" hreflang="en">English</a>
-        <a href="/nl/contribute/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/contribute/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/contribute/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/contribute/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a>
-        <p>Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="contribute">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navegación principal"><a href="/es/">Inicio</a> <a href="/es/docs/future/">Futuro</a> <a href="/es/docs/byuf/">Cómo funciona</a> <a href="/es/docs/organisations/">Para organizaciones</a> <a href="/es/status/">Qué funciona</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button>
+<button type="button" popovertarget="langs" aria-label="Idioma: Español (ES)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+</div>
+<p class="name glass" role="status" data-name="Tres partículas juntas forman un barión. De ahí viene el nombre."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-contribute">
+<section class="open o-head o-contribute" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-contribute-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-contribute-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-contribute-light.webp">
+<img src="/assets/stage-contribute-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Colabora, aunque no sepas programar</h1>
+<p class="lead">Cuéntanos qué te confunde. Lo que tú no entiendes, quizá nosotros no lo notemos.</p>
+<div class="row"><a class="btn" href="#ways">Elige cómo ayudas</a></div></div></div></section>
+<section id="ways" class="chap wide" data-p aria-labelledby="h-ways">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ways">¿Qué quieres hacer?</h2>
+<p>Toca una de las cuatro. Para las tres primeras necesitas una cuenta gratuita de GitHub.</p></header>
+<div class="doors4">
+<details name="door" class="ask">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-mb-mail"/></svg><b>Preguntar algo</b></summary>
+<div>
+<ul>
+<li>Cuéntanos qué querías hacer</li>
+<li>¿Qué te confundió?</li>
+<li>¿Qué te habría ayudado?</li></ul>
+<p>Lo escribes en GitHub. Allí tu mensaje es público.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS/discussions">Abrir las conversaciones</a></div></details>
+<details name="door" class="fault">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-warn"/></svg><b>Informar de un fallo</b></summary>
+<div>
+<ul>
+<li>¿Qué versión era y dónde funcionaba?</li>
+<li>¿Qué pasos seguiste?</li>
+<li>¿Qué ocurrió y qué esperabas?</li></ul>
+<p>Tu informe es público. No incluyas datos personales. Aquí también puedes avisar de un error en este sitio.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">Informar de un fallo</a></div></details>
+<details name="door" class="closed">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Un problema de seguridad</b></summary>
+<div>
+<ul>
+<li>¿Qué puede salir mal?</li>
+<li>¿Cómo podemos verlo nosotros?</li></ul>
+<p>No en público. No escribas antes sobre ello en una conversación, un informe, un pull request o un registro de pruebas: otros podrían aprovecharlo.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">Informar en privado</a></div></details>
+<details name="door" class="code">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><b>Código: por ahora, solo leer</b></summary>
+<div>
+<ul>
+<li>Todavía no se puede contribuir.</li>
+<li>Puedes leerlo y decir qué harías de otra manera.</li></ul>
+<p>Las condiciones para quienes contribuyen con código no están listas. Hasta entonces, no aceptamos cambios de otros.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS">Leer el código fuente</a></div></details></div></div></section>
+<section id="licence" class="chap wide" data-p aria-labelledby="h-licence">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-licence">¿Qué puedes hacer con el código?</h2>
+<p>Puedes leerlo todo. Eso no lo convierte en código abierto.</p></header>
+<div class="line3 two">
+<div class="is">
+<h3>Siempre permitido</h3>
+<ul>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Leer el código fuente en GitHub</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Hacer allí tu propia copia</li></ul></div>
+<div class="may">
+<h3>Solo con permiso por escrito</h3>
+<ul>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-play"/></svg>Compilarlo o ejecutarlo</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-share"/></svg>Modificarlo o distribuirlo</li></ul></div></div>
+<div class="under">
+<details class="fold">
+<summary>Excepciones<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Las versiones de archivos publicadas con la licencia MPL-2.0 antes del 16 de diciembre de 2026 conservan esas condiciones. Las partes hechas por otros conservan las suyas.</p>
+<p>No recibes ningún derecho sobre el nombre ni las marcas de Baryon OS.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Las condiciones exactas</a></p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p><a class="go1" href="/es/">
+<h2 id="h-next">Volver al inicio</h2><span>Qué es Baryon OS, en una pantalla.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Condiciones de la licencia</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/CONTRIBUTING.md">Reglas para contribuir</a></li>
+<li><a href="/es/docs/testing/">Cómo probamos</a></li></ul></div></div></section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Se recuerda durante esta visita:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Olvidar</button></div>
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
+<p class="quiet">Independiente, con código que se puede leer, en desarrollo.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
+<div class="stack">
+<h3>Idioma</h3>
+<p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Lugares fijos"><a href="/es/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Inicio</a><a href="/es/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Futuro</a><a href="/es/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Páginas</button></nav>
+<nav id="pages" popover aria-label="Todas las páginas">
+<div class="filter" hidden>
+<label for="find-page">Buscar una página</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No coincide ninguna página. Esta es la lista completa."></p>
+</div>
+<div class="pagelist">
+<div><h3>Entender</h3><ul><li data-k="Un nuevo sistema operativo en el que tú decides qué aplicación ve qué. En desarrollo, aún no se puede instalar."><a href="/es/">Inicio</a></li><li data-k="Para qué sirve Baryon OS y cómo puedes comprobarlo."><a href="/es/docs/mission/">Misión y visión</a></li><li data-k="2031, 2036 y 2051: qué respalda la investigación, qué esperamos y qué elegimos."><a href="/es/docs/future/">El futuro del PC</a></li><li data-k="Qué se estudió para Baryon OS, qué resultó de ello y qué cambió."><a href="/es/docs/research/">Investigación</a></li></ul></div>
+<div><h3>Cómo funciona</h3><ul><li data-k="Por qué Baryon OS tiene su propio formato de archivo y qué ganas con él."><a href="/es/docs/byuf/">Archivos y .byuf</a></li><li data-k="Qué hace cada aplicación, por qué se diseñó así y en qué punto está."><a href="/es/docs/functions/">Decisiones por aplicación</a></li><li data-k="Quién llega a ver qué en Baryon OS y qué recuerda este sitio."><a href="/es/docs/privacy/">Privacidad</a></li><li data-k="Baryon OS se compone de partes pequeñas, cada una con su propia tarea. Así encajan entre sí."><a href="/es/docs/architecture/">Arquitectura del sistema</a></li></ul></div>
+<div><h3>Para quién</h3><ul><li data-k="Qué está previsto para teléfono y tableta, y por qué el PC va primero."><a href="/es/docs/mobile/">Teléfono y tableta</a></li><li data-k="Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados."><a href="/es/docs/organisations/">Organizaciones</a></li><li data-k="Qué funciona en un ordenador de pruebas, qué no y qué falta todavía."><a href="/es/status/">En qué punto está</a></li><li data-k="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto."><a href="/es/contribute/" aria-current="page">Participar</a></li><li data-k="Todo lo que hay en este sitio, por pregunta."><a href="/es/docs/">Todos los temas</a></li></ul></div>
+<div data-more hidden><h3>Más temas</h3><ul><li data-k="Baryon OS es un nuevo sistema operativo que construimos desde cero. Todavía no puedes instalarlo."><a href="/es/docs/project/">Acerca de Baryon OS</a></li><li data-k="Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa."><a href="/es/docs/independence/">Independencia europea</a></li><li data-k="Por ahora, Baryon OS es algo que seguir y sobre lo que reflexionar con nosotros, no algo con lo que trabajar."><a href="/es/docs/fit/">¿Es Baryon OS para mí?</a></li><li data-k="Algún día deberías poder hacer tus tareas diarias con Baryon OS, desde navegar hasta ver fotos. La mayor parte está todavía por hacer."><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="Todo sistema toma decisiones por ti. Estas son las nuestras, con sus razones."><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li><li data-k="Solo contamos una parte cuando está terminada y hay pruebas de ello."><a href="/es/docs/progress/">Hoja de ruta y evidencia</a></li><li data-k="Respuestas breves a las preguntas que se hacen primero."><a href="/es/docs/faq/">Preguntas frecuentes</a></li><li data-k="El escritorio debe resultar familiar: ventanas, una barra de tareas y tus archivos donde los dejaste."><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="Cada persona que usa el ordenador debe tener su propio espacio, configurado como le convenga."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla."><a href="/es/docs/apps/">Aplicaciones y permisos</a></li><li data-k="Haven es el lugar que planeamos para conseguir aplicaciones: sin publicidad y sin cuenta para las aplicaciones gratuitas."><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="La IA de Baryon OS debe ayudar en tu propio dispositivo, solo cuando lo pides y solo con lo que eliges."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Cada parte del sistema debe poder hacer solo lo que necesita."><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="Cuando algo falla, el sistema debe reparar esa parte y no tocar tu trabajo."><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Antes de usar una aplicación nueva o una actualización, el sistema debe comprobar de dónde viene y si ha sido modificada."><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="Autoference debe encontrar los ajustes adecuados para tu ordenador, para que no tengas que hacerlo tú."><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="Todavía no hay una versión que puedas instalar en casa. Los desarrolladores hacen pruebas en un ordenador simulado por software."><a href="/es/docs/try/">La compilación de desarrollo</a></li><li data-k="Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes."><a href="/es/docs/hardware/">Hardware y preparación para publicar una versión</a></li><li data-k="Cada prueba demuestra algo, pero nunca todo. Aquí puedes leer qué nos dice cada tipo de prueba."><a href="/es/docs/testing/">Pruebas y evidencia</a></li><li data-k="Cambiamos Baryon OS en pasos pequeños, y cada paso se comprueba antes de añadirlo."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Todo el código fuente se puede leer. Esta página te muestra dónde encontrar cada cosa."><a href="/es/docs/repository/">Guía del repositorio</a></li><li data-k="Lo que lees en este sitio procede de los documentos del propio proyecto. Aquí puedes ver de cuál de ellos."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Palabras difíciles, explicadas en lenguaje corriente."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Idioma"><div class="pagelist"><ul>
+<li><a href="/contribute/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/contribute/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/contribute/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/contribute/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/contribute/" lang="es" hreflang="es" aria-current="true">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

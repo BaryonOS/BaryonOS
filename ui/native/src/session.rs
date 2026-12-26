@@ -270,8 +270,9 @@ pub trait AuthBroker {
         Err(AuthFailure::Unavailable)
     }
     /// The person locked, or left a request or an activation that still runs.
-    /// Send the lock and return; the screen does not wait for it.
-    fn lock(&mut self) {}
+    /// Send the lock and return; the screen does not wait for it. There is no
+    /// default, because a broker that drops it leaves the session open.
+    fn lock(&mut self);
     /// Whether the desktop may open without a sign-in. Fixed for a broker: it
     /// never depends on an account or on whether the service answers now.
     fn guest_allowed(&self) -> bool {
@@ -282,6 +283,8 @@ pub trait AuthBroker {
 /// Safe native default until a real authenticated service adapter exists.
 pub struct UnavailableBroker;
 impl AuthBroker for UnavailableBroker {
+    // Nobody signs in here, so there is nothing to lock.
+    fn lock(&mut self) {}
     // The disposable VM profile: there is no service, so there are no accounts.
     fn guest_allowed(&self) -> bool {
         true

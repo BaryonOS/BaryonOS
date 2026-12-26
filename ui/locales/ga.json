@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Ní féidir ceadanna a fháil faoi láthair.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Níl socruithe athshlánaithe ar fáil faoi láthair.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Fáilte",
    "source": "0e2226b5",
@@ -2351,16 +2341,6 @@
   "pointer_changed": {
    "text": "Athraíodh socrú an phointeora.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Féach ar cheadanna",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Socruithe athshlánaithe",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

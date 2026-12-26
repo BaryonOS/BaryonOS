@@ -36,6 +36,14 @@ pub struct SimDisk {
     /// A smaller block scope: reads and writes at or beyond it fail with
     /// `Io` instead of reaching the image (no panic, nothing logged).
     pub scope: Option<u64>,
+    /// The disk has another user, so it compares the number of resets at a flush, as the native
+    /// adapter does, and its own failed read is a reset too. The other user causes one just before the n-th mutating operation.
+    pub shared: bool,
+    pub reset_at: Option<usize>,
+    /// The same just before the n-th operation, when that is a read.
+    pub reset_at_read: Option<usize>,
+    resets: u32,
+    oldest_use: Option<u32>,
     pub log: Vec<(Op, u64)>,
 }
 
@@ -66,6 +74,11 @@ impl SimDisk {
             fail_reads_from: None,
             bad_sector: None,
             scope: None,
+            shared: false,
+            reset_at: None,
+            reset_at_read: None,
+            resets: 0,
+            oldest_use: None,
             log: Vec::new(),
         }
     }
@@ -77,11 +90,24 @@ impl SimDisk {
             .map(|(_, d)| *d)
             .unwrap_or(self.durable[sector as usize])
     }
+    /// Another user of the disk made its own request fail.
+    pub fn reset(&mut self) {
+        self.resets += 1;
+        self.pending.clear();
+    }
+    fn used(&mut self) {
+        if self.shared {
+            self.oldest_use.get_or_insert(self.resets);
+        }
+    }
     fn mutating(&mut self) -> Result<(), Status> {
         if self.crashed {
             return Err(Status::Io);
         }
         let index = self.mutating_ops;
+        if self.reset_at == Some(index) {
+            self.reset();
+        }
         self.mutating_ops += 1;
         if self.crash_at == Some(index) {
             self.crashed = true;
@@ -134,10 +160,17 @@ impl Disk for SimDisk {
         if self.fail_reads_from.is_some_and(|from| sector >= from)
             || self.bad_sector == Some(sector)
         {
+            if self.shared {
+                self.reset();
+            }
             return Err(Status::Io);
+        }
+        if self.reset_at_read == Some(self.ops) {
+            self.reset();
         }
         self.ops += 1;
         self.log.push((Op::Read, sector));
+        self.used();
         *buffer = self.current(sector);
         Ok(())
     }
@@ -150,6 +183,7 @@ impl Disk for SimDisk {
         self.ops += 1;
         self.log.push((Op::Write, sector));
         self.pending.push((sector, *buffer));
+        self.used();
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
@@ -158,6 +192,7 @@ impl Disk for SimDisk {
             if !self.crashed && !self.keeps_unflushed {
                 self.pending.clear();
             }
+            self.oldest_use = None;
             return Err(status);
         }
         self.ops += 1;
@@ -165,7 +200,16 @@ impl Disk for SimDisk {
         for (sector, data) in self.pending.drain(..) {
             self.durable[sector as usize] = data;
         }
-        Ok(())
+        match self.oldest_use.take() {
+            Some(oldest) if oldest != self.resets => Err(Status::Stale),
+            _ => Ok(()),
+        }
+    }
+    fn settle(&mut self) -> Result<(), Status> {
+        if self.oldest_use.is_none() {
+            return Ok(());
+        }
+        self.flush()
     }
 }
 

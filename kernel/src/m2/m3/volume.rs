@@ -2617,7 +2617,7 @@ compile_error!("test-volume-k5 is a separate boot");
 fn case() -> u64 {
     if cfg!(feature = "test-volume-recover") {
         1
-    } else if cfg!(feature = "test-volume-cut-data") {
+    } else if cfg!(feature = "test-volume-cut-data") || cfg!(feature = "test-volume-reset-data") {
         2
     } else if cfg!(feature = "test-volume-cut-table") {
         3
@@ -2941,6 +2941,8 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
             r.lanes[0].quarantined = true;
         }
     }
+    #[cfg(feature = "native-window-session")]
+    token::erase();
 }
 
 /// Where lane 1 is: the medium of an installer start, or the test archive disk.
@@ -3507,6 +3509,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if n == 0x41 {
         #[cfg(feature = "test-volume-o13-latch")]
         latch_test::polled(dev);
+        // Otherwise the next request would get -8 and end the upload before its flush.
+        #[cfg(feature = "test-volume-reset-data")]
+        if runtime().lanes[dev].resetting {
+            return Err(-8);
+        }
         let lane = &runtime().lanes[dev];
         let pending = lane.policy.request();
         let pending = pending.filter(|q| lane.ended_read != Some(q.ticket));
@@ -3563,7 +3570,17 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         if whole {
             m4::write_plan(&output, &lane.data[..usize::from(request.length)]);
             lane.policy.consume(binding, a[1]).map_err(err)?;
-            return Ok(a[3]);
+            // Once the reader has its bytes, because a reset drops a read that waits.
+            #[cfg(feature = "test-volume-reset-data")]
+            if runtime().apps[0].phase == 2 {
+                use core::sync::atomic::{AtomicBool, Ordering};
+                static DONE: AtomicBool = AtomicBool::new(false);
+                if !DONE.swap(true, Ordering::Relaxed) {
+                    serial::write(b"VOLUME:RESET:READ\n");
+                    reset(runtime(), dev, s.ticks);
+                }
+            }
+            return request.receipt(request.length.into()).ok_or(-14);
         }
         if request.operation == Operation::Identity {
             let drive = install::Drive::of(lane).ok_or(-14)?;
@@ -3571,7 +3588,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             lane.policy.consume(binding, a[1]).map_err(err)?;
             #[cfg(feature = "native-window-session-installer")]
             super::window_session::installer::looked(dev, drive.capacity);
-            return Ok(a[3]);
+            return request.receipt(install::DRIVE as u32).ok_or(-14);
         }
         let mut message = Message::new();
         message.tag = a[1];
@@ -3589,10 +3606,10 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         // exactly as if the owner had never consumed it (review R1 state).
         #[cfg(feature = "test-system-s3-held-completion")]
         if hold_shutdown_flush(request.operation) {
-            return Ok(u64::from(message.len));
+            return request.receipt(message.len).ok_or(-14);
         }
         lane.policy.consume(binding, a[1]).map_err(err)?;
-        return Ok(u64::from(message.len));
+        return request.receipt(message.len).ok_or(-14);
     }
     let op = if n == 0x43 {
         Operation::Flush
@@ -4117,6 +4134,15 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 // after completed content writes or inside the table write.
                 if matches!(case(), 2 | 3 | 6 | 22) && r.apps[0].phase >= 1 {
                     let base = *r.cut_base.get_or_insert((r.data_writes, r.table_writes));
+                    #[cfg(feature = "test-volume-reset-data")]
+                    if r.data_writes == base.0 + 40 {
+                        // The writer still gets the success of this write, as when another
+                        // program made its own request fail.
+                        serial::write(b"VOLUME:RESET:DATA\n");
+                        reset(r, index, now);
+                        return;
+                    }
+                    #[cfg(not(feature = "test-volume-reset-data"))]
                     if case() == 2 && r.data_writes >= base.0 + 40 {
                         cut(b"VOLUME:CUT:DATA\n");
                     }
@@ -4729,6 +4755,9 @@ fn finish(s: &mut State) -> ! {
 
 #[path = "volume_install.rs"]
 pub(super) mod install;
+#[cfg(feature = "native-window-session")]
+#[path = "volume_token.rs"]
+mod token;
 
 /// Device progress only; volume fixture barriers/observers are not product policy.
 #[cfg(feature = "native-system")]

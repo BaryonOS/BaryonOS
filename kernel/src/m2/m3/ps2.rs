@@ -148,11 +148,12 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             let mut hardware = Hardware;
             let bytes = if number == 0x83 {
                 let progress = r.controller.poll_reset(a[1], s.ticks, &mut hardware);
-                // Many computers have no such controller. The input service then learns that USB
-                // is its only source; without USB the failure stays visible.
+                // Many computers have no such controller, or one without a keyboard. The input
+                // service then learns that USB is its only source; without USB the failure stays
+                // visible. A controller that answered gets a second attempt first.
                 #[cfg(feature = "usb-input")]
                 let progress = progress.or_else(|fault| {
-                    if crate::m2::xhci::starting() {
+                    if r.controller.try_again(a[1], s.ticks) || crate::m2::xhci::starting() {
                         return Ok(Progress::Pending);
                     }
                     if !crate::m2::xhci::running() {
@@ -176,6 +177,9 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
                     r.last_ready = report.ticket;
                     r.ready = r.ready.saturating_add(1);
                     r.discarded = r.discarded.saturating_add(u64::from(report.discarded));
+                    if !report.mouse {
+                        serial::write(b"PS2:NO_MOUSE\n");
+                    }
                 }
                 wire::Reset {
                     ticket: report.ticket,

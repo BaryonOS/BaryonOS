@@ -1,17 +1,93 @@
-<h2>Where should everyday work live?</h2>
-<p>Core tasks are intended to work on local storage. One storage service on the device is meant to keep documents, collections, their properties and earlier versions for all apps, so that they do not depend on one app. Confirmed changes need explicit durability and recovery behaviour; an uncertain write must not be reported as safely stored.</p>
+<section class="open o-storage" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-storage-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-storage-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-storage-light.webp">
+<img src="/assets/stage-storage-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture><svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C25 -30 75 -30 100 60"/></svg>
+<div class="parcel home">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280"></div>
+<div class="parcel" id="block">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280"><span class="cube">[[i-lock]]</span></div>
+<button type="button" class="spark green" data-spark="2"><span class="sr">Green point of light</span></button></div>
+<div class="wrap front-say" id="part-2"><h1 id="h1">Storage that stays yours</h1>
+<p class="lead">Your photo is with you. If you put a copy with someone else, they cannot read it.</p>
+<div class="row">
+<button type="button" class="btn" id="send">Put a copy at your sister’s</button></div>
+<p class="res" role="status" id="send-said">Your home is on the left.</p>
+<p class="label plan">Planned. Pairing devices is not possible yet</p>
+<details class="fold">
+<summary>What may the other person do?[[i-plus]]</summary>
+<div>
+<p>Your own storage at home is often called a NAS: a computer that keeps files for other devices. It can also stand with family or friends.</p>
+<p>Whoever looks after it can limit the space, end the access and remove the copy. They get no keys, and cannot erase the files on your device.</p></div></details></div></div></section>
 
-<h2>How can a personal or shared NAS be used?</h2>
-<p>The design lets a user explicitly pair a personal NAS or receive capacity from family or friends; authenticated pairing between devices is not yet available. The client is designed to encrypt content, names and sensitive metadata before transfer. The NAS administrator can set quotas, revoke access and remove hosted copies, but should receive no content keys or permission to erase the user's local copies.</p>
+<section id="part-1" class="chap tall" data-p aria-labelledby="h-part-1">
+<div class="stick">
+<div class="wrap duo">
+<header class="say">
+<h2 id="h-part-1">“Saved” only when it is true</h2>
+<p>Your work is on your own device. You should be able to carry on without the internet.</p>
+<p class="label is">Partly works in a test computer</p>
+<p class="label plan">A design, acted out here</p>
+<details class="fold">
+<summary>What is behind it?[[i-plus]]</summary>
+<div>
+<p>One storage service for all apps, with properties and earlier versions. If the power fails halfway, the old file should still be there.</p></div></details></header>
+<div class="sink">
+<div class="leaf">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy"></div>
+<div class="slab"><b>Your own laptop</b><i></i></div>
+<p class="state"><span class="busy">Still busy</span><span class="ready">[[i-check]]Saved</span></p></div></div></div></section>
 
-<h2>Can an external storage provider be selected?</h2>
-<p>The design allows it, as an optional opaque storage layer; no provider integration exists yet. The provider would receive encrypted objects and necessary storage and connection metadata, such as account usage, object sizes, timing and IP address, not Baryon OS content keys or automatic access to other data. It is not a silent fallback or a source of key escrow. Availability, rollback and metadata leakage remain part of the threat model.</p>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap duo flip">
+<header class="say">
+<h2 id="h-part-3">Or with a provider you choose</h2>
+<p>The provider gets a locked block. It cannot see the photo inside, but it can see the three things below it.</p>
+<div class="seg" role="group" aria-label="Who is looking at the block">
+<label><input type="radio" name="view" value="provider" checked><span>The provider</span></label>
+<label><input type="radio" name="view" value="you"><span>You</span></label></div>
+<p class="label plan">Designed. No provider is connected yet</p>
+<details class="fold">
+<summary>Which risks remain?[[i-plus]]</summary>
+<div>
+<p>If you lose all your keys, nobody can read the copy any more, including us.</p>
+<p>There is no silent fallback: the system should say that a copy has failed.</p></div></details></header>
+<div class="block">
+<div class="glass-block">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy"><span class="veil">[[i-lock]]</span></div>
+<ul class="tags">
+<li>[[v-size]]2.4 MB</li>
+<li>[[i-klok]]Saturday 14:06</li>
+<li>[[i-loc]]your IP address</li></ul></div></div></section>
 
-<h2>How should synchronisation behave?</h2>
-<p>Previously authorised devices should resume within the selected scope, prefer an available local route when appropriate and preserve offline work. Concurrent changes, interrupted transfers, quota exhaustion, revocation and identity changes require explicit conflict or recovery outcomes. Native multi-device integration remains open.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet design <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Encrypted object storage <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Privacy and data control <span aria-hidden="true">→</span></a>
-</div>
+<section id="part-4" class="chap wide" data-p aria-labelledby="h-part-4">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-part-4">Changed twice? You choose</h2>
+<p>Your computer does not choose for you in secret. The other version is kept.</p></header>
+<div class="clash" role="group" aria-label="Choose which version comes to the front"><svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M500 0C500 80 210 30 210 120"/><path d="M500 0C500 80 790 30 790 120"/></svg>
+<button type="button" class="ver" aria-pressed="false"><small>[[i-device]]Laptop, 14:02</small><b>Saturday at three</b><em>[[i-versies]]Earlier version</em><span class="pick">Choose this one</span></button>
+<button type="button" class="ver" aria-pressed="false"><small>[[v-phone]]Phone, 14:03</small><b>Saturday at four</b><em>[[i-versies]]Earlier version</em><span class="pick">Choose this one</span></button></div>
+<div class="under">
+<p class="res" role="status" id="clash-said">Both kept. Nothing has been chosen yet.</p>
+<p class="label plan">Planned</p>
+<details class="fold">
+<summary>And if it does not work?[[i-plus]]</summary>
+<div>
+<p>If sending is interrupted or the space is full, your device should say so and carry on later. Several devices together is not finished yet.</p>
+<p>Read the designs: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">encrypted object storage</a>.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p>
+<a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Who can see what</h2><span>Choose who is looking, this website included.</span>[[i-fwd]]</a></div></section>
+<script type="application/json" id="say">{
+"send": "Put a copy at your sister’s",
+"undo": "Remove the copy",
+"gone": "Your sister’s storage was asked to remove the copy. A backup she made herself may remain.",
+"sent": "Locked first, then sent. Your sister sees a block, not your photo.",
+"front": "“{text}” is at the front. The other one is kept."
+}</script>

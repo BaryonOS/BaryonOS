@@ -38,6 +38,13 @@ const SERVICES: &[Service] = &[
         ready: keys::ready,
         start: keys::start,
     },
+    #[cfg(feature = "test-window-session-sign-in")]
+    Service {
+        slot: AUTH_SLOT,
+        identity: ServiceIdentity::Authentication,
+        ready: sign_in::ready,
+        start: sign_in::start,
+    },
     // Last: init's word for it then depends on no other service. With protected
     // projects the project service and the key service hold links that nothing renews yet.
     #[cfg(all(
