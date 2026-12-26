@@ -7,7 +7,7 @@ mod reply;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub use nieuw_os_catalog_client::NativeTransport;
 pub use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_input_core::wire::{Operation, Request, TAG};
+use nieuw_os_input_core::wire::{Look, Operation, Request, TAG};
 pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
@@ -33,8 +33,7 @@ pub struct Offer {
     sequence: u64,
     generation: u64,
     event: Event,
-    light: bool,
-    language: [u8; 2],
+    look: Look,
 }
 impl Offer {
     pub const fn epoch(self) -> u64 {
@@ -48,14 +47,21 @@ impl Offer {
     }
     /// Only meaningful for an acknowledged WindowSession appearance.
     pub const fn light(self) -> bool {
-        self.light
+        self.look.light
     }
     /// The language the system shows, as an ISO 639-1 code. As with `light`,
     /// only an acknowledged WindowSession appearance carries it.
     pub fn language(&self) -> Option<&str> {
-        core::str::from_utf8(&self.language)
+        core::str::from_utf8(&self.look.language)
             .ok()
-            .filter(|_| self.language != [0; 2])
+            .filter(|_| self.look.language != [0; 2])
+    }
+    /// The chosen text size in percent after acknowledging the appearance.
+    pub const fn text_percent(self) -> u16 {
+        self.look.text_percent
+    }
+    pub const fn reduced_motion(self) -> bool {
+        self.look.reduced_motion
     }
     pub const fn event(self) -> Event {
         self.event
@@ -325,6 +331,12 @@ impl<T: Transport> Session<T> {
     /// Select only on a fresh binding to the paired window compositor.
     pub fn with_window_theme(mut self) -> Self {
         self.peek_operation = Operation::PeekTheme;
+        self
+    }
+
+    /// Use only with a fresh binding to a compositor supporting extended appearance.
+    pub fn with_window_look(mut self) -> Self {
+        self.peek_operation = Operation::PeekLook;
         self
     }
 

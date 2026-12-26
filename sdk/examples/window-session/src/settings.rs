@@ -1132,6 +1132,17 @@ impl Client {
         self.committed
             .map_or(Timers::DEFAULT, record::Settings::timers)
     }
+    /// The stored text size as a step: the largest that is not above it.
+    pub fn text_percent(&self) -> u16 {
+        let stored = self
+            .committed
+            .map_or(100, |settings| settings.text_scale_percent());
+        let steps = nieuw_os_input_core::wire::TEXT_STEPS;
+        steps
+            .into_iter()
+            .rfind(|&step| step <= stored)
+            .unwrap_or(100)
+    }
     pub fn region(&self) -> Region {
         self.committed.map_or(Region::DEFAULT, Region::of)
     }

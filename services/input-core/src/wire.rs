@@ -48,6 +48,65 @@ pub enum Operation {
     Ack = 49,
     /// Opt-in WindowSession only. The standalone service rejects this opcode.
     PeekTheme = 50,
+    /// WindowSession only. Includes text size and reduced motion.
+    PeekLook = 51,
+}
+
+/// How the system looks now, in the reply to `PeekLook`. An app gets it to draw itself;
+/// it belongs in no request to the network.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub light: bool,
+    pub reduced_motion: bool,
+    /// Two small letters of ISO 639-1, or zeros.
+    pub language: [u8; 2],
+    /// One of `TEXT_STEPS`.
+    pub text_percent: u16,
+}
+pub const TEXT_STEPS: [u16; 4] = [100, 125, 150, 200];
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            light: false,
+            reduced_motion: false,
+            language: [0; 2],
+            text_percent: 100,
+        }
+    }
+}
+impl Look {
+    /// The place in a reply with an appearance.
+    pub const AT: core::ops::Range<usize> = 64..72;
+    pub const VERSION: u8 = 1;
+
+    pub fn encode(self) -> [u8; 8] {
+        let flags = u8::from(self.light) | u8::from(self.reduced_motion) << 1;
+        let [a, b] = self.language;
+        let [low, high] = self.text_percent.to_le_bytes();
+        [Self::VERSION, 8, flags, 0, a, b, low, high]
+    }
+    /// An unsupported text size falls back to 100 percent.
+    pub fn decode(bytes: [u8; 8]) -> Result<Self, Error> {
+        let [version, length, flags, zero, a, b, low, high] = bytes;
+        let language = [a, b];
+        if (version, length, zero) != (Self::VERSION, 8, 0)
+            || flags > 3
+            || !(language == [0; 2] || language.iter().all(u8::is_ascii_lowercase))
+        {
+            return Err(Error::Malformed);
+        }
+        let percent = u16::from_le_bytes([low, high]);
+        Ok(Self {
+            light: flags & 1 != 0,
+            reduced_motion: flags & 2 != 0,
+            language,
+            text_percent: if TEXT_STEPS.contains(&percent) {
+                percent
+            } else {
+                100
+            },
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +120,7 @@ pub struct Request {
 
 impl Operation {
     pub const fn is_peek(self) -> bool {
-        matches!(self, Self::Peek | Self::PeekTheme)
+        matches!(self, Self::Peek | Self::PeekTheme | Self::PeekLook)
     }
 }
 
@@ -112,6 +171,7 @@ impl Request {
             48 => Operation::Peek,
             49 => Operation::Ack,
             50 if window => Operation::PeekTheme,
+            51 if window => Operation::PeekLook,
             _ => return Err(Error::Malformed),
         };
         let request = Self {
@@ -136,7 +196,8 @@ impl Request {
             Operation::SourceDead
             | Operation::CompositorDead
             | Operation::Peek
-            | Operation::PeekTheme => request.arg0 == 0 && request.arg1 == 0,
+            | Operation::PeekTheme
+            | Operation::PeekLook => request.arg0 == 0 && request.arg1 == 0,
         };
         if !valid {
             return Err(Error::Malformed);
