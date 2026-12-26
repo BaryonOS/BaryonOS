@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Foi de calcul nu poate deschide alt fișier acum. Verificați mai întâi aplicația.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Foi de calcul procesează un fișier.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Foi de calcul este închisă. Reporniți pentru a o folosi.",
    "source": "5c17b5d6",
