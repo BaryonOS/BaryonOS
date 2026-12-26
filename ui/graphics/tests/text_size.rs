@@ -1,0 +1,88 @@
+//! Text sizes between the letter records, at both display scales. Host pixels only.
+#![cfg(all(feature = "inter-atlas", feature = "text-scale"))]
+use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
+
+const PAPER: u32 = 0xff_ffff;
+const ROLES: [(Size, Weight); 4] = [
+    (Size::Small, Weight::Regular),
+    (Size::Body, Weight::Regular),
+    (Size::Body, Weight::Semibold),
+    (Size::Title, Weight::Semibold),
+];
+
+fn draw(font: Font, text: &str) -> (Rect, Vec<u32>) {
+    // Room for a whole line around the text.
+    let edge = font.height();
+    let area = Rect::new(0, 0, font.measure(text) + 2 * edge, 3 * edge);
+    let mut pixels = vec![PAPER; (area.width * area.height) as usize];
+    let mut canvas = Canvas::new(area, &mut pixels).unwrap();
+    let width = canvas.text(edge as i32, edge as i32, text, font, 0);
+    assert_eq!(width, font.measure(text));
+    (area, pixels)
+}
+
+#[test]
+fn every_step_is_larger_and_100_and_200_use_their_own_letters() {
+    for (size, weight) in ROLES {
+        for double in [false, true] {
+            let own = Font::new(size, weight, double);
+            assert_eq!(own.percent(100), own);
+            let steps = [100, 125, 150, 200].map(|percent| own.percent(percent));
+            for (pair, percent) in steps.windows(2).zip([125, 150, 200]) {
+                assert!(pair[0].em() < pair[1].em());
+                assert!(pair[0].height() < pair[1].height());
+                assert!(pair[0].measure("Notes 12:30") < pair[1].measure("Notes 12:30"));
+                assert_eq!(pair[1].em(), (own.em() * percent + 50) / 100);
+            }
+            // Out of range is the nearest step, never nothing.
+            assert_eq!(own.percent(0), own);
+            assert_eq!(own.percent(u16::MAX), own.percent(200));
+        }
+        let double = Font::new(size, weight, true);
+        assert_eq!(Font::new(size, weight, false).percent(200), double);
+    }
+}
+
+#[test]
+fn the_ink_of_a_line_stays_inside_the_line() {
+    let text = "ÀÉÑŐŮ gjpqy |@€ 0123 Žluťoučký";
+    for (size, weight) in ROLES {
+        for double in [false, true] {
+            for percent in [125, 150, 200] {
+                let font = Font::new(size, weight, double).percent(percent);
+                let (area, pixels) = draw(font, text);
+                let edge = font.height();
+                let ink = |x: u32, y: u32| pixels[(y * area.width + x) as usize] != PAPER;
+                let mut rows = (0..area.height).filter(|&y| (0..area.width).any(|x| ink(x, y)));
+                let (top, bottom) = (rows.next().unwrap(), rows.next_back().unwrap());
+                assert!(
+                    top >= edge && bottom < 2 * edge,
+                    "{size:?} {percent} at double {double}: {top}..{bottom} in {edge}"
+                );
+                let mut columns = (0..area.width).filter(|&x| (0..area.height).any(|y| ink(x, y)));
+                let (left, right) = (columns.next().unwrap(), columns.next_back().unwrap());
+                assert!(left + 2 >= edge && right <= edge + font.measure(text) + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn tiles_draw_what_one_canvas_draws() {
+    let font = Font::new(Size::Body, Weight::Regular, false).percent(150);
+    let (area, whole) = draw(font, "Welcome, gjpqy");
+    let edge = font.height() as i32;
+    for y in (0..area.height as i32).step_by(8) {
+        for x in (0..area.width as i32).step_by(32) {
+            let mut tile = [PAPER; 256];
+            let mut canvas = Canvas::new(Rect::new(x, y, 32, 8), &mut tile).unwrap();
+            canvas.text(edge, edge, "Welcome, gjpqy", font, 0);
+            for (at, &pixel) in tile.iter().enumerate() {
+                let (px, py) = (x as u32 + at as u32 % 32, y as u32 + at as u32 / 32);
+                if px < area.width && py < area.height {
+                    assert_eq!(pixel, whole[(py * area.width + px) as usize]);
+                }
+            }
+        }
+    }
+}

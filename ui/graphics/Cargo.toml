@@ -12,6 +12,8 @@ locale-nl = []
 inter-atlas = []
 # Host tests only: record each drawn text and whether it can be read.
 text-probe = []
+# Keep fixed-size applications within their native code budget.
+text-scale = []
 
 [dependencies]
 fill-once = { path = "../../crates/fill-once" }
