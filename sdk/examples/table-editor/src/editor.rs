@@ -110,8 +110,9 @@ pub struct Editor {
     column: usize,
     draft: Option<String>,
     caret: usize,
-    /// First row and column in view at the last click; see `render::first`.
+    /// First row and column in view at the last click or page movement; see `render::first`.
     view: (usize, usize),
+    viewport: Option<(u32, u32)>,
     /// Held for the next character, as in the text editor of Files.
     accent: Option<u8>,
     /// Repeats of a key that held or dropped an accent do nothing.
@@ -156,6 +157,7 @@ impl Editor {
             draft: None,
             caret: 0,
             view: (0, 0),
+            viewport: None,
             accent: None,
             spent: None,
             refusal: None,
@@ -466,14 +468,14 @@ impl Editor {
         Ok(Change::Content)
     }
 
-    /// One key from the focused-app input stream. Releases are ignored;
-    /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
-    pub fn key(&mut self, event: KeyboardEvent) {
-        self.key_on_page(event, 1);
+    /// Current grid height in physical pixels and display scale.
+    pub fn set_viewport(&mut self, height: u32, scale: u32) {
+        self.viewport = Some((height, scale.clamp(1, 2)));
     }
 
-    /// Use the page height of the last complete frame.
-    pub fn key_on_page(&mut self, event: KeyboardEvent, page_rows: usize) {
+    /// One key from the focused-app input stream. Releases are ignored.
+    /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
+    pub fn key(&mut self, event: KeyboardEvent) {
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
             || (event.action == KeyAction::Repeat
                 && matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter))
@@ -508,7 +510,7 @@ impl Editor {
             }
             self.editing_key(key, shift, typed)
         } else {
-            self.navigation_key(key, shift, control, alt, typed, page_rows.max(1))
+            self.navigation_key(key, shift, control, alt, typed)
         };
         match result {
             Ok(Change::None) if self.refusal.is_none() => return,
@@ -661,7 +663,6 @@ impl Editor {
         control: bool,
         alt: bool,
         typed: &str,
-        page_rows: usize,
     ) -> Result<Change, Refusal> {
         use PhysicalKey::*;
         let (rows, columns) = (self.table.rows(), self.table.columns());
@@ -669,7 +670,11 @@ impl Editor {
         match (key, shift, control, alt) {
             (PageUp | PageDown, false, false, false) => {
                 // Scroll the grid with the cursor, retaining its slot away from the edges.
-                let visible = page_rows.saturating_add(1);
+                let Some((height, scale)) = self.viewport else {
+                    return Ok(Change::None);
+                };
+                let (_, _, _, visible) = crate::render::row_layout(height, scale);
+                let page_rows = visible.saturating_sub(1).max(1);
                 let first = crate::render::first(self.view.0, row, rows, visible);
                 let shift = |at: usize| {
                     if key == PageUp {

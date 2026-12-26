@@ -191,7 +191,6 @@ pub extern "C" fn table_main() -> ! {
     }
     // The person closes the window; it ends when nothing is unsaved any more.
     let mut closing = false;
-    let mut page_rows = 1;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
@@ -247,7 +246,6 @@ pub extern "C" fn table_main() -> ! {
                     frame = 0;
                     next_tile = 0;
                     presented = 0;
-                    page_rows = 1;
                     wait = bootstrap::RecoveryWait::default();
                     paused = false;
                     lost = false;
@@ -296,7 +294,8 @@ pub extern "C" fn table_main() -> ! {
                     match offer.event() {
                         Event::Key(key) => {
                             keys += 1;
-                            editor.key_on_page(key, page_rows);
+                            editor.set_viewport(height, config.scale);
+                            editor.key(key);
                         }
                         Event::Mouse { input, x, y } => {
                             mice += 1;
@@ -379,7 +378,6 @@ pub extern "C" fn table_main() -> ! {
                 if next_tile == tiles_per_frame {
                     frames += 1;
                     presented = frame;
-                    page_rows = view.page_rows();
                     break;
                 }
             }

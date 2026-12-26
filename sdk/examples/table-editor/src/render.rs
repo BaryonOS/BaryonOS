@@ -449,21 +449,27 @@ pub struct Frame<'a> {
     first_column: usize,
 }
 
+/// Shared by drawing and keyboard navigation before the first frame.
+pub(crate) fn row_layout(height: u32, scale: u32) -> (Font, u32, u32, usize) {
+    let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+    let line = field::HEIGHT * scale;
+    let row = (font.height() + tokens::SPACE_1 * scale).max(tokens::SPACE_TARGET_MIN * scale);
+    // The names of the columns take one row.
+    let rows_visible = (height.saturating_sub(line) / row).saturating_sub(1).max(1) as usize;
+    (font, line, row, rows_visible)
+}
+
 impl<'a> Frame<'a> {
     /// `width`/`height`/`scale` are the physical size and UI scale (1 or 2).
     pub fn new(editor: &'a Editor, width: u32, height: u32, scale: u32) -> Self {
         let scale = scale.max(1);
-        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let (font, line, row, rows_visible) = row_layout(height, scale);
         let pad = PAD * scale;
-        let line = field::HEIGHT * scale;
-        let row = (font.height() + tokens::SPACE_1 * scale).max(tokens::SPACE_TARGET_MIN * scale);
         let room = font.measure(WIDEST);
         let column = room + 2 * pad;
         let table = editor.table();
         let digits = (table.rows().max(1).ilog10() + 1).max(3) as usize;
         let gutter = font.measure(&WIDEST[..digits]) + 2 * pad;
-        // The names of the columns take one row.
-        let rows_visible = (height.saturating_sub(line) / row).saturating_sub(1).max(1) as usize;
         let columns_visible = (width.saturating_sub(gutter) / column).max(1) as usize;
         let cursor = editor.cursor();
         let first_row = first(editor.view().0, cursor.0, table.rows(), rows_visible);
@@ -491,11 +497,6 @@ impl<'a> Frame<'a> {
             first_row,
             first_column,
         }
-    }
-
-    /// One page excludes the frozen header unless only one slot fits.
-    pub(crate) fn page_rows(&self) -> usize {
-        self.rows_visible.saturating_sub(1).max(1)
     }
 
     /// The cells in view with their places. Drawing and clicks both use these.

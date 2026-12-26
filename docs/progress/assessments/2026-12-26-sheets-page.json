@@ -5,5 +5,5 @@
   "branch": "codex/sheets-page",
   "task": "Sheets x27 keyboard paging with pinned headers (SS09)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Navigation uses the last fully displayed grid. Host tests check both display scales and read-only documents. Screen-reader announcements and human acceptance remain open."
+  "summary": "49/100 unchanged. Navigation uses the current surface geometry even before the first frame. Host tests check both display scales and read-only documents. Screen-reader announcements and human acceptance remain open."
 }

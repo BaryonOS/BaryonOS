@@ -425,12 +425,14 @@ impl<'a, T: Transport> Document<'a, T> {
         self.open_next();
     }
 
-    pub fn key(&mut self, event: KeyboardEvent) {
-        self.key_on_page(event, 1);
+    /// Current surface geometry, independent of whether a frame has been painted.
+    pub fn set_viewport(&mut self, height: u32, scale: u32) {
+        let scale = scale.clamp(1, 2);
+        self.cells
+            .set_viewport(crate::document_view::grid_height(height, scale), scale);
     }
 
-    /// Use the page height of the last complete frame.
-    pub fn key_on_page(&mut self, event: KeyboardEvent, page_rows: usize) {
+    pub fn key(&mut self, event: KeyboardEvent) {
         use PhysicalKey::*;
         let press = event.action == KeyAction::Press;
         let m = event.modifiers;
@@ -479,7 +481,7 @@ impl<'a, T: Transport> Document<'a, T> {
                 _ => self.write,
             }
         {
-            self.cells.key_on_page(event, page_rows);
+            self.cells.key(event);
         }
     }
 

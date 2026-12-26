@@ -2260,27 +2260,25 @@ fn page_keys_keep_the_column_and_skip_the_pinned_header() {
                         rows.insert(row);
                     }
                 }
-                (view.page_rows(), rows)
+                rows
             };
-            let (page, rows) = shown(&sheets);
-            assert!(rows.contains(&0) && rows.len() > 2);
-            assert_eq!(page, rows.len() - 1);
+            sheets.set_viewport(height, scale);
             let send = |s: &mut Sheets, key, action, modifiers| {
-                s.key_on_page(
-                    KeyboardEvent {
-                        key,
-                        action,
-                        modifiers,
-                    },
-                    page,
-                );
+                s.key(KeyboardEvent {
+                    key,
+                    action,
+                    modifiers,
+                });
             };
             let plain = KeyboardModifiers::default();
             send(&mut sheets, PageDown, KeyAction::Press, plain);
             send(&mut sheets, PageDown, KeyAction::Release, plain);
+            let after = shown(&sheets);
+            assert!(after.contains(&0) && after.len() > 2);
+            let page = after.len() - 1;
             assert_eq!(sheets.cells().cursor(), (1 + page, 1));
             assert_eq!(
-                shown(&sheets).1,
+                after,
                 std::iter::once(0).chain(page + 1..=2 * page).collect()
             );
             send(&mut sheets, PageDown, KeyAction::Repeat, plain);
@@ -2313,7 +2311,7 @@ fn page_keys_keep_the_column_and_skip_the_pinned_header() {
                 },
             );
             assert_eq!(sheets.cells().cursor(), (0, 0));
-            assert_eq!(shown(&sheets).1, rows);
+            assert_eq!(shown(&sheets), (0..=page).collect());
             keys(&mut sheets, &[Right, Down]);
             assert_eq!(sheets.cells().edits(), 0);
         }
