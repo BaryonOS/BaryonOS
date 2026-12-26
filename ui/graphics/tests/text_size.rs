@@ -110,3 +110,23 @@ fn enlarged_semibold_body_spaces_keep_the_corrected_advance() {
         assert_eq!(scaled.advance_64(' '), expected);
     }
 }
+
+#[test]
+fn single_weight_roles_keep_their_face_at_every_step() {
+    for size in [Size::Title, Size::Small] {
+        for double in [false, true] {
+            for percent in nieuw_os_graphics::scale::TEXT_STEPS {
+                let sample = |weight| {
+                    draw(
+                        Font::new(size, weight, double).percent(percent),
+                        "Monday 26 December",
+                    )
+                };
+                assert!(
+                    sample(Weight::Regular) == sample(Weight::Semibold),
+                    "{size:?} {double} {percent}"
+                );
+            }
+        }
+    }
+}

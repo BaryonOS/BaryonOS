@@ -68,14 +68,14 @@ impl Font {
         // Resolve the intended metrics once, before choosing a larger source atlas.
         let face = Face::of(self);
         Self {
-            // The semibold body record carries its own word-spacing correction.
-            size: if self.double && self.size != Size::Body {
-                Size::Title
-            } else {
-                self.size
-            },
             double: true,
-            display: self.double && matches!(self.weight, Weight::Regular),
+            // Only regular roles may use the large regular display record.
+            // Keep the body semibold record for its corrected word spacing.
+            display: self.double
+                && matches!(
+                    (self.size, self.weight),
+                    (Size::Small, _) | (Size::Body, Weight::Regular)
+                ),
             scaled_em: ((u32::from(face.em) * percent + 50) / 100) as u16,
             line_height: (u32::from(face.height) * percent).div_ceil(100) as u16,
             ..self
