@@ -686,6 +686,10 @@ impl Scene {
             let now = (self.coming_body(index), self.current_place(index));
             let lifted = self.sizes.lifted[index].take();
             let last = lifted.map_or(now, |l| (self.lifted_back(index, l), l.place));
+            // The remembered target can include a resize that has not finished drawing.
+            if let Some(growth) = self.sizes.wanted[index].and_then(|w| w.growth) {
+                self.sizes.grown[index] = Some(growth);
+            }
             self.sizes.last[index] = Some(last);
         }
     }
@@ -754,7 +758,6 @@ impl Scene {
         }
     }
     pub(super) fn forget_size(&mut self, index: usize) {
-        // The restored body already includes text growth. Keep its original dimensions.
         self.sizes.wanted[index] = None;
         self.sizes.next[index] = None;
         if self.sizes.sizing.is_some_and(|s| s.index == index) {

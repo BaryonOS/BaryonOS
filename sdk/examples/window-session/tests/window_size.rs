@@ -1175,12 +1175,21 @@ fn stepping_through_text_sizes_leaves_room_for_calculator() {
 
 #[test]
 fn reopening_a_window_applies_the_text_size_only_once() {
+    check_reopened_size(false);
+    check_reopened_size(true);
+}
+
+fn check_reopened_size(pending: bool) {
     let mut desk = Desk::new(1280, 720, 1);
     let initial = desk.scene.windows[1].body;
     confirmed_size(&mut desk, 125);
     desk.scene.settle_board(false, &mut desk.damage);
-    settle(&mut desk);
-    let grown = desk.scene.windows[1].body;
+    let grown = desk.scene.coming_body(1);
+    if pending {
+        desk.asked(1);
+    } else {
+        settle(&mut desk);
+    }
     assert_eq!(grown.width, 400);
 
     desk.scene.close_leaf(1, &mut desk.damage).unwrap();
