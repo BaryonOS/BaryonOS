@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "963dfd749356ea1d9e9d6faa67b82a35dabc6c49",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/first-use-board",
+  "task": "U04 on-screen entry during native first use (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The native first-use shell supports on-screen profile, password and recovery confirmation input. Installed account persistence and human accessibility acceptance remain open."
+}

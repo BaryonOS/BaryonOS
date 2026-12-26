@@ -187,6 +187,12 @@ const fn onboarding(page: Page) -> bool {
             | Page::Summary
     ) || recovery(page)
 }
+const fn setup_field_page(page: Page) -> bool {
+    matches!(
+        page,
+        Page::ProfileName | Page::Password | Page::RecoveryCopy
+    )
+}
 const fn recovery(page: Page) -> bool {
     matches!(page, Page::RecoveryKey | Page::RecoveryCopy)
 }
@@ -1550,7 +1556,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn enabled(&self, index: usize) -> bool {
         match self.page {
             Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
-            Page::RecoveryCopy if index <= GROUPS => return self.recovery == Recovery::Shown,
+            Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
         }
         let submit = self.submit_index();
@@ -1622,9 +1628,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some(match self.field_action(index)? {
             14 | 64 => Field::Text(self.query()),
             24 => Field::Text(self.name.as_str()),
-            group @ GROUP..=GROUP_END => {
-                Field::Text(self.recovery_copy[usize::from(group - GROUP)].as_str())
-            }
+            group @ GROUP..=GROUP_END => Field::Secure {
+                filled: self.recovery_copy[usize::from(group - GROUP)].len > 0,
+            },
             action => Field::Secure {
                 filled: self.secret_len(action) > 0,
             },
@@ -2335,6 +2341,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         match self.enrolment.confirm(copy.as_bytes()) {
             Ok(()) => {
+                self.keyboard = None;
                 self.recovery = Recovery::Checking;
                 self.recovery_until = self.now_ms.saturating_add(SAVE_MS);
                 self.say_saving();
@@ -2722,6 +2729,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let height = self
             .keyboard(width, height, scale)
             .map_or(height, |board| board.bounds().y as u32);
+        if setup_field_page(self.page) && self.keyboard.is_some() {
+            // Use the area between the top bar and the keyboard, even at 800 × 500.
+            let h = (height / scale - 44).min(preferred_height);
+            return Rect::new(
+                ((width / scale - w) / 2 * scale) as i32,
+                ((44 * scale + height - h * scale) / 2) as i32,
+                w * scale,
+                h * scale,
+            );
+        }
         // Larger letters use the whole room under the bar at the top.
         let large = self.text_percent() > 100;
         let margin = match self.keyboard {
@@ -2805,6 +2822,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
 
+    fn compact_setup(&self, panel: Rect, scale: u32, down: u32) -> bool {
+        if self.keyboard.is_none() || !setup_field_page(self.page) {
+            return false;
+        }
+        let last = match self.page {
+            Page::ProfileName => 112,
+            Page::Password => 168,
+            _ => 164,
+        };
+        let bottom = panel.y + ((last + down + self.row(scale) + 4) * scale) as i32;
+        bottom > self.notice_bounds(panel, scale).y
+    }
+
     pub fn controls(
         &self,
         width: u32,
@@ -2831,8 +2861,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let down = if self.page == Page::Lock || self.sign_in_form() {
             0
         } else {
-            self.text_rows(p.width, scale).2
-        } as i32;
+            let down = self.text_rows(p.width, scale).2;
+            if self.compact_setup(p, scale, down) {
+                -32
+            } else {
+                down as i32
+            }
+        };
         // Rows that would end under the panel, or under its place for a notice, first
         // give up the space between them.
         let last = match self.page {
@@ -3158,6 +3193,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 *entry = control;
             }
         }
+        if setup_field_page(self.page) {
+            // Keep the existing action rows, including the compact recovery layout.
+            let next = out
+                .iter()
+                .position(|c| c.is_some_and(|c| c.action == 16))
+                .unwrap();
+            if self.keyboard.is_some() {
+                out[next..].fill(None);
+            } else {
+                let b = &mut out[next].as_mut().unwrap().bounds;
+                let key = self.wide(20).max(28) * scale + 24 * scale;
+                b.width -= key + 8 * scale;
+                let bounds = Rect::new(b.x + (b.width + 8 * scale) as i32, b.y, key, b.height);
+                out[next + 1..].rotate_right(1);
+                out[next + 1] = Some(Control {
+                    bounds,
+                    label: UI.on_screen_keyboard,
+                    icon: Icon::Key,
+                    action: 34,
+                });
+            }
+        }
         out
     }
     /// Restart and Shut down in the corner of every page before the desktop. The
@@ -3338,7 +3395,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             19 => self.create(),
             22 if self.enabled(self.submit_index()) => self.submit(),
             33 if self.enabled(1) => self.revealed ^= true,
-            34 if self.sign_in_form() => {
+            34 if self.sign_in_form()
+                || setup_field_page(self.page) && self.enabled(self.focus) =>
+            {
                 self.keyboard = Some(Layout::Abc);
                 self.upper = false;
                 self.focus = 0;
@@ -4112,6 +4171,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let empty = match self.page {
             Page::Desktop => false,
             Page::Search => self.caret == 0,
+            page if setup_field_page(page) => match self.field(self.focus) {
+                Some(Field::Text(text)) => text.is_empty(),
+                Some(Field::Secure { filled }) => !filled,
+                None => true,
+            },
             _ => self.flow.password_len() == 0,
         };
         if self.pressed_key != Some(Key::Backspace) || empty {
@@ -4152,6 +4216,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Desktop {
             let layout = self.keyboard.filter(|_| self.front.is_some())?;
             return Some(board(layout).for_app(true));
+        }
+        if setup_field_page(self.page) {
+            let on = self.enabled(self.focus);
+            return Some(
+                board(self.keyboard?)
+                    .private(true)
+                    .step(true)
+                    .accepts(on, on),
+            );
         }
         // A form that ended accepts no text, so its board goes with it.
         self.keyboard
@@ -4196,7 +4269,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     // The fields of the compositor consume these keys, or the app in front gets one
     // through the queue of its physical keys. No service is ever typed into.
     fn type_key(&mut self, key: Key) -> Command {
-        self.focus = 0;
+        let action = self
+            .field_action(self.focus)
+            .filter(|_| setup_field_page(self.page));
+        if action.is_none() {
+            self.focus = 0;
+        }
         if self.page == Page::Desktop {
             if let Some((physical, shift)) = key.physical() {
                 self.upper &= !matches!(key, Key::Text(_));
@@ -4205,7 +4283,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         match key {
             // Over a password this place only says "Private typing".
-            Key::Device if self.sign_in_form() => {}
+            Key::Device if self.sign_in_form() || setup_field_page(self.page) => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
             Key::Abc | Key::Numbers | Key::Symbols => {
@@ -4216,6 +4294,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     _ => Layout::Symbols,
                 });
             }
+            Key::Search if setup_field_page(self.page) => {
+                if self.field(self.focus + 1).is_some() {
+                    self.focus += 1;
+                } else {
+                    self.next();
+                    if setup_field_page(self.page) && self.enabled(self.focus) {
+                        self.keyboard = Some(Layout::Abc);
+                        self.upper = false;
+                    }
+                }
+            }
             Key::Search if self.page != Page::Search => return self.activate(22),
             Key::Search => {
                 self.keyboard = None;
@@ -4224,9 +4313,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             _ if self.page == Page::Search => self.edit_query(key),
-            Key::Backspace => self.edit_field(23, true, None),
+            Key::Backspace => self.edit_field(action.unwrap_or(23), true, None),
             Key::Text(ch) => {
-                self.edit_field(23, false, u8::try_from(ch).ok().filter(u8::is_ascii));
+                self.edit_field(
+                    action.unwrap_or(23),
+                    false,
+                    u8::try_from(ch).ok().filter(u8::is_ascii),
+                );
                 self.upper = false;
             }
             Key::Left | Key::Right => {}
@@ -4530,15 +4623,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.draw_text(c, at, self.detail(), scale, pal.muted);
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
-            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
-            let top = self.text_rows(p.width, scale).0;
+            let (top, _, down) = self.text_rows(p.width, scale);
+            let compact = self.compact_setup(p, scale, down);
+            c.text(
+                p.x + 28 * s,
+                p.y + if compact { 8 } else { 24 } * s,
+                self.heading(),
+                title,
+                pal.text,
+            );
             let at = Rect::new(
                 p.x + 28 * s,
                 p.y + (top * scale) as i32,
                 p.width - 56 * scale,
                 body.height(),
             );
-            self.draw_text(c, at, self.detail(), scale, pal.muted);
+            if !compact {
+                self.draw_text(c, at, self.detail(), scale, pal.muted);
+            }
             for (n, label) in self.lines().iter().enumerate() {
                 self.draw_text(c, self.line_bounds(n, p, scale), label, scale, pal.text);
             }
@@ -4661,6 +4763,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 (Page::Launcher | Page::Search, 128..=135, _) => {
                     Some(crate::apps::symbol((control.action - 128) as usize))
                 }
+                (_, 34, _) => Some(Symbol::Keyboard),
                 (Page::Search, 20, Icon::Folder) => Some(Symbol::Files),
                 (Page::Search, 21, _) => Some(Symbol::Calculator),
                 (Page::Search, 11, Icon::Settings) => Some(Symbol::Settings),
@@ -4687,6 +4790,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     app.unwrap_or_else(|| control.icon.symbol()),
                     if primary { pal.accent_soft } else { pal.muted },
                 );
+            }
+            if control.action == 34 {
+                continue;
             }
             let available = b.width.saturating_sub(52 * scale + sign);
             if self.page == Page::Users {
@@ -5173,6 +5279,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !self.notice().is_empty() && !self.sign_in_form() {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
+        }
+        if setup_field_page(self.page) && self.keyboard.is_some() {
+            return;
         }
         if self.text_percent() > 100
             && !self.entry_page()
@@ -7730,6 +7839,100 @@ mod profile_input_tests {
             type_first_use(&mut shell, PhysicalKey::Backspace);
         }
         assert_eq!((shell.focus(), shell.recovery_copy[0].as_str()), (0, "A1B"));
+    }
+
+    #[test]
+    fn first_use_needs_no_physical_keyboard() {
+        for percent in [100, 125, 150, 200] {
+            for size in [
+                (800, 500, 1),
+                (800, 521, 1),
+                (800, 604, 1),
+                (1280, 720, 1),
+                (1600, 1000, 2),
+            ] {
+                let (w, h, s) = size;
+                let tap = |shell: &mut FirstUse, action: u8| {
+                    let control = shell.controls(w, h, s).into_iter().flatten();
+                    let bounds = control.into_iter().find(|c| c.action == action);
+                    let b = bounds.expect("a control").bounds;
+                    let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                    shell.mouse(at, true, true, w, h, s);
+                    shell.mouse(at, false, false, w, h, s);
+                };
+                let keys = |shell: &mut FirstUse, text: &str| {
+                    for ch in text.chars() {
+                        let board = shell.keyboard(w, h, s).expect("the board is open");
+                        let key = if ch == '\n' {
+                            Key::Search
+                        } else {
+                            Key::Text(ch)
+                        };
+                        let (_, b) = board.keys().find(|(k, _)| *k == key).expect("a key");
+                        let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                        shell.mouse(at, true, true, w, h, s);
+                        shell.mouse(at, false, false, w, h, s);
+                    }
+                };
+                let clear = |shell: &FirstUse| {
+                    let board = shell.keyboard(w, h, s).expect("the board is open").bounds();
+                    let panel = shell.panel(w, h, s);
+                    assert!(panel.y >= 44 * s as i32, "{size:?}");
+                    assert!(panel.y + panel.height as i32 <= board.y, "{size:?}");
+                    let notice = shell.notice_bounds(panel, s);
+                    for control in shell.controls(w, h, s).into_iter().flatten() {
+                        let b = control.bounds;
+                        assert!(b.y + b.height as i32 <= notice.y, "{size:?}");
+                    }
+                };
+                let mut shell = Shell::with_services(
+                    false,
+                    PendingBroker::default(),
+                    Enrolment::default(),
+                    &[],
+                );
+                shell.setup_preview = false;
+                shell.settings.text_percent = percent;
+                shell.open(Page::ProfileName);
+                tap(&mut shell, 34);
+                clear(&shell);
+                keys(&mut shell, "sam\n");
+                assert_eq!(shell.page(), Page::Password);
+                clear(&shell);
+                // The last key goes to the second field first, and a refusal is readable.
+                keys(&mut shell, "aaaaaaaa\nbbbbbbbb\n");
+                assert_eq!(shell.notice(), UI.password_mismatch);
+                keys(&mut shell, "aaaaaaaa\naaaaaaab");
+                shell.repeat_backspace(0);
+                tap(&mut shell, 26);
+                assert_eq!(shell.confirm.len, 8);
+                assert!(shell.keyboard(w, h, s).is_some());
+                let board = shell.keyboard(w, h, s).unwrap();
+                let (_, b) = board.keys().find(|(k, _)| *k == Key::Backspace).unwrap();
+                let at = (b.x as u32 + 8, b.y as u32 + 8);
+                shell.mouse(at, true, true, w, h, s);
+                shell.mouse(at, false, false, w, h, s);
+                keys(&mut shell, "a\n");
+                assert_eq!(shell.page(), Page::Storage);
+                assert!(shell.keyboard(w, h, s).is_none());
+                tap(&mut shell, 16);
+                tap(&mut shell, 19);
+                shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+                tap(&mut shell, 16);
+                assert_eq!(shell.page(), Page::RecoveryCopy);
+                tap(&mut shell, 34);
+                clear(&shell);
+                keys(&mut shell, "abcde");
+                assert_eq!(shell.recovery_copy[1].as_str(), "E");
+                assert_eq!(shell.field(0), Some(Field::Secure { filled: true }));
+                assert_eq!(shell.field(2), Some(Field::Secure { filled: false }));
+                assert!(shell.keyboard(w, h, s).unwrap().is_quiet());
+                keys(&mut shell, "fghjkmnpqrstvwxyzabcdefghjk\n");
+                assert_eq!(shell.enrolment.copies.len(), 1);
+                assert!(shell.keyboard(w, h, s).is_none());
+                assert!(!shell.enabled(GROUPS + 1));
+            }
+        }
     }
 
     #[test]
