@@ -33,7 +33,7 @@ test-xhci-readonly-fault = ["native-xhci-probe"]
 nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
 # Issue 1755: kernel-only start, transfer, reset and refusal of an emulated NVMe disk
 # (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
-native-nvme-probe = ["milestone-m2", "nvme-disk"]
+native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
@@ -128,7 +128,7 @@ display-input = ["framebuffer", "milestone-m4", "monotonic-clock", "fpu-context"
 native-display-probe = ["display-input"]
 native-system-display-input = ["native-system", "display-input"]
 native-system-materiaal = ["native-system-display-input", "ipc-wait"]
-native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock", "dep:ui-core"]
+native-window-session = ["dep:install-plan", "native-system-materiaal", "acpi-s5-core", "native-system-clock", "dep:ui-core"]
 # H05-T5f-1 (#564): advance the auth epoch on every granted LOCK.
 native-auth-signal = ["native-window-session-keylock"]
 native-window-session-auth = ["native-auth-signal"]

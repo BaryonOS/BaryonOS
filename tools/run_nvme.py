@@ -8,7 +8,7 @@ controllers the kernel must refuse both before selecting either one.
 
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
-- the image after the run, byte for byte: the pattern in the sectors that the kernel wrote and
+- the image after the run, byte for byte: the test pattern, the cleared synthetic token and
   nothing else changed. A refused disk is unchanged as a whole.
 
 Scope: QEMU emulator and synthetic images only, never a physical disk. A flush is accepted by
@@ -27,6 +27,7 @@ import uuid
 import zlib
 
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
+from install_disk import INBOX_MANIFEST, TOKEN_MAGIC
 from evidence_paths import qemu_report_command, report_error
 from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_firmware_unchanged,
                             check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
@@ -35,6 +36,8 @@ FEATURE = "native-nvme-probe"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
+# Only an inbox sector, not an installed system. Last 512 bytes of a 4096-byte sector.
+TOKEN = (2048 + INBOX_MANIFEST) * 512
 BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
@@ -83,6 +86,7 @@ def image(case: str) -> bytes:
             data[header + 40] ^= 1
         elif case == "no-table":
             data[header:header + 8] = bytes(8)
+    data[TOKEN:TOKEN + 512] = TOKEN_MAGIC + bytes(range(32)) + bytes(464)
     return bytes(data)
 
 
@@ -97,6 +101,7 @@ def expected_image(case: str, before: bytes) -> bytes:
     for first, count, round_ in ((FIRST, 16, 1), (FIRST + 3, 1, 2), (FIRST + 6, 4, 3), (FIRST + 16, 1, 4)):
         for sector in range(first, first + count):
             after[sector * 512:(sector + 1) * 512] = pattern(sector, round_)
+    after[TOKEN:TOKEN + 512] = bytes(512)
     return bytes(after)
 
 
@@ -115,7 +120,7 @@ def expected_lines(case: str) -> list[str]:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
     flush = "UNKNOWN" if case == "flush-error" else "OK"
     return lines + ["NVME:IDENTITY:OK", "NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}",
-                    "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK", "NVME:CLOSED"]
+                    "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK", "NVME:TOKEN:ERASED", "NVME:CLOSED"]
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:

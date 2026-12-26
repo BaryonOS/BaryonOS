@@ -6,6 +6,8 @@ mod arch;
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
+#[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
+mod install_token;
 #[cfg(feature = "native-xhci-probe")]
 mod iommu;
 #[cfg(any(feature = "native-smp", feature = "milestone-m3"))]

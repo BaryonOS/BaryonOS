@@ -267,6 +267,20 @@ fn with_disk(mut trial: Trial) {
     }
     trial.restart();
     trial.holds(FIRST + 6, 4, 3);
+    // A synthetic inbox on the same disk, after identity was checked again.
+    let erased = super::install_token::erase(2048, |operation, input| {
+        let mut data = [0; 512];
+        match trial.request(operation, input, &mut data) {
+            Ok(Completion::Success) => Some(data),
+            _ => None,
+        }
+    });
+    if erased != Ok(true) {
+        let now = trial.now();
+        trial.disk.close(now);
+        stop(erased.err().unwrap_or(b"TOKEN_ABSENT"));
+    }
+    serial::write(b"NVME:TOKEN:ERASED\n");
     trial.write(FIRST + 16, 1, 4);
     if !trial.flush() {
         stop(b"SECOND_FLUSH");

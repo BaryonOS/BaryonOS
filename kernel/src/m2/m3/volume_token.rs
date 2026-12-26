@@ -5,9 +5,6 @@
 use super::*;
 use boot_protocol::boot_disk::{BootDisk, Drive};
 
-/// `install_plan::{INBOX, TOKEN_MAGIC}`: the first sector of the update inbox.
-const TOKEN_AT: u64 = 65_551;
-const TOKEN_MAGIC: &[u8] = b"BARYON-INSTALL-1";
 /// For one request, in cycles of the time stamp counter: at least 5 s at 6 GHz.
 /// No timer runs yet.
 const LIMIT: u64 = 1 << 35;
@@ -75,36 +72,11 @@ pub(super) fn erase() -> Option<Drive> {
     if !matches(runtime().lanes[0].device.as_ref().unwrap(), &header) {
         stop(b"IDENTITY")
     }
-    let sector = store.first + TOKEN_AT;
-    let read = || {
-        request(
-            Operation::Read {
-                sector,
-                offset: 0,
-                length: 512,
-            },
-            None,
-        )
-    };
-    let Some(mut found) = read() else {
-        stop(b"READ")
-    };
-    let ours = found.starts_with(TOKEN_MAGIC);
-    // SAFETY: A live local array. The buffer of the driver gets the zeros of the read below.
-    unsafe { core::ptr::write_volatile(&mut found, [0; 512]) };
-    if !ours {
-        return Some(drive);
+    match crate::m2::install_token::erase(store.first, request) {
+        Ok(true) => serial::write(b"INSTALL_TOKEN:ERASED\n"),
+        Ok(false) => {}
+        Err(reason) => stop(reason),
     }
-    if request(Operation::Write { sector, count: 1 }, Some(&[0; 512])).is_none() {
-        stop(b"WRITE")
-    }
-    if request(Operation::Flush, None).is_none() {
-        stop(b"FLUSH")
-    }
-    if read() != Some([0; 512]) {
-        stop(b"READ_BACK")
-    }
-    serial::write(b"INSTALL_TOKEN:ERASED\n");
     Some(drive)
 }
 
