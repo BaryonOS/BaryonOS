@@ -111,6 +111,16 @@ pub(super) fn forget() {
     }
 }
 
+/// TEST only: start the independent sign-in exit case after testing the terminal stop.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) fn reset_key_fixture() {
+    let index = SERVICES
+        .iter()
+        .position(|service| service.slot == KEY)
+        .unwrap();
+    record().lives[index].off = false;
+}
+
 /// A service that only an unlock starts and opens (window_keys.rs).
 fn gated(slot: usize) -> bool {
     cfg!(feature = "native-key-gates") && slot == KEY

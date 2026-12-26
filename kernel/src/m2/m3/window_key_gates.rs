@@ -881,10 +881,14 @@ fn locked(s: &mut State, t: &mut Test) {
         0 => {}
         -8 if matches!(t.run, 23 | 24) => return,
         -7 if t.run == LIMIT_RUN && !t.limited => {
-            // Three ends on its own in a row used up the starts. Forgotten here only
-            // to reach the last case, which needs one more.
-            t.limited = true;
+            // A quiet interval resets the counters, never a terminal stop.
             services::forget();
+            require(
+                services::off(KEY) && gate(s, 2, t.epoch) == -7 && dead(s, KEY),
+                b"GATES_STOP_LOST",
+            );
+            services::reset_key_fixture();
+            t.limited = true;
             return;
         }
         _ => fail(b"GATES_START"),
