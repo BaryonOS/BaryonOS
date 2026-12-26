@@ -70,6 +70,10 @@ of the first start, so the shell must not offer to open them again.
   the two gates of an unlock (B01-KEYRING-LOCK.md, 7.1) that ends when Gate 2 opens again,
   and it also holds when the Key Service ended on its own. Without the gates nothing ends
   it before the next start of the machine.
+  Behind a sign-in (`test-window-session-sign-in`) the Key Service does not decide. The
+  kernel starts an app only when a session was opened in the present lock epoch and was not
+  locked or retired since, no LOCK waits, and the sign-in service has not ended. The check
+  and the start are one system call. Init also drops every waiting request at a lock.
 - **The kernel does not count the starts.** Init asks only after an action of the person,
   for one app at a time, and never by itself after a crash. The change that adds the caller
   (issue #1758) has to test that in init.
@@ -79,6 +83,9 @@ of the first start, so the shell must not offer to open them again.
 
 Init asks for this phase when a person opens an ended app again; `run_reopen_app.py` tests
 that whole path. `run_window_key_gates.py` tests the phase with the kernel in the place of init.
+`run_window_sign_in.py --case reopen` tests it before and after a new sign-in, and after the
+lock epoch changed behind an open desktop. Nobody can ask from the lock page, so the refusals
+before the first sign-in and during a waiting LOCK have host tests only (`keylock::signed_in`).
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;

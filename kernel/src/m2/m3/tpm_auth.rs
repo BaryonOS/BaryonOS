@@ -30,7 +30,10 @@ const _: () = assert!(
         && !enrols(Op::Mark as u64)
 );
 /// Only the TEST profile launches AUTH with the enrolment right.
-const ENROL: bool = cfg!(feature = "test-window-session-auth-tpm");
+const ENROL: bool = cfg!(any(
+    feature = "test-window-session-auth-tpm",
+    feature = "test-window-session-sign-in"
+));
 /// The size of one checked user copy, and how many the longest request takes.
 const BLOCK: usize = 320;
 const BLOCKS: usize = REQUEST_MAX.div_ceil(BLOCK);

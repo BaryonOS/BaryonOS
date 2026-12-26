@@ -432,7 +432,7 @@ fn ctrl_alt_delete_locks_one_key_at_a_time_and_held() {
     // Still emptying the queue of before the lock: this tap is dropped and starts nothing.
     desk.tap(LeftControl);
     assert_eq!(desk.stays(), NONE);
-    desk.scene.input_drained();
+    desk.scene.input_drained(0);
     desk.tap(LeftControl);
     assert_eq!(desk.stays()[1], Stay::Once);
     desk.open(Page::Desktop);
