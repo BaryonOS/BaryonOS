@@ -1929,16 +1929,16 @@ python3() {
 
     def test_every_native_runner_is_started_by_a_workflow(self):
         """#1853: some runners were started by nobody, and three of them no longer worked."""
+        # An exception: who owns it, and why no workflow starts it.
         not_named = {
-            "run_cap_bench": "a measurement without a pass or a failure",
-            "run_fr_r02_cold": "needs the release package and reserved processor cores",
-            "run_graphics": "used as a library",
-            "run_h03_audio": "to be added to native-xhci.yml (#1853)",
-            "run_smp_matrix": "native-smp.yml starts its cases one by one",
-            "run_window_key_gates": "to be added once its layout is repaired (#1853)",
+            "run_cap_bench": "CI: a measurement without a pass or a failure",
+            "run_fr_r02_cold": "Builder: needs the release package and reserved processor cores",
+            "run_graphics": "CI: used as a library",
+            "run_smp_matrix": "CI: native-smp.yml starts its cases one by one",
+            "run_window_key_gates": "CI: to be added once its layout is repaired (#1853)",
             **dict.fromkeys(("run_keyring", "run_m6b", "run_m6", "run_memory", "run_net_system", "run_qsim",
                              "run_smp_legacy", "run_supervisor", "run_system", "run_tcp_system", "run_update",
-                             "run_volume"), "started by another tool that a workflow names"),
+                             "run_volume"), "CI: started by another tool that a workflow names"),
         }
         text = "\n".join(re.sub(r"(^|\s)#.*|^\s*(- )?name:.*", "", line) for path in self.workflows
                          for line in (ROOT / path).read_text(encoding="utf-8").splitlines())
