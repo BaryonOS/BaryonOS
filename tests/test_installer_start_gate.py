@@ -38,7 +38,9 @@ class InstallerStartGateTests(unittest.TestCase):
                                                                 "crates/update-core/src/registration.rs"))
         self.assertEqual(re.search(r'const TOKEN_MAGIC: \[u8; 16\] = (.*);', layout)[1],
                          re.search(r'const REQUEST_MAGIC: \[u8; 16\] = (.*);', rules)[1])
-        self.assertIn('TOKEN_MAGIC: &[u8] = b"BARYON-INSTALL-1";', (root / "kernel/src/m2/m3/volume_token.rs").read_text())
+        self.assertIn('TOKEN_MAGIC: [u8; 16] = *b"BARYON-INSTALL-1";', layout)
+        eraser = (root / "kernel/src/m2/install_token.rs").read_text()
+        self.assertIn("found.starts_with(&TOKEN_MAGIC)", eraser)
         self.assertIn("store.read(INBOX_MANIFEST, 1, scratch)", (LOADER / "first_start.rs").read_text())
 
     def test_only_a_test_build_reads_an_enrolment_file(self):
@@ -70,7 +72,8 @@ class InstallerStartGateTests(unittest.TestCase):
         self.assertEqual((copy["STORE_SECTORS"], copy["SLOT_A"], copy["INBOX"], copy["SLOT"]),
                          (store["STORE_SECTORS"], store["SLOT_A_MANIFEST"], store["INBOX_MANIFEST"],
                           store["SLOT_B_MANIFEST"] - store["SLOT_A_MANIFEST"]))
-        self.assertEqual(constants("kernel/src/m2/m3/volume_token.rs", "u64")["TOKEN_AT"], store["INBOX_MANIFEST"])
+        eraser = (LOADER.parents[2] / "kernel/src/m2/install_token.rs").read_text()
+        self.assertIn("store.checked_add(INBOX)", eraser)
 
     def test_the_token_is_never_printed(self):
         source = "".join((LOADER / name).read_text() for name in ("installer.rs", "first_start.rs"))

@@ -32,17 +32,20 @@ class Nvme(unittest.TestCase):
                 gate.check_serial(case, accepted, 33, False)
 
     def test_the_image_changes_only_where_the_kernel_writes(self):
-        before = gate.image("bus-512")
-        after = gate.expected_image("bus-512", before)
-        first, end = gate.FIRST * 512, (gate.FIRST + 17) * 512
-        token = gate.TOKEN
-        self.assertEqual(before[token:token + 16], b"BARYON-INSTALL-1")
-        self.assertEqual(after[token:token + 512], bytes(512))
-        for region in (slice(first), slice(end, token), slice(token + 512, None)):
-            self.assertEqual(before[region], after[region])
-        written = [after[at:at + 512] for at in range(first, end, 512)]
-        rounds = [1, 1, 1, 2, 1, 1, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 4]
-        self.assertEqual(written, [gate.pattern(gate.FIRST + at, round_) for at, round_ in enumerate(rounds)])
+        for case, sector in (("bus-512", 512), ("bus-4096", 4096)):
+            with self.subTest(case=case):
+                before = gate.image(case)
+                after = gate.expected_image(case, before)
+                first, end = gate.FIRST * 512, (gate.FIRST + 17) * 512
+                token = gate.TOKEN
+                self.assertEqual(token % sector, sector - 512)
+                self.assertEqual(before[token:token + 16], b"BARYON-INSTALL-1")
+                self.assertEqual(after[token:token + 512], bytes(512))
+                for region in (slice(first), slice(end, token), slice(token + 512, None)):
+                    self.assertEqual(before[region], after[region])
+                written = [after[at:at + 512] for at in range(first, end, 512)]
+                rounds = [1, 1, 1, 2, 1, 1, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 4]
+                self.assertEqual(written, [gate.pattern(gate.FIRST + at, round_) for at, round_ in enumerate(rounds)])
         for case in gate.REFUSED:
             before = gate.image(case)
             self.assertIs(gate.expected_image(case, before), before)
