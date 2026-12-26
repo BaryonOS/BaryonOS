@@ -6,20 +6,33 @@ from pathlib import Path
 import re
 import sys
 import unittest
+from math import prod
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import run_system
 
 
+def factor(term: str) -> int:
+    if term.replace("_", "").isdigit():
+        return int(term)
+    match = re.fullmatch(r"(?:\w+::)*(\w+)(?:\.div_ceil\(([0-9_]+)\))?", term)
+    if not match:
+        raise AssertionError(f"unsupported constant factor: {term}")
+    value = SHARED[match[1]]
+    divisor = int(match[2] or 1)
+    return (value + divisor - 1) // divisor
+
+
 def constant(path: str, name: str) -> int:
-    """The number of `name`, also as another constant plus or minus a number."""
+    """Read sums and differences of products without executing source text."""
     found = re.findall(rf"^(?:pub )?const {name}: u64 = (.+);$", (ROOT / path).read_text(encoding="utf-8"), re.M)
     if len(found) != 1:
         raise AssertionError(f"{name} is not one line in {path}")
     total = 0
-    for sign, term in re.findall(r"([+-]?) ?([\w:]+)", found[0]):
-        value = int(term) if term.replace("_", "").isdigit() else SHARED[term.split("::")[-1]]
+    terms = iter(re.split(r"([+-])", "+" + found[0])[1:])
+    for sign, term in zip(terms, terms, strict=True):
+        value = prod(factor(part.strip()) for part in term.split("*"))
         total += -value if sign == "-" else value
     return total
 
@@ -50,10 +63,10 @@ class FlushLimitTests(unittest.TestCase):
                         SHARED["SYSTEM_REPLY_TICKS"])
 
     def test_the_page_of_a_new_account_waits_longer_than_the_service(self):
-        # One save and one read back; then the page reads the list, which decides.
+        # The service reads before saving and verifies the result before the page asks for the list.
         session = "sdk/examples/window-session/src/"
         self.assertGreater(constant(session + "shell.rs", "SAVE_MS"),
-                           2 * constant(session + "auth_service.rs", "STORE_SECS") * 1000)
+                           3 * constant(session + "auth_service.rs", "STORE_SECS") * 1000)
 
     def test_the_relay_trial_uses_the_limit_of_the_keyring(self):
         limit = SHARED["COMMIT_TICKS"]
