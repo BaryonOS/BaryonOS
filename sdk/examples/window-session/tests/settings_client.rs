@@ -1737,3 +1737,90 @@ fn timers_require_confirmation_and_survive_other_edits() {
     let (set, _) = request(&mut shell);
     assert_eq!(set.value, light | 1 << 49 | 1 << 50 | 1 << 53);
 }
+
+#[test]
+fn large_settings_report_only_visible_controls_and_follow_keyboard_focus() {
+    use nieuw_os_window_session::scene::{sem1::MAX_SHELL_NODES, Scene};
+    use ui_core::semantics::{Node, States};
+    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    scene.shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 200, false, Contrast::Standard),
+    );
+    let mut hidden = false;
+    for _ in 0..24 {
+        key(&mut scene.shell, PhysicalKey::Tab);
+        let mut nodes = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut nodes).unwrap();
+        for (index, c) in scene
+            .shell
+            .controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .enumerate()
+        {
+            let item = nodes[..count]
+                .iter()
+                .find(|n| n.id == scene.shell.control_id(index));
+            if c.bounds.width == 0 {
+                hidden = true;
+                assert_ne!(index, scene.shell.focus(), "{}", c.label);
+                assert!(item.is_none(), "{}", c.label);
+            } else {
+                let item = item.unwrap();
+                assert_eq!(item.bounds.width, c.bounds.width);
+                assert_eq!(
+                    item.states.contains(States::FOCUSED),
+                    index == scene.shell.focus()
+                );
+            }
+        }
+    }
+    assert!(hidden);
+}
+
+#[test]
+fn text_size_waits_for_confirmation_preserves_other_choices_and_supports_undo() {
+    let value = |percent| {
+        encode(
+            Record::new(RecordTheme::Light, percent, false)
+                .unwrap()
+                .with_contrast(Contrast::High)
+                .with_pointer(PointerSize::Large, true)
+                .with_sticky_keys(true),
+        )
+    };
+    let mut shell = connected(COMMITTED, value(100));
+    click(&mut shell, UI.text_size_100);
+    for (before, after) in [(100, 125), (125, 150), (150, 200), (200, 100)] {
+        if before != 100 {
+            key(&mut shell, PhysicalKey::Enter);
+        }
+        let (set, frame) = request(&mut shell);
+        assert_eq!((set.op, set.value), (proto::OP_SET, value(after)));
+        assert_eq!(shell.text_percent(), before);
+        assert!(deliver(&mut shell, &frame, COMMITTED, value(after)));
+        assert_eq!(shell.text_percent(), after);
+        assert_ne!(shell.notice(), UI.settings_not_saved);
+    }
+    click(&mut shell, UI.undo_change);
+    let (undo, frame) = request(&mut shell);
+    assert_eq!(undo.value, value(200));
+    assert!(deliver(&mut shell, &frame, COMMITTED, undo.value));
+    assert_eq!(shell.text_percent(), 200);
+}
+
+#[test]
+fn rejected_text_size_keeps_the_confirmed_scale_after_resync() {
+    let saved = encode(Record::new(RecordTheme::Dark, 125, false).unwrap());
+    let mut shell = connected(COMMITTED, saved);
+    click(&mut shell, UI.text_size_125);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, REJECTED, set.value));
+    assert_eq!(shell.text_percent(), 125);
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, saved));
+    assert_eq!(shell.text_percent(), 125);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}

@@ -3877,6 +3877,26 @@
    "text": "Atualizações",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Tamanho do texto · 100%",
+   "source": "93bc5daa",
+   "status": "machine-translated"
+  },
+  "text_size_125": {
+   "text": "Tamanho do texto · 125%",
+   "source": "47ff7fe6",
+   "status": "machine-translated"
+  },
+  "text_size_150": {
+   "text": "Tamanho do texto · 150%",
+   "source": "c41a41cd",
+   "status": "machine-translated"
+  },
+  "text_size_200": {
+   "text": "Tamanho do texto · 200%",
+   "source": "1343b88a",
+   "status": "machine-translated"
   }
  }
 }

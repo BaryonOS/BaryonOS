@@ -484,6 +484,7 @@ enum Job {
 #[derive(Clone, Copy, PartialEq)]
 enum Choice {
     Edit(
+        Option<u16>,
         settings::Theme,
         bool,
         (settings::PointerSize, bool),
@@ -748,11 +749,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn high_contrast(&self) -> bool {
         self.settings.theme() == settings::Theme::Contrast
     }
-    /// Only a committed setting changes the text size sent to apps.
+    /// The local choice applies immediately without a service. Otherwise wait for confirmation.
     pub fn text_percent(&self) -> u16 {
         self.service
             .as_ref()
-            .map_or(100, settings::Client::text_percent)
+            .map_or(self.settings.text_percent, settings::Client::text_percent)
     }
     /// The shown high-contrast setting once confirmed: at once without a
     /// settings service, otherwise once a service reply is shown. The default
@@ -1022,6 +1023,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .map_or_else(Default::default, |c| (c.input(), c.timers(), c.region()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                self.settings.text_percent = self.text_percent();
                 self.pointer = pointer;
                 self.settings.input = input;
                 self.settings.timers = timers;
@@ -1055,8 +1057,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, keys, times, place))
+                    Some(Choice::Edit(size, t, m, p, keys, times, place))
                         if !defaulted
+                            && size.is_none_or(|percent| {
+                                stored.is_some_and(|r| r.text_scale_percent() == percent)
+                            })
                             && (t, m, p, keys, times, place)
                                 == (theme, reduced_motion, pointer, input, timers, region) =>
                     {
@@ -1112,6 +1117,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     #[allow(clippy::too_many_arguments)]
     fn change_setting(
         &mut self,
+        percent: Option<u16>,
         theme: settings::Theme,
         reduced_motion: bool,
         pointer: (settings::PointerSize, bool),
@@ -1122,6 +1128,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     ) {
         let Some(client) = self.service.as_mut() else {
             self.settings.set_theme(theme);
+            if let Some(size) = percent {
+                self.settings.text_percent = size;
+            }
             self.reduced_motion = reduced_motion;
             self.pointer = pointer;
             self.settings.input = input;
@@ -1136,6 +1145,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.declined = false;
         let choice = Some(Choice::Edit(
+            percent,
             theme,
             reduced_motion,
             pointer,
@@ -1149,6 +1159,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         match client.set_all(
             self.service_now,
+            percent,
             theme,
             reduced_motion,
             pointer,
@@ -1919,6 +1930,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let from = core::mem::replace(&mut self.page, page);
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
+            self.settings.show_start();
         }
         self.cancel_pointer();
         self.keyboard = None;
@@ -3112,6 +3124,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     UI.theme_changed
                 };
                 self.change_setting(
+                    None,
                     self.settings.theme(),
                     on,
                     self.pointer,
@@ -3224,6 +3237,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             SettingTarget::Theme => {
                 self.change_setting(
+                    None,
                     self.settings.theme().next(),
                     self.reduced_motion,
                     self.pointer,
@@ -3234,6 +3248,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Motion => return self.activate(9),
+            SettingTarget::TextSize => {
+                let steps = nieuw_os_input_core::wire::TEXT_STEPS;
+                let next = steps
+                    .into_iter()
+                    .find(|&step| step > self.text_percent())
+                    .unwrap_or(steps[0]);
+                self.change_setting(
+                    Some(next),
+                    self.settings.theme(),
+                    self.reduced_motion,
+                    self.pointer,
+                    self.settings.input,
+                    self.settings.timers,
+                    self.settings.region,
+                    UI.temporary,
+                );
+            }
             SettingTarget::Reset | SettingTarget::UndoReset => self.restore_settings(),
             SettingTarget::UndoChange => self.undo_change(),
             SettingTarget::PointerSize => {
@@ -3245,6 +3276,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let (theme, motion, keep) =
                     (self.settings.theme(), self.reduced_motion, self.pointer.1);
                 self.change_setting(
+                    None,
                     theme,
                     motion,
                     (size, keep),
@@ -3255,6 +3287,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::PrimaryButton => self.change_setting(
+                None,
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
@@ -3267,6 +3300,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 UI.pointer_changed,
             ),
             SettingTarget::StickyKeys => self.change_setting(
+                None,
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
@@ -3281,6 +3315,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
                 let timers = self.settings.timers;
                 self.change_setting(
+                    None,
                     self.settings.theme(),
                     self.reduced_motion,
                     self.pointer,
@@ -3295,6 +3330,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Language => self.change_setting(
+                None,
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
@@ -3308,6 +3344,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 "",
             ),
             SettingTarget::TimeZone => self.change_setting(
+                None,
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
@@ -3323,6 +3360,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let (theme, motion, pointer) =
                     (self.settings.theme(), self.reduced_motion, self.pointer);
                 self.change_setting(
+                    None,
                     theme,
                     motion,
                     (pointer.0, !pointer.1),
@@ -3453,6 +3491,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
+            self.settle_settings(width, height, scale);
+            if matches!(key.key, PhysicalKey::PageUp | PhysicalKey::PageDown) && !self.unseen() {
+                self.turn_settings(key.key == PhysicalKey::PageDown, width, height, scale);
+                return Effect::take(true, Command::None);
+            }
         }
         if self.unseen() {
             return Effect::take(true, Command::None);
@@ -3484,11 +3527,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if key.key == PhysicalKey::Tab || key.key == PhysicalKey::Down || key.key == PhysicalKey::Up
         {
             if count != 0 {
-                self.focus = if key.modifiers.shift() || key.key == PhysicalKey::Up {
-                    (self.focus + count - 1) % count
-                } else {
-                    (self.focus + 1) % count
-                };
+                let back = key.modifiers.shift() || key.key == PhysicalKey::Up;
+                loop {
+                    self.focus = (self.focus + if back { count - 1 } else { 1 }) % count;
+                    if !self.passes(width, height, scale) {
+                        break;
+                    }
+                }
                 self.hide_password_unless(self.focus <= 1);
             }
             return Effect::take(true, Command::None);
@@ -3764,6 +3809,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.cancel_pointer();
             return Effect::take(down || !held, Command::None);
         }
+        if self.page == Page::Settings {
+            self.settle_settings(width, height, scale);
+            let panel = self.panel(width, height, scale);
+            let turns = self.settings.turns(panel, scale, self.settings_view());
+            let at = |r: &(Rect, bool)| r.0.contains(x as i32, y as i32);
+            if let Some(forward) = turns.and_then(|t| t.iter().position(at)) {
+                if down {
+                    self.cancel_pointer();
+                    self.settings.set_focus_visible(false);
+                    self.turn_settings(forward == 1, width, height, scale);
+                }
+                return Effect::take(down, Command::None);
+            }
+        }
         let controls = self.controls(width, height, scale);
         let hit = controls
             .iter()
@@ -3798,6 +3857,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         Effect::take(down || !held, Command::None)
+    }
+    /// Keep the view of Settings where it is while an event changes the focus.
+    fn settle_settings(&mut self, width: u32, height: u32, scale: u32) {
+        let panel = self.panel(width, height, scale);
+        let mut settings = self.settings;
+        settings.settle(panel, scale, self.settings_view());
+        self.settings = settings;
+    }
+    fn turn_settings(&mut self, forward: bool, width: u32, height: u32, scale: u32) {
+        let panel = self.panel(width, height, scale);
+        let mut settings = self.settings;
+        self.focus = settings.turn(forward, panel, scale, self.settings_view());
+        self.settings = settings;
+    }
+    /// Whether the focus is on a control that is not there for the person now.
+    fn passes(&self, width: u32, height: u32, scale: u32) -> bool {
+        self.page == Page::Settings
+            && self
+                .controls(width, height, scale)
+                .get(self.focus)
+                .and_then(|control| SettingTarget::from_action(control.as_ref()?.action))
+                .is_some_and(|target| self.settings.skips(target))
     }
     pub fn cancel_pointer(&mut self) {
         self.pressed = None;
@@ -3955,6 +4036,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn edit_query(&mut self, key: Key) {
+        self.settings.show_start();
         let at = self.caret;
         match key {
             Key::Backspace | Key::Left => {

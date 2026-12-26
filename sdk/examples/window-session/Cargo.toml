@@ -36,7 +36,7 @@ test-document-close = ["document-apps"]
 
 [dependencies]
 # Fixtures and native windows must use the same Orbital type metrics.
-nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-scale"] }
 install-plan = { path = "../../../crates/install-plan" }
 notification-core = { path = "../../../crates/notification-core" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }

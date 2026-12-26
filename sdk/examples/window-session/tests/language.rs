@@ -22,6 +22,14 @@ const D: (u32, u32, u32) = (1280, 720, 1);
 const PID: u64 = 77;
 
 fn click(shell: &mut Shell, label: &str) {
+    // With larger letters the name of the page opens the list of pages.
+    let closed =
+        |c: &nieuw_os_window_session::shell::Control| c.label == label && c.bounds.width == 0;
+    if shell.controls(D.0, D.1, D.2).iter().flatten().any(closed) {
+        let page = shell.heading().to_owned();
+        assert_ne!(page, label);
+        click(shell, &page);
+    }
     let b = shell
         .controls(D.0, D.1, D.2)
         .into_iter()
@@ -192,4 +200,49 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(UI.language_tag, own);
     let network = network_line(&mut scene.shell);
     assert!(network.contains(lost.label()) && !network.contains(old));
+
+    text_size_in_every_language();
+}
+
+fn text_size_in_every_language() {
+    use nieuw_os_graphics::probe;
+    use nieuw_os_window_session::settings::{PointerSize, Settings, Target, View};
+
+    let area = Rect::new(0, 0, 800, 456);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    probe::in_every_language(|tag| {
+        for category in [3, 8] {
+            for percent in nieuw_os_input_core::wire::TEXT_STEPS {
+                let mut state = Settings::new();
+                state.text_percent = percent;
+                state.select(category);
+                let mut view = View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: false,
+                    pointer: (PointerSize::Standard, false),
+                    app_count: 5,
+                    network_detail: "",
+                    persistent: true,
+                };
+                view.focus = state
+                    .controls(area, 1, view)
+                    .iter()
+                    .flatten()
+                    .position(|c| c.target == Target::TextSize)
+                    .unwrap();
+                state.settle(area, 1, view);
+                let entry = state.controls(area, 1, view)[view.focus].unwrap();
+                assert!(
+                    entry.bounds.width > 0 && entry.label.contains(&percent.to_string()),
+                    "{tag} {percent}"
+                );
+                let mut canvas = Canvas::new(area, &mut pixels).unwrap();
+                let texts = probe::record(|| state.draw(&mut canvas, area, 1, view));
+                let mut faults = probe::faults(&texts);
+                faults.extend(probe::overlaps(&texts));
+                assert!(faults.is_empty(), "{tag} {category} {percent}: {faults:?}");
+            }
+        }
+    });
 }

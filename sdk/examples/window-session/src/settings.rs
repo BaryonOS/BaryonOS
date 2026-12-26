@@ -166,7 +166,6 @@ const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 pub const SELECTED: usize = PRIVACY;
 pub const MAX_CONTROLS: usize = 32;
-const BAR: u32 = 44;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Target {
@@ -175,6 +174,7 @@ pub enum Target {
     About,
     Theme,
     Motion,
+    TextSize,
     PointerSize,
     KeepPointer,
     PrimaryButton,
@@ -203,6 +203,7 @@ impl Target {
             Self::About => 76,
             Self::Theme => 77,
             Self::Motion => 78,
+            Self::TextSize => 79,
             Self::Lock => 81,
             Self::Users => 82,
             Self::Shutdown => 83,
@@ -229,6 +230,7 @@ impl Target {
             76 => Self::About,
             77 => Self::Theme,
             78 => Self::Motion,
+            79 => Self::TextSize,
             81 => Self::Lock,
             82 => Self::Users,
             83 => Self::Shutdown,
@@ -266,6 +268,7 @@ impl Target {
             },
             Self::Motion if reduced_motion => UI.reduce_on,
             Self::Motion => UI.reduce,
+            Self::TextSize => UI.text_size_100,
             Self::PointerSize => match pointer.0 {
                 PointerSize::Standard => UI.pointer_standard,
                 PointerSize::Large => UI.pointer_large,
@@ -297,6 +300,7 @@ impl Target {
             Self::About
             | Self::Theme
             | Self::Motion
+            | Self::TextSize
             | Self::KeepPointer
             | Self::PointerSize
             | Self::PrimaryButton
@@ -338,69 +342,88 @@ pub struct View<'a> {
     pub persistent: bool,
 }
 
-/// Geometry shared by drawing, hit-testing and SEM1, in logical pixels.
-/// The compact form keeps all eleven categories reachable on 800x500 and
-/// 1600x1000 at 200%; controls never live below an invisible scroll region.
+/// Geometry shared by drawing, hit-testing and SEM1, in logical pixels. Letters and the
+/// rows around them grow with the text size; padding stays. Without room for the list of
+/// pages beside the page, it is one button above it.
 struct Layout {
     width: u32,
     height: u32,
-    nav: u32,
-    nav_step: u32,
-    group_height: u32,
-    /// Where the rows of the page start, below its explanation.
-    content: u32,
+    /// Height of the title bar and of the button that closes, 6 below its top.
+    bar: u32,
+    back_height: u32,
     /// Width of the close button, which always shows its whole text.
     back: u32,
+    search: u32,
+    /// Width of the list of pages, 0 without room for it.
+    nav: u32,
+    nav_top: u32,
+    nav_step: u32,
+    group_height: u32,
+    about: u32,
+    /// Where the explanation of the page starts.
+    detail: u32,
+    /// The lowest place for a row.
+    end: u32,
+    /// The least height of a row with one line, and what each further line adds.
+    row: u32,
+    line: u32,
+    /// A sign beside text.
+    sign: u32,
+}
+/// The most rows of one page, or of the list of pages.
+const ROWS: usize = 16;
+/// Room at the right for the two buttons that show the rest of the page.
+const TURN: u32 = 44;
+
+/// What is where on the page: lines of explanation, then rows. When they do not all fit,
+/// the page starts later, at the first line or row that `Settings::first` names.
+struct Flow {
+    l: Layout,
+    /// Whether the rows are the pages, which a narrow window shows instead of the page.
+    list: bool,
+    /// How many lines of explanation there are, and the logical width of all content.
+    lines: usize,
+    width: u32,
+    /// The first line or row in view, and the first one after the view.
+    first: usize,
+    after: usize,
+    count: usize,
+    /// Where the first line and each row are; a row out of view has no size.
+    top: u32,
+    rows: [Rect; ROWS],
+}
+impl Flow {
+    fn turns(&self) -> bool {
+        self.first > 0 || self.after < self.count
+    }
+}
+/// Rows need 1.6 times their letters and each further line 1.45 times.
+fn row_height(font: Font, scale: u32) -> u32 {
+    (font.em() * 8).div_ceil(5 * scale)
+}
+fn line_height(font: Font, scale: u32) -> u32 {
+    (font.em() * 29).div_ceil(20 * scale)
 }
 impl Layout {
-    fn new(area: Rect, scale: u32) -> Self {
-        let width = area.width / scale;
-        let height = area.height / scale;
-        // Reserve a full row for About and keep every target visible without scrolling.
-        let group_height = if height >= 96 + 12 * 32 + 4 * 32 + 12 {
-            32
-        } else {
-            0
-        };
-        Self {
-            width,
-            height,
-            nav: (width / 3).min(264),
-            nav_step: if group_height == 0 {
-                (height.saturating_sub(156) / CATEGORIES as u32).clamp(24, 34)
-            } else {
-                ((height - 108 - 4 * group_height) / 12).min(34)
-            },
-            group_height,
-            content: 144,
-            back: 118,
-        }
-    }
-    fn bounds(&self, target: Target, row: usize, rows: usize) -> Rect {
+    fn bounds(&self, target: Target, row: usize) -> Rect {
         let (x, y, width, height) = match target {
-            Target::Search => (12, BAR + 8, self.nav - 24, 36),
+            Target::Search if self.nav == 0 => (24, self.bar + 8, self.width - 48, self.search),
+            Target::Search => (12, self.bar + 8, self.nav - 24, self.search),
+            Target::Back => (self.width - 12 - self.back, 6, self.back, self.back_height),
+            // The page itself, which opens the list.
+            _ if self.nav == 0 => (24, self.nav_top - 8, self.width - 48, self.row.max(44)),
             // Pin About below the full list. Filtered rows follow their tab order.
             Target::About if self.group_height == 0 && row == CATEGORIES => {
-                (12, self.height - 60, self.nav - 24, 28)
+                (12, self.height - self.about - 32, self.nav - 24, self.about)
             }
-            Target::Category(_) | Target::About => (
+            _ => (
                 12,
-                96 + row as u32 * self.nav_step
+                self.nav_top
+                    + row as u32 * self.nav_step
                     + self.group_height * GROUPS.partition_point(|&start| start <= row) as u32,
                 self.nav - 24,
                 self.nav_step,
             ),
-            Target::Back => (self.width - 12 - self.back, 6, self.back, 32),
-            _ => {
-                let gap = (self.height.saturating_sub(self.content + 28) / rows.max(1) as u32)
-                    .clamp(32, 56);
-                (
-                    self.nav + 24,
-                    self.content + row as u32 * gap,
-                    self.width - self.nav - 48,
-                    gap.min(52) - 8,
-                )
-            }
         };
         Rect::new(x as i32, y as i32, width, height)
     }
@@ -433,7 +456,7 @@ fn name_matches(label: &str, query: &str) -> bool {
 pub const SYNONYMS: [(usize, &str); 9] = [
     (0, "power off,shut down,shutdown,restart,reboot,afsluiten,uitschakelen,uitzetten,opnieuw opstarten,herstarten"),
     (2, "ethernet,connections,ip address,verbindingen,ip adres"),
-    (DISPLAY, "monitor,beeldscherm"),
+    (DISPLAY, "monitor,beeldscherm,text size,font size,tekstgrootte,lettergrootte"),
     (4, "applications,programs,toepassingen,programmas"),
     (5, "accounts,profiles,switch user,profielen,wisselen"),
     (TIME_LANGUAGE, "keyboard,mouse,clock,time zone,summer time,toetsenbord,muis,klok,tijdzone,zomertijd"),
@@ -569,6 +592,12 @@ pub struct Settings {
     category: usize,
     theme: Theme,
     focus_visible: bool,
+    pub text_percent: u16,
+    /// The first line or row in view, when they do not all fit.
+    first: usize,
+    /// Whether the pages have no place beside the page, and whether their list is open.
+    compact: bool,
+    list: bool,
     pub(super) undo: Option<record::Settings>,
     /// What was stored before the last change, while Settings stays open.
     pub(super) changed: Option<record::Settings>,
@@ -587,6 +616,10 @@ impl Settings {
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
+            text_percent: 100,
+            first: 0,
+            compact: false,
+            list: false,
             undo: None,
             changed: None,
         }
@@ -605,7 +638,10 @@ impl Settings {
     }
     pub fn select(&mut self, category: usize) {
         if category <= CATEGORIES {
+            // The button with the name of the page opens the list.
+            self.list = self.compact && category == self.category && !self.list;
             self.category = category;
+            self.first = 0;
         }
     }
     pub fn cycle_theme(&mut self) {
@@ -650,18 +686,273 @@ impl Settings {
             _ => "",
         }
     }
-    /// The layout of the current page: its explanation takes the lines it needs.
-    fn layout(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
-        let mut l = Layout::new(area, scale);
-        if !view.query.is_empty() {
-            l.group_height = 0;
+    fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
+        Font::new(size, weight, scale == 2).percent(self.text_percent)
+    }
+    fn frame(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
+        let (width, height) = (area.width / scale, area.height / scale);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let title = self.font(Size::Title, Weight::Semibold, scale);
+        let row = row_height(body, scale);
+        let sign = 18 * u32::from(self.text_percent.clamp(100, 200)) / 100;
+        let back_height = row.max(32);
+        let bar = back_height + 12;
+        let search = row.max(36);
+        let nav_top = bar + 8 + search + 8;
+        let about = row.max(28);
+        let step = row.max(32);
+        let group = (small.height().div_ceil(scale) + 8).max(32);
+        // Reserve a full row for About and keep every target visible.
+        let grouped = height >= nav_top + 12 * step + 4 * group + 12;
+        let group_height = if grouped && view.query.is_empty() {
+            group
+        } else {
+            0
+        };
+        let nav_step = if grouped {
+            ((height - nav_top - 12 - 4 * group) / 12).min(row.max(34))
+        } else {
+            (height.saturating_sub(nav_top + about + 32) / CATEGORIES as u32)
+                .clamp(row.min(24), row.max(34))
+        };
+        let nav = (width / 3).min(264);
+        // At the usual size a long name is shortened; larger letters get the button.
+        let room = (nav - 24 - sign - 26) * scale;
+        let whole = || {
+            let names = categories(&UI).into_iter().map(|(name, _)| name);
+            names
+                .chain([UI.about, UI.find_settings])
+                .all(|name| bold.measure(name) <= room)
+        };
+        let beside = self.text_percent <= 100 || nav_step >= row && whole();
+        Layout {
+            width,
+            height,
+            bar,
+            back_height,
+            back: (body.measure(UI.close).div_ceil(scale) + sign + 26).max(118),
+            search,
+            nav: if beside { nav } else { 0 },
+            nav_top,
+            nav_step,
+            group_height,
+            about,
+            detail: if beside {
+                (bar + 36 + title.height().div_ceil(scale)).max(bar + 64)
+            } else {
+                nav_top + row.max(44) + 4
+            },
+            end: height - (small.height().div_ceil(scale) + 12).max(28),
+            row,
+            line: line_height(body, scale),
+            sign,
         }
-        let close = Font::new(Size::Body, Weight::Regular, scale == 2).measure(UI.close);
-        l.back = l.back.max(close.div_ceil(scale) + 44);
-        let last = self.text_bounds(area, scale, view)[1];
-        let end = (last.y - area.y) as u32 + last.height;
-        l.content = l.content.max(end.div_ceil(scale) + 12);
-        l
+    }
+    /// The controls on the page, or the pages themselves where the list has no other place.
+    fn items(&self, list: bool, view: View<'_>) -> impl Iterator<Item = Target> {
+        let mut out = [None; ROWS];
+        if list {
+            for (slot, target) in out.iter_mut().zip(navigation_targets(view.query)) {
+                *slot = Some(target);
+            }
+        } else if view.query.is_empty() {
+            let content = self.content(view.app_count, view.persistent);
+            out[..content.len()].copy_from_slice(&content);
+        }
+        out.into_iter().flatten()
+    }
+    fn flow(&self, area: Rect, scale: u32, view: View<'_>) -> Flow {
+        let l = self.frame(area, scale, view);
+        let pages = navigation_targets(view.query).count();
+        let list = l.nav == 0 && (!view.query.is_empty() || self.list && view.focus <= pages);
+        let top = if list { l.nav_top } else { l.detail };
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let step = small.height().div_ceil(scale) + LINE_GAP;
+        let mut flow = Flow {
+            list,
+            lines: 0,
+            width: l.width - l.nav - 48,
+            first: 0,
+            after: 0,
+            count: 0,
+            top,
+            rows: [Rect::new(0, 0, 0, 0); ROWS],
+            l,
+        };
+        // The undo row has its place from the start: no row moves when it comes.
+        let waits = !list
+            && view.query.is_empty()
+            && self.can_undo_change()
+            && view.persistent
+            && self.changed.is_none();
+        let rows = self.items(list, view).count();
+        let places = (rows + usize::from(waits)).max(1) as u32;
+        let mut heights = [0; ROWS];
+        for turns in [false, true] {
+            if turns {
+                flow.width -= TURN + 8;
+            }
+            flow.lines = if list {
+                0
+            } else {
+                let texts = self.texts(view).into_iter();
+                texts
+                    .map(|text| self.lines(view, text, small, flow.width * scale).count())
+                    .sum()
+            };
+            flow.count = flow.lines + rows;
+            let content = if list {
+                top
+            } else {
+                (top + flow.lines as u32 * step + 8).max(top + 36)
+            };
+            let gap = (flow.l.end.saturating_sub(content) / places).clamp(32, 56);
+            let gap = if turns { 44 } else { gap };
+            let mut total = content;
+            for (height, target) in heights.iter_mut().zip(self.items(list, view)) {
+                let label = self.label(target, view);
+                let lines = label_lines(label, body, (flow.width - flow.l.sign - 26) * scale);
+                *height =
+                    (gap.min(52) - 8).max(flow.l.row) + (lines.count() as u32 - 1) * flow.l.line;
+                total += gap.max(*height + 8);
+            }
+            let place = |flow: &mut Flow, first: usize| {
+                flow.first = first;
+                flow.after = first;
+                flow.rows = [Rect::new(0, 0, 0, 0); ROWS];
+                let mut y = top;
+                while flow.after < flow.lines && y + step <= flow.l.end {
+                    y += step;
+                    flow.after += 1;
+                }
+                if flow.after < flow.lines {
+                    return;
+                }
+                if first == 0 {
+                    y = content;
+                } else if first < flow.lines {
+                    y += 8;
+                }
+                for (row, &height) in heights.iter().enumerate().take(rows) {
+                    if flow.lines + row < first {
+                        continue;
+                    }
+                    if turns && y + height > flow.l.end {
+                        break;
+                    }
+                    let x = flow.l.nav as i32 + 24;
+                    flow.rows[row] = Rect::new(x, y as i32, flow.width, height);
+                    y += gap.max(height + 8);
+                    flow.after = flow.lines + row + 1;
+                }
+            };
+            if !turns {
+                if total <= flow.l.end + 8 {
+                    place(&mut flow, 0);
+                    flow.after = flow.count;
+                    return flow;
+                }
+                continue;
+            }
+            // No further than the end, and always with the row that has the focus.
+            let last = flow.count - 1;
+            place(&mut flow, self.first.min(last));
+            while flow.first > 0 && flow.after == flow.count {
+                let first = flow.first - 1;
+                place(&mut flow, first);
+                if flow.after < flow.count {
+                    place(&mut flow, first + 1);
+                    break;
+                }
+            }
+            let before = if list { 1 } else { 1 + pages };
+            let row = view.focus.checked_sub(before).filter(|&row| row < rows);
+            if let Some(at) = row.map(|row| flow.lines + row) {
+                if at == flow.lines {
+                    let first = flow.first;
+                    place(&mut flow, 0);
+                    if flow.after <= at {
+                        place(&mut flow, first);
+                    }
+                }
+                if at < flow.first {
+                    place(&mut flow, at);
+                }
+                while flow.after <= at {
+                    let first = flow.first + 1;
+                    place(&mut flow, first);
+                }
+            }
+        }
+        flow
+    }
+    /// Back to the top of the page, with the list of pages closed.
+    pub fn show_start(&mut self) {
+        (self.first, self.list) = (0, false);
+    }
+    /// Keep what is in view, before an event changes the focus.
+    pub fn settle(&mut self, area: Rect, scale: u32, view: View<'_>) {
+        let flow = self.flow(area, scale, view);
+        (self.first, self.compact) = (flow.first, flow.l.nav == 0);
+    }
+    /// The buttons that show what is before and after the view, and whether there is any.
+    pub fn turns(&self, area: Rect, scale: u32, view: View<'_>) -> Option<[(Rect, bool); 2]> {
+        let flow = self.flow(area, scale, view);
+        flow.turns().then(|| {
+            let x = (flow.l.width - 24 - TURN) as i32;
+            let low = flow.l.end.saturating_sub(TURN).max(flow.top + TURN + 4);
+            [(flow.top, flow.first > 0), (low, flow.after < flow.count)].map(|(y, more)| {
+                let button = Rect::new(x, y as i32, TURN, TURN);
+                (physical(area, scale, button), more)
+            })
+        })
+    }
+    /// Show the part before or after the view. Gives the control that gets the focus.
+    pub fn turn(&mut self, forward: bool, area: Rect, scale: u32, mut view: View<'_>) -> usize {
+        let flow = self.flow(area, scale, view);
+        if (forward && flow.after >= flow.count) || (!forward && flow.first == 0) {
+            return view.focus;
+        }
+        let pages = navigation_targets(view.query).count();
+        let before = if flow.list { 1 } else { 1 + pages };
+        // The list stays open while its field has the focus.
+        let still = if flow.list || !view.query.is_empty() {
+            0
+        } else {
+            category_focus(self.category)
+        };
+        view.focus = still;
+        if forward {
+            self.first = flow.after;
+        } else {
+            let old = flow.first;
+            while self.first > 0 {
+                self.first -= 1;
+                if self.flow(area, scale, view).after < old.max(1) {
+                    self.first += 1;
+                    break;
+                }
+            }
+        }
+        let flow = self.flow(area, scale, view);
+        self.first = flow.first;
+        let row = flow.rows.iter().position(|row| row.width != 0);
+        row.map_or(still, |row| before + row)
+    }
+    /// Whether Tab passes this control: a page in a list that is closed.
+    pub fn skips(&self, target: Target) -> bool {
+        self.compact && !self.list && target.is_navigation() && target != self.page()
+    }
+    /// The entry of the page that is open.
+    fn page(&self) -> Target {
+        if self.category == CATEGORIES {
+            Target::About
+        } else {
+            Target::Category(self.category)
+        }
     }
     fn texts<'a>(&self, view: View<'a>) -> [&'a str; 2] {
         let detail = if self.category == 2 && view.query.is_empty() {
@@ -684,35 +975,37 @@ impl Settings {
             .flat_map(move |part| wrap(part, font, width))
     }
 
-    /// Where `detail` and, below it, `note` are drawn.
+    /// Where `detail` and, below it, `note` are drawn, as far as they are in view.
     pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 2] {
-        let l = Layout::new(area, scale);
-        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
-        let step = font.height() + LINE_GAP * scale;
+        let flow = self.flow(area, scale, view);
+        let font = self.font(Size::Small, Weight::Regular, scale);
+        let step = font.height().div_ceil(scale) * scale + LINE_GAP * scale;
         let first = physical(
             area,
             scale,
-            Rect::new(l.nav as i32 + 24, 108, l.width - l.nav - 48, 0),
+            Rect::new(flow.l.nav as i32 + 24, flow.top as i32, flow.width, 0),
         );
-        let mut y = first.y;
-        let mut end = y;
+        let mut line = 0;
+        let mut end = first.y;
         self.texts(view).map(|text| {
-            let lines = self.lines(view, text, font, first.width).count() as u32;
-            let bounds = if lines == 0 {
-                Rect::new(first.x, end, first.width, 0)
-            } else {
-                Rect::new(first.x, y, first.width, lines * step - LINE_GAP * scale)
-            };
-            end = bounds.y + bounds.height as i32;
-            y += (lines * step) as i32;
-            bounds
+            let lines = self.lines(view, text, font, first.width).count();
+            let from = line.max(flow.first);
+            line += lines;
+            let shown = line.min(flow.after).saturating_sub(from);
+            if flow.list || shown == 0 {
+                return Rect::new(first.x, end, first.width, 0);
+            }
+            let y = first.y + ((from - flow.first) as u32 * step) as i32;
+            let height = shown as u32 * step - LINE_GAP * scale;
+            end = y + height as i32;
+            Rect::new(first.x, y, first.width, height)
         })
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
-    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 8] {
-        let mut out = [None; 8];
+    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 9] {
+        let mut out = [None; 9];
         let items: &[Target] = match self.category {
             0 => &[
                 Target::Lock,
@@ -720,7 +1013,12 @@ impl Settings {
                 Target::Shutdown,
                 Target::Restart,
             ],
-            DISPLAY => &[Target::Theme, Target::BlankTimer, Target::LockTimer],
+            DISPLAY => &[
+                Target::Theme,
+                Target::BlankTimer,
+                Target::LockTimer,
+                Target::TextSize,
+            ],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
             TIME_LANGUAGE => &[Target::Language, Target::TimeZone],
@@ -731,6 +1029,7 @@ impl Settings {
                 Target::KeepPointer,
                 Target::PrimaryButton,
                 Target::StickyKeys,
+                Target::TextSize,
             ],
             PRIVACY => &[Target::Lock],
             _ => &[],
@@ -765,6 +1064,39 @@ impl Settings {
     fn can_undo_change(&self) -> bool {
         matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
     }
+    fn label(&self, target: Target, view: View<'_>) -> &'static str {
+        match target {
+            Target::PrimaryButton if self.input.right_primary => UI.primary_right,
+            Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
+            Target::TimeZone => match self.region.clock_zone() {
+                Zone::None | Zone::Utc => UI.zone_utc,
+                Zone::Azores => UI.zone_azores,
+                Zone::Western => UI.zone_western,
+                Zone::Central => UI.zone_central,
+                Zone::Eastern => UI.zone_eastern,
+            },
+            Target::TextSize => match self.text_percent {
+                125 => UI.text_size_125,
+                150 => UI.text_size_150,
+                200 => UI.text_size_200,
+                _ => UI.text_size_100,
+            },
+            Target::BlankTimer => match self.timers.blank_minutes() {
+                0 => UI.blank_never,
+                1 => UI.blank_1,
+                5 => UI.blank_5,
+                15 => UI.blank_15,
+                _ => UI.blank_60,
+            },
+            Target::LockTimer => match self.timers.lock_minutes() {
+                1 => UI.lock_1,
+                5 => UI.lock_5,
+                15 => UI.lock_15,
+                _ => UI.lock_60,
+            },
+            _ => target.label(self.theme, view.reduced_motion, view.pointer),
+        }
+    }
     /// Tab order follows the two columns: search, categories, about, content,
     /// close. Filtering preserves target identity rather than renumbering it.
     pub fn controls(
@@ -773,38 +1105,19 @@ impl Settings {
         scale: u32,
         view: View<'_>,
     ) -> [Option<Entry>; MAX_CONTROLS] {
-        let l = self.layout(area, scale, view);
+        let flow = self.flow(area, scale, view);
+        let hidden = Rect::new(0, 0, 0, 0);
         let mut out = [None; MAX_CONTROLS];
         let mut at = 0;
-        let mut add = |target: Target, row, rows| {
+        let mut add = |target: Target, bounds: Rect| {
             out[at] = Some(Entry {
                 target,
-                bounds: physical(area, scale, l.bounds(target, row, rows)),
-                label: match target {
-                    Target::PrimaryButton if self.input.right_primary => UI.primary_right,
-                    Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
-                    Target::TimeZone => match self.region.clock_zone() {
-                        Zone::None | Zone::Utc => UI.zone_utc,
-                        Zone::Azores => UI.zone_azores,
-                        Zone::Western => UI.zone_western,
-                        Zone::Central => UI.zone_central,
-                        Zone::Eastern => UI.zone_eastern,
-                    },
-                    Target::BlankTimer => match self.timers.blank_minutes() {
-                        0 => UI.blank_never,
-                        1 => UI.blank_1,
-                        5 => UI.blank_5,
-                        15 => UI.blank_15,
-                        _ => UI.blank_60,
-                    },
-                    Target::LockTimer => match self.timers.lock_minutes() {
-                        1 => UI.lock_1,
-                        5 => UI.lock_5,
-                        15 => UI.lock_15,
-                        _ => UI.lock_60,
-                    },
-                    _ => target.label(self.theme, view.reduced_motion, view.pointer),
+                bounds: if bounds.width == 0 {
+                    hidden
+                } else {
+                    physical(area, scale, bounds)
                 },
+                label: self.label(target, view),
                 icon: match target {
                     Target::Motion if view.reduced_motion => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
@@ -814,58 +1127,79 @@ impl Settings {
             });
             at += 1;
         };
-        add(Target::Search, 0, 0);
+        add(Target::Search, flow.l.bounds(Target::Search, 0));
         for (row, target) in navigation_targets(view.query).enumerate() {
-            add(target, row, 0);
+            let bounds = if flow.list {
+                flow.rows[row]
+            } else if flow.l.nav == 0 && target != self.page() {
+                hidden
+            } else {
+                flow.l.bounds(target, row)
+            };
+            add(target, bounds);
         }
-        if view.query.is_empty() {
-            let content = self.content(view.app_count, view.persistent);
-            // The undo row has its place from the start: no row moves when it comes.
-            let waits = self.can_undo_change() && view.persistent && self.changed.is_none();
-            let count = content.iter().flatten().count() + usize::from(waits);
-            for (row, target) in content.into_iter().flatten().enumerate() {
-                add(target, row, count);
-            }
+        for (row, target) in self.items(false, view).enumerate() {
+            add(target, if flow.list { hidden } else { flow.rows[row] });
         }
-        add(Target::Back, 0, 0);
+        add(Target::Back, flow.l.bounds(Target::Back, 0));
         out
     }
     pub fn draw(&self, c: &mut Canvas<'_>, area: Rect, scale: u32, view: View<'_>) {
-        let l = self.layout(area, scale, view);
+        let flow = self.flow(area, scale, view);
+        let l = &flow.l;
         let k = colors(self.theme);
         let s = scale as i32;
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let title = self.font(Size::Title, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
         let r = |x, y, w, h| physical(area, scale, Rect::new(x, y, w, h));
         c.fill_rect(area, k.panel);
         c.fill_rect(
-            r(l.nav as i32, BAR as i32, l.width - l.nav, l.height - BAR),
+            r(
+                l.nav as i32,
+                l.bar as i32,
+                l.width - l.nav,
+                l.height - l.bar,
+            ),
             k.pane,
         );
-        c.fill_rect(r(l.nav as i32, BAR as i32, 1, l.height - BAR), k.line);
-        c.symbol(r(16, 12, 20, 20), Symbol::Settings, k.text);
-        c.text(area.x + 48 * s, area.y + 10 * s, UI.settings, bold, k.text);
-        c.text(
-            area.x + (l.nav as i32 + 24) * s,
-            area.y + 68 * s,
-            self.heading(view.query),
-            title,
+        c.fill_rect(r(l.nav as i32, l.bar as i32, 1, l.height - l.bar), k.line);
+        c.symbol(
+            r(16, (l.bar - l.sign - 2) as i32 / 2, l.sign + 2, l.sign + 2),
+            Symbol::Settings,
             k.text,
         );
-        for (text, bounds) in self
-            .texts(view)
-            .into_iter()
-            .zip(self.text_bounds(area, scale, view))
-        {
+        c.text(
+            area.x + (l.sign as i32 + 30) * s,
+            area.y + (l.bar as i32 - 44) / 2 * s + 10 * s,
+            UI.settings,
+            bold,
+            k.text,
+        );
+        if l.nav != 0 {
+            c.text(
+                area.x + (l.nav as i32 + 24) * s,
+                area.y + (l.bar as i32 + 24) * s,
+                self.heading(view.query),
+                title,
+                k.text,
+            );
+        }
+        let step = small.height().div_ceil(scale) * scale + LINE_GAP * scale;
+        let shown = self.text_bounds(area, scale, view);
+        let mut line = 0;
+        for (text, bounds) in self.texts(view).into_iter().zip(shown) {
             let mut y = bounds.y;
-            for line in self.lines(view, text, small, bounds.width) {
-                c.text(bounds.x, y, line, small, k.muted);
-                y += (small.height() + LINE_GAP * scale) as i32;
+            for part in self.lines(view, text, small, flow.width * scale) {
+                if !flow.list && (flow.first..flow.after).contains(&line) {
+                    c.text(bounds.x, y, part, small, k.muted);
+                    y += step as i32;
+                }
+                line += 1;
             }
         }
-        if l.group_height > 0 && view.query.is_empty() {
+        if l.group_height > 0 && l.nav != 0 {
             let names = [
                 UI.settings_device,
                 UI.settings_connections,
@@ -873,10 +1207,10 @@ impl Settings {
                 UI.settings_maintenance,
             ];
             for (row, label) in GROUPS.into_iter().zip(names) {
-                let b = l.bounds(Target::Category(NAVIGATION[row]), row, 0);
+                let b = l.bounds(Target::Category(NAVIGATION[row]), row);
                 c.text(
                     area.x + 22 * s,
-                    area.y + (b.y - 24) * s,
+                    area.y + (b.y - l.group_height as i32 + 8) * s,
                     label,
                     small,
                     k.muted,
@@ -887,18 +1221,42 @@ impl Settings {
         if !view.query.is_empty() && controls.iter().flatten().count() == 2 {
             c.text(
                 area.x + (l.nav as i32 + 24) * s,
-                area.y + (l.content as i32 + 16) * s,
+                area.y
+                    + if l.nav == 0 {
+                        l.nav_top as i32 + 8
+                    } else {
+                        l.detail as i32 + 52
+                    } * s,
                 UI.no_results,
                 body,
                 k.text,
             );
         }
+        for (button, more) in self
+            .turns(area, scale, view)
+            .into_iter()
+            .flatten()
+            .zip([false, true])
+        {
+            let ((b, some), down) = (button, more);
+            let ink = if some { k.text } else { k.line };
+            c.stroke_rounded_rect(b, 7 * scale, scale, ink);
+            let (x, y) = (b.x + b.width as i32 / 2, b.y + b.height as i32 / 2);
+            let tip = if down { 4 * s } else { -4 * s };
+            c.line(x - 7 * s, y - tip, x, y + tip, 2 * scale, ink);
+            c.line(x, y + tip, x + 7 * s, y - tip, 2 * scale, ink);
+        }
         for (index, entry) in controls.iter().flatten().enumerate() {
             let b = entry.bounds;
+            if b.width == 0 {
+                continue;
+            }
             let selected = entry.target == Target::Category(self.category)
                 || entry.target == Target::About && self.category == CATEGORIES;
             let navigation = entry.target.is_navigation();
-            let inset = !navigation;
+            // The page that opens the list is a button.
+            let opens = navigation && l.nav == 0 && !flow.list;
+            let inset = !navigation || opens;
             if inset || selected {
                 c.rounded_rect(b, 7 * scale, if selected { k.selection } else { k.inset });
             }
@@ -911,7 +1269,8 @@ impl Settings {
             if entry.target == Target::Search {
                 c.stroke_rounded_rect(b, 7 * scale, scale, k.line_strong);
             }
-            let icon_y = b.y + (b.height as i32 - 18 * s) / 2;
+            let sign = l.sign * scale;
+            let icon_y = b.y + (b.height as i32 - sign as i32) / 2;
             let symbol = match entry.target {
                 Target::Category(1) => Symbol::Device,
                 Target::Category(3) => Symbol::Desktop,
@@ -921,20 +1280,24 @@ impl Settings {
                 Target::OpenApp(i) => crate::apps::symbol(i),
                 _ => entry.icon.symbol(),
             };
-            c.symbol(
-                Rect::new(b.x + 10 * s, icon_y, 18 * scale, 18 * scale),
-                symbol,
-                k.muted,
-            );
+            c.symbol(Rect::new(b.x + 10 * s, icon_y, sign, sign), symbol, k.muted);
             let font = if selected { bold } else { body };
-            let room = b.width.saturating_sub(44 * scale);
-            let x = b.x + 36 * s;
+            let room = b.width.saturating_sub(sign + 26 * scale);
+            let x = b.x + 18 * s + sign as i32;
             let y = b.y + (b.height as i32 - font.height() as i32) / 2;
             // SEM1 always has the whole text; only the painted one is shortened.
             if entry.target == Target::Search && !view.query.is_empty() {
                 query_label(c, x, y, view.query, font, k.text, room);
             } else if font.measure(entry.label) <= room {
                 c.text(x, y, entry.label, font, k.text);
+            } else if !navigation || l.nav == 0 {
+                let count = label_lines(entry.label, font, room).count() as i32;
+                let step = (l.line * scale) as i32;
+                let mut y = y - (count - 1) * step / 2;
+                for line in label_lines(entry.label, font, room) {
+                    c.text(x, y, line, font, k.text);
+                    y += step;
+                }
             } else {
                 let value = entry.label.rfind(VALUE).unwrap_or(entry.label.len());
                 let (name, value) = entry.label.split_at(value);
@@ -967,6 +1330,14 @@ impl Settings {
 const VALUE: &str = " · ";
 /// Logical space between two lines of explanation.
 const LINE_GAP: u32 = 4;
+
+/// The lines of a label: a value that does not fit goes below its name.
+fn label_lines(label: &str, font: Font, room: u32) -> impl Iterator<Item = &str> {
+    let whole = font.measure(label) <= room;
+    label
+        .split(if whole { "\n" } else { VALUE })
+        .flat_map(move |part| wrap(part, font, room))
+}
 
 /// Lines of a text, split at word boundaries without allocation. The whole
 /// text is also in SEM1, including all address octets of an observation.
@@ -1156,6 +1527,7 @@ impl Client {
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         self.set_all(
             now,
+            None,
             theme,
             reduced_motion,
             pointer,
@@ -1170,6 +1542,7 @@ impl Client {
     pub(super) fn set_all(
         &mut self,
         now: u64,
+        percent: Option<u16>,
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
@@ -1189,13 +1562,17 @@ impl Client {
         } else {
             theme.to_record()
         };
-        let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
-            .ok()?
-            .with_contrast(contrast)
-            .with_pointer(pointer.0, pointer.1)
-            .with_right_primary(input.right_primary)
-            .with_sticky_keys(input.sticky_keys)
-            .with_timers(timers);
+        let desired = record::Settings::new(
+            base,
+            percent.unwrap_or(committed.text_scale_percent()),
+            reduced_motion,
+        )
+        .ok()?
+        .with_contrast(contrast)
+        .with_pointer(pointer.0, pointer.1)
+        .with_right_primary(input.right_primary)
+        .with_sticky_keys(input.sticky_keys)
+        .with_timers(timers);
         self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }

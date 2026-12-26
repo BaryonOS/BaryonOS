@@ -418,6 +418,10 @@ impl Scene {
                 .flatten()
                 .enumerate()
             {
+                // Keep the original indices as pages turn. Offscreen rows have no hit target.
+                if shell.page() == Page::Settings && control.bounds.width == 0 {
+                    continue;
+                }
                 let field = shell.field(index);
                 let mut states = if shell.enabled(index) {
                     States::ENABLED

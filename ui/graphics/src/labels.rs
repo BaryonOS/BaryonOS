@@ -859,6 +859,10 @@ catalog! {
     ins_c6_why: "This installation drive has no version that can be installed here. It can be too old, damaged or changed.", "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.";
     ins_d1_do: "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.", "Controleer of de schijf is aangesloten. Zet de computer uit voordat je hem opent. Mogelijk ondersteunt Baryon OS deze schijf nog niet.";
     ins_d1_why: "Baryon OS found no drive in this computer that it can use.", "Baryon OS heeft in deze computer geen schijf gevonden die het kan gebruiken.";
+    text_size_100: "Text size · 100%", "Tekstgrootte · 100%";
+    text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
+    text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
+    text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
 }
 
 /// The words of the current language. Read them again for every frame.
