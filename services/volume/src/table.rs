@@ -1408,7 +1408,7 @@ pub fn recover_or_unclaimed(
         let rest = &zero.states[1..];
         let unfinished = match Making::of(&first) {
             // Before the old copies are gone. A newer version still says so itself.
-            Some(Making::Erasing) => !one.newer,
+            Some(Making::Erasing) => true,
             Some(Making::Writing) => {
                 rest.iter().all(|state| *state == SectorState::Zero)
                     && one.states.iter().all(|state| {
@@ -1425,7 +1425,7 @@ pub fn recover_or_unclaimed(
                 false
             }
         };
-        if unfinished {
+        if unfinished && !zero.newer && !one.newer {
             *out = EMPTY_TABLE;
             return Ok(Recovered::Unfinished);
         }

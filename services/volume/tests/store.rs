@@ -1512,9 +1512,8 @@ fn a_record_without_meaning_does_not_stop_every_repair() {
     for (at, sector) in (place..).zip(page.as_chunks::<SECTOR>().0) {
         disk.durable.insert(at, *sector);
     }
-    let free = place_now(&store, store.layout().record_pages());
-    disk.durable.insert(free, [9; SECTOR]);
     let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Damaged);
     repair(&mut store, &mut disk).unwrap();
     assert_eq!(store.record(&mut disk, 0).unwrap().0.state, State::Lost);
     assert_eq!(versions(&mut store, &mut disk, 1), [b"neighbour"]);
@@ -1556,6 +1555,18 @@ fn a_mark_never_hides_a_volume() {
         .insert(table::address_v7(1, 0), newer.encode_sector(0));
     let opened = open_with(&mut disk, SMALL, false);
     assert_eq!(opened.err(), Some(Status::Newer));
+    // Even a single sealed header takes precedence over an interrupted first write.
+    mark[8] = 2;
+    newer.generation = 1;
+    let mut disk = Sparse::of(Image::from([
+        (0, mark),
+        (table::address_v7(1, 0), newer.encode_sector(0)),
+    ]));
+    assert_eq!(
+        open_with(&mut disk, SMALL, false).err(),
+        Some(Status::Newer)
+    );
+    assert_eq!(disk.changes, 0);
     // Something else on the range is not a volume that broke off.
     for (sector, data) in [(0, *b"BRYNMAKX"), (0, *b"XRYNMAKE"), (40, *b"BRYNMAKE")] {
         let mut other = [0; SECTOR];
@@ -1655,19 +1666,16 @@ fn the_mark_of_the_installer_is_enough_for_a_new_volume() {
     assert_eq!(open(&mut disk).health(), Health::Good);
 }
 
-/// The free blocks at the start lie under more map pages than one commit can write.
-#[test]
-fn scattered_free_blocks_at_the_start_do_not_make_an_empty_volume_full() {
-    const PAGES: u32 = 60;
-    let sectors = u64::from(PAGES + 3) * u64::from(BLOCKS_PER_PAGE) * 8;
+fn scattered(pages: u32) -> (Store, Sparse) {
+    let sectors = u64::from(pages + 3) * u64::from(BLOCKS_PER_PAGE) * 8;
     let mut disk = Sparse::default();
     let store = create_with(&mut disk, sectors, VOLUME).unwrap();
     // As after many saves and removals: four free blocks under each of the first pages.
     let mut old = *store.table();
-    old.root.free = PAGES;
+    old.root.free = pages;
     let (generation, mut clocks) = (old.generation + 1, old.clocks);
     clocks[0] += 1;
-    for free in 0..PAGES {
+    for free in 0..pages {
         let mut map = [0; CHUNK];
         let first = free * BLOCKS_PER_PAGE;
         (first + 4..first + BLOCKS_PER_PAGE).for_each(|block| mark(&mut map, block, true));
@@ -1689,7 +1697,44 @@ fn scattered_free_blocks_at_the_start_do_not_make_an_empty_volume_full() {
         change: None,
     };
     old.write_next(&mut disk, &next).unwrap();
-    let mut store = open_with(&mut disk, sectors, false).unwrap();
+    (open_with(&mut disk, sectors, false).unwrap(), disk)
+}
+
+#[test]
+fn losing_a_version_in_a_later_window_releases_its_earlier_blocks() {
+    let (mut store, mut disk) = scattered(1);
+    save(&mut store, &mut disk, 0, 0, &[1; 6 * CHUNK]).unwrap();
+    save(&mut store, &mut disk, 32, 0, b"").unwrap();
+    // A stale free map lets the next document reuse two blocks in the second window.
+    let free = store.layout().record_pages();
+    let at = place_now(&store, free + 1);
+    let mut map = [0; CHUNK];
+    seal(
+        &mut map,
+        Kind::Free,
+        free + 1,
+        store.table().generation,
+        &VOLUME,
+    );
+    for (sector, bytes) in (at..).zip(map.as_chunks::<SECTOR>().0) {
+        disk.durable.insert(sector, *bytes);
+    }
+    save(&mut store, &mut disk, 1, 0, b"keeper").unwrap();
+    disk.durable.insert(place_now(&store, free), [9; SECTOR]);
+    let mut store = open_with(&mut disk, store.table().root.sectors, false).unwrap();
+    store
+        .repair(&mut disk, &mut [[0; CHUNK]; 1], false)
+        .unwrap();
+    assert!(store.record(&mut disk, 0).unwrap().0.current.damaged);
+    assert_eq!(versions(&mut store, &mut disk, 1), [b"keeper"]);
+    let first = place_now(&store, free);
+    assert_eq!(disk.durable[&first][24], 0);
+}
+
+/// The free blocks at the start lie under more map pages than one commit can write.
+#[test]
+fn scattered_free_blocks_at_the_start_do_not_make_an_empty_volume_full() {
+    let (mut store, mut disk) = scattered(60);
     // Three versions stay and a fourth pushes one out, each as large as a save can be.
     for revision in 0..4 {
         let text = content(revision, ONE_COMMIT);
@@ -1700,4 +1745,45 @@ fn scattered_free_blocks_at_the_start_do_not_make_an_empty_volume_full() {
     assert_eq!(versions(&mut store, &mut disk, 1), [b"small"]);
     let kept = versions(&mut store, &mut disk, 0);
     assert!(kept[0] == content(3, ONE_COMMIT));
+}
+
+#[test]
+fn a_duplicate_block_in_one_map_does_not_discard_its_real_owner() {
+    use volume_core::{page, Disk};
+    let (mut store, mut disk) = created();
+    save(&mut store, &mut disk, 0, 0, &[1; 2 * CHUNK]).unwrap();
+    save(&mut store, &mut disk, 1, 0, b"keeper").unwrap();
+    save(&mut store, &mut disk, 32, 0, b"").unwrap();
+    let mut bad = store.record(&mut disk, 0).unwrap().0;
+    let mut good = store.record(&mut disk, 1).unwrap().0;
+    good.recovered = true;
+    // The broken map names the same block twice, before its owner gets a turn.
+    let mut bytes = [0; CHUNK];
+    disk.read_run(store.layout().block(good.current.top), &mut bytes)
+        .unwrap();
+    let (block, sum) = page::map_entry(&bytes, 0, store.layout().blocks)
+        .unwrap()
+        .unwrap();
+    page::put_map_entry(&mut bytes, 1, block, sum);
+    bad.current.check = page::block_sum(&VOLUME, &bytes);
+    let at = store.layout().block(bad.current.top);
+    for (sector, part) in (at..).zip(bytes.as_chunks::<SECTOR>().0) {
+        disk.durable.insert(sector, *part);
+    }
+    let at = place_now(&store, 0);
+    disk.read_run(at, &mut bytes).unwrap();
+    let generation = u64::from_le_bytes(bytes[16..24].try_into().unwrap());
+    bad.encode(&mut bytes[record_at(0).1]);
+    good.encode(&mut bytes[record_at(1).1]);
+    seal(&mut bytes, Kind::Records, 0, generation, &VOLUME);
+    for (sector, part) in (at..).zip(bytes.as_chunks::<SECTOR>().0) {
+        disk.durable.insert(sector, *part);
+    }
+    let free = place_now(&store, store.layout().record_pages());
+    disk.durable.insert(free, [9; SECTOR]);
+    let mut store = open(&mut disk);
+    repair(&mut store, &mut disk).unwrap();
+    assert!(store.record(&mut disk, 0).unwrap().0.current.damaged);
+    assert_eq!(versions(&mut store, &mut disk, 1), [b"keeper"]);
+    assert_free_map(&mut store, &mut disk);
 }

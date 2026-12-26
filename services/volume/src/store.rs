@@ -409,8 +409,16 @@ impl Store {
                 }
                 Ok(Found::Recovered | Found::Unread) | Err(Status::Corrupt | Status::Io) => {
                     damaged = true;
+                    continue;
                 }
                 Err(status) => return Err(status),
+            }
+            // A valid page checksum does not guarantee that each record can be decoded.
+            if !damaged && number < self.table.root.records {
+                damaged = (0..RECORDS_PER_PAGE).any(|slot| {
+                    let bytes = &self.page[record_at(slot).1];
+                    Record::decode(bytes, self.table.clocks[0], self.layout.blocks).is_err()
+                });
             }
         }
         if unclean && clean {
@@ -1157,9 +1165,8 @@ impl Store {
         let mut first = 0;
         while first < self.table.root.free {
             claims.iter_mut().for_each(|page| page.fill(0));
-            if !self.claim_all(disk, claims, first, verify, give_up)? {
-                (verify, first) = (true, 0);
-                self.compare(disk, verify, give_up)?;
+            if !self.claim_all(disk, claims, first, &mut verify, give_up)? {
+                first = 0;
                 continue;
             }
             let end = self.table.root.free.min(first + many as u32);
@@ -1213,37 +1220,51 @@ impl Store {
     /// `first`. A version whose block belongs to one before it is marked damaged, so the
     /// order decides: documents from a lost page come last, and in each of these two
     /// groups those whose content is right go first. A bad content alone costs nothing.
-    /// `false`: two versions of the first group have the same block, and their content was
-    /// not compared yet.
+    /// Restart at the first page after reordering or dropping versions. A discarded
+    /// version may already own blocks in a window that was published earlier.
     fn claim_all(
         &mut self,
         disk: &mut impl Disk,
         claims: &mut [Block],
         first: u32,
-        verify: bool,
+        verify: &mut bool,
         give_up: bool,
     ) -> Result<bool, Status> {
+        let mut discarded = false;
         for turn in [(false, false), (false, true), (true, false), (true, true)] {
-            let mut shared = false;
+            let (mut shared, mut invalid) = (false, false);
             self.every_version(disk, |store, disk, recovered, version| {
-                if (recovered, version.wrong) != turn || shared {
+                if (recovered, version.wrong) != turn || shared || invalid {
                     return Ok(Some(*version));
                 }
                 Ok(match store.claim(disk, version, claims, first)? {
                     Claim::Mine => Some(*version),
-                    Claim::Taken if !recovered && !verify => {
+                    Claim::Taken if !recovered && !*verify => {
                         shared = true;
                         Some(*version)
                     }
                     Claim::Unread if !give_up => return Err(Status::Io),
-                    Claim::Taken | Claim::Damaged | Claim::Unread => None,
+                    Claim::Damaged => {
+                        // A duplicate in this map can leave partial claims in the window.
+                        invalid = true;
+                        None
+                    }
+                    Claim::Taken | Claim::Unread => {
+                        discarded = true;
+                        None
+                    }
                 })
             })?;
+            if invalid {
+                return Ok(false);
+            }
             if shared {
+                self.compare(disk, true, give_up)?;
+                *verify = true;
                 return Ok(false);
             }
         }
-        Ok(true)
+        Ok(!discarded)
     }
 
     /// Let `visit` replace each version; `None` marks it damaged. It also gets whether the
