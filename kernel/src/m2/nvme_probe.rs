@@ -65,7 +65,7 @@ impl Trial {
         }
         let now = self.now();
         self.disk.close(now);
-        if result == Ok(Completion::Success) {
+        if result? == Completion::Success {
             serial::write(b"NVME:IDENTITY:MISMATCH\n");
             return Err(Error::Invalid);
         }
