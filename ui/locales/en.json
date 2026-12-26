@@ -1232,7 +1232,7 @@
    "text": "Your recovery key"
   },
   "recovery_key_why": {
-   "text": "It opens your files when you forget your password. Write it on paper.",
+   "text": "Write it on paper.",
    "critical": true
   },
   "recovery_key_once": {
