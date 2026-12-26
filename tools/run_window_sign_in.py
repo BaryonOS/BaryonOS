@@ -211,8 +211,8 @@ class First(Person):
         memory = guest_memory(self.pid)
         if ORDER not in memory:
             raise RuntimeError("this is not the memory of the guest")
-        # The place and the bytes in front of it tell whose copy it is; never the text itself.
-        left = [f"{index} at {found.start():#x} after {memory[found.start() - 24:found.start()].hex()}"
+        # Adjacent guest bytes can contain other secrets.
+        left = [f"{index} at {found.start():#x}"
                 for index, secret in enumerate(secrets) for found in re.finditer(re.escape(secret.encode()), memory)]
         if left:
             raise RuntimeError(f"secret texts are still in the memory of the guest: {'; '.join(left)}")

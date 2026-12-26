@@ -4,6 +4,7 @@ from unittest import TestCase, main, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_sign_in_update as rsu
+import run_window_sign_in as rsi
 
 LINES, TRIAL = ["BOOT:MODE:TRIAL"], ["ATTEMPT:1", "CONFIRMED"]
 
@@ -19,6 +20,17 @@ def judge(end, **changes):
 
 
 class SignInUpdate(TestCase):
+    def test_erasure_failure_does_not_log_guest_bytes(self):
+        prefix = rsi.ORDER + b"private-neighbour" * 2
+        with mock.patch.object(rsi, "guest_memory", return_value=prefix + b"sample"):
+            with self.assertRaises(RuntimeError) as failure:
+                rsi.First.gone(mock.Mock(pid=1), "sample")
+        message = str(failure.exception)
+        self.assertIn(f"0 at {len(prefix):#x}", message)
+        for data in (prefix[-24:], b"sample"):
+            self.assertNotIn(data.decode(), message)
+            self.assertNotIn(data.hex(), message)
+
     def refuses(self, end, **changes):
         with self.subTest(end, **changes), self.assertRaises(ValueError):
             judge(end, **changes)
