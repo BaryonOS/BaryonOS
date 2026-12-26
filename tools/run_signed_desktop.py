@@ -8,6 +8,10 @@ recovery slot. The verdict on the running desktop is that of
 `run_window_session_net.py --case no-nic`. The TEST recovery image is the same
 desktop under the recovery role, not a restricted recovery environment.
 
+The `usb` case is the release slot on a machine with an IOMMU and a USB keyboard, and
+without a PS/2 controller: a key on that keyboard must reach the desktop. The other
+cases have no IOMMU, so USB stays off there.
+
 The `trial` chain starts the desktop as an update on an enrolled swtpm
 (ADR-B03-KERNEL-TRIAL-CONFIRM-20261222): the kernel closes an attempt that is not
 healthy and resets, confirms the healthy one, and the loader finalizes it.
@@ -34,6 +38,8 @@ from pathlib import Path
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import incident_log
+from run_graphics import ppm
+from run_hw_inventory import IOMMU
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -141,6 +147,33 @@ class DisplayFaults(net.RelinkFault):
         self.actions.append(dict(key="f12", completed_s=round(time.monotonic() - self.started, 3)))
 
 
+class UsbKey(net.RelinkFault):
+    """Press Enter on the USB keyboard of the settled desktop: the lock page must give way to another page."""
+
+    def screen(self) -> bytes:
+        self.qmp.command("screendump", {"filename": "screen.ppm"})
+        return ppm((self.run_dir / "screen.ppm").read_bytes())[2]
+
+    def __call__(self, serial, process):
+        if self.actions or b"\nUSB:READY" not in serial or DISPLAY_SHOWN.search(serial) is None:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        before, same = None, 0
+        while same < 3:  # The desktop still draws: 10 s here, over 30 s on a hosted runner.
+            if time.monotonic() > self.deadline:
+                raise ValueError("the lock page keeps changing")
+            time.sleep(1)
+            shown = self.screen()
+            before, same = shown, same + 1 if shown == before else 0
+        self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 50})
+        # A clock or a cursor changes far less than one twentieth of the screen.
+        while sum(a != b for a, b in zip(before, self.screen())) < len(before) // 20:
+            if time.monotonic() > self.deadline:
+                raise ValueError("the USB key did not change the screen")
+            time.sleep(0.25)
+        self.actions.append(dict(key="ret", completed_s=round(time.monotonic() - self.started, 3)))
+
+
 def split(serial: bytes) -> tuple[list[str], bytes]:
     """The loader's decision lines and the output of the system it started."""
     decision, found, rest = serial.partition(SIGNED)
@@ -196,20 +229,19 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
-def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
-         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True, enrollment: bytes | None = None,
-         control: Path | None = None, failure: str | None = None, disks=None) -> tuple[bytes, bytes]:
-    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
-    `disks` adds the test disks of run_install.py."""
+def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qemu: str, roms: tuple,
+            control: Path | None = None) -> list[str]:
+    """Make the run directory of one boot and return the QEMU command; `volume` names a new volume or is an image."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
-    if enrollment is not None:
-        (directory / "esp/ENROLL").write_bytes(enrollment)
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     (directory / "store.img").write_bytes(state[0])
     (directory / "OVMF_VARS.fd").write_bytes(state[1])
-    volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    if isinstance(volume, bytes):
+        (directory / "volume.img").write_bytes(volume)
+    else:
+        volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
             "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
@@ -229,16 +261,29 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                "-device", "virtio-blk-pci,drive=store,id=storeblk,addr=0x9"]
     if control is not None:
         command += net.tpm_args(control, directory)
+    return command
+
+
+def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
+         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
+         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
+    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
+    `disks` adds the test disks of run_install.py."""
+    command = machine(directory, state, volume, qemu, roms, control)
     if failure is not None:
         debug_exit = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
         del command[debug_exit - 1:debug_exit + 1]
         command.remove("-no-reboot")
+    if usb:
+        # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
+        command[command.index("-machine") + 1] += ",i8042=off"
+        command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
     if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):
         command += table_machine(directory)
     if failure in REFUSED_PORTS:
         (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
         command += TABLE_OPTION
-    if failure == "display":
+    if failure == "display" or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
         command += disks.create(directory)
@@ -251,12 +296,15 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
                               # a loader that halts ends QEMU itself.
                               lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
-                              hook=disks.watch if disks else DisplayFaults if failure == "display" else None)
+                              hook=disks.watch if disks else DisplayFaults if failure == "display"
+                              else UsbKey if usb else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])
     if not passed or result["control_error"]:
         raise ValueError(error or result["control_error"])
+    if usb and not result["evidence"]["actions"]:
+        raise ValueError("no USB key reached the desktop")
     if directory.name == "desktop-release" and (
             table_lines(result["serial"]) != TABLE_LINES["release"]
             or b"NO_WATCHDOG" not in SESSION_LINE.findall(result["serial"].replace(b"\r", b""))):
@@ -269,7 +317,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
 
 
 def run_case(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> None:
-    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, CASES[name][1])
+    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report,
+                 CASES["release" if name == "usb" else name][1], usb=name == "usb")
     if after[0] != state[0]:
         raise ValueError("the update store changed")
     if rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
@@ -302,12 +351,19 @@ def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, *
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
 
+def registered(state: tuple[bytes, bytes], tpm: Path) -> tuple[bytes, bytes]:
+    """The computer as a finished installation leaves it: the firmware knows this TPM."""
+    name = tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
+    import run_installer_kernel as ik  # Here, because that runner takes `table_machine` from this one.
+    return state[0], ik.posed(state[1], ik.record(ik.REGISTERED, ik.registered(name=name)))
+
+
 def run_failure_tpm(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     before = report["tpm_before"] = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    enrollment = rpb.enroll(env, tpm, "own", tpm)
+    state = registered(state, tpm)
     with run_tpm.backend(report, tpm) as control:
-        run_failure(report, "failure-tpm", state, env, *machine, enrollment=enrollment, control=control)
+        run_failure(report, "failure-tpm", state, env, *machine, control=control)
     after = report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     # The restart limit hides a release for one start; a rejection would be a record here.
     changed = [index for index in ("trial", "confirm", "floor", "gen") if after[index] != before[index]]
@@ -319,16 +375,14 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
     report["boots"] = []
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    keys = rpb.OUT / "desktop-trial"
-    keys.mkdir()
-    enrollment = rpb.enroll(env, keys, "own", tpm)
+    state = registered(state, tpm)
     digest = hashlib.sha256((rpb.OUT / "d3.bin").read_bytes()[:84]).digest()
     for number, (volume, lines, trial, runs) in enumerate(TRIAL, 1):
         result = {}
         report["boots"].append(result)
         with run_tpm.backend(result, tpm) as control:
             state = boot(rpb.OUT / f"desktop-trial-{number}", state, volume, env, *machine, result, lines, trial,
-                         runs, enrollment, control)
+                         runs, control)
         facts = result["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
         confirmed = facts["confirm"].get("value")
         if number == 1 and confirmed is not None:
@@ -346,7 +400,7 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--case", action="append", choices=("release", "recovery", "trial", *FAILURE_CASES, "display"))
+    parser.add_argument("--case", action="append", choices=("release", "usb", "recovery", "trial", *FAILURE_CASES, "display"))
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -388,6 +442,7 @@ def main() -> int:
         rpb.place(display, "A", "d6")
         machine = (env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
         cases = {"release": lambda report: run_case(report, "release", (bytes(store), variables), *machine),
+                 "usb": lambda report: run_case(report, "usb", (bytes(store), variables), *machine),
                  "recovery": lambda report: run_case(report, "recovery", (bytes(damaged), variables), *machine),
                  "trial": lambda report: run_trial(report, (bytes(update), variables), *machine),
                  "failure": lambda report: run_failure(report, "failure", (bytes(failing), variables), *machine),

@@ -25,10 +25,10 @@ from common import BUILD, ROOT, save_json, source_hash
 # Keep mutated artifacts inside the scratch tree even when the caller exports CARGO_TARGET_DIR.
 RUST = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--target-dir", "target", "-p", "volume-core",
         "--lib", "--test", "service", "--test", "history", "--test", "table_v3", "--test", "install",
-        "--test", "l2_restore", "--test", "archive_v2"]
+        "--test", "l2_restore", "--test", "archive_v2", "--test", "shared_disk"]
 PYTHON = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_volume_*.py"]
 # Lanes per suite for the four cores of a hosted runner; most of a mutant's time is one core.
-LANES = {"rust": 3, "python": 3}
+LANES = {"rust": 3, "python": 3, "recovery": 1}
 TABLE = "services/volume/src/table.rs"
 CLIENT = "services/volume/src/client.rs"
 WIRE = "services/volume/src/wire.rs"
@@ -66,8 +66,19 @@ MUTANTS = [
      "                || entry.revision > clock.saturating_add(entry.excess())\n", "rust"),
     ("restore-keeps-history", SERVICE, "let restored = entry.take_history(slot);",
      "let restored = entry.history[slot];", "rust"),
-    ("flush-after-recovery", SERVICE, "                    self.flush(disk)?;\n                }\n                self.wipe_unused(disk);\n                Ok(",
-     "                    self.counters.flushes += 1;\n                }\n                self.wipe_unused(disk);\n                Ok(", "rust"),
+    ("settle-before-table", SERVICE, "        self.settle(disk)?;\n        let generation", "        let generation", "rust"),
+    ("settle-before-marker", SERVICE, "        self.settle(disk)?;\n        if table::write", "        if table::write", "rust"),
+    ("settle-before-shutdown", SERVICE, "let settled = disk.settle();", "let settled = Ok::<(), Status>(());", "rust"),
+    ("shutdown-failed-flush", SERVICE, "settled.is_err_and(|status| status != Status::Stale)", "false", "rust"),
+    ("settle-ends-uploads", "services/volume/src/store.rs", "disk.settle().inspect_err(|_| self.epoch = next_epoch())", "disk.settle()", "rust"),
+    ("same-copy-after-scan", TABLE, "if scanned != Some(out.generation) {", "if false {", "rust"),
+    ("same-copy-again", TABLE, "if out.generation != generation {", "if false {", "rust"),
+    ("read-again-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if false && self", "rust"),
+    ("read-again-only-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if flushed.is_err() && self", "rust"),
+    ("read-again-before-flush", SERVICE, "table::read_again(disk, &mut self.store.table, &mut self.cache.bytes)?;\n", "\n", "rust"),
+    ("flush-after-recovery", SERVICE, "let mut flushed = self.flush(disk);\n                // The disk was",
+     "let mut flushed = Ok(());\n                self.counters.flushes += 1;\n                // The disk was", "rust"),
+    ("retire-again-after-reset", SERVICE, "                    self.retire_first = self.store.change_lost;\n", "", "recovery"),
     ("stat-version-nonzero", CLIENT, "                && version != 0\n", "", "rust"),
     ("stat-history-nonzero", CLIENT, "revision != 0 && revision < newer", "revision < newer", "rust"),
     ("list-cursor-gate", CLIENT, "let entries = if ok { count } else { 0 };",
@@ -329,8 +340,9 @@ def main() -> int:
               "test_inputs": tests,
               "status": "running", "passed": False, "baseline": [], "mutants": []}
     with tempfile.TemporaryDirectory(prefix="volume-mutants-") as scratch:
-        suites = {"rust": RUST, "python": PYTHON}
-        lanes = [(name, lane) for name in suites for lane in range(LANES[name])]
+        # The crash sweep takes tens of seconds. Run it with the reset mutant and its baseline.
+        suites = {"rust": RUST, "python": PYTHON, "recovery": [*RUST, "--test", "lost_change"]}
+        lanes = [(name, lane) for name, count in LANES.items() for lane in range(count)]
         trees = {key: Path(scratch) / f"{key[0]}-{key[1]}" for key in lanes}
         ignore = shutil.ignore_patterns(".git", "target", "build", "__pycache__")
         for tree in trees.values():

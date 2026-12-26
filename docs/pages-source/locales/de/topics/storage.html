@@ -1,18 +1,94 @@
-<!-- source: 97da2b85 status: ai-verified -->
-<h2>Wo sollte die tägliche Arbeit liegen?</h2>
-<p>Kernaufgaben sollen auf lokalem Speicher funktionieren. Ein einziger Speicherdienst auf dem Gerät soll Dokumente, Sammlungen, deren Eigenschaften und frühere Versionen für alle Apps aufbewahren, damit sie nicht von einer einzelnen App abhängen. Bestätigte Änderungen brauchen ein ausdrücklich festgelegtes Verhalten für Dauerhaftigkeit und Wiederherstellung; ein Schreibvorgang mit ungewissem Ergebnis darf nicht als sicher gespeichert gemeldet werden.</p>
+<!-- source: 443cec45 status: ai-verified -->
+<section class="open o-storage" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-storage-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-storage-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-storage-light.webp">
+<img src="/assets/stage-storage-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture><svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C25 -30 75 -30 100 60"/></svg>
+<div class="parcel home">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280"></div>
+<div class="parcel" id="block">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280"><span class="cube">[[i-lock]]</span></div>
+<button type="button" class="spark green" data-spark="2"><span class="sr">Grüner Lichtpunkt</span></button></div>
+<div class="wrap front-say" id="part-2"><h1 id="h1">Speicher, der deiner bleibt</h1>
+<p class="lead">Dein Foto ist bei dir. Legst du eine Kopie bei jemand anderem ab, kann man sie dort nicht lesen.</p>
+<div class="row">
+<button type="button" class="btn" id="send">Kopie zu deiner Schwester</button></div>
+<p class="res" role="status" id="send-said">Links ist dein Zuhause.</p>
+<p class="label plan">Geplant. Geräte koppeln geht noch nicht</p>
+<details class="fold">
+<summary>Was darf die andere Person?[[i-plus]]</summary>
+<div>
+<p>Eigener Speicher zu Hause heißt oft NAS: ein Computer, der Dateien für andere Geräte aufbewahrt. Er kann auch bei Familie oder Freunden stehen.</p>
+<p>Wer ihn betreut, kann den Platz begrenzen, den Zugriff beenden und die Kopie entfernen, bekommt aber keine Schlüssel und kann die Dateien auf deinem Gerät nicht löschen.</p></div></details></div></div></section>
 
-<h2>Wie lässt sich ein persönliches oder gemeinsames NAS nutzen?</h2>
-<p>Der Entwurf lässt Nutzer ein persönliches NAS ausdrücklich koppeln oder Speicherplatz von Familie oder Freunden erhalten; die authentifizierte Kopplung zwischen Geräten ist noch nicht verfügbar. Der Client ist dafür ausgelegt, Inhalte, Namen und sensible Metadaten vor der Übertragung zu verschlüsseln. Der NAS-Administrator kann Kontingente festlegen, Zugriff widerrufen und gehostete Kopien entfernen, sollte aber weder Inhaltsschlüssel noch die Erlaubnis erhalten, die lokalen Kopien des Nutzers zu löschen.</p>
+<section id="part-1" class="chap tall" data-p aria-labelledby="h-part-1">
+<div class="stick">
+<div class="wrap duo">
+<header class="say">
+<h2 id="h-part-1">„Gespeichert“ nur, wenn es stimmt</h2>
+<p>Deine Arbeit liegt auf deinem eigenen Gerät. Du sollst ohne Internet weitermachen können.</p>
+<p class="label is">Läuft teilweise in einem Testcomputer</p>
+<p class="label plan">Ein Entwurf, hier nachgespielt</p>
+<details class="fold">
+<summary>Was steckt dahinter?[[i-plus]]</summary>
+<div>
+<p>Ein Speicherdienst für alle Apps, mit Eigenschaften und früheren Versionen. Fällt mittendrin der Strom aus, soll die alte Datei noch da sein.</p></div></details></header>
+<div class="sink">
+<div class="leaf">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy"></div>
+<div class="slab"><b>Dein eigener Laptop</b><i></i></div>
+<p class="state"><span class="busy">Läuft noch</span><span class="ready">[[i-check]]Gespeichert</span></p></div></div></div></section>
 
-<h2>Kann ein externer Speicheranbieter ausgewählt werden?</h2>
-<p>Der Entwurf lässt das als optionale, opake Speicherschicht zu; eine Integration mit einem Anbieter gibt es noch nicht. Der Anbieter würde verschlüsselte Objekte sowie notwendige Speicher- und Verbindungsmetadaten erhalten, etwa Kontonutzung, Objektgrößen, Zeitpunkte und IP-Adresse, nicht aber Inhaltsschlüssel von Baryon OS oder automatischen Zugriff auf andere Daten. Er ist weder eine stillschweigende Ausweichlösung noch eine Stelle für die Hinterlegung von Schlüsseln. Verfügbarkeit, Rollback und der Abfluss von Metadaten bleiben Teil des Bedrohungsmodells.</p>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap duo flip">
+<header class="say">
+<h2 id="h-part-3">Oder bei einem Anbieter deiner Wahl</h2>
+<p>Der Anbieter bekommt einen verschlossenen Block. Das Foto darin kann er nicht sehen, die drei Dinge darunter schon.</p>
+<div class="seg" role="group" aria-label="Wer den Block ansieht">
+<label><input type="radio" name="view" value="provider" checked><span>Der Anbieter</span></label>
+<label><input type="radio" name="view" value="you"><span>Du</span></label></div>
+<p class="label plan">Entworfen. Noch ist kein Anbieter angebunden</p>
+<details class="fold">
+<summary>Welche Risiken bleiben?[[i-plus]]</summary>
+<div>
+<p>Verlierst du alle deine Schlüssel, kann niemand mehr die Kopie lesen, auch wir nicht.</p>
+<p>Es gibt keine stille Ausweichlösung: Das System soll sagen, wenn eine Kopie fehlgeschlagen ist.</p></div></details></header>
+<div class="block">
+<div class="glass-block">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy"><span class="veil">[[i-lock]]</span></div>
+<ul class="tags">
+<li>[[v-size]]2,4 MB</li>
+<li>[[i-klok]]Samstag 14:06</li>
+<li>[[i-loc]]deine IP-Adresse</li></ul></div></div></section>
 
-<h2>Wie sollte sich die Synchronisierung verhalten?</h2>
-<p>Bereits autorisierte Geräte sollten die Synchronisierung innerhalb des ausgewählten Umfangs fortsetzen, einen verfügbaren lokalen Weg bevorzugen, wo es sinnvoll ist, und offline erledigte Arbeit bewahren. Gleichzeitige Änderungen, unterbrochene Übertragungen, ausgeschöpfte Kontingente, Widerruf und Identitätsänderungen erfordern ausdrücklich festgelegte Ergebnisse für Konflikte oder Wiederherstellung. Die native Integration mehrerer Geräte ist weiterhin offen.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Entwurf für NAS und Internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Verschlüsselter Objektspeicher <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Datenschutz und Datenkontrolle <span aria-hidden="true">→</span></a>
-</div>
+<section id="part-4" class="chap wide" data-p aria-labelledby="h-part-4">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-part-4">Zweimal geändert? Du wählst</h2>
+<p>Dein Computer entscheidet nicht heimlich für dich. Die andere Version bleibt erhalten.</p></header>
+<div class="clash" role="group" aria-label="Wähle, welche Version nach vorn kommt"><svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M500 0C500 80 210 30 210 120"/><path d="M500 0C500 80 790 30 790 120"/></svg>
+<button type="button" class="ver" aria-pressed="false"><small>[[i-device]]Laptop, 14:02</small><b>Samstag um drei</b><em>[[i-versies]]Frühere Version</em><span class="pick">Diese wählen</span></button>
+<button type="button" class="ver" aria-pressed="false"><small>[[v-phone]]Smartphone, 14:03</small><b>Samstag um vier</b><em>[[i-versies]]Frühere Version</em><span class="pick">Diese wählen</span></button></div>
+<div class="under">
+<p class="res" role="status" id="clash-said">Beide aufbewahrt. Noch ist nichts gewählt.</p>
+<p class="label plan">Geplant</p>
+<details class="fold">
+<summary>Und wenn es nicht klappt?[[i-plus]]</summary>
+<div>
+<p>Wird das Senden unterbrochen oder ist der Platz voll, soll dein Gerät das sagen und später weitermachen. Mehrere Geräte zusammen: Das ist noch nicht fertig.</p>
+<p>Lies die Entwürfe: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS und Internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">verschlüsselter Objektspeicher</a>.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p>
+<a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Wer kann was sehen?</h2><span>Wähle, wer schaut. Auch diese Website ist dabei.</span>[[i-fwd]]</a></div></section>
+<script type="application/json" id="say">{
+"send": "Kopie zu deiner Schwester",
+"undo": "Die Kopie entfernen",
+"gone": "Der Speicher deiner Schwester wurde gebeten, die Kopie zu entfernen. Ein Backup, das sie selbst gemacht hat, kann bleiben.",
+"sent": "Erst verschlossen, dann gesendet. Deine Schwester sieht einen Block, nicht dein Foto.",
+"front": "„{text}“ steht jetzt vorn. Die andere Version bleibt erhalten."
+}</script>

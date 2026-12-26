@@ -227,7 +227,11 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin. No account has
 a PIN yet: the service refuses that method. The wire also has the method Recovery, with
-the 32 symbols of the key without spaces and hyphens; no page offers it yet.
+the 32 symbols of the key without spaces and hyphens; the service refuses it too.
+
+**A replaced screen** gets a new endpoint. The service answers only when the process that
+the kernel names as the screen is the one that asked, so no answer to an earlier screen
+reaches a later one.
 
 **One account for now.** The wire has room for 8 accounts, listed 5 at a time.
 Each account has its own epoch index in the TPM, so a second enrolment leaves the
@@ -354,6 +358,10 @@ guess that was withdrawn, or one withdrawn before the comparison, changes no cou
 after a wrong one; after a check without a verdict it waits at least a second. The count of failures in every reply still differs, as after a
 guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
 while another lock runs.
+The adapter of the service reports an outcome for every check, also after an error
+of the TPM or its deadline; without one, `VERIFY` stays at `BUSY`. It runs an
+enrolment and a withdrawn check one after the other. A new instance starts its first
+check only when the TPM is free, because it does not know of a check of the old one.
 A lock that init starts itself ends the attempt in the service as well, and a
 `VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
 such a lock can be late. The service reads the lock epoch from the kernel then: when
@@ -407,12 +415,11 @@ password is refused, because the recovery key must also open the epoch secret of
 Until files are encrypted with keys that depend on the sign-in, a sign-in protects a
 running computer and not its disk.
 
-**Sign-in with the recovery key.** The service opens the recovery record with the key,
-without the TPM. One attempt at a time, the count of failures and the growing delay are
-those of a password; the key has 128 random bits, so that count is not what protects it.
-It only signs in: it sets no new password and changes no record. The state of the boot
-is not checked on this way, which is why it also works after the TPM or the firmware
-changed.
+**Sign-in with the recovery key.** There is none in an ordinary start. Only the
+recovery environment accepts the key (`ADR-O2-RECOVERY`, item 5). `VERIFY` with that
+method is answered `INVALID` before any work on the key and without counting a failure.
+The service opens a recovery record in one case: at first use it checks the record that
+it just made.
 
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.

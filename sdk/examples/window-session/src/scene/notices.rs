@@ -16,7 +16,7 @@ const APP: u32 = 2;
 pub(super) struct Notices {
     core: NotificationCore<{ WINDOWS + 1 }>,
     /// The id of the last message, and the clock: messages do not expire.
-    last: u64,
+    pub(super) last: u64,
     /// A row, or Close after the last one.
     focus: usize,
 }

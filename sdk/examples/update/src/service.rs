@@ -14,7 +14,10 @@ compile_error!("update-service is only for the Baryon OS x86_64-unknown-none tar
 
 mod support;
 
-use nieuw_os_sdk_runtime::{block::READ_MAX, native, BlockDevice, Error, Handle};
+use nieuw_os_sdk_runtime::{
+    block::{Unflushed, READ_MAX},
+    native, BlockDevice, Error, Handle,
+};
 use update_core::{
     decide, header_after_install, image_sector, image_sectors, manifest_sector, Decision, Header,
     ImageDigest, Manifest, Reject, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MANIFEST_SECTORS,
@@ -31,7 +34,9 @@ fn verify_manifest(_: &[u8; MANIFEST_LEN]) -> Result<Manifest, Reject> {
     );
 }
 
-const POLL_LIMIT: usize = 200_000;
+/// The kernel ends every request within its own time budget. A number of polls ends
+/// sooner on a faster computer, and leaves the request outstanding.
+const UNTIL_KERNEL: usize = usize::MAX;
 
 // Evidence words in the startup page (kernel update.rs reads these).
 const STATE: u64 = 192;
@@ -104,6 +109,7 @@ fn fail(step: u64, code: i64) -> ! {
 
 struct Disk {
     device: BlockDevice,
+    unflushed: Unflushed,
     reads: u64,
     writes: u64,
     flushes: u64,
@@ -120,13 +126,14 @@ impl Disk {
                 READ_MAX as u64,
             )
             .map_err(code)?;
-            native::block_wait(
+            let resets = native::block_wait(
                 self.device,
                 ticket,
                 &mut buffer[part * READ_MAX..(part + 1) * READ_MAX],
-                POLL_LIMIT,
+                UNTIL_KERNEL,
             )
             .map_err(code)?;
+            self.unflushed.used(resets);
             self.reads += 1;
         }
         Ok(())
@@ -134,14 +141,17 @@ impl Disk {
     fn write(&mut self, sector: u32, buffer: &[u8; SECTOR]) -> Result<(), i64> {
         tick();
         let ticket = native::block_write(self.device, u64::from(sector), buffer).map_err(code)?;
-        native::block_wait(self.device, ticket, &mut [], POLL_LIMIT).map_err(code)?;
+        let resets =
+            native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(code)?;
+        self.unflushed.used(resets);
         self.writes += 1;
         Ok(())
     }
     fn flush(&mut self) -> Result<(), i64> {
         tick();
-        let ticket = native::block_flush(self.device).map_err(code)?;
-        native::block_wait(self.device, ticket, &mut [], POLL_LIMIT).map_err(code)?;
+        let result = native::block_flush(self.device)
+            .and_then(|ticket| native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL));
+        self.unflushed.flushed(result).map_err(code)?;
         self.flushes += 1;
         Ok(())
     }
@@ -260,6 +270,7 @@ pub extern "C" fn _start() -> ! {
     let current = support::word(120);
     let mut disk = Disk {
         device: BlockDevice::from_handle(handle),
+        unflushed: Unflushed::default(),
         reads: 0,
         writes: 0,
         flushes: 0,

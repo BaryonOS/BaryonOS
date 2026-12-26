@@ -13,6 +13,45 @@ use crate::{
     Rights, SendEndpoint, MESSAGE_SIZE,
 };
 
+/// The lowest address of the stack of a process (`STACK` in `kernel/src/m2/m3.rs`). Of the
+/// larger stack that some TEST profiles have, only the upper part of this size is erased.
+const STACK: u64 = 0x7ffe_f000;
+
+/// Overwrites the unused part of the stack, where earlier calls can have left secrets: a
+/// value that moves leaves its bytes behind, and what is dropped later is only the new copy.
+///
+/// Call it from the outer loop, after a turn that can have handled a secret. The frame of
+/// the caller stays as it is, so the functions that do handle one must not be inlined there.
+#[inline(always)]
+pub fn erase_stack() {
+    // SAFETY: from the lowest address of this process's only stack to the stack pointer, where
+    // nothing is in use: the code has no red zone, and the kernel saves no context there. The
+    // instructions themselves use registers only.
+    unsafe {
+        asm!(
+            "cmp rdi, rsp",
+            "jae 2f",
+            // Words that are still zero were never used. They stay, so that the kernel can
+            // see how deep the stack went; the others become ones.
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "xor eax, eax",
+            "repe scasq",
+            "sub rdi, 8",
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "dec rax",
+            "rep stosq",
+            "2:",
+            inout("rdi") STACK => _,
+            out("rax") _,
+            out("rcx") _,
+        );
+    }
+}
+
 fn raw_call(number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut primary = number;
     let mut secondary = args[2];
@@ -331,12 +370,13 @@ pub fn grant_install(installer: ChildProcess, identity: &[u8]) -> Result<(), Err
 /// EAGAIN, for at most `limit` polls. Copies READ data into `out`; whole
 /// sectors go there directly, so its length is that of the request. A kernel
 /// error is returned unchanged; the caller decides whether it is uncertain.
+/// The answer is how often the disk was reset before this request: `block::Unflushed`.
 pub fn block_wait(
     device: BlockDevice,
     ticket: u64,
     out: &mut [u8],
     limit: usize,
-) -> Result<(), Error> {
+) -> Result<u32, Error> {
     let whole = !out.is_empty() && out.len().is_multiple_of(SECTOR_SIZE);
     if out.len() > if whole { RUN_MAX } else { READ_MAX } {
         return Err(Error::MessageSize);
@@ -355,17 +395,19 @@ pub fn block_wait(
                 0,
             ],
         ) {
-            Ok(returned) if whole => {
+            Ok(value) if whole => {
+                let (returned, resets) = block::receipt(value);
                 return if returned == out.len() as u64 {
-                    Ok(())
+                    Ok(resets)
                 } else {
                     Err(Error::InvalidMessage)
                 };
             }
-            Ok(returned) => {
+            Ok(value) => {
+                let (returned, resets) = block::receipt(value);
                 let data = block::completion(&bytes, returned, ticket, out.len())?;
                 out.copy_from_slice(data);
-                return Ok(());
+                return Ok(resets);
             }
             Err(error) if error.is_again() => yield_now()?,
             Err(error) => return Err(error),
@@ -660,6 +702,16 @@ pub fn input_read(source: Handle, out: &mut [u8; 32]) -> Result<u64, Error> {
     }
 }
 
+/// One change of a USB keyboard or mouse, for the holder of the same cap.
+pub fn input_change(source: Handle, out: &mut [u8; 4]) -> Result<u64, Error> {
+    let count = call(0x85, [source.raw(), out.as_mut_ptr() as u64, 4, 0, 0, 0])?;
+    if count == 4 {
+        Ok(count)
+    } else {
+        Err(Error::InvalidReturn)
+    }
+}
+
 /// H05 native-system-power: ask the kernel for S5. Returns only on refusal;
 /// profiles without this call answer ENOSYS (-2).
 pub fn power_off(power: Handle) -> Error {
@@ -730,6 +782,20 @@ pub fn session_open(issue: u64, user: u64) -> Result<u64, Error> {
 /// Move `key` to `state` (1 Active, 2 Locked); returns the unlock epoch.
 pub fn session_set_state(issue: u64, key: u64, state: u64) -> Result<u64, Error> {
     call(0xD3, [issue, key, state, 0, 0, 0])
+}
+
+/// [`session_open`] of the sign-in profile: the kernel opens only while `epoch`, in which
+/// the sign-in began, is still the lock epoch.
+pub fn session_open_in(issue: u64, user: u64, epoch: u64) -> Result<u64, Error> {
+    match call(0xD2, [issue, user, epoch, 0, 0, 0])? {
+        0 => Err(Error::InvalidReturn),
+        key => Ok(key),
+    }
+}
+
+/// The same for a locked session: makes `key` active.
+pub fn session_unlock_in(issue: u64, key: u64, epoch: u64) -> Result<u64, Error> {
+    call(0xD3, [issue, key, 1, epoch, 0, 0])
 }
 
 /// Retire `key`; returns the number of bound processes the kernel ended.

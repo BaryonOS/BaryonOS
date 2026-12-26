@@ -276,8 +276,6 @@ catalog! {
     internet_unverified: "Internet access has not been verified.", "Internettoegang is niet vastgesteld.";
     closed: "This app is closed.", "Deze app is gesloten.";
     theme_changed: "Appearance changed for this session.", "Weergave aangepast voor deze sessie.";
-    rights_error: "Cannot retrieve permissions right now.", "Toegangsrechten kunnen nu niet worden opgehaald.";
-    recovery_error: "Recovery settings are currently unavailable.", "Herstelinstellingen zijn nu niet beschikbaar.";
     lock_welcome: "Welcome", "Welkom";
     clock_utc: "System time · UTC", "Systeemtijd · UTC";
     clock_missing: "Date and time not available yet", "Datum en tijd nog niet beschikbaar";
@@ -337,6 +335,7 @@ catalog! {
     settings_defaulted: "No saved settings found. Defaults are in use.", "Geen opgeslagen instellingen gevonden. Standaardwaarden worden gebruikt.";
     reset_settings: "Restore defaults", "Standaard herstellen";
     undo_reset: "Undo reset", "Herstel ongedaan maken";
+    undo_change: "Undo last change", "Laatste wijziging ongedaan maken";
     settings_already_default: "Defaults already in use.", "Standaardwaarden al actief.";
     settings_reset: "Defaults restored.", "Standaardwaarden hersteld.";
     settings_restored: "Previous settings restored.", "Vorige instellingen hersteld.";
@@ -444,8 +443,6 @@ catalog! {
     lock_15: "Automatic lock · After 15 minutes", "Automatisch vergrendelen · Na 15 minuten";
     lock_60: "Automatic lock · After 60 minutes", "Automatisch vergrendelen · Na 60 minuten";
     pointer_changed: "Pointer setting changed.", "Aanwijzerinstelling aangepast.";
-    permissions: "View permissions", "Toegangsrechten bekijken";
-    recovery: "Recovery settings", "Herstelinstellingen";
     lock: "Lock screen", "Scherm vergrendelen";
     switch_user: "Switch user", "Gebruiker wisselen";
     unavailable: "App unavailable", "App niet beschikbaar";

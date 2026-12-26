@@ -169,6 +169,12 @@ pub trait Disk {
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status>;
     fn flush(&mut self) -> Result<(), Status>;
+    /// Before the first write of a table copy. On a disk that others can cause to reset, a flush
+    /// also fails for a reset from before this commit. That has to come out while the current
+    /// table still stands alone: after the write it would close the instance.
+    fn settle(&mut self) -> Result<(), Status> {
+        Ok(())
+    }
 }
 
 /// A borrowed disk is a disk, so owning adapters such as `DiskSource` also
@@ -185,6 +191,9 @@ impl<D: Disk> Disk for &mut D {
     }
     fn flush(&mut self) -> Result<(), Status> {
         (**self).flush()
+    }
+    fn settle(&mut self) -> Result<(), Status> {
+        (**self).settle()
     }
 }
 

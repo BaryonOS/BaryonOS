@@ -351,6 +351,10 @@ impl Store {
         self.epoch
     }
 
+    pub(crate) fn settle(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        disk.settle().inspect_err(|_| self.epoch = next_epoch())
+    }
+
     pub fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
         disk.flush().inspect_err(|_| self.epoch = next_epoch())
     }

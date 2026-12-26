@@ -149,9 +149,7 @@ static STATE: State = State(UnsafeCell::new(Service::EMPTY));
 /// read is `Unreadable`: the service must never format what it cannot see.
 #[inline(never)]
 fn device_head(probe: u64) -> foreign::Content {
-    let mut disk = NativeDisk {
-        device: BlockDevice::from_handle(handle(probe)),
-    };
+    let mut disk = NativeDisk::new(BlockDevice::from_handle(handle(probe)));
     let mut sectors = [[0; SECTOR]; 4];
     for (sector, buffer) in sectors.iter_mut().enumerate() {
         if disk.read(sector as u64, buffer).is_err() {
@@ -300,7 +298,7 @@ pub extern "C" fn _start() -> ! {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
-    let mut disk = NativeDisk { device };
+    let mut disk = NativeDisk::new(device);
     // SAFETY: the only access to this static; the entry runs once and never returns.
     let service = unsafe { &mut *STATE.0.get() };
     service.start(epoch, read_only);

@@ -40,6 +40,11 @@ pub enum Completion {
     Unknown,
 }
 
+/// How long a disk may take for a flush, in 100 Hz ticks: 7 s (issue 1855). A save
+/// flushes twice (the first one on an empty volume three times), and a service that waits
+/// for a save must wait longer than those two; `tests/test_volume_flush_limit.py` holds
+/// this against their limits.
+pub const FLUSH_TICKS: u64 = 700;
 /// Most sectors of one request: they fill the one bounce page.
 pub const MAX_SECTORS: u64 = 8;
 /// The byte length of 1 to `MAX_SECTORS` whole sectors.
@@ -565,6 +570,18 @@ pub struct Request {
     pub completion: Option<Completion>,
     pub operation: Operation,
     pub published: bool,
+}
+impl Request {
+    /// What a successful poll returns: the length in the lower 32 bits, and above it how often
+    /// the disk was reset after its first start and before this request. A flush makes only
+    /// those writes durable that have the same number. `None`: the number no longer fits.
+    pub const fn receipt(&self, length: u32) -> Option<u64> {
+        // The first start of the device is epoch 1.
+        match self.epoch.checked_sub(1) {
+            Some(resets) if resets <= u32::MAX as u64 => Some(resets << 32 | length as u64),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {

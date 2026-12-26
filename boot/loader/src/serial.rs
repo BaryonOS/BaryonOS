@@ -86,6 +86,9 @@ pub fn decimal(mut value: u64) {
 }
 
 pub fn fail(code: &'static [u8]) -> ! {
+    // First, because a serial port that never gets ready ends the loader.
+    #[cfg(feature = "product-boot-test")]
+    super::screen::stopped(code);
     init();
     write(b"M1:FAIL:");
     write(code);

@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Δεν είναι δυνατή η ανάκτηση των αδειών αυτή τη στιγμή.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Οι ρυθμίσεις αποκατάστασης δεν είναι διαθέσιμες αυτή τη στιγμή.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Καλώς ορίσατε",
    "source": "0e2226b5",
@@ -2351,16 +2341,6 @@
   "pointer_changed": {
    "text": "Η ρύθμιση του δείκτη άλλαξε.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Προβολή αδειών",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Ρυθμίσεις αποκατάστασης",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

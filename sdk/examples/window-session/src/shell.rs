@@ -489,6 +489,8 @@ enum Choice {
     Restore {
         desired: Record,
         previous: Option<Record>,
+        /// The last change goes back, or comes again; otherwise a reset or its undo.
+        change: bool,
     },
 }
 
@@ -577,6 +579,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     asking: TextBuf<64>,
     /// The user's last requested value, until a stored record equals it.
     wanted: Option<Choice>,
+    /// The stored record before the edits that wait for their answer.
+    before_edit: Option<Record>,
     /// A refused input must not be acknowledged by an earlier restoration.
     declined: bool,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
@@ -678,6 +682,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             wish: None,
             asking: TextBuf::new(),
             wanted: None,
+            before_edit: None,
             declined: false,
             unsaved: false,
             clock: *b"--:--",
@@ -755,6 +760,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Connects the resident settings service and queues the start-up GET.
     pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
         self.settings.undo = None;
+        self.settings.changed = None;
+        self.before_edit = None;
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
@@ -784,22 +791,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         tag: u64,
         payload: &[u8],
     ) -> bool {
-        // The confirmation may insert or remove Reset immediately before Close.
-        let close = 80 + u32::from(SettingTarget::Back.action() - 64);
-        let closing = self.page == Page::Settings && self.control_id(self.focus) == close;
+        // The confirmation may insert or remove Reset or Undo immediately before Close.
+        let id = |target: SettingTarget| 80 + u32::from(target.action() - 64);
+        let focused = (self.page == Page::Settings).then(|| self.control_id(self.focus));
+        let closing = focused == Some(id(SettingTarget::Back));
+        let undoing = focused == Some(id(SettingTarget::UndoChange));
         let outcome = self
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
         let changed = self.settings_outcome(outcome);
-        if closing && changed {
-            self.focus = self
+        if changed && (closing || undoing) {
+            let last = self
                 .settings
                 .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
                 .iter()
                 .flatten()
                 .count()
                 - 1;
+            // Without its row Undo leaves the focus on the row above, never on Close.
+            self.focus = if closing {
+                last
+            } else {
+                self.focus.min(last - 1)
+            };
         }
         changed
     }
@@ -985,17 +1000,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.input = input;
                 self.settings.timers = timers;
                 self.show_region(region);
+                // Every change that was stored can go back, also when a later one was refused.
+                let stored = self.service.as_ref().and_then(settings::Client::stored);
+                if stored.is_some() && stored != self.before_edit {
+                    self.settings.changed = self.before_edit.take().or(self.settings.changed);
+                }
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
-                    Some(Choice::Restore { desired, previous })
-                        if self.service.as_ref().and_then(settings::Client::stored)
-                            == Some(desired) =>
+                    Some(Choice::Restore {
+                        desired,
+                        previous,
+                        change,
+                    }) if self.service.as_ref().and_then(settings::Client::stored)
+                        == Some(desired) =>
                     {
                         self.wanted = None;
-                        self.settings.undo = previous.filter(|&old| old != desired);
+                        let previous = previous.filter(|&old| old != desired);
+                        (self.settings.undo, self.settings.changed) = if change {
+                            (None, previous)
+                        } else {
+                            (previous, None)
+                        };
                         if self.page != Page::Settings {
                             ""
-                        } else if desired == region.put(proto::defaults()) {
+                        } else if !change && desired == region.put(proto::defaults()) {
                             UI.settings_reset
                         } else {
                             UI.settings_restored
@@ -1090,6 +1118,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             region,
         ));
         self.settings.undo = None;
+        if self.before_edit.is_none() {
+            self.before_edit = client.stored().filter(|_| self.page == Page::Settings);
+        }
         match client.set_all(
             self.service_now,
             theme,
@@ -1138,10 +1169,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn restore_settings(&mut self) {
-        let Some(client) = self.service.as_mut() else {
-            return;
-        };
-        let Some(current) = client.stored() else {
+        let Some(current) = self.service.as_ref().and_then(settings::Client::stored) else {
             return;
         };
         let (desired, previous) = match self.settings.undo {
@@ -1151,6 +1179,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 settings::Region::of(current).put(proto::defaults()),
                 Some(current),
             ),
+        };
+        self.store_record(current, desired, previous, false);
+    }
+    /// Puts the last change back. The same row then brings it again.
+    fn undo_change(&mut self) {
+        let current = self.service.as_ref().and_then(settings::Client::stored);
+        if let (Some(current), Some(before)) = (current, self.settings.changed) {
+            self.store_record(current, before, Some(current), true);
+        }
+    }
+    fn store_record(
+        &mut self,
+        current: Record,
+        desired: Record,
+        previous: Option<Record>,
+        change: bool,
+    ) {
+        let Some(client) = self.service.as_mut() else {
+            return;
         };
         if client.busy() {
             if !matches!(self.wanted, Some(Choice::Restore { desired: pending, .. }) if pending == desired)
@@ -1166,7 +1213,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if let Some(frame) = client.set_record(self.service_now, desired) {
             self.service_out = Some(frame);
             self.declined = false;
-            self.wanted = Some(Choice::Restore { desired, previous });
+            self.before_edit = None;
+            self.wanted = Some(Choice::Restore {
+                desired,
+                previous,
+                change,
+            });
             self.set_settings_notice(UI.fs_saving);
         }
     }
@@ -1383,7 +1435,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => ["", "", "", ""],
         }
     }
-    fn local_account(&self) -> Option<AccountId> {
+    #[cfg(test)]
+    pub(crate) fn flow(&mut self) -> &mut SessionFlow {
+        &mut self.flow
+    }
+    pub(crate) fn local_account(&self) -> Option<AccountId> {
         match self.flow.selected_account() {
             Some(Account::LocalUser(id)) => Some(id),
             _ => None,
@@ -1825,6 +1881,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if page != Page::Settings {
             self.settings.undo = None;
+            self.settings.changed = None;
+            self.before_edit = None;
             if let Some(Choice::Restore { previous, .. }) = &mut self.wanted {
                 *previous = None;
             }
@@ -3043,7 +3101,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=95 => return self.activate_setting(action),
+            64..=96 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3129,6 +3187,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             SettingTarget::Motion => return self.activate(9),
             SettingTarget::Reset | SettingTarget::UndoReset => self.restore_settings(),
+            SettingTarget::UndoChange => self.undo_change(),
             SettingTarget::PointerSize => {
                 let size = match self.pointer.0 {
                     settings::PointerSize::Standard => settings::PointerSize::Large,
@@ -3225,8 +3284,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     UI.pointer_changed,
                 );
             }
-            SettingTarget::Access => self.set_settings_notice(UI.rights_error),
-            SettingTarget::Recovery => self.set_settings_notice(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),
             SettingTarget::Users => return self.activate(1),
             SettingTarget::OpenApp(index) => return self.activate_window(index),
@@ -3240,6 +3297,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn super_was_used(&mut self) {
         self.super_chord = true;
     }
+    /// Not inlined, as `mouse`: both can send a password, and what they leave on the stack is
+    /// erased after each turn.
+    #[inline(never)]
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);
@@ -3524,6 +3584,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.clear();
         }
     }
+    #[inline(never)]
     pub fn mouse(
         &mut self,
         position: (u32, u32),
@@ -5927,6 +5988,7 @@ mod profile_input_tests {
     }
 
     impl AuthBroker for OneAccount {
+        fn lock(&mut self) {}
         fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
             self.up && id == self.id && method == AuthMethod::Password
         }

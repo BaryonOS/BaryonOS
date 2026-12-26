@@ -1497,6 +1497,12 @@ pub fn recover_or_unclaimed(
         }
         Some(slot) => {
             Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
+            // A reset since the scan can bring back what this copy held before, which is
+            // older than the other copy.
+            let scanned = if slot == 0 { zero.valid } else { one.valid };
+            if scanned != Some(out.generation) {
+                return Err(Status::Io);
+            }
             // A range has one kind of table for its whole life; nothing converts it.
             if (out.format == VERSION_V7) != v7 || out.root.sectors > sectors {
                 *out = EMPTY_TABLE;
@@ -1516,6 +1522,29 @@ pub fn recover_or_unclaimed(
     }
 }
 
+/// Read the copy that recovery chose once more, whole and from the disk. The scan also
+/// touches sectors of the other copy, and one of those that cannot be read resets the disk
+/// at every mount; the chosen copy has none.
+pub fn read_again(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    buffer: &mut [u8; CHUNK],
+) -> Result<(), Status> {
+    let generation = out.generation;
+    let slot = Table::slot(generation);
+    let mut ahead = ReadAhead {
+        first: 0,
+        length: 0,
+        bytes: buffer,
+        address,
+    };
+    Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
+    if out.generation != generation {
+        return Err(Status::Io);
+    }
+    Ok(())
+}
+
 /// Persist a recognizable format marker before the first staged content or
 /// metadata write. The checksum detects damage; this marker is not an
 /// authentication mechanism.
@@ -1531,6 +1560,16 @@ pub fn write_format_marker(disk: &mut impl Disk) -> Result<(), Status> {
     put64(&mut sector, 504, checksum);
     disk.write(0, &sector)?;
     disk.flush()
+}
+
+/// Make a damaged copy invalid for good. Its content can be reused from now on,
+/// and a cut in the next save could put back exactly the bytes that are wrong.
+/// The rest stays, so a later mount still tells that a change was lost.
+pub fn retire(disk: &mut impl Disk, slot: u64) -> Result<(), Status> {
+    let mut sector = [0; SECTOR];
+    disk.read(address(slot, 0), &mut sector)?;
+    sector[TRAILER..].fill(0xff);
+    disk.write(address(slot, 0), &sector)
 }
 
 /// Whether the sectors hold only zeros. The first one with content decides, also

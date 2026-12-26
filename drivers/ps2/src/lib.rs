@@ -8,6 +8,8 @@ pub const PER_CALL_ACTIONS: usize = 8;
 pub const MAX_OPERATIONS: u32 = 8192;
 pub const MAX_DRAIN: u32 = 256;
 pub const STEP_TICKS: u64 = 64;
+/// A keyboard or mouse tests itself after a reset, which can take most of a second.
+pub const SELF_TEST_TICKS: u64 = 200;
 pub const RESET_TICKS: u64 = 1000;
 
 /// Exclusive fixed port pair: status/command=0x64, data=0x60. One method is
@@ -38,11 +40,15 @@ pub struct ResetReport {
     pub epoch: u64,
     pub discarded: u32,
     pub operations: u32,
+    /// False when the second port or the mouse on it failed. That port is then off.
+    pub mouse: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     Pending,
     Ready(ResetReport),
+    /// No such controller, or none with a working keyboard. No byte comes until the next reset.
+    Absent(ResetReport),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sample {
@@ -59,6 +65,7 @@ enum Action {
     ReadMode,
     VerifyMode,
     ControllerReply(u8),
+    MousePortReply,
     Device(u8, bool),
     Expect(u8, bool),
     Drain,
@@ -80,7 +87,7 @@ const PLAN: &[Action] = &[
     Command(0xab),
     ControllerReply(0),
     Command(0xa9),
-    ControllerReply(0),
+    MousePortReply,
     Command(0x60),
     Mode(false),
     Command(0xae),
@@ -113,12 +120,40 @@ const PLAN: &[Action] = &[
     Expect(0xfa, false),
     Done,
 ];
+/// The rest of the reset after the second port failed its test.
+const KEYBOARD_ONLY: &[Action] = &[
+    Command(0x60),
+    Mode(false),
+    Command(0xae),
+    Device(0xff, false),
+    Expect(0xfa, false),
+    Expect(0xaa, false),
+    Device(0xf5, false),
+    Expect(0xfa, false),
+    Device(0xf0, false),
+    Expect(0xfa, false),
+    Device(2, false),
+    Expect(0xfa, false),
+    // From here when the mouse failed after the keyboard was ready.
+    Command(0xa7),
+    Drain,
+    Command(0x60),
+    Mode(true),
+    Command(0x20),
+    VerifyMode,
+    Device(0xf4, false),
+    Expect(0xfa, false),
+    Done,
+];
+const MOUSE_OFF: usize = KEYBOARD_ONLY.len() - 9;
 #[derive(Clone, Copy)]
 enum State {
     Offline,
     Running,
     Ready(ResetReport),
     Failed(u64, Fault),
+    /// The computer goes on without this controller.
+    Absent(ResetReport),
     Closed,
 }
 
@@ -128,16 +163,25 @@ pub struct Controller {
     ticket: u64,
     epoch: u64,
     sequence: u64,
+    plan: &'static [Action],
     step: usize,
+    mouse: bool,
     mode: u8,
     discarded: u32,
     operations: u32,
+    /// A port without a controller always gives 0 or 0xff.
+    answered: bool,
+    /// This ticket had its second attempt.
+    again: bool,
     drained: u32,
     resends: u8,
     last_device: Option<(usize, bool)>,
     started: u64,
     advanced: u64,
     last_now: u64,
+    /// The tick in which the controller had nothing yet. The next look is in a later tick, so
+    /// that a fast caller does not use up the operations before a slow device can answer.
+    waited: Option<u64>,
 }
 impl Default for Controller {
     fn default() -> Self {
@@ -152,16 +196,21 @@ impl Controller {
             ticket: 0,
             epoch: 0,
             sequence: 1,
+            plan: PLAN,
             step: 0,
+            mouse: true,
             mode: 0,
             discarded: 0,
             operations: 0,
+            answered: false,
+            again: false,
             drained: 0,
             resends: 0,
             last_device: None,
             started: 0,
             advanced: 0,
             last_now: 0,
+            waited: None,
         }
     }
     /// No I/O. Losing the source requires a fresh protected reset; old tickets
@@ -191,18 +240,26 @@ impl Controller {
         }
         self.ticket = self.next_ticket;
         self.next_ticket = next;
+        self.again = false;
+        self.last_now = now;
+        self.start(now);
+        Ok(self.ticket)
+    }
+    fn start(&mut self, at: u64) {
+        self.answered = false;
         self.state = State::Running;
+        self.plan = PLAN;
         self.step = 0;
+        self.mouse = true;
         self.mode = 0;
         self.discarded = 0;
         self.operations = 0;
         self.drained = 0;
         self.resends = 0;
         self.last_device = None;
-        self.started = now;
-        self.advanced = now;
-        self.last_now = now;
-        Ok(self.ticket)
+        self.started = at;
+        self.advanced = at;
+        self.waited = None;
     }
     fn op(&mut self) -> Result<(), Fault> {
         self.operations = self.operations.checked_add(1).ok_or(Fault::Budget)?;
@@ -214,7 +271,9 @@ impl Controller {
     }
     fn status(&mut self, io: &mut impl Ports) -> Result<u8, Fault> {
         self.op()?;
-        Ok(io.status())
+        let status = io.status();
+        self.answered |= !matches!(status, 0 | 0xff);
+        Ok(status)
     }
     fn read(&mut self, io: &mut impl Ports) -> Result<u8, Fault> {
         self.op()?;
@@ -247,32 +306,71 @@ impl Controller {
         self.step += 1;
         self.advanced = now;
     }
+    fn wait(&mut self, now: u64) -> Result<Progress, Fault> {
+        self.waited = Some(now);
+        Ok(Progress::Pending)
+    }
+    fn wanted_mode(&self, translation: bool) -> u8 {
+        (self.mode & 0x0c) | if translation { 0x40 } else { 0 } | if self.mouse { 0 } else { 0x20 }
+    }
+    /// After a step of the mouse failed, the reset goes on with the keyboard alone. The
+    /// limits of the whole reset stay, and a keyboard that fails afterwards ends it.
+    fn leave_mouse(&mut self, now: u64, fault: Fault) -> bool {
+        let first = match self.plan[self.step] {
+            MousePortReply => 0,
+            Command(0xd4) | Device(_, true) | Expect(_, true) => MOUSE_OFF,
+            _ => return false,
+        };
+        if !matches!(
+            fault,
+            Fault::Timeout | Fault::Controller | Fault::Response | Fault::UnsupportedDevice
+        ) {
+            return false;
+        }
+        self.plan = KEYBOARD_ONLY;
+        self.step = first;
+        self.mouse = false;
+        self.last_device = None;
+        self.advanced = now;
+        self.waited = None;
+        true
+    }
     fn run(&mut self, now: u64, io: &mut impl Ports) -> Result<Progress, Fault> {
         if now < self.last_now {
             return Err(Fault::ClockRollback);
         }
         self.last_now = now;
-        if now - self.started >= RESET_TICKS || now - self.advanced >= STEP_TICKS {
+        if now < self.started {
+            return Ok(Progress::Pending);
+        }
+        let step = match self.plan[self.step] {
+            Expect(0xaa, _) => SELF_TEST_TICKS,
+            _ => STEP_TICKS,
+        };
+        if now - self.started >= RESET_TICKS || now - self.advanced >= step {
             return Err(Fault::Timeout);
         }
+        if self.waited == Some(now) {
+            return Ok(Progress::Pending);
+        }
         for _ in 0..PER_CALL_ACTIONS {
-            match PLAN[self.step] {
+            match self.plan[self.step] {
                 Command(value) => {
                     if !self.send(io, value, true)? {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     }
                     self.advance(now);
                 }
                 Mode(translation) => {
-                    let value = (self.mode & 0x0c) | if translation { 0x40 } else { 0 };
+                    let value = self.wanted_mode(translation);
                     if !self.send(io, value, false)? {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     }
                     self.advance(now);
                 }
                 Device(value, mouse) => {
                     if !self.send(io, value, false)? {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     }
                     if self.last_device.is_none() {
                         self.resends = 0;
@@ -282,25 +380,32 @@ impl Controller {
                 }
                 ReadMode | VerifyMode => {
                     let Some((mouse, byte)) = self.incoming(io)? else {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     };
                     if mouse {
                         self.discarded += 1;
                         continue;
                     }
-                    if matches!(PLAN[self.step], ReadMode) {
+                    if matches!(self.plan[self.step], ReadMode) {
                         if byte & 0x80 != 0 {
                             return Err(Fault::Controller);
                         }
                         self.mode = byte;
-                    } else if byte != ((self.mode & 0x0c) | 0x40) {
+                    // A controller without a second port may not keep the bit that turns it off.
+                    } else if (byte ^ self.wanted_mode(true)) & if self.mouse { 0xff } else { 0xdf }
+                        != 0
+                    {
                         return Err(Fault::Controller);
                     }
                     self.advance(now);
                 }
-                ControllerReply(expected) => {
+                reply @ (ControllerReply(_) | MousePortReply) => {
+                    let expected = match reply {
+                        ControllerReply(expected) => expected,
+                        _ => 0,
+                    };
                     let Some((mouse, byte)) = self.incoming(io)? else {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     };
                     if mouse {
                         self.discarded += 1;
@@ -313,7 +418,7 @@ impl Controller {
                 }
                 Expect(expected, mouse) => {
                     let Some((actual_mouse, byte)) = self.incoming(io)? else {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     };
                     // Opposite-channel input during reset is deliberately lost,
                     // counted, and covered by the mandatory new epoch/SYNC.
@@ -366,6 +471,7 @@ impl Controller {
                         epoch: self.epoch,
                         discarded: self.discarded,
                         operations: self.operations,
+                        mouse: self.mouse,
                     };
                     self.state = State::Ready(report);
                     return Ok(Progress::Ready(report));
@@ -385,11 +491,19 @@ impl Controller {
         match self.state {
             State::Closed => return Err(Fault::CounterExhausted),
             State::Ready(report) if report.ticket == ticket => return Ok(Progress::Ready(report)),
+            State::Absent(report) if report.ticket == ticket => {
+                return Ok(Progress::Absent(report))
+            }
             State::Failed(id, fault) if id == ticket => return Err(fault),
             State::Running if ticket == self.ticket => {}
             _ => return Err(Fault::WrongTicket),
         }
-        let result = self.run(now, io);
+        let mut result = self.run(now, io);
+        if let Err(fault) = result {
+            if self.leave_mouse(now, fault) {
+                result = Ok(Progress::Pending);
+            }
+        }
         if let Err(fault) = result {
             self.state = if fault == Fault::CounterExhausted {
                 State::Closed
@@ -399,11 +513,53 @@ impl Controller {
         }
         result
     }
+    /// A second attempt for the same ticket after the first reset failed, if the controller
+    /// answered at all: without it one disturbance would switch off the keyboard of a laptop
+    /// that also has USB. It starts after a pause, because a keyboard that still tests itself
+    /// does not take a command. True when the reset runs again.
+    pub fn try_again(&mut self, ticket: u64, now: u64) -> bool {
+        let due = matches!(self.state, State::Failed(id, fault)
+            if id == ticket && fault != Fault::ClockRollback)
+            && self.answered
+            && !self.again
+            && now >= self.last_now
+            && now.checked_add(SELF_TEST_TICKS + RESET_TICKS).is_some();
+        if due {
+            self.again = true;
+            self.start(now + SELF_TEST_TICKS);
+        }
+        due
+    }
+    /// For a computer where the reset failed and other input works: the controller, or the
+    /// keyboard on it, is missing or broken. Only a clock that ran back stays a failure.
+    pub fn go_without(&mut self, ticket: u64) -> Result<ResetReport, Fault> {
+        match self.state {
+            State::Failed(id, Fault::ClockRollback) if id == ticket => {
+                return Err(Fault::ClockRollback)
+            }
+            State::Failed(id, _) if id == ticket => {}
+            _ => return Err(Fault::WrongTicket),
+        }
+        self.epoch = self.epoch.checked_add(1).ok_or(Fault::CounterExhausted)?;
+        let report = ResetReport {
+            ticket,
+            epoch: self.epoch,
+            discarded: self.discarded,
+            // A reset that ran out of time before its first look has none, and one that ran out
+            // of operations has one too many. The report allows neither.
+            operations: self.operations.clamp(1, MAX_OPERATIONS),
+            mouse: false,
+        };
+        self.state = State::Absent(report);
+        Ok(report)
+    }
     /// Exactly one status and at most one FIFO read. No keyboard/mouse byte
     /// rewriting. Error status is delivered once, then a reset is mandatory.
     pub fn read_sample(&mut self, io: &mut impl Ports) -> Result<Option<Sample>, Fault> {
-        if !matches!(self.state, State::Ready(_)) {
-            return Err(Fault::NeedsReset);
+        match self.state {
+            State::Ready(_) => {}
+            State::Absent(_) => return Ok(None),
+            _ => return Err(Fault::NeedsReset),
         }
         let Some(next) = self.sequence.checked_add(1) else {
             self.state = State::Closed;
@@ -419,6 +575,10 @@ impl Controller {
             status,
             byte: io.read_data(),
         };
+        // A late byte of a mouse that is switched off belongs to nobody.
+        if !self.mouse && status & 0xe0 == 0x20 {
+            return Ok(None);
+        }
         self.sequence = next;
         if status & 0xc0 != 0 {
             self.state = State::Offline;
@@ -467,6 +627,7 @@ mod counter_tests {
             epoch: 1,
             discarded: 0,
             operations: 1,
+            mouse: true,
         });
         c.sequence = u64::MAX;
         assert_eq!(c.read_sample(&mut NoIo), Err(Fault::CounterExhausted));

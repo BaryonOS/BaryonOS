@@ -45,7 +45,7 @@ Rules:
 | Window arranging | Dragging to an edge or corner, or OS key+arrow, puts the window in a half or quarter | — |
 | Switching | Alt+Tab with thumbnails; click on a taskbar button | — |
 | System tray | Network, sound, battery, privacy indicator (§4); click opens quick settings (Wi-Fi, volume, brightness, do not disturb) | — |
-| Notifications | Notification center from clock/date; do not disturb | — |
+| Notifications | Notification center from clock/date; do not disturb | A new message in the header fades in for at most 140 ms; only with Reduce motion off does it also come a short way down, in 220 ms. When frames come too late it is there at once |
 | Files | Files app with sidebar (Recent, Desktop, Documents, Pictures, Downloads, NAS/devices) and address bar; Materiaal provides history, rights and storage status | Known folders as fixed entry points |
 | Settings | Categories: System, Devices, Network and internet, Personalization, Apps, Accounts, Time and language, Accessibility, Privacy and security, Update | Search field in Settings |
 | Recycle bin | Deleting goes to the recycle bin first; emptying it is permanent | — |
@@ -138,6 +138,15 @@ the Azores, Lisbon and London, Berlin and Paris, and Athens and Helsinki; other
 places need a list on a page of its own. Schema 8 keeps the choice in seven bits
 that were zero. "Restore defaults" keeps the zone, as it keeps the language. The
 zone is for display only: no lock, permission or certificate uses it.
+
+**Undo in Settings.** Display, Time and language, and Accessibility end with "Undo
+last change" once a change is stored. The row puts the whole record of before that
+change back, and pressed again it brings the change again. It covers one change, needs
+a stored record of before it, so not the very first change of a new system, and ends
+with a reset, a lock or leaving Settings. An undo per setting that outlasts
+Settings needs a history in the settings service and is not built. Settings shows no row
+that cannot do anything: "View permissions" and "Recovery settings" return when they
+work.
 
 **Language.** The person changes the language in Settings, Time and language, and
 every open window follows without a restart ([#1625](https://github.com/BaryonOS/BaryonOS/issues/1625)).

@@ -9,35 +9,24 @@ use capability_core::{
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
+#[cfg(feature = "test-window-session-assist")]
+#[path = "window_assist.rs"]
+mod assist;
 #[cfg(all(
     feature = "native-window-session-net",
     not(feature = "test-window-session-net-resolve")
 ))]
 #[path = "window_documents.rs"]
 mod documents;
+#[cfg(any(
+    feature = "test-window-session-sign-in",
+    feature = "test-window-session-key-gates"
+))]
+#[path = "window_erased_stacks.rs"]
+mod erased_stacks;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
-#[cfg(feature = "native-window-session-net")]
-#[path = "window_net.rs"]
-mod net;
-#[cfg(feature = "test-window-session-projects")]
-#[path = "window_projects.rs"]
-mod projects;
-#[cfg(feature = "native-window-session-qsim")]
-#[path = "window_qsim.rs"]
-mod qsim;
-#[cfg(feature = "native-window-session-settings")]
-#[path = "window_settings.rs"]
-mod settings;
-#[cfg(all(
-    feature = "native-window-session-settings",
-    feature = "native-hid-input-probe"
-))]
-compile_error!("the settings service runs only in the product window session");
-#[cfg(feature = "test-window-session-assist")]
-#[path = "window_assist.rs"]
-mod assist;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
@@ -49,12 +38,27 @@ mod keys;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_language.rs"]
 pub(super) mod language;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_net.rs"]
+mod net;
+#[cfg(feature = "test-window-session-projects")]
+#[path = "window_projects.rs"]
+mod projects;
+#[cfg(feature = "native-window-session-qsim")]
+#[path = "window_qsim.rs"]
+mod qsim;
 #[path = "window_reopen.rs"]
 mod reopen;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "native-window-session-settings")]
+#[path = "window_settings.rs"]
+mod settings;
+#[cfg(feature = "test-window-session-sign-in")]
+#[path = "window_sign_in.rs"]
+pub(super) mod sign_in;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
 #[cfg(feature = "test-window-session-projects")]
 pub(super) const PROJECTS: usize = projects::SLOT;
@@ -104,7 +108,6 @@ const _: () = assert!(
 #[cfg(all(
     feature = "native-auth-signal",
     any(
-        feature = "native-hid-input-probe",
         feature = "native-window-session-probe",
         feature = "native-session-route",
         feature = "native-window-session-qsim"
@@ -138,7 +141,6 @@ const _: () = assert!(ASSIST_SLOT == 8);
         feature = "native-window-session-probe",
         feature = "native-session-route",
         feature = "native-window-session-net",
-        feature = "native-hid-input-probe",
         feature = "native-smp",
         feature = "test-session-principal",
         feature = "native-task-grant-volume",
@@ -157,11 +159,6 @@ const APPS: [usize; APP_COUNT] = {
     }
     apps
 };
-#[cfg(all(
-    feature = "native-window-session-net",
-    feature = "native-hid-input-probe"
-))]
-compile_error!("the app slots and the HID fixture slots are separate profiles");
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
 /// INIT report word: 1 = restart after cleanup, any other value = power off.
@@ -169,11 +166,9 @@ const GROUP_IMAGE: u32 = 0x5749_4e31;
     feature = "native-window-session-probe",
     feature = "native-session-route",
     feature = "native-smp",
-    feature = "native-hid-input-probe"
 )))]
 const INIT_RESTART_INTENT: u64 = 544;
 
-#[cfg(not(feature = "native-hid-input-probe"))]
 static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
@@ -181,7 +176,6 @@ static FOREIGN_REPORTED: core::sync::atomic::AtomicBool =
 /// refused foreign device, 2 ours), and for a refused device that the block
 /// broker has submitted no write and no flush so far. After the report every
 /// poll and the teardown keep requiring zero writes and flushes.
-#[cfg(not(feature = "native-hid-input-probe"))]
 fn foreign_evidence(foreign: u64, report: u64, submitted: [u64; 3]) {
     if FOREIGN_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
         if foreign == 1 {
@@ -235,8 +229,6 @@ const SPAWN_FRAME_MARGIN: usize = 64;
 
 #[derive(Clone, Copy)]
 struct Runtime {
-    #[cfg(feature = "native-hid-input-probe")]
-    hid_stage: u64,
     generation: u64,
     surface_epoch: u64,
     input_epoch: u64,
@@ -278,7 +270,6 @@ struct Runtime {
         feature = "native-window-session-probe",
         feature = "native-session-route",
         feature = "native-smp",
-        feature = "native-hid-input-probe"
     )))]
     restart_intent: bool,
     #[cfg(any(
@@ -313,8 +304,6 @@ struct Runtime {
     input_progress: [[u64; 2]; 2],
 }
 static mut RUNTIME: Runtime = Runtime {
-    #[cfg(feature = "native-hid-input-probe")]
-    hid_stage: 0,
     generation: 1,
     surface_epoch: SURFACE_EPOCH,
     input_epoch: INPUT_EPOCH,
@@ -346,7 +335,6 @@ static mut RUNTIME: Runtime = Runtime {
         feature = "native-window-session-probe",
         feature = "native-session-route",
         feature = "native-smp",
-        feature = "native-hid-input-probe"
     )))]
     restart_intent: false,
     #[cfg(any(
@@ -408,14 +396,20 @@ const PLACE: u64 = 1000;
 /// The receiver reads number, words and number, and takes only an equal even pair.
 #[cfg(feature = "test-window-session-projects")]
 fn place(s: &State, slot: usize, pid: u64, send: u64) {
-    let changing = word(s, slot, PLACE) | 1;
-    put(s, slot, PLACE, changing);
-    put(s, slot, PLACE + 8, pid);
-    put(s, slot, PLACE + 16, send);
-    // Wrapping: the process can write its own page.
-    put(s, slot, PLACE, changing.wrapping_add(1));
+    place_at(s, slot, PLACE, pid, send);
 }
-#[cfg(not(feature = "native-hid-input-probe"))]
+#[cfg(any(
+    feature = "test-window-session-projects",
+    feature = "test-window-session-sign-in"
+))]
+fn place_at(s: &State, slot: usize, at: u64, pid: u64, send: u64) {
+    let changing = word(s, slot, at) | 1;
+    put(s, slot, at, changing);
+    put(s, slot, at + 8, pid);
+    put(s, slot, at + 16, send);
+    // Wrapping: the process can write its own page.
+    put(s, slot, at, changing.wrapping_add(1));
+}
 pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
         #[cfg(feature = "native-auth-signal")]
@@ -468,18 +462,6 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         #[cfg(feature = "native-window-session-settings")]
         settings::SLOT => settings::ELF,
         _ => panic!("window manifest image outside fixed roles"),
-    }
-}
-#[cfg(feature = "native-hid-input-probe")]
-pub(super) fn process_elf(slot: usize) -> &'static [u8] {
-    match slot {
-        SOURCE => include_bytes!(env!("NOS_HID_SOURCE_ELF")),
-        POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
-        // The existing COMP bootstrap owns focus and client100 channels. Other
-        // fixed roles run the same fixture ELF in passive mode, without grants
-        // or a bootstrap identity being inferred from test support words.
-        INIT | KEY | VOLUME | MATERIAL | COMP | CALC => include_bytes!(env!("NOS_HID_PROBE_ELF")),
-        _ => panic!("HID fixture image outside fixed roles"),
     }
 }
 fn channel(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
@@ -916,6 +898,8 @@ pub(super) fn manifest(s: &mut State) {
     if !installer::installing() {
         #[cfg(feature = "native-window-session-net")]
         net::start(s, net::EPOCH).unwrap();
+        #[cfg(feature = "test-window-session-sign-in")]
+        sign_in::manifest(s);
         services::manifest(s);
     }
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
@@ -955,8 +939,6 @@ pub(super) fn manifest(s: &mut State) {
     serial::write(b"WINDOW:MANIFEST:PASS\n");
     #[cfg(feature = "test-window-session-assist")]
     assist::verify(s);
-    #[cfg(feature = "native-hid-input-probe")]
-    serial::write(b"HID:SYNTHETIC_REPORTS:ACTUAL_IPC\n");
 }
 
 /// All group leaves are created from manifest roots. Only the compositor has
@@ -1073,6 +1055,8 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
+        #[cfg(feature = "test-window-session-sign-in")]
+        sign_in::link(s, comp, answers);
         // The links took the engine themselves.
         m4::engine().close(comp, answers).unwrap();
     }
@@ -1257,6 +1241,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::unlink(s);
     // The unlinks took the engine themselves: take it again.
     let e = m4::engine();
     close_recorded(e, init, r.compositor_control);
@@ -1377,7 +1363,6 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
                 feature = "native-window-session-probe",
                 feature = "native-session-route",
                 feature = "native-smp",
-                feature = "native-hid-input-probe"
             )))]
             {
                 runtime().restart_intent = word(s, INIT, INIT_RESTART_INTENT) == 1;
@@ -1429,7 +1414,6 @@ fn record_group_end(slot: usize, vector: u64) {
 }
 /// The display group lives and ends together. Init only holds the compositor, so the
 /// end of the input source or the input policy becomes the end of the compositor.
-#[cfg(not(feature = "native-hid-input-probe"))]
 fn end_group(s: &mut State) {
     if let Some((slot, state, code)) = runtime().group_end.take() {
         if m4::engine().process_died(s.processes[COMP].pid, state, code) {
@@ -1440,8 +1424,11 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
-    // TEST: the sign-in service ends between the gates.
-    #[cfg(feature = "test-window-session-key-gates")]
+    // TEST: the sign-in service ends between the gates, or is replaced.
+    #[cfg(any(
+        feature = "test-window-session-key-gates",
+        feature = "test-window-session-sign-in"
+    ))]
     if slot == AUTH_SLOT {
         return true;
     }
@@ -1659,7 +1646,6 @@ fn snapshots(s: &State) {
 /// set. App-reported words only, never authority; no name, content or content
 /// fingerprint (B, #1035 c7581745213: an unkeyed FNV is guessable offline).
 /// At most one record per sample tick; COUNT exposes coalesced acks.
-#[cfg(not(feature = "native-hid-input-probe"))]
 fn save_ack(s: &State) {
     if cfg!(any(
         feature = "native-window-session-probe",
@@ -1682,7 +1668,6 @@ fn save_ack(s: &State) {
         print_number(b"SAVE:ACK:LENGTH:", word(s, MATERIAL, 448));
     }
 }
-#[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn poll(s: &mut State) {
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
@@ -1699,6 +1684,8 @@ pub(super) fn poll(s: &mut State) {
     language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::poll(s);
     #[cfg(all(
         feature = "native-window-session-net",
         not(feature = "test-window-session-net-resolve")
@@ -1719,6 +1706,11 @@ pub(super) fn poll(s: &mut State) {
     system::latch();
     #[cfg(feature = "test-window-session-key-gates")]
     key_gates::poll(s);
+    #[cfg(any(
+        feature = "test-window-session-sign-in",
+        feature = "test-window-session-key-gates"
+    ))]
+    erased_stacks::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -1751,6 +1743,9 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 192) == 1
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
+            // Otherwise an update that nobody can sign in to is kept, without a way back.
+            #[cfg(feature = "test-window-session-sign-in")]
+            let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }
         // #1209: once the volume serves, report the probe outcome once and
@@ -1828,6 +1823,11 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     if !r.init_done {
+        return;
+    }
+    // The end of init asked for a wipe of this stack, which runs on the way back to ring 3.
+    #[cfg(feature = "native-window-session-auth")]
+    if system::wipe_waits() && s.ticks.saturating_sub(r.stop_tick) < 300 {
         return;
     }
     #[cfg(feature = "native-window-session-keylock")]
@@ -2008,110 +2008,6 @@ pub(super) fn poll(s: &mut State) {
         }
         crate::m2::power::off();
     }
-    serial::exit(0x10)
-}
-
-/// Test-only observer for actual ring3 source/policy/client IPC. Synthetic
-/// report production and all event/cancellation assertions remain in userspace.
-/// Support words coordinate a fixed script; they never select grants or PIDs.
-#[cfg(feature = "native-hid-input-probe")]
-pub(super) fn poll(s: &mut State) {
-    keyring::broker_tick(s);
-    m5::broker_tick(s);
-    require(!s.unexpected && s.ticks < 2_000, b"HID_TIMEOUT_OR_EVENT");
-    require(
-        s.processes[..8].iter().all(|p| p.status != Status::Dead),
-        b"HID_ACTOR_DIED",
-    );
-    for (slot, at) in [(SOURCE, 792), (COMP, 792), (POLICY, 480)] {
-        require(word(s, slot, at) == 0, b"HID_USER_FAILURE");
-    }
-    let stage = runtime().hid_stage;
-    if stage == 0 {
-        // Both bootstrap parsers run before the observer writes reserved words.
-        if word(s, SOURCE, 784) == 1 && word(s, COMP, 784) == 1 {
-            put(s, COMP, 760, 1);
-        }
-        if word(s, SOURCE, 784) != 1 || word(s, COMP, 784) != 2 || word(s, POLICY, 472) != 1 {
-            return;
-        }
-        serial::write(b"HID:BOOT:PASS\n");
-        runtime().hid_stage = 1;
-        return;
-    }
-    require(stage <= 7, b"HID_STAGE");
-    for slot in [SOURCE, COMP] {
-        let done = word(s, slot, 776);
-        require(
-            done == stage || done.checked_add(1) == Some(stage),
-            b"HID_STAGE_ORDER",
-        );
-        if done != stage {
-            put(s, slot, 768, stage);
-            return;
-        }
-    }
-    // The policy publishes diagnostics after its IPC step. A caller may have
-    // received the final reply before that userspace instruction runs; await
-    // the bounded observation instead of turning scheduling into a false fail.
-    if stage == 7 && word(s, POLICY, 416) < 2 {
-        return;
-    }
-    const MARKERS: [&[u8]; 7] = [
-        b"HID:KEYBOARD:PASS\n",
-        b"HID:MOUSE:PASS\n",
-        b"HID:FOCUS:PASS\n",
-        b"HID:RESET:PASS\n",
-        b"HID:DETACH:PASS\n",
-        b"HID:REATTACH:PASS\n",
-        b"HID:REJECT:PASS\n",
-    ];
-    serial::write(MARKERS[stage as usize - 1]);
-    if stage < 7 {
-        runtime().hid_stage = stage + 1;
-        return;
-    }
-    for (slot, at, expected, label) in [
-        (SOURCE, 800, 11, b"HID:SOURCE_PUBLICATIONS:".as_slice()),
-        (SOURCE, 808, 6, b"HID:SOURCE_REJECTIONS:".as_slice()),
-        (COMP, 800, 10, b"HID:CLIENT_EVENTS:".as_slice()),
-        (COMP, 808, 4, b"HID:CLIENT_CANCELS:".as_slice()),
-        (COMP, 816, 1, b"HID:STALE_ACK:".as_slice()),
-        (COMP, 824, 1, b"HID:ROLE_DENIAL:".as_slice()),
-        // StaleAck and WrongRole are both canonical negative policy replies.
-        (POLICY, 416, 2, b"HID:POLICY_REJECTIONS:".as_slice()),
-        // The production adapter records a four-ingress checked-rights mask.
-        (POLICY, 464, 15, b"HID:POLICY_RECEIVE_RIGHTS:".as_slice()),
-    ] {
-        let actual = word(s, slot, at);
-        print_number(label, actual);
-        require(actual == expected, b"HID_COUNTS");
-    }
-    // Fixed kernel-owned process slots only; no diagnostic word controls death.
-    for slot in 0..8 {
-        m4::engine().process_died(s.processes[slot].pid, PROCESS_KILLED, 0);
-        s.processes[slot].status = Status::Dying;
-        s.cleanup(slot);
-    }
-    let stats = m4::engine().stats();
-    require(
-        stats.processes == 0
-            && stats.handles == 0
-            && stats.queued_messages == 0
-            && m4::engine().check_invariants(),
-        b"HID_ENGINE_CLEANUP",
-    );
-    let r = *runtime();
-    let grown = s
-        .kernel
-        .owned_table_count()
-        .checked_sub(r.kernel_tables)
-        .unwrap();
-    require(
-        s.free_count().checked_add(grown) == Some(r.baseline),
-        b"HID_FRAME_CLEANUP",
-    );
-    serial::write(b"HID:CLEANUP:PASS\nHID:CASE:PASS\nM1:PASS\n");
     serial::exit(0x10)
 }
 

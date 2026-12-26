@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""QEMU-only native USB HID transport, directional DMA and unplug verification.
+"""USB keyboards and mice on the native kernel in QEMU: input, unplugging, hubs and refusals.
 
-QMP uses private process pipes and one shared deadline. Input is introduced by
-QEMU's documented input-send-event command, never by a guest PS/2 injection.
+One image serves every case: it shows each change of input on the serial line and stops when
+Escape is released. QMP uses private process pipes and one shared deadline. Input comes from
+QEMU's documented input-send-event command, never from the PS/2 keyboard.
 """
 from __future__ import annotations
 
@@ -15,89 +16,110 @@ import time
 from common import BUILD, save_json, sha256, source_hash
 from run_graphics import QmpPipe
 
-FEATURES = {"reports": "native-usb-hid-probe", "readonly": "test-usb-hid-readonly-fault",
-            "reattach": "native-usb-hid-reattach", "reattach-mouse": "native-usb-hid-mouse-reattach",
-            "refuse-hub": "native-usb-hid-refusal", "refuse-tablet": "native-usb-hid-refusal",
-            "refuse-hs-kbd": "native-usb-hid-refusal", "refuse-storage": "native-usb-hid-refusal"}
-# H02-T5: the guest-visible refusal reason per out-of-profile device on root
-# port 1. High-speed keyboard and storage share SPEED: QEMU attaches usb-storage
-# at high speed on this USB2-only controller, so its class is never reached.
-REFUSALS = {"refuse-hub": "HUB", "refuse-tablet": "NOT_BOOT", "refuse-hs-kbd": "SPEED",
-            "refuse-storage": "SPEED"}
+FEATURE = "native-xhci-probe"
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
-START = ("USB:BEGIN", "USB:PAGING:PASS", "USB:DOMAIN:PASS", "USB:BUS_MASTER:CONTAINED")
-REPORTS = ("USB:ENUM:KEYBOARD", "USB:ENUM:MOUSE", "USB:PROTOCOL:PASS", "USB:READY",
-           "USB:KEY_DOWN", "USB:KEY_UP", "USB:MOUSE_DOWN", "USB:MOUSE_UP", "USB:HELD_KEY",
-           "USB:UNPLUG_CLEAR:PASS", "USB:STALE_TOKEN:DENIED", "USB:REPORTS:PASS")
-# QEMU 8.2.2 reuses the disabled slot; USB:REATTACH:SLOT_NEW is a different,
-# unaccepted observation for this oracle.
-REATTACH = ("USB:REATTACH:DETACHED", "USB:REATTACH:ENUM:KEYBOARD", "USB:REATTACH:SLOT_REUSED",
-            "USB:REATTACH:STALE_DENIED", "USB:REATTACH:READY", "USB:REATTACH:KEY_DOWN",
-            "USB:REATTACH:KEY_UP", "USB:REATTACH:UNPLUG:PASS", "USB:ATTACH:BUDGET_DENIED",
-            "USB:RETIRED:UNCHANGED")
-# The keyboard is retired first, so QEMU's lowest-free Enable Slot is expected
-# to give the generation-2 mouse the keyboard's slot. SLOT_REUSED:MOUSE and
-# SLOT_NEW are different, unaccepted observations for this oracle.
-REATTACH_MOUSE = ("USB:REATTACH:HELD_BUTTON", "USB:REATTACH:DETACHED", "USB:REATTACH:ENUM:MOUSE",
-                  "USB:REATTACH:SLOT_REUSED:KEYBOARD", "USB:REATTACH:STALE_DENIED",
-                  "USB:REATTACH:READY", "USB:REATTACH:MOUSE_DOWN", "USB:REATTACH:MOUSE_UP",
-                  "USB:REATTACH:UNPLUG:PASS", "USB:ATTACH:BUDGET_DENIED", "USB:RETIRED:UNCHANGED")
-# After the refusal: port-2 mouse service, the refused device's unplug, and
-# same-port recovery with an in-profile keyboard as a new generation.
-REFUSAL = ("USB:REFUSE:PORT_HELD", "USB:ENUM:MOUSE", "USB:REFUSE:READY", "USB:REFUSE:MOUSE_DOWN",
-           "USB:REFUSE:MOUSE_UP", "USB:REFUSE:UNPLUG:PASS", "USB:REFUSE:RECOVER:KEYBOARD",
-           "USB:REFUSE:RECOVER:READY", "USB:REFUSE:RECOVER:KEY_DOWN", "USB:REFUSE:RECOVER:KEY_UP")
-END = ("USB:GUARD:UNCHANGED", "USB:QUIESCE:PASS", "USB:PAGES:RETAINED", "USB:PASS")
+START = ("XHCI:BEGIN", "USB:PAGES:0000000000000025", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS",
+         "XHCI:BUS_MASTER:CONTAINED")
+END = ("USB:OFF", "XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
 MAX_OUTPUT = 4 * 1024 * 1024
+READY, REMOVED = "USB:READY", "USB:REMOVED"
+NO_INPUT = "USB:REFUSED:0000000000000001"
 
 
-def markers(case: str) -> tuple[str, ...]:
-    if case not in FEATURES:
+def record(kind: int, first: int = 0, second: int = 0) -> str:
+    return f"USB:INPUT:{kind << 24 | (first & 255) << 16 | (second & 255) << 8:016x}"
+
+
+# One step: a QMP command, or None, and the lines that must follow it.
+def key(name: str, usage: int, down: bool, *lines: str) -> tuple:
+    event = {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": name}}}
+    return "input-send-event", {"events": [event]}, lines or (record(1, usage, down),)
+
+
+def button(down: bool, *lines: str) -> tuple:
+    event = {"type": "btn", "data": {"down": down, "button": "left"}}
+    return "input-send-event", {"events": [event]}, lines or (record(2, 0, down),)
+
+
+def move(x: int, y: int) -> tuple:
+    events = [{"type": "rel", "data": {"axis": axis, "value": value}} for axis, value in (("x", x), ("y", y))]
+    return "input-send-event", {"events": events}, (record(3, x, y),)
+
+
+def unplug(device: str, *lines: str) -> tuple:
+    return "device_del", {"id": device}, (*lines, REMOVED)
+
+
+def plug(device: dict, *lines: str) -> tuple:
+    return "device_add", device, lines or (READY,)
+
+
+def _device(driver: str, name: str, port: str, **more) -> dict:
+    return {"driver": driver, "id": name, "bus": "xhci.0", "port": port, **more}
+
+
+KEYBOARD = _device("usb-kbd", "keyboard", "1", usb_version=1)
+FAST_KEYBOARD = _device("usb-kbd", "keyboard", "1", usb_version=2)
+MOUSE = _device("usb-mouse", "mouse", "2", usb_version=1)
+HUB = _device("usb-hub", "hub", "1")
+FAR_KEYBOARD = _device("usb-kbd", "far", "1.2", usb_version=1)
+# Another device behind the same IOMMU, which writes to memory when the guest asks for it.
+NEIGHBOUR = {"driver": "edu", "id": "neighbour", "bus": "pcie.0", "addr": "0x7"}
+OTHER_CONTROLLER = {"driver": "qemu-xhci", "id": "other", "bus": "pcie.0", "addr": "0x8"}
+TABLET = _device("usb-tablet", "refused", "1", usb_version=1)
+STORAGE = _device("usb-storage", "refused", "1", drive="refused-disk")
+
+BOTH = (None, None, (READY, READY))
+STOP = (key("esc", 0x29, True), key("esc", 0x29, False, record(1, 0x29), record(4)))
+# QEMU still counts the key as held after its keyboard is gone; nothing may arrive.
+LET_GO = (key("b", 5, False, ""), button(False, ""))
+REPORTS = (BOTH, key("a", 4, True), key("a", 4, False), move(7, -3), button(True), button(False),
+           key("shift", 0xe1, True), key("shift", 0xe1, False), *STOP)
+REPLUG = (BOTH, *(3 * (
+    key("b", 5, True), unplug("keyboard", record(1, 5)), LET_GO[0], plug(KEYBOARD),
+    button(True), unplug("mouse", record(2)), LET_GO[1], plug(MOUSE), move(-4, 6))), *STOP)
+# The driver begins with the highest port.
+REFUSED = ((None, None, (READY, NO_INPUT)), button(True), button(False),
+           ("device_del", {"id": "refused"}, ()), plug(KEYBOARD), key("a", 4, True), key("a", 4, False), *STOP)
+CASES = {
+    "reports": ((KEYBOARD, MOUSE), REPORTS),
+    "amd-reports": ((KEYBOARD, MOUSE), REPORTS),
+    "fast-keyboard": ((FAST_KEYBOARD, MOUSE), REPORTS),
+    "replug": ((KEYBOARD, MOUSE), REPLUG),
+    "hub": ((HUB, FAR_KEYBOARD, MOUSE), (
+        BOTH, key("a", 4, True), key("a", 4, False), key("b", 5, True),
+        unplug("hub", record(1, 5)), LET_GO[0], plug(KEYBOARD), *STOP)),
+    "neighbour": ((NEIGHBOUR, OTHER_CONTROLLER, KEYBOARD, MOUSE), (
+        BOTH, key("a", 4, True), key("a", 4, False, record(1, 4), "XHCI:NEIGHBOUR:STOPPED"),
+        move(7, -3), button(True), button(False), *STOP)),
+    "refuse-tablet": ((TABLET, MOUSE), REFUSED),
+    "refuse-storage": ((STORAGE, MOUSE), REFUSED),
+}
+
+
+def start_of(case: str) -> tuple[str, ...]:
+    # First without translation: there the write of the other device arrives.
+    return (START[0], "XHCI:NEIGHBOUR:WRITES", *START[1:]) if case == "neighbour" else START
+
+
+def lines_of(case: str) -> tuple[str, ...]:
+    """Every USB and xHCI line of the case, in order."""
+    if case not in CASES:
         raise ValueError("Unknown USB HID fixture case")
-    if case in REFUSALS:
-        # A refusal after Enable Slot must first prove the slot is disabled.
-        slot = ("USB:REFUSE:SLOT_DISABLED",) if REFUSALS[case] != "SPEED" else ()
-        return START + slot + ("USB:REFUSE:" + REFUSALS[case],) + REFUSAL + END
-    body = {"reports": REPORTS, "reattach": REPORTS + REATTACH, "reattach-mouse": REPORTS + REATTACH_MOUSE,
-            "readonly": ("USB:READONLY:WRITE_DENIED",)}[case]
-    return START + body + END
+    return (*start_of(case), *(line for step in CASES[case][1] for line in step[2] if line), *END)
 
 
-def refused_device(case: str, image: str) -> list[str]:
-    """QEMU arguments for the out-of-profile device on root port 1."""
-    if case not in REFUSALS:
-        raise ValueError("Not a USB refusal case")
-    device = {"refuse-hub": "usb-hub,id=usb-refused,bus=xhci.0,port=1",
-              "refuse-tablet": "usb-tablet,id=usb-refused,bus=xhci.0,port=1,usb_version=1",
-              "refuse-hs-kbd": "usb-kbd,id=usb-refused,bus=xhci.0,port=1,usb_version=2",
-              "refuse-storage": "usb-storage,id=usb-refused,drive=refused-disk,bus=xhci.0,port=1"}[case]
-    if case != "refuse-storage":
-        return ["-device", device]
+def devices(case: str, image: str) -> list[str]:
+    """QEMU arguments for the devices that are there from the start."""
     if "," in image:
         raise ValueError("Unexpected USB storage image path")
-    return ["-drive", f"if=none,id=refused-disk,format=raw,file={image}", "-device", device]
-
-
-def _keyboard(device_id: str) -> dict:
-    # Same root port and USB 1.1 profile as the boot-time keyboard.
-    return {"driver": "usb-kbd", "id": device_id, "bus": "xhci.0", "port": "1", "usb_version": 1}
-
-
-def _mouse(device_id: str) -> dict:
-    # Same root port and USB 1.1 profile as the boot-time mouse.
-    return {"driver": "usb-mouse", "id": device_id, "bus": "xhci.0", "port": "2", "usb_version": 1}
-
-
-def _key(name: str, down: bool) -> dict:
-    return {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": name}}}
-
-
-def _button(down: bool) -> dict:
-    return {"type": "btn", "data": {"down": down, "button": "left"}}
-
-
-def _move(axis: str, value: int) -> dict:
-    return {"type": "rel", "data": {"axis": axis, "value": value}}
+    args = []
+    for device in CASES[case][0]:
+        if "drive" in device:
+            args += ["-drive", f"if=none,id={device['drive']},format=raw,file={image}"]
+        args += ["-device", ",".join([device["driver"], *(f"{name}={value}" for name, value in device.items()
+                                                          if name != "driver")])]
+    return args
 
 
 def _output(path: Path) -> bytes:
@@ -106,17 +128,22 @@ def _output(path: Path) -> bytes:
     return path.read_bytes()
 
 
-def _wait_marker(process, path: Path, marker: str, deadline: float) -> None:
+def _wait_lines(process, path: Path, expected: list[str], deadline: float) -> None:
+    """Waits until the guest has shown exactly these USB lines."""
     while time.monotonic() < deadline:
         output = _output(path).decode("utf-8", errors="replace")
-        if "FAIL" in output or "PANIC" in output or "USB-DIAG:REJECT:" in output:
-            raise RuntimeError("Guest rejected USB fixture before " + marker)
-        if marker in output.splitlines():
+        if "FAIL" in output or "PANIC" in output or "USB:STOPPED" in output:
+            raise RuntimeError("The guest failed before " + expected[-1])
+        # The last line may still be incomplete.
+        shown = [line for line in output.split("\n")[:-1] if line.startswith(("USB:", "XHCI:"))]
+        if shown[:len(expected)] == expected:
             return
+        if any(a != b for a, b in zip(shown, expected)):
+            raise RuntimeError(f"Expected {expected}, but the guest showed {shown}")
         if process.poll() is not None:
-            raise RuntimeError("Guest exited before " + marker)
+            raise RuntimeError("The guest ended before " + expected[-1])
         time.sleep(min(0.01, max(0, deadline - time.monotonic())))
-    raise TimeoutError("USB fixture exceeded shared deadline before " + marker)
+    raise TimeoutError("USB fixture exceeded shared deadline before " + expected[-1])
 
 
 def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) -> dict:
@@ -125,7 +152,7 @@ def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) 
     There is no fresh timeout for an individual phase or cleanup. All process
     exits are reaped; errors and timeout cannot leave a private emulator alive.
     """
-    markers(case)
+    lines_of(case)
     if timeout <= 0:
         raise ValueError("USB fixture timeout must be positive")
     run_dir = Path(run_dir)
@@ -134,8 +161,6 @@ def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) 
     process = control = None
     error = None
     timed_out = False
-    held_keys: set[str] = set()
-    held_button = False
     trace = []
     # The established pipe adapter also runs where AF_UNIX is unavailable. QMP
     # owns stdio; serial bytes are independently captured in this private run.
@@ -151,88 +176,17 @@ def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) 
                                        stdout=subprocess.PIPE, stderr=stderr)
             control = QmpPipe(process, deadline)
             trace = control.trace
-            if case in ("reports", "reattach", "reattach-mouse"):
-                _wait_marker(process, stdout_path, "USB:READY", deadline)
-                # Track before sending: even an unacknowledged command may
-                # have delivered input and therefore needs terminal cleanup.
-                held_keys.add("a")
-                control.command("input-send-event", {"events": [_key("a", True)]})
-                _wait_marker(process, stdout_path, "USB:KEY_DOWN", deadline)
-                control.command("input-send-event", {"events": [_key("a", False)]})
-                held_keys.remove("a")
-                _wait_marker(process, stdout_path, "USB:KEY_UP", deadline)
-                held_button = True
-                control.command("input-send-event", {"events": [_move("x", 7), _move("y", -3), _button(True)]})
-                _wait_marker(process, stdout_path, "USB:MOUSE_DOWN", deadline)
-                control.command("input-send-event", {"events": [_button(False)]})
-                held_button = False
-                _wait_marker(process, stdout_path, "USB:MOUSE_UP", deadline)
-                held_keys.add("b")
-                control.command("input-send-event", {"events": [_key("b", True)]})
-                _wait_marker(process, stdout_path, "USB:HELD_KEY", deadline)
-                control.command("device_del", {"id": "hid-kbd"})
-            if case == "reattach":
-                _wait_marker(process, stdout_path, "USB:STALE_TOKEN:DENIED", deadline)
-                # The removed keyboard no longer receives it; the release only
-                # ends QEMU's held-key state before a new keyboard exists.
-                control.command("input-send-event", {"events": [_key("b", False)]})
-                held_keys.remove("b")
-                _wait_marker(process, stdout_path, "USB:REATTACH:DETACHED", deadline)
-                control.command("device_add", _keyboard("hid-kbd-g2"))
-                _wait_marker(process, stdout_path, "USB:REATTACH:READY", deadline)
-                held_keys.add("c")
-                control.command("input-send-event", {"events": [_key("c", True)]})
-                _wait_marker(process, stdout_path, "USB:REATTACH:KEY_DOWN", deadline)
-                control.command("input-send-event", {"events": [_key("c", False)]})
-                held_keys.remove("c")
-                _wait_marker(process, stdout_path, "USB:REATTACH:KEY_UP", deadline)
-                control.command("device_del", {"id": "hid-kbd-g2"})
-                _wait_marker(process, stdout_path, "USB:REATTACH:UNPLUG:PASS", deadline)
-                # The guest must refuse this third identity by attach budget.
-                control.command("device_add", _keyboard("hid-kbd-g3"))
-            if case == "reattach-mouse":
-                _wait_marker(process, stdout_path, "USB:STALE_TOKEN:DENIED", deadline)
-                control.command("input-send-event", {"events": [_key("b", False)]})
-                held_keys.remove("b")
-                _wait_marker(process, stdout_path, "USB:REPORTS:PASS", deadline)
-                held_button = True
-                control.command("input-send-event", {"events": [_button(True)]})
-                _wait_marker(process, stdout_path, "USB:REATTACH:HELD_BUTTON", deadline)
-                control.command("device_del", {"id": "hid-mouse"})
-                _wait_marker(process, stdout_path, "USB:REATTACH:DETACHED", deadline)
-                # The removed mouse no longer receives it; the release only
-                # ends QEMU's held-button state before a new mouse exists.
-                control.command("input-send-event", {"events": [_button(False)]})
-                held_button = False
-                control.command("device_add", _mouse("hid-mouse-g2"))
-                _wait_marker(process, stdout_path, "USB:REATTACH:READY", deadline)
-                held_button = True
-                control.command("input-send-event", {"events": [_move("x", -4), _move("y", 6), _button(True)]})
-                _wait_marker(process, stdout_path, "USB:REATTACH:MOUSE_DOWN", deadline)
-                control.command("input-send-event", {"events": [_button(False)]})
-                held_button = False
-                _wait_marker(process, stdout_path, "USB:REATTACH:MOUSE_UP", deadline)
-                control.command("device_del", {"id": "hid-mouse-g2"})
-                _wait_marker(process, stdout_path, "USB:REATTACH:UNPLUG:PASS", deadline)
-                # The guest must refuse this third identity by attach budget.
-                control.command("device_add", _mouse("hid-mouse-g3"))
-            if case in REFUSALS:
-                _wait_marker(process, stdout_path, "USB:REFUSE:READY", deadline)
-                held_button = True
-                control.command("input-send-event", {"events": [_move("x", 7), _move("y", -3), _button(True)]})
-                _wait_marker(process, stdout_path, "USB:REFUSE:MOUSE_DOWN", deadline)
-                control.command("input-send-event", {"events": [_button(False)]})
-                held_button = False
-                _wait_marker(process, stdout_path, "USB:REFUSE:MOUSE_UP", deadline)
-                control.command("device_del", {"id": "usb-refused"})
-                _wait_marker(process, stdout_path, "USB:REFUSE:UNPLUG:PASS", deadline)
-                control.command("device_add", _keyboard("hid-kbd-g2"))
-                _wait_marker(process, stdout_path, "USB:REFUSE:RECOVER:READY", deadline)
-                held_keys.add("a")
-                control.command("input-send-event", {"events": [_key("a", True)]})
-                _wait_marker(process, stdout_path, "USB:REFUSE:RECOVER:KEY_DOWN", deadline)
-                control.command("input-send-event", {"events": [_key("a", False)]})
-                held_keys.remove("a")
+            expected = list(start_of(case))
+            for command, arguments, lines in CASES[case][1]:
+                if command is not None:
+                    control.command(command, arguments)
+                expected += [line for line in lines if line]
+                if command is None or lines:
+                    _wait_lines(process, stdout_path, expected, deadline)
+                if not lines or READY in lines:
+                    # The guest says nothing when a refused device leaves, and QEMU gives input
+                    # to a new device only after the guest asked it for a report.
+                    time.sleep(0.5)
             process.wait(timeout=max(0, deadline - time.monotonic()))
         except (TimeoutError, subprocess.TimeoutExpired) as exc:
             timed_out = True
@@ -240,15 +194,6 @@ def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) 
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
         finally:
-            if control is not None and process is not None and process.poll() is None:
-                try:
-                    releases = [_key(key, False) for key in sorted(held_keys)]
-                    if held_button:
-                        releases.append(_button(False))
-                    if releases and time.monotonic() < deadline:
-                        control.command("input-send-event", {"events": releases})
-                except Exception as exc:
-                    error = error or f"USB input cleanup failed: {exc}"
             if control is not None:
                 control.close()
             if process is not None:
@@ -270,50 +215,40 @@ def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) 
 def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> dict:
     # Local imports avoid a run.py -> helper -> run.py initialization cycle.
     from run import is_success
-    expected = markers(case)
-    if not is_success(raw_exit, stdout, timed_out, required_markers=BOOT + expected + ("XHCI:PASS",),
-                      forbidden_markers=("FAIL", "PANIC", "USB-DIAG:REJECT:")):
+    expected = lines_of(case)
+    if not is_success(raw_exit, stdout, timed_out, required_markers=BOOT + expected,
+                      forbidden_markers=("FAIL", "PANIC")):
         raise ValueError("USB native boot/result/exit assertions failed")
     lines = stdout.splitlines()
     if any(lines.count(marker) != 1 for marker in BOOT):
         raise ValueError("Repeated or absent native boot marker")
-    controlled = tuple(line for line in lines if line.startswith(("USB:", "XHCI:")))
-    if controlled != ("XHCI:BEGIN",) + expected + ("XHCI:PASS",):
+    if tuple(line for line in lines if line.startswith(("USB:", "XHCI:"))) != expected:
         raise ValueError("Wrong case, duplicate, unknown or reordered USB evidence")
-    return {"markers": list(expected), "usb_reports": case != "readonly" and case not in REFUSALS,
-            "readonly_write_denied": case == "readonly",
-            "same_port_reattach": case in ("reattach", "reattach-mouse"),
-            "reattach_device": {"reattach": "keyboard", "reattach-mouse": "mouse"}.get(case),
-            "refusal_reason": REFUSALS.get(case),
-            "refusal_recovery": case in REFUSALS,
-            "input_policy_authority": False}
+    if case.startswith("amd-") != ("ACPI:UNAVAILABLE:NO_DMAR" in lines):
+        raise ValueError("The case ran with the table of the other IOMMU")
+    return {"markers": list(expected)}
 
 
 def run_case(case: str) -> dict:
     from run import run_guest
-    markers(case)
+    lines_of(case)
     destination = BUILD / f"usb-hid-{case}-report.json"
     report = {"schema_version": 1, "case": case, "passed": False,
-              "scope": "QEMU native USB2 HID completions and directional VT-d; no IPC broker, IRQ or physical acceptance"}
-    if case in ("reattach", "reattach-mouse"):
-        report["scope"] += "; same-port reattach uses QEMU device_add/device_del, not physical hotplug"
-    if case in REFUSALS:
-        report["scope"] += ("; port-1 refusal of a QEMU out-of-profile device, then device_del/device_add "
-                            "recovery, not physical hotplug or hub support")
+              "scope": "QEMU devices behind an emulated IOMMU; unplugging is device_del; no physical acceptance"}
     save_json(destination, report)
     try:
         frozen = source_hash()
         manifest_path = BUILD / "manifest.json"
         manifest_hash = sha256(manifest_path)
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if (manifest.get("kernel_feature") != FEATURES[case]
+        if (manifest.get("kernel_feature") != FEATURE
                 or manifest.get("loader_feature") is not None
                 or manifest.get("source_fingerprint_version") != 3
                 or manifest.get("source_sha256") != frozen):
-            raise ValueError(f"Build the current {FEATURES[case]} profile first")
+            raise ValueError(f"Build the current {FEATURE} profile first")
         report.update(source_sha256=frozen, source_fingerprint_version=3, manifest_sha256=manifest_hash)
-        guest = run_guest("usb-hid-" + case, timeout=120, required_markers=BOOT + markers(case),
-                          forbidden_markers=("FAIL", "PANIC", "USB-DIAG:REJECT:"), usb_hid_case=case,
+        guest = run_guest("usb-hid-" + case, timeout=120, required_markers=BOOT + lines_of(case),
+                          forbidden_markers=("FAIL", "PANIC"), usb_hid_case=case,
                           expected_kernel_sha256=manifest["kernel"]["sha256"],
                           expected_loader_sha256=manifest["loader"]["sha256"])
         report["guest"] = guest
@@ -334,5 +269,5 @@ def run_case(case: str) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=FEATURES, required=True)
+    parser.add_argument("--case", choices=CASES, required=True)
     run_case(parser.parse_args().case)

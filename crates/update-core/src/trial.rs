@@ -493,6 +493,21 @@ pub enum Halt {
     TpmAnchor,
 }
 
+impl Halt {
+    /// The reason as its `BOOT:FAIL:` marker names it.
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::NoValidSlot => "NO_VALID_SLOT",
+            Self::TpmExtend => "TPM_EXTEND",
+            Self::TpmIdentity => "TPM_IDENTITY",
+            Self::TpmUnenrolled => "TPM_UNENROLLED",
+            Self::UefiFloorMissing => "UEFI_FLOOR_MISSING",
+            Self::UefiFloorWrite => "UEFI_FLOOR_WRITE",
+            Self::TpmAnchor => "TPM_ANCHOR",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Handover(Handover),

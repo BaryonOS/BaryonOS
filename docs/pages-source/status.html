@@ -1,53 +1,97 @@
-<div class="wrap standalone-layout">
-  <article class="guide-topic section-divider" aria-labelledby="guide-title">
-    <h2>Is Baryon OS ready to install?</h2>
-    <p><strong>No.</strong> Baryon OS is active research and development software. There is no supported production release, supported installer for personal computers or accepted daily-use hardware profile. The documented execution route is an isolated QEMU virtual machine.</p>
-
-    <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
-      <span class="roadmap-heading"><strong>Accepted roadmap progress</strong><span>Open the source-bound status <span aria-hidden="true">↗</span></span></span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Weighted acceptance points on the Baryon OS roadmap" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-    <p>The fixed roadmap awards points only when a complete criterion has the evidence it requires. It is not a schedule, security percentage or prediction of release time.</p>
-
-    <h2>What has been demonstrated?</h2>
-    <ul class="status-facts">
-      <li><strong>Independent foundation</strong><span>A project loader and Rust kernel, with native process, capability and service work.</span></li>
-      <li><strong>Native QEMU paths</strong><span>Selected storage, networking, UI, SDK and recovery behaviours have source-bound guest evidence.</span></li>
-      <li><strong>Quantum simulator</strong><span>A native QEMU quantum-circuit software simulator with bounded acceptance; no physical QPU and no speed-up claim.</span></li>
-    </ul>
-    <p>These statements describe separately accepted paths, all measured in the QEMU virtual machine. They do not mean that all components form one complete, supported system image.</p>
-
-    <h2>What is being tested?</h2>
-    <ul class="status-facts">
-      <li><strong>Recovery after a failure</strong><span>Replacement of a failed network service, automatic restart with a limit, and a failure log that remains after a restart. Tested with deliberately caused failures in a virtual machine.</span></li>
-      <li><strong>Installation program</strong><span>A program that copies the system to an empty disk. An earlier version was tested in a virtual machine, where the system then started from that disk alone. With the current version, the installation medium also starts on a virtual computer that is new to the system, but the installed system does not start yet. Nothing has been installed on a physical computer.</span></li>
-      <li><strong>Sign-in</strong><span>Sign-in screens, a sign-in service and code for a security chip exist. The code for the chip has run in a test build in a virtual machine, with a software version of the chip. The service has been tested only on a development computer. The parts are not connected in the normal system, and Baryon OS cannot sign a user in yet.</span></li>
-      <li><strong>Language and input</strong><span>A choice of 24 interface languages, an on-screen keyboard and a setting to press key combinations one key at a time. Tested in part in a virtual machine and in part on a development computer.</span></li>
-    </ul>
-    <p>These parts are experimental and do not count as accepted roadmap results. <a href="/docs/recovery/">Recovery and reliability</a> and <a href="/docs/profiles/">Profiles and accessibility</a> describe their limits.</p>
-
-    <h2>What is designed but not yet demonstrated?</h2>
-    <ul class="status-facts">
-      <li><strong>Product direction</strong><span>A familiar desktop, documents that do not depend on one app, explicit app authority and a connected local-first experience; not yet demonstrated end to end.</span></li>
-      <li><strong>Research tracks</strong><span>Local AI and post-quantum transport have host-side or partial work; their native acceptance remains open.</span></li>
-    </ul>
-
-    <h2>What remains open before daily use?</h2>
-    <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, sign-in, safe installation of the system, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
-
-    <h2>How should a status claim be checked?</h2>
-    <p>Use the fixed criteria for formal acceptance, the project-state record for current integration and the verification records for source-bound evidence. A green build, prototype screenshot or host-side test answers a narrower question than a native QEMU run, physical-hardware trial or human evaluation.</p>
-    <div class="guide-links">
-      <a href="/docs/progress/">How the roadmap works <span aria-hidden="true">→</span></a>
-      <a href="/docs/testing/">Testing and evidence <span aria-hidden="true">→</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Current project state <span aria-hidden="true">↗</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Release acceptance matrix <span aria-hidden="true">↗</span></a>
-    </div>
-  </article>
-  <aside class="standalone-aside" aria-label="Status next steps">
-    <h2>Choose your next step</h2>
-    <p>Read the suitability guide before deciding whether to follow the project or give feedback. Building or running Baryon OS requires a written licence from the project owner.</p>
-    <a class="button button-primary" href="/docs/fit/">Is it for me? <span aria-hidden="true">→</span></a>
-    <a class="button button-secondary" href="/docs/try/">The development build <span aria-hidden="true">→</span></a>
-  </aside>
-</div>
+<section class="open o-head o-status" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
+<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Not ready to install yet</h1>
+<p class="lead">Baryon OS runs in a test computer: a computer that is imitated inside another one. Do not trust it with your work or photos yet.</p></div></div></section>
+<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-parts">How far is each part?</h2>
+<p class="needs">Move the light. The parts that have come that far light up.</p></header>
+<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="How far" aria-describedby="lamp-said">
+<ol aria-hidden="true">
+<li>Design</li>
+<li>With us</li>
+<li>Test computer</li>
+<li>Real PC</li>
+<li>People</li></ol></div>
+<ul class="plates four parts7" id="parts7">
+<li data-far="3" data-lit>[[sys-key]]<b>The kernel</b><span>Starts by itself</span></li>
+<li data-far="3" data-lit>[[i-versies]]<b>Documents</b><span>Get an earlier version back</span></li>
+<li data-far="3" data-lit>[[try-undo]]<b>After a failure</b><span>A service restarts by itself</span></li>
+<li data-far="3" data-lit>[[i-window]]<b>Desktop and windows</b><span>With five simple apps</span></li>
+<li data-far="3" data-lit>[[i-internet]]<b>Network</b><span>An app without permission stays off it</span></li>
+<li data-far="3" data-lit>[[try-adjust]]<b>Settings</b><span>Opening and changing</span></li>
+<li data-far="3" data-lit>[[i-download]]<b>Installing</b><span>Only the installation medium starts</span></li>
+<li data-far="2">[[i-user]]<b>Signing in</b><span>Not possible yet</span></li>
+<li data-far="3" data-lit>[[sg-lang]]<b>Languages and keyboard</b><span>24 languages, and an on-screen keyboard</span></li>
+<li data-far="2">[[i-assistent]]<b>AI on your own device</b><span>No useful version yet</span></li></ul>
+<div class="under">
+<p class="res" role="status" id="lamp-said">Eight parts can be seen in a test computer.</p>
+<details class="fold">
+<summary>Where does each part stop?[[i-plus]]</summary>
+<div>
+<p><b>The kernel.</b> The proven parts do not yet form one complete system.</p>
+<p><b>Documents.</b> You still save by hand. Text you have not saved may be lost in a power cut.</p>
+<p><b>After a failure.</b> A failed network service is replaced, with a limit on how often. The full recovery that a release needs is still open.</p>
+<p><b>Desktop and windows.</b> The new design is not in it yet.</p>
+<p><b>Network.</b> This was shown in a test version. Windows that ask for your permission exist only in trials.</p>
+<p><b>Settings.</b> It has not been fully shown that they are kept after a restart.</p>
+<p><b>Installing.</b> An earlier version was copied to an empty disk and started from it. With the current version, the installation medium also starts on a virtual computer that is new to the system, but the installed system does not start yet. That computer needs a security chip (TPM). Nothing has been installed on a real computer.</p>
+<p><b>Signing in.</b> There are screens, a service and code for a security chip. The parts do not work together yet.</p>
+<p><b>Languages and keyboard.</b> Tried in part in a test computer. No person has reviewed the translations.</p>
+<p><b>AI on your own device.</b> A small calculation test ran in a test version. No real model runs in the system yet.</p></div></details></div></div></section>
+<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-left">What is still needed for daily use?</h2>
+<p>No date: something counts only once it is proven.</p></header>
+<ul class="plates six small">
+<li class="plan">[[i-device]]<b>Real computers</b></li>
+<li class="plan">[[i-apps]]<b>Everyday apps</b></li>
+<li class="plan">[[i-user]]<b>Signing in</b></li>
+<li class="plan">[[i-download]]<b>Installing safely</b></li>
+<li class="plan">[[i-lock]]<b>Encrypted storage, across several devices</b></li>
+<li class="plan">[[try-undo]]<b>Full recovery</b></li>
+<li class="plan">[[v-mb-help]]<b>Usable for everybody</b></li>
+<li class="plan">[[i-klok]]<b>Running for days on end</b></li>
+<li class="plan">[[i-assistent]]<b>AI on your own device</b></li>
+<li class="plan">[[i-plus]]<b>Installing apps</b></li>
+<li class="plan">[[v-swap]]<b>Updates</b></li>
+<li class="plan">[[i-coll]]<b>Trials with people</b></li></ul></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Who can see what about you?</h2><span>An app, the Assistant, shared storage and this site.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Current state of the project</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Everything a release must pass</a></li>
+<li><a href="/docs/progress/">Roadmap and evidence</a></li>
+<li><a href="/docs/testing/">How we test</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"steps": [
+"been designed",
+"been shown, at least in part, on our own computer",
+"been shown in a test computer",
+"been shown on a real PC",
+"been tried with people"
+],
+"names": [
+"Design",
+"With us",
+"Test computer",
+"Real PC",
+"People"
+],
+"all": "All ten parts have {x}.",
+"some": "{n} parts have {x}.",
+"none": "Nothing has {x} yet.",
+"eight": "Eight"
+}</script>

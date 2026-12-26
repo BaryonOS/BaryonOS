@@ -1,4 +1,4 @@
-<!-- source: d7911a1d status: ai-verified -->
+<!-- source: e7abfe11 status: ai-verified -->
 <h2>Quel environnement sert de référence au développement ?</h2>
 <p>La première cible est x86_64 avec un micrologiciel UEFI dans QEMU. Une configuration virtuelle fixe rend le comportement natif reproductible pendant l’intégration du noyau, des services et du produit. Elle n’établit pas la prise en charge d’un ordinateur portable, d’un ordinateur de bureau, d’un GPU, d’un adaptateur Wi-Fi ou d’un contrôleur d’alimentation quelconques.</p>
 
@@ -13,6 +13,7 @@
   <li><strong>Refus.</strong> Un disque qui contenait déjà des données ou qui était trop petit a été refusé et est resté inchangé.</li>
 </ul>
 <p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. Avec la version actuelle, le support d’installation démarre aussi sur un ordinateur virtuel que le système ne connaît pas encore. L’installation nécessite une puce de sécurité (TPM), et le système installé ne démarre pas encore. Le système ne peut utiliser ni les disques NVMe, présents dans de nombreux ordinateurs actuels, ni le stockage USB : un pilote pour NVMe n’a été testé que sur des disques émulés et ne fait pas encore partie du système, et il n’existe pas de pilote pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation, et il n’est pas possible d’ouvrir une session après une installation.</p>
+<p>Les claviers et souris USB fonctionnent dans une machine virtuelle. Aucun contrôleur USB physique n’a encore été essayé et, sur de nombreux ordinateurs réels, l’USB reste désactivé, car le système ne peut pas encore l’isoler sur ces machines.</p>
 
 <h2>Que faudrait-il pour qu’un appareil soit pris en charge ?</h2>
 <p>Pour une configuration de référence désignée, il faut consigner le micrologiciel et les composants exacts, tester les parcours normaux et les parcours d’échec, et publier les limites. Les preuves relatives à un appareil n’impliquent pas la prise en charge de tous les PC. L’installation sur un disque réel ou les opérations sur le micrologiciel nécessitent une autorisation explicite distincte et des procédures permettant la récupération.</p>

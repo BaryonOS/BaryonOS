@@ -159,6 +159,9 @@ pub struct Reset {
     pub epoch: u64,
     pub discarded: u32,
     pub operations: u32,
+    /// The computer has no PS/2 controller, or none with a working keyboard: only
+    /// [`crate::client::InputClient::read_change`] gives input.
+    pub absent: bool,
 }
 impl Reset {
     pub fn encode(self) -> Result<[u8; SIZE], Invalid> {
@@ -176,13 +179,15 @@ impl Reset {
         b[16..20].copy_from_slice(&self.discarded.to_le_bytes());
         b[20..24].copy_from_slice(&self.operations.to_le_bytes());
         b[24..28].copy_from_slice(&INPUT_PROFILE.to_le_bytes());
+        b[28] = self.absent.into();
         Ok(b)
     }
     pub fn decode(b: &[u8; SIZE]) -> Result<Self, Invalid> {
-        if u32at(b, 24) != INPUT_PROFILE || u32at(b, 28) != 0 {
+        if u32at(b, 24) != INPUT_PROFILE || u32at(b, 28) > 1 {
             return Err(Invalid);
         }
         let r = Self {
+            absent: b[28] == 1,
             ticket: u64at(b, 0),
             epoch: u64at(b, 8),
             discarded: u32at(b, 16),
