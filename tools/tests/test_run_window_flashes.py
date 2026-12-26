@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_fpu  # noqa: E402
 import run_window_flashes as flashes  # noqa: E402
 
 WIDTH, HEIGHT = 640, 480
@@ -30,8 +31,9 @@ def blinks(rate: float, one=WHITE, other=BLACK, part=1.0, seconds=3, photos=20) 
 class FlashTests(unittest.TestCase):
     def test_invalid_emulator_profile_replaces_stale_success(self):
         args = ["flashes", "--theme", "dark", "--bios-rom", "unused", "--vga-rom", "unused"]
-        with tempfile.TemporaryDirectory(dir=Path(flashes.__file__).resolve().parents[1]) as tmp:
-            root = Path(tmp)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run_fpu, "ROOT", Path(tmp)):
+            root = Path(tmp) / "build"
+            root.mkdir()
             (root / "manifest.json").write_text(json.dumps(dict(kernel_feature=flashes.FEATURE, source_sha256="test")))
             report = root / "window-flashes-dark-report.json"
             for key in ("NOS_QEMU_MACHINE", "NOS_QEMU_ACCEL"):
