@@ -15,7 +15,7 @@ use core::{
 };
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
-    volume::{Buffers, VolumeSession},
+    volume::{Buffers, Error as StorageError, VolumeSession},
     EditMode,
 };
 use nieuw_os_input_client::{Binding, Session as Input};
@@ -25,8 +25,10 @@ use nieuw_os_materiaal_app::{
     idle, App, Evidence, Observation,
 };
 use nieuw_os_sdk_runtime::{
-    native, peer::Peer, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint,
-    Received, SendEndpoint, Transport, WaitCondition,
+    native,
+    peer::{Peer, Storage},
+    Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint, Received,
+    SendEndpoint, Transport, WaitCondition,
 };
 use nieuw_os_surface_protocol::{
     client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
@@ -58,6 +60,9 @@ type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 
 /// The request of init that a read found while it waited, until `control` takes it; 0: none.
 static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
+// Control can arrive during an IPC wait or a display pause, before Files rebinds.
+static HELD_OBJECT: AtomicU8 = AtomicU8::new(0);
+static HELD_EPOCH: AtomicU64 = AtomicU64::new(0);
 /// When the last request of init arrived.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 /// Another window size that a read found: it waits here, so a stop behind it is still seen.
@@ -210,13 +215,22 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                 let _ = native::close_received_caps(&message);
                 fail(93);
             }
+            if message.sender() != init_pid || message.tag() != TAG {
+                fail(94);
+            }
             match message.payload() {
-                &[asked] if asked != 0 && message.sender() == init_pid && message.tag() == TAG => {
+                &[asked] if asked != 0 => {
                     let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
                     INIT_ASKED_AT.store(now, Relaxed);
                     Some(asked)
                 }
-                _ => fail(94),
+                bytes => {
+                    let (object, epoch) =
+                        volume_core::notice::confirmation(bytes).unwrap_or_else(|| fail(94));
+                    HELD_OBJECT.store(object, Relaxed);
+                    HELD_EPOCH.store(epoch, Relaxed);
+                    None
+                }
             }
         }
         Err(e) if e.is_again() => None,
@@ -227,13 +241,11 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
 #[inline(never)]
 fn replacement(config: &Bootstrap) -> Bootstrap {
     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
-    if next.document_send != config.document_send
-        || next.document_receive != config.document_receive
-        || next.registry_send != config.registry_send
+    // The storage service can have been replaced too (`Storage`).
+    if next.registry_send != config.registry_send
         || next.control_receive != config.control_receive
         || next.self_pid != config.self_pid
         || next.init_pid != config.init_pid
-        || next.volume_pid != config.volume_pid
         || next.compositor_pid == config.compositor_pid
     {
         fail(18);
@@ -278,16 +290,26 @@ fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<Native
 }
 #[inline(never)]
 fn open_volume(config: &Bootstrap, abi: u64, code: u64) -> VolumeSession<StorageWait> {
-    VolumeSession::new(
-        StorageWait::new(config, abi),
+    let (send, receive) = (config.document_send, config.document_receive);
+    let wait = StorageWait::new(config, abi);
+    connect(
+        wait,
         config.document_epoch,
         config.volume_pid,
-        0,
-        config.document_send,
-        config.document_receive,
-        POLL,
+        send,
+        receive,
     )
     .unwrap_or_else(|_| fail(code))
+}
+#[inline(never)]
+fn connect(
+    wait: StorageWait,
+    epoch: u64,
+    pid: u64,
+    send: SendEndpoint,
+    receive: ReceiveEndpoint,
+) -> Result<VolumeSession<StorageWait>, StorageError> {
+    VolumeSession::new(wait, epoch, pid, 0, send, receive, POLL)
 }
 #[inline(never)]
 fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
@@ -460,7 +482,14 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
-    let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    // A replacement of the storage service while Files starts counts too.
+    let (mut storage, mut config) = loop {
+        let storage = Storage::read(support::word);
+        let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+        if Storage::read(support::word) == storage {
+            break (storage, config);
+        }
+    };
     support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
     send(config.registry_send, &[1]);
@@ -484,6 +513,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let window_session = support::word(656) == 1;
     let mut projects = config.projects;
     let (mut paused, mut unsettled) = (false, false);
+    let mut volume_pending = false;
     if window_session && support::word(720) & 1 != 0 {
         app.controller_mut().offer_sheets();
     }
@@ -495,6 +525,29 @@ pub extern "C" fn materiaal_main() -> ! {
         if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
             save_from_elsewhere(&config, abi, app.observation().object);
             saved_elsewhere = true;
+        }
+        let service = Storage::read(support::word);
+        if service != storage && !paused {
+            storage = service;
+            let next = service.there.and_then(|(pid, send, receive)| {
+                let wait = StorageWait::new(&config, abi);
+                connect(wait, service.epoch(), pid, send, receive).ok()
+            });
+            volume_pending = if let Some(session) = next {
+                app.controller_mut().replace_volume(session).is_err()
+            } else {
+                app.controller_mut().volume_ended();
+                false
+            };
+        } else if volume_pending && !paused && support::word(8) % 256 == 0 {
+            volume_pending = app.controller_mut().settle_volume().is_err();
+        }
+        if !paused && storage.there.is_some() {
+            let epoch = HELD_EPOCH.swap(0, Relaxed);
+            if epoch != 0 {
+                app.controller_mut()
+                    .sheets_holds(u64::from(HELD_OBJECT.load(Relaxed)), epoch);
+            }
         }
         if let Some(p) = projects.as_mut().filter(|_| !paused) {
             let service = Peer::read(support::word);

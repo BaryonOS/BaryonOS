@@ -140,8 +140,22 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1),
             # The policy of the new group fails at its first turn, so before that group is ready.
             "source-and-policy": ("5 1 2000 1;6 9 2000 1", 0, 2),
+            # The storage service (slot 2): Files, init, Sheets and the settings service go on with the next one.
+            "storage-fault": ("2 1 2000 1", 1, 0), "storage-exit": ("2 0 2000 1", 1, 0),
+            "storage-limit": ("2 1 2000 9", 3, 0), "storage-and-display": ("2 1 2000 1;4 1 2000 1", 1, 1),
+            # Files ends before the storage service.
+            "storage-without-files": ("3 1 1500 1;2 1 2500 1", 1, 0),
+            # The network service ends, and the storage service during the first disk write about that.
+            "storage-write": ("8 1 2000 1;2 5 0 1", 2, 0),
             # Every new group fails before it is ready. Past three init ends the session.
             "display-limit": ("5 1 2000 9", 0, 3)}
+def recovery_slots(case: str) -> list[int]:
+    """The services that the case replaces, in order: storage or the network."""
+    if case == "storage-write":
+        return [8, 2]
+    return [2 if case.startswith("storage-") else 8] * RECOVERY[case][1]
+
+
 # The apps that rebind to the last display group, one bit each: Files, Calculator, Photos, Sheets and
 # Diagnostics. One that loops does not.
 REBOUND = {**dict.fromkeys(RECOVERY, 31), "display-app-hang": 29, "start-app-hang": 30}
@@ -614,14 +628,16 @@ def first_ends(serial: bytes) -> list[int]:
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
     plan, services, displays = RECOVERY[case]
-    limit, hang = case == "service-limit", case == "service-hang"
+    limit, hang = case in ("service-limit", "storage-limit"), case == "service-hang"
+    slots, storage = recovery_slots(case), set(recovery_slots(case)) == {2}
     def numbers(label: bytes) -> list[int]:
         return [int(value) for value in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.MULTILINE)]
     seen = {name: numbers(name.encode()) for name in
             ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "SERVICE:SILENT",
              "WINDOW:RESTART_GENERATION")}
-    wanted = {"SERVICE:RESTART_SLOT": [8] * services, "SERVICE:RESTART_EPOCH": [*range(2, 2 + services)],
-              "SERVICE:LIMIT": [8] * limit, "SERVICE:SILENT": [8] * hang,
+    wanted = {"SERVICE:RESTART_SLOT": slots,
+              "SERVICE:RESTART_EPOCH": [slots[:at + 1].count(slot) + 1 for at, slot in enumerate(slots)],
+              "SERVICE:LIMIT": slots[:1] * limit, "SERVICE:SILENT": [8] * hang,
               "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
@@ -631,11 +647,13 @@ def recovery_order(case: str, serial: bytes) -> None:
     # Only what the plan ends may end first; the kernel ends the rest of the group.
     ended = sorted(first_ends(serial))
     planned = sorted(int(part.split()[0]) for part in plan.split(";") if int(part.split()[1]) & 7 < 2)
-    if displays and ended != planned:
+    if (displays or case == "storage-without-files") and ended != planned:
         raise ValueError(f"processes that ended {ended}, expected {planned}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
-    count = services + limit + displays
-    if stored[-1:] != [count] * bool(count) or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+    # Each next storage service ends at its first turn, so nothing of this can be stored.
+    unstored = (services + limit) * (limit and storage)
+    count = services + limit + displays - unstored
+    if stored[-1:] != [count] * bool(stored or count) or numbers(b"WINDOW:INCIDENTS:LOST")[-1:] not in ([], [unstored]):
         raise ValueError(f"incidents stored {stored}")
     if hang:
         # Both loops ran and the app passed the limit too: it is left out, not unseen.
@@ -649,6 +667,11 @@ def recovery_order(case: str, serial: bytes) -> None:
         if found[-1:] != [EXPECTED] or EXPECTED in records(serial[:serial.index(b"SERVICE:RESTART_SLOT:")]):
             raise ValueError(f"no lease after the replacement only in {found}")
         return
+    if storage:
+        # The network goes on as if nothing happened.
+        if found[-1:] != [EXPECTED] or NO_NIC in found[found.index(EXPECTED):]:
+            raise ValueError(f"the end of the storage service changed the lease: {found}")
+        return
     if EXPECTED not in found or services and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
@@ -659,15 +682,20 @@ def recovery_order(case: str, serial: bytes) -> None:
 
 def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
     """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
+    if case == "storage-limit":
+        if any(image[:volume_disk.VOLUME_SECTORS_V4 * 512]):
+            raise ValueError("a disk that nobody used was written")
+        return []
     entries = incident_log.read(image)
-    limit = case == "service-limit"
+    limit = case in ("service-limit", "storage-limit")
     # After a device error the service ends by itself, so that it gets the device back.
-    fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
-    network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    fault = "ProcessExit" if case in ("service-exit", "storage-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
+    services = [("ObjectStore" if slot == 2 else "Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+                for slot in sorted(set(recovery_slots(case)))]
     # The log names the process whose end took each group down: the first of its three.
     names = [{5: "Input", 6: "Policy"}.get(slot, "Compositor") for slot in first_ends(serial) if slot in (4, 5, 6)]
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
-    wanted = [network] * bool(RECOVERY[case][1]) + [
+    wanted = services + [
         (name, fault, "Restarted", attempt, 1) for attempt, name in enumerate(names, 1)]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
@@ -696,7 +724,7 @@ def resumed(case: str, sent: list[tuple[int, str | None, bool]]) -> None:
     In service-random the first service ends before it can search, so its replacement does."""
     address = socket.inet_ntoa(EXPECTED["IPV4"].to_bytes(4, "big"))
     # The replacements of service-limit end before they send anything.
-    replacements = 0 if case in ("service-limit", "service-random") else RECOVERY[case][1]
+    replacements = 0 if case in ("service-limit", "service-random") else recovery_slots(case).count(8)
     wanted = [(1, None, False), (3, address, True)] + [(3, address, False)] * replacements
     if sent != wanted:
         raise ValueError(f"DHCP messages of the guest {sent}, expected {wanted}")
@@ -1040,6 +1068,9 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         command[at] = (VOLUME_DRIVE.replace("file=", "file.image.filename=") + ",file.driver=blkdebug,file.image.driver=file,"
                        "file.inject-error.0.event=none,file.inject-error.0.iotype=read,file.inject-error.0.errno=5,"
                        f"file.inject-error.0.sector={(UNREADABLE.start + UNREADABLE_AT) // 512}")
+    if case == "storage-write":
+        # Slow enough for the service to end while a write runs.
+        command[command.index(VOLUME_DRIVE)] += ",throttling.iops-write=50"
     if case in RECOVERY:
         command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
                     "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]

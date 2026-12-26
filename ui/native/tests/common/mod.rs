@@ -206,6 +206,19 @@ impl Host {
         let revision = client.stat(object).unwrap().revision;
         client.delete(object, revision).unwrap();
     }
+    /// Another document takes the place of a deleted one.
+    #[allow(dead_code)]
+    pub fn reuse(&mut self, object: u64, name: &[u8], bytes: &[u8]) {
+        let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 300_000);
+        let gone = client.stat(object).unwrap_err().1;
+        client.purge(object, gone).unwrap();
+        let free = client.stat(object).unwrap_err().1;
+        client
+            .write(object, free, name, bytes.len(), |offset, out| {
+                out.copy_from_slice(&bytes[offset..offset + out.len()])
+            })
+            .unwrap();
+    }
     pub fn recover(&mut self) -> Table {
         let mut table = Table::EMPTY;
         table::recover(&mut self.disk, &mut table).unwrap();
@@ -274,13 +287,9 @@ impl Transport for Port {
             .map_err(|e| RuntimeError::Kernel(e.code()))
     }
 }
-pub fn controller<'a>(
-    host: &Rc<RefCell<Host>>,
-    mode: EditMode,
-    buffers: Buffers<'a>,
-) -> Controller<'a, Port> {
+pub fn volume(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
     let h = host.borrow();
-    let session = VolumeSession::new(
+    VolumeSession::new(
         Port(Rc::clone(host)),
         EPOCH,
         2,
@@ -289,9 +298,27 @@ pub fn controller<'a>(
         ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
         4,
     )
-    .unwrap();
+    .unwrap()
+}
+/// A new service that knows only what is on the disk of the old one.
+#[allow(dead_code)]
+pub fn replacement(old: &Rc<RefCell<Host>>) -> Rc<RefCell<Host>> {
+    let next = Host::new();
+    {
+        let mut next = next.borrow_mut();
+        next.disk.sectors = old.borrow().disk.sectors.clone();
+        let table = next.recover();
+        next.service = Service::new(EPOCH, table, false);
+    }
+    next
+}
+pub fn controller<'a>(
+    host: &Rc<RefCell<Host>>,
+    mode: EditMode,
+    buffers: Buffers<'a>,
+) -> Controller<'a, Port> {
     Controller::new(
-        session,
+        volume(host),
         mode,
         buffers,
         Viewport::new(800, 600, Scale::Percent100, 1).unwrap(),

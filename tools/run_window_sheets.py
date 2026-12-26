@@ -13,7 +13,10 @@ Everything is done with the keyboard. One disk goes through four starts:
   the first is saved without a key in Sheets, and then the second is on the screen.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
-not saved. The new display shows the same cells, and they are saved from there.
+not saved. The new display shows the same cells, and they are saved from there. In three more starts the
+storage service faults: with unsaved text in Files, with an unsaved cell in Sheets, and during the first
+disk write of a save. The text and the cell are saved as if nothing happened. After the broken save the
+disk holds the old version or the whole new one, and Files says which.
 
 The status line of Files is compared with stored fingerprints (1280x720, English). Sheets is compared
 with its own screen from before. A protected file, pointer input and other languages and sizes are outside this gate."""
@@ -34,8 +37,10 @@ import volume_disk as v
 
 FEATURE = "native-window-session-net"
 FAULT = "test-window-session-net-recovery"
-# Process 5, the input source, faults once at tick 5000 (50 s).
-FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1")
+# Process 5, the input source, faults once at tick 7000 (70 s).
+# Process 2 is the storage service.
+FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1",
+          "storage-save": "2 5 5000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
@@ -120,8 +125,8 @@ class Desktop(files.Desktop):
         return private_path(self.directory / "volume.img", regular=True).read_bytes()
 
 
-def make(d: Desktop) -> bytes:
-    """Type a table in Files and open it in Sheets; returns its cells."""
+def write(d: Desktop) -> None:
+    """Type a table in Files and save it."""
     d.up()
     d.keys("ret")
     d.says("unsaved")
@@ -130,6 +135,11 @@ def make(d: Desktop) -> bytes:
     d.keys("ctrl+a", *"cijfers", "dot", *"csv", "ret", "ctrl+s")
     d.says("saved")
     d.saved(FIRST)
+
+
+def make(d: Desktop) -> bytes:
+    """The same, and open it in Sheets; returns its cells."""
+    write(d)
     d.open_in_sheets("opened in sheets")  # Sheets comes to the front by itself
     return d.settled("the table in Sheets", lambda _: True)
 
@@ -214,6 +224,58 @@ def faults(start) -> None:
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.stop()
+    new = b"SERVICE:RESTART_EPOCH:%020d" % 2
+
+    def next_service(d: Desktop) -> None:
+        if new in d.serial():
+            raise ValueError("the storage service failed before the change")
+        d.until("a new storage service", lambda: new in d.serial())
+
+    with start("storage-files", None) as d:
+        write(d)
+        d.keys("3")
+        d.says("unsaved")
+        next_service(d)
+        d.saved(FIRST)
+        d.keys("ctrl+s")
+        d.says("saved")
+        d.saved(FIRST + b"3", FIRST)
+        d.stop()
+    with start("storage-sheets", None) as d:
+        opened = make(d)
+        d.keys("down", "7", "ret")
+        changed = d.settled("an unsaved cell", lambda now: now != opened)
+        next_service(d)
+        d.settled("the same cells after it", lambda now: now == changed)
+        # Files gives the right again by itself, and Sheets is still in front.
+        time.sleep(2)
+        d.keys("ctrl+s")
+        d.saved(SECOND, FIRST)
+        d.stop()
+    with start("storage-save", None) as d:
+        write(d)
+        d.keys("3")
+        d.says("unsaved")
+        d.until("the time of the failure", lambda: b"RES:5000:" in d.serial())
+        if new in d.serial():
+            raise ValueError("the storage service failed before the save")
+        d.keys("ctrl+s")  # its first write to the disk ends the service
+        d.until("a new storage service", lambda: new in d.serial())
+        draft = FIRST + b"3"
+        old, whole = [(1, b"cijfers.csv", FIRST)], [(2, b"cijfers.csv", draft), (1, b"cijfers.csv", FIRST)]
+
+        def look():
+            shown = files.fingerprint(d.frame(), files.STATUS)
+            return next((says for says in ("unsaved", "opened", "saved") if shown == files.SAYS[says]), None)
+        time.sleep(2)
+        says = d.until("an answer about the save", look)
+        found = d.disk()  # refuses a table or a text that is not whole
+        files.expect("the disk, when Files says " + says, found, old if says == "unsaved" else whole)
+        d.steps.append("Files says " + says)
+        if says == "unsaved":
+            d.keys("ctrl+s")
+        d.saved(draft, FIRST)
+        d.stop()
 
 
 CASES = {FEATURE: works, FAULT: faults}
@@ -246,7 +308,8 @@ def main() -> int:
     def start(name: str, image: bytes | None) -> Desktop:
         nonlocal running
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env,
-                          FAULTS if feature == FAULT else ())
+                          ("-fw_cfg", "name=opt/baryonos/fault,string=" + FAULTS[name])
+                          if feature == FAULT else ())
         report["starts"][name] = running.steps
         return running
 

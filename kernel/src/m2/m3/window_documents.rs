@@ -18,6 +18,11 @@ pub(super) fn linked(place: usize) -> bool {
     PLACES.contains(&place)
 }
 
+/// The slots of the document apps.
+pub(super) fn slots() -> impl Iterator<Item = usize> {
+    PLACES.iter().map(|&place| APPS[place])
+}
+
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// Call after the VOLUME words. The general manifest leaves the second ingress
@@ -48,6 +53,10 @@ pub(super) fn manifest(s: &State) {
     let mut offered = 0;
     for (app, &place) in (0..).zip(PLACES) {
         let slot = APPS[place];
+        // A new volume service has no link with an app that ended before it.
+        if matches!(s.processes[slot].status, Status::Dead | Status::Dying) {
+            continue;
+        }
         let pid = s.processes[slot].pid;
         let request = e.bootstrap_delegate(volume, shared, pid, SEND).unwrap();
         let (receive, reply) = channel(e, pid, volume);
@@ -68,7 +77,9 @@ pub(super) fn manifest(s: &State) {
     }
     e.close(volume, shared).unwrap();
     // Files offers only the document apps of this image, one bit for each.
-    put(s, MATERIAL, 720, offered);
+    if !matches!(s.processes[MATERIAL].status, Status::Dead | Status::Dying) {
+        put(s, MATERIAL, 720, offered);
+    }
 }
 
 pub(super) fn poll(s: &State) {
