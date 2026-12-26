@@ -98,6 +98,35 @@ def installed(change=None):
     return make
 
 
+def cloned(path: Path) -> None:
+    """The disk of the same case, sector for sector: the same names and the same size."""
+    shutil.copyfile(path.with_name("disk.img"), path)
+
+
+def large_sectors(path: Path) -> None:
+    """The installed disk with a table that counts sectors of 4,096 bytes."""
+    installed()(path)
+    raw, size, each = bytearray(path.read_bytes()), 4096, 4096 // SECTOR
+    total, table = len(raw) // size, TABLE * SECTOR // size
+    entry = struct.Struct("<16s16sQQQ72s")
+    rows = [list(entry.unpack_from(raw, 2 * SECTOR + at * entry.size)) for at in range(3)]
+    for row in rows:
+        # The first sector that a partition uses, and the sector that holds its end.
+        row[2], row[3] = row[2] // each, row[3] // each
+    entries = b"".join(entry.pack(*row) for row in rows).ljust(table * size, b"\0")
+    disk = struct.unpack_from(install_disk.HEADER, raw, SECTOR)[9]
+    raw[SECTOR:(2 + TABLE) * SECTOR] = bytes((1 + TABLE) * SECTOR)
+    raw[-(1 + TABLE) * SECTOR:] = bytes((1 + TABLE) * SECTOR)
+    struct.pack_into("<I", raw, 458, total - 1)
+    for at, other, place in ((1, total - 1, 2), (total - 1, 1, total - 1 - table)):
+        raw[place * size:(place + table) * size] = entries
+        fields = [b"EFI PART", 0x10000, 92, 0, 0, at, other, 2 + table, total - 2 - table, disk, place, 128, 128,
+                  zlib.crc32(entries)]
+        fields[3] = zlib.crc32(struct.pack(install_disk.HEADER, *fields))
+        struct.pack_into(install_disk.HEADER, raw, at * size, *fields)
+    path.write_bytes(raw)
+
+
 def without_firmware(path: Path) -> None:
     """A copy whose first partition is no file system: the firmware lists the disk and cannot start from it."""
     installed()(path)
@@ -155,8 +184,12 @@ def volume(path: Path) -> tuple[int, int]:
     return 0, path.stat().st_size // SECTOR
 
 
-# Each drive: name, PCI device on bus 0, place in the boot order, maker. Then the reason that the
+# Each drive: name, PCI device on bus 0 or one of PLACES, place in the boot order, maker. Then the reason that the
 # loader gives, the lines before the desktop, and the drive that a save may change.
+PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge"),
+          "nvme-4096": ("nvme", "addr=0x9,logical_block_size=4096,physical_block_size=4096")}
+# The loader stops for these reasons and starts no kernel.
+STOPS = ("NO_STORE", "SECTOR_SIZE")
 DISK = ("disk", VOLUME_SLOT, 1, installed())
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
@@ -189,6 +222,14 @@ CASES = {
     "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "other-over-data": refused(other_over_data, "DATA_COUNT"),
     "bridge": ([("disk", "bridge", 0, installed())], "SLOT", [REJECTED], None),
+    # The loader records an NVMe disk. The volume has no driver for it yet, so no process gets the disk.
+    "nvme": ([("disk", "nvme", 0, installed())], "", [MISMATCH], None),
+    "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", [MISMATCH], None),
+    # The parts of the store share sectors of 4,096 bytes, so nothing starts from them.
+    "large-sectors": ([("disk", "nvme-4096", 0, large_sectors)], "SECTOR_SIZE", ["BOOT:FAIL:SECTOR_SIZE"], None),
+    # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
+    # not have connected it.
+    "clone": ([DISK, ("other", 9, None, cloned)], "COPY", [REJECTED], None),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
@@ -204,7 +245,7 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     """What is wrong with one boot. `boot` holds the lines, the acknowledged saves, the drives whose bytes
     changed and the drives that QEMU counted a write for."""
     _, reason, marks, target = CASES[case]
-    stopped = reason == "NO_STORE"
+    stopped = reason in STOPS
     ends = [] if stopped else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
     writes = [target] if target else []
     expected = dict(
@@ -293,13 +334,13 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
     for name, slot, order, _ in drives:
-        if slot == "bridge":
+        model, place = PLACES.get(slot) or ("virtio-blk-pci", f"addr={slot:#x}")
+        if place == "bus=bridge":
             command += ["-device", "pcie-root-port,id=bridge,addr=0x9,chassis=1"]
-        place = "bus=bridge" if slot == "bridge" else f"addr={slot:#x}"
+        own = f"serial=BARYON-TEST-{name.upper()}" if model == "nvme" else "disable-legacy=on,num-queues=1,queue-size=8"
         image = (images or {}).get(name, f"if=none,id={name},format=raw,cache=writeback,file={name}.img")
         command += ["-drive", image,
-                    "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
-                    "queue-size=8" + ("" if order is None else f",bootindex={order}")]
+                    "-device", f"{model},drive={name},id={name}blk,{place},{own}" + ("" if order is None else f",bootindex={order}")]
     command[-1] += options
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
@@ -330,12 +371,12 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
     result = dict(acks=[], status=None)
     with started(directory, number, drives, qemu, timeout) as machine:
-        if reason == "NO_STORE":
-            machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
+        if reason in STOPS:
+            machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
-        if reason != "NO_STORE":
+        if reason not in STOPS:
             result["acks"] = machine.save(number, bool(target))
             machine.keys("f10")
             machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())

@@ -72,7 +72,7 @@ REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, 
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
            "endorsement-password": 10}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
-         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
+         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "nvme-medium": b"BOOT:FAIL:MEDIUM_LAYOUT"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
           "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken",
           "endorsement-password": "foreign-endorsement"}
@@ -333,8 +333,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img"
                          + (",readonly=on" if name == "read-only-medium" else ""),
-               "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={serial_number},"
-                          "bootindex=0"]
+               "-device", ("nvme,drive=medium,addr=0x9" if name == "nvme-medium" else
+                           f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'}")
+               + f",serial={serial_number},bootindex=0"]
     if identity is not None:
         drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
         if name == "write-error":
@@ -359,13 +360,19 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
 
     if name in HALTS:
         serial = loader_ends(command, directory, env, report, tpm, 35)
-        said = b"Reason: L4 (NO_INSTALLER)" if b"NO_INSTALLER" in HALTS[name] else b"Reason: L5 (TPM_UNENROLLED)"
+        said = {
+            b"BOOT:FAIL:NO_INSTALLER": b"Reason: L4 (NO_INSTALLER)",
+            b"BOOT:FAIL:MEDIUM_LAYOUT": b"Reason: L4 (MEDIUM_LAYOUT)",
+            b"BOOT:RECOVERY:REQUIRED": b"Reason: L5 (TPM_UNENROLLED)",
+        }[HALTS[name]]
         if serial.count(b"Baryon OS did not start.") != 1 or said not in serial:
             raise ValueError("the message on the screen is wrong")
         if HALTS[name] not in serial or b"BOOT:EBS_OK" in serial or records(directory) != known:
             raise ValueError("the loader did not stop, or it wrote the firmware")
         if (digest(medium), digest(target)) != before[:2]:
             raise ValueError("a disk was written")
+        if b"BOOT:DISK:REJECTED" in serial and name == "nvme-medium" or probes(tpm):
+            raise ValueError("another reason came first, or the loader wrote the TPM")
         return
     if name.startswith("cut-"):
         # A new start goes on from there.

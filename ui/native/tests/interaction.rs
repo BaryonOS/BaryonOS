@@ -1905,7 +1905,7 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
             staging: &mut s,
         },
     );
-    let check = |view: View<'_>, expected: Option<(u64, u64)>| {
+    let check = |view: View<'_>, expected: Option<(u64, u64, usize)>| {
         let requests = host.borrow().requests.len();
         let mut bytes = vec![0; sem::MAX_SNAPSHOT_BYTES];
         let len = sem1::encode(view, &mut bytes).unwrap();
@@ -1931,9 +1931,12 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         let mut details = nodes[..count]
             .iter()
             .filter(|n| n.role == sem::Role::ListItem && n.value.is_some());
-        if let Some((object, revision)) = expected {
+        if let Some((object, revision, size)) = expected {
             let node = details.next().expect("visible Files detail");
-            let value = format!("{}  ·  {} {}", UI.device, UI.editor_revision, revision);
+            let value = format!(
+                "{}  ·  {} {revision}  ·  {size} {}",
+                UI.device, UI.editor_revision, UI.fs_bytes
+            );
             assert_eq!(node.id, sem1::id(SemanticId::Object(object)));
             assert_eq!(node.value, Some(value.as_str()));
             assert!(node.states.contains(States::READ_ONLY));
@@ -1945,19 +1948,19 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         assert_eq!(host.borrow().requests.len(), requests);
     };
     ui.refresh().unwrap();
-    check(ui.view(), Some((0, 1)));
+    check(ui.view(), Some((0, 1, 12)));
     assert_eq!(
         ui.set_semantic_value(SemanticId::Object(0), ui.view().generation, "3"),
         Err(Error::InvalidInput)
     );
     ui.activate_semantic(SemanticId::NextPage, ui.view().generation)
         .unwrap();
-    check(ui.view(), Some((6, 1)));
+    check(ui.view(), Some((6, 1, 12)));
     ui.activate_semantic(SemanticId::PreviousPage, ui.view().generation)
         .unwrap();
     ui.deliver(envelope(1, 1, key(PhysicalKey::Tab))).unwrap();
     assert_eq!(ui.view().focus, Focus::Object(1));
-    check(ui.view(), Some((1, 2)));
+    check(ui.view(), Some((1, 2, 12)));
     let mut hidden = ui.view();
     hidden.focus = Focus::Object(7);
     check(hidden, None);
@@ -1990,17 +1993,17 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
     host.borrow_mut().disk.fail_reads = false;
     host.borrow_mut().seed_named(1, b"Second", b"new body");
     ui.refresh().unwrap();
-    check(ui.view(), Some((1, 3)));
+    check(ui.view(), Some((1, 3, 8)));
     ui.resize(Viewport::new(720, 510, Scale::Percent100, 2).unwrap())
         .unwrap();
     check(ui.view(), None);
     ui.resize(Viewport::new(1600, 1020, Scale::Percent200, 3).unwrap())
         .unwrap();
-    check(ui.view(), Some((1, 3)));
+    check(ui.view(), Some((1, 3, 8)));
     ui.set_search_query("absent").unwrap();
     check(ui.view(), None);
     ui.set_search_query("Second").unwrap();
-    check(ui.view(), Some((1, 3)));
+    check(ui.view(), Some((1, 3, 8)));
     host.borrow_mut().deny_list = true;
     assert!(ui.refresh().is_err());
     check(ui.view(), None);
@@ -2008,7 +2011,7 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
     check(ui.view(), None);
     host.borrow_mut().deny_list = false;
     ui.refresh().unwrap();
-    check(ui.view(), Some((0, 1)));
+    check(ui.view(), Some((0, 1, 12)));
     ui.close_clean().unwrap();
     check(ui.view(), None);
 }

@@ -708,6 +708,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "byte",
+   "source": "1c31626f",
+   "status": "machine-translated"
+  },
+  "fs_bytes": {
+   "text": "bytes",
+   "source": "277089d9",
+   "status": "machine-translated"
+  },
   "editor_discard": {
    "text": "Wijzigingen verwerpen",
    "source": "f9bfa3dc",
@@ -808,6 +818,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Alles wissen",
+   "source": "97811183",
+   "status": "machine-translated"
+  },
+  "fs_purge_count": {
+   "text": "Te verwijderen bestanden:",
+   "source": "849f4b13",
+   "status": "machine-translated"
+  },
+  "fs_purge_all_warning": {
+   "text": "Dit is onomkeerbaar. Sporen kunnen op de schijf blijven.",
+   "source": "fbc6f2b2",
+   "status": "machine-translated"
+  },
   "fs_erase": {
    "text": "Wissen",
    "source": "511a2da0",
@@ -817,6 +842,11 @@
    "text": "Verwijderen",
    "source": "e2d0a549",
    "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Dupliceren",
+   "source": "02cdaabf",
+   "status": "machine-translated"
   },
   "fs_moved_to_deleted": {
    "text": "Verplaatst naar Recent verwijderd.",
@@ -1177,6 +1207,21 @@
    "text": "Document opgeslagen in het project.",
    "source": "d514d2b2",
    "status": "ai-verified"
+  },
+  "fs_answer_unknown": {
+   "text": "Het is onbekend of de laatste wijziging is opgeslagen.",
+   "source": "3130dc90",
+   "status": "machine-translated"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Kopie opgeslagen, maar misschien niet in hetzelfde project.",
+   "source": "97b301ad",
+   "status": "machine-translated"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Kopie bewaard. Controleer project.",
+   "source": "8652a8b4",
+   "status": "machine-translated"
   },
   "assignment_failed": {
    "text": "Project opgeslagen. Document ongewijzigd. Open het opnieuw en probeer het nog eens.",
