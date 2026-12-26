@@ -102,6 +102,7 @@ impl Model {
 impl PciConfigAccess for Model {
     fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
         assert_eq!(offset % 4, 0);
+        let at = self.at(address)?;
         if self.sibling == Some(address.bus) && (address.device, address.function) == (2, 0) {
             return Ok(match offset {
                 0 => 0x0001_1234,
@@ -110,7 +111,6 @@ impl PciConfigAccess for Model {
                 _ => 0,
             });
         }
-        let at = self.at(address)?;
         Ok(at.map_or(u32::MAX, |at| {
             self.chain[at].registers[usize::from(offset / 4)]
         }))
@@ -469,13 +469,17 @@ fn a_forwarding_bridge_does_not_hide_an_overlapping_bar() {
 }
 
 #[test]
-fn opening_enables_decoding_on_the_bridge_and_disk() {
+fn an_initially_disabled_bar_is_checked_before_enabling_memory() {
     for index in [0, 1] {
         let mut model = Model::new(1);
         model.chain[index].registers[COMMAND] &= !2;
         model.chain[index].registers[if index == 0 { 4 } else { 6 }] = BASE as u32;
         let route = model.route();
         assert_eq!(route.open(&mut model, |_| true), Err(RouteError::Place));
+        assert_eq!(model.chain[index].command() & 2, 0);
+        model.chain[index].registers[if index == 0 { 4 } else { 6 }] = 0;
+        route.open(&mut model, |_| true).unwrap();
+        assert!(model.states().iter().all(|command| command & 2 != 0));
     }
 }
 
