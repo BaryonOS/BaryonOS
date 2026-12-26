@@ -52,10 +52,15 @@ fn every_text_is_whole_and_readable() {
                 epoch: 1,
             };
             // The colours do not depend on the language.
-            for high_contrast in [false, true].into_iter().take(1 + usize::from(tag == "en")) {
+            for (high_contrast, light) in
+                [(false, false), (false, true), (true, false), (true, true)]
+                    .into_iter()
+                    .take(if tag == "en" { 4 } else { 1 })
+            {
                 let new = || {
                     let mut app = App::new_with_abi(geometry, scale.into(), Some((1, 60))).unwrap();
-                    app.input(Event::Appearance { high_contrast }).unwrap();
+                    app.input_with_theme(Event::Appearance { high_contrast }, light)
+                        .unwrap();
                     app
                 };
                 // From the first line to the last, a page at a time.
@@ -67,7 +72,7 @@ fn every_text_is_whole_and_readable() {
                             }
                         }) {
                             wrong.insert(format!(
-                                "{tag} @{scale} {high_contrast} {name} {down}: {text}"
+                                "{tag} @{scale} {high_contrast} {light} {name} {down}: {text}"
                             ));
                         }
                         // The lines of a topic break by width, so its first and last page

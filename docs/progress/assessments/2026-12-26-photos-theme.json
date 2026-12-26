@@ -3,7 +3,7 @@
   "source_commit": "6cd2f00858062f18c9898a82a5c8a85881c63c26",
   "assessment_basis": "parent_commit",
   "branch": "codex/photos-theme",
-  "task": "Follow the confirmed system appearance in Photos",
+  "task": "Shared system appearance in Photos, Diagnostics and Download Portal",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Photos uses the confirmed light, dark or high-contrast palette. Opening a picture from Files and human accessibility acceptance remain open."
+  "summary": "49/100 unchanged. Three apps use the confirmed light, dark or high-contrast palette. Opening a picture from Files and human accessibility acceptance remain open."
 }

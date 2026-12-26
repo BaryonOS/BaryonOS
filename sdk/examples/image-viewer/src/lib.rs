@@ -5,15 +5,8 @@
 
 mod controls;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Theme {
-    Dark,
-    Light,
-    Contrast,
-}
-
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
+use nieuw_os_graphics::theme::{OrbitalTheme as Theme, Palette, ORBITAAL_CONTRAST};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
@@ -659,13 +652,7 @@ impl<'a> Viewer<'a> {
         match event {
             Event::PointerLeave => self.drag = None,
             Event::Appearance { high_contrast } => {
-                let theme = if high_contrast {
-                    Theme::Contrast
-                } else if light {
-                    Theme::Light
-                } else {
-                    Theme::Dark
-                };
+                let theme = Theme::from_appearance(high_contrast, light);
                 if self.theme != Some(theme) {
                     // A pending load also carries the generation and must remain valid.
                     if self.drawable() {
@@ -771,16 +758,13 @@ impl<'a> Viewer<'a> {
     }
 
     fn palette(&self) -> Palette {
-        match self.theme {
-            Some(Theme::Dark) => ORBITAAL_DARK,
-            Some(Theme::Light) => ORBITAAL_LIGHT,
-            Some(Theme::Contrast) | None => ORBITAAL_CONTRAST,
-        }
+        self.theme.unwrap_or(Theme::Contrast).palette()
     }
 
     /// Render oriented source samples into one caller-owned BGRX tile. No
     /// whole-image conversion allocation; original 16-bit samples are retained.
-    /// Without an image the tile holds the background and the status text.
+    /// The caller supplies the matte for transparent samples. An empty window
+    /// uses the theme for both the status text and its background.
     pub fn render_tile(&self, index: u64, background: u32, out: &mut [u32]) -> Result<Tile, Error> {
         if !self.drawable() {
             return Err(Error::NoImage);
@@ -802,7 +786,7 @@ impl<'a> Viewer<'a> {
             return Err(Error::Capacity);
         }
         if self.state == State::Empty {
-            self.render_empty(rectangle, background, &mut out[..count])?;
+            self.render_empty(rectangle, &mut out[..count])?;
             return Ok(Tile {
                 generation: self.generation,
                 epoch: self.geometry.epoch,
@@ -862,7 +846,7 @@ impl<'a> Viewer<'a> {
         matches!(self.state, State::Empty | State::Ready)
     }
 
-    fn render_empty(&self, tile: Rectangle, back: u32, out: &mut [u32]) -> Result<(), Error> {
+    fn render_empty(&self, tile: Rectangle, out: &mut [u32]) -> Result<(), Error> {
         let bounds = Rect::new(
             tile.x as i32,
             tile.y as i32,
@@ -870,12 +854,13 @@ impl<'a> Viewer<'a> {
             u32::from(tile.height),
         );
         let mut canvas = Canvas::new(bounds, out).map_err(|_| Error::Tile)?;
-        canvas.clear(back);
+        let palette = self.palette();
+        canvas.clear(palette.background);
         let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
         let text = self.semantics().status;
         let left = u32::from(self.geometry.assigned.width).saturating_sub(font.measure(text)) / 2;
         let top = u32::from(self.geometry.assigned.height).saturating_sub(font.height()) / 2;
-        canvas.text(left as i32, top as i32, text, font, self.palette().text);
+        canvas.text(left as i32, top as i32, text, font, palette.text);
         Ok(())
     }
 

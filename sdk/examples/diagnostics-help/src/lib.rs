@@ -20,7 +20,7 @@ pub mod help;
 
 use help::{Text, TOPICS};
 use nieuw_os_graphics::text::labels::{following, Labels, UI};
-use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::theme::{OrbitalTheme, Palette};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
@@ -183,8 +183,7 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
-    /// System high contrast from the compositor's Appearance event.
-    high_contrast: bool,
+    theme: OrbitalTheme,
 }
 
 pub fn severity_label(severity: Severity) -> &'static str {
@@ -257,7 +256,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
-            high_contrast: false,
+            theme: OrbitalTheme::Dark,
         })
     }
 
@@ -539,17 +538,24 @@ impl App {
     /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
     /// The adapter owns epoch, sequence and ACK; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
+        self.input_with_theme(event, false)
+    }
+
+    /// The base colour belongs to the same acknowledged offer as the event.
+    pub fn input_with_theme(&mut self, event: Event, light: bool) -> Result<(), Error> {
         let before = (
             self.tab,
             self.topic,
             self.open,
             self.scroll,
             self.help.language_tag,
-            self.high_contrast,
+            self.theme,
         );
         match event {
             Event::PointerLeave => {}
-            Event::Appearance { high_contrast } => self.high_contrast = high_contrast,
+            Event::Appearance { high_contrast } => {
+                self.theme = OrbitalTheme::from_appearance(high_contrast, light)
+            }
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 if matches!(key.action, KeyAction::Release) {
@@ -589,7 +595,7 @@ impl App {
             self.open,
             self.scroll,
             self.help.language_tag,
-            self.high_contrast,
+            self.theme,
         ) != before
         {
             self.changed()?;
@@ -691,11 +697,7 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: if self.high_contrast {
-                theme::ORBITAAL_CONTRAST
-            } else {
-                theme::ORBITAAL_DARK
-            },
+            palette: self.theme.palette(),
         };
         self.paint(&mut paint);
         Ok(Tile {

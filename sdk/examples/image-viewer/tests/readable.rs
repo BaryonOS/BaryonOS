@@ -44,7 +44,9 @@ fn every_text_is_whole_and_readable() {
                 },
                 epoch: 1,
             };
-            for (high_contrast, light) in [(false, false), (false, true), (true, false)] {
+            for (high_contrast, light) in
+                [(false, false), (false, true), (true, false), (true, true)]
+            {
                 let mut viewer = Viewer::new(geometry, scale.into()).unwrap();
                 viewer
                     .input_with_theme(Event::Appearance { high_contrast }, light)

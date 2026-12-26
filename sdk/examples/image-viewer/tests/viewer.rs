@@ -1273,7 +1273,13 @@ fn an_empty_window_says_so_and_counts_as_a_whole_frame() {
             let tile = v.render_tile(index, 0x10203, &mut out).unwrap();
             let count = tile.rectangle().bytes() / 4;
             assert!(out[count..].iter().all(|p| *p == 0xdeadbeef));
-            drawn += out[..count].iter().filter(|p| **p != 0x10203).count();
+            if index == 0 {
+                assert_eq!(out[0], v.window_matte());
+            }
+            drawn += out[..count]
+                .iter()
+                .filter(|p| **p != v.window_matte())
+                .count();
             v.acknowledge(tile).unwrap();
         }
         assert!(drawn > 200, "{drawn}");
@@ -1465,6 +1471,10 @@ fn confirmed_light_repaints_the_empty_window_and_survives_a_load() {
     v.input_with_theme(normal, true).unwrap();
     assert_eq!(v.window_matte(), ORBITAAL_LIGHT.background);
     assert_eq!(v.acknowledge(dark), Err(Error::ObsoleteFrame));
+    // The matte for transparent image samples must not recolour the status.
+    v.render_tile(0, ORBITAAL_DARK.background, &mut pixels)
+        .unwrap();
+    assert_eq!(pixels[0], ORBITAAL_LIGHT.background);
     let load = v.begin(selection()).unwrap();
     v.input(normal).unwrap();
     assert_eq!(v.window_matte(), ORBITAAL_DARK.background);
