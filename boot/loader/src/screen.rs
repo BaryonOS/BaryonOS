@@ -1,4 +1,4 @@
-//! The text a person sees when the loader stops. It says what happened and what to do,
+//! Progress during registration and the text shown when the loader stops. A stop explains what to do
 //! and names the same reason as the serial line. It never changes the decision to stop.
 use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering::Relaxed};
 use r_efi::{efi, protocols::simple_text_output::Protocol};
@@ -47,12 +47,11 @@ fn show(text: &[&[u8]]) {
         // SAFETY: As above. Without it the text stands in the other mode.
         let _ = unsafe { (functions.set_mode)(console, current as usize) };
     }
-    // SAFETY: Live protocol of the firmware, before ExitBootServices.
-    let _ = unsafe { (functions.clear_screen)(console) };
     write(console, functions, text);
 }
 
-/// Text while the loader goes on, below what already stands there.
+/// Leave the console available for a later stop. Changing its mode here could
+/// invalidate the framebuffer already selected for the kernel.
 pub fn note(text: &[&[u8]]) {
     let console = CONSOLE.load(Relaxed);
     if !console.is_null() {
@@ -62,6 +61,9 @@ pub fn note(text: &[&[u8]]) {
 }
 
 fn write(console: *mut Protocol, functions: &Protocol, text: &[&[u8]]) {
+    // Start at the origin even if the firmware left its cursor at the bottom.
+    // SAFETY: Live protocol of the firmware, before ExitBootServices.
+    let _ = unsafe { (functions.clear_screen)(console) };
     for &byte in text.iter().copied().flatten() {
         let mut character = [u16::from(byte), 0];
         // SAFETY: Live protocol of the firmware, as both callers know; the text ends with a
