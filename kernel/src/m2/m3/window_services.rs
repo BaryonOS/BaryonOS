@@ -45,8 +45,8 @@ const SERVICES: &[Service] = &[
         ready: sign_in::ready,
         start: sign_in::start,
     },
-    // Last: init's word for it then depends on no other service. With protected
-    // projects the project service and the key service hold links that nothing renews yet.
+    // Init reads storage at 688 with sign-in and 680 otherwise. Protected projects
+    // still hold links that nothing renews.
     #[cfg(all(
         feature = "native-window-session-net",
         not(any(
@@ -239,6 +239,10 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     #[cfg(feature = "native-key-gates")]
     if _phase == retirement::Phase::Open {
         return keys::open(s, a[3]);
+    }
+    // A quiet interval clears the retry counter, never a terminal stop.
+    if life.off {
+        return Err(-7);
     }
     if s.processes[slot].status != Status::Dead {
         return Err(-9);
