@@ -3256,6 +3256,18 @@ fn event(source: *const u64) -> *const u64 {
     if let Some(next) = state.progress_observers() {
         return next;
     }
+    // Exercise an idle stack wipe on the first timer preemption. A busy
+    // guest need never run out of work or reach idle on its own.
+    #[cfg(feature = "test-window-session-key-gates")]
+    if vector == 32 && system::longest_scrub_wait() == 0 {
+        // Request, observe pending, observe it still pending after IRQ0.
+        // A spurious wake does not count towards the three timer ticks.
+        let start = state.ticks;
+        while state.ticks - start < 3 {
+            assert!(state.wait_idle_once().is_none());
+        }
+        assert!(system::wipe_waits() && system::longest_scrub_wait() != 0);
+    }
     #[cfg(all(
         feature = "native-smp-m3",
         not(any(

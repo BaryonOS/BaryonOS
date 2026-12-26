@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "960d44efc6c290509281fbf2a83c99400ef9319c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/unlock-irq-1853",
+  "task": "Exercise a deferred stack wipe during native unlock even when runnable processes keep the CPU busy (#1853).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a separate TCG trial at two virtual nanoseconds per instruction the original guest finished the initial snapshots and spent 180 seconds without an unlock round. The test with an explicit idle interval passed all 25 rounds and 20 openings. Higher delays still cause failures. No hosted cause or hardware result is inferred."
+}
