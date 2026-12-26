@@ -158,6 +158,18 @@ struct Lane {
     ended_read: Option<u64>,
 }
 impl Lane {
+    #[cfg(feature = "native-window-session")]
+    fn matches_drive(&self, drive: &boot_protocol::boot_disk::Drive) -> bool {
+        let (Some(info), Some(device)) = (&self.info, &self.device) else {
+            return false;
+        };
+        self.offline == 0
+            && !self.quarantined
+            && !self.resetting
+            && drive.virtio_slot() == Some(info.function.slot())
+            && drive.identity.size() == Some(device.capacity)
+    }
+
     fn finish_reset(&mut self, valid: bool) {
         self.resetting = false;
         if self.policy.reset_completed(valid).is_ok() {
@@ -198,6 +210,9 @@ const NO_LANE: Lane = Lane {
 
 struct Runtime {
     lanes: [Lane; 2],
+    // Only token::erase can confirm an installed disk for the initial grants.
+    #[cfg(feature = "native-window-session")]
+    confirmed: Option<boot_protocol::boot_disk::Drive>,
     /// Installer start: the disk on lane 0 is the one the write right was given
     /// for. The first reset of that lane ends this for good.
     target_writes: bool,
@@ -242,6 +257,8 @@ struct Runtime {
 }
 static mut RUNTIME: Runtime = Runtime {
     lanes: [NO_LANE, NO_LANE],
+    #[cfg(feature = "native-window-session")]
+    confirmed: None,
     target_writes: false,
     now: 0,
     roots: [0; 2],
@@ -2956,7 +2973,10 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         }
     }
     #[cfg(feature = "native-window-session")]
-    token::erase();
+    {
+        let confirmed = token::erase();
+        runtime().confirmed = confirmed;
+    }
 }
 
 /// Where lane 1 is: the medium of an installer start, or the test archive disk.
@@ -4794,11 +4814,11 @@ pub(super) fn broker_tick(s: &State) {
 #[cfg(feature = "native-system")]
 const _: () =
     assert!(virtio_blk_driver::Function::Primary.slot() == boot_protocol::disk::KERNEL_SLOT);
-/// PCI slot and sectors of the volume device, when there is one that works.
-#[cfg(feature = "native-system")]
-pub(super) fn device() -> Option<(u8, u64)> {
-    let lane = &runtime().lanes[0];
-    Some((lane.info?.function.slot(), lane.device.as_ref()?.capacity))
+/// Only an installed disk that completed the boot check may supply a partition.
+#[cfg(feature = "native-window-session")]
+pub(super) fn confirmed_drive() -> Option<boot_protocol::boot_disk::Drive> {
+    let r = runtime();
+    r.confirmed.filter(|drive| r.lanes[0].matches_drive(drive))
 }
 /// 0: a disk request runs. 1: the disk confirmed every write and flush, or there was no
 /// disk. 2: it did not, or the disk failed, and nothing in this boot will change that.

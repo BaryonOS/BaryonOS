@@ -67,6 +67,51 @@ pub struct Place {
     pub total: u8,
 }
 
+/// Why nothing can be installed in this start of the computer. The codes are those of issue
+/// 1854, and a code never changes its meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cannot {
+    Unknown,
+    /// The firmware offers no TPM 2.0.
+    NoChip,
+    /// This computer has a finished registration.
+    Installed,
+    /// The TPM holds records of another installation.
+    Records,
+    /// The TPM takes no records, or does not prove its key.
+    Chip,
+    Firmware,
+    /// The medium has no release that may be installed here.
+    Medium,
+    NoDrive,
+}
+impl Cannot {
+    /// From the number of the loader, `update_core::registration::Refusal`.
+    pub fn from_reason(reason: u8) -> Self {
+        match reason {
+            1 => Self::NoChip,
+            2 | 3 => Self::Firmware,
+            4 => Self::Installed,
+            5 => Self::Records,
+            6 | 7 => Self::Medium,
+            9 | 10 => Self::Chip,
+            _ => Self::Unknown,
+        }
+    }
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Unknown => "C0",
+            Self::NoChip => "C1",
+            Self::Installed => "C2",
+            Self::Records => "C3",
+            Self::Chip => "C4",
+            Self::Firmware => "C5",
+            Self::Medium => "C6",
+            Self::NoDrive => "D1",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // A message is made, encoded and gone.
 #[allow(clippy::large_enum_variant)]

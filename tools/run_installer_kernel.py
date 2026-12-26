@@ -67,6 +67,7 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
+SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4"}
 REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "damaged-release": 6, "no-release": 6, "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
@@ -103,7 +104,8 @@ CASES = {
                                           f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
     # The loader gives the reason and no token, and the kernel then never a right to write.
-    **{name: (KNOWN, "", "MEDIUM", [*START[:2], f"INSTALLER:NO_TOKEN:{reason:020d}", START[2], SEEN,
+    **{name: (KNOWN, "", "MEDIUM", [*START[:2], f"INSTALLER:NO_TOKEN:{reason:020d}",
+                                    f"INSTALLER:SUPPORT:{SUPPORT[reason]}", START[2], SEEN,
                                     f"TEST:INSTALLER_EXIT:{100:020d}"]) for name, reason in REASONS.items()},
     # A registration that was cut, by the definition of the design: a new medium goes on.
     "unfinished": (KNOWN, "", "MEDIUM", GIVEN),

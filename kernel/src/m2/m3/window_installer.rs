@@ -180,6 +180,10 @@ mod start {
                 put(s, VOLUME, REASON, reason);
                 install().right = Right::Refused(-5);
                 print_number(b"INSTALLER:NO_TOKEN:", reason);
+                let why = install_plan::wire::Cannot::from_reason(reason.try_into().unwrap_or(0));
+                serial::write(b"INSTALLER:SUPPORT:");
+                serial::write(why.code().as_bytes());
+                serial::write(b"\n");
             }
         }
         install().pid = installer;

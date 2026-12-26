@@ -15,7 +15,7 @@ use install_plan::{
     plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
 };
 pub use install_plan::{
-    wire::{Drive, Message, Name},
+    wire::{Cannot, Drive, Message, Name},
     Failure, Left, Progress, Stage, Stopped,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
@@ -71,51 +71,6 @@ pub enum Reason {
     /// The service ended before it got a right.
     Gone,
     NoAnswer,
-}
-
-/// Why nothing can be installed in this start of the computer. The codes are those of issue
-/// 1854, and a code never changes its meaning.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cannot {
-    Unknown,
-    /// The firmware offers no TPM 2.0.
-    NoChip,
-    /// This computer has a finished registration.
-    Installed,
-    /// The TPM holds records of another installation.
-    Records,
-    /// The TPM takes no records, or does not prove its key.
-    Chip,
-    Firmware,
-    /// The medium has no release that may be installed here.
-    Medium,
-    NoDrive,
-}
-impl Cannot {
-    /// From the number of the loader, `update_core::registration::Refusal`.
-    fn new(reason: u8) -> Self {
-        match reason {
-            1 => Self::NoChip,
-            2 | 3 => Self::Firmware,
-            4 => Self::Installed,
-            5 => Self::Records,
-            6 | 7 => Self::Medium,
-            9 | 10 => Self::Chip,
-            _ => Self::Unknown,
-        }
-    }
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Unknown => "C0",
-            Self::NoChip => "C1",
-            Self::Installed => "C2",
-            Self::Records => "C3",
-            Self::Chip => "C4",
-            Self::Firmware => "C5",
-            Self::Medium => "C6",
-            Self::NoDrive => "D1",
-        }
-    }
 }
 
 /// What the caller has to do now.
@@ -382,7 +337,7 @@ impl Installer {
                 self.forget();
                 self.too_many = true;
             }
-            Message::Cannot(reason) if self.choosing() => self.cannot(Cannot::new(reason)),
+            Message::Cannot(reason) if self.choosing() => self.cannot(Cannot::from_reason(reason)),
             // Also after silence, and on a page that replaces one that broke off:
             // this is now happening to the drive.
             Message::Working(progress) if !self.ended => {

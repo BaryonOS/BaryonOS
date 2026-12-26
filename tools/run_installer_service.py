@@ -24,6 +24,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from common import environment, firmware, save_json, source_hash, tpm_args
@@ -228,17 +229,21 @@ def stopped(_case, serial, evidence):
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
-def no_token(_case, serial, evidence):
-    """The firmware has no random numbers, so the page shows the reason and nobody looked at the disk."""
-    found = steps(serial)
-    passed = found == [START[0], f"INSTALLER:NO_TOKEN:{2:020d}", START[1]] and SEEN.encode() not in serial
-    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+def no_token(reason: int):
+    """The support code must agree with the loader reason before any target scan."""
+    def check(_case, serial, evidence):
+        found = steps(serial)
+        passed = found == [START[0], f"INSTALLER:NO_TOKEN:{reason:020d}",
+                           f"INSTALLER:SUPPORT:{medium.SUPPORT[reason]}", START[1]]
+        passed = passed and SEEN.encode() not in serial and evidence["actions"][-1:] == [dict(picture="end")]
+        return passed, f"the installation reported {found}"
+    return check
 
 
-def check_code_page(directory: Path) -> None:
+def check_code_page(directory: Path, name: str = "no-token") -> None:
     """Reader opens the help code with Enter and returns to the same focus with Escape."""
-    before, code, back = (medium.digest(directory / f"start-no-token-{name}.ppm")
-                          for name in ("before-2", "before-3", "end"))
+    before, code, back = (medium.digest(directory / f"start-{name}-{frame}.ppm")
+                          for frame in ("before-2", "before-3", "end"))
     if before == code or before != back:
         raise ValueError("the help code page did not open and return to the refusal")
 
@@ -248,7 +253,14 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-def started(_case, serial, evidence):
+def started(_case, serial, evidence, *, erase: bool):
+    events = [line for line in serial.splitlines()
+              if line.startswith((b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:"))]
+    expected = [b"DISK:CAPTURED", b"WINDOW:MANIFEST:PASS"]
+    if erase:
+        expected.insert(0, b"INSTALL_TOKEN:ERASED")
+    if events != expected:
+        return False, "unexpected token or disk state before the desktop"
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
 
 
@@ -280,7 +292,7 @@ class Bench:
         self.tpm, self.control = run_tpm.fresh_state(), "ctrl.sock"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
+              random: bool = True, tpm: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
         With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
@@ -315,7 +327,8 @@ class Bench:
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
-        command += tpm_args(self.tpm / self.control, self.directory)
+        if tpm:
+            command += tpm_args(self.tpm / self.control, self.directory)
         if ends:
             # With -no-shutdown the exit device only pauses QEMU.
             command.remove("-no-shutdown")
@@ -323,7 +336,7 @@ class Bench:
             own.unlink()
             (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
             return {}
-        with run_tpm.backend({}, self.tpm):
+        with run_tpm.backend({}, self.tpm) if tpm else nullcontext():
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
                                       FAILURE.search, hook=person or (Person if with_medium else Picture))
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
@@ -425,12 +438,17 @@ def first_starts(one: Bench, layout: dict) -> None:
     without = one.directory / "without-token.img"
     shutil.copyfile(one.target, without)
     with without.open("r+b") as file:
-        file.seek((layout["store"][0] + install_disk.INBOX_MANIFEST) * 512)
+        offset = (layout["store"][0] + install_disk.INBOX_MANIFEST) * 512
+        file.seek(offset)
+        # A failed flush can leave the preceding zero write visible on retry.
+        erase = file.read(512) != bytes(512)
+        file.seek(offset)
         file.write(bytes(512))
     wanted = outside(without, layout)
     without.unlink()
     for name in ("disk", "disk-again"):
-        one.start(name, started, with_medium=False)
+        one.start(name, partial(started, erase=erase), with_medium=False)
+        erase = False
         if outside(one.target, layout) != wanted:
             raise ValueError(f"{name}: something else than the token and the data partition changed")
 
@@ -470,11 +488,11 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         return unchanged("undecided", refused(), one, person=Undecided)
 
-    def early() -> dict:
-        one = bench("no-token")
+    def early(name: str, reason: int, **devices) -> dict:
+        one = bench(name)
         one.empty()
-        result = unchanged("no-token", no_token, one, random=False, person=Reader)
-        check_code_page(one.directory)
+        result = unchanged(name, no_token(reason), one, person=Reader, **devices)
+        check_code_page(one.directory, name)
         return result
 
     def occupied() -> dict:
@@ -556,7 +574,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "no-answer": pool.submit(no_answer),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
-                "content": pool.submit(content), "no-token": pool.submit(early)}
+                "content": pool.submit(content), "no-token": pool.submit(early, "no-token", 2, random=False),
+                "no-tpm": pool.submit(early, "no-tpm", 1, tpm=False)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]

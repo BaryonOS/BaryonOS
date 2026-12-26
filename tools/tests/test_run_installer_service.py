@@ -21,6 +21,21 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
 
 
 class HelpCode(unittest.TestCase):
+    def test_the_public_code_matches_the_refusal_before_scanning_any_disk(self):
+        for reason, code in ((1, "C1"), (2, "C5")):
+            check = runner.no_token(reason)
+            lines = [runner.START[0], f"INSTALLER:NO_TOKEN:{reason:020d}",
+                     f"INSTALLER:SUPPORT:{code}", runner.START[1]]
+
+            def accepted(sequence):
+                serial = ("\n".join(sequence) + "\n").encode()
+                return check(None, serial, {"actions": [dict(picture="end")]})[0]
+
+            self.assertTrue(accepted(lines))
+            self.assertFalse(accepted(lines[:2] + lines[3:]))
+            self.assertFalse(accepted(lines[:2] + ["INSTALLER:SUPPORT:C0", lines[3]]))
+            self.assertFalse(accepted(lines + [runner.SEEN + "1"]))
+
     def test_enter_changes_the_page_and_escape_restores_the_refusal(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
@@ -33,6 +48,23 @@ class HelpCode(unittest.TestCase):
             (path / "start-no-token-end.ppm").write_bytes(b"code")
             with self.assertRaises(ValueError):
                 runner.check_code_page(path)
+
+
+class InstalledDisk(unittest.TestCase):
+    def test_only_the_first_start_with_a_token_erases_it_before_access(self):
+        erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"
+
+        def accepts(*events, erase=True):
+            serial = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS", *runner.DESKTOP))
+            return runner.started(None, serial, {"actions": [{}]}, erase=erase)[0]
+
+        self.assertTrue(accepts(erased, captured))
+        self.assertTrue(accepts(captured, erase=False))
+        self.assertFalse(accepts(captured))
+        self.assertFalse(accepts(captured, erased))
+        self.assertFalse(accepts(erased, captured, erase=False))
+        self.assertFalse(accepts(erased, b"DISK:REJECTED:MISMATCH"))
+        self.assertFalse(accepts(erased, captured, captured))
 
 
 class PowerCuts(unittest.TestCase):

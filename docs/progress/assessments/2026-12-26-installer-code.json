@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "229941672c0c48edf0a4cc0d33fb3d275ff41357",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/matching-support-codes",
+  "task": "Match installer refusal codes and condition installed volume access on the boot disk check (#1854, #1755).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In signed QEMU trials the kernel reported C1 and C5 before any target scan. The first installed boot erased the token before capturing the disk. The second captured it without another erase. All 36 power cuts passed. This change grants no NVMe access. Installation on NVMe and physical hardware acceptance remain open."
+}

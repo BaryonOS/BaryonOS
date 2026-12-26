@@ -3,7 +3,7 @@
 //! is there, an installation medium offers the disk again. So no desktop may ever
 //! have run on a disk that still has it, also after a power cut.
 use super::*;
-use boot_protocol::boot_disk::BootDisk;
+use boot_protocol::boot_disk::{BootDisk, Drive};
 
 /// `install_plan::{INBOX, TOKEN_MAGIC}`: the first sector of the update inbox.
 const TOKEN_AT: u64 = 65_551;
@@ -58,13 +58,15 @@ pub(super) fn check_after_reset(lane: &mut Lane, now: u64) {
 
 /// At every start from an installed disk. Never the medium or another disk: only
 /// the disk that the loader recorded has a store range.
-pub(super) fn erase() {
-    let BootDisk::Captured { store, .. } = crate::m2::disk() else {
-        return;
+pub(super) fn erase() -> Option<Drive> {
+    let BootDisk::Captured {
+        store, drive, data, ..
+    } = crate::m2::disk()
+    else {
+        return None;
     };
-    // Without the recorded disk no process gets a disk in this start.
-    if crate::m2::disk().virtio_start(device(), 1).is_none() {
-        return;
+    if data.count == 0 || !runtime().lanes[0].matches_drive(&drive) {
+        return None;
     }
     // The slot and capacity alone also match a replacement of the same size.
     let Some(header) = request(HEADER, None) else {
@@ -91,7 +93,7 @@ pub(super) fn erase() {
     // SAFETY: A live local array. The buffer of the driver gets the zeros of the read below.
     unsafe { core::ptr::write_volatile(&mut found, [0; 512]) };
     if !ours {
-        return;
+        return Some(drive);
     }
     if request(Operation::Write { sector, count: 1 }, Some(&[0; 512])).is_none() {
         stop(b"WRITE")
@@ -103,6 +105,7 @@ pub(super) fn erase() {
         stop(b"READ_BACK")
     }
     serial::write(b"INSTALL_TOKEN:ERASED\n");
+    Some(drive)
 }
 
 fn publish(device: &mut Device, operation: Operation, input: Option<&[u8]>) -> Option<()> {
