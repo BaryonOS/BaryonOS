@@ -938,6 +938,34 @@ fn a_new_storage_service_gives_sheets_its_document_again() {
 }
 
 #[test]
+fn losing_storage_stops_an_upload_without_losing_or_resending_the_draft() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    scenario(EditMode::ReadWrite, |host, ui| {
+        ui.insert("x").unwrap();
+        let draft = ui.document().draft().unwrap().contents.to_vec();
+        ui.save().unwrap();
+        assert!(ui.view().saving);
+        let sent = host.borrow().requests.len();
+        ui.volume_ended();
+        assert!(ui.document().is_closed());
+        assert!(!ui.view().saving && ui.view().document_dirty);
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Closed))
+        );
+        assert!(ui.save().is_err());
+        assert_eq!(host.borrow().requests.len(), sent);
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        assert_eq!(ui.document().draft().unwrap().contents, draft);
+        assert!(ui.view().document_dirty);
+        assert!(next.borrow().requests.is_empty());
+        ui.save().unwrap();
+        assert!(ui.view().saving);
+    });
+}
+
+#[test]
 fn sheets_recovers_the_open_table_during_a_handover() {
     for held in [1, 2] {
         scenario(EditMode::ReadWrite, move |host, ui| {
@@ -963,6 +991,37 @@ fn sheets_recovers_the_open_table_during_a_handover() {
             assert_eq!(ui.take_handover().unwrap().object, held);
         });
     }
+}
+
+#[test]
+fn deleting_the_first_table_keeps_the_second_eligible_during_another_handover() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut()
+            .seed_named(2, b"second.csv", b"a;b\n3;4\n");
+        host.borrow_mut().seed_named(3, b"third.csv", b"a;b\n5;6\n");
+        table(host, ui, b"first.csv");
+        for object in [1, 2, 3] {
+            if object == 3 {
+                ui.open(1).unwrap();
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::DeleteDocument);
+                assert_eq!(ui.view().status, Status::Deleted);
+            }
+            if object != 1 {
+                ui.open(object).unwrap();
+            }
+            activate(ui, SemanticId::DocumentMenu);
+            activate(ui, SemanticId::OpenInSheets);
+            let notice = ui.take_handover().unwrap();
+            ui.handed_over(notice, true).unwrap();
+        }
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        ui.sheets_holds(1, common::EPOCH);
+        assert!(grants(&next).is_empty());
+        ui.sheets_holds(2, common::EPOCH);
+        assert_eq!(grants(&next), [(2, 1, 0, 1)]);
+    });
 }
 
 #[test]

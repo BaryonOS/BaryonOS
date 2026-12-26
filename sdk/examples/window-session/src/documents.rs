@@ -247,6 +247,23 @@ mod tests {
     }
 
     #[test]
+    fn only_the_current_table_reaches_files_after_backpressure() {
+        let store = Client::new(Link(Rc::default()), 7, 1);
+        let mut d = Documents::new(store, [1 << 3, 0]);
+        assert!(d.confirm(Some(3), &volume_core::notice::held(1, 7), 0));
+        d.pass_on(0, |_, _| false);
+        let latest = volume_core::notice::held(2, 8);
+        assert!(d.confirm(Some(3), &latest, 0));
+        let mut seen = Vec::new();
+        d.pass_on(0, |to, body| {
+            seen.push((to, body.to_vec()));
+            true
+        });
+        assert_eq!(seen, [(0, latest.to_vec())]);
+        d.pass_on(0, |_, _| panic!());
+    }
+
+    #[test]
     fn an_app_gets_each_notice_once_and_an_ended_app_gets_none() {
         let store = Client::new(Link(Rc::default()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);

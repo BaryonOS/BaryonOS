@@ -620,15 +620,14 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if sent {
             let grant = Some((notice.object, self.editable));
-            if self
+            // The first table may have been deleted or offered again. Keep
+            // the other candidate until Sheets confirms which one it holds.
+            let other = self
                 .in_sheets
-                .is_some_and(|(open, _)| open != notice.object)
-            {
-                self.offered = grant;
-            } else {
-                self.in_sheets = grant;
-                self.offered = None;
-            }
+                .filter(|(open, _)| *open != notice.object)
+                .or(self.offered.filter(|(open, _)| *open != notice.object));
+            self.in_sheets = other.or(grant);
+            self.offered = other.and(grant);
             self.awaiting_table = false;
             // Not two editors of one file, and no old copy that stays here.
             self.document
@@ -742,6 +741,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.refresh()?;
         }
         Ok(list)
+    }
+
+    /// Keep the draft and any unresolved save while storage is unavailable.
+    pub fn volume_ended(&mut self) {
+        let saving = self.document.is_saving();
+        self.document.disconnect_volume();
+        if !self.document.is_project() {
+            let _ = self.replaced(saving, Err(StorageError::Closed));
+        }
     }
 
     /// The storage service was started again. An open text stays, and the disk

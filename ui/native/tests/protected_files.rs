@@ -344,6 +344,25 @@ fn a_text_without_a_service_says_so_until_a_new_one_starts() {
 }
 
 #[test]
+fn losing_the_volume_does_not_drop_a_pending_project_reply() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        assert_eq!(host.borrow().projects.stored[&24].revision, 2);
+        let requests = host.borrow().requests.len();
+        ui.volume_ended();
+        finish(ui);
+        assert_eq!(ui.view().status, Status::Saved { revision: 2 });
+        assert!(!ui.view().document_dirty);
+        assert_eq!(host.borrow().projects.stored[&24].revision, 2);
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+}
+
+#[test]
 fn a_new_service_that_refuses_first_is_asked_again() {
     shown(|ui, host| {
         host.borrow_mut().projects.delay = 5;

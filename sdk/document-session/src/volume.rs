@@ -2056,16 +2056,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// At most one APPEND or COMMIT per call. The caller may service input and
     /// cancel between calls. Draft edits are refused while an upload is live.
     pub fn save_next(&mut self) -> Result<SaveProgress, Error> {
-        // Another request, `end_in_app`, can have closed the session. The COMMIT of a plain
-        // file waits for its answer, so none is on its way and the old version stands.
-        // Files makes no such request while it saves a protected file.
-        self.available().inspect_err(|_| self.upload = None)?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         let upload = self.upload.ok_or(Error::InvalidRequest)?;
+        // A project save has its own channel. Its reply may be pending
+        // even after the plain volume has gone away.
         #[cfg(feature = "projects")]
         if self.routes(loaded.object) {
             return self.save_project_next(loaded, upload);
         }
+        // Another request can have closed the plain volume. COMMIT waits
+        // for its answer, so there is no plain commit in flight here.
+        self.available().inspect_err(|_| self.upload = None)?;
         let committing = upload.offset == loaded.length;
         let mut h = wire::Header::new(
             if committing {
@@ -2171,13 +2172,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
     }
 
-    /// Go on with the service that replaced an ended one. The draft stays. An
-    /// unfinished upload is gone, and nothing is sent again. After an unknown
-    /// result the disk decides, and until it could be read the result stays
-    /// unknown.
-    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+    /// Drop only the volume connection and its unfinished upload. Keep the
+    /// draft and any unknown result for reconciliation with the next service.
+    pub fn disconnect_volume(&mut self) {
         let _ = self.session.close();
-        self.session = session;
         #[cfg(feature = "projects")]
         let project = self.is_project();
         #[cfg(not(feature = "projects"))]
@@ -2186,6 +2184,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if !project {
             self.upload = None;
         }
+    }
+
+    /// Reconcile with the replacement without sending any mutation again.
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.disconnect_volume();
+        self.session = session;
         self.settle_volume()
     }
 

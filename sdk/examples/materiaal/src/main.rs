@@ -529,14 +529,16 @@ pub extern "C" fn materiaal_main() -> ! {
         let service = Storage::read(support::word);
         if service != storage && !paused {
             storage = service;
-            volume_pending = false;
-            if let Some((pid, send, receive)) = service.there {
-                // A failure is on the screen; the open text stays.
+            let next = service.there.and_then(|(pid, send, receive)| {
                 let wait = StorageWait::new(&config, abi);
-                if let Ok(session) = connect(wait, service.epoch(), pid, send, receive) {
-                    volume_pending = app.controller_mut().replace_volume(session).is_err();
-                }
-            }
+                connect(wait, service.epoch(), pid, send, receive).ok()
+            });
+            volume_pending = if let Some(session) = next {
+                app.controller_mut().replace_volume(session).is_err()
+            } else {
+                app.controller_mut().volume_ended();
+                false
+            };
         } else if volume_pending && !paused && support::word(8) % 256 == 0 {
             volume_pending = app.controller_mut().settle_volume().is_err();
         }
