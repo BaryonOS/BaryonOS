@@ -263,12 +263,11 @@ fn run() -> ! {
         to: None,
         records: Records::new(0),
     };
-    let mut reported = 0;
-    // The last incidents that the volume service did not store: the next one gets them.
-    let mut unstored = 0;
-    // The last one that was written without an answer, with the revision before it.
-    let (mut unanswered, mut landed) = (None, None);
-    let mut checking = false;
+    let mut reports = nieuw_os_settings_volume_example::incidents::Reports::default();
+    let publish_counts = |(stored, lost)| {
+        support::put(264, stored);
+        support::put(272, lost);
+    };
     support::put(40, 1);
     loop {
         tick();
@@ -290,10 +289,8 @@ fn run() -> ! {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
                 service.set_media(media(now.epoch(), pid, send, receive));
-                checking = unanswered.is_some();
-                reported -= unstored;
-                support::put(272, support::word(272) - unstored);
-                unstored = 0;
+                reports.reconnect();
+                publish_counts(reports.counts());
             }
         }
         match native::receive(from) {
@@ -315,42 +312,22 @@ fn run() -> ! {
                 }
             }
             // The settings go first: the log only uses time without a request.
-            // A read failure says nothing about a previous commit. Keep its revision
-            // and retry while idle before replaying any incident on this connection.
-            Err(error) if error.is_again() && checking && support::word(8) % 32 == 0 => {
-                if let Some((number, before)) = unanswered {
-                    if let Ok(stored) = service.media_mut().log_landed(before) {
-                        landed = stored.then_some(number);
-                        unanswered = None;
-                        checking = false;
+            Err(error) if error.is_again() && reports.checking() && support::word(8) % 32 == 0 => {
+                reports.check(service.media_mut());
+                publish_counts(reports.counts());
+            }
+            Err(error) if error.is_again() => {
+                if let Some(number) = reports.next(incidents) {
+                    let now = native::wall_clock_utc()
+                        .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
+                    reports.append(service.media_mut(), number, incident(number), now);
+                    publish_counts(reports.counts());
+                } else if !busy {
+                    // A rebind closes this endpoint and ends the wait with an error.
+                    let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
+                    if native::ipc_wait(&[WaitCondition::receive(from)], next).is_err() {
+                        let _ = native::yield_now();
                     }
-                }
-            }
-            Err(error) if error.is_again() && !checking && incidents > reported => {
-                // The kernel keeps the last eight reports.
-                let number = reported.max(incidents.saturating_sub(8));
-                support::put(272, support::word(272) + number - reported);
-                let now = native::wall_clock_utc()
-                    .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
-                let stored = landed.take_if(|landed| *landed == number).is_some()
-                    || incident(number)
-                        .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
-                if let Some(before) = service.media_mut().log_write.take() {
-                    unanswered = Some((number, before));
-                } else if stored {
-                    unanswered = None;
-                }
-                let word = if stored { 264 } else { 272 };
-                support::put(word, support::word(word) + 1);
-                unstored = if stored { 0 } else { unstored + 1 };
-                reported = number + 1;
-            }
-            Err(error) if error.is_again() && busy => {}
-            // A rebind closes this endpoint, which ends the wait with an error.
-            Err(error) if error.is_again() && !busy => {
-                let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
-                if native::ipc_wait(&[WaitCondition::receive(from)], next).is_err() {
-                    let _ = native::yield_now();
                 }
             }
             // The old channel was closed by a rebind after the check above.

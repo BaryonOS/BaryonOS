@@ -10,6 +10,76 @@ use volume_core::{client::Transport, Status, SYSTEM_DOMAIN};
 pub const SLOT: usize = NAMES.len();
 pub const NAME: &[u8] = b"incidents";
 
+/// Keep the last unanswered append until its revision can be checked. A later
+/// append would advance that same revision and destroy the evidence.
+#[derive(Default)]
+pub struct Reports {
+    reported: u64,
+    stored: u64,
+    retry_from: u64,
+    unanswered: Option<u64>,
+    replaced: bool,
+}
+
+impl Reports {
+    pub fn reconnect(&mut self) {
+        if self.checking() {
+            self.replaced = true;
+        } else {
+            self.reported = self.retry_from;
+        }
+    }
+
+    pub fn checking(&self) -> bool {
+        self.unanswered.is_some()
+    }
+
+    pub fn check<T: Transport>(&mut self, media: &mut VolumeMedia<T>) {
+        let Some(before) = self.unanswered else {
+            return;
+        };
+        let Ok(stored) = media.log_landed(before) else {
+            return;
+        };
+        self.unanswered = None;
+        if stored {
+            self.confirm();
+        } else if self.replaced {
+            self.reported = self.retry_from;
+        }
+        self.replaced = false;
+    }
+
+    fn confirm(&mut self) {
+        self.stored += 1;
+        self.retry_from = self.reported;
+    }
+
+    pub fn next(&self, incidents: u64) -> Option<u64> {
+        (incidents > self.reported && !self.checking())
+            .then(|| self.reported.max(incidents.saturating_sub(8)))
+    }
+
+    pub fn append<T: Transport>(
+        &mut self,
+        media: &mut VolumeMedia<T>,
+        number: u64,
+        incident: Option<Incident>,
+        now: u64,
+    ) {
+        let stored = incident.is_some_and(|incident| media.append(incident, now).is_ok());
+        self.reported = number + 1;
+        self.unanswered = media.log_write.take();
+        if stored {
+            self.confirm();
+        }
+    }
+
+    pub fn counts(&self) -> (u64, u64) {
+        (self.stored, self.reported - self.stored)
+    }
+}
+
 impl<T: Transport> VolumeMedia<T> {
     /// Any error leaves the stored log as it was.
     pub fn append(&mut self, incident: Incident, now: u64) -> Result<(), Status> {

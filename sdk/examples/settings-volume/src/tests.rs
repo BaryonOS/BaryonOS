@@ -569,6 +569,35 @@ fn an_incident_without_an_answer_is_looked_up_and_not_counted_twice() {
 }
 
 #[test]
+fn an_unanswered_incident_is_checked_before_the_next_write() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    let mut reports = incidents::Reports::default();
+    media.client.transport.lost = vec![(wire::COMMIT, true, Status::Unknown)];
+    reports.append(&mut media, 0, Some(incident(1)), 1);
+    assert_eq!(reports.next(2), None);
+    media.client.transport.fail_read = true;
+    reports.check(&mut media);
+    assert_eq!(reports.next(2), None);
+    media.client.transport.fail_read = false;
+    reports.check(&mut media);
+    assert_eq!(reports.counts(), (1, 0));
+    assert_eq!(reports.next(2), Some(1));
+
+    media.client.transport.lost = vec![(wire::COMMIT, false, Status::Unknown)];
+    reports.append(&mut media, 1, Some(incident(2)), 2);
+    reports.reconnect();
+    assert_eq!(reports.next(2), None);
+    media.client.transport.lost.clear();
+    reports.check(&mut media);
+    assert_eq!(reports.next(2), Some(1));
+    reports.append(&mut media, 1, Some(incident(2)), 2);
+    assert_eq!(reports.counts(), (2, 0));
+    assert_eq!(reports.next(2), None);
+    let (log, revision) = media.load().unwrap();
+    assert_eq!((log.len(), revision), (2, 2));
+}
+
+#[test]
 fn the_settings_and_the_incident_log_both_always_find_room() {
     let mut media = media(volume_core::SYSTEM_DOMAIN);
     let mut store = SettingsStore::new();

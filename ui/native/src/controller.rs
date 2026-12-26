@@ -466,6 +466,7 @@ pub struct Controller<'a, T> {
     in_sheets: Option<(u64, bool)>,
     offered: Option<(u64, bool)>,
     awaiting_table: bool,
+    renew_after_save: bool,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -550,6 +551,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             in_sheets: None,
             offered: None,
             awaiting_table: false,
+            renew_after_save: false,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -600,11 +602,15 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// The document that an app got the right to, once.
     pub fn take_handover(&mut self) -> Option<Notice> {
+        if self.renew_after_save && !self.document.is_saving() {
+            self.renew_after_save = false;
+            self.give_again();
+        }
         self.handover.take()
     }
     /// The document belongs to an app from here on; `handed_over` takes it away.
     pub fn hands_over(&self) -> bool {
-        self.handover.is_some()
+        self.handover.is_some() || (self.renew_after_save && !self.document.is_saving())
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
@@ -711,6 +717,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         let Some((object, write)) = self.in_sheets else {
             return;
         };
+        // A project save keeps its own channel across a volume replacement.
+        // The document session cannot issue a grant until that save ends.
+        if self.document.is_saving() {
+            self.renew_after_save = true;
+            return;
+        }
         match self.document.open_in_app_again(0, object, write) {
             Ok(revision) => {
                 self.handover = Some(Notice {
@@ -745,6 +757,7 @@ impl<'a, T: Transport> Controller<'a, T> {
 
     /// Keep the draft and any unresolved save while storage is unavailable.
     pub fn volume_ended(&mut self) {
+        self.renew_after_save = false;
         let saving = self.document.is_saving();
         self.document.disconnect_volume();
         if !self.document.is_project() {
@@ -755,6 +768,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// The storage service was started again. An open text stays, and the disk
     /// decides whether a save without an answer was stored.
     pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.renew_after_save = false;
         self.awaiting_table = self.offered.is_some();
         let saving = self.document.is_saving();
         let settled = self.document.replace_volume(session);

@@ -344,6 +344,41 @@ fn a_text_without_a_service_says_so_until_a_new_one_starts() {
 }
 
 #[test]
+fn a_project_save_defers_the_replacement_grant_to_sheets() {
+    with(true, |ui, host| {
+        host.borrow_mut().seed_named(1, b"table.csv", b"a;b\n1;2\n");
+        ui.offer_sheets();
+        ui.refresh().unwrap();
+        ui.open(1).unwrap();
+        act(ui, SemanticId::DocumentMenu);
+        act(ui, SemanticId::OpenInSheets);
+        let first = ui.take_handover().unwrap();
+        ui.handed_over(first, true).unwrap();
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(PROTECTED).unwrap();
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        let next = replacement(host);
+        ui.replace_volume(volume(&next)).unwrap();
+        assert!(ui.take_handover().is_none());
+        finish(ui);
+        assert_eq!(ui.view().status, Status::Saved { revision: 2 });
+        let renewed = ui.take_handover().unwrap();
+        assert!(renewed.again);
+        assert_eq!(renewed.object, first.object);
+        ui.handed_over(renewed, true).unwrap();
+        assert!(ui.take_handover().is_none());
+        let next = next.borrow();
+        let mut grants = next.requests.iter().filter(|h| h.operation == wire::GRANT);
+        assert_eq!(grants.next().unwrap().object, first.object);
+        assert!(grants.next().is_none());
+    });
+}
+
+#[test]
 fn losing_the_volume_does_not_drop_a_pending_project_reply() {
     shown(|ui, host| {
         host.borrow_mut().projects.delay = 5;
