@@ -12,7 +12,7 @@ use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
 use boot_protocol::MemoryMap;
 use core::hint::spin_loop;
 use kernel_core::Frames;
-use nvme_driver::{Completion, Error, Operation};
+use nvme_driver::{Completion, Error, Operation, IDENTITY_BYTES};
 
 /// The machine of the fixture has one root bus.
 const LAST_BUS: u8 = 0xff;
@@ -53,7 +53,23 @@ impl Trial {
         while !self.disk.poll(self.now())? {
             spin_loop();
         }
-        Ok(())
+        // A copy can have the same GPT. Ask the live controller again before writing.
+        const NAME: &[u8] = b"synthetic";
+        let mut expected = [0; IDENTITY_BYTES];
+        expected[..NAME.len()].copy_from_slice(NAME);
+        let mut reply = [0xff; IDENTITY_BYTES];
+        let result = self.request(Operation::Identity, None, &mut reply);
+        if result == Ok(Completion::Success) && reply == expected {
+            serial::write(b"NVME:IDENTITY:OK\n");
+            return Ok(());
+        }
+        let now = self.now();
+        self.disk.close(now);
+        if result == Ok(Completion::Success) {
+            serial::write(b"NVME:IDENTITY:MISMATCH\n");
+            return Err(Error::Invalid);
+        }
+        Err(Error::Io)
     }
 
     fn request(

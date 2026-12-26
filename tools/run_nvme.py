@@ -39,7 +39,7 @@ BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
 PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
-REFUSED = ("other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
+REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
 CASES = (*PASSING, *REFUSED, "no-device", "two-disks")
 
 
@@ -109,10 +109,13 @@ def expected_lines(case: str) -> list[str]:
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", "NVME:FOUND:RUNNING"]
+    if case == "other-controller":
+        return lines + ["NVME:IDENTITY:MISMATCH", "NVME:REFUSED:OTHER_DISK"]
     if case in REFUSED:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
     flush = "UNKNOWN" if case == "flush-error" else "OK"
-    return lines + ["NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}", "NVME:RESTART:SAME_DISK", "NVME:CLOSED"]
+    return lines + ["NVME:IDENTITY:OK", "NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}",
+                    "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK", "NVME:CLOSED"]
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
@@ -166,7 +169,8 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
                  "-device", "pcie-pci-bridge,id=p0,bus=extra"]
         for i in range(1, BRIDGE_DEPTH - 1):
             args += ["-device", f"pci-bridge,id=p{i},bus=p{i - 1},chassis_nr={10 + i}"]
-    return args + ["-device", f"nvme,serial=synthetic,drive=disk,bootindex=1,{where},"
+    name = "synthetic2" if case == "other-controller" else "synthetic"
+    return args + ["-device", f"nvme,serial={name},drive=disk,bootindex=1,{where},"
                               f"logical_block_size={sector},physical_block_size={sector}"]
 
 
