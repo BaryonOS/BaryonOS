@@ -52,6 +52,29 @@ Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
 with the reason; `USB:STOPPED:` when the controller fails; `USB:OFF`.
 
+The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U9`
+after a startup refusal or a controller failure. These codes describe the
+controller, independently of any working PS/2 input. A refusal of a single
+device on a working controller does not produce a support code.
+
+| Code | Observation |
+|---|---|
+| U0 | The controller stopped or the cause cannot be narrowed down. |
+| U1 | ACPI discovery reached the missing DMAR state and found no IVRS entry. |
+| U2 | The kernel cannot use the protection tables or identify a suitable unit. |
+| U3 | The display may depend on the same unit. |
+| U4 | Reserved or protected memory prevents use of the unit. |
+| U5 | A required hardware function is unavailable. |
+| U6 | The protection is already in use. |
+| U7 | Firmware did not release the controller. |
+| U8 | The controller is behind a bridge. |
+| U9 | No supported controller was found. |
+
+With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
+--xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`
+for U2. Both retain numeric reason 9 and require the session to stop without
+an input source. These checks cover serial output only.
+
 ## Per-port refusal
 
 A device that is not used is refused once and does not disturb the other ports. It is

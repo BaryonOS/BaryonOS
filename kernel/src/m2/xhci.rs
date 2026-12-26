@@ -499,6 +499,8 @@ pub(super) fn tick(now: u64) {
             // it again here if real controllers show that this happens.
             if let Err(error) = result {
                 serial::hex(b"USB:STOPPED:", error as u64);
+                #[cfg(feature = "usb-input")]
+                serial::write(b"USB:SUPPORT:U0\n");
                 live.stop(now);
             }
         }
@@ -700,7 +702,30 @@ pub(super) fn start_session(
 ) {
     match start(discovery, frames, paging, None) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
-        Err(error) => serial::hex(b"USB:UNAVAILABLE:", error as u64),
+        Err(error) => {
+            use boot_protocol::acpi::Availability;
+            serial::hex(b"USB:UNAVAILABLE:", error as u64);
+            // A damaged IVRS still has an entry in the ACPI root.
+            let missing =
+                discovery.availability == Availability::MissingDmar && !discovery.has_ivrs;
+            serial::write(match error {
+                Error::Table if missing => b"USB:SUPPORT:U1\n",
+                Error::Table
+                | Error::Width
+                | Error::Structure
+                | Error::Unit
+                | Error::UnitRegisters
+                | Error::Special => b"USB:SUPPORT:U2\n",
+                Error::Picture => b"USB:SUPPORT:U3\n",
+                Error::Reserved | Error::Protected => b"USB:SUPPORT:U4\n",
+                Error::Hardware => b"USB:SUPPORT:U5\n",
+                Error::InUse => b"USB:SUPPORT:U6\n",
+                Error::Firmware => b"USB:SUPPORT:U7\n",
+                Error::Bridge => b"USB:SUPPORT:U8\n",
+                Error::None => b"USB:SUPPORT:U9\n",
+                _ => b"USB:SUPPORT:U0\n",
+            });
+        }
     }
 }
 
