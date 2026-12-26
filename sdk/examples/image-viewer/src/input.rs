@@ -26,6 +26,8 @@ pub fn apply<T: Transport>(
         AckOutcome::Acknowledged => offer.event(),
         AckOutcome::Superseded => Event::Cancel(CancelReason::Resync),
     };
-    viewer.input(event).map_err(Error::Viewer)?;
+    viewer
+        .input_with_theme(event, offer.light())
+        .map_err(Error::Viewer)?;
     Ok(outcome)
 }

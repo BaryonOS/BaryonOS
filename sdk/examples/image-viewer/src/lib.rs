@@ -5,8 +5,15 @@
 
 mod controls;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Theme {
+    Dark,
+    Light,
+    Contrast,
+}
+
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
+use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
@@ -200,7 +207,7 @@ pub struct Viewer<'a> {
     next_ack: u64,
     presented: bool,
     attached: bool,
-    high_contrast: Option<bool>,
+    theme: Option<Theme>,
     /// The button that Enter and Space press, after Tab.
     control: Option<usize>,
 }
@@ -228,7 +235,7 @@ impl<'a> Viewer<'a> {
             next_ack: 0,
             presented: false,
             attached: true,
-            high_contrast: None,
+            theme: None,
             control: None,
         })
     }
@@ -257,7 +264,7 @@ impl<'a> Viewer<'a> {
         if self.attached {
             self.changed()?;
             self.attached = false;
-            self.high_contrast = None;
+            self.theme = None;
         }
         self.drag = None;
         self.focused = false;
@@ -640,6 +647,11 @@ impl<'a> Viewer<'a> {
     /// Only call with a real, validated INP1 offer. The adapter owns epoch,
     /// sequence, ACK and superseded-offer handling; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
+        self.input_with_theme(event, false)
+    }
+
+    /// The base colour comes from the same acknowledged offer as the appearance.
+    pub fn input_with_theme(&mut self, event: Event, light: bool) -> Result<(), Error> {
         self.live()?;
         if !self.attached {
             return Err(Error::Detached);
@@ -647,12 +659,19 @@ impl<'a> Viewer<'a> {
         match event {
             Event::PointerLeave => self.drag = None,
             Event::Appearance { high_contrast } => {
-                if self.high_contrast != Some(high_contrast) {
+                let theme = if high_contrast {
+                    Theme::Contrast
+                } else if light {
+                    Theme::Light
+                } else {
+                    Theme::Dark
+                };
+                if self.theme != Some(theme) {
                     // A pending load also carries the generation and must remain valid.
                     if self.drawable() {
                         self.changed()?;
                     }
-                    self.high_contrast = Some(high_contrast);
+                    self.theme = Some(theme);
                 }
             }
             Event::Cancel(_) => {
@@ -748,10 +767,14 @@ impl<'a> Viewer<'a> {
     /// The window session can present before its first confirmed INP1
     /// appearance. Keep the contrast matte until normal mode is confirmed.
     pub fn window_matte(&self) -> u32 {
-        if self.high_contrast == Some(false) {
-            nieuw_os_graphics::theme::ORBITAAL_DARK.background
-        } else {
-            ORBITAAL_CONTRAST.background
+        self.palette().background
+    }
+
+    fn palette(&self) -> Palette {
+        match self.theme {
+            Some(Theme::Dark) => ORBITAAL_DARK,
+            Some(Theme::Light) => ORBITAAL_LIGHT,
+            Some(Theme::Contrast) | None => ORBITAAL_CONTRAST,
         }
     }
 
@@ -768,7 +791,7 @@ impl<'a> Viewer<'a> {
         if background & 0xff00_0000 != 0 {
             return Err(Error::Configuration);
         }
-        let background = if self.high_contrast == Some(true) {
+        let background = if self.theme == Some(Theme::Contrast) {
             ORBITAAL_CONTRAST.background
         } else {
             background
@@ -852,8 +875,7 @@ impl<'a> Viewer<'a> {
         let text = self.semantics().status;
         let left = u32::from(self.geometry.assigned.width).saturating_sub(font.measure(text)) / 2;
         let top = u32::from(self.geometry.assigned.height).saturating_sub(font.height()) / 2;
-        // Both dark themes have a background on which this white text is readable.
-        canvas.text(left as i32, top as i32, text, font, ORBITAAL_CONTRAST.text);
+        canvas.text(left as i32, top as i32, text, font, self.palette().text);
         Ok(())
     }
 

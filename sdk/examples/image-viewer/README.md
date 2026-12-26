@@ -103,7 +103,9 @@ remain available.
 
 The Baryon E design also includes a title, Previous, Next, thumbnails,
 Share copy and Camera. These depend on file selection and system services.
-The picture uses the full available width. A light theme remains open.
+The picture uses the full available width. The matte, status and controls
+follow the confirmed system theme. A new display uses high contrast until
+the compositor confirms the appearance on its own input channel.
 
 ## Targeted acceptance
 
