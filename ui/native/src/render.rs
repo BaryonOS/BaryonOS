@@ -2859,7 +2859,7 @@ impl Paint<'_> {
             return;
         }
         // Keep the real final extension visible even when the stem ends in another one.
-        let Some(mut end) = name.rfind('.').filter(|&i| {
+        let Some(mut end) = name.bytes().rposition(|b| b == b'.').filter(|&i| {
             let suffix = &name[i + 1..];
             i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
         }) else {
@@ -3488,7 +3488,10 @@ impl Paint<'_> {
                 // A narrow pane shows the revision and the size.
                 let mut shown = metadata.as_str();
                 if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
-                    shown = shown.split_once("  ·  ").map_or(shown, |(_, rest)| rest);
+                    shown = shown
+                        .strip_prefix(UI.device)
+                        .and_then(|rest| rest.strip_prefix("  ·  "))
+                        .unwrap_or(shown);
                 }
                 self.fill(
                     Rect {

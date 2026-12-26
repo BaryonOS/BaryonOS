@@ -25,7 +25,8 @@ use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{
-    native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+    native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received,
+    SendEndpoint,
 };
 use nieuw_os_table_editor::{document::Document, document_view::View};
 use volume_core::notice::Notice;
@@ -110,16 +111,21 @@ fn volume() -> Option<VolumeSession<NativeTransport>> {
         return None;
     }
     let handle = |at| Handle::from_raw(support::word(at)).unwrap_or_else(|_| fail(70));
-    let session = VolumeSession::new(
-        NativeTransport,
+    Some(link(
         support::word(744),
         support::word(736),
-        0,
         SendEndpoint::from_handle(handle(720)),
         ReceiveEndpoint::from_handle(handle(728)),
-        POLLS,
-    );
-    Some(session.unwrap_or_else(|_| fail(71)))
+    ))
+}
+fn link(
+    epoch: u64,
+    service: u64,
+    send: SendEndpoint,
+    receive: ReceiveEndpoint,
+) -> VolumeSession<NativeTransport> {
+    VolumeSession::new(NativeTransport, epoch, service, 0, send, receive, POLLS)
+        .unwrap_or_else(|_| fail(71))
 }
 fn done(config: &Bootstrap, notify: bool) -> ! {
     if notify {
@@ -186,14 +192,22 @@ pub extern "C" fn table_main() -> ! {
     } else {
         Document::new(support::word(752) as usize, buffers)
     };
-    if let Some(session) = volume() {
+    // Again when the kernel replaced the service between the two reads.
+    let (mut storage, session) = loop {
+        let (storage, session) = (Storage::read(support::word), volume());
+        if Storage::read(support::word) == storage {
+            break (storage, session);
+        }
+    };
+    if let Some(session) = session {
         editor.connect(session).unwrap_or_else(|_| fail(72));
     }
     // The person closes the window; it ends when nothing is unsaved any more.
     let mut closing = false;
+    let mut confirmed = None;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     // Turns that the last step of a save waited for the picture.
-    let mut held = 0;
+    let mut save_wait_turns = 0;
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
@@ -204,6 +218,30 @@ pub extern "C" fn table_main() -> ! {
     loop {
         if lost && !paused && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96))) {
             fail(67);
+        }
+        // Before the messages: a right that comes again belongs to the new service.
+        let now = Storage::read(support::word);
+        if now != storage {
+            storage = now;
+            if let Some((pid, send, receive)) = now.there {
+                // The cells stay. A failure is on the screen.
+                let _ = editor.connect(link(now.epoch(), pid, send, receive));
+                confirmed = None;
+            }
+        }
+        // Confirm only the table still open, never a request waiting on its save.
+        // A full registry must not cost unsaved cells. Retry on the next turn.
+        let held = editor.held_object();
+        if storage.there.is_some() && held != confirmed {
+            if let Some(object) = held {
+                let bytes = volume_core::notice::held(object as u8, storage.epoch());
+                let message = Outgoing::new(TAG, &bytes).unwrap_or_else(|_| fail(90));
+                if native::send(config.registry, &message).is_ok() {
+                    confirmed = held;
+                }
+            } else {
+                confirmed = None;
+            }
         }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
@@ -255,6 +293,10 @@ pub extern "C" fn table_main() -> ! {
                 }
                 bytes => {
                     let notice = Notice::decode(bytes).unwrap_or_else(|| fail(9));
+                    if notice.again {
+                        editor.open_again(notice.object, notice.revision);
+                        continue;
+                    }
                     editor.open(notice.object, notice.revision, true);
                     // The person went on with a file: a close that waited for a save ends
                     // here, so the window stays to say why that file does not open.
@@ -338,11 +380,11 @@ pub extern "C" fn table_main() -> ! {
         if editor.commits_next()
             && !lost
             && presented != editor.generation()
-            && held < 2 * tiles_per_frame
+            && save_wait_turns < 2 * tiles_per_frame
         {
-            held += 1;
+            save_wait_turns += 1;
         } else {
-            held = 0;
+            save_wait_turns = 0;
             editor.step();
         }
         if closing && !editor.is_open() {

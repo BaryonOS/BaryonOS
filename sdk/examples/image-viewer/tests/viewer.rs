@@ -1316,9 +1316,17 @@ fn row_top(viewer: &Viewer, width: u16, height: u16) -> u32 {
 
 #[test]
 fn the_buttons_do_what_the_keys_do_and_leave_the_picture_whole() {
-    for (width, height, scale) in [(320, 234, 1), (900, 600, 1), (640, 468, 2), (1800, 900, 2)] {
+    for (width, height, scale, percent) in [
+        (320, 234, 1, 100),
+        (900, 600, 1, 100),
+        (640, 468, 2, 100),
+        (1800, 900, 2, 100),
+        (320, 260, 1, 200),
+        (640, 520, 2, 200),
+    ] {
         let start = || {
             let mut viewer = Viewer::new(geometry(width, height), scale).unwrap();
+            viewer.set_text_percent(percent).unwrap();
             let load = viewer.begin(selection()).unwrap();
             let image = numbered(250, 200, None);
             viewer.decoded(load, selection(), image).unwrap();
@@ -1500,4 +1508,31 @@ fn confirmed_light_repaints_the_empty_window_and_survives_a_load() {
     v.input_with_theme(normal, true).unwrap();
     v.detach_presentation().unwrap();
     assert_eq!(v.window_matte(), ORBITAAL_CONTRAST.background);
+}
+
+#[test]
+fn text_size_reflows_the_controls_without_replacing_the_picture_or_load() {
+    let mut v = Viewer::new(geometry(320, 260), 1).unwrap();
+    let empty = frame(&v, 320, 260);
+    v.set_text_percent(200).unwrap();
+    assert_ne!(frame(&v, 320, 260), empty);
+    let load = v.begin(selection()).unwrap();
+    let pending = v.generation();
+    v.set_text_percent(100).unwrap();
+    assert_eq!(v.generation(), pending);
+    v.decoded(load, selection(), numbered(250, 200, None))
+        .unwrap();
+    v.command(Command::TurnRight).unwrap();
+    let before = frame(&v, 320, 260);
+    let zoom = v.semantics().zoom;
+    let size = v.semantics().image_size;
+    v.set_text_percent(200).unwrap();
+    assert_ne!(frame(&v, 320, 260), before);
+    let generation = v.generation();
+    v.set_text_percent(200).unwrap();
+    assert_eq!(v.generation(), generation);
+    assert_eq!(v.semantics().zoom, zoom);
+    assert_eq!(v.semantics().image_size, size);
+    v.set_text_percent(100).unwrap();
+    assert_eq!(frame(&v, 320, 260), before);
 }

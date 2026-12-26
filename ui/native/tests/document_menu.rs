@@ -900,6 +900,7 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
             app: 0,
             object: 1,
             revision: 1,
+            again: false,
         };
         assert_eq!(ui.take_handover(), Some(notice));
         assert_eq!(ui.take_handover(), None);
@@ -909,6 +910,274 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         // Files keeps no copy of a document that Sheets may change now.
         assert!(ui.view().contents.is_none());
     });
+}
+
+#[test]
+fn a_new_storage_service_gives_sheets_its_document_again() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let first = ui.take_handover().unwrap();
+        ui.handed_over(first, true).unwrap();
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        assert_eq!(grants(&next), [(1, 1, 0, 1)]);
+        let again = ui.take_handover().unwrap();
+        assert_eq!(
+            again,
+            Notice {
+                again: true,
+                ..first
+            }
+        );
+        let status = ui.view().status;
+        ui.handed_over(again, true).unwrap();
+        assert_eq!(ui.view().status, status);
+    });
+}
+
+#[test]
+fn renewal_waits_for_edits_to_the_same_table_only() {
+    for (object, save) in [(1, true), (1, false), (2, false)] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(2, b"other.csv", b"a;b\n3;4\n");
+            table(host, ui, b"first.csv");
+            activate(ui, SemanticId::DocumentMenu);
+            activate(ui, SemanticId::OpenInSheets);
+            let first = ui.take_handover().unwrap();
+            ui.handed_over(first, true).unwrap();
+            ui.open(object).unwrap();
+            ui.insert("x").unwrap();
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            if object == first.object {
+                assert!(!ui.hands_over());
+                assert!(ui.take_handover().is_none());
+                assert!(grants(&next).is_empty());
+                if save {
+                    ui.save().unwrap();
+                    assert!(ui.take_handover().is_none());
+                    finish(ui).unwrap();
+                } else {
+                    ui.request_back().unwrap();
+                    activate(ui, SemanticId::Discard);
+                }
+            }
+            assert!(ui.hands_over());
+            let notice = ui.take_handover().unwrap();
+            assert!(notice.again);
+            assert_eq!(notice.object, first.object);
+            assert_eq!(notice.revision, if save { 2 } else { 1 });
+            ui.handed_over(notice, true).unwrap();
+            assert!(ui.take_handover().is_none());
+            assert_eq!(grants(&next), [(1, notice.revision, 0, 1)]);
+        });
+    }
+}
+
+#[test]
+fn losing_storage_stops_an_upload_without_losing_or_resending_the_draft() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    scenario(EditMode::ReadWrite, |host, ui| {
+        ui.insert("x").unwrap();
+        let draft = ui.document().draft().unwrap().contents.to_vec();
+        ui.save().unwrap();
+        assert!(ui.view().saving);
+        let sent = host.borrow().requests.len();
+        ui.volume_ended();
+        assert!(ui.document().is_closed());
+        assert!(!ui.view().saving && ui.view().document_dirty);
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Closed))
+        );
+        assert!(ui.save().is_err());
+        assert_eq!(host.borrow().requests.len(), sent);
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        assert_eq!(ui.document().draft().unwrap().contents, draft);
+        assert!(ui.view().document_dirty);
+        assert!(next.borrow().requests.is_empty());
+        ui.save().unwrap();
+        assert!(ui.view().saving);
+    });
+}
+
+#[test]
+fn sheets_recovers_the_open_table_during_a_handover() {
+    for held in [1, 2] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(2, b"next.csv", b"a;b\n3;4\n");
+            table(host, ui, b"first.csv");
+            for object in [1, 2] {
+                if object == 2 {
+                    ui.open(object).unwrap();
+                }
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::OpenInSheets);
+                let notice = ui.take_handover().unwrap();
+                ui.handed_over(notice, true).unwrap();
+            }
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            ui.sheets_holds(0, common::EPOCH);
+            ui.sheets_holds(3 - held, common::EPOCH - 1);
+            assert!(grants(&next).is_empty());
+            ui.sheets_holds(held, common::EPOCH);
+            ui.sheets_holds(held, common::EPOCH);
+            assert_eq!(grants(&next), [(held, 1, 0, 1)]);
+            assert_eq!(ui.take_handover().unwrap().object, held);
+        });
+    }
+}
+
+#[test]
+fn deleting_the_first_table_keeps_the_second_eligible_during_another_handover() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut()
+            .seed_named(2, b"second.csv", b"a;b\n3;4\n");
+        host.borrow_mut().seed_named(3, b"third.csv", b"a;b\n5;6\n");
+        table(host, ui, b"first.csv");
+        for object in [1, 2, 3] {
+            if object == 3 {
+                ui.open(1).unwrap();
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::DeleteDocument);
+                assert_eq!(ui.view().status, Status::Deleted);
+            }
+            if object != 1 {
+                ui.open(object).unwrap();
+            }
+            activate(ui, SemanticId::DocumentMenu);
+            activate(ui, SemanticId::OpenInSheets);
+            let notice = ui.take_handover().unwrap();
+            ui.handed_over(notice, true).unwrap();
+        }
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        ui.sheets_holds(1, common::EPOCH);
+        assert!(grants(&next).is_empty());
+        ui.sheets_holds(2, common::EPOCH);
+        assert_eq!(grants(&next), [(2, 1, 0, 1)]);
+    });
+}
+
+#[test]
+fn sheets_renewal_depends_on_the_result_of_deletion() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    for from_list in [true, false] {
+        for failure in [
+            None,
+            Some(VolumeStatus::Stale),
+            Some(VolumeStatus::Busy),
+            Some(VolumeStatus::Unknown),
+            Some(VolumeStatus::NotFound),
+        ] {
+            scenario(EditMode::ReadWrite, move |host, ui| {
+                table(host, ui, b"cijfers.csv");
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::OpenInSheets);
+                let first = ui.take_handover().unwrap();
+                ui.handed_over(first, true).unwrap();
+                let mut sequence = 0;
+                if from_list {
+                    ui.refresh().unwrap();
+                    let row = ui
+                        .view()
+                        .objects
+                        .iter()
+                        .position(|o| o.object == 1)
+                        .unwrap();
+                    while ui.view().focus != Focus::Object(row) {
+                        send(ui, &mut sequence, key(PhysicalKey::Tab, false, false));
+                    }
+                } else {
+                    ui.open(1).unwrap();
+                    activate(ui, SemanticId::DocumentMenu);
+                }
+                if let Some(reason) = failure {
+                    if reason == VolumeStatus::Stale {
+                        host.borrow_mut()
+                            .seed_named(1, b"cijfers.csv", b"a;b\n3;4\n");
+                    } else if reason == VolumeStatus::NotFound {
+                        host.borrow_mut().delete(1);
+                    } else {
+                        host.borrow_mut().refuse.push((wire::DELETE, 0, reason));
+                    }
+                }
+                let result = if from_list {
+                    ui.deliver(InputEnvelope {
+                        epoch: INPUT_EPOCH,
+                        sequence: sequence + 1,
+                        generation: 1,
+                        event: key(PhysicalKey::Delete, false, false),
+                    })
+                } else {
+                    ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
+                };
+                match failure {
+                    None => {
+                        result.unwrap();
+                        assert_eq!(ui.view().status, Status::Deleted);
+                    }
+                    Some(VolumeStatus::Stale) => {
+                        assert_eq!(result, Err(Error::Storage(StorageError::Conflict)));
+                        if from_list {
+                            assert!(!host
+                                .borrow()
+                                .requests
+                                .iter()
+                                .any(|h| h.operation == wire::DELETE));
+                        }
+                    }
+                    Some(VolumeStatus::NotFound) => {
+                        assert!(
+                            matches!(
+                                result,
+                                Err(Error::Storage(StorageError::NotFound { object: 1, .. }))
+                            ),
+                            "{result:?}"
+                        );
+                    }
+                    Some(reason) => {
+                        assert_eq!(result, Err(Error::Storage(StorageError::Service(reason))))
+                    }
+                }
+                if failure == Some(VolumeStatus::Unknown) {
+                    host.borrow_mut().delete(1);
+                }
+                let removed = matches!(
+                    failure,
+                    None | Some(VolumeStatus::Unknown | VolumeStatus::NotFound)
+                );
+                if removed {
+                    host.borrow_mut().reuse(1, b"dagboek.txt", b"private");
+                }
+                let next = common::replacement(host);
+                ui.replace_volume(common::volume(&next)).unwrap();
+                if removed {
+                    assert_eq!(grants(&next), []);
+                    assert_eq!(ui.take_handover(), None);
+                } else {
+                    let revision = if failure == Some(VolumeStatus::Stale) {
+                        2
+                    } else {
+                        1
+                    };
+                    assert_eq!(grants(&next), [(1, revision, 0, 1)]);
+                    assert_eq!(
+                        ui.take_handover(),
+                        Some(Notice {
+                            again: true,
+                            revision,
+                            ..first
+                        })
+                    );
+                }
+            });
+        }
+    }
 }
 
 #[test]
@@ -1224,6 +1493,45 @@ fn a_copy_with_a_lost_answer_stays_an_unsaved_draft() {
         assert_eq!(host.borrow().requests.len(), requests);
         assert!(stat(host, 0) == first);
     });
+}
+
+#[test]
+fn edits_to_a_recovered_copy_survive_a_later_save_failure() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    for committed in [true, false] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            let first = stat(host, 0);
+            if committed {
+                host.borrow_mut().drop_commit = true;
+                assert!(duplicate(ui).is_err());
+            } else {
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::DuplicateDocument);
+                assert!(ui.view().saving);
+                ui.volume_ended();
+            }
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            assert_eq!(stat(&next, 1).present, committed);
+            assert_eq!(ui.view().document_dirty, !committed);
+            ui.insert("new").unwrap();
+            let edited = opened(ui);
+            assert!(ui.view().document_dirty);
+            next.borrow_mut()
+                .refuse
+                .push((wire::BEGIN, 0, VolumeStatus::Full));
+            assert_eq!(
+                ui.save(),
+                Err(Error::Storage(StorageError::Service(VolumeStatus::Full)))
+            );
+            assert_eq!(opened(ui), edited);
+            next.borrow_mut().refuse.clear();
+            ui.save().unwrap();
+            finish(ui).unwrap();
+            assert_eq!(next.borrow_mut().bytes(1), edited.1.as_bytes());
+            assert!(stat(&next, 0) == first);
+        });
+    }
 }
 
 #[test]

@@ -111,6 +111,7 @@ impl Disk for Memory {
 #[derive(Clone, Copy, PartialEq)]
 enum Lose {
     Nothing,
+    ReadIo,
     ReadReply,
     CommitRequest,
     CommitReply,
@@ -219,7 +220,12 @@ impl Host {
             self.held = Some(body);
             return;
         }
-        if let (Lose::Refuse(status), wire::BEGIN) = (self.lose, wire::header(&body).operation) {
+        let refusal = match (self.lose, wire::header(&body).operation) {
+            (Lose::Refuse(status), wire::BEGIN) => Some(status),
+            (Lose::ReadIo, wire::READ) => Some(Status::Io),
+            _ => None,
+        };
+        if let Some(status) = refusal {
             let reply = wire::error_reply(&wire::header(&body), EPOCH, status, 0);
             self.replies
                 .push_back(upload::wrap(reply, upload::token(&body)));
@@ -852,6 +858,60 @@ fn a_save_that_files_interrupts_can_be_repeated() {
 }
 
 #[test]
+fn renewed_table_retries_a_failed_read_without_another_commit() {
+    for (lost, revision, outcome) in [
+        (Lose::CommitReply, 2, Notice::Saved),
+        (Lose::CommitRequest, 1, Notice::Unsaved),
+    ] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().lose = lost;
+        start_save(&mut sheets);
+        finish_save(&mut sheets);
+        let commits = host.borrow().sent(wire::COMMIT);
+        sheets.connect(channel(&host)).unwrap();
+        host.borrow_mut().grant(FILE, revision, true);
+        host.borrow_mut().lose = Lose::ReadIo;
+        sheets.open_again(FILE, revision);
+        assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+        assert!(!sheets.can_save());
+        let reads = host.borrow().sent(wire::READ);
+        sheets.step();
+        assert_eq!(host.borrow().sent(wire::READ), reads);
+        host.borrow_mut().lose = Lose::Nothing;
+        for _ in 0..256 {
+            sheets.step();
+        }
+        assert_eq!(sheets.notice(), Some(outcome));
+        assert_eq!(sheets.can_save(), outcome == Notice::Unsaved);
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        assert_eq!(host.borrow().sent(wire::COMMIT), commits);
+        assert_eq!(host.borrow().sent(wire::READ), reads + 1);
+    }
+}
+
+#[test]
+fn renewed_table_stops_retrying_when_the_grant_ends() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().lose = Lose::CommitReply;
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    sheets.connect(channel(&host)).unwrap();
+    host.borrow_mut().grant(FILE, 2, true);
+    host.borrow_mut().lose = Lose::ReadIo;
+    sheets.open_again(FILE, 2);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    sheets.right_ended();
+    let sent = host.borrow().sent.len();
+    for _ in 0..256 {
+        sheets.step();
+    }
+    assert_eq!(host.borrow().sent.len(), sent);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+}
+
+#[test]
 fn an_unknown_save_result_is_read_before_anything_is_said() {
     for (lose, files, notice) in [
         (Lose::CommitReply, None, Notice::Saved),
@@ -1053,17 +1113,42 @@ fn another_file_opens_after_the_unsaved_cells_are_stored() {
         host.borrow_mut().files_ended();
         sheets.open(2, 1, true);
         assert!(sheets.is_saving());
+        assert_eq!(sheets.held_object(), Some(FILE));
         if typed_on {
             keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
         }
         while sheets.is_saving() {
             sheets.step();
         }
+        assert_eq!(sheets.held_object(), Some(2));
         assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
         assert_eq!((sheets.is_open(), sheets.notice()), (true, None));
         assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
         assert!(host.borrow().on_disk(EDITED));
         assert_eq!(host.borrow().on_disk(b"Item,Qty\nPaper,8\n"), typed_on);
+    }
+}
+
+#[test]
+fn declining_a_renewal_cancels_only_the_matching_queued_grant() {
+    for matching in [true, false] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(2, TABLE);
+        let revision = host.borrow_mut().save(2, FROM_FILES);
+        host.borrow_mut().grant(2, revision, true);
+        sheets.open(2, revision, true);
+        assert!(sheets.is_saving());
+        sheets.open_again(2, if matching { revision } else { revision - 1 });
+        while sheets.is_saving() {
+            sheets.step();
+        }
+        assert!(host.borrow().on_disk(EDITED));
+        assert_eq!(sheets.held_object(), Some(if matching { FILE } else { 2 }));
+        assert_eq!(
+            sheets.cells().table().cell(1, 0),
+            Some(if matching { "Paper" } else { "Pens" })
+        );
     }
 }
 
@@ -1187,6 +1272,22 @@ fn the_next_file_can_be_changed_and_saved_after_the_automatic_save() {
 }
 
 #[test]
+fn a_right_that_comes_again_counts_only_for_the_open_file() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let revision = host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, revision, true);
+    sheets.open_again(2, revision);
+    // The other file does not open and its right is over; the cells stay.
+    assert!(sheets.is_unsaved() && host.borrow_mut().app_may_read());
+    sheets.open_again(FILE, 1);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+}
+
+#[test]
 fn a_new_right_on_the_open_file_is_the_one_that_closing_ends() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
@@ -1301,6 +1402,8 @@ fn a_read_only_file_opens_a_cell_only_to_read_it() {
     use PhysicalKey::*;
     let (_host, mut sheets) = granted(TABLE, false);
     sheets.open(FILE, 1, false);
+    sheets.open_again(FILE, 1);
+    assert_eq!(sheets.notice(), Some(Notice::ReadOnly));
     let text = sheets.cells().table().cell(0, 0).unwrap().to_owned();
     for close in [Enter, KeypadEnter, Escape] {
         keys(

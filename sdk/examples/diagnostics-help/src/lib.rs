@@ -21,7 +21,7 @@ pub mod help;
 use help::{Text, TOPICS};
 use nieuw_os_graphics::text::labels::{following, Labels, UI};
 use nieuw_os_graphics::theme::{OrbitalTheme, Palette};
-use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
+use nieuw_os_graphics::{Canvas, Font, Rect, Scale, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 pub use system_journal::{Severity, Subsystem};
@@ -169,7 +169,9 @@ pub struct Semantics {
 
 pub struct App {
     geometry: Geometry,
-    scale: u32,
+    scale: Scale,
+    /// What the person chose; `scale` has the step that fits in the window.
+    text_percent: u16,
     kernel_abi: Option<(u32, u32)>,
     tab: Tab,
     topic: usize,
@@ -220,6 +222,18 @@ pub fn subsystem_label(subsystem: Subsystem) -> &'static str {
     }
 }
 
+/// The compact layout holds one complete body line, with its heading/back target and
+/// the footer, in what a screen of 800x500 has free for letters of 200 percent.
+fn fitting(geometry: Geometry, display: u32, percent: u16) -> Result<Scale, Error> {
+    let r = geometry.assigned;
+    let size = (r.width.into(), r.height.into());
+    let scale = Scale::fitting(display, percent, size, (320, 112 + LINE + FOOTER));
+    match geometry.validate() {
+        Ok(()) => scale.ok_or(Error::Configuration),
+        Err(_) => Err(Error::Configuration),
+    }
+}
+
 impl App {
     pub fn new(geometry: Geometry, scale: u32) -> Result<Self, Error> {
         Self::new_with_abi(geometry, scale, None)
@@ -230,20 +244,10 @@ impl App {
         scale: u32,
         kernel_abi: Option<(u32, u32)>,
     ) -> Result<Self, Error> {
-        if geometry.validate().is_err() || !(1..=2).contains(&scale) {
-            return Err(Error::Configuration);
-        }
-        let r = geometry.assigned;
-        // The compact layout preserves two list rows or one complete body
-        // line, including its heading/back target and the footer.
-        if u32::from(r.width) < 320 * scale
-            || u32::from(r.height) < (CONTENT + ROW + FOOTER) * scale
-        {
-            return Err(Error::Configuration);
-        }
         Ok(Self {
             geometry,
-            scale,
+            scale: fitting(geometry, scale, 100)?,
+            text_percent: 100,
             kernel_abi,
             tab: Tab::Help,
             topic: 0,
@@ -266,8 +270,9 @@ impl App {
         if geometry.epoch == self.geometry.epoch {
             return Err(Error::Configuration);
         }
-        Self::new(geometry, self.scale)?;
+        let scale = fitting(geometry, self.scale.display(), self.text_percent)?;
         self.changed()?;
+        self.scale = scale;
         self.geometry = geometry;
         self.focused = false;
         self.scroll = self.scroll.min(self.max_scroll());
@@ -292,7 +297,7 @@ impl App {
         SystemInfo {
             surface: (self.geometry.width, self.geometry.height),
             window: (r.width, r.height),
-            scale_percent: self.scale * 100,
+            scale_percent: self.scale.display() * 100,
             kernel_abi: self.kernel_abi,
         }
     }
@@ -378,7 +383,7 @@ impl App {
 
     /// Body-text lines wrapped to the window width, in display order.
     fn wrapped(&self, lines: &[Text], emit: &mut impl FnMut(&'static str)) {
-        let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
+        let font = self.scale.font(Size::Body, Weight::Regular);
         let width = (self.logical_width() - 2 * PAD) * self.scale;
         // Only the help topics follow the language that the reader chose here.
         let words = if self.tab == Tab::Help {
@@ -525,6 +530,19 @@ impl App {
                 self.scroll = 0;
             }
         }
+    }
+
+    /// Draw with letters of this size, or the largest step below it that fits.
+    pub fn set_text_percent(&mut self, percent: u16) -> Result<(), Error> {
+        self.text_percent = percent;
+        let scale = fitting(self.geometry, self.scale.display(), percent)?;
+        if scale == self.scale {
+            return Ok(());
+        }
+        self.scale = scale;
+        self.scroll = self.scroll.min(self.max_scroll());
+        self.reveal_topic();
+        self.changed()
     }
 
     /// The words changed: draw all of it again and keep everything else.
@@ -722,7 +740,8 @@ impl App {
     }
 
     fn paint(&self, p: &mut Paint<'_>) {
-        let width = u32::from(self.geometry.assigned.width) / self.scale;
+        // Rounded up: the bars go on to the last pixel.
+        let width = self.scale.cover(self.geometry.assigned.width.into());
         let height = self.logical_height();
         let layout = self.layout();
         let palette = p.palette;
@@ -890,7 +909,7 @@ impl App {
             heading(p, PAD, y, text, width, p.palette.text);
             return;
         }
-        let font = Font::new(Size::Body, Weight::Semibold, self.scale == 2);
+        let font = self.scale.font(Size::Body, Weight::Semibold);
         let mut y = y;
         wrap(text, font, room * self.scale, &mut |line| {
             p.text(PAD, y, line, Size::Body, Weight::Semibold, p.palette.text);
@@ -1137,7 +1156,7 @@ fn decimal(mut value: u64, digits: &mut [u8; 20]) -> &[u8] {
 
 struct Paint<'a> {
     canvas: Canvas<'a>,
-    scale: u32,
+    scale: Scale,
     palette: Palette,
 }
 
@@ -1146,8 +1165,8 @@ impl Paint<'_> {
         Rect::new(
             (x * self.scale) as i32,
             (y * self.scale) as i32,
-            width * self.scale,
-            height * self.scale,
+            self.scale.span(x, width),
+            self.scale.span(y, height),
         )
     }
     fn fill(&mut self, x: u32, y: u32, width: u32, height: u32, color: u32) {
@@ -1157,11 +1176,11 @@ impl Paint<'_> {
         }
     }
     fn font(&self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.scale == 2)
+        self.scale.font(size, weight)
     }
     /// Logical width of `text`.
     fn measure(&self, text: &str, size: Size, weight: Weight) -> u32 {
-        self.font(size, weight).measure(text).div_ceil(self.scale)
+        self.scale.cover(self.font(size, weight).measure(text))
     }
     fn text(&mut self, x: u32, y: u32, text: &str, size: Size, weight: Weight, color: u32) {
         let font = self.font(size, weight);

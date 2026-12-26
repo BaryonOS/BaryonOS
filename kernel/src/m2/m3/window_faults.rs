@@ -6,7 +6,8 @@
 //! ";" between them. KIND is 0 for an exit, 1 for an invalid instruction, 2 for
 //! a loop that never answers and 3 for a network device that stops while the
 //! process runs. KIND 4, 5 and 6 are the first three again, but wait after TICK
-//! until the process has a random-data request pending. Eight more spares the
+//! until the process has a random-data request pending, or for the storage service
+//! until the disk writes. Eight more spares the
 //! process of that moment: its successor gets the fault at its first turn. COUNT is how many
 //! successive processes in that slot get the fault, at least one; a process gets
 //! one fault at most. Equal ticks give failures at the same time. Without the item
@@ -128,6 +129,14 @@ pub(super) fn poll(s: &mut State) {
     }
 }
 
+fn pending(s: &State, slot: usize) -> bool {
+    if slot == VOLUME {
+        m5::write_runs()
+    } else {
+        keyring::entropy_pending(s.processes[slot].pid)
+    }
+}
+
 fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
     let [slot, kind, tick, left] = [0, 1, 2, 3].map(|i| plan[i].load(Relaxed));
     let slot = slot as usize;
@@ -141,7 +150,7 @@ fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
         || s.processes[slot].status != Status::Ready
         // One process gets one fault, also with two plans for its slot.
         || PLANS.iter().any(|p| p[4].load(Relaxed) == s.processes[slot].pid)
-        || kind & 4 != 0 && !keyring::entropy_pending(s.processes[slot].pid)
+        || kind & 4 != 0 && !pending(s, slot)
     {
         return;
     }

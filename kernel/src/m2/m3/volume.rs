@@ -224,6 +224,10 @@ struct Runtime {
     client_reply: [u64; 2],
     publications: [u64; 3],
     completions: [u64; 3],
+    /// Requests that ran when their process ended; see `settle`.
+    abandoned: [u64; 3],
+    /// Abandoned writes that are in `completions`.
+    settled_writes: u64,
     max_completion_ticks: u64,
     timeouts: u64,
     table_writes: u64,
@@ -263,6 +267,8 @@ static mut RUNTIME: Runtime = Runtime {
     client_reply: [0; 2],
     publications: [0; 3],
     completions: [0; 3],
+    abandoned: [0; 3],
+    settled_writes: 0,
     max_completion_ticks: 0,
     timeouts: 0,
     table_writes: 0,
@@ -3849,7 +3855,12 @@ pub fn detach(pid: u64) {
         if lane.error.is_some_and(|(q, _)| q.binding.pid == pid) {
             lane.error = None;
         }
+        // Not one that failed: that stays a failure of the disk.
+        let running = lane.policy.phase() == Phase::Published;
         let exited = lane.policy.exit(pid);
+        if let Some(request) = exited.as_ref().filter(|_| running) {
+            r.abandoned[operation_index(request.operation)] += 1;
+        }
         if exited.is_some_and(|q| lane.ended_read == Some(q.ticket)) {
             lane.ended_read = None;
         }
@@ -4823,6 +4834,42 @@ pub(super) fn storage_state() -> u64 {
         (false, false) => 1,
         (false, true) => 2,
     }
+}
+/// TEST: the disk has a write and did not answer yet.
+#[cfg(feature = "test-window-session-net-recovery")]
+pub(super) fn write_runs() -> bool {
+    {
+        let r = runtime();
+        r.publications[1] > r.completions[1] + r.abandoned[1]
+    }
+}
+/// Whether the disk can serve a new storage service: -8 while its reset still runs.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn reusable() -> Result<(), i64> {
+    let lane = &runtime().lanes[0];
+    if lane.quarantined || lane.device.is_none() {
+        return Err(-14);
+    }
+    if lane.resetting || lane.policy.phase() != Phase::Ready {
+        return Err(-8);
+    }
+    Ok(())
+}
+/// A new storage service read the tables after the reset of the disk, and a flush
+/// succeeded. So the requests that ran when the old one ended are over: what they
+/// wrote is on the disk or counts for nothing.
+#[cfg(feature = "native-system")]
+pub(super) fn settle() {
+    let r = runtime();
+    r.settled_writes += r.abandoned[1];
+    for (completions, abandoned) in r.completions.iter_mut().zip(&mut r.abandoned) {
+        *completions += core::mem::take(abandoned);
+    }
+}
+/// The disk completed a write.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn wrote() -> bool {
+    runtime().completions[1] > runtime().settled_writes
 }
 #[cfg(feature = "native-system")]
 pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {

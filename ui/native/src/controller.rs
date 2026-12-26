@@ -462,6 +462,11 @@ pub struct Controller<'a, T> {
     sheets: bool,
     /// What init must pass on to an app.
     handover: Option<Notice>,
+    /// The open table and the offer that may still be waiting for a save.
+    in_sheets: Option<(u64, bool)>,
+    offered: Option<(u64, bool)>,
+    awaiting_table: bool,
+    renew_after_save: bool,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -543,6 +548,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             document_menu: None,
             sheets: false,
             handover: None,
+            in_sheets: None,
+            offered: None,
+            awaiting_table: false,
+            renew_after_save: false,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -565,17 +574,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         let gone = client.is_gone();
         let settled = self.document.replace_projects(client);
         self.workspace.protected = true;
-        let ended = saving && !self.document.is_saving();
-        if ended {
-            self.back_after_save = false;
-            self.app_close = AppClose::None;
-        }
         let asked = self.asking.take().is_some();
-        if let Err(error) = settled {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        if self.screen == Screen::Material && !self.document.is_saving() {
-            return self.refresh();
+        if self.replaced(saving, settled)? {
+            return Ok(());
         }
         if self.document.is_project() && !self.document.is_saving() {
             self.update_edit_status();
@@ -601,15 +602,39 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// The document that an app got the right to, once.
     pub fn take_handover(&mut self) -> Option<Notice> {
+        if self.renew_after_save && !self.renewal_blocked() {
+            self.renew_after_save = false;
+            self.give_again();
+        }
         self.handover.take()
     }
     /// The document belongs to an app from here on; `handed_over` takes it away.
     pub fn hands_over(&self) -> bool {
-        self.handover.is_some()
+        self.handover.is_some() || (self.renew_after_save && !self.renewal_blocked())
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
+        if notice.again {
+            // Nothing changes on the screen here; without the notice Sheets says it.
+            return if sent {
+                Ok(())
+            } else {
+                self.document
+                    .end_in_app(notice.app.into(), notice.object, notice.revision)
+                    .map_err(|e| self.failed(Error::Storage(e)))
+            };
+        }
         if sent {
+            let grant = Some((notice.object, self.editable));
+            // The first table may have been deleted or offered again. Keep
+            // the other candidate until Sheets confirms which one it holds.
+            let other = self
+                .in_sheets
+                .filter(|(open, _)| *open != notice.object)
+                .or(self.offered.filter(|(open, _)| *open != notice.object));
+            self.in_sheets = other.or(grant);
+            self.offered = other.and(grant);
+            self.awaiting_table = false;
             // Not two editors of one file, and no old copy that stays here.
             self.document
                 .release()
@@ -646,6 +671,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     app: 0,
                     object,
                     revision,
+                    again: false,
                 });
             }
             // It has two files already: the one that it saves and the next one.
@@ -659,6 +685,117 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.status = Status::SheetsClosed;
             }
             Err(error) => return Err(self.failed(Error::Storage(error))),
+        }
+        self.invalidate()
+    }
+
+    /// A confirmation can select a grant Files already gave, never create a new one.
+    pub fn sheets_holds(&mut self, object: u64, epoch: u64) {
+        if epoch != self.document.volume_epoch() {
+            return;
+        }
+        if self.offered.is_some_and(|(open, _)| open == object) {
+            self.in_sheets = self.offered.take();
+        }
+        if self.awaiting_table && self.in_sheets.is_some_and(|(open, _)| open == object) {
+            self.awaiting_table = false;
+            self.offered = None;
+            self.give_again();
+        }
+    }
+
+    // A project save keeps its channel. A local edit blocks only its own grant.
+    fn renewal_blocked(&self) -> bool {
+        self.document.is_saving()
+            || self
+                .in_sheets
+                .is_some_and(|(object, _)| self.document.has_unsaved_changes(object))
+    }
+
+    /// The new service knows no right. The person opened this document in Sheets, so
+    /// Sheets gets it again; when that fails, Sheets asks the person to open it.
+    fn give_again(&mut self) {
+        let Some((object, write)) = self.in_sheets else {
+            return;
+        };
+        if self.renewal_blocked() {
+            self.renew_after_save = true;
+            return;
+        }
+        match self.document.open_in_app_again(0, object, write) {
+            Ok(revision) => {
+                self.handover = Some(Notice {
+                    app: 0,
+                    object,
+                    revision,
+                    again: true,
+                });
+            }
+            Err(StorageError::Service(
+                volume_core::Status::Access | volume_core::Status::NotFound,
+            )) => self.in_sheets = None,
+            Err(_) => {}
+        }
+    }
+
+    /// A service was replaced. True when the list was read again.
+    fn replaced(&mut self, saving: bool, settled: Result<(), StorageError>) -> Result<bool, Error> {
+        if saving && !self.document.is_saving() {
+            self.back_after_save = false;
+            self.app_close = AppClose::None;
+        }
+        if let Err(error) = settled {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        let list = self.screen == Screen::Material && !self.document.is_saving();
+        if list {
+            self.refresh()?;
+        }
+        Ok(list)
+    }
+
+    /// Keep the draft and any unresolved save while storage is unavailable.
+    pub fn volume_ended(&mut self) {
+        self.renew_after_save = false;
+        let saving = self.document.is_saving();
+        self.document.disconnect_volume();
+        if !self.document.is_project() {
+            let _ = self.replaced(saving, Err(StorageError::Closed));
+        }
+    }
+
+    /// The storage service was started again. An open text stays, and the disk
+    /// decides whether a save without an answer was stored.
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.renew_after_save = false;
+        self.awaiting_table = self.offered.is_some();
+        let saving = self.document.is_saving();
+        let settled = self.document.replace_volume(session);
+        self.volume_result(saving, settled)
+    }
+
+    /// Retry the read of an unconfirmed save on the replacement connection.
+    pub fn settle_volume(&mut self) -> Result<(), Error> {
+        if !self.document.is_uncertain() || self.document.is_project() {
+            return Ok(());
+        }
+        self.document.settle_volume().map_err(Error::Storage)?;
+        self.volume_result(false, Ok(()))
+    }
+
+    fn volume_result(
+        &mut self,
+        saving: bool,
+        settled: Result<(), StorageError>,
+    ) -> Result<(), Error> {
+        if settled.is_ok() && !self.awaiting_table {
+            self.give_again();
+        }
+        if self.replaced(saving, settled)? {
+            return Ok(());
+        }
+        if !self.document.is_saving() {
+            self.update_edit_status();
         }
         self.invalidate()
     }
@@ -1819,6 +1956,27 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.show_draft();
         self.invalidate()
     }
+    #[inline(never)]
+    fn finish_delete(
+        &mut self,
+        object: u64,
+        result: Result<u64, StorageError>,
+    ) -> Result<(), Error> {
+        // A refusal leaves the table open. After a deletion or a lost answer,
+        // another document could occupy the slot by the time storage returns.
+        if result.is_ok()
+            || (self.document.is_uncertain() && !matches!(result, Err(StorageError::Uncertain)))
+            || matches!(result, Err(StorageError::NotFound { .. }))
+        {
+            self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
+            self.offered = self.offered.filter(|(open, _)| *open != object);
+        }
+        result.map_err(|error| self.failed(Error::Storage(error)))?;
+        self.history.clear();
+        self.workspace.metadata = None;
+        self.status = Status::Deleted;
+        Ok(())
+    }
     /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
     /// revision is the CAS token: a document changed since listing is a
     /// Conflict, never a silent delete of newer content.
@@ -1833,12 +1991,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
-        self.document
-            .delete_listed(&entry)
-            .map_err(|error| self.failed(Error::Storage(error)))?;
-        self.history.clear();
-        self.workspace.metadata = None;
-        self.status = Status::Deleted;
+        let result = self.document.delete_listed(&entry);
+        self.finish_delete(entry.object, result)?;
         // The row is gone even if relisting fails. Keep keyboard focus on
         // a real control until a fresh list supplies a valid row.
         self.focus = Focus::Refresh;
@@ -1859,19 +2013,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.status = Status::NeedsSave;
             return self.invalidate();
         }
-        let revision = self
+        let (object, revision) = self
             .document
             .draft()
-            .map(|d| d.loaded_revision)
+            .map(|d| (d.object, d.loaded_revision))
             .ok_or(Error::InvalidInput)?;
-        if let Err(error) = self.document.delete(revision) {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        self.history.clear();
-        self.workspace.metadata = None;
+        let result = self.document.delete(revision);
+        self.finish_delete(object, result)?;
         self.screen = Screen::Material;
         self.focus = self.first_focus();
-        self.status = Status::Deleted;
         self.refresh_after_library_change()
     }
     /// Same initial focus as the constructor: New is disabled read-only.

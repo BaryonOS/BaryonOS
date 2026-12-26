@@ -439,6 +439,16 @@ open with its right, its title says why, and Sheets gives the new right back.
 When Sheets has lost its connection to the service, it cannot do that: both
 rights then stay until Sheets ends, and Files gets `Busy` until that moment.
 
+Sheets confirms the open document to init after a change of document or storage
+service. The ten control bytes are 23, the object number (0 through 7) and the
+eight-byte storage epoch in little-endian order. Init checks
+the sender against the live Sheets process and relays the latest confirmation
+to Files. Files checks the epoch after reconnecting, including after a display
+pause. If a handover is pending when storage restarts, Files waits for this
+confirmation before renewing either right. Only the two documents already
+offered by Files are eligible, with their original permissions. Deleting a
+document removes its eligibility. A confirmation alone grants no access.
+
 Sheets asks before it closes with unsaved cells, also when the session stops.
 Init asks the document apps to stop before Files, because such an app may need
 Files to open its table again. When Files then refuses, the document apps have
@@ -491,6 +501,23 @@ its process number. The kernel writes the words below (`place` in
 | 1000 | the number of the change: odd while the kernel writes, even when it is done, 0 when it never wrote |
 | 1008 | the process number of the project service; 0: nobody |
 | 1016 | the handle to send to it; 0: nobody |
+
+The storage service itself gets four words in the same form, on the page of each app
+that uses it (`Storage` in `peer.rs`). Files, Sheets and init read them at 960
+to 984, the settings service at 200 to 224.
+
+| Word | Meaning |
+|---|---|
+| 960 | the number of the change, odd during publication and even afterwards. Zero denotes the initial link when the service and both handles are present. |
+| 968 | the process number of the new storage service; 0: nobody |
+| 976 | the handle to send to it |
+| 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
+
+The kernel publishes the initial link before the clients run. Files and Sheets
+can therefore confirm the open table in epoch 1, before the first replacement.
+The epoch of the new service is half the number of the change plus 1, so a request
+for an older service is refused. When the last attempt failed, process number and
+handles are 0 or closed: nothing stores until the next start.
 
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number

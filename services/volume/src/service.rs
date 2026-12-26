@@ -377,6 +377,8 @@ pub struct Service {
     /// Something else uses the device (#1209, #1623): the scope is then never
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
+    /// See `expect_volume`.
+    expected: bool,
     admission_checked: bool,
     /// `Store::epoch` when the upload of each domain began. A drive may drop
     /// every earlier write when a flush fails.
@@ -484,6 +486,7 @@ impl Service {
             format_initialized,
             retire_first: false,
             refused: None,
+            expected: false,
             admission_checked: false,
             begun: [0; DOMAINS],
             uncertain: false,
@@ -541,6 +544,17 @@ impl Service {
         self.refused = Some(status);
     }
 
+    /// Call before mounting when this scope held a volume earlier in this boot: a
+    /// blank one is then `Corrupt`, and nothing writes a new volume over it.
+    pub fn expect_volume(&mut self) {
+        self.expected = true;
+    }
+
+    /// Whether the scope holds a volume. A blank one becomes a volume with the first write.
+    pub fn holds_volume(&self) -> bool {
+        self.format_initialized
+    }
+
     /// True when every request gets the same refusal.
     pub fn refused(&self) -> bool {
         self.refused.is_some()
@@ -573,6 +587,7 @@ impl Service {
             return Ok(false);
         }
         self.cache.valid = false;
+        let expected = self.expected;
         let buffer = &mut self.cache.bytes;
         let mut read = || table::recover_or_unclaimed(disk, &mut self.store.table, sectors, buffer);
         // The bytes can have been read wrongly once. Only what is wrong twice is
@@ -585,6 +600,9 @@ impl Service {
         });
         let mounted = recovered.and_then(|recovered| {
             let initialized = match recovered {
+                table::Recovered::Mounted {
+                    initialized: false, ..
+                } if expected => return Err(Status::Corrupt),
                 table::Recovered::Mounted {
                     initialized,
                     change_lost,

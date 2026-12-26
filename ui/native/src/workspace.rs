@@ -324,7 +324,7 @@ pub(crate) fn copy_name(
     let mark = UI.conflict_copy;
     let name = core::str::from_utf8(name).unwrap_or("");
     // An extension leaves room for the numbered mark and one character.
-    let dot = name.rfind('.').filter(|dot| {
+    let dot = name.bytes().rposition(|b| b == b'.').filter(|dot| {
         let extension = &name[dot + 1..];
         *dot > 0
             && !extension.is_empty()
@@ -336,13 +336,18 @@ pub(crate) fn copy_name(
     let stem = mark
         .strip_suffix(')')
         .and_then(|open| {
-            let (first, rest) = stem.rsplit_once(open)?;
-            let number = rest.strip_suffix(')')?;
-            let counted = number
-                .strip_prefix(' ')
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-            (!first.is_empty() && (number.is_empty() || counted)).then_some(first)
+            let body = stem.strip_suffix(')')?;
+            body.strip_suffix(open).or_else(|| {
+                let space = body.bytes().rposition(|b| b == b' ')?;
+                let (prefix, suffix) = body.split_at(space);
+                let number = &suffix[1..];
+                if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                prefix.strip_suffix(open)
+            })
         })
+        .filter(|first| !first.is_empty())
         .unwrap_or(stem);
     // Fewer than ten files are present, so one digit is enough.
     let mut number = b'1';
