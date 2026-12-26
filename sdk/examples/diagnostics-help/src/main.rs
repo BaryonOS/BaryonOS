@@ -16,12 +16,13 @@ mod bootstrap;
 mod input;
 
 use bootstrap::{
-    presentation::{end_turn, open, Channels},
+    presentation::{end_turn, open, resize, Channels},
     Bootstrap,
 };
 use nieuw_os_diagnostics_help::App;
 use nieuw_os_input_client::{AckOutcome, Peek};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_surface_protocol::RESIZE_CONTROL;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
@@ -125,6 +126,9 @@ pub extern "C" fn help_main() -> ! {
         mut surface,
         geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
+    if window_session {
+        input = input.with_window_look();
+    }
     let abi = native::abi_info().ok().and_then(|version| {
         nieuw_os_sdk_runtime::validate_abi(version).ok()?;
         Some(((version >> 32) as u32, version as u32))
@@ -160,6 +164,20 @@ pub extern "C" fn help_main() -> ! {
                     support::put(400, 0);
                     send(config.registry, 7);
                 }
+                // A pending size belongs to the old display, never to its replacement.
+                [RESIZE_CONTROL] if window_session && (paused || lost) => {}
+                [RESIZE_CONTROL] if window_session => {
+                    // Without channels the app waits for a new display, as after a loss.
+                    let next = resize(&mut config, &mut input, &mut surface, POLLS);
+                    lost = next.is_none();
+                    if let Some(next) = next {
+                        // A live but invalid replacement cannot be repaired by waiting for input.
+                        app.rebind(next.geometry).unwrap_or_else(|_| fail(66));
+                        (input, surface) = (next.input.with_window_look(), next.surface);
+                        (frame, next_tile, presented) = (0, 0, 0);
+                        send(config.registry, RESIZE_CONTROL);
+                    }
+                }
                 [8] if window_session && paused && support::word(656) == 1 => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
                     if !config.accepts_replacement(&next) {
@@ -169,7 +187,7 @@ pub extern "C" fn help_main() -> ! {
                         open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     app.rebind(channels.geometry).unwrap_or_else(|_| fail(66));
                     surface = channels.surface;
-                    input = channels.input;
+                    input = channels.input.with_window_look();
                     config = next;
                     frame = 0;
                     next_tile = 0;

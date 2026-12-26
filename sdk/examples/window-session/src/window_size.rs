@@ -18,8 +18,8 @@ pub const MAX: (u32, u32) = (1920, 1080);
 
 /// Whether the app in this slot can take another size.
 pub const fn resizable(slot: usize) -> bool {
-    // shortcut: Files and Calculator only, add a slot when its app handles APP_RESIZE.
-    slot < 2
+    // Only Files, Calculator and Diagnostics handle APP_RESIZE.
+    matches!(slot, 0 | 1 | 4)
 }
 pub fn request(slot: usize, width: u32, height: u32) -> [u8; 6] {
     let (w, h) = ((width as u16).to_le_bytes(), (height as u16).to_le_bytes());

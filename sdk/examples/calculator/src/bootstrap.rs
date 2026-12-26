@@ -191,7 +191,7 @@ pub mod presentation {
     use super::{Bootstrap, OpenStep};
     use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
     use nieuw_os_sdk_runtime::{native, supports_ipc_wait, Error, ReceiveEndpoint, WaitCondition};
-    use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+    use nieuw_os_surface_protocol::{client::Session as Surface, Geometry, RESIZE_EPOCH};
 
     pub struct Channels {
         pub input: Input<NativeTransport>,
@@ -240,6 +240,31 @@ pub mod presentation {
             surface,
             geometry,
         })
+    }
+
+    /// Only retained window sessions receive resize controls. Standalone sessions
+    /// keep their original binding. Reuse the display and endpoints at a later epoch. `None`
+    /// when a session was closed or the display ended meanwhile.
+    #[allow(dead_code)] // Shared with fixed-size apps.
+    pub fn resize(
+        config: &mut Bootstrap,
+        input: &mut Input<NativeTransport>,
+        surface: &mut Surface<NativeTransport>,
+        polls: usize,
+    ) -> Option<Channels> {
+        let next = Bootstrap {
+            surface_epoch: config.surface_epoch.checked_add(RESIZE_EPOCH)?,
+            input_epoch: config.input_epoch.checked_add(RESIZE_EPOCH)?,
+            ..*config
+        };
+        // Reopening reuses the same endpoints. After release the old owners cannot
+        // resume, even on failure. Only an authenticated replacement may recover.
+        if !(input.release() & surface.release()) {
+            return None;
+        }
+        let channels = open(&next, true, polls).ok()?;
+        *config = next;
+        Some(channels)
     }
 
     /// End one turn of a format app. A `quiet` turn found no input and has a

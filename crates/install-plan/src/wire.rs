@@ -84,6 +84,9 @@ pub enum Message {
     /// Service to screen: there are more than `MAX_DISKS`; the number of the list.
     TooMany(u32),
     Drive(Place, Drive),
+    /// Service to screen, in the place of a list: nothing can be installed in this start.
+    /// The number of the loader for the reason; 0 when that is not known.
+    Cannot(u8),
     /// `total` is never 0, and `done` is never more.
     Working(Progress),
     Stopped(Stopped),
@@ -205,6 +208,7 @@ impl Message {
                 out.put(&[10]);
                 out.put(&list.to_le_bytes());
             }
+            Self::Cannot(reason) => out.put(&[11, *reason]),
         }
         out.bytes
     }
@@ -291,6 +295,7 @@ impl Message {
             }),
             9 => Self::Complete,
             10 => Self::TooMany(read.u32()?),
+            11 => Self::Cannot(read.byte()?),
             _ => return None,
         };
         if matches!(message, Self::Working(p) if p.total == 0 || p.done > p.total) {
@@ -330,6 +335,8 @@ mod tests {
             Message::Refused,
             Message::NoDrives(u32::MAX),
             Message::TooMany(u32::MAX),
+            Message::Cannot(0),
+            Message::Cannot(u8::MAX),
             Message::Complete,
             drive(None),
         ];

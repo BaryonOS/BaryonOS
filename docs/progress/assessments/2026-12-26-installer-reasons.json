@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "df1e39a5a51c5eb5f186942b33c4a105c3ca6f32",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installer-reasons-1854",
+  "task": "Show why the installer cannot proceed and offer a short help code (#1854).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests exercise loader reasons, missing drives, controls and layout. In signed QEMU trials the firmware refusal showed C5 without a target scan and an unsupported disk showed D1. A blank supported disk installed and reached the desktop twice. Physical input, other startup failures and human accessibility testing remain open."
+}

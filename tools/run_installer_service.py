@@ -101,6 +101,13 @@ class Undecided(Person):
 
     choice = KEYS[:-1]
 
+
+class Reader(Person):
+    """Nothing can be installed: to the page with the code and back, and no key that shuts down."""
+
+    choice = ("tab", "tab", "ret", "esc")
+
+
 class Picture(net.RelinkFault):
     """A picture of the desktop, a few seconds after it reported complete."""
 
@@ -222,10 +229,18 @@ def stopped(_case, serial, evidence):
 
 
 def no_token(_case, serial, evidence):
-    """The firmware has no random numbers, so the page shows the disk and all keys choose nothing."""
+    """The firmware has no random numbers, so the page shows the reason and nobody looked at the disk."""
     found = steps(serial)
-    passed = found == [START[0], f"INSTALLER:NO_TOKEN:{2:020d}", START[1]]
+    passed = found == [START[0], f"INSTALLER:NO_TOKEN:{2:020d}", START[1]] and SEEN.encode() not in serial
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+
+
+def check_code_page(directory: Path) -> None:
+    """Reader opens the help code with Enter and returns to the same focus with Escape."""
+    before, code, back = (medium.digest(directory / f"start-no-token-{name}.ppm")
+                          for name in ("before-2", "before-3", "end"))
+    if before == code or before != back:
+        raise ValueError("the help code page did not open and return to the refusal")
 
 
 def either(case, serial, evidence):
@@ -458,7 +473,9 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def early() -> dict:
         one = bench("no-token")
         one.empty()
-        return unchanged("no-token", no_token, one, random=False)
+        result = unchanged("no-token", no_token, one, random=False, person=Reader)
+        check_code_page(one.directory)
+        return result
 
     def occupied() -> dict:
         one = bench("occupied")
