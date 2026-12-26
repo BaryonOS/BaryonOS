@@ -631,14 +631,20 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         Ok(())
     }
     /// One tile transaction of at most `limit` tiles (more than one only in a
-    /// batched session). Returns the tile budget used: the tiles blitted, or 1.
+    /// batched session). Charge the tiles blitted, at least one for progress,
+    /// or the entire remaining budget when idle.
     fn paint_step(&mut self, limit: usize) -> Result<usize, Error> {
-        if self.surface_failed || !self.controller.view().dirty {
-            return Ok(1);
+        // Return the remaining budget when idle so the caller need not build
+        // another view (including UTF-8 validation of the draft) to check it.
+        if self.surface_failed {
+            return Ok(limit);
+        }
+        let mut view = self.controller.view();
+        if !view.dirty {
+            return Ok(limit);
         }
         // A completed old frame never certifies a partial current paint.
         self.evidence.ready = false;
-        let mut view = self.controller.view();
         if view.generation != self.frame {
             // Keep tiles a superseded partial frame blitted out of
             // digest-proven RETAIN until the next complete frame.
@@ -869,9 +875,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let mut paint = Ok(());
         let mut budget = 4;
         while budget != 0 {
-            if self.surface_failed || !self.controller.view().dirty {
-                break;
-            }
             match self.paint_step(budget) {
                 Ok(used) => budget = budget.saturating_sub(used),
                 Err(error) => {
