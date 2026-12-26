@@ -13,16 +13,27 @@ pub(in super::super) struct Drive {
     identity: [u8; virtio_core::IDENTITY_BYTES],
 }
 impl Drive {
-    /// From a lane whose GET_ID request has just ended well. `None`: the disk is
-    /// gone or has another size.
-    pub(super) fn of(lane: &Lane) -> Option<Self> {
-        let device = lane.device.as_ref()?;
+    /// Recheck that the disk is still live when consuming its identity.
+    pub(super) fn of(lane: &mut Lane) -> Option<Self> {
         device_access();
+        let identity = lane.data[..virtio_core::IDENTITY_BYTES].try_into().ok()?;
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &mut lane.nvme {
+            let device = port.device().ok()?;
+            if !device.unchanged() {
+                return None;
+            }
+            let disk = device.disk()?;
+            return Some(Self {
+                capacity: disk.capacity,
+                sector_size: disk.sector_bytes,
+                identity,
+            });
+        }
+        let device = lane.device.as_ref()?;
         if !device.unchanged() {
             return None;
         }
-        let mut identity = [0; virtio_core::IDENTITY_BYTES];
-        identity.copy_from_slice(&lane.data[..virtio_core::IDENTITY_BYTES]);
         Some(Self {
             capacity: device.capacity,
             sector_size: device.negotiated().block_size,
@@ -65,7 +76,7 @@ mod check {
     /// Sectors of a disk that works: 0 the target, 1 the medium.
     pub(in super::super::super) fn sectors(dev: usize) -> Option<u64> {
         let lane = &runtime().lanes[dev];
-        (lane.offline == 0).then_some(lane.device.as_ref()?.capacity)
+        (lane.offline == 0).then_some(lane.capacity()?)
     }
     /// TEST: past every grant, the driver itself refuses to write the medium.
     #[cfg(feature = "test-window-session-installer")]

@@ -324,11 +324,18 @@ class Machine:
         self.pause(1 if usable else 5)  # Time for a write that must not come.
         return cold.product_acks(self.kernel())
 
+    def save_and_shutdown(self, number: int, usable: bool = True) -> tuple[list[dict], str]:
+        acks = self.save(number, usable)
+        self.keys("f10")
+        self.until(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel())
+        self.pause(1)
+        return acks, self.control.command("query-status")["status"]
+
 
 @contextlib.contextmanager
-def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options=""):
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *, devices=()):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
-    `options` belong to the last drive."""
+    `options` belong to the last drive. The installer supplies its own target and TPM in `devices`."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -346,6 +353,7 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
         command += ["-drive", image,
                     "-device", f"{model},drive={name},id={name}blk,{place},{own}" + ("" if order is None else f",bootindex={order}")]
     command[-1] += options
+    command.extend(devices)
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
@@ -390,11 +398,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
         if reason not in STOPS:
-            result["acks"] = machine.save(number, bool(target))
-            machine.keys("f10")
-            machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
-            machine.pause(1)
-            result["status"] = machine.control.command("query-status")["status"]
+            result["acks"], result["status"] = machine.save_and_shutdown(number, bool(target))
         result["written"] = written(machine, drives)
         quit_now(machine)
     raw = (directory / f"serial-{number}.txt").read_bytes()

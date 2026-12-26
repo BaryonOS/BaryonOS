@@ -9,6 +9,7 @@ target only where the probe wrote its one sector, and the firmware only as the c
 from __future__ import annotations
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import struct
@@ -102,7 +103,8 @@ CASES = {
                                            f"TEST:INSTALLER_EXIT:{100:020d}"]),
     "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
                                           f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
-    "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
+    **{name: (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"])
+       for name in ("no-target", "empty-bridge")},
     # The loader gives the reason and no token, and the kernel then never a right to write.
     **{name: (KNOWN, "", "MEDIUM", [*START[:2], f"INSTALLER:NO_TOKEN:{reason:020d}",
                                     f"INSTALLER:SUPPORT:{SUPPORT[reason]}", START[2], SEEN,
@@ -289,7 +291,14 @@ def prepare(env: dict, qemu: str) -> None:
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
     install_disk.write(OUT / "installed.img", bytes(store), esp_image.build_image(rpb.OUT / "esp-installer"), SIZE)
-    save_json(OUT / "build.json", dict(source_sha256=source_hash()))
+    save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE))
+
+
+def require_build(frozen: str, feature: str) -> None:
+    """Different installer kernels can share the same source fingerprint."""
+    build = json.loads((OUT / "build.json").read_text(encoding="utf-8"))
+    if build.get("source_sha256") != frozen or build.get("kernel_feature") != feature:
+        raise RuntimeError("run --build for this source and installer profile first")
 
 
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
@@ -338,6 +347,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", ("nvme,drive=medium,addr=0x9" if name == "nvme-medium" else
                            f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'}")
                + f",serial={serial_number},bootindex=0"]
+    if name == "empty-bridge":
+        command += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
     if identity is not None:
         drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
         if name == "write-error":
@@ -461,8 +472,7 @@ def main() -> int:
     if args.build:
         prepare(env, qemu)
         return 0
-    if frozen not in (OUT / "build.json").read_text(encoding="utf-8"):
-        raise RuntimeError("run --build on this source first")
+    require_build(frozen, FEATURE)
     passed = True
     for name in args.case or CASES:
         report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)

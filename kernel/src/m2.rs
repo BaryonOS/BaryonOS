@@ -2,7 +2,7 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
-#[cfg(any(feature = "virtio-snd-transport", feature = "native-nvme-probe"))]
+#[cfg(any(feature = "virtio-snd-transport", feature = "nvme-disk"))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
@@ -149,12 +149,19 @@ extern "C" fn run() -> ! {
         let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; BOOT_DISK_SIZE]).read();
         DISK = BootDisk::decode(&bytes);
     }
+    #[cfg(feature = "native-window-session-net")]
+    let choosing;
     #[cfg(feature = "native-window-session")]
     // SAFETY: As above, for the record after it. The bytes are cleared because
     // they can hold the token.
     unsafe {
         let record = (info.bootinfo_start + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE];
-        INSTALL = Install::decode(&record.read());
+        let decoded = Install::decode(&record.read());
+        #[cfg(feature = "native-window-session-net")]
+        {
+            choosing = decoded.0.is_ok();
+        }
+        INSTALL = decoded;
         record.write_volatile([0; INSTALL_SIZE]);
     }
     #[cfg(feature = "automatic-reset")]
@@ -246,6 +253,20 @@ extern "C" fn run() -> ! {
     let snd_pool = snd::prepare(frames, &mut paging);
     #[cfg(feature = "native-nvme-probe")]
     let nvme_pages = nvme::reserve(frames, &mut paging, zero);
+    #[cfg(feature = "native-window-session-net")]
+    let installed_pages = match disk() {
+        BootDisk::Installer {
+            drive, last_bus, ..
+        } if choosing && drive.virtio_slot() == Some(9 << 3) && nvme::vm_slot(last_bus) => {
+            Some(nvme::reserve(frames, &mut paging, zero))
+        }
+        BootDisk::Captured { drive, .. }
+            if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. }) =>
+        {
+            Some(nvme::reserve(frames, &mut paging, zero))
+        }
+        _ => None,
+    };
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
     paging.prepare_native_devices(frames);
@@ -278,6 +299,11 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
         nvme_probe::run(frames, &mut paging, nvme_pages, &map);
+    }
+    #[cfg(feature = "native-window-session-net")]
+    if let Some(pages) = installed_pages {
+        paging.begin_scratch(frames);
+        m3::open_nvme(frames, &mut paging, pages, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);
