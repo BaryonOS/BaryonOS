@@ -360,6 +360,8 @@ fn a_ps2_button_held_over_a_usb_click_is_no_new_press() {
     m.mouse([0x09, 0, 0]);
     m.next().unwrap();
     m.change([2, 0, 1, 0]).unwrap();
+    assert_eq!(m.next().unwrap().payload()[42..44], [0, 1]);
+    assert_eq!(m.next().unwrap().payload()[42..44], [1, 1]);
     m.change([2, 0, 0, 0]).unwrap();
     while m.next().is_some() {}
     m.mouse([0x09, 3, 0]); // still held

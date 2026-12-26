@@ -347,6 +347,12 @@ fn usb_works_during_a_ps2_reset_impl() {
     raw.waiting = true;
     assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), pending);
     let second = now;
+    // Loss is not a working device. A movement counts even if the queue never empties.
+    for release in [[1, 4, 0, 0], [2, 0, 0, 0], [4, 0, 0, 0]] {
+        raw.changes.push_back(release);
+        assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), accepted);
+    }
+    raw.changes.push_back([3, 1, 0, 0]);
     assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), open(2));
     // USB input without end does not take the end of the reset away.
     let mut accepted = 0;

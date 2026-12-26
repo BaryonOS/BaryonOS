@@ -202,14 +202,14 @@ impl Source {
         });
         Ok(State::Exchange)
     }
-    /// Send the next change of a USB device on. False when there is none.
-    fn forward_change(&mut self, now: u64, raw: &mut impl RawInput) -> Result<bool, Fatal> {
+    /// Return the USB change sent, if any.
+    fn forward_change(&mut self, now: u64, raw: &mut impl RawInput) -> Result<Option<u64>, Fatal> {
         let Some(change) = raw.read_change().map_err(Fatal::Raw)? else {
-            return Ok(false);
+            return Ok(None);
         };
         let change = u64::from(u32::from_le_bytes(change));
         self.state = self.exchange(now, Operation::Change, change, 0, false)?;
-        Ok(true)
+        Ok(Some(change))
     }
     /// The driver gives a device 0.64 seconds for a step, so no exchange may hold this up.
     fn follow_reset(&mut self, now: u64, raw: &mut impl RawInput) -> Result<(), Fatal> {
@@ -270,9 +270,20 @@ impl Source {
                     // USB does not work, or not yet. The reset decides what follows.
                     Err(Fatal::Raw(RawError::Runtime(Error::Kernel(-14)))) => Ok(Progress::Pending),
                     Err(error) => Err(error),
-                    Ok(true) => Ok(Progress::Pending),
-                    Ok(false) if known => Ok(Progress::Pending),
-                    Ok(false) => {
+                    Ok(Some(value))
+                        if matches!(
+                            wire::Change::decode(value),
+                            None | Some(
+                                wire::Change::ReleaseAll
+                                    | wire::Change::Key(_, false)
+                                    | wire::Change::Button(_, false)
+                            )
+                        ) =>
+                    {
+                        Ok(Progress::Pending)
+                    }
+                    Ok(_) if known => Ok(Progress::Pending),
+                    Ok(_) => {
                         if let Some(reset) = self.resetting.as_mut() {
                             reset.usb = true;
                         }
@@ -282,7 +293,7 @@ impl Source {
             }
             State::Reading => match raw.read().map_err(Fatal::Raw)? {
                 None => {
-                    if self.forward_change(now, raw)? {
+                    if self.forward_change(now, raw)?.is_some() {
                         return Ok(Progress::Pending);
                     }
                     self.blocked = Blocked::RawIdle;

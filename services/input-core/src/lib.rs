@@ -522,10 +522,13 @@ impl Service {
             },
             Change::Button(button, down) => {
                 let bit = 1 << button;
-                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 // Otherwise a PS/2 mouse that fails while it holds a button blocks this one.
-                self.ps2_ignored |= self.ps2_buttons & bit;
-                self.ps2_buttons &= !bit;
+                if self.ps2_buttons & bit != 0 {
+                    self.ps2_ignored |= bit;
+                    self.ps2_buttons &= !bit;
+                    self.route_mouse(mouse(0, 0))?;
+                }
+                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 self.route_mouse(mouse(0, 0))
             }
             Change::Move(dx, dy) => self.route_mouse(mouse(dx, dy)),

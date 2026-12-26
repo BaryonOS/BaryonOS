@@ -40,7 +40,7 @@ or GUI.
   same service thread.
 - SYNC has two profiles. With profile 0 only changes of USB devices count; the
   source sends it as soon as a PS/2 reset has begun. It then reports ready when the
-  kernel says that USB works, with the ticket of the reset as its number, or else
+  kernel has a USB keyboard or mouse ready, with the reset ticket as its number, or else
   after the reset. So where USB works, neither input nor the start of the desktop
   waits for the PS/2 controller, and ready still means that something gives input.
   The source asks for the reset in every pass, also during an exchange, because the
