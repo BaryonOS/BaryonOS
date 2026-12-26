@@ -135,10 +135,10 @@ impl Host for Screen {
 
 fn setup() -> (Handle, Installer<Handle, Stick>, Screen) {
     let random = std::array::from_fn(|i| i as u8);
-    setup_with(Some(Ids::from_random(random, [9; 32]).unwrap()))
+    setup_with(Ok(Ids::from_random(random, [9; 32]).unwrap()))
 }
 
-fn setup_with(ids: Option<Ids>) -> (Handle, Installer<Handle, Stick>, Screen) {
+fn setup_with(ids: Result<Ids, u8>) -> (Handle, Installer<Handle, Stick>, Screen) {
     let disk = Handle(Rc::new(RefCell::new(Disk {
         sectors: HashMap::new(),
         identity: b"disk-1",
@@ -171,13 +171,11 @@ fn stopped(why: Failure, left: Left) -> Option<Message> {
 }
 
 #[test]
-fn without_a_token_the_disk_is_shown_and_cannot_be_installed() {
-    let (disk, mut installer, mut screen) = setup_with(None);
+fn without_a_token_the_screen_gets_the_reason_and_nothing_is_installed() {
+    let (disk, mut installer, mut screen) = setup_with(Err(5));
     look(&mut installer, &mut screen);
-    let [Message::Drive(..), Message::Drive(_, target)] = screen.seen[..] else {
-        panic!("{:?}", screen.seen);
-    };
-    assert!(!target.medium && target.entry.is_none());
+    // Not a drive that does not answer: nobody asked it anything.
+    assert_eq!(screen.seen, [Message::Cannot(5)]);
     installer.install(&confirmed(), &mut screen);
     installer.poll(&mut screen);
     assert_eq!(

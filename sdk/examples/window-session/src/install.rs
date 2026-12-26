@@ -73,6 +73,51 @@ pub enum Reason {
     NoAnswer,
 }
 
+/// Why nothing can be installed in this start of the computer. The codes are those of issue
+/// 1854, and a code never changes its meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cannot {
+    Unknown,
+    /// The firmware offers no TPM 2.0.
+    NoChip,
+    /// This computer has a finished registration.
+    Installed,
+    /// The TPM holds records of another installation.
+    Records,
+    /// The TPM takes no records, or does not prove its key.
+    Chip,
+    Firmware,
+    /// The medium has no release that may be installed here.
+    Medium,
+    NoDrive,
+}
+impl Cannot {
+    /// From the number of the loader, `update_core::registration::Refusal`.
+    fn new(reason: u8) -> Self {
+        match reason {
+            1 => Self::NoChip,
+            2 | 3 => Self::Firmware,
+            4 => Self::Installed,
+            5 => Self::Records,
+            6 | 7 => Self::Medium,
+            9 | 10 => Self::Chip,
+            _ => Self::Unknown,
+        }
+    }
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Unknown => "C0",
+            Self::NoChip => "C1",
+            Self::Installed => "C2",
+            Self::Records => "C3",
+            Self::Chip => "C4",
+            Self::Firmware => "C5",
+            Self::Medium => "C6",
+            Self::NoDrive => "D1",
+        }
+    }
+}
+
 /// What the caller has to do now.
 #[derive(Debug)]
 pub enum Request {
@@ -89,6 +134,9 @@ pub enum Request {
 pub enum Screen {
     Plan,
     Where,
+    Cannot(Cannot),
+    /// Its code on a page of its own, to photograph or read out.
+    Code(Cannot),
     /// `total` is 0 while the amount is not known.
     Working(Progress),
     Stopped {
@@ -108,6 +156,7 @@ pub enum Control {
     Earlier,
     Later,
     Back,
+    Code,
     Stop,
     ToPlan,
     Restart,
@@ -127,9 +176,9 @@ pub struct Installer {
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
     /// The person asked for a restart or to shut down, which may already have begun.
-    restarting: bool,
+    leaving: Option<Control>,
     /// Init could not do that.
-    unrestarted: bool,
+    unrestarted: Option<Control>,
     /// There are more drives than the list can hold.
     too_many: bool,
     /// The service reported work: the right was given. That happens once in a
@@ -165,8 +214,8 @@ impl Installer {
             lost: false,
             screen: Screen::Plan,
             stopping: false,
-            restarting: false,
-            unrestarted: false,
+            leaving: None,
+            unrestarted: None,
             too_many: false,
             began: false,
             ended: false,
@@ -195,15 +244,18 @@ impl Installer {
     pub fn stopping(&self) -> bool {
         self.stopping
     }
-    pub fn unrestarted(&self) -> bool {
-        self.unrestarted && (self.has(Control::Restart) || self.has(Control::Shutdown))
+    /// The restart or shutdown that init could not do.
+    pub fn unrestarted(&self) -> Option<Control> {
+        self.unrestarted.filter(|control| self.has(*control))
     }
     pub fn shutting_down(&self) -> bool {
-        self.restarting && self.has(Control::Shutdown)
+        self.leaving == Some(Control::Shutdown) && self.has(Control::Shutdown)
     }
     pub fn restart_refused(&mut self) {
-        self.restarting = false;
-        self.unrestarted = true;
+        let other = [Control::Restart, Control::Shutdown];
+        let there = || other.into_iter().find(|control| self.has(*control));
+        self.unrestarted = self.leaving.or_else(there);
+        self.leaving = None;
         self.changed();
     }
     pub fn focus(&self) -> Option<Control> {
@@ -278,6 +330,10 @@ impl Installer {
             self.chosen = None;
             self.lost = true;
         }
+        // That a choice was lost is said first, on the page of the plan.
+        if self.choosing() && !self.lost && !self.drives().any(|drive| !drive.medium) {
+            return self.cannot(Cannot::NoDrive);
+        }
         self.first = 0;
         // A number in the list may now be another drive.
         if matches!(self.focus, Some(Control::Drive(_))) {
@@ -285,6 +341,12 @@ impl Installer {
         }
         self.unseen();
         self.changed();
+    }
+    /// The list is forgotten, so that a next choice asks again.
+    fn cannot(&mut self, why: Cannot) {
+        self.forget();
+        self.close(Screen::Cannot(why));
+        self.step(false);
     }
     fn forget(&mut self) {
         self.looked = false;
@@ -320,6 +382,7 @@ impl Installer {
                 self.forget();
                 self.too_many = true;
             }
+            Message::Cannot(reason) if self.choosing() => self.cannot(Cannot::new(reason)),
             // Also after silence, and on a page that replaces one that broke off:
             // this is now happening to the drive.
             Message::Working(progress) if !self.ended => {
@@ -395,7 +458,7 @@ impl Installer {
     /// During the work and at its end the drives are not on the screen. While a
     /// restart may begin, no list counts, so that nobody can agree to a write.
     fn choosing(&self) -> bool {
-        !self.restarting && matches!(self.screen, Screen::Plan | Screen::Where)
+        self.leaving.is_none() && matches!(self.screen, Screen::Plan | Screen::Where)
     }
 
     /// The controls of this screen, in the order of Tab.
@@ -426,6 +489,19 @@ impl Installer {
                     each(Control::Restart);
                 }
             }
+            Screen::Cannot(why) => {
+                // A drive is found only at a start; the rest helps while the computer is off.
+                let first = [Control::Shutdown, Control::Restart];
+                let first = if why == Cannot::NoDrive {
+                    [first[1], first[0]]
+                } else {
+                    first
+                };
+                first.into_iter().for_each(&mut each);
+                each(Control::Code);
+                each(Control::Back);
+            }
+            Screen::Code(_) => each(Control::Back),
             Screen::Working(progress) => {
                 // Before the first report there is nothing to stop yet, and the
                 // request would come before the consent.
@@ -478,9 +554,12 @@ impl Installer {
         self.seen = visible.then(|| self.seen.unwrap_or(now));
     }
     fn open(&mut self, screen: Screen, focus: Option<Control>) {
+        // The code page belongs to the same refusal, including any failed power action.
+        if !matches!(screen, Screen::Code(_)) && !matches!(self.screen, Screen::Code(_)) {
+            self.unrestarted = None;
+        }
         self.screen = screen;
         self.focus = focus;
-        self.unrestarted = false;
         self.unseen();
         self.changed();
     }
@@ -527,7 +606,7 @@ impl Installer {
             (PhysicalKey::Enter | PhysicalKey::Space, KeyAction::Press) => {
                 self.focus.and_then(|control| self.activate(control, now))
             }
-            (PhysicalKey::Escape, KeyAction::Press) if self.screen == Screen::Where => {
+            (PhysicalKey::Escape, KeyAction::Press) if self.has(Control::Back) => {
                 self.activate(Control::Back, now)
             }
             _ => None,
@@ -575,12 +654,17 @@ impl Installer {
     /// Nothing counts before it was visible, and consent only after a second,
     /// as for every question of the system.
     pub fn activate(&mut self, control: Control, now: u64) -> Option<Request> {
-        if !self.ready(control, now) {
+        // Init owns the first power request. Its reply carries no action identifier.
+        if self.leaving.is_some() || !self.ready(control, now) {
             return None;
         }
         match control {
             Control::ChooseDrive => {
-                self.lost = false;
+                if self.lost {
+                    // The plan showed the lost choice instead of the empty-list reason.
+                    self.forget();
+                    self.lost = false;
+                }
                 let index = self.chosen().map_or(0, |(index, _)| index);
                 self.first = index / self.fits * self.fits;
                 self.open(Screen::Where, None);
@@ -631,7 +715,16 @@ impl Installer {
                 None
             }
             Control::Back => {
-                self.open(Screen::Plan, Some(Control::ChooseDrive));
+                match self.screen {
+                    Screen::Code(why) => self.open(Screen::Cannot(why), Some(Control::Code)),
+                    _ => self.open(Screen::Plan, Some(Control::ChooseDrive)),
+                }
+                None
+            }
+            Control::Code => {
+                if let Screen::Cannot(why) = self.screen {
+                    self.open(Screen::Code(why), Some(Control::Back));
+                }
                 None
             }
             Control::Stop => {
@@ -646,7 +739,7 @@ impl Installer {
                 Some(Request::Look)
             }
             Control::Restart | Control::Shutdown => {
-                (self.restarting, self.unrestarted) = (true, false);
+                (self.leaving, self.unrestarted) = (Some(control), None);
                 self.changed();
                 Some(if control == Control::Restart {
                     Request::Restart
