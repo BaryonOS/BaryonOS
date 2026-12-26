@@ -174,7 +174,7 @@ pub extern "C" fn calculator_main() -> ! {
     let window_session = support::word(656) == 1;
     let input = open_input(&config, geometry, 7);
     let input = if window_session {
-        input.with_window_theme()
+        input.with_window_look()
     } else {
         input
     };
@@ -288,7 +288,7 @@ pub extern "C" fn calculator_main() -> ! {
                     support::put(672, count);
                 }
                 let input = open_input(&config, geometry, 18);
-                let bound = app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                let bound = app.rebind_presentation(input.with_window_look(), surface, geometry);
                 if bound.is_err() && !resized {
                     fail(19);
                 }

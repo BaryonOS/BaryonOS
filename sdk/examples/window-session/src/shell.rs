@@ -748,6 +748,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn high_contrast(&self) -> bool {
         self.settings.theme() == settings::Theme::Contrast
     }
+    /// Only a committed setting changes the text size sent to apps.
+    pub fn text_percent(&self) -> u16 {
+        self.service
+            .as_ref()
+            .map_or(100, settings::Client::text_percent)
+    }
     /// The shown high-contrast setting once confirmed: at once without a
     /// settings service, otherwise once a service reply is shown. The default
     /// shown before that reply is never delivered to apps.

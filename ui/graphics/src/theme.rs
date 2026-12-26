@@ -84,6 +84,34 @@ pub const ORBITAAL_DARK: Palette = orbitaal!(dark);
 pub const ORBITAAL_LIGHT: Palette = orbitaal!(light);
 /// Orbitaal high-contrast theme: opaque black surfaces, white text, yellow focus.
 pub const ORBITAAL_CONTRAST: Palette = orbitaal!(contrast);
+
+/// The compositor's confirmed colour choice for an application window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OrbitalTheme {
+    Dark,
+    Light,
+    Contrast,
+}
+
+impl OrbitalTheme {
+    pub const fn from_appearance(high_contrast: bool, light: bool) -> Self {
+        if high_contrast {
+            Self::Contrast
+        } else if light {
+            Self::Light
+        } else {
+            Self::Dark
+        }
+    }
+
+    pub const fn palette(self) -> Palette {
+        match self {
+            Self::Dark => ORBITAAL_DARK,
+            Self::Light => ORBITAAL_LIGHT,
+            Self::Contrast => ORBITAAL_CONTRAST,
+        }
+    }
+}
 /// Shell text roles over the actual wallpaper, including its haze and ribbon.
 /// SHELL_MUTED preserves main's current status-grey role; clipping tests cover
 /// the integrated palette.

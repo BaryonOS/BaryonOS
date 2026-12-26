@@ -1,7 +1,7 @@
 //! Canonical INP1 application replies. No unsafe enum casts or hardware decode.
 use super::{Binding, Offer, ProtocolError, Reply, ServiceError};
 use nieuw_os_input_core::{
-    wire::{Operation, REPLY, SIZE, TAG, VERSION},
+    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION},
     CancelReason, Event,
 };
 use nieuw_os_sdk_runtime::Received;
@@ -223,6 +223,7 @@ pub(super) fn decode(
     if sequence == 0 || generation == 0 || !zeros(&b[72..]) {
         return Err(ProtocolError::Body);
     }
+    let mut look = Look::default();
     let event = match b[40] {
         1 => {
             if b[43] != 0 || !zeros(&b[46..48]) || !zeros(&b[64..]) {
@@ -304,15 +305,27 @@ pub(super) fn decode(
             Event::PointerLeave
         }
         5 => {
-            let themed = operation == Operation::PeekTheme;
-            let language = &b[43..45];
-            if b[41] > 1
-                || b[42] > u8::from(themed && b[41] == 0)
-                || !(zeros(language) || themed && language.iter().all(u8::is_ascii_lowercase))
-                || !zeros(&b[45..48])
-                || !zeros(&b[64..])
-            {
+            if b[41] > 1 {
                 return Err(ProtocolError::Body);
+            }
+            if operation == Operation::PeekLook {
+                look = Look::decode(b[Look::AT].try_into().unwrap())
+                    .map_err(|_| ProtocolError::Body)?;
+                if !zeros(&b[42..48]) || (look.light && b[41] == 1) {
+                    return Err(ProtocolError::Body);
+                }
+            } else {
+                let themed = operation == Operation::PeekTheme;
+                let language = &b[43..45];
+                if b[42] > u8::from(themed && b[41] == 0)
+                    || !(zeros(language) || themed && language.iter().all(u8::is_ascii_lowercase))
+                    || !zeros(&b[45..48])
+                    || !zeros(&b[64..])
+                {
+                    return Err(ProtocolError::Body);
+                }
+                look.light = b[42] == 1;
+                look.language = [b[43], b[44]];
             }
             Event::Appearance {
                 high_contrast: b[41] == 1,
@@ -324,8 +337,7 @@ pub(super) fn decode(
         epoch: binding.epoch,
         sequence,
         generation,
-        light: b[40] == 5 && b[42] == 1,
-        language: if b[40] == 5 { [b[43], b[44]] } else { [0; 2] },
+        look,
         event,
     }))
 }
@@ -389,6 +401,74 @@ mod tests {
             let mut malformed = message;
             malformed.data[offset] = 1;
             assert!(parse(&malformed).is_err(), "Accepted payload byte {offset}");
+        }
+    }
+
+    /// An appearance with this look, and how an app that asked for one reads it.
+    fn dressed(contrast: u8, look: [u8; 8]) -> Message {
+        let mut message = response();
+        message.data[6..8].copy_from_slice(&(Operation::PeekLook as u16 | REPLY).to_le_bytes());
+        message.data[40] = 5;
+        message.data[41] = contrast;
+        message.data[Look::AT].copy_from_slice(&look);
+        message
+    }
+    fn seen(message: &Message) -> Result<Offer, ProtocolError> {
+        let received = Received::from_bytes(message.encode(), u64::from(message.len)).unwrap();
+        match decode(&received, binding(), Operation::PeekLook, 1)? {
+            Reply::Event(offer) => Ok(offer),
+            _ => panic!("Expected an appearance"),
+        }
+    }
+    const DUTCH: Look = Look {
+        light: true,
+        reduced_motion: true,
+        language: *b"nl",
+        text_percent: 150,
+    };
+    #[test]
+    fn a_look_reaches_only_an_app_that_asked_for_it() {
+        let message = dressed(0, DUTCH.encode());
+        assert!(parse(&message).is_err());
+        let offer = seen(&message).unwrap();
+        assert!(offer.light() && offer.reduced_motion());
+        assert_eq!((offer.language(), offer.text_percent()), (Some("nl"), 150));
+        // The same bytes in an answer to the plain request.
+        let mut plain = message;
+        plain.data[6..8].copy_from_slice(&(Operation::Peek as u16 | REPLY).to_le_bytes());
+        assert!(parse(&plain).is_err());
+        // Light beside contrast, unknown flags, the free byte, letters and other fields.
+        for (at, value) in [
+            (41, 1),
+            (41, 2),
+            (42, 1),
+            (43, 1),
+            (47, 1),
+            (64, 0),
+            (64, 2),
+            (65, 7),
+            (66, 4),
+            (67, 1),
+            (68, 0),
+            (69, b'L'),
+            (72, 1),
+            (95, 1),
+            (40, 4),
+        ] {
+            let mut bad = message;
+            bad.data[at] = value;
+            assert!(seen(&bad).is_err(), "byte {at} as {value}");
+        }
+    }
+    #[test]
+    fn unknown_text_size_is_100() {
+        for percent in [0, 99, 101, 175, 300, u16::MAX] {
+            let odd = Look {
+                text_percent: percent,
+                ..DUTCH
+            };
+            let offer = seen(&dressed(0, odd.encode())).unwrap();
+            assert_eq!((offer.text_percent(), offer.language()), (100, Some("nl")));
         }
     }
 

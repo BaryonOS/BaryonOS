@@ -1,6 +1,6 @@
 //! Every text of the window is whole and readable, in every language, size and theme.
 //! With any other state the previous frame stays.
-use nieuw_os_graphics::{probe, theme};
+use nieuw_os_graphics::probe;
 use nieuw_os_image_codec::{Cancellation, Limits};
 use nieuw_os_image_viewer::{Selection, Viewer};
 use nieuw_os_input_core::Event;
@@ -44,9 +44,13 @@ fn every_text_is_whole_and_readable() {
                 },
                 epoch: 1,
             };
-            for high_contrast in [false, true] {
+            for (high_contrast, light) in
+                [(false, false), (false, true), (true, false), (true, true)]
+            {
                 let mut viewer = Viewer::new(geometry, scale.into()).unwrap();
-                viewer.input(Event::Appearance { high_contrast }).unwrap();
+                viewer
+                    .input_with_theme(Event::Appearance { high_contrast }, light)
+                    .unwrap();
                 if opened {
                     let load = viewer.begin(SELECTION).unwrap();
                     let never = Cancellation::default();
@@ -61,11 +65,13 @@ fn every_text_is_whole_and_readable() {
                 }
                 for text in probe::unreadable(|| {
                     for index in 0..geometry.tiles() {
-                        let back = theme::ORBITAAL_DARK.background;
+                        let back = viewer.window_matte();
                         viewer.render_tile(index, back, &mut [0; 256]).unwrap();
                     }
                 }) {
-                    wrong.insert(format!("{tag} @{scale} {high_contrast} {opened}: {text}"));
+                    wrong.insert(format!(
+                        "{tag} @{scale} {high_contrast} {light} {opened}: {text}"
+                    ));
                 }
             }
         }

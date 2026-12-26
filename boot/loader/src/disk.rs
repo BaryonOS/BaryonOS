@@ -90,7 +90,7 @@ struct RootBridge {
 /// on, `boot` the one that this loader was read from, `scratch` one page of our own.
 /// The caller has offered every device to every driver, so that a copy of this disk is seen
 /// when the firmware can use it.
-pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> BootDisk {
+pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> Result<BootDisk> {
     // SAFETY: Live boot services at application level. Events at TPL_CALLBACK, where
     // firmware usually handles a device that comes or goes, wait until the data is
     // read. Events at TPL_NOTIFY and above still run.
@@ -98,12 +98,17 @@ pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) 
     let disk = ranges(fw, store, boot, scratch);
     // SAFETY: Restores the level that the call above returned.
     unsafe { (fw.services().restore_tpl)(level) };
-    disk.unwrap_or_else(|reason| {
+    if let Err(reason) = disk {
+        // Stop only after restoring the firmware priority and releasing the handles.
+        if matches!(reason, b"COPY" | b"OTHER_UNREAD") {
+            return Err(reason);
+        }
         serial::write(b"BOOT:DISK:REJECTED:");
         serial::write(reason);
         serial::write(b"\n");
-        BootDisk::Rejected
-    })
+        return Ok(BootDisk::Rejected);
+    }
+    disk
 }
 
 fn ranges(
@@ -209,23 +214,24 @@ fn scan(
         Some(guid) => guid,
         None => return Err(b"TABLE"),
     };
-    // A copy of this disk, sector for sector. A disk that cannot be read, or that has a damaged
-    // table, is no copy: the kernel would not take it for this one either, and it must not
-    // block the start. The line on the serial port names no disk.
-    let copy = |&handle: &efi::Handle| {
-        handle != whole
-            && path(fw, handle).is_none_or(|path| path.0 != disk)
-            && self::sectors(fw, handle, false) == Ok(sectors)
-            && match self::guid(fw, handle, scratch) {
-                Ok(other) => other == Some(guid),
-                Err(_) => {
-                    serial::write(b"BOOT:DISK:OTHER_UNREAD\n");
-                    false
-                }
-            }
-    };
-    if handles.iter().any(copy) {
-        return Err(b"COPY");
+    // A missing or invalid GPT cannot match. A failed read leaves identity unknown.
+    // A confirmed copy takes priority regardless of the firmware's enumeration order.
+    let mut unreadable = false;
+    for &handle in handles {
+        if handle == whole
+            || path(fw, handle).is_some_and(|path| path.0 == disk)
+            || self::sectors(fw, handle, false) != Ok(sectors)
+        {
+            continue;
+        }
+        match self::guid(fw, handle, scratch) {
+            Ok(Some(other)) if other == guid => return Err(b"COPY"),
+            Ok(_) | Err(b"TABLE") => {}
+            Err(_) => unreadable = true,
+        }
+    }
+    if unreadable {
+        return Err(b"OTHER_UNREAD");
     }
     let drive = Drive {
         path: place,

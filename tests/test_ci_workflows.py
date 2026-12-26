@@ -1917,6 +1917,46 @@ python3() {
             self.assertRegex(pinned, rf"(?m)^{tool}=\d+(\.\d+)+$")
             self.assertRegex(pinned, rf"(?m)^{tool}_SHA256=[0-9a-f]{{64}}$")
 
+    def test_emulator_library_fallback_rejects_bad_bytes_before_install(self):
+        """#1919: an unavailable bundle must never admit unchecked archive packages."""
+        action = self.actions[".github/actions/setup-qemu/action.yml"]
+        prepare, = [s for s in action["runs"]["steps"] if s["name"] == "Prepare for the newest emulators"]
+        script = prepare["run"].split('cd "$(mktemp -d)"', 1)[1]
+        fake = """
+curl() {
+    [[ ${!#} == https://archive.ubuntu.com/ubuntu/* ]] || return 22
+    echo fallback
+    while [[ $# -gt 0 && $1 != -o ]]; do shift; done
+    mkdir -p "$(dirname "$2")"
+    echo corrupt > "$2"
+}
+sudo() { echo install; }
+"""
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script], env=dict(os.environ, LC_ALL="C"),
+                                    cwd=root, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.splitlines().count("fallback"), 2)
+        self.assertIn("FAILED", result.stdout)
+        self.assertNotIn("install", result.stdout.splitlines())
+
+    def test_unlock_and_sheet_images_share_the_verified_memory_mount(self):
+        """#1853: follow each build directory through the run and its evidence collector."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
+        setup, = [s for s in steps if s.get("uses") == "./.github/actions/setup-qemu"]
+        self.assertEqual(setup["with"]["run-in-memory"], "true")
+        self.assertEqual(setup["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build")
+        script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
+        self.assertIn('export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/$2"', script)
+        for runner, folder in (("key_gates", "key"), ("documents", "window_documents"), ("sheets", "window_sheets")):
+            self.assertIn(f"run run_window_{runner} run/{folder} ", script)
+        self.assertIn("run run_installer_kernel i ", script)
+        evidence, = [s["with"] for s in steps if s.get("uses") == "./.github/actions/preserve-evidence"]
+        report = "build/run/key/test-window-session-key-gates-report.json"
+        self.assertIn(report, evidence["required-paths"].splitlines())
+        self.assertIn(report, evidence["path"].splitlines())
+        self.assertIn("build/run/window_*/*-report.json", evidence["path"].splitlines())
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))

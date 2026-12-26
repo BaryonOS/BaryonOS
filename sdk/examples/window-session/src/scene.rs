@@ -21,6 +21,7 @@ use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
 use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
+use crate::input::Shown;
 use crate::orbit::Orbit;
 use crate::settings;
 #[cfg(any(test, not(feature = "sign-in")))]
@@ -1939,6 +1940,20 @@ impl Scene {
             return None;
         }
         damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(shown)
+    }
+    /// A size or motion change alone updates opted-in apps without repainting the surround.
+    pub fn look_change(&self, delivered: Option<Shown>, damage: &mut Damage) -> Option<Shown> {
+        self.shell.confirmed_high_contrast()?;
+        let shown = Shown::new(
+            self.shell.settings().theme(),
+            self.shell.text_percent(),
+            self.shell.reduced_motion,
+        );
+        if delivered == Some(shown) {
+            return None;
+        }
+        self.theme_change(delivered.map(|old| (old.theme, old.language)), damage);
         Some(shown)
     }
     pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {

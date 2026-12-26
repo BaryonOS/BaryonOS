@@ -40,6 +40,16 @@ def check(_case, serial: bytes, _evidence) -> tuple[bool, str | None]:
     return good, None if good else f"runs {runs}, opened {opened}"
 
 
+def boot_evidence(run: dict) -> dict:
+    """Only known milestones and host observations, without guest payloads or the harness stop code."""
+    lines = set(normalise_serial(run["serial"]).splitlines())
+    markers = ("BOOT:EBS_OK", "KERNEL:ENTRY", "WINDOW:MANIFEST:PASS",
+               "WINDOW:INIT:SNAPSHOT:BEGIN", "WINDOW:GATES:PASS")
+    return dict(markers=[marker for marker in markers if marker.encode() in lines],
+                alive_before_stop=run["alive"], settle_completed=run["settle_completed"],
+                duration_s=run["duration_s"], qemu_exit=None if run["alive"] else run["returncode"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -60,14 +70,17 @@ def main() -> int:
     run = net.stopped_boot("key-gates", command, directory, env, args.timeout, check)
     passed, error = check(None, run["serial"], None)
     error = run["control_error"] or error
-    if not error and not (run["alive"] and run["settle_completed"]):
+    if not error and not run["alive"]:
         error = f"QEMU ended by itself ({run['returncode']})"
-    report = dict(schema_version=1, passed=passed and not error, feature=FEATURE, error=error,
+    if not error and not run["settle_completed"]:
+        error = "QEMU did not complete the live settle interval"
+    report = dict(schema_version=1, boot=boot_evidence(run), passed=passed and not error, feature=FEATURE, error=error,
                   source_sha256=manifest["source_sha256"], scope=__doc__.split("\n\n", 1)[1])
     parts = re.findall(rb"WINDOW:GATES:APP_US:([A-Z]+):([0-9]+)", normalise_serial(run["serial"]))
     report["app_start_us"] = {name.decode(): int(us) for name, us in parts}
     publish_json(BUILD / f"{FEATURE}-report.json", report)
-    print(json.dumps({"passed": report["passed"], "error": error, "app_start_us": report["app_start_us"], "run": directory.name}))
+    print(json.dumps({"passed": report["passed"], "error": error, "app_start_us": report["app_start_us"],
+                      "boot": report["boot"], "run": directory.name}))
     return 0 if report["passed"] else 1
 
 
