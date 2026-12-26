@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "See avab su failid, kui unustad parooli. Kirjuta võti paberile.",
-   "source": "cb375501",
+   "text": "Kirjuta võti paberile.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

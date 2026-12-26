@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-site",
+  "task": "Lead the five homepages with the native desktop and separate proposed interactions from the test build",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The screenshot records one QEMU state. Site navigation, translation and accessibility checks do not establish OS acceptance."
+}

@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Megnyitja a fájljait, ha elfelejti a jelszavát. Írja fel a kulcsot papírra.",
-   "source": "cb375501",
+   "text": "Írja fel a kulcsot papírra.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

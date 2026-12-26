@@ -1,12 +1,28 @@
-<!-- source: 69c24ada status: ai-verified -->
-<section class="open o-home" data-p aria-labelledby="h1">
+<!-- source: bbcd65a1 status: ai-verified -->
+<section class="overview wrap" aria-labelledby="h1">
+<header>
+<h1 id="h1">Baryon OS</h1>
+<p class="lead">Un système d’exploitation indépendant pour ordinateurs personnels. Baryon OS démarre avec son propre noyau et affiche son bureau dans une machine virtuelle.</p>
+<div class="row"><a class="btn" href="/docs/apps/">Découvrir les applications [[i-fwd]]</a><a href="/status/">État du projet</a></div>
+</header>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" fetchpriority="high">
+<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
+</section>
+<div class="overview-text wrap">
+<section><h2>Travailler avec des documents</h2><p>Dans Fichiers, recherchez un nom ou du contenu. Gardez la calculatrice ouverte à côté de vos documents et passez d’une fenêtre à l’autre avec Alt+Tab.</p></section>
+<section><h2>Le bureau de demain</h2><div><p>Dans ce projet, les propositions dépendent de votre activité. Un message au sujet d’un rendez-vous pourrait suggérer une entrée dans votre agenda. Vous vérifiez l’heure et décidez de l’ajouter ou non.</p><a href="/docs/future/">Vision du projet [[i-fwd]]</a></div></section>
+<section><h2>Confidentialité et contrôle</h2><div><p>Fichiers a encore accès à tous les documents. À terme, vous pourrez limiter l’accès d’une autre application au seul document choisi.</p><div class="row"><a href="/docs/privacy/">Confidentialité</a><a href="/docs/architecture/">Architecture</a></div></div></section>
+<section id="far"><h2>Tests et distribution</h2><div><p>Le projet teste le démarrage, l’installation et la récupération sur des disques virtuels. Il n’existe pas encore de version pour un usage quotidien sur un PC physique.</p><p class="label plan">En développement, pas encore installable</p><a href="/docs/try/">Options de test [[i-fwd]]</a></div></section>
+</div>
+<details class="examples"><summary class="wrap">Explorer les concepts interactifs</summary>
+<section class="open o-home" data-p aria-labelledby="h-demo">
 <div class="stick">
 <div class="stage">
 <picture class="plate">
 <source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
 <source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
 <source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
 <fieldset class="world" id="panes"><legend class="sr">Choisissez ce que vous donnez</legend>
 <label class="pane p1" data-w="trou noir espace étoiles etoiles nuit fiche de paie bulletin salaire"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
 <img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Fiche de paie</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Trou noir</span><span class="work">Fiche de paie</span></span><span class="veil">[[i-lock]]</span></label>
@@ -39,12 +55,12 @@
 <p id="got"></p>
 <button type="button" class="btn soft" id="back">[[try-undo]]Reprendre</button></div></div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Point lumineux rouge</span></button></div>
-<div class="wrap front-say"><h1 id="h1">Un nouveau système d’exploi­tation où vous décidez</h1>
+<div class="wrap front-say"><h2 id="h-demo">Essayer de partager un seul fichier</h2>
 <p class="lead"><span>Donnez une photo, pas tout votre album.</span> <span>Un plan, pas tout le dossier du client.</span></p>
 <div class="seg" role="group" aria-label="Point de vue">
 <label><input type="radio" name="place" value="home" checked><span>[[i-huis]]À la maison</span></label>
 <label><input type="radio" name="place" value="work"><span>[[i-doc]]Au travail</span></label></div>
-<p class="label plan">En développement, pas encore installable</p></div>
+</div>
 <p class="sr" role="status" id="said"></p></div></section>
 
 <section id="signs" class="chap signs" aria-labelledby="h-signs">
@@ -138,7 +154,7 @@
 <p>Notre propre noyau ne prouve pas que le système soit plus sûr. Cela reste à montrer.</p>
 <p>Les fenêtres qui vous demandent une autorisation n’existent que dans des essais. L’application Fichiers a encore accès à tous les documents.</p>
 <p>Le noyau est écrit en Rust, avec des processus séparés, et tourne aujourd’hui dans un ordinateur de test (QEMU). Nous utilisons toutefois des standards publics et des bibliothèques examinées.</p>
-<p>C’est ainsi que Tableur reçoit un seul tableau.</p>
+<p>Dans la version de test, Tableur ouvre un seul tableau CSV depuis Fichiers. L’accès prend fin à la fermeture du tableau.</p>
 <p><a href="/docs/architecture/">Comment les éléments s’assemblent</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span>[[i-user]]Vous</span></li>
@@ -147,38 +163,7 @@
 <li class="l3"><span>[[sys-key]]Le gardien</span></li>
 <li class="l4"><span>[[sys-chip]]Votre ordinateur</span></li></ol><i class="drop yes">[[i-check]]<b>Donné</b></i><i class="drop no">[[i-lock]]<b>Non donné</b></i></div></div></div></section>
 
-<section id="far" class="chap wide" data-p aria-labelledby="h-far">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-far">Où en est le projet</h2>
-<p>Pas prêt pour un usage quotidien.</p></header>
-<div class="lanterns">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-lanterns-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light.webp">
-<img src="/assets/stage-lanterns-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture></div>
-<div class="line3 below">
-<div class="is"><h3>Fonctionne dans un ordinateur de test</h3>
-<ul>
-<li>[[try-play]]Démarre tout seul</li>
-<li>[[i-doc]]Documents et calculs</li>
-<li>[[i-window]]Un bureau avec cinq applications</li>
-<li>[[i-download]]Une version antérieure : installation sur un disque de test vide</li>
-<li>[[i-internet]]Réparer le réseau après une panne</li></ul></div>
-<div class="may"><h3>Conçu</h3>
-<ul>
-<li>[[i-window]]Le nouveau bureau</li>
-<li>[[i-check]]D’abord une proposition</li>
-<li>[[i-toegang]]Qui a accès à quoi</li></ul></div>
-<div class="plan"><h3>Prévu</h3>
-<ul>
-<li>[[i-apps]]Toutes les applications du quotidien ensemble</li>
-<li>[[v-phone]]Téléphone et tablette</li>
-<li>[[i-coll]]Organisations (proposition)</li></ul></div></div>
-<div class="under">
-<p><a href="/status/">Voir jusqu’où va chaque partie</a></p></div></div></section>
-
+</details>
 <section id="ask-all" class="chap wide" aria-labelledby="h-ask">
 <div class="wrap">
 <h2 id="h-ask">Questions fréquentes</h2>

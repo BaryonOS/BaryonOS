@@ -102,6 +102,16 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertEqual(route, "/contribute/")
 
+    def test_homepages_show_the_native_desktop_before_optional_examples(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                page = self.pages[SITE / prefix / "index.html"]
+                image = page.index('src="/assets/native-desktop.png"')
+                examples = page.index('<details class="examples">')
+                self.assertLess(image, examples)
+                self.assertIn('/commit/', page[image:examples])
+                self.assertLess(examples, page.index('id="panes"'))
+
     def test_homepage_story_works_without_scripts(self):
         """What you can choose is made of ordinary choices, one of each already made."""
         page = self.pages[SITE / "index.html"]
@@ -537,7 +547,7 @@ class LanguageTests(unittest.TestCase):
         for route, (short, name, expected) in cases.items():
             with self.subTest(route=route):
                 page = self.page(route)
-                self.assertRegex(page, f'popovertarget="langs" aria-label="Language: {name} \\({short}\\)">.*{short}</button>')
+                self.assertRegex(page, f'popovertarget="langs" aria-label="{short} · Language: {name}">.*{short}</button>')
                 menu = page.split('<nav id="langs" popover')[1].split("</nav>")[0]
                 self.assertEqual([re.sub(r' data-[a-z]+="[^"]*"', "", link) for link in re.findall(r"<a .*?</a>", menu)], expected)
 

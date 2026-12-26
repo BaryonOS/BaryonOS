@@ -35,7 +35,12 @@ fn main() -> std::io::Result<()> {
             (Size::Body, Weight::Semibold, "body-semibold"),
             (Size::Title, Weight::Semibold, "title"),
         ] {
-            fonts.push((format!("{name}-{scale}"), Font::new(size, weight, double)));
+            let font = Font::new(size, weight, double);
+            fonts.push((format!("{name}-{scale}"), font));
+            #[cfg(feature = "text-scale")]
+            for &percent in &nieuw_os_graphics::scale::TEXT_STEPS[1..] {
+                fonts.push((format!("{name}-{scale}x{percent}"), font.percent(percent)));
+            }
         }
         fonts.push((format!("display-{scale}"), Font::display(double)));
     }

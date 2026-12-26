@@ -42,19 +42,35 @@
 <a class="brand" href="/nl/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
 <nav class="menu" aria-label="Hoofdnavigatie"><a href="/nl/" aria-current="page">Start</a> <a href="/nl/docs/future/">Toekomst</a> <a href="/nl/docs/byuf/">Hoe het werkt</a> <a href="/nl/docs/organisations/">Voor organisaties</a> <a href="/nl/status/">Wat werkt al</a></nav>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button>
-<button type="button" popovertarget="langs" aria-label="Taal: Nederlands (NL)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>NL</button>
+<button type="button" popovertarget="langs" aria-label="NL · Taal: Nederlands"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>NL</button>
 </div>
 <p class="name glass" role="status" data-name="Drie deeltjes samen vormen één baryon. Daar komt de naam vandaan."></p>
 </header>
 <main id="main" tabindex="-1" class="pg-home">
-<section class="open o-home" data-p aria-labelledby="h1">
+<section class="overview wrap" aria-labelledby="h1">
+<header>
+<h1 id="h1">Baryon OS</h1>
+<p class="lead">Een onafhankelijk besturingssysteem voor de pc. Baryon OS start met een eigen kernel. Je kunt het bureaublad al gebruiken in een virtuele machine.</p>
+<div class="row"><a class="btn" href="/nl/docs/apps/">Ontdek de apps <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/nl/status/">Ontwikkelstatus</a></div>
+</header>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het eigen bureaublad" fetchpriority="high">
+<figcaption>Bestanden en Rekenmachine op het eigen bureaublad · Testversie in QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
+</section>
+<div class="overview-text wrap">
+<section><h2>Werken met documenten</h2><p>Zoek in Bestanden op naam of inhoud. Houd Rekenmachine naast je documenten open en wissel met Alt+Tab tussen vensters.</p></section>
+<section><h2>De toekomst van het bureaublad</h2><div><p>In het ontwerp gebruikt het bureaublad de context van je activiteit. Lees je een uitnodiging, dan kan het systeem een afspraak in je agenda voorstellen. Jij controleert de tijd en beslist of je het toevoegt.</p><a href="/nl/docs/future/">Toekomstvisie <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<section><h2>Privacy en zeggenschap</h2><div><p>Bestanden kan nu nog bij alle documenten. Het doel is dat je een andere app alleen toegang geeft tot het document dat je kiest.</p><div class="row"><a href="/nl/docs/privacy/">Privacy</a><a href="/nl/docs/architecture/">Architectuur</a></div></div></section>
+<section id="far"><h2>Testen en distributie</h2><div><p>Het project test opstarten, installeren en herstellen op virtuele schijven. Er is nog geen versie voor dagelijks gebruik op een fysieke pc.</p><p class="label plan">In ontwikkeling, nog niet te installeren</p><a href="/nl/docs/try/">Testmogelijkheden <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+</div>
+<details class="examples"><summary class="wrap">Bekijk ontwerpvoorbeelden</summary>
+<section class="open o-home" data-p aria-labelledby="h-demo">
 <div class="stick">
 <div class="stage">
 <picture class="plate">
 <source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
 <source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
 <source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
 <fieldset class="world" id="panes"><legend class="sr">Kies wat je geeft</legend>
 <label class="pane p1" data-w="zwart gat ruimte sterren nacht heelal loonstrook salaris loon"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
 <img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Loonstrook</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Zwart gat</span><span class="work">Loonstrook</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
@@ -87,12 +103,12 @@
 <p id="got"></p>
 <button type="button" class="btn soft" id="back"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg>Haal terug</button></div></div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Rood lichtpunt</span></button></div>
-<div class="wrap front-say"><h1 id="h1">Een nieuw besturings­systeem waarin jij beslist</h1>
+<div class="wrap front-say"><h2 id="h-demo">Probeer één bestand te delen</h2>
 <p class="lead"><span>Geef één foto, niet je hele album.</span> <span>Eén tekening, niet de hele klantmap.</span></p>
 <div class="seg" role="group" aria-label="Vanuit welke plek je kijkt">
 <label><input type="radio" name="place" value="home" checked><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Thuis</span></label>
 <label><input type="radio" name="place" value="work"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Op het werk</span></label></div>
-<p class="label plan">In ontwikkeling, nog niet te installeren</p></div>
+</div>
 <p class="sr" role="status" id="said"></p></div></section>
 
 <section id="signs" class="chap signs" aria-labelledby="h-signs">
@@ -186,7 +202,7 @@
 <p>Een eigen kern bewijst niet dat iets veiliger is. Dat moet nog blijken.</p>
 <p>Vensters die jou om toestemming vragen, zijn er alleen in proeven. De app Bestanden kan nu nog bij alle documenten.</p>
 <p>De kern is geschreven in Rust, met gescheiden processen, en draait nu in een testcomputer (QEMU). We gebruiken wel openbare standaarden en nagekeken bibliotheken.</p>
-<p>Spreadsheets krijgt op deze manier één tabel.</p>
+<p>In de testversie opent Spreadsheets één CSV-tabel vanuit Bestanden. Sluit je de tabel, dan vervalt die toegang.</p>
 <p><a href="/nl/docs/architecture/">Hoe de onderdelen in elkaar passen</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Jij</span></li>
@@ -195,38 +211,7 @@
 <li class="l3"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg>De portier</span></li>
 <li class="l4"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-chip"/></svg>Je computer</span></li></ol><i class="drop yes"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><b>Gekregen</b></i><i class="drop no"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Niet gekregen</b></i></div></div></div></section>
 
-<section id="far" class="chap wide" data-p aria-labelledby="h-far">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-far">Hoe ver het is</h2>
-<p>Niet klaar voor dagelijks gebruik.</p></header>
-<div class="lanterns">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-lanterns-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light.webp">
-<img src="/assets/stage-lanterns-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture></div>
-<div class="line3 below">
-<div class="is"><h3>Werkt in een testcomputer</h3>
-<ul>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-play"/></svg>Start zelf op</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Documenten en rekenen</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Een bureaublad met vijf apps</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg>Een eerdere versie: installeren op een lege testschijf</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-internet"/></svg>Het netwerk herstellen na een fout</li></ul></div>
-<div class="may"><h3>Ontworpen</h3>
-<ul>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Het nieuwe bureaublad</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg>Eerst een voorstel</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-toegang"/></svg>Wie waarbij kan</li></ul></div>
-<div class="plan"><h3>Plan</h3>
-<ul>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-apps"/></svg>Alle dagelijkse apps samen</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-phone"/></svg>Telefoon en tablet</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisaties (voorstel)</li></ul></div></div>
-<div class="under">
-<p><a href="/nl/status/">Bekijk hoe ver elk onderdeel komt</a></p></div></div></section>
-
+</details>
 <section id="ask-all" class="chap wide" aria-labelledby="h-ask">
 <div class="wrap">
 <h2 id="h-ask">Veel gevraagd</h2>

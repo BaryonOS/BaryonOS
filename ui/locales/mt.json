@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Tiftaħ il-fajls tiegħek jekk tinsa l-password. Ikteb iċ-ċavetta fuq karta.",
-   "source": "cb375501",
+   "text": "Ikteb iċ-ċavetta fuq karta.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
