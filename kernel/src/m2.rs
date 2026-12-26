@@ -245,6 +245,8 @@ extern "C" fn run() -> ! {
     #[cfg(feature = "if0-device-window")]
     paging.prepare_native_devices(frames);
     paging.map_tables(frames);
+    #[cfg(feature = "test-m3-stray-interrupt")]
+    arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
     let _discovery = acpi::discover(info, map_bytes, &mut paging);

@@ -18,9 +18,12 @@ def decoded():
                  "content_hex": content.hex()} for revision, name, content in
                 ((5, library.RENAMED, library.ORIGINAL), (4, library.TITLE, library.ORIGINAL),
                  (3, library.TITLE, library.EDITED))]
-    return {"generation": 6, "clocks": [6, 0], "objects": [{"object": 0, "present": True, "collection": 1,
+    copied = [{"revision": 2, "name": library.COPY, "content_hex": library.ORIGINAL.hex()}]
+    return {"generation": 8, "clocks": [8, 0], "objects": [{"object": 0, "present": True, "collection": 1,
                          "tags": 0, "kind": 0, "revision": 5, "versions": versions},
-                        {"object": 1, "present": False, "revision": 0}],
+                        {"object": 1, "present": True, "collection": 1, "tags": 0, "kind": 0,
+                         "revision": 2, "versions": copied},
+                        {"object": 2, "present": False, "revision": 0}],
             "collections": [{"domain": 0, "index": 1, "name": library.COLLECTION,
                              "present": True, "revision": 1}]}
 
@@ -69,9 +72,9 @@ class LibraryEvidenceTests(unittest.TestCase):
         for change in ("other-domain", "extra-document", "wrong-collection"):
             bad = copy.deepcopy(valid)
             if change == "other-domain":
-                bad["objects"][1]["revision"] = 1
+                bad["objects"][2]["revision"] = 1
             elif change == "extra-document":
-                bad["objects"][1]["present"] = True
+                bad["objects"][2]["present"] = True
             else:
                 bad["collections"][0]["domain"] = 1
             variants.append(bad)
@@ -84,6 +87,10 @@ class LibraryEvidenceTests(unittest.TestCase):
         bad = copy.deepcopy(valid)
         bad["generation"], bad["clocks"] = 5, [5, 0]
         variants.append(bad)
+        for field, value in (("present", False), ("collection", 0), ("revision", 1), ("versions", [])):
+            bad = copy.deepcopy(valid)
+            bad["objects"][1][field] = value
+            variants.append(bad)
         bad = copy.deepcopy(valid)
         bad["collections"][0]["revision"] = 9
         variants.append(bad)

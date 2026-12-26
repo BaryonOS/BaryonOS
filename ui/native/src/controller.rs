@@ -89,6 +89,8 @@ pub enum Focus {
     DeletedItem(usize),
     /// Deleted footer "Terugzetten": undeletes the selected row.
     RestoreDeleted,
+    /// Deleted: ask to delete every listed file for good.
+    PurgeAll,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
@@ -129,6 +131,8 @@ pub enum Status {
     /// The system asks the user about a protected file.
     Asking,
     CollectionSavedAssignmentFailed,
+    /// The copy is stored; its tags, kind and collection may not be.
+    CopySavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
     ClipboardEmpty,
@@ -260,6 +264,7 @@ impl View<'_> {
         match index {
             2 => self.can_save,
             4 => self.can_save && !self.saving && self.revision != 0,
+            5 => self.menu_enabled(4) && !self.protected,
             1 => !self.opens_in_sheets() || self.revision != 0,
             0 | 3 => true,
             _ => false,
@@ -282,15 +287,22 @@ pub struct DocumentMenu {
     pub selected: usize,
 }
 impl DocumentMenu {
-    /// Rows 0-2 span the menu; the last row holds Verwijderen (4) left of
-    /// Annuleren (3), so five items fit the 208 px menu at 240 px heights.
+    /// Rows 0-1 span the menu; then Opslaan (2) left of Dupliceren (5) and
+    /// Verwijderen (4) left of Annuleren (3), so six items fit the 208 px menu
+    /// at 240 px heights.
     pub fn item(self, index: usize) -> Rect {
         let width = self.bounds.width - 20;
         let half = (width - design::BUTTON_GAP) / 2;
         Rect {
-            x: self.bounds.x + 10 + if index == 3 { width - half } else { 0 },
-            y: self.bounds.y + 10 + index.min(3) as u32 * design::ROW_PITCH,
-            width: if index >= 3 { half } else { width },
+            x: self.bounds.x
+                + 10
+                + if matches!(index, 3 | 5) {
+                    width - half
+                } else {
+                    0
+                },
+            y: self.bounds.y + 10 + [0, 1, 2, 3, 3, 2][index] * design::ROW_PITCH,
+            width: if index >= 2 { half } else { width },
             height: design::ROW_HEIGHT,
         }
     }
@@ -331,7 +343,7 @@ fn silent(error: StorageError) -> bool {
             | StorageError::Service(volume_core::Status::Unknown)
     )
 }
-const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
+const MENU_ORDER: [usize; 6] = [0, 1, 2, 5, 4, 3];
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::NewDocument, Focus::New),
@@ -358,6 +370,7 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::DocumentMenu, Focus::ContextMenu),
     (SemanticId::RecentlyDeleted, Focus::RecentlyDeleted),
     (SemanticId::RestoreDeleted, Focus::RestoreDeleted),
+    (SemanticId::PurgeAll, Focus::PurgeAll),
 ];
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -437,6 +450,8 @@ pub struct Controller<'a, T> {
     question_at: Option<(u32, u32)>,
     back_after_save: bool,
     app_close: AppClose,
+    /// A copy is stored, and only the answer about its groups was lost.
+    copy_stored: bool,
     document_menu: Option<DocumentMenu>,
     sheets: bool,
     /// What init must pass on to an app.
@@ -520,6 +535,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             question_at: None,
             back_after_save: false,
             app_close: AppClose::None,
+            copy_stored: false,
             document_menu: None,
             sheets: false,
             handover: None,
@@ -712,6 +728,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
+        self.workspace.uncertain = self.document.is_uncertain();
         self.workspace.file_detail = if self.screen == Screen::Material
             && self.list_loaded
             && !self.workspace.detail_needs_refresh
@@ -723,7 +740,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     (
                         row.object,
                         row.revision,
-                        crate::render::file_metadata(row.revision),
+                        crate::render::file_metadata(row.revision, self.workspace.size(row)),
                     )
                 })
         } else {
@@ -791,9 +808,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         let closed = Error::Storage(StorageError::Closed);
         self.status = match self.idle_status {
-            _ if self.document.is_uncertain() => {
-                Status::Failed(Error::Storage(StorageError::Uncertain))
-            }
+            _ if self.document.is_uncertain() => self.uncertain_status(),
             // A restart would lose this text.
             _ if self.document.is_dirty() && (restart || error == closed) => Status::Failed(closed),
             // The session closes after some of these answers: keep the reason.
@@ -941,6 +956,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         if nieuw_os_graphics::text::labels::set_language(tag) {
             if matches!(self.screen, Screen::History | Screen::Conflict) {
                 self.compare(self.workspace.comparison.top);
+            }
+            if self.workspace.purge_all.is_some() {
+                self.workspace.mark_purge_all();
             }
             self.invalidate()?;
         }
@@ -1268,11 +1286,14 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// A place for a new ordinary document.
     fn free_object(&mut self) -> Result<u64, Error> {
+        Ok(self.free_place(&mut [ListEntry::EMPTY; PER_DOMAIN])?.0)
+    }
+    /// That place, and how many files `all` holds now.
+    fn free_place(&mut self, all: &mut [ListEntry; PER_DOMAIN]) -> Result<(u64, usize), Error> {
         // Allocation considers the complete granted domain, never a filtered view.
-        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
             .document
-            .list(&mut all)
+            .list(all)
             .map_err(|e| self.failed(Error::Storage(e)))?;
         // A Recently deleted slot stays reserved until an explicit purge.
         let mut deleted = [nieuw_os_document_session::volume::Deleted::EMPTY; PER_DOMAIN];
@@ -1289,7 +1310,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .any(|entry| entry.object as usize == *index)
         });
         match free {
-            Some(object) => Ok(object as u64),
+            Some(object) => Ok((object as u64, count)),
             None => Err(self.failed(Error::NoFreeObject)),
         }
     }
@@ -2030,9 +2051,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InvalidInput);
         }
         self.workspace.selected_deleted = index;
+        self.workspace.purge_all = None;
         self.screen = Screen::ConfirmPurge;
         self.focus = Focus::FormCancel;
         self.invalidate()
+    }
+    fn begin_purge_all(&mut self) -> Result<(), Error> {
+        self.begin_purge(self.workspace.selected_deleted)?;
+        self.workspace.mark_purge_all();
+        Ok(())
     }
     fn purge(&mut self) -> Result<(), Error> {
         let index = self.workspace.selected_deleted;
@@ -2042,10 +2069,21 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(Error::InvalidInput);
         }
-        let entry = self.workspace.deleted[index];
+        let count = self.workspace.deleted_count;
+        let (index, end) = match self.workspace.purge_all {
+            Some(_) => (0, count),
+            None => (index, index + 1),
+        };
         self.screen = Screen::Deleted;
-        if let Err(error) = self.document.purge(&entry) {
-            return Err(self.deleted_failure(index, error));
+        // Exactly the listed revisions: what was deleted or changed since stays.
+        for at in index..end {
+            let entry = self.workspace.deleted[at];
+            if let Err(error) = self.document.purge(&entry) {
+                // The list may not be readable again, and these are gone.
+                self.workspace.deleted.copy_within(at..count, index);
+                self.workspace.set_deleted_count(count - (at - index));
+                return Err(self.deleted_failure(index, error));
+            }
         }
         if self.load_deleted().is_err() {
             // The mutation was acknowledged. A stale list must never offer
@@ -2146,10 +2184,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Screen::Deleted => {
                 let scroll = self.workspace.deleted_scroll;
                 let count = self.workspace.deleted_count;
+                let any = self.editable && count > 0;
+                visit(Focus::PurgeAll, l.purge_all, any);
                 for i in scroll..count.min(scroll + l.deleted_rows()) {
                     visit(Focus::DeletedItem(i), l.deleted_slot(i - scroll), true);
                 }
-                let any = self.editable && count > 0;
                 visit(Focus::RestoreDeleted, l.form_restore, any);
                 visit(Focus::FormConfirm, l.form_confirm, any);
                 if count > l.deleted_rows() {
@@ -2204,6 +2243,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 SemanticId::Save => 2,
                 SemanticId::CancelDocumentMenu => 3,
                 SemanticId::DeleteDocument => 4,
+                SemanticId::DuplicateDocument => 5,
                 _ => return Err(Error::InvalidInput),
             };
             return self.activate_menu_item(index);
@@ -2387,6 +2427,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Performs at most one real APPEND/COMMIT exchange. The adapter can
     /// service input/render and invoke cancel between successive calls.
     pub fn advance_save(&mut self) -> Result<bool, Error> {
+        let copying = self.document.is_copy();
         match self.document.save_next() {
             Ok(SaveProgress::Writing { completed, total }) => {
                 // Waiting for the project service is no progress to paint.
@@ -2398,8 +2439,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Ok(false)
             }
             Ok(SaveProgress::Saved { revision }) => {
-                self.status = Status::Saved { revision };
                 self.focus = Focus::Document;
+                self.status = if copying {
+                    self.finish_copy(revision)
+                } else {
+                    Status::Saved { revision }
+                };
                 if self.app_close == AppClose::Saving {
                     // This is the validated COMMIT result, not a local dirty flag
                     // or a request to save. Closing does not need a list refresh.
@@ -2423,9 +2468,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// A save that met another stored version asks which one stays. Nothing was
     /// written, so the caller still gets the error and closes nothing.
     fn save_failed(&mut self, error: StorageError) -> Error {
+        let copying = self.document.discard_copy();
         let shown = self.failed(Error::Storage(error));
         // Protected files have no decision yet; the draft stays open.
-        if error == StorageError::Conflict && !self.document.is_project() {
+        if error == StorageError::Conflict && !copying && !self.document.is_project() {
             // A failed read has already replaced the status.
             let _ = self.show_conflict();
         }
@@ -2515,24 +2561,57 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Conflict {
             return Err(Error::InvalidInput);
         }
-        let object = self.free_object()?;
-        let mut name = [0; volume_core::NAME];
-        let length = match self.document.draft() {
-            Some(draft) => crate::workspace::copy_name(draft.name, &mut name),
-            None => return Err(Error::InvalidInput),
-        };
-        self.document
-            .keep_both(object, &name[..length])
-            .map_err(|e| self.failed(Error::Storage(e)))?;
+        self.copy_draft()?;
         self.history.clear();
         self.workspace.metadata = None;
         self.decided();
         self.save()
     }
+    /// A second file with the text, name and groups of the open one, which
+    /// stays open when the copy cannot be stored.
+    fn duplicate(&mut self) -> Result<(), Error> {
+        if !self.clean_operation(true)? {
+            return Ok(());
+        }
+        self.copy_draft()?;
+        self.save()
+    }
+    /// The stored copy gets the groups of the file it was made of.
+    fn finish_copy(&mut self, revision: u64) -> Status {
+        self.history.clear();
+        let grouped = match self.workspace.metadata.take() {
+            Some(stat) if (stat.tags, stat.kind, stat.collection) != (0, 0, 0) => self
+                .document
+                .set_metadata(revision, stat.tags, stat.kind, stat.collection),
+            _ => Ok(revision),
+        };
+        match grouped {
+            Ok(revision) => Status::Saved { revision },
+            Err(error) => {
+                self.failed(Error::Storage(error));
+                self.copy_stored = self.document.is_uncertain();
+                Status::CopySavedAssignmentFailed
+            }
+        }
+    }
+    fn copy_draft(&mut self) -> Result<(), Error> {
+        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
+        let (object, count) = self.free_place(&mut all)?;
+        let mut name = [0; volume_core::NAME];
+        let length = match self.document.draft() {
+            Some(draft) => crate::workspace::copy_name(draft.name, &all[..count], &mut name),
+            None => return Err(Error::InvalidInput),
+        };
+        self.document
+            .keep_both(object, &name[..length])
+            .map_err(|e| self.failed(Error::Storage(e)))
+    }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
         // Even a refused/failed ABORT must not leave an automatic app close armed.
         self.app_close = AppClose::None;
-        if let Err(error) = self.document.cancel_save() {
+        let cancelled = self.document.cancel_save();
+        self.document.discard_copy();
+        if let Err(error) = cancelled {
             return Err(self.failed(Error::Storage(error)));
         }
         self.back_after_save = false;
@@ -2555,12 +2634,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             // route. Do not silently abort it or arm a close after it finishes.
             return Err(Error::Storage(StorageError::Busy));
         }
-        if !self.document.is_dirty() {
-            // Restoring local bytes after an unknown COMMIT or conflict is not
-            // proof that the stored revision is safe to leave behind.
-            if self.document.is_uncertain() {
-                return Err(self.failed(Error::Storage(StorageError::Uncertain)));
-            }
+        // Restoring local bytes after an unknown COMMIT or conflict is not
+        // proof that the stored revision is safe to leave behind: the question
+        // says that the last answer is unknown.
+        if self.document.is_uncertain() {
+            self.status = self.uncertain_status();
+        } else if !self.document.is_dirty() {
             if self.document.is_conflicted() {
                 return Err(self.failed(Error::Storage(StorageError::Conflict)));
             }
@@ -2697,8 +2776,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::CancelSave => self.cancel_save(),
             Focus::KeepEditing => {
                 self.app_close = AppClose::None;
-                self.screen = Screen::Editor;
-                self.focus = Focus::Document;
+                (self.screen, self.focus) = if self.document.draft().is_some() {
+                    (Screen::Editor, Focus::Document)
+                } else {
+                    (Screen::Material, self.first_focus())
+                };
                 self.invalidate()
             }
             Focus::SaveAndBack => {
@@ -2725,9 +2807,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::Discard => {
                 let close_app = self.app_close == AppClose::Confirm;
-                self.document
-                    .discard_changes()
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                // The question about an unknown answer can come without a document.
+                if self.document.draft().is_some() {
+                    self.document
+                        .discard_changes()
+                        .map_err(|e| self.failed(Error::Storage(e)))?;
+                }
                 self.history.clear();
                 self.screen = Screen::Material;
                 self.focus = Focus::New;
@@ -2753,6 +2838,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Focus::RestoreDeleted => self.undelete(self.workspace.selected_deleted),
+            Focus::PurgeAll => self.begin_purge_all(),
         }
     }
     #[inline(never)]
@@ -2824,6 +2910,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             1 => self.switch_tool(),
             2 => self.save(),
             4 => self.delete_loaded(),
+            5 => self.duplicate(),
             _ => Ok(()),
         }
     }
@@ -3159,9 +3246,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.status = status;
         self.invalidate()
     }
+    /// What an unknown answer leaves behind.
+    fn uncertain_status(&self) -> Status {
+        match (self.copy_stored, self.document.is_dirty()) {
+            (false, _) => Status::Failed(Error::Storage(StorageError::Uncertain)),
+            (true, false) => Status::CopySavedAssignmentFailed,
+            // Text typed since then is not in the stored copy.
+            (true, true) => Status::Failed(Error::Storage(StorageError::Closed)),
+        }
+    }
     fn update_edit_status(&mut self) {
         self.status = if self.document.is_uncertain() {
-            Status::Failed(Error::Storage(StorageError::Uncertain))
+            self.uncertain_status()
         } else if self.document.is_conflicted() {
             Status::Failed(Error::Storage(StorageError::Conflict))
         } else if self.document.is_closed() {
@@ -3237,6 +3333,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             _ => {
                 // All deleted rows, also those of the other pages.
                 if self.screen == Screen::Deleted {
+                    stops.add(
+                        Focus::PurgeAll,
+                        self.editable && self.workspace.deleted_count > 0,
+                    );
                     for i in 0..self.workspace.deleted_count {
                         stops.add(Focus::DeletedItem(i), true);
                     }
@@ -3245,7 +3345,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     && self.workspace.form().is_empty();
                 self.workspace_controls(|focus, _, enabled| {
                     let skip = match focus {
-                        Focus::DeletedItem(_) => true,
+                        Focus::DeletedItem(_) | Focus::PurgeAll => true,
                         Focus::FormConfirm => unnamed,
                         _ => false,
                     };
@@ -3815,7 +3915,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let x = x / self.viewport.scale().factor();
                 let y = y / self.viewport.scale().factor();
                 if let Some(menu) = self.document_menu {
-                    let hit = (0..5).find(|i| menu.item(*i).contains(x, y));
+                    let hit = (0..6).find(|i| menu.item(*i).contains(x, y));
                     let left = input.changed.left() && input.buttons.left();
                     if left || (input.changed.right() && input.buttons.right()) {
                         self.menu_pressed = hit.filter(|i| left && self.view().menu_enabled(*i));

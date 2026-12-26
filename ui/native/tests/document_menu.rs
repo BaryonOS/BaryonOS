@@ -7,7 +7,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_materiaal::controller::View;
 use nieuw_os_materiaal::{
-    controller::{Controller, DocumentTool, Error, InputEnvelope, Screen, Status},
+    controller::{Controller, DocumentTool, Error, Focus, InputEnvelope, Screen, Status},
     render::{Frame, Layout, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
     Rect, Scale, Viewport, TILE_PIXELS,
 };
@@ -272,7 +272,7 @@ fn menu_semantics_are_modal_generation_bound_and_readonly_save_stays_disabled() 
         );
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
-        assert_eq!(count, 8);
+        assert_eq!(count, 9);
         assert_eq!(nodes[..count].iter().filter(|n| n.focused).count(), 1);
         for id in [
             SemanticId::Back,
@@ -632,11 +632,13 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
             let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
             // FR-O03: the last row holds Verwijderen (left) and Annuleren
-            // (right) as two half-width items, so the menu keeps 208 px.
+            // (right) as two half-width items, as Opslaan and Dupliceren do, so
+            // the menu keeps 208 px.
             for (index, id, label, x, width) in [
                 (0, SemanticId::SelectAll, UI.editor_select_all, 10, 228),
                 (1, SemanticId::DocumentTool, UI.editor_read, 10, 228),
-                (2, SemanticId::Save, UI.editor_save, 10, 228),
+                (2, SemanticId::Save, UI.editor_save, 10, 110),
+                (2, SemanticId::DuplicateDocument, UI.fs_duplicate, 128, 110),
                 (3, SemanticId::DeleteDocument, UI.fs_delete, 10, 110),
                 (
                     3,
@@ -1083,5 +1085,343 @@ fn another_file_a_read_only_one_and_an_image_without_sheets() {
         assert!(ui
             .activate_semantic(SemanticId::OpenInSheets, ui.view().generation)
             .is_err());
+    });
+}
+
+/// What must be the same after a copy that could not be made.
+fn opened(ui: &Controller<'_, Port>) -> (Vec<u8>, String, u64, bool, Screen, usize) {
+    let v = ui.view();
+    let text = v.contents.unwrap().into();
+    (
+        v.title.into(),
+        text,
+        v.revision,
+        v.document_dirty,
+        v.screen,
+        v.caret,
+    )
+}
+fn finish(ui: &mut Controller<'_, Port>) -> Result<(), Error> {
+    while ui.view().saving {
+        ui.advance_save()?;
+    }
+    Ok(())
+}
+fn duplicate(ui: &mut Controller<'_, Port>) -> Result<(), Error> {
+    activate(ui, SemanticId::DocumentMenu);
+    ui.activate_semantic(SemanticId::DuplicateDocument, ui.view().generation)?;
+    finish(ui)
+}
+fn stat(host: &Rc<RefCell<Host>>, object: usize) -> volume_core::table::Entry {
+    host.borrow_mut().recover().entries[object]
+}
+
+#[test]
+fn a_duplicate_has_the_text_name_and_groups_and_leaves_the_first_alone() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        ui.begin_organize().unwrap();
+        ui.set_form_value("Reizen").unwrap();
+        ui.confirm_form().unwrap();
+        let before = stat(host, 0);
+        assert_eq!(before.collection, 1);
+        // Down from Save, by the keyboard alone.
+        let mut sequence = 0;
+        send(ui, &mut sequence, key(PhysicalKey::Menu, false, false));
+        for _ in 0..3 {
+            send(ui, &mut sequence, key(PhysicalKey::Down, false, false));
+        }
+        assert_eq!(ui.view().document_menu.unwrap().selected, 5);
+        send(ui, &mut sequence, key(PhysicalKey::Enter, false, false));
+        assert!(ui.view().saving);
+        finish(ui).unwrap();
+        let name = format!("Document{}", UI.conflict_copy);
+        assert_eq!(ui.view().title, name.as_bytes());
+        assert!(matches!(ui.view().status, Status::Saved { .. }));
+        assert!(!ui.view().document_dirty);
+        let copy = stat(host, 1);
+        assert_eq!((copy.collection, copy.present), (1, true));
+        assert_eq!(ui.view().revision, copy.current.revision.max(copy.revision));
+        assert!(stat(host, 0) == before);
+        let first = host.borrow_mut().bytes(0);
+        assert_eq!(host.borrow_mut().bytes(1), first);
+
+        // The copy is an ordinary file, and the pointer makes another one.
+        ui.insert("x").unwrap();
+        ui.save().unwrap();
+        finish(ui).unwrap();
+        send(ui, &mut sequence, key(PhysicalKey::Menu, false, false));
+        let item = ui.view().document_menu.unwrap().item(5);
+        click(ui, &mut sequence, item);
+        finish(ui).unwrap();
+        let second = host.borrow_mut().bytes(1);
+        assert_eq!(host.borrow_mut().bytes(2), second);
+    });
+}
+
+#[test]
+fn a_duplicate_waits_for_unsaved_text_and_needs_a_stored_file() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        ui.insert("x").unwrap();
+        let before = opened(ui);
+        let requests = host.borrow().requests.len();
+        duplicate(ui).unwrap();
+        assert_eq!(ui.view().status, Status::NeedsSave);
+        assert_eq!(opened(ui), before);
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+    scenario(EditMode::ReadWrite, |_, ui| {
+        ui.create().unwrap();
+        assert_eq!(duplicate(ui), Err(Error::InvalidInput));
+    });
+    scenario(EditMode::ReadOnly, |_, ui| {
+        assert_eq!(duplicate(ui), Err(Error::InvalidInput));
+    });
+}
+
+#[test]
+fn a_copy_without_room_leaves_the_open_file_as_it_was() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    use volume_core::{wire, Status as V};
+    type Prepare = fn(&mut Host);
+    let cases: [(Prepare, Error); 5] = [
+        (
+            |host| (1..8).for_each(|object| host.seed(object, b"vol")),
+            Error::NoFreeObject,
+        ),
+        (
+            // The 40 chunks of this domain, with the one of the open file.
+            |host| {
+                host.seed(1, &[b'a'; 65_536]);
+                host.seed(2, &[b'a'; 65_536]);
+                host.seed(3, &[b'a'; 7 * 4096]);
+            },
+            Error::Storage(StorageError::Service(V::Quota)),
+        ),
+        (
+            |host| host.refuse.push((wire::BEGIN, 0, V::Full)),
+            Error::Storage(StorageError::Service(V::Full)),
+        ),
+        (
+            |host| host.refuse.push((wire::APPEND, 0, V::Full)),
+            Error::Storage(StorageError::Service(V::Full)),
+        ),
+        (
+            |host| host.refuse.push((wire::COMMIT, 0, V::Stale)),
+            Error::Storage(StorageError::Conflict),
+        ),
+    ];
+    for (prepare, error) in cases {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            send(ui, &mut 0, key(PhysicalKey::End, false, false));
+            prepare(&mut host.borrow_mut());
+            let before = opened(ui);
+            let table = host.borrow_mut().recover();
+            assert_eq!(duplicate(ui), Err(error));
+            assert_eq!(ui.view().status, Status::Failed(error));
+            assert_eq!(opened(ui), before);
+            // On the text, or where the menu was opened if no save started.
+            let focus = ui.view().focus;
+            assert!(matches!(focus, Focus::Document | Focus::ContextMenu));
+            assert!(host.borrow_mut().recover().entries == table.entries);
+            // It is still a file that can be changed and saved.
+            host.borrow_mut().refuse.clear();
+            ui.insert(
+                "
+",
+            )
+            .unwrap();
+            assert!(ui.view().can_save && ui.view().document_dirty);
+        });
+    }
+}
+
+#[test]
+fn a_cancelled_copy_leaves_the_open_file_as_it_was() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        let before = opened(ui);
+        send(ui, &mut 0, key(PhysicalKey::Menu, false, false));
+        activate(ui, SemanticId::DuplicateDocument);
+        assert!(ui.view().saving);
+        activate(ui, SemanticId::Save);
+        assert_eq!(ui.view().status, Status::Cancelled);
+        assert_eq!(opened(ui), before);
+        assert!(!stat(host, 1).present);
+        ui.insert("x").unwrap();
+        ui.save().unwrap();
+        finish(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(0)[0], b'x');
+    });
+}
+
+#[test]
+fn a_copy_with_a_lost_answer_stays_an_unsaved_draft() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    scenario(EditMode::ReadWrite, |host, ui| {
+        let first = stat(host, 0);
+        let text = ui.view().contents.unwrap().to_owned();
+        host.borrow_mut().drop_commit = true;
+        assert!(duplicate(ui).is_err());
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Uncertain))
+        );
+        let name = format!("Document{}", UI.conflict_copy);
+        assert_eq!(ui.view().title, name.as_bytes());
+        assert_eq!(ui.view().contents, Some(text.as_str()));
+        assert!(ui.view().document_dirty && !ui.view().can_save);
+        assert!(stat(host, 0) == first);
+        // Nothing more is asked of the storage in this session.
+        let requests = host.borrow().requests.len();
+        assert!(ui.save().is_err() && ui.cancel_save().is_err());
+        assert_eq!(ui.view().title, name.as_bytes());
+        // Closing asks first, as for every text that may not be stored.
+        ui.request_app_close().unwrap();
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        assert!(!ui.app_close_ready());
+        activate(ui, SemanticId::KeepEditing);
+        assert!(!ui.app_close_ready());
+        assert_eq!(ui.view().title, name.as_bytes());
+        ui.request_app_close().unwrap();
+        activate(ui, SemanticId::Discard);
+        assert!(ui.app_close_ready());
+        assert_eq!(host.borrow().requests.len(), requests);
+        assert!(stat(host, 0) == first);
+    });
+}
+
+#[test]
+fn a_stored_copy_without_its_groups_is_called_saved() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    for lost in [false, true] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            ui.begin_organize().unwrap();
+            ui.set_form_value("Reizen").unwrap();
+            ui.confirm_form().unwrap();
+            let first = stat(host, 0);
+            if lost {
+                host.borrow_mut().drop_meta = true;
+            } else {
+                let refused = (wire::META, 0, VolumeStatus::Io);
+                host.borrow_mut().refuse.push(refused);
+            }
+            duplicate(ui).unwrap();
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            let name = format!("Document{}", UI.conflict_copy);
+            assert_eq!(ui.view().title, name.as_bytes());
+            assert!(!ui.view().document_dirty && !ui.view().saving);
+            assert!(stat(host, 0) == first);
+            assert!(stat(host, 1).present);
+            // Without an answer the change can have been made.
+            assert_eq!(stat(host, 1).collection, u8::from(lost));
+            let text = host.borrow_mut().bytes(0);
+            assert_eq!(host.borrow_mut().bytes(1), text);
+            if !lost {
+                ui.request_app_close().unwrap();
+                assert!(ui.app_close_ready());
+                return;
+            }
+            // The copy stays stored, whatever the person does next.
+            assert!(ui.save().is_err());
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            let closed = Status::Failed(Error::Storage(StorageError::Closed));
+            ui.insert("x").unwrap();
+            assert_eq!(ui.view().status, closed);
+            assert!(ui.save().is_err());
+            assert_eq!(ui.view().status, closed);
+            send(ui, &mut 0, key(PhysicalKey::Backspace, false, false));
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            ui.request_app_close().unwrap();
+            assert_eq!(ui.view().screen, Screen::ConfirmClose);
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            assert!(!ui.app_close_ready());
+            activate(ui, SemanticId::Discard);
+            assert!(ui.app_close_ready());
+        });
+    }
+}
+
+#[test]
+fn the_mark_of_a_copy_stands_before_the_extension_and_counts_on() {
+    // The mark, and the mark with a number.
+    fn mark(number: u32) -> String {
+        match number {
+            1 => UI.conflict_copy.into(),
+            _ => format!("{} {number})", UI.conflict_copy.strip_suffix(')').unwrap()),
+        }
+    }
+    let long = "\u{20ac}".repeat(9) + "x.csv";
+    assert_eq!(long.len(), volume_core::NAME);
+    // Only whole characters before the mark go.
+    let cut = |number| {
+        let room = volume_core::NAME - ".csv".len() - mark(number).len();
+        "\u{20ac}".repeat(room / 3)
+    };
+    let cases = [
+        ("budget.csv", ["budget".to_owned(), "budget".into()], ".csv"),
+        ("budget", ["budget".into(), "budget".into()], ""),
+        (".profile", [".profile".into(), ".profile".into()], ""),
+        ("Mr. Smith", ["Mr. Smith".into(), "Mr. Smith".into()], ""),
+        ("End.", ["End.".into(), "End.".into()], ""),
+        (&long, [cut(1), cut(2)], ".csv"),
+    ];
+    for (name, stems, extension) in cases {
+        let (name, extension) = (name.to_owned(), extension.to_owned());
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(1, name.as_bytes(), b"a;b");
+            for (stem, number) in stems.iter().zip(1..) {
+                ui.open(1).unwrap();
+                duplicate(ui).unwrap();
+                let copy = format!("{stem}{}{extension}", mark(number));
+                assert_eq!(std::str::from_utf8(ui.view().title), Ok(copy.as_str()));
+            }
+        });
+    }
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(1, b"budget.csv", b"a;b");
+        for number in 1..=6 {
+            ui.open(1).unwrap();
+            duplicate(ui).unwrap();
+            let copy = format!("budget{}.csv", mark(number));
+            assert_eq!(ui.view().title, copy.as_bytes());
+        }
+    });
+    // A copy of a copy counts on; what only looks like a mark stays.
+    let marked = |number| format!("budget{}.csv", mark(number));
+    let bare = UI.conflict_copy.trim_start();
+    let open = UI.conflict_copy.strip_suffix(')').unwrap();
+    let one = mark(1);
+    for (name, copy) in [
+        (marked(1), marked(2)),
+        (marked(2), marked(1)),
+        (marked(12), marked(1)),
+        (format!("Trip{one}"), format!("Trip{}", mark(2))),
+        (format!("{bare} list.txt"), format!("{bare} list{one}.txt")),
+        (format!("a{bare}.txt"), format!("a{bare}{one}.txt")),
+        (format!("{one}.txt"), format!("{one}{one}.txt")),
+        (format!("a{open} x).txt"), format!("a{open} x){one}.txt")),
+        (format!("a{open}2).txt"), format!("a{open}2){one}.txt")),
+        (format!("a{open} ).txt"), format!("a{open} ){one}.txt")),
+    ] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(1, name.as_bytes(), b"a;b");
+            ui.open(1).unwrap();
+            duplicate(ui).unwrap();
+            assert_eq!(std::str::from_utf8(ui.view().title), Ok(copy.as_str()));
+        });
+    }
+}
+
+#[test]
+fn a_copy_of_a_table_opens_in_sheets_too() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"budget.csv");
+        duplicate(ui).unwrap();
+        activate(ui, SemanticId::DocumentMenu);
+        assert_eq!(entry(ui.view()), Some(true));
+        activate(ui, SemanticId::OpenInSheets);
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, true).unwrap();
+        assert_eq!(ui.view().status, Status::OpenedInSheets);
+        assert_eq!(grants(host)[0].0, 2);
     });
 }

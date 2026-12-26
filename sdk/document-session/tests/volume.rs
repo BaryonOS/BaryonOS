@@ -2526,6 +2526,50 @@ fn keeping_both_makes_a_new_document_and_leaves_the_stored_one_alone() {
 }
 
 #[test]
+fn a_copy_that_is_given_up_puts_its_document_back_without_a_request() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"first");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        assert!(!e.is_copy() && !e.discard_copy());
+        e.keep_both(1, b"Copy").unwrap();
+        e.begin_save().unwrap();
+        assert!(!e.discard_copy(), "not under a running save");
+        e.cancel_save().unwrap();
+        let requests = host.borrow().requests.len();
+        assert!(e.discard_copy() && !e.is_copy() && !e.is_dirty());
+        assert_eq!(e.draft().unwrap().contents, b"first");
+        assert_eq!(e.draft().unwrap().loaded_revision, 1);
+        assert_eq!(host.borrow().requests.len(), requests);
+
+        // A copy that is thrown away can not be given up later.
+        e.keep_both(1, b"Copy").unwrap();
+        e.discard_changes().unwrap();
+        assert!(!e.is_copy() && !e.discard_copy() && e.draft().is_none());
+        e.open(0).unwrap();
+
+        // A saved copy is a document of its own, and changed text is no copy.
+        e.keep_both(1, b"Copy").unwrap();
+        e.save().unwrap();
+        assert!(!e.is_copy() && !e.discard_copy());
+        assert_eq!(stored(&host, 1), b"first");
+        e.replace_range(0..5, b"other").unwrap();
+        e.keep_both(2, b"Third").unwrap();
+        assert!(!e.is_copy());
+    });
+}
+
+#[test]
 fn a_restorable_version_tells_its_name_and_leaves_no_text_behind() {
     run(|| {
         let host = Host::new();
