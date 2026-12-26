@@ -65,7 +65,7 @@ pub struct Port {
     route: Route,
     register_bytes: u64,
     pages: [u64; DMA_PAGES],
-    drive: Drive,
+    drive: Option<Drive>,
 }
 
 pub type NvmeDisk = Guarded<Port>;
@@ -79,7 +79,7 @@ fn config() -> Mechanism1 {
 /// The controller at the place of the recorded disk. Nothing was written to it.
 pub struct Found {
     route: Route,
-    drive: Drive,
+    drive: Option<Drive>,
 }
 
 /// Read-only discovery without a recorded target. A skipped bridge could hide a second disk.
@@ -108,10 +108,62 @@ pub fn find(last_bus: u8, drive: Drive) -> Result<Found, Refused> {
     };
     let path = PciPath::new(drive.path.steps()).ok_or(Refused::Absent)?;
     let route = Route::new(&mut config(), last_bus, &path, CLASS).map_err(|_| Refused::Absent)?;
-    Ok(Found { route, drive })
+    Ok(Found {
+        route,
+        drive: Some(drive),
+    })
 }
 
+// Only the two virtual controller routes at the existing target slot.
+// These IDs select the emulated devices, not a physical DMA boundary.
+#[cfg(feature = "native-window-session-net")]
+const QEMU_NVME: u32 = 0x0010_1b36;
+#[cfg(feature = "native-window-session-net")]
+pub fn vm_slot(last_bus: u8) -> bool {
+    use pci_core::{PciAddress, PciConfigAccess};
+    const QEMU_ROOT_PORT: u32 = 0x000c_1b36;
+    let slot = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: 5,
+        function: 0,
+    };
+    let mut pci = config();
+    match pci.read_u32(slot, 0) {
+        Ok(QEMU_NVME) => true,
+        // A root port by itself is not a disk. Keep the ordinary no-target refusal.
+        Ok(QEMU_ROOT_PORT) => {
+            let path = PciPath::new(&[5 << 3, 0]).unwrap();
+            pci_core::bridge::resolve(&mut pci, last_bus, &path, CLASS)
+                .is_ok_and(|endpoint| pci.read_u32(endpoint, 0) == Ok(QEMU_NVME))
+        }
+        _ => false,
+    }
+}
+
+#[cfg(feature = "native-window-session-net")]
+pub fn fixture_path(steps: &[u8]) -> bool {
+    steps == [5 << 3] || steps == [5 << 3, 0]
+}
+
+/// Only the unique, synthetic target can be examined before it has a GPT.
+/// A reset closes this unrecorded target for the rest of the start.
+#[cfg(feature = "native-window-session-net")]
+pub fn target(last_bus: u8) -> Result<Found, Refused> {
+    let path = only_path(last_bus)?;
+    if !fixture_path(path.steps()) {
+        return Err(Refused::Absent);
+    }
+    let route = Route::new(&mut config(), last_bus, &path, CLASS).map_err(|_| Refused::Route)?;
+    Ok(Found { route, drive: None })
+}
 impl Found {
+    #[cfg(feature = "native-window-session-net")]
+    pub fn vm_endpoint(&self) -> bool {
+        use pci_core::PciConfigAccess;
+        config().read_u32(self.route.function(), 0) == Ok(QEMU_NVME)
+    }
+
     /// Opens the way to the controller. `reserve` gives the pages for one disk only, and the
     /// window for the registers takes one disk too.
     pub fn open(
@@ -153,8 +205,8 @@ fn close(route: &Route, pci: &mut Mechanism1) -> bool {
     closed
 }
 
-/// The registers touch no RAM, no firmware and nothing of the platform. The registers of other
-/// PCI devices are not compared yet: that is needed before another profile uses this.
+/// Protect RAM, firmware and platform ranges. Route::open separately checks
+/// the windows claimed by other PCI devices before enabling memory access.
 fn apart(memory: &MemoryMap, registers: &Registers) -> bool {
     let described = (0..memory.len()).filter_map(|index| {
         let d = memory.descriptor(index)?;
@@ -199,10 +251,22 @@ impl Host for Port {
         close(&self.route, &mut config())
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
-        self.drive.kind == (Kind::Nvme { namespace })
-            && self
-                .drive
-                .identity
-                .matches_disk(disk.sector_bytes, disk.capacity, header)
+        match self.drive {
+            Some(drive) => {
+                drive.kind == (Kind::Nvme { namespace })
+                    && drive
+                        .identity
+                        .matches_disk(disk.sector_bytes, disk.capacity, header)
+            }
+            #[cfg(feature = "native-window-session-net")]
+            None => {
+                namespace == 1
+                    && disk.sector_bytes == 512
+                    && matches!(disk.capacity, 131_072 | 524_288)
+                    && !disk.write_protected
+            }
+            #[cfg(not(feature = "native-window-session-net"))]
+            None => false,
+        }
     }
 }

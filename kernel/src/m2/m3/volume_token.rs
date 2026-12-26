@@ -106,7 +106,7 @@ fn request(operation: Operation, input: Option<&[u8]>) -> Option<[u8; 512]> {
 }
 
 /// The next start tries again. The text stays when the machine may not restart.
-fn stop(reason: &[u8]) -> ! {
+pub(super) fn stop(reason: &[u8]) -> ! {
     // No broker will run to revoke bus mastering after this boot failure.
     if let Some(device) = runtime().lanes[0].device.as_mut() {
         device_access();

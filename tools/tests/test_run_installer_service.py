@@ -20,6 +20,30 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
     return data
 
 
+class Target(unittest.TestCase):
+    def test_only_the_disk_alone_gets_boot_priority(self):
+        for target in ("virtio", "nvme", "nvme-bridge"):
+            install = runner.target_device(target, True)
+            alone = runner.target_device(target, False)
+            self.assertNotIn("bootindex", " ".join(install))
+            self.assertEqual(alone, install[:-1] + [install[-1] + ",bootindex=0"])
+            self.assertTrue(install[-1].startswith("virtio-blk-pci," if target == "virtio" else "nvme,"))
+            self.assertIn("drive=target", install[-1])
+            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5", install[-1])
+            self.assertEqual("pcie-root-port" in " ".join(install), target == "nvme-bridge")
+        with self.assertRaises(ValueError):
+            runner.target_device("other", True)
+
+    def test_a_matching_source_is_insufficient_for_another_disk_profile(self):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner.medium, "OUT", Path(folder)):
+            path = Path(folder) / "build.json"
+            path.write_text('{"source_sha256":"same","kernel_feature":"native-window-session-net"}')
+            runner.medium.require_build("same", runner.FEATURE)
+            for source, profile in (("other", runner.FEATURE), ("same", runner.medium.FEATURE)):
+                with self.assertRaises(RuntimeError):
+                    runner.medium.require_build(source, profile)
+
+
 class HelpCode(unittest.TestCase):
     def test_the_public_code_matches_the_refusal_before_scanning_any_disk(self):
         for reason, code in ((1, "C1"), (2, "C5")):
@@ -51,6 +75,21 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
+        def accepts(*events):
+            data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
+            return runner.disk_ready(data, False, nvme=True)
+
+        installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
+        self.assertTrue(accepts(installed, captured))
+        boot = b"\n".join((installed, captured, b"WINDOW:MANIFEST:PASS", *runner.DESKTOP))
+        self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
+        self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, nvme=True)[0])
+        self.assertFalse(accepts(captured))
+        self.assertFalse(accepts(captured, installed))
+        self.assertFalse(accepts(b"NVME:TARGET", captured))
+        self.assertFalse(accepts(b"INSTALL_TOKEN:ERASED", installed, captured))
+
     def test_only_the_first_start_with_a_token_erases_it_before_access(self):
         erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"
 

@@ -453,6 +453,8 @@ mod m5;
 #[cfg_attr(feature = "native-system", allow(dead_code))]
 #[path = "m3/volume.rs"]
 mod m5;
+#[cfg(feature = "native-window-session-net")]
+pub(super) use m5::open_nvme;
 #[cfg(all(feature = "native-volume", feature = "milestone-m6b"))]
 compile_error!("native-volume is a separate opt-in M6a-based profile");
 #[cfg(feature = "native-update")]

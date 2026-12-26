@@ -142,7 +142,7 @@ native-window-session-probe = ["native-window-session"]
 # FR-R02: the product profile also follows the NIC carrier (native-net-link),
 # so the service withdraws and re-acquires its lease across a link down/up.
 # A stop first ends the Key Service and erases its stack (keylock).
-native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer", "usb-input"]
+native-window-session-net = ["nvme-disk", "native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer", "usb-input"]
 # The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
 automatic-reset = ["acpi-s5-core", "dep:pci-core"]
 # TEST: use the watchdog that the firmware describes. The product only reports it, until

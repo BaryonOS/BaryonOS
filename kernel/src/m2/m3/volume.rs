@@ -11,6 +11,11 @@ use capability_core::{
     BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND,
 };
 use virtio_blk_driver::{Device, Discovery, DmaPool};
+#[cfg(feature = "native-window-session-net")]
+#[path = "volume_nvme.rs"]
+mod nvme;
+#[cfg(feature = "native-window-session-net")]
+pub(in crate::m2) use nvme::open_nvme;
 
 // The system harnesses put virtio-rng on 00:06.0, and power_gate and
 // broker_summary describe device 0 only.
@@ -127,8 +132,9 @@ const NO_APP: AppEvidence = AppEvidence {
 /// Bytes of the longest request.
 const RUN: usize = virtio_core::MAX_SECTORS as usize * 512;
 
-/// One virtio-blk device of the broker: lane 0 is 00:05.0 (every profile),
-/// lane 1 the test-only archive disk on 00:06.0.
+/// One disk of the broker. Lane 0 normally uses virtio at 00:05.0. The
+/// NVMe trial uses that slot for its controller or its root port. Lane 1
+/// holds the read-only installation medium or the test archive.
 ///
 /// K5 (S09 destination specification 2.7 and 4.3; owner decision O4 (a) of
 /// 24 November 2026): every piece of request state is per device. Each lane
@@ -137,6 +143,8 @@ const RUN: usize = virtio_core::MAX_SECTORS as usize * 512;
 /// timeout or reset on one device never delays or refuses a request on the
 /// other.
 struct Lane {
+    #[cfg(feature = "native-window-session-net")]
+    nvme: Option<nvme::Controller>,
     info: Option<Discovery>,
     mapped: [u64; 6],
     device: Option<Device>,
@@ -158,8 +166,23 @@ struct Lane {
     ended_read: Option<u64>,
 }
 impl Lane {
+    fn capacity(&self) -> Option<u64> {
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &self.nvme {
+            return Some(port.capacity);
+        }
+        self.device.as_ref().map(|d| d.capacity)
+    }
+
     #[cfg(feature = "native-window-session")]
     fn matches_drive(&self, drive: &boot_protocol::boot_disk::Drive) -> bool {
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &self.nvme {
+            return self.offline == 0
+                && !self.quarantined
+                && !self.resetting
+                && port.drive == Some(*drive);
+        }
         let (Some(info), Some(device)) = (&self.info, &self.device) else {
             return false;
         };
@@ -185,6 +208,8 @@ impl Lane {
     }
 }
 const NO_LANE: Lane = Lane {
+    #[cfg(feature = "native-window-session-net")]
+    nvme: None,
     info: None,
     mapped: [0; 6],
     device: None,
@@ -392,7 +417,7 @@ pub(super) fn sleep_quiescent() -> bool {
                 || (lane.device.is_none() && lane.policy.phase() == Phase::Offline))
     })
 }
-/// H05 evidence (review R3): one count per broker access to a virtio-blk
+/// H05 evidence (review R3): one count per broker access to a block
 /// device (descriptor preparation, publication, used-ring poll, reset, reset
 /// acknowledgement read, re-initialisation), counted at the call itself and
 /// independently of the post-wake latch in front of those calls.
@@ -2931,6 +2956,13 @@ fn map_regions(
 }
 
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
+    #[cfg(feature = "native-window-session-net")]
+    if runtime().lanes[0].nvme.is_some() {
+        if let Some(function) = second_function() {
+            prepare_second_device(frames, kernel, function);
+        }
+        return;
+    }
     let pool = dma_pool(frames, kernel);
     runtime().lanes[0].pool = pool;
     if let Some(function) = second_function() {
@@ -3741,7 +3773,7 @@ fn submit(
         k5_test::refused(dev, lane, s.ticks);
         return Err(-8);
     }
-    let Some(capacity) = lane.device.as_ref().map(|d| d.capacity) else {
+    let Some(capacity) = lane.capacity() else {
         lane.policy.latch_operation(op);
         return Err(-14);
     };
@@ -3762,14 +3794,23 @@ fn submit(
     let bad_descriptor = kill_test::prepare_fault(r, dev, op);
     #[cfg(not(feature = "test-volume-o13-kill"))]
     let bad_descriptor = false;
-    device_access();
-    if let Err(error) =
-        r.lanes[dev]
-            .device
-            .as_mut()
-            .unwrap()
-            .prepare_operation(op, input, bad_descriptor)
-    {
+    let prepared = match &mut r.lanes[dev] {
+        #[cfg(feature = "native-window-session-net")]
+        Lane {
+            nvme: Some(port), ..
+        } => {
+            device_access();
+            port.device().and_then(|d| d.prepare_operation(op, input))
+        }
+        lane => {
+            device_access();
+            lane.device
+                .as_mut()
+                .ok_or(virtio_core::Error::Offline)
+                .and_then(|d| d.prepare_operation(op, input, bad_descriptor))
+        }
+    };
+    if let Err(error) = prepared {
         r.lanes[dev]
             .policy
             .reject_prepared(binding, request.ticket)
@@ -3787,13 +3828,10 @@ fn submit(
     let suppress = power_published(op);
     #[cfg(not(feature = "native-system-power"))]
     let suppress = false;
-    device_access();
-    r.lanes[dev]
-        .device
-        .as_mut()
-        .unwrap()
-        .publish_prepared(suppress)
-        .unwrap();
+    if let Some(device) = r.lanes[dev].device.as_mut() {
+        device_access();
+        device.publish_prepared(suppress).unwrap();
+    }
     r.publications[operation_index(op)] += 1;
     r.device_ops[dev][operation_index(op)] += 1;
     #[cfg(feature = "test-volume-o13-kill")]
@@ -3810,6 +3848,18 @@ fn submit(
     #[cfg(feature = "test-volume-dest-format")]
     dest_test::published(binding.object_key, op);
     r.lanes[dev].published_at = s.ticks;
+    // The policy must already count the request as published before the
+    // doorbell write. Deliver even an immediate failure on its own ticket.
+    #[cfg(feature = "native-window-session-net")]
+    if let Some(port) = &mut r.lanes[dev].nvme {
+        let now = port.clock.now();
+        device_access();
+        if let Err(error) = port.device().and_then(|d| d.publish_prepared(now)) {
+            let code = if op.is_mutating() { -16 } else { err(error) };
+            r.lanes[dev].error = Some((request, code));
+            reset(r, dev, s.ticks);
+        }
+    }
     Ok(request.ticket)
 }
 
@@ -3842,6 +3892,16 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
         lane.checking_header = false;
     }
     lane.reset_deadline = now + RESET_TIMEOUT;
+    #[cfg(feature = "native-window-session-net")]
+    if let Some(port) = &mut lane.nvme {
+        if port.drive.is_none() {
+            device_access();
+            port.disk.close(port.clock.now());
+            return lane.finish_reset(false);
+        }
+        device_access();
+        port.disk.restart(port.clock.now());
+    }
     if let Some(device) = lane.device.as_mut() {
         device_access();
         device.begin_reset();
@@ -3902,6 +3962,21 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     if r.lanes[index].resetting {
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &mut r.lanes[index].nvme {
+            let time = port.clock.now();
+            if now < r.lanes[index].reset_deadline {
+                device_access();
+                match port.disk.poll(time) {
+                    Ok(false) => return,
+                    Ok(true) => return r.lanes[index].finish_reset(true),
+                    Err(_) => {}
+                }
+            }
+            device_access();
+            port.disk.close(time);
+            return r.lanes[index].finish_reset(false);
+        }
         #[cfg(feature = "native-window-session")]
         if r.lanes[index].checking_header {
             token::check_after_reset(&mut r.lanes[index], now);
@@ -4068,18 +4143,34 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     let completion = if held {
         Ok(None)
     } else {
-        device_access();
-        let lane = &mut r.lanes[index];
-        let device = lane.device.as_mut().unwrap();
-        device.poll_into(injection, &mut lane.data)
+        match &mut r.lanes[index] {
+            #[cfg(feature = "native-window-session-net")]
+            Lane {
+                nvme: Some(port),
+                data,
+                ..
+            } => {
+                device_access();
+                port.poll(data)
+            }
+            lane => {
+                device_access();
+                lane.device
+                    .as_mut()
+                    .ok_or(virtio_core::Error::Offline)
+                    .and_then(|d| d.poll_into(injection, &mut lane.data))
+            }
+        }
     };
     if matches!(&completion, Ok(None)) && r.lanes[index].policy.timeout(now) {
         r.timeouts += 1;
-        block_timeout_diagnostic(
-            &request,
-            now.saturating_sub(r.lanes[index].published_at),
-            r.lanes[index].device.as_ref().unwrap(),
-        );
+        if let Some(device) = r.lanes[index].device.as_ref() {
+            block_timeout_diagnostic(
+                &request,
+                now.saturating_sub(r.lanes[index].published_at),
+                device,
+            );
+        }
         let code = if request.operation.is_mutating() {
             -16
         } else {
@@ -4847,7 +4938,7 @@ pub(super) fn write_runs() -> bool {
 #[cfg(feature = "native-window-session-net")]
 pub(super) fn reusable() -> Result<(), i64> {
     let lane = &runtime().lanes[0];
-    if lane.quarantined || lane.device.is_none() {
+    if lane.quarantined || lane.capacity().is_none() {
         return Err(-14);
     }
     if lane.resetting || lane.policy.phase() != Phase::Ready {
