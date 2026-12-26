@@ -51,6 +51,10 @@ pub struct Workspace {
     pub(crate) deleted_count: usize,
     pub(crate) selected_deleted: usize,
     pub(crate) deleted_scroll: usize,
+    /// ConfirmPurge is about every listed row, and says how many there are.
+    pub(crate) purge_all: Option<Label>,
+    /// It is unknown whether the last change was stored.
+    pub(crate) uncertain: bool,
 }
 impl Default for Workspace {
     fn default() -> Self {
@@ -94,6 +98,8 @@ impl Workspace {
             deleted_count: 0,
             selected_deleted: 0,
             deleted_scroll: 0,
+            purge_all: None,
+            uncertain: false,
         }
     }
     pub fn query(&self) -> &str {
@@ -124,6 +130,11 @@ impl Workspace {
             }
             ListFilter::Projects => Some(PROTECTED_SLOT),
         }
+    }
+    /// How long a listed file is. The list knows of a protected file only how
+    /// long its container is, not its text.
+    pub(crate) fn size(&self, entry: &volume_core::wire::ListEntry) -> Option<usize> {
+        (self.filter != ListFilter::Projects).then_some(entry.length)
     }
     /// The heading of the list and its full name. A new file goes where the
     /// heading says.
@@ -166,6 +177,26 @@ impl Workspace {
         self.deleted_labels.fill(Label::new());
         for i in 0..count {
             self.deleted_labels[i] = crate::render::deleted_title(&self.deleted[i]);
+        }
+    }
+    pub(crate) fn mark_purge_all(&mut self) {
+        let mut label = Label::new();
+        label
+            .text(UI.fs_purge_count)
+            .text(" ")
+            .number(self.deleted_count as u64);
+        self.purge_all = Some(label);
+    }
+    /// What the confirmed deletion takes, and its warning.
+    pub(crate) fn purge_target(&self) -> (Option<&str>, &'static str) {
+        match &self.purge_all {
+            Some(count) => (Some(count.as_str()), UI.fs_purge_all_warning),
+            None => (
+                self.deleted_labels[..self.deleted_count]
+                    .get(self.selected_deleted)
+                    .map(Label::as_str),
+                UI.fs_purge_warning,
+            ),
         }
     }
     pub fn deleted(&self) -> &[Deleted] {
@@ -283,17 +314,68 @@ pub(crate) fn no_preview(deciding: bool) -> &'static str {
         UI.editor_no_preview
     }
 }
-/// The name of a second file: the first name, shortened where needed, and a mark.
-pub(crate) fn copy_name(name: &[u8], out: &mut [u8; NAME]) -> usize {
-    let mark = UI.conflict_copy.as_bytes();
+/// The name of a second file: a mark before the extension, with a number when a
+/// file in `present` has that name. Only the part before the mark is shortened.
+pub(crate) fn copy_name(
+    name: &[u8],
+    present: &[volume_core::wire::ListEntry],
+    out: &mut [u8; NAME],
+) -> usize {
+    let mark = UI.conflict_copy;
     let name = core::str::from_utf8(name).unwrap_or("");
-    let mut length = name.len().min(NAME - mark.len());
-    while !name.is_char_boundary(length) {
-        length -= 1;
+    // An extension leaves room for the numbered mark and one character.
+    let dot = name.rfind('.').filter(|dot| {
+        let extension = &name[dot + 1..];
+        *dot > 0
+            && !extension.is_empty()
+            && !extension.contains(' ')
+            && extension.len() + mark.len() + 7 <= NAME
+    });
+    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+    // A copy of a copy counts on instead of getting a second mark.
+    let stem = mark
+        .strip_suffix(')')
+        .and_then(|open| {
+            let (first, rest) = stem.rsplit_once(open)?;
+            let number = rest.strip_suffix(')')?;
+            let counted = number
+                .strip_prefix(' ')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            (!first.is_empty() && (number.is_empty() || counted)).then_some(first)
+        })
+        .unwrap_or(stem);
+    // Fewer than ten files are present, so one digit is enough.
+    let mut number = b'1';
+    loop {
+        let digits = [b' ', number, b')'];
+        let (mark, digits) = match mark.strip_suffix(')') {
+            Some(open) if number > b'1' => (open, &digits[..]),
+            _ => (mark, &[][..]),
+        };
+        let mut length = stem
+            .len()
+            .min(NAME - mark.len() - digits.len() - extension.len());
+        while !stem.is_char_boundary(length) {
+            length -= 1;
+        }
+        let mut end = 0;
+        for part in [
+            &stem.as_bytes()[..length],
+            mark.as_bytes(),
+            digits,
+            extension.as_bytes(),
+        ] {
+            out[end..end + part.len()].copy_from_slice(part);
+            end += part.len();
+        }
+        let taken = present
+            .iter()
+            .any(|entry| entry.name[..entry.name_length] == out[..end]);
+        if !taken || number == b'9' {
+            return end;
+        }
+        number += 1;
     }
-    out[..length].copy_from_slice(&name.as_bytes()[..length]);
-    out[length..length + mark.len()].copy_from_slice(mark);
-    length + mark.len()
 }
 pub(crate) fn compared_names<'a>(
     stat: &'a Option<Stat>,

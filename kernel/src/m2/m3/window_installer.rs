@@ -113,14 +113,14 @@ mod start {
     /// Sectors of the medium, when the disk in the slot of the record also has the
     /// size of the record.
     fn medium() -> Option<u64> {
-        let Disk::Installer { sectors, .. } = crate::m2::disk() else {
+        let BootDisk::Installer { drive, .. } = crate::m2::disk() else {
             return None;
         };
-        install::sectors(1).filter(|n| *n == sectors)
+        install::sectors(1).filter(|n| Some(*n) == drive.identity.size())
     }
 
     pub fn manifest(s: &State) {
-        let Disk::Installer {
+        let BootDisk::Installer {
             store, firmware, ..
         } = crate::m2::disk()
         else {
