@@ -97,7 +97,7 @@ impl Scene {
     }
     /// Only the letters: the whole header takes more tiles than one pass paints.
     fn appearing_bounds(&self) -> Rect {
-        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let font = self.shell.font(Size::Small, Weight::Regular, self.scale);
         let all = self.clipboard_notice_bounds();
         let letters = font.measure(self.appearing.label) + 8 * self.scale;
         Rect::new(all.x, 0, letters.min(all.width), 40 * self.scale)

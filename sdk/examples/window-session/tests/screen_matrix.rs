@@ -345,3 +345,33 @@ fn unavailable_text_stays_inside_the_switcher_card() {
     assert_eq!(labels.len(), 1);
     assert!(inside(labels[0].ink, card));
 }
+
+#[test]
+fn enlarged_status_repaints_every_letter_when_the_fade_finishes() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    appearance(&mut scene, Theme::Dark, 200);
+    scene.shell.open(Page::Desktop);
+    let mut damage = Damage::new(scene.width, scene.height).unwrap();
+    scene.appear(100, &mut damage);
+    scene.retire_leaf(1, &mut damage).unwrap();
+    scene.appear(200, &mut damage);
+    assert!(scene.is_appearing());
+    while damage.next_tile().is_some() {}
+    scene.appear(250, &mut damage);
+    assert!(!scene.is_appearing());
+    let bounds = scene.clipboard_notice_bounds();
+    let ink = drawn(&scene)
+        .into_iter()
+        .find(|t| t.text == UI.not_responding && inside(t.ink, bounds))
+        .unwrap()
+        .ink;
+    let tiles: Vec<_> = std::iter::from_fn(|| damage.next_tile()).collect();
+    for y in ink.y..ink.y + ink.height as i32 {
+        for x in ink.x..ink.x + ink.width as i32 {
+            assert!(
+                tiles.iter().any(|tile| tile.contains(x, y)),
+                "missed {x},{y}"
+            );
+        }
+    }
+}
