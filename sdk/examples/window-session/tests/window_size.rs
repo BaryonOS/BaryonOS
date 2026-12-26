@@ -200,6 +200,32 @@ fn super_and_the_arrows_give_halves_quarters_all_and_the_old_size() {
 }
 
 #[test]
+fn super_f11_returns_to_the_tile_before_the_floating_size() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let normal = desk.scene.windows[0].body;
+    desk.arrow(PhysicalKey::Left);
+    desk.follow(0);
+    let tile = desk.scene.windows[0].body;
+    let modifiers = KeyboardModifiers {
+        left_super: true,
+        ..Default::default()
+    };
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(0);
+    assert_eq!(desk.scene.frame(0).width, 1280);
+    desk.frame_is_on_the_desktop(0);
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(0);
+    assert_eq!(desk.scene.focused, 0);
+    assert_eq!(desk.scene.windows[0].body, tile);
+    for _ in 0..2 {
+        desk.arrow(PhysicalKey::Down);
+        desk.follow(0);
+    }
+    assert_eq!(desk.scene.windows[0].body, normal);
+}
+
+#[test]
 fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
     let mut desk = Desk::new(1280, 720, 1);
     let press = |desk: &mut Desk, key, action, left_super| {
@@ -232,6 +258,7 @@ fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
     for page in [Page::Search, Page::Lock] {
         desk.scene.shell.open(page);
         chord(&mut desk, Some(PhysicalKey::Right));
+        chord(&mut desk, Some(PhysicalKey::F11));
         assert_eq!(desk.scene.take_size_request(|_| true), None);
         assert_eq!(desk.scene.shell.page(), page);
     }
