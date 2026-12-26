@@ -1,11 +1,27 @@
-<section class="open o-home" data-p aria-labelledby="h1">
+<section class="overview wrap" aria-labelledby="h1">
+<header>
+<h1 id="h1">Baryon OS</h1>
+<p class="lead">An independent operating system for PCs. Baryon OS boots its own kernel and runs a desktop in a virtual machine.</p>
+<div class="row"><a class="btn" href="/docs/apps/">Explore the apps [[i-fwd]]</a><a href="/status/">Development status</a></div>
+</header>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" fetchpriority="high">
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
+</section>
+<div class="overview-text wrap">
+<section><h2>Working with documents</h2><p>Search by name or content in Files. Keep Calculator open beside your documents and switch between windows with Alt+Tab.</p></section>
+<section><h2>Where the desktop is heading</h2><div><p>The proposed desktop uses the context of your current activity. When you read a meeting invitation, it could suggest a calendar entry. You check the time and decide whether to add it.</p><a href="/docs/future/">Future vision [[i-fwd]]</a></div></section>
+<section><h2>Privacy and control</h2><div><p>Files can currently access all documents. The goal is to let you grant another app access to just the document you choose.</p><div class="row"><a href="/docs/privacy/">Privacy</a><a href="/docs/architecture/">Architecture</a></div></div></section>
+<section id="far"><h2>Testing and distribution</h2><div><p>The project tests startup, installation and recovery on virtual disks. There is no release for everyday use on a physical PC.</p><p class="label plan">In development, cannot be installed yet</p><a href="/docs/try/">Test options [[i-fwd]]</a></div></section>
+</div>
+<details class="examples"><summary class="wrap">Explore design examples</summary>
+<section class="open o-home" data-p aria-labelledby="h-demo">
 <div class="stick">
 <div class="stage">
 <picture class="plate">
 <source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
 <source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
 <source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
 <fieldset class="world" id="panes"><legend class="sr">Choose what you give</legend>
 <label class="pane p1" data-w="black hole space stars night payslip salary"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
 <img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Payslip</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Black hole</span><span class="work">Payslip</span></span><span class="veil">[[i-lock]]</span></label>
@@ -38,12 +54,12 @@
 <p id="got"></p>
 <button type="button" class="btn soft" id="back">[[try-undo]]Take it back</button></div></div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Red point of light</span></button></div>
-<div class="wrap front-say"><h1 id="h1">A new operating system where you decide</h1>
+<div class="wrap front-say"><h2 id="h-demo">Try sharing a single item</h2>
 <p class="lead"><span>Give one photo, not your whole album.</span> <span>One drawing, not the whole customer folder.</span></p>
 <div class="seg" role="group" aria-label="Look at this from">
 <label><input type="radio" name="place" value="home" checked><span>[[i-huis]]At home</span></label>
 <label><input type="radio" name="place" value="work"><span>[[i-doc]]At work</span></label></div>
-<p class="label plan">In development, cannot be installed yet</p></div>
+</div>
 <p class="sr" role="status" id="said"></p></div></section>
 
 <section id="signs" class="chap signs" aria-labelledby="h-signs">
@@ -137,7 +153,7 @@
 <p>Having our own kernel does not prove that anything is safer. It still has to show that.</p>
 <p>Windows that ask for your permission exist only in trials. The Files app can still reach all documents.</p>
 <p>The kernel is written in Rust, with separated processes, and now runs in a test computer (QEMU). We do use public standards and reviewed libraries.</p>
-<p>Spreadsheets is given one table in this way.</p>
+<p>In the test build, Spreadsheets opens one CSV table from Files. Closing the table ends that access.</p>
 <p><a href="/docs/architecture/">How the parts fit together</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span>[[i-user]]You</span></li>
@@ -146,38 +162,7 @@
 <li class="l3"><span>[[sys-key]]The gatekeeper</span></li>
 <li class="l4"><span>[[sys-chip]]Your computer</span></li></ol><i class="drop yes">[[i-check]]<b>Given</b></i><i class="drop no">[[i-lock]]<b>Not given</b></i></div></div></div></section>
 
-<section id="far" class="chap wide" data-p aria-labelledby="h-far">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-far">How far along it is</h2>
-<p>Not ready for daily use.</p></header>
-<div class="lanterns">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-lanterns-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light.webp">
-<img src="/assets/stage-lanterns-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture></div>
-<div class="line3 below">
-<div class="is"><h3>Works in a test computer</h3>
-<ul>
-<li>[[try-play]]Starts by itself</li>
-<li>[[i-doc]]Documents and sums</li>
-<li>[[i-window]]A desktop with five apps</li>
-<li>[[i-download]]An earlier version: installing on an empty test disk</li>
-<li>[[i-internet]]Repairing the network after a fault</li></ul></div>
-<div class="may"><h3>Designed</h3>
-<ul>
-<li>[[i-window]]The new desktop</li>
-<li>[[i-check]]A proposal first</li>
-<li>[[i-toegang]]Who can reach what</li></ul></div>
-<div class="plan"><h3>Plan</h3>
-<ul>
-<li>[[i-apps]]All everyday apps together</li>
-<li>[[v-phone]]Phone and tablet</li>
-<li>[[i-coll]]Organisations (proposal)</li></ul></div></div>
-<div class="under">
-<p><a href="/status/">See how far each part gets</a></p></div></div></section>
-
+</details>
 <section id="ask-all" class="chap wide" aria-labelledby="h-ask">
 <div class="wrap">
 <h2 id="h-ask">Often asked</h2>
