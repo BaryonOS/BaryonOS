@@ -979,7 +979,7 @@ jobs:
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # The name dates from when this job only compiled one profile (15 s). It was by far the shortest
-    # of this workflow, so the three checks of #1853 use its machine instead of one of their own.
+    # of this workflow, so the checks of #1853 use its machine instead of one of their own.
     timeout-minutes: 45
     env:
       NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/readonly-compile
@@ -1032,7 +1032,7 @@ jobs:
         uses: ./.github/actions/setup-qemu
         with:
           swtpm: 'true'
-      - name: Rights on one document, a table in Sheets, and the disk of the installer (#1853)
+      - name: Unlock checks, document rights, Sheets and the installer disk (#1853)
         timeout-minutes: 30
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -1049,6 +1049,7 @@ jobs:
             # shellcheck disable=SC2086 # split on purpose
             { python3 -B -u $3 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:4}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
           }
+          run run_window_key_gates key "tools/build.py --kernel-feature test-window-session-key-gates"
           run run_window_documents window_documents "tools/build.py --kernel-feature test-window-session-documents"
           # Its second start does most of the work: 120 s was too short on a slow machine.
           run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
@@ -1079,6 +1080,7 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
+            build/window-session-ci/evidence/run_window_key_gates.txt
             build/window-session-ci/evidence/run_window_documents.txt
             build/window-session-ci/evidence/run_window_sheets.txt
             build/window-session-ci/evidence/run_installer_kernel.txt

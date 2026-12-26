@@ -1935,7 +1935,6 @@ python3() {
             "run_fr_r02_cold": "Builder: needs the release package and reserved processor cores",
             "run_graphics": "CI: used as a library",
             "run_smp_matrix": "CI: native-smp.yml starts its cases one by one",
-            "run_window_key_gates": "CI: to be added once its layout is repaired (#1853)",
             **dict.fromkeys(("run_keyring", "run_m6b", "run_m6", "run_memory", "run_net_system", "run_qsim",
                              "run_smp_legacy", "run_supervisor", "run_system", "run_tcp_system", "run_update",
                              "run_volume"), "CI: started by another tool that a workflow names"),
