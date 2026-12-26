@@ -365,7 +365,12 @@ fn shift_delete_cancel_keeps_and_confirm_purges() {
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::FormConfirm);
         assert_eq!(node(&ui, SemanticId::FormConfirm).unwrap().0, UI.fs_purge);
+        ui.defer_library_changes(true);
         input.press(&mut ui, PhysicalKey::Enter);
+        ui.defer_library_changes(false);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving);
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        ui.finish_library_change().unwrap();
         assert_eq!(ui.view().screen, Screen::Deleted);
         assert_eq!(ui.view().status, Status::Purged);
         assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_purged);
@@ -386,10 +391,13 @@ fn editor_menu_delete_refuses_a_dirty_draft_then_deletes_a_saved_one() {
         ui.open(1).unwrap();
         ui.insert("Nog ").unwrap();
         input.press(&mut ui, PhysicalKey::Menu);
+        ui.defer_library_changes(true);
         ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
             .unwrap();
         assert_eq!(ui.view().screen, Screen::Editor);
         assert_eq!(ui.view().status, Status::NeedsSave);
+        assert!(!ui.library_change_pending());
+        ui.defer_library_changes(false);
         assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
 
         ui.save().unwrap();
@@ -1430,5 +1438,59 @@ fn the_number_counts_the_rows_of_every_page() {
         let left = ui.view().workspace.deleted();
         assert_eq!(left.iter().map(|e| e.object).collect::<Vec<_>>(), [5]);
         assert_eq!(host.borrow_mut().bytes(6), b"tekst");
+    });
+}
+
+#[test]
+fn interactive_library_changes_show_saving_before_touching_storage() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        let wait = |ui: &mut Controller<'_, Port>, input: &mut Input, key| {
+            ui.defer_library_changes(true);
+            input.press(ui, key);
+            ui.defer_library_changes(false);
+            assert!(ui.library_change_pending());
+            assert_eq!(node(ui, SemanticId::Status).unwrap().0, UI.fs_saving);
+            let view = ui.view();
+            assert!(ui.presented(view.generation, view.viewport.epoch()));
+        };
+        wait(&mut ui, &mut input, PhysicalKey::Delete);
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
+        ui.finish_library_change().unwrap();
+        assert_eq!(names(&ui), ["Boodschappen"]);
+        input.alt_r(&mut ui);
+        let l = Layout::for_screen(ui.view().viewport, Screen::Deleted);
+        ui.defer_library_changes(true);
+        input.click(&mut ui, l.form_restore);
+        ui.defer_library_changes(false);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving);
+        assert_eq!(deleted_names(&ui), ["Reisnotities"]);
+        ui.finish_library_change().unwrap();
+        assert_eq!(names(&ui).len(), 2);
+        assert!(!ui.library_change_pending());
+    });
+}
+
+#[test]
+fn queued_delete_never_follows_a_refreshed_row() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        ui.defer_library_changes(true);
+        input.press(&mut ui, PhysicalKey::Delete);
+        ui.defer_library_changes(false);
+        ui.refresh().unwrap();
+        assert_eq!(ui.finish_library_change(), Err(Error::StaleInput));
+        assert_eq!(ui.finish_library_change(), Err(Error::InvalidInput));
+        assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
     });
 }
