@@ -27,6 +27,7 @@ import uuid
 from build import environment, source_hash
 from capture_graphics import encode_png
 from common import BUILD, qemu_accel, qemu_machine, sha256
+from evidence_paths import report_error
 from run_fpu import private_path, publish, publish_json
 import run_materiaal_cold as cold
 import run_materiaal_preview as preview
@@ -224,13 +225,16 @@ def main() -> int:
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
     path = BUILD / f"window-flashes-{args.theme}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
-    root = private_path(BUILD / "run" / ("window-flashes-" + uuid.uuid4().hex))
-    root.mkdir(parents=True)
-    v.create_image(root / "blank.img", "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=FEATURE, source_sha256=manifest["source_sha256"], theme=args.theme,
-                  qemu_sha256=sha256(qemu), machine=qemu_machine(), acceleration=qemu_accel(),
+                  qemu_sha256=None, machine=None, acceleration=None,
                   scope=__doc__.split("\n\n", 1)[1], scenes={}, error=None)
     try:
+        report["machine"] = qemu_machine()
+        report["acceleration"] = qemu_accel()
+        report["qemu_sha256"] = sha256(qemu)
+        root = private_path(BUILD / "run" / ("window-flashes-" + uuid.uuid4().hex))
+        root.mkdir(parents=True)
+        v.create_image(root / "blank.img", "empty", v.VOLUME_SECTORS_V5)
         with Watched(root / "desktop", (root / "blank.img").read_bytes(), args, qemu, env) as desktop:
             desktop.until("desktop", lambda: cold.product_ready(desktop.serial(), viewer=True))
             desktop.settle()
@@ -270,7 +274,7 @@ def main() -> int:
             raise ValueError(f"flashes too often: {', '.join(failed)}")
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
-        report["error"] = f"{error}"
+        report["error"] = report_error(error)
     publish_json(path, report)
     print(json.dumps({key: report[key] for key in ("passed", "error", "scenes")}, indent=1))
     return 0 if report["passed"] else 1
