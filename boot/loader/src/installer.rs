@@ -56,7 +56,7 @@ pub fn start(
     };
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
-        Err(reason) => tpm_failed(fw, reason),
+        Err(reason) => tpm_failed(reason),
     };
     let found = match &tpm {
         None => Err(Refusal::NoTpm),
@@ -69,14 +69,13 @@ pub fn start(
                 release,
                 installer: installer.version,
             }),
-            Err(reason) => tpm_failed(fw, reason),
+            Err(reason) => tpm_failed(reason),
         },
     };
     // Also without a token, so that no seal of an account opens for an installer.
     // Before the first write: a TPM that fails here leaves the token of an earlier
     // copy as it was.
     if tpm.as_ref().is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
-        unusable(fw);
         fail(b"INSTALLER_PCR");
     }
     let token = found.and_then(|found| prepare(fw, tpm.as_ref(), &found));
@@ -102,18 +101,9 @@ pub fn start(
 
 /// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing
 /// was written. The serial port names the step and its number, no secret.
-fn tpm_failed(fw: &Firmware, reason: tpm_probe::Fail) -> ! {
-    unusable(fw);
+fn tpm_failed(reason: tpm_probe::Fail) -> ! {
     tpm_step(reason);
     fail(b"INSTALLER_TPM")
-}
-
-fn unusable(fw: &Firmware) {
-    fw.show(&[
-        b"Baryon OS did not start.\r\n\r\n\
-          The TPM of this computer could not be used. Nothing was written.\r\n\
-          Switch the computer off and on again.\r\n",
-    ]);
 }
 
 fn tpm_step((step, number): tpm_probe::Fail) {

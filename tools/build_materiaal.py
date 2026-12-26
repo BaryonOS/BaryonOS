@@ -9,7 +9,7 @@ from run_fpu import private_path, publish, publish_json
 
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
                 image_viewer=False, auth=False, assist=False, project_keys=False,
-                document_close=False, auth_tpm_test=False, installer=False, installer_test=False):
+                document_close=False, auth_tpm_test=False, installer=False, installer_test=False, sign_in=False):
     if auth and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("AUTH requires its separate window-session build profile")
     if assist and (not window_session or auth or probe or fault_injection or session_preview
@@ -73,6 +73,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             command=[sys.executable, "-B", str(ROOT / "sdk/examples" / package / "build.py")]
             if package == "window-session" and auth: command.append("--auth-principal")
             if package == "window-session" and auth_tpm_test: command.append("--auth-tpm-test")
+            if package == "window-session" and sign_in: command.append("--sign-in")
             if package == "window-session" and assist: command.append("--assist-broker")
             if package == "window-session" and installer_test: command.append("--installer-test")
             if package == "window-session" and project_keys: command.append("--project-keys")

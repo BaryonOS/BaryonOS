@@ -31,6 +31,11 @@ struct Io {
     parity_health: Option<u8>,
     reset_mode_on_test: bool,
     parity_device: bool,
+    no_second_port: bool,
+    silent_mouse: bool,
+    /// A device needs time after its reset; `held` has the bytes that it gives then.
+    slow: bool,
+    held: VecDeque<(u8, u8)>,
     replies: usize,
     reply_fault: Option<(usize, ReplyFault)>,
 }
@@ -108,11 +113,11 @@ impl Ports for Io {
         self.writes.push((false, v));
         if self.write_mode {
             self.write_mode = false;
-            self.mode = v;
+            self.mode = if self.no_second_port { v & !0x20 } else { v };
             return;
         }
         let mouse = core::mem::take(&mut self.mouse);
-        if self.silence {
+        if self.silence || mouse && self.silent_mouse {
             return;
         }
         if self.resend > 0 && mouse == self.resend_mouse {
@@ -133,6 +138,9 @@ impl Ports for Io {
             if mouse {
                 self.byte(true, self.mouse_id);
             }
+            if self.slow {
+                self.held = self.queue.split_off(1);
+            }
         }
     }
 }
@@ -150,9 +158,76 @@ fn finish(c: &mut Controller, io: &mut Io, ticket: u64, start: u64) -> Result<Re
     panic!("unbounded reset")
 }
 
+/// The keyboard works, the second port is off and got no command after it failed.
+fn keyboard_alone(c: &mut Controller, io: &mut Io, report: ResetReport) {
+    assert!(!report.mouse);
+    assert_eq!(
+        io.mode & 0x73,
+        0x60,
+        "translation on, second clock off, no interrupts"
+    );
+    assert_eq!(io.writes.last(), Some(&(false, 0xf4)));
+    assert_ne!(io.writes[io.writes.len() - 2], (true, 0xd4));
+    assert_eq!(c.read_sample(io), Ok(None));
+    // A late byte of the mouse is no key and takes no number.
+    io.byte(true, 0x1e);
+    assert_eq!(c.read_sample(io), Ok(None));
+    assert!(io.queue.is_empty());
+    io.byte(false, 0x1e);
+    let key = c.read_sample(io).unwrap().unwrap();
+    assert_eq!((key.sequence, key.status, key.byte), (1, 1, 0x1e));
+}
+
 #[test]
-fn controller_and_both_port_tests_gate_all_device_commands() {
-    for command in [0xaa, 0xab, 0xa9] {
+fn a_second_port_that_fails_its_test_leaves_the_keyboard() {
+    let ios = (1..=u8::MAX)
+        .map(|reply| Io {
+            bad_health: Some((0xa9, reply)),
+            ..Io::default()
+        })
+        .chain([
+            Io {
+                missing_health: Some(0xa9),
+                ..Io::default()
+            },
+            Io {
+                parity_health: Some(0xa9),
+                ..Io::default()
+            },
+        ]);
+    for mut io in ios {
+        let mut c = Controller::new();
+        let ticket = c.begin_reset(0).unwrap();
+        let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+        assert!(io
+            .writes
+            .iter()
+            .all(|w| *w != (true, 0xd4) && *w != (true, 0xa8)));
+        keyboard_alone(&mut c, &mut io, report);
+    }
+}
+
+#[test]
+fn a_keyboard_that_fails_after_the_mouse_ends_the_reset() {
+    for reply in 5..=13 {
+        for fault in [ReplyFault::Corrupt, ReplyFault::Parity, ReplyFault::Missing] {
+            let mut c = Controller::new();
+            // Replies 5 to 9 are of the keyboard, 10 is the mode, 11 the last keyboard reply.
+            let mut io = Io {
+                bad_health: Some((0xa9, 1)),
+                reply_fault: Some((reply, fault)),
+                ..Io::default()
+            };
+            let ticket = c.begin_reset(0).unwrap();
+            let result = finish(&mut c, &mut io, ticket, 0);
+            assert_eq!(result.is_err(), reply <= 11, "reply {reply}, {fault:?}");
+        }
+    }
+}
+
+#[test]
+fn controller_and_keyboard_port_tests_gate_all_device_commands() {
+    for command in [0xaa, 0xab] {
         let expected = if command == 0xaa { 0x55 } else { 0 };
         for reply in 0..=u8::MAX {
             if reply == expected {
@@ -177,7 +252,7 @@ fn controller_and_both_port_tests_gate_all_device_commands() {
 
 #[test]
 fn missing_or_parity_faulted_health_replies_fail_then_require_fresh_reset() {
-    for command in [0xaa, 0xab, 0xa9] {
+    for command in [0xaa, 0xab] {
         for parity in [false, true] {
             let mut c = Controller::new();
             let mut io = Io {
@@ -355,19 +430,23 @@ fn resend_is_bounded_and_mouse_retry_reissues_d4_prefix() {
             ..Io::default()
         };
         let t = c.begin_reset(0).unwrap();
-        assert_eq!(finish(&mut c, &mut io, t, 0), Err(Fault::Response));
-        assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+        let result = finish(&mut c, &mut io, t, 0);
+        if mouse {
+            keyboard_alone(&mut c, &mut io, result.unwrap());
+        } else {
+            assert_eq!(result, Err(Fault::Response));
+            assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+        }
     }
 }
 
 #[test]
-fn missing_ack_wrong_bat_mouse_id_and_changed_controller_mode_fail_closed() {
-    for fault in [0, 1, 2, 3, 4] {
+fn missing_ack_wrong_bat_and_changed_controller_mode_fail_closed() {
+    for fault in [0, 1, 2, 4] {
         let mut io = Io {
             silence: fault == 0,
             wrong_reply: fault == 1,
             wrong_bat: fault == 2,
-            mouse_id: if fault == 3 { 3 } else { 0 },
             bad_mode: fault == 4,
             ..Io::default()
         };
@@ -379,7 +458,6 @@ fn missing_ack_wrong_bat_mouse_id_and_changed_controller_mode_fail_closed() {
             match fault {
                 0 => Fault::Timeout,
                 1 | 2 => Fault::Response,
-                3 => Fault::UnsupportedDevice,
                 _ => Fault::Controller,
             }
         );
@@ -387,6 +465,18 @@ fn missing_ack_wrong_bat_mouse_id_and_changed_controller_mode_fail_closed() {
         assert_eq!(c.poll_reset(t, 2000, &mut io), Err(error));
         assert_eq!(io.operations, before);
     }
+}
+
+#[test]
+fn another_device_than_a_plain_mouse_leaves_the_keyboard() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        mouse_id: 3,
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+    keyboard_alone(&mut c, &mut io, report);
 }
 
 #[test]
@@ -434,11 +524,126 @@ fn drain_overflow_and_fixed_io_budget_terminate_without_a_success_fallback() {
         ..Io::default()
     };
     let t = c.begin_reset(0).unwrap();
-    for _ in 0..MAX_OPERATIONS {
+    for _ in 0..MAX_OPERATIONS * 2 {
         assert_eq!(c.poll_reset(t, 0, &mut io), Ok(Progress::Pending));
     }
-    assert_eq!(c.poll_reset(t, 0, &mut io), Err(Fault::Budget));
-    assert_eq!(io.operations, MAX_OPERATIONS as usize);
+    assert_eq!(io.operations, 1, "one look in one tick");
+}
+
+#[test]
+fn a_caller_that_asks_all_the_time_leaves_a_slow_device_its_time() {
+    // The input service asks thousands of times in one tick, and the self-tests here end up
+    // to 1.9 seconds after the reset.
+    let ask = |io: &mut Io| {
+        let mut c = Controller::new();
+        let ticket = c.begin_reset(0).unwrap();
+        for now in 0..RESET_TICKS {
+            if now % 190 == 189 {
+                io.queue.append(&mut io.held);
+            }
+            for _ in 0..3000 {
+                match c.poll_reset(ticket, now, io) {
+                    Ok(Progress::Pending) => {}
+                    other => return other,
+                }
+            }
+        }
+        panic!("unbounded reset")
+    };
+    let mut io = Io {
+        slow: true,
+        ..Io::default()
+    };
+    let Ok(Progress::Ready(report)) = ask(&mut io) else {
+        panic!("a slow device lost its reset")
+    };
+    assert!(report.mouse);
+    let mut io = Io {
+        missing_health: Some(0xa9),
+        ..Io::default()
+    };
+    let Ok(Progress::Ready(report)) = ask(&mut io) else {
+        panic!("a silent second port ended the reset")
+    };
+    assert!(!report.mouse && report.operations < 200);
+}
+
+#[test]
+fn giving_up_the_mouse_does_not_renew_the_limit_of_the_whole_reset() {
+    // Every reply of the keyboard comes just in time and it asks for two repeats. The mouse
+    // never answers.
+    struct Late {
+        io: Io,
+        now: u64,
+        since: Option<u64>,
+    }
+    impl Ports for Late {
+        fn status(&mut self) -> u8 {
+            let status = self.io.status();
+            if status & 1 == 0 {
+                self.since = None;
+                return status;
+            }
+            let since = *self.since.get_or_insert(self.now);
+            let limit = match self.io.queue[0].1 {
+                0xaa => SELF_TEST_TICKS,
+                _ => STEP_TICKS,
+            };
+            if self.now - since >= limit - 2 {
+                status
+            } else {
+                0
+            }
+        }
+        fn read_data(&mut self) -> u8 {
+            self.since = None;
+            self.io.read_data()
+        }
+        fn command(&mut self, value: u8) {
+            self.io.command(value);
+        }
+        fn data(&mut self, value: u8) {
+            self.io.data(value);
+        }
+    }
+    let mut late = Late {
+        io: Io {
+            silent_mouse: true,
+            resend: 2,
+            ..Io::default()
+        },
+        now: 0,
+        since: None,
+    };
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    let ended = loop {
+        match c.poll_reset(ticket, late.now, &mut late) {
+            Ok(Progress::Pending) => late.now += 1,
+            other => break (late.now, other),
+        }
+    };
+    assert_eq!(ended, (RESET_TICKS, Err(Fault::Timeout)));
+    assert!(
+        late.io
+            .writes
+            .iter()
+            .filter(|w| **w == (true, 0xa7))
+            .count()
+            == 3
+    );
+}
+
+#[test]
+fn a_controller_without_a_second_port_need_not_keep_its_bit() {
+    let mut io = Io {
+        missing_health: Some(0xa9),
+        no_second_port: true,
+        ..Io::default()
+    };
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    assert!(!finish(&mut c, &mut io, ticket, 0).unwrap().mouse);
 }
 
 #[test]
@@ -484,18 +689,22 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
             io.replies = 0;
             io.reply_fault = Some((reply, fault));
             let failed = c.begin_reset(2000).unwrap();
-            let error = finish(&mut c, &mut io, failed, 2000)
-                .expect_err(&format!("reply {reply}, {fault:?} published Ready"));
+            let result = finish(&mut c, &mut io, failed, 2000);
             assert!(io.replies >= reply, "injection point was not reached");
-            assert!(matches!(
-                error,
-                Fault::Controller | Fault::Response | Fault::UnsupportedDevice | Fault::Timeout
-            ));
-
-            let before = io.operations;
-            assert_eq!(c.poll_reset(failed, 4000, &mut io), Err(error));
-            assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
-            assert_eq!(io.operations, before);
+            // The replies of the second port and of the mouse on it.
+            if matches!(reply, 4 | 10..=13 | 15) {
+                keyboard_alone(&mut c, &mut io, result.unwrap());
+            } else {
+                let error = result.expect_err(&format!("reply {reply}, {fault:?} published Ready"));
+                assert!(matches!(
+                    error,
+                    Fault::Controller | Fault::Response | Fault::Timeout
+                ));
+                let before = io.operations;
+                assert_eq!(c.poll_reset(failed, 4000, &mut io), Err(error));
+                assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+                assert_eq!(io.operations, before);
+            }
 
             io.reply_fault = None;
             let recovered = c.begin_reset(4000).unwrap();
@@ -506,7 +715,9 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
             assert_eq!(io.operations, before);
             let stale_replies = io.queue.len() as u32;
             let report = finish(&mut c, &mut io, recovered, 4000).unwrap();
-            assert_eq!((report.ticket, report.epoch), (recovered, 2));
+            let earlier = 1 + u64::from(matches!(reply, 4 | 10..=13 | 15));
+            assert_eq!((report.ticket, report.epoch), (recovered, earlier + 1));
+            assert!(report.mouse);
             assert_eq!(report.discarded, stale_replies);
             assert_eq!(io.mode & 0x73, 0x40);
             assert_eq!(c.read_sample(&mut io), Ok(None));
@@ -516,7 +727,7 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
                 assert_eq!(
                     c.read_sample(&mut io),
                     Ok(Some(Sample {
-                        epoch: 2,
+                        epoch: report.epoch,
                         sequence,
                         status: if mouse { 0x21 } else { 1 },
                         byte,
@@ -554,6 +765,7 @@ fn a_computer_without_the_controller_goes_on_after_the_failed_reset() {
                 "too slow for the start of the input service"
             );
         }
+        assert!(!c.try_again(ticket, now), "nothing answered");
         assert!(c.go_without(ticket + 1).is_err());
         let report = c.go_without(ticket).unwrap();
         assert!(report.epoch > last);
@@ -569,30 +781,143 @@ fn a_computer_without_the_controller_goes_on_after_the_failed_reset() {
     assert_eq!(c.read_sample(&mut Nothing), Err(Fault::NeedsReset));
 }
 
+/// Polls until the reset is ready or failed; the tick of the answer comes with it.
+fn settle(c: &mut Controller, io: &mut impl Ports, ticket: u64, mut now: u64) -> (u64, bool) {
+    let start = now;
+    loop {
+        match c.poll_reset(ticket, now, io) {
+            Ok(Progress::Pending) => now += 1,
+            result => return (now, result.is_ok()),
+        }
+        assert!(now - start <= 1000);
+    }
+}
+
 #[test]
-fn a_controller_that_answered_is_never_absent() {
-    /// It takes commands and gives no reply.
-    struct Silent;
-    impl Ports for Silent {
+fn a_controller_without_a_keyboard_goes_on_after_two_attempts() {
+    let without = |silence, wrong_reply, parity_device| Io {
+        silence,
+        wrong_reply,
+        parity_device,
+        ..Io::default()
+    };
+    for mut io in [
+        without(true, false, false),
+        without(false, true, false),
+        without(false, false, true),
+    ] {
+        let mut c = Controller::new();
+        let ticket = c.begin_reset(0).unwrap();
+        let (now, ready) = settle(&mut c, &mut io, ticket, 0);
+        assert!(!ready);
+        assert!(!c.try_again(ticket + 1, now));
+        assert!(c.try_again(ticket, now));
+        assert_eq!(c.go_without(ticket), Err(Fault::WrongTicket)); // the second one runs
+        let (now, ready) = settle(&mut c, &mut io, ticket, now);
+        assert!(!ready);
+        assert!(!c.try_again(ticket, now), "no third attempt");
+        assert!(now < 800, "too slow for the start of the input service");
+        let report = c.go_without(ticket).unwrap();
+        assert!(!report.mouse);
+        // A late byte of the device belongs to nobody.
+        io.byte(false, 0x1e);
+        assert_eq!(c.read_sample(&mut io), Ok(None));
+    }
+}
+
+#[test]
+fn one_disturbance_does_not_switch_off_the_keyboard() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        silence: true,
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    let (now, ready) = settle(&mut c, &mut io, ticket, 0);
+    assert!(!ready);
+    io.silence = false;
+    assert!(c.try_again(ticket, now));
+    let report = finish(&mut c, &mut io, ticket, now).unwrap();
+    assert!(report.mouse && report.ticket == ticket);
+    // The next reset has its own second attempt.
+    io.silence = true;
+    let ticket = c.begin_reset(now + 1000).unwrap();
+    let (now, _) = settle(&mut c, &mut io, ticket, now + 1000);
+    assert!(c.try_again(ticket, now));
+}
+
+#[test]
+fn the_second_attempt_leaves_a_keyboard_its_self_test() {
+    // An old key arrives where the answer to the reset belongs, so the first attempt fails while
+    // the keyboard tests itself. Until that is over it takes no command.
+    struct Busy {
+        io: Io,
+        now: u64,
+        free: u64,
+    }
+    impl Ports for Busy {
         fn status(&mut self) -> u8 {
-            0x18
+            self.io.status()
         }
         fn read_data(&mut self) -> u8 {
-            0
+            self.io.read_data()
         }
-        fn command(&mut self, _: u8) {}
-        fn data(&mut self, _: u8) {}
+        fn command(&mut self, value: u8) {
+            self.io.command(value)
+        }
+        fn data(&mut self, value: u8) {
+            let first = self.free == 0 && value == 0xff;
+            let deaf = self.now < self.free && !self.io.write_mode;
+            self.io.data(value);
+            if first {
+                self.free = self.now + 150;
+                self.io.queue.clear();
+                self.io.byte(false, 0x1e);
+            } else if deaf {
+                self.io.queue.clear();
+            }
+        }
     }
     let mut c = Controller::new();
-    let ticket = c.begin_reset(0).unwrap();
-    let mut now = 0;
-    let fault = loop {
-        match c.poll_reset(ticket, now, &mut Silent) {
-            Ok(Progress::Pending) => now += 1,
-            other => break other.unwrap_err(),
-        }
-        assert!(now < 1000);
+    let mut io = Busy {
+        io: Io::default(),
+        now: 0,
+        free: 0,
     };
-    assert_eq!(c.go_without(ticket), Err(fault));
-    assert_eq!(c.poll_reset(ticket, now, &mut Silent), Err(fault));
+    let ticket = c.begin_reset(0).unwrap();
+    let mut failed = false;
+    let report = loop {
+        match c.poll_reset(ticket, io.now, &mut io) {
+            Ok(Progress::Pending) => io.now += 1,
+            Ok(Progress::Ready(report)) => break report,
+            other => {
+                assert!(!failed, "{other:?}");
+                failed = true;
+                assert!(c.try_again(ticket, io.now));
+            }
+        }
+    };
+    assert!(failed && report.mouse);
+}
+
+#[test]
+fn a_report_without_ps2_is_always_one_that_the_client_accepts() {
+    // The first look comes too late, so there was no operation at all.
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    assert_eq!(
+        c.poll_reset(ticket, RESET_TICKS, &mut Io::default()),
+        Err(Fault::Timeout)
+    );
+    assert_eq!(c.go_without(ticket).unwrap().operations, 1);
+}
+
+#[test]
+fn a_clock_that_ran_back_stays_a_failure() {
+    let mut c = Controller::new();
+    let mut io = Io::default();
+    let ticket = c.begin_reset(100).unwrap();
+    assert_eq!(c.poll_reset(ticket, 99, &mut io), Err(Fault::ClockRollback));
+    assert!(!c.try_again(ticket, 101));
+    assert_eq!(c.go_without(ticket), Err(Fault::ClockRollback));
 }

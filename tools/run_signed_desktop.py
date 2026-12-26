@@ -229,18 +229,19 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
-def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
-         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
-         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
-    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
-    `disks` adds the test disks of run_install.py."""
+def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qemu: str, roms: tuple,
+            control: Path | None = None) -> list[str]:
+    """Make the run directory of one boot and return the QEMU command; `volume` names a new volume or is an image."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     (directory / "store.img").write_bytes(state[0])
     (directory / "OVMF_VARS.fd").write_bytes(state[1])
-    volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    if isinstance(volume, bytes):
+        (directory / "volume.img").write_bytes(volume)
+    else:
+        volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
             "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
@@ -260,6 +261,15 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                "-device", "virtio-blk-pci,drive=store,id=storeblk,addr=0x9"]
     if control is not None:
         command += net.tpm_args(control, directory)
+    return command
+
+
+def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
+         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
+         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
+    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
+    `disks` adds the test disks of run_install.py."""
+    command = machine(directory, state, volume, qemu, roms, control)
     if failure is not None:
         debug_exit = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
         del command[debug_exit - 1:debug_exit + 1]

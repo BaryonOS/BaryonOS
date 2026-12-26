@@ -1,0 +1,68 @@
+import sys
+from pathlib import Path
+from unittest import TestCase, main, mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import run_sign_in_update as rsu
+
+LINES, TRIAL = ["BOOT:MODE:TRIAL"], ["ATTEMPT:1", "CONFIRMED"]
+
+
+def judge(end, **changes):
+    boot = dict(control_error=None, evidence=dict(done=True), settle_completed=True, alive=True, returncode=0)
+    result = dict(loader=LINES, trial=TRIAL, actions=[dict(step="desktop")])
+    desktop = changes.pop("desktop", b"")
+    for name, value in changes.items():
+        (result if name in result else boot)[name] = value
+    rsu.judge(result, boot, desktop, LINES, TRIAL, end)
+    return result
+
+
+class SignInUpdate(TestCase):
+    def refuses(self, end, **changes):
+        with self.subTest(end, **changes), self.assertRaises(ValueError):
+            judge(end, **changes)
+
+    def test_each_end_needs_its_own_evidence(self):
+        stopped = dict(settle_completed=False, alive=False)
+        judge("runs")
+        judge("cut", **stopped, returncode=-9)
+        judge("resets", **stopped, evidence=dict(done=False))
+        for wrong in (stopped, dict(settle_completed=False), dict(evidence=dict(done=False))):
+            self.refuses("runs", **wrong)
+        self.refuses("cut", evidence=dict(done=False))
+        # Still running, ended by a fault of QEMU, or gone before the fault of the case.
+        for wrong in ({}, stopped | dict(returncode=1), stopped | dict(actions=[])):
+            self.refuses("resets", **wrong)
+
+    def test_the_lines_of_the_loader_and_of_the_trial_are_exact(self):
+        for end in ("runs", "cut"):
+            self.refuses(end, loader=[])
+            self.refuses(end, trial=TRIAL[:1])
+            self.refuses(end, trial=["ATTEMPT:1", "UNHEALTHY"])
+            self.refuses(end, control_error="QMP")
+
+    def test_the_report_says_whether_the_confirmation_came_first(self):
+        for first, order in ((True, [rsu.CONFIRMED, rsu.DESKTOP]), (False, [rsu.DESKTOP, rsu.CONFIRMED])):
+            self.assertIs(judge("runs", desktop=b"\n".join(order))["confirmed_before_desktop"], first)
+
+    def test_a_release_that_nobody_can_sign_in_to_must_not_be_confirmed(self):
+        for name in ("ended", "unreadable", "silent"):
+            for confirmed in (False, True):
+                computer = mock.Mock(volume=b"." + rsu.RECORDS + b"." + rsu.RECORDS)
+                computer.boot.return_value = dict(confirmed=confirmed)
+                with self.subTest(name, confirmed=confirmed):
+                    if confirmed:
+                        self.assertRaises(ValueError, rsu.CASES[name], computer)
+                    else:
+                        rsu.CASES[name](computer)
+                    self.assertEqual(computer.boot.call_args.args[2], [f"ATTEMPT:{1:020}", "UNHEALTHY"])
+                    self.assertIs(computer.boot.call_args.kwargs["runs"], False)
+                    self.assertEqual(computer.volume.count(rsu.RECORDS), 0 if name == "unreadable" else 2)
+
+    def test_a_disk_without_account_records_cannot_show_unreadable_accounts(self):
+        self.assertRaises(ValueError, rsu.without_accounts, b"empty")
+
+
+if __name__ == "__main__":
+    main()
