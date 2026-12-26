@@ -135,6 +135,22 @@ jobs:
             python3 -B -u tools/run_vm_fr.py --memory-mib "$memory" || code=1
           done
           exit "$code"
+      - name: Measure capability digests under TCG without a speed threshold
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/cap-bench
+        run: |
+          python3 -B -u tools/build.py --kernel-feature native-cap-digest-bench
+          python3 -B -u tools/run_cap_bench.py
+      - name: Check both unlock gates under TCG
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/key
+        run: |
+          python3 -B -u tools/build.py --kernel-feature test-window-session-key-gates
+          python3 -B -u tools/run_window_key_gates.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
       - name: Deleted documents, versions and keys only
         if: ${{ !cancelled() }}
         env:
@@ -164,6 +180,9 @@ jobs:
           job-status: ${{ job.status }}
           name: apps-nightly-evidence
           full-evidence: 'false'
+          required-paths: |
+            build/apps/cap-bench/cap-bench-report.json
+            build/apps/key/test-window-session-key-gates-report.json
           path: |
             build/apps/*/manifest.json
             build/apps/*/*-report.json

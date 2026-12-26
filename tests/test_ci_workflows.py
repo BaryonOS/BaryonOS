@@ -1284,6 +1284,26 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_nightly_unlock_and_digest_preserve_their_reports(self):
+        apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
+        steps = apps["steps"]
+        upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
+        patterns = upload["with"]["path"].splitlines()
+        for runner, feature, report in (
+            ("run_cap_bench", "native-cap-digest-bench", "cap-bench-report.json"),
+            ("run_window_key_gates", "test-window-session-key-gates", "test-window-session-key-gates-report.json"),
+        ):
+            with self.subTest(runner=runner):
+                script = f"tools/{runner}.py"
+                step, = (step for step in steps if script in step.get("run", ""))
+                self.assertLess(step["run"].index(f"--kernel-feature {feature}"), step["run"].index(script))
+                self.assertNotIn("continue-on-error", step)
+                self.assertLess(steps.index(step), steps.index(upload))
+                directory = step["env"]["NOS_BUILD_DIR"].removeprefix("${{ github.workspace }}/")
+                path = Path(directory) / report
+                self.assertIn(path.as_posix(), upload["with"]["required-paths"].splitlines())
+                self.assertTrue(any(path.match(pattern) for pattern in patterns))
+
     def test_kvm_pilot_system_reports_match_the_gate_cases(self):
         """Pin the pilot's system report count to the cases tools/test_system.py boots."""
         source = (ROOT / "tools/run_system.py").read_text(encoding="utf-8")
@@ -1986,7 +2006,6 @@ sudo() { echo install; }
         """#1853: some runners were started by nobody, and three of them no longer worked."""
         # An exception: who owns it, and why no workflow starts it.
         not_named = {
-            "run_cap_bench": "CI: a measurement without a pass or a failure",
             "run_fr_r02_cold": "Builder: needs the release package and reserved processor cores",
             "run_graphics": "CI: used as a library",
             "run_smp_matrix": "CI: native-smp.yml starts its cases one by one",

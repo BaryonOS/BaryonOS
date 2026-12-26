@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "49d19d614824b98f4fd0719443e8571530fdca11",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-cap-bench",
+  "task": "Check both unlock gates and measure capability digests in the nightly TCG job (#1853)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The native measurement verifies the diagnostic workload and records timings without establishing a performance threshold or hardware result."
+}
