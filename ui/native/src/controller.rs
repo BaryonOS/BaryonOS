@@ -330,7 +330,13 @@ fn unusable(error: StorageError) -> bool {
     matches!(
         error,
         StorageError::Service(
-            V::Foreign | V::NoDevice | V::Io | V::Corrupt | V::RemountRefused | V::Quarantined
+            V::Foreign
+                | V::Newer
+                | V::NoDevice
+                | V::Io
+                | V::Corrupt
+                | V::RemountRefused
+                | V::Quarantined
         )
     )
 }

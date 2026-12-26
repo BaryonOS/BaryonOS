@@ -1,0 +1,654 @@
+//! The service on a volume with table v7: the same answers as on a small one, one gate for
+//! every root, and a repair without a restart.
+#[path = "common/sparse.rs"]
+mod sparse;
+use sparse::Sparse;
+use volume_core::client::{Client, Transport};
+use volume_core::service::{Binding, Service};
+use volume_core::table::{self, Table};
+use volume_core::wire::{self, Header};
+use volume_core::{Status, CHUNK, DOMAINS, MAX_LENGTH, PER_DOMAIN, SECTOR, VOLUME_SECTORS_V5};
+
+const SMALL: u64 = 16 * 2048 - 4;
+const VOLUME: [u8; 16] = [7; 16];
+const EPOCH: u64 = 9;
+
+fn mount(disk: &mut Sparse) -> Box<Service> {
+    let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+    assert_eq!(service.mount_large(disk, SMALL, VOLUME), Ok(false));
+    service
+}
+
+struct One<'a>(&'a mut Service, &'a mut Sparse, usize);
+impl Transport for One<'_> {
+    fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        Ok(self.0.handle(self.2, request, self.1))
+    }
+}
+
+fn client<'a>(
+    service: &'a mut Service,
+    disk: &'a mut Sparse,
+    domain: usize,
+    first: u64,
+) -> Client<One<'a>> {
+    Client::new(One(service, disk, domain), EPOCH, first)
+}
+
+fn save(
+    client: &mut Client<impl Transport>,
+    object: u64,
+    expected: u64,
+    length: usize,
+) -> Result<u64, Status> {
+    let fill = |offset: usize, out: &mut [u8]| {
+        for (at, byte) in (offset..).zip(out) {
+            *byte = (at / 7 + object as usize + expected as usize) as u8;
+        }
+    };
+    client
+        .write(object, expected, b"name", length, fill)
+        .map(|(revision, _)| revision)
+}
+
+fn read(
+    client: &mut Client<impl Transport>,
+    object: u64,
+    revision: u64,
+    length: usize,
+) -> Result<Vec<u8>, Status> {
+    let mut content = Vec::new();
+    client.read(object, revision, length, |_, bytes| {
+        content.extend_from_slice(bytes)
+    })?;
+    Ok(content)
+}
+
+/// Sends every request to a small and a large volume and compares the answers.
+struct Both<'a> {
+    small: &'a mut Service,
+    large: &'a mut Service,
+    disks: &'a mut [Sparse; 2],
+    domain: usize,
+}
+impl Transport for Both<'_> {
+    fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        let answers = [
+            self.small.handle(self.domain, request, &mut self.disks[0]),
+            self.large.handle(self.domain, request, &mut self.disks[1]),
+        ];
+        // A purge takes two commits on a large volume, so its clock runs ahead.
+        let [mut small, mut large] = answers;
+        for body in [&mut small, &mut large] {
+            match wire::header(request).operation {
+                wire::STAT => body[112..128].fill(0),
+                wire::VERSION_STAT if wire::header(request).name_length == 0 => {
+                    body[64..80].fill(0)
+                }
+                wire::DOMAIN_STAT => body[56..64].fill(0),
+                _ => {}
+            }
+        }
+        assert_eq!(wire::header(&small), wire::header(&large));
+        assert_eq!(small[..], large[..]);
+        Ok(answers[1])
+    }
+}
+
+#[test]
+fn a_large_volume_answers_like_a_small_one() {
+    let mut disks = [Sparse::default(), Sparse::default()];
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut random = move |below: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % below
+    };
+    let mut done = [0; 9];
+    for session in 1..6 {
+        let mut small = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+        small
+            .mount_scoped(&mut disks[0], VOLUME_SECTORS_V5)
+            .unwrap();
+        let mut large = mount(&mut disks[1]);
+        for turn in 0..160 {
+            let domain = (random(4) == 0) as usize;
+            let mut both = Client::new(
+                Both {
+                    small: &mut small,
+                    large: &mut large,
+                    disks: &mut disks,
+                    domain,
+                },
+                EPOCH,
+                session * 100_000 + turn * 100,
+            );
+            let object = (domain * 8) as u64 + random(8);
+            let stat = both.stat(object);
+            let revision = match &stat {
+                Ok(stat) => stat.revision,
+                Err((_, revision)) => *revision,
+            };
+            // Now and then a revision that is out of date.
+            let expected = revision.saturating_sub((random(12) == 0) as u64);
+            let slot = 1 + random(2) as usize;
+            let which = random(9) as usize;
+            let ok = match which {
+                0 | 1 => {
+                    let length = random(4000) * (random(4) != 0) as u64;
+                    save(&mut both, object, expected, length as usize).is_ok()
+                }
+                2 => both.rename(object, expected, b"other").is_ok(),
+                3 => both.delete(object, expected).is_ok(),
+                4 => both.purge(object, expected).is_ok(),
+                5 => both.restore(object, expected, slot).is_ok(),
+                6 => both.meta(object, expected, 3, 2, random(3) as u8).is_ok(),
+                7 => {
+                    let index = 1 + random(2) as usize;
+                    let old = both.collection_stat(domain, index).unwrap().revision;
+                    let name = &b"group"[..random(6) as usize];
+                    both.collection(domain, index, old, name).is_ok()
+                }
+                _ => {
+                    let op = [wire::SUB_META, wire::SUB_DELETE, wire::SUB_PURGE];
+                    let subs = [wire::SubOp {
+                        index: (object % 8) as u8,
+                        op: op[random(3) as usize],
+                        collection: 0,
+                        tags: 0,
+                        expected,
+                        kind: 0,
+                    }];
+                    both.transact(domain, &subs).is_ok()
+                }
+            };
+            done[which] += ok as usize;
+            if let Ok(stat) = both.stat(object) {
+                read(&mut both, object, stat.revision, stat.length).unwrap();
+                let _ = both.version_stat(object, stat.revision, slot);
+            }
+            both.domain_stat(domain).unwrap();
+            let mut out = [wire::ListEntry::EMPTY; 8];
+            both.list(domain, &mut out).unwrap();
+            both.search(domain, 0, b"name", &mut out).unwrap();
+        }
+    }
+    assert!(done.iter().all(|count| *count > 9), "{done:?}");
+}
+
+/// Every write and flush is a place where the power can go; the volume then opens with the
+/// state before or after, in the documents and in the domains of the root.
+#[test]
+fn a_power_cut_keeps_every_domain_whole() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    for domain in 0..4 {
+        let object = domain as u64 * 8;
+        save(
+            &mut client(&mut service, &mut first, domain, 1),
+            object,
+            0,
+            900,
+        )
+        .unwrap();
+    }
+    for domain in 0..4 {
+        let object = domain as u64 * 8;
+        for cut in 0.. {
+            let mut disk = Sparse {
+                cut: Some(cut),
+                ..Sparse::of(first.durable.clone())
+            };
+            let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+            let mounted = service.mount_large(&mut disk, SMALL, VOLUME);
+            let saved = mounted.is_ok()
+                && save(
+                    &mut client(&mut service, &mut disk, domain, 50),
+                    object,
+                    1,
+                    1200,
+                )
+                .is_ok();
+            for keep in [0, 1, 2, usize::MAX] {
+                let image = disk.after(|index| index % 3 < keep, None);
+                let mut disk = Sparse::of(image);
+                let mut service = mount(&mut disk);
+                for other in 0..4 {
+                    let id = other as u64 * 8;
+                    let mut client = client(&mut service, &mut disk, other, 90);
+                    let stat = client.stat(id).unwrap();
+                    assert!(!saved || other != domain || stat.revision == 2);
+                    assert!(stat.revision == 1 || other == domain && stat.revision == 2);
+                    let length = [900, 1200][stat.revision as usize - 1];
+                    assert_eq!(
+                        read(&mut client, id, stat.revision, length).unwrap().len(),
+                        length
+                    );
+                    save(&mut client, id, stat.revision, 30).unwrap();
+                }
+            }
+            if saved {
+                break;
+            }
+        }
+    }
+}
+
+/// Two lost writes of one free map page: the save that finds out repairs the volume, and no
+/// later save takes a block that is in use, also after a restart.
+#[test]
+fn a_free_map_that_disagrees_is_repaired_at_once() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 0, 1), 7, 0, 0).unwrap();
+    let mut store = Box::new(volume_core::store::Store::EMPTY);
+    store.open(&mut disk.clone(), SMALL, true).unwrap();
+    let page = store.layout().record_pages();
+    let good = store.layout().sector(page, store.table().root.second(page));
+    let old: Vec<_> = (good..good + 8)
+        .map(|at| disk.durable.get(&at).copied().unwrap_or([0; SECTOR]))
+        .collect();
+    let places = [false, true].map(|second| store.layout().sector(page, second));
+    for revision in 0..3 {
+        save(
+            &mut client(&mut service, &mut disk, 0, 10 + revision),
+            0,
+            revision,
+            9000,
+        )
+        .unwrap();
+    }
+    // The last root does not name the page, so nobody can see it at the start.
+    save(&mut client(&mut service, &mut disk, 0, 30), 7, 1, 0).unwrap();
+    for at in places {
+        for (sector, bytes) in (at..).zip(&old) {
+            disk.durable.insert(sector, *bytes);
+        }
+    }
+    let mut service = mount(&mut disk);
+    let refused = save(&mut client(&mut service, &mut disk, 0, 40), 0, 3, 5000);
+    assert_eq!(refused, Err(Status::Corrupt));
+    for _ in 0..2 {
+        let mut client = client(&mut service, &mut disk, 0, 50);
+        let revision = client
+            .stat(1)
+            .map_or_else(|(_, revision)| revision, |stat| stat.revision);
+        save(&mut client, 1, revision, 9000).unwrap();
+        assert_eq!(read(&mut client, 0, 3, 9000).unwrap().len(), 9000);
+        for slot in 1..3 {
+            client.read_version(0, 3, slot, 9000, |_, _| {}).unwrap();
+        }
+        service = mount(&mut disk);
+    }
+}
+
+/// While a page cannot be read at all, no domain may write a root: a repair needs this one.
+#[test]
+fn no_domain_writes_a_root_on_a_volume_that_needs_a_repair() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 700).unwrap();
+    save(&mut client(&mut service, &mut disk, 0, 5), 6, 0, 700).unwrap();
+    let generation = service.table().generation;
+    let mut store = Box::new(volume_core::store::Store::EMPTY);
+    store.open(&mut disk.clone(), SMALL, true).unwrap();
+    for second in [false, true] {
+        disk.broken.insert(store.layout().sector(0, second));
+    }
+    let mut service = mount(&mut disk);
+    for domain in 0..4 {
+        let mut client = client(&mut service, &mut disk, domain, 20);
+        let object = domain as u64 * 8 + 6;
+        let revision = (domain == 0) as u64;
+        assert_eq!(save(&mut client, object, revision, 10), Err(Status::Access));
+    }
+    assert_eq!(service.table().generation, generation);
+    // The lost record is never shown as a place that is free.
+    let mut client_ = client(&mut service, &mut disk, 0, 40);
+    assert_eq!(client_.stat(0).err(), Some((Status::Io, 0)));
+    assert_eq!(read(&mut client_, 6, 1, 700).unwrap().len(), 700);
+    client_.shutdown(0).unwrap();
+    // The drive reads again: everything is back.
+    disk.broken.clear();
+    let mut service = mount(&mut disk);
+    let mut client = client(&mut service, &mut disk, 0, 60);
+    assert_eq!(read(&mut client, 0, 1, 700).unwrap().len(), 700);
+    save(&mut client, 0, 1, 10).unwrap();
+}
+
+#[test]
+fn an_app_leaves_room_for_files() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut store = Box::new(volume_core::store::Store::EMPTY);
+    save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 10).unwrap();
+    // Take all space but one largest document and a bit.
+    store.open(&mut disk, SMALL, false).unwrap();
+    let begin = |store: &mut volume_core::store::Store, disk: &mut Sparse, document, length| {
+        store
+            .begin(disk, &[], document, 0, b"x", length)
+            .map(|_| ())
+    };
+    let mut document = 32;
+    let mut size = volume_core::store::ONE_COMMIT;
+    while size >= CHUNK as u64 {
+        if begin(
+            &mut store,
+            &mut disk,
+            document,
+            size + (MAX_LENGTH + 4 * CHUNK) as u64,
+        )
+        .is_err()
+        {
+            size /= 2;
+            continue;
+        }
+        let mut upload = store
+            .begin(&mut disk, &[], document, 0, b"x", size)
+            .unwrap();
+        store
+            .append(&mut disk, &mut upload, &vec![1; size as usize])
+            .unwrap();
+        store.commit(&mut disk, &upload, 1).unwrap();
+        document += 1;
+    }
+    let mut service = mount(&mut disk);
+    service.grant(0, 0, 1, true).unwrap();
+    let begin = |service: &mut Service, disk: &mut Sparse, binding, id, length: usize| {
+        let mut header = wire::Header::new(wire::BEGIN, id, EPOCH, 0);
+        (header.revision, header.aux, header.name_length) = (1, length as u64, 4);
+        header.length = 4;
+        let body = wire::encode(&header, b"name");
+        wire::header(&service.handle_bound(0, binding, &body, disk)).status
+    };
+    let app = |service: &mut Service, disk: &mut Sparse, id, length| {
+        begin(service, disk, Binding::Object(0), id, length)
+    };
+    assert_eq!(app(&mut service, &mut disk, 70, CHUNK), 0);
+    assert_eq!(
+        app(&mut service, &mut disk, 71, MAX_LENGTH),
+        Status::Quota as i32
+    );
+    assert_eq!(
+        begin(&mut service, &mut disk, Binding::Full, 72, MAX_LENGTH),
+        0
+    );
+}
+
+#[test]
+fn something_else_on_the_range_is_refused_and_not_written() {
+    let page = volume_core::page::Layout::of(SMALL)
+        .unwrap()
+        .sector(0, false);
+    for sector in [300, page, SMALL - 1] {
+        let mut disk = Sparse::default();
+        disk.durable.insert(sector, [9; SECTOR]);
+        let before = disk.durable.clone();
+        let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+        assert_eq!(service.mount_large(&mut disk, SMALL, VOLUME), Ok(true));
+        let refused = save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 10);
+        assert_eq!(refused, Err(Status::Foreign));
+        assert!(disk.durable == before && disk.pending.is_empty());
+    }
+    // Without a random number no volume is made.
+    let mut disk = Sparse::default();
+    let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+    assert_eq!(service.mount_large(&mut disk, SMALL, [0; 16]), Ok(false));
+    let refused = save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 10);
+    assert_eq!(refused, Err(Status::Invalid));
+    assert!(disk.durable.is_empty() && disk.pending.is_empty());
+}
+
+/// Pages of a save that broke off lie above the root. A commit of another domain may not
+/// lift the root over them.
+#[test]
+fn another_domain_does_not_make_a_failed_save_valid() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    for number in 0.. {
+        let mut disk = Sparse::of(first.durable.clone());
+        let mut service = mount(&mut disk);
+        disk.fail_change = Some(disk.changes + number);
+        if save(&mut client(&mut service, &mut disk, 0, 10), 0, 1, 1200).is_ok() {
+            assert!(number > 10, "{number}");
+            break;
+        }
+        if service.uncertain() {
+            continue;
+        }
+        save(&mut client(&mut service, &mut disk, 1, 20), 8, 0, 50).unwrap();
+        let mut service = mount(&mut disk);
+        let mut client = client(&mut service, &mut disk, 0, 30);
+        assert_eq!(
+            read(&mut client, 0, 1, 900).unwrap().len(),
+            900,
+            "change {number}"
+        );
+    }
+}
+
+/// The newest root cannot be read for a moment: the volume opens with the one before, and
+/// nothing that only the newest one names is wiped.
+#[test]
+fn a_root_that_cannot_be_read_for_a_moment_costs_nothing() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    for (domain, revision) in [(2, 0), (2, 1), (0, 0), (0, 1), (1, 0), (2, 2)] {
+        let object = domain as u64 * 8;
+        save(
+            &mut client(&mut service, &mut first, domain, 1 + revision),
+            object,
+            revision,
+            900,
+        )
+        .unwrap();
+    }
+    let slot = Table::slot(service.table().generation);
+    let mut refused = 0;
+    for index in 0..66 {
+        let mut disk = Sparse::of(first.durable.clone());
+        disk.unreadable
+            .insert(volume_core::table::address_v7(slot, index));
+        let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+        service.mount_large(&mut disk, SMALL, VOLUME).unwrap();
+        let saved = save(&mut client(&mut service, &mut disk, 2, 30), 16, 2, 10);
+        refused += usize::from(saved == Err(Status::Access));
+        disk.unreadable.clear();
+        let mut service = mount(&mut disk);
+        for (domain, revision) in [(0, 2), (1, 1), (2, 3)] {
+            let mut client = client(&mut service, &mut disk, domain, 60);
+            read(&mut client, domain as u64 * 8, revision, 900).unwrap();
+        }
+    }
+    assert!(refused > 0);
+}
+
+/// Reads, or one write, that fail for a moment, at every place of an operation: the service never shows an
+/// older state as the present one, and works on without a restart.
+#[test]
+fn a_moment_without_reads_never_shows_an_older_state() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    let step = |client: &mut Client<One>, step: usize| match step {
+        0 => save(client, 0, 1, 1200),
+        1 => client.rename(0, 1, b"other"),
+        2 => client.delete(0, 1).map_err(|(status, _)| status),
+        _ => client.purge(0, 1).map_err(|(status, _)| status),
+    };
+    let mut hidden = 0;
+    for operation in 0..4 {
+        for more in [0, 1, 3, 7] {
+            for number in 0.. {
+                let mut disk = Sparse::of(first.durable.clone());
+                let mut service = mount(&mut disk);
+                if more == 0 {
+                    disk.fail_change = Some(disk.changes + number);
+                } else {
+                    (disk.fail_read, disk.fail_more) = (Some(number), more);
+                }
+                let result = step(&mut client(&mut service, &mut disk, 0, 10), operation);
+                let done = disk.fail_read.take().is_some() || disk.fail_change.take().is_some();
+                disk.fail_more = 0;
+                if service.uncertain() {
+                    continue;
+                }
+                let mut again = client(&mut service, &mut disk, 0, 30);
+                let seen = |result| match result {
+                    Ok(volume_core::client::Stat { revision, .. }) => Some((Status::Ok, revision)),
+                    Err((Status::Io, _)) => None,
+                    Err((status, revision)) => Some((status, revision)),
+                };
+                let shown = seen(again.stat(0));
+                hidden += usize::from(shown.is_none());
+                if let (Some((_, revision)), Ok(new)) = (shown, result) {
+                    assert_eq!(revision, new, "{operation} {more} {number}");
+                }
+                let real = {
+                    let mut disk = Sparse::of(disk.durable.clone());
+                    let mut service = mount(&mut disk);
+                    let real = seen(client(&mut service, &mut disk, 0, 50).stat(0)).unwrap();
+                    real
+                };
+                assert!(
+                    shown.is_none_or(|shown| shown == real),
+                    "{operation} {more} {number}"
+                );
+                let last = save(&mut client(&mut service, &mut disk, 0, 40), 0, real.1, 30);
+                assert!(
+                    last.is_ok(),
+                    "{operation} {more} {number} {result:?} {last:?}"
+                );
+                if done {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(hidden > 0);
+}
+
+/// A collection stays while a document that cannot be read may be in it.
+#[test]
+fn a_collection_stays_while_a_record_cannot_be_read() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    let mut setup = client(&mut service, &mut first, 0, 1);
+    save(&mut setup, 0, 0, 90).unwrap();
+    setup.collection(0, 1, 0, b"Work").unwrap();
+    setup.meta(0, 1, 0, 0, 1).unwrap();
+    for (number, forever) in (0..60).flat_map(|number| [(number, false), (number, true)]) {
+        let mut disk = Sparse::of(first.durable.clone());
+        let mut service = mount(&mut disk);
+        (disk.fail_read, disk.fail_more) = (Some(number), if forever { usize::MAX } else { 5 });
+        let _ = client(&mut service, &mut disk, 0, 10).rename(0, 2, b"other");
+        let removed = client(&mut service, &mut disk, 0, 20).collection(0, 1, 1, b"");
+        assert!(removed.is_err(), "{number} {forever}");
+    }
+}
+
+/// One disk serves every domain: what a failed flush of one domain dropped may belong to
+/// another. Its save then fails, or everything it saved can be read.
+#[test]
+fn a_failed_write_or_flush_of_one_domain_never_makes_another_lose_what_it_saved() {
+    let commit = |service: &mut Service, disk: &mut Sparse, domain: usize, id| {
+        let mut header = Header::new(wire::COMMIT, id, EPOCH, (domain * PER_DOMAIN) as u64);
+        header.aux = SECTOR as u64;
+        let reply = service.handle(domain, &wire::encode(&header, &[]), disk);
+        Status::from_code(i64::from(wire::header(&reply).status))
+    };
+    let text = |domain: usize| move |_: usize, out: &mut [u8]| out.fill(b'a' + domain as u8);
+    let mut ended = 0;
+    for (waiting, failing) in (0..DOMAINS).flat_map(|a| (0..DOMAINS).map(move |b| (a, b))) {
+        if waiting == failing {
+            continue;
+        }
+        for number in 0.. {
+            let mut disk = Sparse::default();
+            let mut service = mount(&mut disk);
+            save(&mut client(&mut service, &mut disk, 0, 1), 1, 0, 90).unwrap();
+            let [first, second] = [waiting, failing].map(|domain| {
+                client(&mut service, &mut disk, domain, 100)
+                    .write_partial(
+                        (domain * PER_DOMAIN) as u64,
+                        0,
+                        b"n",
+                        SECTOR,
+                        SECTOR,
+                        text(domain),
+                    )
+                    .unwrap()
+            });
+            disk.fail_change = Some(disk.changes + number);
+            commit(&mut service, &mut disk, failing, second);
+            if disk.fail_change.is_some() {
+                assert!(number > 1);
+                break;
+            }
+            let saved = commit(&mut service, &mut disk, waiting, first);
+            let object = (waiting * PER_DOMAIN) as u64;
+            if saved == Status::Ok {
+                let mut service = mount(&mut disk);
+                let mut client = client(&mut service, &mut disk, waiting, 200);
+                let content = read(&mut client, object, 1, SECTOR);
+                assert_eq!(content, Ok(vec![b'a' + waiting as u8; SECTOR]));
+            } else {
+                ended += 1;
+            }
+        }
+    }
+    assert!(ended > 0);
+}
+
+/// A repair at the start overwrites the damaged root. The answer stays (#1862).
+#[test]
+fn a_damaged_newest_root_is_reported_and_an_older_one_is_not() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    for revision in 0..3 {
+        save(
+            &mut client(&mut service, &mut disk, 0, 1 + revision),
+            0,
+            revision,
+            90,
+        )
+        .unwrap();
+    }
+    let newest = service.table().generation;
+    let lost = |sectors: &[u64], unreadable: bool| {
+        let mut disk = Sparse::of(disk.durable.clone());
+        for sector in sectors {
+            if unreadable {
+                disk.broken.insert(*sector);
+            } else {
+                disk.durable.get_mut(sector).unwrap()[100] ^= 0x40;
+            }
+        }
+        let mut service = mount(&mut disk);
+        assert!(!service.uncertain(), "{sectors:?}");
+        let answers: Vec<_> = (0..DOMAINS)
+            .map(|domain| {
+                client(&mut service, &mut disk, domain, 90)
+                    .change_lost(domain)
+                    .unwrap()
+            })
+            .collect();
+        assert!(answers.iter().all(|answer| *answer == answers[0]));
+        answers[0]
+    };
+    let copy = |generation| {
+        let count = table::copy_sectors(service.table().format);
+        (0..count).map(move |index| table::address_v7(Table::slot(generation), index))
+    };
+    assert!(!lost(&[], false));
+    for unreadable in [false, true] {
+        for sector in copy(newest) {
+            assert!(lost(&[sector], unreadable), "{sector} {unreadable}");
+        }
+        for sector in copy(newest - 1) {
+            assert!(!lost(&[sector], unreadable), "{sector} {unreadable}");
+        }
+    }
+}

@@ -16,9 +16,11 @@ pub mod archive;
 pub mod client;
 pub mod foreign;
 pub mod notice;
+pub mod page;
 #[cfg(feature = "seal")]
 pub mod seal;
 pub mod service;
+pub mod store;
 pub mod table;
 pub mod upload;
 pub mod ustar;
@@ -116,6 +118,9 @@ pub enum Status {
     /// other data that is not ours; every request is refused and nothing is
     /// written. Distinct from Access (no permission).
     Foreign = -29,
+    /// A newer release wrote the volume. It is not damaged: nothing is written, repaired
+    /// or made again.
+    Newer = -35,
 }
 
 impl Status {
@@ -139,6 +144,7 @@ impl Status {
             -24 => Self::Quarantined,
             -26 => Self::RemountRefused,
             -29 => Self::Foreign,
+            -35 => Self::Newer,
             _ => Self::Protocol,
         }
     }
