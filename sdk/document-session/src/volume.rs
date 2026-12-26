@@ -583,9 +583,15 @@ impl<T: Transport> VolumeSession<T> {
         selector: usize,
         out: &mut [u8],
     ) -> Result<(), Error> {
-        self.read_chunks(object, revision, selector, 0..out.len(), |offset, bytes| {
-            out[offset..offset + bytes.len()].copy_from_slice(bytes);
-        })
+        self.read_chunks(
+            object,
+            revision,
+            selector,
+            0..out.len(),
+            &mut |offset, bytes| {
+                out[offset..offset + bytes.len()].copy_from_slice(bytes);
+            },
+        )
     }
 
     /// Refuse a version that carries the project signature. Read-only.
@@ -611,7 +617,7 @@ impl<T: Transport> VolumeSession<T> {
         revision: u64,
         selector: usize,
         range: Range<usize>,
-        mut consume: impl FnMut(usize, &[u8]),
+        consume: &mut dyn FnMut(usize, &[u8]),
     ) -> Result<(), Error> {
         let mut offset = range.start;
         while offset < range.end {
@@ -1713,7 +1719,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 entry.revision,
                 0,
                 0..stat.length,
-                |_, bytes| {
+                &mut |_, bytes| {
                     sum = volume_core::checksum_update(sum, bytes);
                 },
             )
@@ -1941,7 +1947,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.idle()?;
         let end = offset.checked_add(out.len()).ok_or(Error::InvalidRequest)?;
         self.session
-            .read_chunks(object, revision, 0, offset..end, |at, bytes| {
+            .read_chunks(object, revision, 0, offset..end, &mut |at, bytes| {
                 out[at - offset..][..bytes.len()].copy_from_slice(bytes)
             })
             .map_err(stale_is_conflict)

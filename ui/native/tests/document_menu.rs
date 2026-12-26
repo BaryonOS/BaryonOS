@@ -1064,39 +1064,119 @@ fn deleting_the_first_table_keeps_the_second_eligible_during_another_handover() 
 }
 
 #[test]
-fn a_document_in_the_place_of_a_deleted_one_is_not_given_to_sheets() {
+fn sheets_renewal_depends_on_the_result_of_deletion() {
+    use nieuw_os_document_session::volume::Error as StorageError;
     for from_list in [true, false] {
-        let mut sequence = 0;
-        scenario(EditMode::ReadWrite, move |host, ui| {
-            table(host, ui, b"cijfers.csv");
-            activate(ui, SemanticId::DocumentMenu);
-            activate(ui, SemanticId::OpenInSheets);
-            let first = ui.take_handover().unwrap();
-            ui.handed_over(first, true).unwrap();
-            if from_list {
-                ui.refresh().unwrap();
-                let row = ui
-                    .view()
-                    .objects
-                    .iter()
-                    .position(|o| o.object == 1)
-                    .unwrap();
-                while ui.view().focus != nieuw_os_materiaal::controller::Focus::Object(row) {
-                    send(ui, &mut sequence, key(PhysicalKey::Tab, false, false));
-                }
-                send(ui, &mut sequence, key(PhysicalKey::Delete, false, false));
-            } else {
-                ui.open(1).unwrap();
+        for failure in [
+            None,
+            Some(VolumeStatus::Stale),
+            Some(VolumeStatus::Busy),
+            Some(VolumeStatus::Unknown),
+            Some(VolumeStatus::NotFound),
+        ] {
+            scenario(EditMode::ReadWrite, move |host, ui| {
+                table(host, ui, b"cijfers.csv");
                 activate(ui, SemanticId::DocumentMenu);
-                activate(ui, SemanticId::DeleteDocument);
-            }
-            assert_eq!(ui.view().status, Status::Deleted);
-            host.borrow_mut().reuse(1, b"dagboek.txt", b"private");
-            let next = common::replacement(host);
-            ui.replace_volume(common::volume(&next)).unwrap();
-            assert_eq!(grants(&next), []);
-            assert_eq!(ui.take_handover(), None);
-        });
+                activate(ui, SemanticId::OpenInSheets);
+                let first = ui.take_handover().unwrap();
+                ui.handed_over(first, true).unwrap();
+                let mut sequence = 0;
+                if from_list {
+                    ui.refresh().unwrap();
+                    let row = ui
+                        .view()
+                        .objects
+                        .iter()
+                        .position(|o| o.object == 1)
+                        .unwrap();
+                    while ui.view().focus != Focus::Object(row) {
+                        send(ui, &mut sequence, key(PhysicalKey::Tab, false, false));
+                    }
+                } else {
+                    ui.open(1).unwrap();
+                    activate(ui, SemanticId::DocumentMenu);
+                }
+                if let Some(reason) = failure {
+                    if reason == VolumeStatus::Stale {
+                        host.borrow_mut()
+                            .seed_named(1, b"cijfers.csv", b"a;b\n3;4\n");
+                    } else if reason == VolumeStatus::NotFound {
+                        host.borrow_mut().delete(1);
+                    } else {
+                        host.borrow_mut().refuse.push((wire::DELETE, 0, reason));
+                    }
+                }
+                let result = if from_list {
+                    ui.deliver(InputEnvelope {
+                        epoch: INPUT_EPOCH,
+                        sequence: sequence + 1,
+                        generation: 1,
+                        event: key(PhysicalKey::Delete, false, false),
+                    })
+                } else {
+                    ui.activate_semantic(SemanticId::DeleteDocument, ui.view().generation)
+                };
+                match failure {
+                    None => {
+                        result.unwrap();
+                        assert_eq!(ui.view().status, Status::Deleted);
+                    }
+                    Some(VolumeStatus::Stale) => {
+                        assert_eq!(result, Err(Error::Storage(StorageError::Conflict)));
+                        if from_list {
+                            assert!(!host
+                                .borrow()
+                                .requests
+                                .iter()
+                                .any(|h| h.operation == wire::DELETE));
+                        }
+                    }
+                    Some(VolumeStatus::NotFound) => {
+                        assert!(
+                            matches!(
+                                result,
+                                Err(Error::Storage(StorageError::NotFound { object: 1, .. }))
+                            ),
+                            "{result:?}"
+                        );
+                    }
+                    Some(reason) => {
+                        assert_eq!(result, Err(Error::Storage(StorageError::Service(reason))))
+                    }
+                }
+                if failure == Some(VolumeStatus::Unknown) {
+                    host.borrow_mut().delete(1);
+                }
+                let removed = matches!(
+                    failure,
+                    None | Some(VolumeStatus::Unknown | VolumeStatus::NotFound)
+                );
+                if removed {
+                    host.borrow_mut().reuse(1, b"dagboek.txt", b"private");
+                }
+                let next = common::replacement(host);
+                ui.replace_volume(common::volume(&next)).unwrap();
+                if removed {
+                    assert_eq!(grants(&next), []);
+                    assert_eq!(ui.take_handover(), None);
+                } else {
+                    let revision = if failure == Some(VolumeStatus::Stale) {
+                        2
+                    } else {
+                        1
+                    };
+                    assert_eq!(grants(&next), [(1, revision, 0, 1)]);
+                    assert_eq!(
+                        ui.take_handover(),
+                        Some(Notice {
+                            again: true,
+                            revision,
+                            ..first
+                        })
+                    );
+                }
+            });
+        }
     }
 }
 

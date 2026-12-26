@@ -689,13 +689,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
-    /// Another document can take the place of a deleted one, and the person did not open
-    /// that one in Sheets. Before the request, so a lost answer changes nothing here.
-    fn leaves_sheets(&mut self, object: u64) {
-        self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
-        self.offered = self.offered.filter(|(open, _)| *open != object);
-    }
-
     /// A confirmation can select a grant Files already gave, never create a new one.
     pub fn sheets_holds(&mut self, object: u64, epoch: u64) {
         if epoch != self.document.volume_epoch() {
@@ -1963,6 +1956,27 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.show_draft();
         self.invalidate()
     }
+    #[inline(never)]
+    fn finish_delete(
+        &mut self,
+        object: u64,
+        result: Result<u64, StorageError>,
+    ) -> Result<(), Error> {
+        // A refusal leaves the table open. After a deletion or a lost answer,
+        // another document could occupy the slot by the time storage returns.
+        if result.is_ok()
+            || (self.document.is_uncertain() && !matches!(result, Err(StorageError::Uncertain)))
+            || matches!(result, Err(StorageError::NotFound { .. }))
+        {
+            self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
+            self.offered = self.offered.filter(|(open, _)| *open != object);
+        }
+        result.map_err(|error| self.failed(Error::Storage(error)))?;
+        self.history.clear();
+        self.workspace.metadata = None;
+        self.status = Status::Deleted;
+        Ok(())
+    }
     /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
     /// revision is the CAS token: a document changed since listing is a
     /// Conflict, never a silent delete of newer content.
@@ -1977,13 +1991,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
-        self.leaves_sheets(entry.object);
-        self.document
-            .delete_listed(&entry)
-            .map_err(|error| self.failed(Error::Storage(error)))?;
-        self.history.clear();
-        self.workspace.metadata = None;
-        self.status = Status::Deleted;
+        let result = self.document.delete_listed(&entry);
+        self.finish_delete(entry.object, result)?;
         // The row is gone even if relisting fails. Keep keyboard focus on
         // a real control until a fresh list supplies a valid row.
         self.focus = Focus::Refresh;
@@ -2009,15 +2018,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             .draft()
             .map(|d| (d.object, d.loaded_revision))
             .ok_or(Error::InvalidInput)?;
-        self.leaves_sheets(object);
-        if let Err(error) = self.document.delete(revision) {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        self.history.clear();
-        self.workspace.metadata = None;
+        let result = self.document.delete(revision);
+        self.finish_delete(object, result)?;
         self.screen = Screen::Material;
         self.focus = self.first_focus();
-        self.status = Status::Deleted;
         self.refresh_after_library_change()
     }
     /// Same initial focus as the constructor: New is disabled read-only.
