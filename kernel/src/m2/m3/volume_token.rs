@@ -12,6 +12,50 @@ const TOKEN_MAGIC: &[u8] = b"BARYON-INSTALL-1";
 /// No timer runs yet.
 const LIMIT: u64 = 1 << 35;
 
+const HEADER: Operation = Operation::Read {
+    sector: 1,
+    offset: 0,
+    length: 512,
+};
+
+fn matches(device: &Device, header: &[u8; 512]) -> bool {
+    let BootDisk::Captured { drive, .. } = crate::m2::disk() else {
+        return false;
+    };
+    let live = device.negotiated();
+    drive
+        .identity
+        .matches_disk(live.block_size, live.capacity, header)
+}
+
+/// The broker cannot wait for the disk on a timer tick. Keep the lane in reset
+/// until the new device has answered the same identity check as at boot.
+pub(super) fn check_after_reset(lane: &mut Lane, now: u64) {
+    let device = lane.device.as_mut().unwrap();
+    let valid = if now >= lane.reset_deadline {
+        false
+    } else if lane.checking_header {
+        device_access();
+        match device.poll(0) {
+            Ok(None) => return,
+            Ok(Some((header, Completion::Success))) => matches(device, &header),
+            _ => false,
+        }
+    } else {
+        if publish(device, HEADER, None).is_some() {
+            lane.checking_header = true;
+            return;
+        }
+        false
+    };
+    lane.checking_header = false;
+    if !valid {
+        device_access();
+        device.begin_reset();
+    }
+    lane.finish_reset(valid);
+}
+
 /// At every start from an installed disk. Never the medium or another disk: only
 /// the disk that the loader recorded has a store range.
 pub(super) fn erase() {
@@ -21,6 +65,13 @@ pub(super) fn erase() {
     // Without the recorded disk no process gets a disk in this start.
     if crate::m2::disk().virtio_start(device(), 1).is_none() {
         return;
+    }
+    // The slot and capacity alone also match a replacement of the same size.
+    let Some(header) = request(HEADER, None) else {
+        stop(b"IDENTITY_READ")
+    };
+    if !matches(runtime().lanes[0].device.as_ref().unwrap(), &header) {
+        stop(b"IDENTITY")
     }
     let sector = store.first + TOKEN_AT;
     let read = || {
@@ -54,16 +105,22 @@ pub(super) fn erase() {
     serial::write(b"INSTALL_TOKEN:ERASED\n");
 }
 
+fn publish(device: &mut Device, operation: Operation, input: Option<&[u8]>) -> Option<()> {
+    device_access();
+    device.prepare_operation(operation, input, false).ok()?;
+    device_access();
+    device.publish_prepared(false).ok()
+}
+
 /// One request, before the broker has any. The content of a sector that was read.
 fn request(operation: Operation, input: Option<&[u8]>) -> Option<[u8; 512]> {
     let device = runtime().lanes[0].device.as_mut()?;
-    device.prepare_operation(operation, input, false).ok()?;
-    device_access();
-    device.publish_prepared(false).ok()?;
+    publish(device, operation, input)?;
     // SAFETY: RDTSC exists on every x86-64 processor and reads a counter only.
     let now = || unsafe { core::arch::x86_64::_rdtsc() };
     let start = now();
     while now().wrapping_sub(start) < LIMIT {
+        device_access();
         match device.poll(0) {
             Ok(None) => core::hint::spin_loop(),
             Ok(Some((data, Completion::Success))) => return Some(data),
@@ -75,6 +132,11 @@ fn request(operation: Operation, input: Option<&[u8]>) -> Option<[u8; 512]> {
 
 /// The next start tries again. The text stays when the machine may not restart.
 fn stop(reason: &[u8]) -> ! {
+    // No broker will run to revoke bus mastering after this boot failure.
+    if let Some(device) = runtime().lanes[0].device.as_mut() {
+        device_access();
+        device.begin_reset();
+    }
     const TEXT: [&[u8]; 4] = [
         b"Baryon OS did not start.",
         b"The disk did not accept a change.",

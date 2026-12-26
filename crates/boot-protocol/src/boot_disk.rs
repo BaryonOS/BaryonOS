@@ -168,6 +168,15 @@ pub struct Identity {
 }
 
 impl Identity {
+    /// Compare a live disk with the boot record. Capacity counts 512-byte units.
+    /// The primary GPT header must fill one logical sector of the reported size.
+    pub fn matches_disk(&self, sector_bytes: u32, capacity: u64, header: &[u8]) -> bool {
+        self.sector_bytes == sector_bytes
+            && self.size() == Some(capacity)
+            && header.len() == sector_bytes as usize
+            && crate::gpt::disk_guid(header, self.sectors) == Ok(Some(self.guid))
+    }
+
     /// The range of a partition from its table, which counts logical sectors. `None` for a
     /// sector size that is not supported.
     pub fn range(&self, first: u64, count: u64) -> Option<Range> {
