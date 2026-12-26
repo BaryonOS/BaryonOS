@@ -21,6 +21,7 @@ const CORNER: u32 = 16;
 pub(super) struct Place(pub(super) i8, pub(super) i8);
 #[derive(Clone, Copy)]
 struct Wanted {
+    growth: Option<Grown>,
     body: Rect,
     /// Its part of the backing store; `None` waits for room.
     offset: Option<usize>,
@@ -284,6 +285,7 @@ impl Scene {
             return false;
         }
         self.sizes.wanted[index] = Some(Wanted {
+            growth: None,
             body,
             offset,
             place,
@@ -539,7 +541,10 @@ impl Scene {
             let now = self.windows[index].body;
             // One that got less room asks again, unless the person changed its size.
             if grown.map_or(percent == 100, |g| {
-                g.percent == percent && (g.reached == percent || g.to != now)
+                g.percent == percent
+                    && (g.reached == percent
+                        || g.to.width != now.width
+                        || g.to.height != now.height)
             }) || self.shell.closed[index]
                 || !self.holds_pixels(index)
                 || !resizable(index)
@@ -580,22 +585,35 @@ impl Scene {
                     ..from.1
                 })
             };
+            // Compaction can close gaps, but the live picture stays until the new one is ready.
+            let occupied: usize = self.regions().map(|(_, _, len)| len).sum();
             let steps = TEXT_STEPS.map(to).into_iter().zip(TEXT_STEPS).rev();
             let (to, reached) = steps
                 .filter(|step| step.1 <= percent)
-                .find(|(body, _)| needed + area(*body) <= MAX_PIXELS)
+                .find(|(body, _)| {
+                    needed + area(*body) <= MAX_PIXELS
+                        && ((body.width, body.height) == (now.width, now.height)
+                            || occupied + area(*body) <= MAX_PIXELS)
+                })
                 .unwrap_or((now, 0));
+            // Reserve the planned step even if it must wait for later windows to shrink.
+            // Otherwise those windows keep the space and the first one can never grow.
             needed += area(to);
             if to != now && !self.want_body(index, to, None) {
                 continue;
             }
             let grown = self.sizes.grown[index];
-            self.sizes.grown[index] = Some(Grown {
+            let growth = Some(Grown {
                 percent,
                 reached,
                 from,
                 to,
             });
+            if let Some(wanted) = &mut self.sizes.wanted[index] {
+                wanted.growth = growth;
+            } else {
+                self.sizes.grown[index] = growth;
+            }
             if to != now || grown.is_none_or(|g| g.percent != percent) {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
@@ -615,6 +633,9 @@ impl Scene {
         };
         damage.mark(self.paint_bounds(index));
         let old = self.windows[index].body;
+        if wanted.growth.is_some() {
+            self.sizes.grown[index] = wanted.growth;
+        }
         self.sizes.place[index] = wanted.place;
         self.windows[index].offset = wanted.offset.unwrap_or(self.windows[index].offset);
         self.windows[index].body = wanted.body;

@@ -1135,6 +1135,12 @@ fn closing_a_window_frees_room_for_the_requested_text_size() {
     };
     let initial = ask(&mut desk);
     assert_eq!(ask(&mut desk), initial);
+    desk.scene.select(1).unwrap();
+    let (x, y) = (initial.x + 240, initial.y - 40);
+    desk.pointer(x, y, true, true);
+    desk.pointer(x - 64, y, false, true);
+    desk.pointer(x - 64, y, false, false);
+    assert_eq!(desk.scene.windows[1].body.x, initial.x - 64);
     desk.scene.close_leaf(0, &mut desk.damage).unwrap();
     let grown = ask(&mut desk);
     assert!(grown.width > initial.width, "{initial:?} -> {grown:?}");
@@ -1220,4 +1226,43 @@ fn moving_a_height_limited_window_preserves_its_original_size() {
         (restored.width, restored.height),
         (original.width, original.height)
     );
+}
+
+#[test]
+fn refused_growth_keeps_the_original_dimensions() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let initial = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 200);
+    desk.scene.settle_board(false, &mut desk.damage);
+    desk.asked(1);
+    desk.scene.refuse_size(1);
+    confirmed_size(&mut desk, 100);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, initial);
+}
+
+#[test]
+fn growth_leaves_room_for_the_current_picture_until_the_new_one_arrives() {
+    let mut desk = Desk::new(1920, 1080, 1);
+    desk.scene.close_leaf(0, &mut desk.damage).unwrap();
+    desk.scene.select(1).unwrap();
+    let frame = desk.scene.frame(1);
+    let body = desk.scene.windows[1].body;
+    let (x, y) = (frame.x + 1, frame.y + frame.height as i32 - 1);
+    desk.pointer(x, y, true, true);
+    let at = (x + body.width as i32 - 1000, y + 600 - body.height as i32);
+    desk.pointer(at.0, at.1, false, true);
+    desk.pointer(at.0, at.1, false, false);
+    settle(&mut desk);
+    let now = desk.scene.windows[1].body;
+    assert_eq!((now.width, now.height), (1000, 600));
+    confirmed_size(&mut desk, 150);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    let grown = desk.scene.windows[1].body;
+    assert_eq!((grown.width, grown.height), (1250, 750));
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, grown);
 }
