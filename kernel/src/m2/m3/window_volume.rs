@@ -163,16 +163,30 @@ fn clients() -> impl Iterator<Item = (usize, [u64; 2], u64)> {
     .chain(documents::slots().map(|slot| (slot, [720, 728], 960)))
 }
 
-/// Call after every link of the service.
+/// Publish every link, including the first one. Files and Sheets use this
+/// descriptor to confirm which document is open before a replacement.
 #[cfg(all(
     feature = "native-window-session-net",
     not(feature = "test-window-session-net-resolve")
 ))]
-pub(super) fn hold(s: &State) {
+pub(super) fn hold(s: &State, epoch: u64) {
     record().held = [(0, [0; 2]); CLIENTS];
     for (held, (slot, words, _)) in record().held.iter_mut().zip(clients()) {
         if lives(s, slot) {
             *held = (slot, words.map(|at| word(s, slot, at)));
+        }
+    }
+    publish(s, 2 * (epoch - 1), s.processes[VOLUME].pid);
+    #[cfg(feature = "test-window-session-net-recovery")]
+    for (slot, [send, receive], base) in clients() {
+        if lives(s, slot) && word(s, slot, send) != 0 {
+            require(
+                word(s, slot, base) == 2 * (epoch - 1)
+                    && word(s, slot, base + 8) == s.processes[VOLUME].pid
+                    && word(s, slot, base + 16) == word(s, slot, send)
+                    && word(s, slot, base + 24) == word(s, slot, receive),
+                b"STORAGE_BINDING",
+            );
         }
     }
 }
@@ -214,8 +228,7 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
         settings::manifest(s);
     }
     documents::manifest(s);
-    hold(s);
-    publish(s, 2 * (epoch - 1), s.processes[VOLUME].pid);
+    hold(s, epoch);
     Ok(())
 }
 
@@ -244,7 +257,7 @@ fn publish(s: &State, change: u64, pid: u64) {
         if send != 0 && lives(s, slot) {
             // The number is odd while the words change.
             for (at, value) in [
-                (0, change - 1),
+                (0, change | 1),
                 (8, pid),
                 (16, send),
                 (24, receive),

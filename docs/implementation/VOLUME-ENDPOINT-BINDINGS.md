@@ -508,11 +508,13 @@ to 984, the settings service at 200 to 224.
 
 | Word | Meaning |
 |---|---|
-| 960 | the number of the change, as word 1000 |
+| 960 | the number of the change, odd during publication and even afterwards. Zero denotes the initial link when the service and both handles are present. |
 | 968 | the process number of the new storage service; 0: nobody |
 | 976 | the handle to send to it |
 | 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
 
+The kernel publishes the initial link before the clients run. Files and Sheets
+can therefore confirm the open table in epoch 1, before the first replacement.
 The epoch of the new service is half the number of the change plus 1, so a request
 for an older service is refused. When the last attempt failed, process number and
 handles are 0 or closed: nothing stores until the next start.

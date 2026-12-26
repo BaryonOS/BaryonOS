@@ -800,7 +800,7 @@ pub(super) fn manifest(s: &mut State) {
         ))]
         {
             documents::manifest(s);
-            volume::hold(s);
+            volume::hold(s, 1);
         }
     }
     #[cfg(feature = "test-window-session-projects")]
