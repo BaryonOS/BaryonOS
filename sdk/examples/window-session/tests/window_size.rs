@@ -23,14 +23,17 @@ struct Desk {
 }
 impl Desk {
     fn new(width: u32, height: u32, scale: u32) -> Self {
-        let scene = Scene::new(width, height, scale, [17, 29]).unwrap();
+        Self::with_epochs(width, height, scale, &[17, 29])
+    }
+    fn with_epochs(width: u32, height: u32, scale: u32, epochs: &[u64]) -> Self {
+        let scene = Scene::with_apps(width, height, scale, epochs).unwrap();
         let mut desk = Self {
             damage: Damage::new(width, height).unwrap(),
             backing: vec![0; MAX_PIXELS],
             screen: vec![0; (width * height) as usize],
             scene,
         };
-        for index in 0..2 {
+        for index in 0..epochs.len() {
             let body = desk.scene.windows[index].body;
             desk.draw(index, body, OLD);
         }
@@ -1063,4 +1066,241 @@ fn sheets_and_diagnostics_handle_resize_but_photos_and_downloads_do_not() {
     for slot in [2, 5, 6, 7, usize::MAX] {
         assert!(!resizable(slot));
     }
+}
+
+fn confirmed_size(desk: &mut Desk, percent: u16) {
+    use nieuw_os_settings_core::{Settings, Theme};
+    use nieuw_os_settings_volume_example::{encode, proto};
+    let shell = &mut desk.scene.shell;
+    shell.connect_settings(31, 1, 100, 0);
+    let mut reply = shell.take_settings_request().unwrap();
+    let value = encode(Settings::new(Theme::Dark, percent, false).unwrap());
+    reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+    reply[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+    reply[32..40].copy_from_slice(&value.to_le_bytes());
+    assert!(shell.settings_reply(31, 0, proto::TAG, &reply));
+    assert_eq!(shell.text_percent(), percent);
+}
+
+#[test]
+fn windows_grow_with_the_text_and_go_back_exactly() {
+    let step = |desk: &mut Desk, percent| {
+        confirmed_size(desk, percent);
+        desk.scene.settle_board(false, &mut desk.damage);
+    };
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 1), (1920, 1080, 2)] {
+        let mut desk = Desk::new(width, height, scale);
+        let first = [0, 1].map(|index| desk.scene.windows[index].body);
+        for (percent, wide) in [(150, 480), (200, 640), (125, 400), (100, 320)] {
+            step(&mut desk, percent);
+            settle(&mut desk);
+            let bodies = [0, 1].map(|index| desk.scene.windows[index].body);
+            // The backing store has no room for every step on the largest screen.
+            let calculator = bodies[1].width;
+            assert!(calculator >= first[1].width && calculator <= wide * scale);
+            if (width, scale) == (1280, 1) {
+                assert_eq!(calculator, wide, "{percent}");
+            }
+            assert!(bodies[0].width >= first[0].width && bodies[0].height >= first[0].height);
+            for index in [0, 1] {
+                desk.frame_is_on_the_desktop(index);
+            }
+            step(&mut desk, percent);
+            assert_eq!(desk.scene.take_size_request(|_| true), None, "once");
+        }
+        assert_eq!([0, 1].map(|index| desk.scene.windows[index].body), first);
+    }
+}
+#[test]
+fn a_window_in_a_half_stays_there_when_the_text_grows() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.arrow(PhysicalKey::Left);
+    let half = desk.follow(1);
+    confirmed_size(&mut desk, 200);
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.scene.coming_body(1), desk.scene.windows[1].body);
+    assert_eq!(half.0, desk.scene.windows[1].body.width);
+}
+
+#[test]
+fn closing_a_window_frees_room_for_the_requested_text_size() {
+    let mut desk = Desk::new(1920, 1080, 2);
+    confirmed_size(&mut desk, 200);
+    let ask = |desk: &mut Desk| {
+        desk.scene.settle_board(false, &mut desk.damage);
+        settle(desk);
+        desk.scene.windows[1].body
+    };
+    let initial = ask(&mut desk);
+    assert_eq!(ask(&mut desk), initial);
+    desk.scene.select(1).unwrap();
+    let (x, y) = (initial.x + 240, initial.y - 40);
+    desk.pointer(x, y, true, true);
+    desk.pointer(x - 64, y, false, true);
+    desk.pointer(x - 64, y, false, false);
+    assert_eq!(desk.scene.windows[1].body.x, initial.x - 64);
+    desk.scene.close_leaf(0, &mut desk.damage).unwrap();
+    let grown = ask(&mut desk);
+    assert!(grown.width > initial.width, "{initial:?} -> {grown:?}");
+    assert_eq!(ask(&mut desk), grown);
+}
+
+#[test]
+fn stepping_through_text_sizes_leaves_room_for_calculator() {
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65, 77]);
+    let bodies = |desk: &Desk| [0, 1, 3, 4].map(|i| desk.scene.windows[i].body);
+    let initial = bodies(&desk);
+    let apply = |desk: &mut Desk, percent| {
+        confirmed_size(desk, percent);
+        for _ in 0..2 {
+            desk.scene.settle_board(false, &mut desk.damage);
+            settle(desk);
+        }
+        desk.scene.settle_board(false, &mut desk.damage);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+    };
+    apply(&mut desk, 200);
+    let cold = bodies(&desk);
+    assert_eq!(cold[1].width, 640);
+    assert_eq!(cold[0], initial[0]);
+    for percent in [100, 125, 150, 200] {
+        apply(&mut desk, percent);
+    }
+    assert_eq!(bodies(&desk), cold);
+    apply(&mut desk, 100);
+    assert_eq!(bodies(&desk), initial);
+}
+
+#[test]
+fn reopening_a_window_applies_the_text_size_only_once() {
+    check_reopened_size(false);
+    check_reopened_size(true);
+}
+
+fn check_reopened_size(pending: bool) {
+    let mut desk = Desk::new(1280, 720, 1);
+    let initial = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 125);
+    desk.scene.settle_board(false, &mut desk.damage);
+    let grown = desk.scene.coming_body(1);
+    if pending {
+        desk.asked(1);
+    } else {
+        settle(&mut desk);
+    }
+    assert_eq!(grown.width, 400);
+
+    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    desk.scene
+        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+    settle(&mut desk);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, grown);
+
+    confirmed_size(&mut desk, 100);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, initial);
+}
+
+#[test]
+fn moving_a_height_limited_window_preserves_its_original_size() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    let original = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 200);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    let large = desk.scene.windows[1].body;
+    assert!(large.height < original.height * 2);
+    let (x, y) = (large.x + 120, large.y - 20);
+    desk.pointer(x, y, true, true);
+    desk.pointer(x - 64, y, false, true);
+    desk.pointer(x - 64, y, false, false);
+    let moved = desk.scene.windows[1].body;
+    assert_eq!(moved.x, large.x - 64);
+    confirmed_size(&mut desk, 100);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    let restored = desk.scene.windows[1].body;
+    assert_eq!(restored.x, moved.x);
+    assert_eq!(
+        (restored.width, restored.height),
+        (original.width, original.height)
+    );
+}
+
+#[test]
+fn refused_growth_keeps_the_original_dimensions() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let initial = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 200);
+    desk.scene.settle_board(false, &mut desk.damage);
+    desk.asked(1);
+    desk.scene.refuse_size(1);
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    confirmed_size(&mut desk, 125);
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.asked(1).0, 400);
+    desk.scene.refuse_size(1);
+    confirmed_size(&mut desk, 100);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, initial);
+}
+
+#[test]
+fn growth_leaves_room_for_the_current_picture_until_the_new_one_arrives() {
+    let mut desk = Desk::new(1920, 1080, 1);
+    desk.scene.close_leaf(0, &mut desk.damage).unwrap();
+    desk.scene.select(1).unwrap();
+    let frame = desk.scene.frame(1);
+    let body = desk.scene.windows[1].body;
+    let (x, y) = (frame.x + 1, frame.y + frame.height as i32 - 1);
+    desk.pointer(x, y, true, true);
+    let at = (x + body.width as i32 - 1000, y + 600 - body.height as i32);
+    desk.pointer(at.0, at.1, false, true);
+    desk.pointer(at.0, at.1, false, false);
+    settle(&mut desk);
+    let now = desk.scene.windows[1].body;
+    assert_eq!((now.width, now.height), (1000, 600));
+    confirmed_size(&mut desk, 150);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    let grown = desk.scene.windows[1].body;
+    assert_eq!((grown.width, grown.height), (1250, 750));
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, grown);
+}
+
+#[test]
+fn maximizing_before_the_text_resize_binds_retains_the_original_size() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    let original = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 125);
+    desk.scene.settle_board(false, &mut desk.damage);
+    let grown = desk.asked(1);
+    desk.arrow(PhysicalKey::Up);
+    let full = desk.scene.coming_body(1);
+    assert!(full.width > grown.0);
+    desk.bind(1);
+    desk.fill(1, full.width, full.height);
+    desk.arrow(PhysicalKey::Down);
+    settle(&mut desk);
+    let normal = desk.scene.windows[1].body;
+    assert_eq!((normal.width, normal.height), grown);
+    confirmed_size(&mut desk, 100);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, original);
 }

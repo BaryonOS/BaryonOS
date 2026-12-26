@@ -6,6 +6,7 @@
 use super::*;
 use crate::shell::Run;
 use crate::window_size::{request, MIN};
+use nieuw_os_input_core::wire::TEXT_STEPS;
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
 /// How far outside the frame an edge can still be taken. Inside it is as thick as the
@@ -20,6 +21,7 @@ const CORNER: u32 = 16;
 pub(super) struct Place(pub(super) i8, pub(super) i8);
 #[derive(Clone, Copy)]
 struct Wanted {
+    growth: Option<Grown>,
     body: Rect,
     /// Its part of the backing store; `None` waits for room.
     offset: Option<usize>,
@@ -61,6 +63,18 @@ pub(super) struct Sizes {
     last: [Option<(Rect, Option<Place>)>; WINDOWS],
     /// Init refused a size at this time; a way back is asked again after the next input.
     refused: Option<Option<u64>>,
+    refused_growth: [Option<(Option<u64>, u16)>; WINDOWS],
+    grown: [Option<Grown>; WINDOWS],
+}
+/// A window that changed size with the text.
+#[derive(Clone, Copy)]
+struct Grown {
+    percent: u16,
+    reached: u16,
+    /// The text size and the body from before, and what the text made of it. As long as
+    /// the person leaves that alone, a way back is exact.
+    from: (u16, Rect),
+    to: Rect,
 }
 /// A window that makes room for the on-screen keyboard.
 #[derive(Clone, Copy)]
@@ -208,6 +222,9 @@ impl Scene {
     /// Whether every window can still go back to its own size after these have
     /// grown. The old picture stays in the store until the new one is whole.
     pub(super) fn can_go_back(&self, grown: &[(usize, Rect)], placed: bool) -> bool {
+        self.backing_needed(grown, placed) <= MAX_PIXELS
+    }
+    fn backing_needed(&self, grown: &[(usize, Rect)], placed: bool) -> usize {
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
         for i in (0..self.active_count).filter(|&i| {
             // A window that is about to open again has no pixels yet.
@@ -229,7 +246,7 @@ impl Scene {
                 }
             }
         }
-        total + back <= MAX_PIXELS
+        total + back
     }
     /// Asks for another size. `false` when the window stays as it is: it cannot
     /// change, there is no room, or the app has not answered the last question.
@@ -269,6 +286,8 @@ impl Scene {
             return false;
         }
         self.sizes.wanted[index] = Some(Wanted {
+            // A placement may replace a text resize before the app binds it.
+            growth: running.and_then(|wanted| wanted.growth),
             body,
             offset,
             place,
@@ -476,6 +495,9 @@ impl Scene {
     pub fn refuse_size(&mut self, index: usize) {
         if let Some(wanted) = self.sizes.wanted.get_mut(index) {
             if wanted.is_some_and(|w| w.sent && !w.bound) {
+                if let Some(growth) = wanted.and_then(|w| w.growth) {
+                    self.sizes.refused_growth[index] = Some((self.last_activity, growth.percent));
+                }
                 *wanted = None;
                 self.sizes.refused = Some(self.last_activity);
             }
@@ -509,6 +531,106 @@ impl Scene {
             completed
         }
     }
+    /// A window takes the size of the text along, as far as the desktop and the backing
+    /// store have room; with less room it takes a smaller step. One in a half or a
+    /// quarter stays there.
+    pub(super) fn grow_with_text(&mut self, damage: &mut Damage) {
+        let percent = self.shell.text_percent();
+        // Plan from the original sizes so intermediate steps cannot consume the
+        // space needed by an earlier window. Actual resizes still wait for free pixels.
+        let mut origins = [None; WINDOWS];
+        let mut reclaimed = 0;
+        // Files (slot zero) reflows documents within the existing file browser.
+        for index in 1..self.active_count {
+            // A refusal lasts until new input or a different text setting.
+            if self.sizes.refused_growth[index] != Some((self.last_activity, percent)) {
+                self.sizes.refused_growth[index] = None;
+            }
+            let grown = self.sizes.grown[index];
+            let now = self.windows[index].body;
+            // One that got less room asks again, unless the person changed its size.
+            if grown.map_or(percent == 100, |g| {
+                g.percent == percent
+                    && (g.reached == percent
+                        || g.to.width != now.width
+                        || g.to.height != now.height)
+            }) || self.shell.closed[index]
+                || !self.holds_pixels(index)
+                || !resizable(index)
+                || self.retired[index]
+                || self.sizes.lifted[index].is_some()
+                || self.sizes.wanted[index].is_some()
+            {
+                continue;
+            }
+            let from = match grown {
+                Some(grown) if grown.to == now => grown.from,
+                // Moving a window keeps its original size, even if growth hit a screen edge.
+                Some(g) if g.to.width == now.width && g.to.height == now.height => {
+                    let (percent, body) = g.from;
+                    (percent, Rect::new(now.x, now.y, body.width, body.height))
+                }
+                grown => (grown.map_or(100, |g| g.percent), now),
+            };
+            if self.current_place(index).is_some() {
+                continue;
+            }
+            reclaimed += area(now).saturating_sub(area(from.1));
+            origins[index] = Some(from);
+        }
+        if origins.iter().all(Option::is_none) {
+            return;
+        }
+        let mut needed = self.backing_needed(&[], false) - reclaimed;
+        for (index, origin) in origins.into_iter().enumerate() {
+            let Some(from) = origin else { continue };
+            let now = self.windows[index].body;
+            needed -= area(now).min(area(from.1));
+            let to = |percent: u16| {
+                let size = |length: u32| length * u32::from(percent) / u32::from(from.0);
+                self.fit_body(Rect {
+                    width: size(from.1.width),
+                    height: size(from.1.height),
+                    ..from.1
+                })
+            };
+            // Compaction can close gaps, but the live picture stays until the new one is ready.
+            let occupied: usize = self.regions().map(|(_, _, len)| len).sum();
+            let steps = TEXT_STEPS.map(to).into_iter().zip(TEXT_STEPS).rev();
+            let (to, reached) = steps
+                .filter(|step| step.1 <= percent)
+                .find(|(body, _)| {
+                    needed + area(*body) <= MAX_PIXELS
+                        && ((body.width, body.height) == (now.width, now.height)
+                            || occupied + area(*body) <= MAX_PIXELS)
+                })
+                .unwrap_or((now, 0));
+            // Reserve the planned step even if it must wait for later windows to shrink.
+            // Otherwise those windows keep the space and the first one can never grow.
+            needed += area(to);
+            if self.sizes.refused_growth[index].is_some() {
+                continue;
+            }
+            if to != now && !self.want_body(index, to, None) {
+                continue;
+            }
+            let grown = self.sizes.grown[index];
+            let growth = Some(Grown {
+                percent,
+                reached,
+                from,
+                to,
+            });
+            if let Some(wanted) = &mut self.sizes.wanted[index] {
+                wanted.growth = growth;
+            } else {
+                self.sizes.grown[index] = growth;
+            }
+            if to != now || grown.is_none_or(|g| g.percent != percent) {
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+        }
+    }
     /// Where the pixels of the app go: its size and its part of the backing store.
     pub(super) fn target(&self, index: usize) -> (Rect, usize) {
         self.sizes.wanted[index]
@@ -523,6 +645,9 @@ impl Scene {
         };
         damage.mark(self.paint_bounds(index));
         let old = self.windows[index].body;
+        if wanted.growth.is_some() {
+            self.sizes.grown[index] = wanted.growth;
+        }
         self.sizes.place[index] = wanted.place;
         self.windows[index].offset = wanted.offset.unwrap_or(self.windows[index].offset);
         self.windows[index].body = wanted.body;
@@ -561,6 +686,10 @@ impl Scene {
             let now = (self.coming_body(index), self.current_place(index));
             let lifted = self.sizes.lifted[index].take();
             let last = lifted.map_or(now, |l| (self.lifted_back(index, l), l.place));
+            // The remembered target can include a resize that has not finished drawing.
+            if let Some(growth) = self.sizes.wanted[index].and_then(|w| w.growth) {
+                self.sizes.grown[index] = Some(growth);
+            }
             self.sizes.last[index] = Some(last);
         }
     }
