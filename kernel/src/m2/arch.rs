@@ -364,6 +364,58 @@ pub fn smp_gate(vector: usize, address: u64) {
     }
 }
 
+/// Keeps every fixed or lowest-priority message interrupt harmless, whatever its vector.
+/// Without a table that checks where such a message comes from, any device that may write
+/// to memory can send one, and a vector without a gate would end the system. The clock of
+/// this profile is an external interrupt of the 8259, which goes past this priority. So do
+/// messages of the kinds NMI, SMI, INIT and external: only the interrupt remapping of
+/// issue 1857 can stop those.
+/// The priority is 14, not 15: a virtual machine on an AMD processor asks for its turn to
+/// deliver the clock with priority 15, and at 15 that turn never comes. The vectors 0xf0
+/// to 0xff that 14 lets through get a gate that only returns. It confirms nothing, so the
+/// first of them stays in service and holds back all others.
+#[cfg(all(feature = "milestone-m3", not(feature = "native-smp")))]
+pub fn hold_message_interrupts(returns: u64) {
+    for vector in 0xf0..=0xff {
+        user_gate(vector, returns, false);
+    }
+    // SAFETY: CPL0 with IF=0. CR8 is the task priority of this CPU's own controller, and
+    // no code here uses an interrupt of that controller.
+    unsafe {
+        asm!("mov cr8, {}", in(reg) 14u64, options(nomem, nostack, preserves_flags));
+    }
+}
+
+/// Leaves two interrupts waiting, as a device could: one of a vector without a gate and
+/// one that the priority lets through.
+#[cfg(feature = "test-m3-stray-interrupt")]
+pub fn stray_interrupt() {
+    const HELD: u32 = 0x55;
+    const PASSES: u32 = 0xf7;
+    // SAFETY: CPL0 with IF=0 under the page tables of the loader, which map the registers
+    // of this CPU's controller one to one. Bit 8 of 0xf0 turns it on, 0x300 sends to this
+    // CPU itself. 0x220 and 0x270 hold the waiting vectors from 0x40 and from 0xe0.
+    let waiting = unsafe {
+        let (low, high): (u32, u32);
+        asm!("rdmsr", in("ecx") 0x1bu32, out("eax") low, out("edx") high, options(nomem, nostack));
+        // The registers are on and at their usual place, not in processor registers.
+        if low & 0xffff_fc00 != 0xfee0_0800 || high != 0 {
+            serial::fail(b"M3_STRAY_CONTROLLER");
+        }
+        let register = |offset: u64| (0xfee0_0000 + offset) as *mut u32;
+        let on = register(0xf0).read_volatile() | 0x100;
+        register(0xf0).write_volatile(on);
+        register(0x300).write_volatile(0x4_4000 | HELD);
+        register(0x300).write_volatile(0x4_4000 | PASSES);
+        register(0x220).read_volatile() & 1 << (HELD % 32) != 0
+            && register(0x270).read_volatile() & 1 << (PASSES % 32) != 0
+    };
+    if !waiting {
+        serial::fail(b"M3_STRAY_NOT_WAITING");
+    }
+    serial::write(b"M3:STRAY:WAITING\n");
+}
+
 pub fn protection() {
     // SAFETY: CPUID has no memory effects; own scalar-only kernel target. All CR
     // and MSR operations execute at CPL0 with IF clear. NX checked before NXE.
@@ -447,7 +499,7 @@ pub fn reset_debug() {
 }
 #[cfg(feature = "milestone-m3")]
 pub fn user_gate(vector: usize, address: u64, user: bool) {
-    assert!(vector == 32 || vector == 128);
+    assert!(matches!(vector, 0x20 | 0x27 | 0x80 | 0xf0..=0xff));
     let gate = Gate {
         lo: address as u16,
         cs: 8,
@@ -665,6 +717,11 @@ m3_timer:
  push 0
  push 32
  jmp m2_exception_common
+// IRQ7 of the 8259 without a request: its answer when a line fell before it was asked.
+// It has no bit in service, so nothing is confirmed. Touches neither memory nor GS.
+.global m3_spurious
+m3_spurious:
+ iretq
 .global m3_syscall
 m3_syscall:
  push 0
