@@ -393,18 +393,13 @@ fn advance(s: &mut State, t: &mut Test) {
     match t.step {
         Step::Boot => {
             require(dead(s, KEY) && dead(s, PROJECTS), b"GATES_BOOT_KEYS");
-            // An idle kernel polls too, and a LOCK there asks for a scrub of the stack
-            // that the idle loop is on. The next tick must not carry it out,
-            // and the test goes on only after such a tick. Without the delay init is
-            // due at that tick and the scrub runs at its return.
-            // Idle polling runs before waiters wake. Moving their deadlines on
-            // every tick would prevent the return to user mode that scrubs the stack.
+            require(
+                !dead(s, MATERIAL) && word(s, MATERIAL, 472) == 0,
+                b"GATES_BOOT_FILES",
+            );
+            // Only a return to user mode can wipe the stack the idle loop uses.
             if s.current == MAX && !system::wipe_waits() && system::longest_scrub_wait() == 0 {
                 system::wipe_stack();
-                let next = s.ticks + 2;
-                for waiting in s.processes.iter_mut().filter_map(|p| p.wait.as_mut()) {
-                    waiting.deadline = waiting.deadline.max(next);
-                }
             }
             if system::longest_scrub_wait() != 0
                 && system::erased()
