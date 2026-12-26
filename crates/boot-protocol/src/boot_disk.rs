@@ -1,12 +1,12 @@
-//! Version 2 of the disk record: also names an NVMe disk, one behind PCI bridges, and
-//! which disk it is (issue 1755).
+//! The boot disk, an extension of the BootInfo page: the ranges of the update store and the
+//! data volume, where the disk is, also behind PCI bridges, and which disk it is (issues 1623
+//! and 1755).
 //!
-//! Nothing writes or reads this version yet. It takes the place of [`crate::disk`], at the
-//! same offset, when the loader writes it. Each version reads the other as rejected, so a
-//! loader and a kernel that do not match start without a volume.
-//!
-//! As in version 1, zeros read as [`BootDisk::Unavailable`] and any other doubt reads as
-//! [`BootDisk::Rejected`], never as unavailable.
+//! The product loader takes all of it from the firmware and the disk. Every other loader
+//! leaves these bytes zero, which reads as [`BootDisk::Unavailable`]. Any other doubt, also
+//! version 1 of this record, reads as [`BootDisk::Rejected`] and never as unavailable: without
+//! a record the kernel uses absolute sectors, and those would reach the partition table of a
+//! shared disk.
 use crate::{
     disk::{Range, DISK_OFFSET, KERNEL_SLOT, MIN_DATA_SECTORS, MIN_STORE_SECTORS},
     PAGE_SIZE,
@@ -21,8 +21,8 @@ const _: () = assert!(DISK_OFFSET + BOOT_DISK_SIZE as u64 <= PAGE_SIZE);
 
 /// Bytes of the sectors that a [`Range`] counts, whatever the disk uses.
 const SECTOR: u64 = 512;
-/// Least bytes that a partition table keeps for its entries. The loader reads the header, so
-/// it also refuses a range outside the first and last usable sector that the header names.
+/// Least bytes that a partition table keeps for its entries. The ranges come from the firmware,
+/// which checks the entries and their checksum; the loader itself checks only the header.
 const TABLE: u64 = 16_384;
 
 /// Where the disk is: `device << 3 | function` of each bridge from the first root bus, and
@@ -95,6 +95,37 @@ pub fn locate(path: &[u8]) -> Option<(Path, Kind)> {
     drives(path, kind).then_some((path, kind))
 }
 
+/// The last bus of the first root bus, from the `resources` that the firmware gives for it: QWORD
+/// address space descriptors with their end tag (UEFI 2.11, section 14.2, `Configuration`).
+/// 0, so that no bridge is followed, unless exactly one bus range starts at 0 and agrees with
+/// its own length. The caller checks that they belong to PCI segment 0.
+pub fn last_bus(resources: &[u8]) -> u8 {
+    let mut rest = resources;
+    let mut found = None;
+    loop {
+        match rest {
+            [0x8a, 0x2b, 0, kind, ..] if rest.len() >= DESCRIPTOR => {
+                let word = |at: usize| u64::from_le_bytes(rest[at..at + 8].try_into().unwrap());
+                let (first, last, length) = (word(14), word(22), word(38));
+                if *kind == 2 {
+                    let whole = first == 0 && last.checked_add(1) == Some(length);
+                    let Ok(last) = u8::try_from(last) else {
+                        return 0;
+                    };
+                    if !whole || found.replace(last).is_some() {
+                        return 0;
+                    }
+                }
+                rest = &rest[DESCRIPTOR..];
+            }
+            [0x79, _] => return found.unwrap_or(0),
+            _ => return 0,
+        }
+    }
+}
+/// Bytes of one descriptor for [`last_bus`].
+pub const DESCRIPTOR: usize = 46;
+
 /// The kernel has a driver for this kind of disk at this place.
 fn drives(path: Path, kind: Kind) -> bool {
     match kind {
@@ -124,8 +155,8 @@ impl fmt::Debug for Guid {
 
 /// What the kernel compares with the disk itself before the first write, and again after a
 /// reset. Every value there comes from the disk and none from the record. It does not tell two
-/// copies of one disk apart. Not done yet: the loader has to refuse a disk when it sees another
-/// one with the same answer (issue 1755).
+/// copies of one disk apart: the loader refuses a disk when it sees another one with the same
+/// answer (issue 1755).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identity {
     /// Bytes of one logical sector: 512 or 4096.
@@ -150,6 +181,11 @@ impl Identity {
         })
     }
 
+    /// The size of the disk in sectors of 512 bytes, as [`Range`] counts them.
+    pub fn size(&self) -> Option<u64> {
+        self.range(0, self.sectors).map(|range| range.count)
+    }
+
     /// Both ranges are whole logical sectors between the partition tables, are large enough
     /// and share nothing.
     fn fits(&self, store: Range, other: Range, minimum: u64) -> bool {
@@ -157,7 +193,7 @@ impl Identity {
             return false;
         }
         let bytes = u64::from(self.sector_bytes);
-        let Some(size) = self.sectors.checked_mul(bytes / SECTOR) else {
+        let Some(size) = self.size() else {
             return false;
         };
         // The table ends the disk too, there without the protective MBR.
@@ -185,6 +221,14 @@ pub struct Drive {
 }
 
 impl Drive {
+    /// `device << 3 | function` on the first root bus of a virtio disk.
+    pub fn virtio_slot(&self) -> Option<u8> {
+        match (self.kind, self.path.steps()) {
+            (Kind::Virtio, &[slot]) => Some(slot),
+            _ => None,
+        }
+    }
+
     /// There is a driver, and at least one bus for each bridge in the path.
     fn reachable(&self, last_bus: u8) -> bool {
         drives(self.path, self.kind) && self.path.count <= last_bus.saturating_add(1)
@@ -275,6 +319,22 @@ impl BootDisk {
             }
             _ => None,
         }
+    }
+
+    /// As [`Self::volume_start`], for the slot and the size in sectors of 512 bytes of a virtio
+    /// disk that works.
+    // shortcut: does not compare the GUID, and passes `None` for an `Unavailable` record
+    // without a reading of the disk, as before this record. Use `volume_start` when the kernel
+    // reads the partition table of its virtio disk (issue 1755).
+    pub fn virtio_start(&self, device: Option<(u8, u64)>, needed: u64) -> Option<u64> {
+        let found = match *self {
+            Self::Captured { drive, .. } => Some(drive).filter(|drive| {
+                let place = device.map(|(slot, _)| slot);
+                drive.virtio_slot() == place && drive.identity.size() == device.map(|(_, n)| n)
+            }),
+            _ => None,
+        };
+        self.volume_start(found, needed)
     }
 
     /// The exact bytes that the loader writes at [`DISK_OFFSET`].
