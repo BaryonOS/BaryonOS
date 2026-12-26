@@ -200,6 +200,32 @@ fn super_and_the_arrows_give_halves_quarters_all_and_the_old_size() {
 }
 
 #[test]
+fn super_f11_returns_to_the_tile_before_the_floating_size() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let normal = desk.scene.windows[0].body;
+    desk.arrow(PhysicalKey::Left);
+    desk.follow(0);
+    let tile = desk.scene.windows[0].body;
+    let modifiers = KeyboardModifiers {
+        left_super: true,
+        ..Default::default()
+    };
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(0);
+    assert_eq!(desk.scene.frame(0).width, 1280);
+    desk.frame_is_on_the_desktop(0);
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(0);
+    assert_eq!(desk.scene.focused, 0);
+    assert_eq!(desk.scene.windows[0].body, tile);
+    for _ in 0..2 {
+        desk.arrow(PhysicalKey::Down);
+        desk.follow(0);
+    }
+    assert_eq!(desk.scene.windows[0].body, normal);
+}
+
+#[test]
 fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
     let mut desk = Desk::new(1280, 720, 1);
     let press = |desk: &mut Desk, key, action, left_super| {
@@ -232,6 +258,7 @@ fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
     for page in [Page::Search, Page::Lock] {
         desk.scene.shell.open(page);
         chord(&mut desk, Some(PhysicalKey::Right));
+        chord(&mut desk, Some(PhysicalKey::F11));
         assert_eq!(desk.scene.take_size_request(|_| true), None);
         assert_eq!(desk.scene.shell.page(), page);
     }
@@ -997,4 +1024,31 @@ fn an_app_that_opens_again_stands_at_the_line_as_it_is_now() {
         .unwrap();
     settle(&mut desk);
     fill_the_desktop(&desk, 0, 1, false);
+}
+
+#[test]
+fn reopening_a_full_window_keeps_its_previous_tile() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    desk.arrow(PhysicalKey::Right);
+    desk.follow(1);
+    let tile = desk.scene.windows[1].body;
+    let modifiers = KeyboardModifiers {
+        left_super: true,
+        ..Default::default()
+    };
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(1);
+    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    desk.scene
+        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+    desk.follow(1);
+    assert_eq!(desk.scene.frame(1).width, 1280);
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(1);
+    assert_eq!(desk.scene.windows[1].body, tile);
 }

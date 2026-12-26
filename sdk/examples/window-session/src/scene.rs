@@ -1535,7 +1535,11 @@ impl Scene {
             && !key.modifiers.super_key();
         let place_chord = matches!(
             key.key,
-            PhysicalKey::Left | PhysicalKey::Right | PhysicalKey::Up | PhysicalKey::Down
+            PhysicalKey::Left
+                | PhysicalKey::Right
+                | PhysicalKey::Up
+                | PhysicalKey::Down
+                | PhysicalKey::F11
         ) && key.modifiers.super_key()
             && !key.modifiers.alt()
             && !key.modifiers.control()

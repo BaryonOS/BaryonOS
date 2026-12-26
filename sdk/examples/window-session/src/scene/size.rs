@@ -48,6 +48,7 @@ pub(super) struct Sizes {
     /// Asked while the app already draws another size: the last one follows.
     next: [Option<(Rect, Option<Place>)>; WINDOWS],
     place: [Option<Place>; WINDOWS],
+    before_full: [Option<Place>; WINDOWS],
     /// How far the line between two places is from the middle: right and down.
     pub(super) split: (i32, i32),
     /// A window that came forward and has to be drawn again.
@@ -279,7 +280,15 @@ impl Scene {
     }
     fn place_window(&mut self, index: usize, place: Option<Place>) {
         if let Some(place) = place {
-            self.center_split(index);
+            let previous = self.current_place(index);
+            if place == Place(0, 0) {
+                if previous != Some(place) {
+                    self.sizes.before_full[index] = previous;
+                }
+            } else if previous != Some(Place(0, 0)) || self.sizes.before_full[index] != Some(place)
+            {
+                self.center_split(index);
+            }
             self.want_body(index, self.place_body(place), Some(place));
         } else if self.current_place(index).is_some() {
             self.want_body(index, self.sizes.normal[index], None);
@@ -382,17 +391,25 @@ impl Scene {
         });
         damage.mark(Rect::new(0, 0, self.width, self.height));
     }
-    /// Super with an arrow key: a half, a quarter, all of the desktop or back.
+    /// Super with F11 or an arrow key: a half, a quarter, all of the desktop or back.
     pub(super) fn place_key(&mut self, key: PhysicalKey) {
         let index = self.focused;
         if self.visible(index) {
-            self.place_window(index, Place::after(self.current_place(index), key));
+            if key == PhysicalKey::F11 {
+                self.toggle_full(index);
+            } else {
+                self.place_window(index, Place::after(self.current_place(index), key));
+            }
         }
     }
     /// A double press on a title: all of the desktop, or the size from before.
     pub(super) fn toggle_full(&mut self, index: usize) {
         let full = Some(Place(0, 0));
-        let place = full.filter(|_| self.current_place(index) != full);
+        let place = if self.current_place(index) == full {
+            self.sizes.before_full[index]
+        } else {
+            full
+        };
         self.place_window(index, place);
     }
     /// Whether the window on screen fills the desktop.
@@ -601,7 +618,8 @@ impl Scene {
     pub(super) fn restore_size(&mut self, index: usize) {
         let normal = self.sizes.normal[index];
         if let Some((body, place)) = self.sizes.last[index].take() {
-            if place.is_some() {
+            // Reopening at full size must not remember the temporary startup bounds.
+            if place.is_some() && place != Some(Place(0, 0)) {
                 // The line that it shares with another window can have moved meanwhile.
                 self.place_window(index, place);
             } else {
