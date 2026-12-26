@@ -20,7 +20,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash, tpm_args
-from run import session_av_devices
+from run import SESSION_XHCI_SLOT, session_av_devices
 from build_users import inspect_user
 from evidence_paths import report_location
 from run_fpu import private_path, publish, publish_json, load_json
@@ -202,11 +202,15 @@ def check_lost_input(control, process, path, case, deadline):
     ready = [line for line in lines if line == b"USB:READY"]
     lines = [line.partition(b"STOPPED")[0] + b"STOPPED" if line.startswith(b"USB:STOPPED:") else line
              for line in lines if line not in (b"USB:READY", b"USB:REMOVED") and not line.startswith(b"USB:PAGES:")]
-    expected = {"absent": [b"USB:UNAVAILABLE:0000000000000001", b"WINDOW:FAIL:INIT_EXIT"],
-                "stopped": [b"USB:STARTED", b"PS2:ABSENT", b"USB:STOPPED", b"WINDOW:FAIL:INIT_EXIT"]}[case]
-    # The controller goes off after it stopped, often only after the session has ended.
-    if case == "stopped" and lines[3:4] == [b"USB:OFF"]:
-        del lines[3]
+    if case == "stopped":
+        expected = [b"USB:STARTED", b"PS2:ABSENT", b"USB:STOPPED", b"USB:SUPPORT:U0"]
+        # The controller may finish stopping before the session ends.
+        if lines[4:5] == [b"USB:OFF"]:
+            del lines[4]
+    else:
+        reason, code = {"absent": (1, "U9"), "no-iommu": (9, "U1"), "invalid-ivrs": (9, "U2")}[case]
+        expected = [f"USB:UNAVAILABLE:{reason:016X}".encode(), f"USB:SUPPORT:{code}".encode()]
+    expected.append(b"WINDOW:FAIL:INIT_EXIT")
     if lines != expected or len(ready) != (2 if case == "stopped" else 0) or process.returncode != 35:
         raise ValueError(f"The session without input ended with {process.returncode} and {lines}")
 
@@ -853,6 +857,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             f'sector = "{volume_disk.READ_ERROR_SECTORS[foreign_disk]}"\n', encoding="ascii")
         volume_drive = ("if=none,id=volume,format=raw,cache=writeback,file.driver=blkdebug,"
                         "file.config=read-error.conf,file.image.driver=file,file.image.filename=volume.img")
+    if no_input == "invalid-ivrs":
+        # The root names an AMD table, but its body is too short to describe a unit.
+        (directory / "ivrs.bin").write_bytes(bytes(1))
     immutable = {p.relative_to(directory).as_posix(): sha256(p) for p in directory.rglob("*")
                  if p.is_file() and p.name not in {"OVMF_VARS.fd", "volume.img"}}
     originals = {str(p): sha256(p) for p in (code, variables, bios_rom, vga_rom)}
@@ -869,6 +876,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
+    if no_input in ("no-iommu", "invalid-ivrs"):
+        command += ["-device", f"qemu-xhci,id=xhci,bus=pcie.0,addr={SESSION_XHCI_SLOT:#x}"]
+        if no_input == "invalid-ivrs":
+            command += ["-acpitable", "sig=IVRS,data=ivrs.bin"]
     if xhci_session and (av or no_input):
         # Like many computers: every key and click must come through USB.
         command[command.index("-machine") + 1] += ",i8042=off"
@@ -2425,7 +2436,8 @@ if __name__ == "__main__":
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
     parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:09.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; with --av all input comes from USB, without it there is no USB")
-    parser.add_argument("--no-input", choices=("absent", "stopped"), help="--xhci-session without PS/2: USB is absent, or stops (with --av)")
+    parser.add_argument("--no-input", choices=("absent", "no-iommu", "invalid-ivrs", "stopped"),
+                        help="--xhci-session without PS/2: USB is absent, refused, or stops (with --av)")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
     parser.add_argument("--leaf-loss", action="store_true", help="#589 TEST fixture: after the trusted lock checks, retire Materiaal's leaf by an injected lost reply; needs --workspace")
     args = parser.parse_args()
