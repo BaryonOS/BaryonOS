@@ -1712,17 +1712,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .text_bounds(panel, scale, self.settings_view())[1];
         }
         let s = scale as i32;
-        let height = Font::new(Size::Body, Weight::Regular, scale == 2).height();
         let (x, y) = if self.sign_in_form() {
-            (40, [152, 178, 330][line.min(2)])
+            let [_, first, second, .., last] = self.form_rows(scale);
+            // The first line begins under the field, which grows with its row.
+            let first = first + self.row(scale) - 44;
+            let place = [152 + first, 178 + second, 330 + last][line.min(2)];
+            (20 + self.wide(20), place)
         } else {
-            (28, 120 + 34 * line as i32)
+            (28, self.text_rows(panel.width, scale).1[line.min(3)])
         };
+        let room = panel.width - 2 * x * scale;
         Rect::new(
-            panel.x + x * s,
-            panel.y + y * s,
-            panel.width - 2 * x as u32 * scale,
-            height,
+            panel.x + (x * scale) as i32,
+            panel.y + y as i32 * s,
+            room,
+            self.text_height(self.lines()[line.min(3)], room, scale),
         )
     }
     /// Place of the notice in `panel`.
@@ -1730,18 +1734,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let s = scale as i32;
         let form = self.sign_in_form();
         let size = if form { Size::Body } else { Size::Small };
-        let height = Font::new(size, Weight::Regular, scale == 2).height();
         let (x, y) = if form {
-            (40, 210 * s)
+            let y = 210 + self.form_rows(scale)[3];
+            (20 + self.wide(20), (y * scale) as i32)
         } else {
-            (28, panel.height as i32 - 22 * s)
+            let up = 22 * s + (self.taller(size, scale) * scale) as i32;
+            (28, panel.height as i32 - up)
         };
-        Rect::new(
-            panel.x + x * s,
-            panel.y + y,
-            panel.width - 2 * x as u32 * scale,
-            height,
-        )
+        let room = panel.width - 2 * x * scale;
+        let height = if form {
+            self.text_height(self.notice(), room, scale)
+        } else {
+            self.font(size, Weight::Regular, scale).height()
+        };
+        Rect::new(panel.x + (x * scale) as i32, panel.y + y, room, height)
     }
     /// Whether control `index` is the bounded search query field.
     pub fn is_search_field(&self, index: usize) -> bool {
@@ -2508,6 +2514,84 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Font::clock(em)
     }
 
+    pub(crate) fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
+        Font::new(size, weight, scale == 2).percent(self.text_percent())
+    }
+    /// A width that holds the same text at the chosen size.
+    pub(crate) fn wide(&self, length: u32) -> u32 {
+        length * u32::from(self.text_percent().clamp(100, 200)) / 100
+    }
+    /// How much higher one line is than at 100 percent.
+    pub(crate) fn taller(&self, size: Size, scale: u32) -> u32 {
+        let font = |percent| {
+            let font = Font::new(size, Weight::Regular, scale == 2).percent(percent);
+            settings::line_height(font, scale)
+        };
+        font(self.text_percent()) - font(100)
+    }
+    pub(crate) fn row(&self, scale: u32) -> u32 {
+        settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
+    }
+    /// The lines of a text above the controls; one line, as drawn, at 100 percent.
+    fn wrapped<'a>(&self, text: &'a str, room: u32, scale: u32) -> impl Iterator<Item = &'a str> {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let room = if self.text_percent() <= 100 {
+            u32::MAX / 64
+        } else {
+            room
+        };
+        settings::wrap(text, font, room)
+    }
+    /// Physical height of a text above the controls.
+    fn text_height(&self, text: &str, room: u32, scale: u32) -> u32 {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let more = self.wrapped(text, room, scale).count().max(1) as u32 - 1;
+        font.height() + more * settings::line_height(font, scale) * scale
+    }
+    /// The sign-in form: how far the label, the field, the second line, the notice,
+    /// the button and the last row move down.
+    fn form_rows(&self, scale: u32) -> [u32; 6] {
+        let line = self.taller(Size::Body, scale);
+        let label = self.taller(Size::Small, scale);
+        let field = label + line;
+        let second = field + self.row(scale) - 44 + line;
+        // A longer answer takes a second line; its place does not come and go.
+        let notice = second + line;
+        let two = if line > 0 { 21 + line } else { 0 };
+        let button = notice + line + two;
+        [
+            label,
+            field,
+            second,
+            notice,
+            button,
+            button + self.row(scale) - 44,
+        ]
+    }
+    /// Where the detail and each line begin, and how far the controls move down.
+    fn text_rows(&self, panel_width: u32, scale: u32) -> (u32, [u32; 4], u32) {
+        let entry = self.entry_page();
+        let room = panel_width.saturating_sub(if entry { 24 } else { 56 } * scale);
+        let line = settings::line_height(self.font(Size::Body, Weight::Regular, scale), scale);
+        let usual = line - self.taller(Size::Body, scale);
+        let more =
+            |text| (self.wrapped(text, room, scale).count() as u32 * line).max(usual) - usual;
+        let mut down = self.taller(Size::Title, scale);
+        let detail = if entry { 62 } else { 76 } + down;
+        down += more(self.detail());
+        let lines = self.lines();
+        let lines = core::array::from_fn(|n| {
+            let top = 120 + 34 * n as u32 + down;
+            down += more(lines[n]);
+            if self.text_percent() > 100 && !lines[n].is_empty() {
+                // Half of the space between the lines.
+                down = down.saturating_sub(7);
+            }
+            top
+        });
+        (detail, lines, down)
+    }
+
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
         if let Some(installer) = &self.installer {
             return install::render::view(installer, width, height, scale)
@@ -2525,7 +2609,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let x = ((left - 12) * scale) as i32;
             // Bound minute and focus damage to the widest clock plus its insets.
             // A distinct width forces a new background on leaving the entry pages.
-            let entry_width = 544 * scale;
+            let entry_width = (self.wide(544) * scale).min(width - x as u32);
             if self.page != Page::Lock {
                 // Keep the entire decision and the refusal text inside the cover
                 // even at the minimum 500 logical pixels of height.
@@ -2533,13 +2617,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Page::Users => self.users_back_y() as u32 + 72,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
                     Page::Auth if self.ended() || self.sign_in_form() => 376,
+                    // Without the two ways that do not exist yet, see `controls`.
+                    _ if self.text_percent() > 100 && h < 600 => 296,
                     _ => 408,
-                } * scale;
-                let mut y = ((height - panel_height) / 2) as i32;
+                } + if self.sign_in_form() {
+                    self.form_rows(scale)[5]
+                } else {
+                    self.text_rows(entry_width, scale).2
+                };
+                let panel_height = panel_height * scale;
+                let mut y = (height.saturating_sub(panel_height) / 2) as i32;
+                if self.text_percent() > 100 {
+                    // Clear of Restart and Shut down as long as there is room.
+                    let bottom = (height - 92 * scale) as i32;
+                    y = y.min(bottom - panel_height as i32).max(52 * scale as i32);
+                }
                 if let Some(board) = self.keyboard(width, height, scale) {
                     // The button of the form stays 8 above the board. On a low
                     // screen the portrait goes behind the band at the top.
-                    y = y.min(board.bounds().y - 316 * scale as i32);
+                    let form = 316 + self.form_rows(scale)[4];
+                    y = y.min(board.bounds().y - (form * scale) as i32);
                 }
                 return Rect::new(x, y, entry_width, panel_height);
             }
@@ -2574,7 +2671,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Search => 480,
             _ => 568,
         };
-        let w = (width / scale).saturating_sub(48).min(limit);
+        let w = (width / scale).saturating_sub(48).min(self.wide(limit));
         let preferred_height = match self.page {
             Page::Settings => 368,
             Page::Unlocking | Page::Welcome => 320,
@@ -2595,17 +2692,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     + 52
             }
             _ => 476,
+        } + match self.page {
+            Page::Search => self.taller(Size::Title, scale) + 6 * (self.row(scale) - 44),
+            _ => self.text_rows(w * scale, scale).2,
         };
         let height = self
             .keyboard(width, height, scale)
             .map_or(height, |board| board.bounds().y as u32);
-        let margin = if self.keyboard.is_some() { 96 } else { 112 };
+        // Larger letters use the whole room under the bar at the top.
+        let large = self.text_percent() > 100;
+        let margin = match self.keyboard {
+            _ if large => 60,
+            Some(_) => 96,
+            None => 112,
+        };
         let h = (height / scale)
             .saturating_sub(margin)
             .min(preferred_height);
         Rect::new(
             ((width / scale - w) / 2 * scale) as i32,
-            ((height / scale - h) / 2 * scale) as i32,
+            (if large {
+                52 + (height / scale).saturating_sub(60 + h) / 2
+            } else {
+                (height / scale - h) / 2
+            } * scale) as i32,
             w * scale,
             h * scale,
         )
@@ -2622,17 +2732,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     // The board uses a 520 px results column and a 340 px preview. Collapse
     // to one column rather than clipping the preview or shrinking hit targets.
-    fn menu_divider(p: Rect, scale: u32) -> Option<u32> {
-        (p.width >= 800 * scale).then_some(520 * scale)
+    fn menu_divider(&self, p: Rect, scale: u32) -> Option<u32> {
+        (p.width >= self.wide(800) * scale).then_some(self.wide(520) * scale)
     }
 
     pub(crate) fn menu_detail_bounds(&self, panel: Rect, scale: u32) -> Rect {
-        let column = Self::menu_divider(panel, scale).unwrap_or(panel.width);
+        let column = self.menu_divider(panel, scale).unwrap_or(panel.width);
+        let room = column.saturating_sub(48 * scale);
+        let top = 79 + self.taller(Size::Title, scale);
         Rect::new(
             panel.x + 24 * scale as i32,
-            panel.y + 79 * scale as i32,
-            column.saturating_sub(48 * scale),
-            Font::new(Size::Body, Weight::Regular, scale == 2).height(),
+            panel.y + (top * scale) as i32,
+            room,
+            self.text_height(self.detail(), room, scale),
         )
     }
 
@@ -2691,13 +2803,38 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 });
         }
         let s = scale as i32;
+        let high = self.row(scale) * scale;
+        let field = (self.wide(384) * scale).min(p.width.saturating_sub(24 * scale));
+        let down = if self.page == Page::Lock || self.sign_in_form() {
+            0
+        } else {
+            self.text_rows(p.width, scale).2
+        } as i32;
+        // Rows that would end under the panel, or under its place for a notice, first
+        // give up the space between them.
+        let last = match self.page {
+            _ if self.text_percent() <= 100 => 0,
+            Page::Summary => 344,
+            Page::Question => 288,
+            Page::Capability => 352,
+            _ => 0,
+        };
+        let room = (p.height / scale) as i32 - self.row(scale) as i32 - 24;
+        let over = (last + down - room).max(0);
         let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
+            let first = if self.page == Page::Capability {
+                48
+            } else {
+                16
+            };
+            let y = y - over.min(first + 9 * index as i32);
+            let y = p.y + (y + down) * s;
             out[index] = Some(Control {
                 bounds: if self.entry_page() {
-                    Rect::new(p.x + 12 * s, p.y + y * s, 384 * scale, 44 * scale)
+                    Rect::new(p.x + 12 * s, y, field, high)
                 } else {
-                    Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale)
+                    Rect::new(p.x + 28 * s, y, p.width - 56 * scale, high)
                 },
                 label,
                 icon,
@@ -2706,13 +2843,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         match self.page {
             Page::Lock => {
-                let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+                let font = self.font(Size::Body, Weight::Semibold, scale);
+                let sign = (47 + self.wide(18)) * scale;
                 out[0] = Some(Control {
                     bounds: Rect::new(
                         p.x + 12 * s,
-                        p.y + p.height as i32 - 68 * s,
-                        (font.measure(UI.sign_in) + 65 * scale).max(112 * scale),
-                        44 * scale,
+                        p.y + p.height as i32 - 24 * s - high as i32,
+                        (font.measure(UI.sign_in) + sign).max(112 * scale),
+                        high,
                     ),
                     label: UI.sign_in,
                     icon: Icon::ChevronRight,
@@ -2766,18 +2904,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     add(3, 320, UI.another_user, Icon::User, 1);
                     add(4, 320, UI.on_screen_keyboard, Icon::Key, 34);
                 }
-                let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-                for (index, x, width, height) in [
+                let body = self.font(Size::Body, Weight::Regular, scale);
+                let [_, first, .., button, last] = self.form_rows(scale);
+                let board = self.wide(192) * scale;
+                let other = body.measure(UI.another_user) + (28 + self.wide(20)) * scale;
+                for (index, x, width, down, less) in [
                     // The eye lies in the box of the field, but not in its target.
-                    (0, 0, 336 * scale, 44),
-                    (1, 338 * s, 44 * scale, 40),
-                    (3, 200 * s, body.measure(UI.another_user) + 48 * scale, 40),
-                    (4, 0, 192 * scale, 40),
+                    (0, 0, field - 48 * scale, first, 0),
+                    (1, field - 46 * scale, 44 * scale, first, 4),
+                    (2, 0, field, button, 0),
+                    (3, board + 8 * scale, other, last, 4),
+                    (4, 0, board, last, 4),
                 ] {
                     if let Some(control) = &mut out[index] {
-                        control.bounds.x += x;
+                        control.bounds.x += x as i32;
+                        control.bounds.y += (down * scale) as i32;
                         control.bounds.width = width;
-                        control.bounds.height = height * scale;
+                        control.bounds.height -= less * scale;
                     }
                 }
             }
@@ -2794,9 +2937,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     // page, which the native session route relies on.
                     add(0, 112, UI.password, Icon::Key, 23);
                     add(1, 168, UI.sign_in, Icon::ChevronRight, 22);
-                    add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
-                    add(3, 280, UI.fido_missing, Icon::Key, 8);
-                    add(4, 336, UI.switch_user, Icon::ChevronLeft, 1);
+                    if self.text_percent() > 100 && height / scale < 600 {
+                        // No room for the two ways that do not exist yet.
+                        add(2, 224, UI.switch_user, Icon::ChevronLeft, 1);
+                    } else {
+                        add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
+                        add(3, 280, UI.fido_missing, Icon::Key, 8);
+                        add(4, 336, UI.switch_user, Icon::ChevronLeft, 1);
+                    }
                 }
             }
             Page::Welcome => {
@@ -2842,9 +2990,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     out[at] = Some(Control {
                         bounds: Rect::new(
                             p.x + 28 * s + (step * (at as u32 % 4)) as i32,
-                            p.y + (112 + 52 * (at as i32 / 4)) * s,
+                            p.y + (112 + down + 52 * (at as i32 / 4)) * s,
                             step - 8 * scale,
-                            44 * scale,
+                            high,
                         ),
                         label,
                         icon: Icon::Key,
@@ -2859,6 +3007,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     (56, 110)
                 };
+                let field = field + self.taller(Size::Title, scale);
+                let step = self.row(scale);
+                let first = first + self.taller(Size::Title, scale) + step - 44;
                 let inset = if p.width < 480 * scale { 12 } else { 32 } * scale;
                 let row = |top: u32, h: u32| {
                     Rect::new(
@@ -2869,18 +3020,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     )
                 };
                 out[0] = Some(Control {
-                    bounds: row(field, 48),
+                    bounds: row(field, step.max(48)),
                     label: UI.search_apps,
                     icon: Icon::Search,
                     action: 14,
                 });
                 for (i, (label, icon, action)) in self.results().into_iter().flatten().enumerate() {
-                    let top = first + 44 * i as u32;
-                    if top + 44 + 26 > p.height / scale {
+                    let top = first + step * i as u32;
+                    if top + step + 26 > p.height / scale {
                         break;
                     }
                     out[i + 1] = Some(Control {
-                        bounds: row(top, 44),
+                        bounds: row(top, step),
                         label,
                         icon,
                         action,
@@ -2911,18 +3062,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // It has its own controls, see `install`.
             Page::Installer => {}
             Page::Launcher => {
-                let column = Self::menu_divider(p, scale).unwrap_or(p.width);
+                let column = self.menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
                 let rows = self.app_count + usize::from(self.quantum.is_some());
-                let gap = ((p.height / scale).saturating_sub(196) / rows as u32).clamp(24, 56);
+                let gap = ((p.height / scale).saturating_sub(196 + down as u32) / rows as u32)
+                    .clamp(24, 56);
+                let first = 112 + down as u32;
+                let row = gap.saturating_sub(4).clamp(24, self.row(scale)) * scale;
                 for (i, entry) in out.iter_mut().enumerate().take(self.app_count) {
                     if let Some(slot) = window_slot(i) {
                         *entry = Some(Control {
                             bounds: Rect::new(
                                 p.x + 12 * s,
-                                p.y + (112 + gap * i as u32) as i32 * s,
+                                p.y + (first + gap * i as u32) as i32 * s,
                                 row_width,
-                                gap.saturating_sub(4).clamp(24, 44) * scale,
+                                row,
                             ),
                             label: slot.label(),
                             icon: slot.icon,
@@ -2934,9 +3088,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     out[self.app_count] = Some(Control {
                         bounds: Rect::new(
                             p.x + 12 * s,
-                            p.y + (112 + gap * self.app_count as u32) as i32 * s,
+                            p.y + (first + gap * self.app_count as u32) as i32 * s,
                             row_width,
-                            gap.saturating_sub(4).clamp(24, 44) * scale,
+                            row,
                         ),
                         label: UI.quantum_run,
                         icon: Icon::Apps,
@@ -2946,9 +3100,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 out[rows] = Some(Control {
                     bounds: Rect::new(
                         p.x + 12 * s,
-                        p.y + (128 + gap * rows as u32) as i32 * s,
+                        p.y + (first + 16 + gap * rows as u32) as i32 * s,
                         row_width,
-                        44 * scale,
+                        high,
                     ),
                     label: UI.back_desktop,
                     icon: Icon::ChevronLeft,
@@ -2975,10 +3129,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !self.entry_page() || self.ended() || self.keyboard.is_some() {
             return [None; 2];
         }
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
         let mut right = width - 24 * scale;
         let mut place = |label, icon, action| {
-            let wide = body.measure(label) + 56 * scale;
+            let wide = body.measure(label) + (36 + self.wide(20)) * scale;
             right -= wide;
             Some(Control {
                 bounds: Rect::new(right as i32, (height - 84 * scale) as i32, wide, 44 * scale),
@@ -3768,7 +3922,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 return Effect::take(true, Command::None);
             }
-            let orbit = Orbit::with_apps(width, height, scale, &self.closed[..self.app_count]);
+            let orbit = Orbit::with_apps(
+                width,
+                height,
+                scale,
+                self.text_percent(),
+                &self.closed[..self.app_count],
+            );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
             if hit(orbit.bar) {
                 if !down {
@@ -4101,33 +4261,36 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
-        let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let title = self.font(Size::Title, Weight::Semibold, scale);
         let entry = self
             .entry_page()
             .then(|| self.draw_entry(c, width, height, scale, pal));
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
-        c.text(24 * s, 12 * s, UI.product, bold, pal.text);
+        // The bar stays 44 high, which holds every size of its text.
+        let up = |size| (self.taller(size, scale) * scale / 2) as i32;
+        c.text(24 * s, 12 * s - up(Size::Body), UI.product, bold, pal.text);
+        let user = self.wide(18) * scale;
+        let right = ((width / scale) * scale) as i32 - 110 * s - user as i32;
         c.text(
-            (width / scale) as i32 * s - 328 * s,
-            12 * s,
+            right - (self.wide(200) * scale) as i32,
+            12 * s - up(Size::Small),
             self.network.label(),
             small,
             pal.muted,
         );
         if self.blocks_apps() {
-            c.text(
-                (width / scale) as i32 * s - 128 * s,
-                10 * s,
-                self.clock(),
-                bold,
-                pal.text,
-            );
+            c.text(right, 10 * s - up(Size::Body), self.clock(), bold, pal.text);
         }
         c.symbol(
-            Rect::new(width as i32 - 42 * s, 13 * s, 18 * scale, 18 * scale),
+            Rect::new(
+                width as i32 - 24 * s - user as i32,
+                22 * s - user as i32 / 2,
+                user,
+                user,
+            ),
             Symbol::User,
             pal.text,
         );
@@ -4154,7 +4317,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     State::Running
                 }
             });
-            Orbit::with_apps(width, height, scale, &self.closed[..self.app_count]).draw(
+            Orbit::with_apps(
+                width,
+                height,
+                scale,
+                self.text_percent(),
+                &self.closed[..self.app_count],
+            )
+            .draw(
                 c,
                 backdrop,
                 &states[..self.app_count],
@@ -4206,6 +4376,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Search {
             let close = search_close(p, scale);
+            let sign = self.wide(20) * scale;
             let x = p.x + 32 * s;
             c.rounded_rect(p, 26 * scale, k.dock_bar);
             c.stroke_rounded_rect(
@@ -4219,7 +4390,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 ),
             );
             c.rounded_rect(
-                Rect::new(x, close.y + 12 * s, 3 * scale, 21 * scale),
+                Rect::new(x, close.y + 12 * s, 3 * scale, self.wide(21) * scale),
                 scale,
                 k.dock_accent,
             );
@@ -4234,7 +4405,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.rounded_rect(close, 12 * scale, k.dock_hover);
             }
             c.symbol(
-                Rect::new(close.x + 12 * s, close.y + 12 * s, 20 * scale, 20 * scale),
+                Rect::new(
+                    close.x + (close.width - sign) as i32 / 2,
+                    close.y + (close.height - sign) as i32 / 2,
+                    sign,
+                    sign,
+                ),
                 Icon::Close.symbol(),
                 k.dock_text,
             );
@@ -4248,13 +4424,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pal.text,
             );
             c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
-            c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), pal.border);
+            let line = 68 * s + (self.taller(Size::Title, scale) * scale) as i32;
+            c.fill_rect(Rect::new(p.x, p.y + line, p.width, scale), pal.border);
             let detail = self.menu_detail_bounds(p, scale);
-            c.text(detail.x, detail.y, self.detail(), body, pal.muted);
-            if let Some(column) = Self::menu_divider(p, scale) {
+            self.draw_text(c, detail, self.detail(), scale, pal.muted);
+            if let Some(column) = self.menu_divider(p, scale) {
                 let x = p.x + column as i32;
                 c.fill_rect(
-                    Rect::new(x, p.y + 68 * s, scale, p.height.saturating_sub(92 * scale)),
+                    Rect::new(
+                        x,
+                        p.y + line,
+                        scale,
+                        p.height.saturating_sub(24 * scale + line as u32),
+                    ),
                     pal.border,
                 );
                 let index = self.focus;
@@ -4268,9 +4450,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         crate::apps::symbol(index),
                         Rect::new(
                             x + s,
-                            p.y + 69 * s,
+                            p.y + line + s,
                             p.width - column - scale,
-                            p.height.saturating_sub(93 * scale),
+                            p.height.saturating_sub(25 * scale + line as u32),
                         ),
                     );
                     c.text(
@@ -4282,7 +4464,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     );
                     c.text(
                         center - body.measure(label) as i32 / 2,
-                        top + 96 * s,
+                        top + 96 * s + (self.taller(Size::Title, scale) * scale) as i32,
                         label,
                         body,
                         pal.muted,
@@ -4291,27 +4473,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         } else if entry.is_some() {
             c.text(p.x + 12 * s, p.y + 16 * s, self.heading(), title, pal.text);
-            entry_label(
-                c,
+            let top = self.text_rows(p.width, scale).0;
+            let at = Rect::new(
                 p.x + 12 * s,
-                p.y + 62 * s,
-                self.detail(),
-                body,
-                pal.muted,
+                p.y + (top * scale) as i32,
                 p.width - 24 * scale,
+                body.height(),
             );
+            self.draw_text(c, at, self.detail(), scale, pal.muted);
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
             c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
-            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, pal.muted);
+            let top = self.text_rows(p.width, scale).0;
+            let at = Rect::new(
+                p.x + 28 * s,
+                p.y + (top * scale) as i32,
+                p.width - 56 * scale,
+                body.height(),
+            );
+            self.draw_text(c, at, self.detail(), scale, pal.muted);
             for (n, label) in self.lines().iter().enumerate() {
-                c.text(
-                    p.x + 28 * s,
-                    p.y + (120 + n as i32 * 34) * s,
-                    label,
-                    body,
-                    pal.text,
-                );
+                self.draw_text(c, self.line_bounds(n, p, scale), label, scale, pal.text);
             }
         }
         for (i, control) in self
@@ -4330,6 +4512,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 8
             } * scale;
+            let text_y = b.y + 12 * s + (b.height as i32 - 44 * s) / 2
+                - (self.taller(Size::Body, scale) * scale) as i32 / 2;
+            // Between the insertion point and the edge of the row.
+            let caret_y = (b.y + 12 * s, b.y + b.height as i32 - 12 * s);
+            let sign = self.wide(20) * scale;
+            let text_x = b.x + 24 * s + sign as i32;
             let enabled = self.enabled(i);
             let primary = entry.is_some()
                 && enabled
@@ -4370,7 +4558,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     c.stroke_rounded_rect(ring, 20 * scale, 2 * scale, pal.accent);
                 }
             } else if self.selected_result(i) {
-                draw_selected_result(c, b, scale, pal);
+                draw_selected_result(c, b, scale, self.text_percent(), pal);
                 // A filtered row number is not the app slot.
                 let slot = match control.action {
                     20 | 21 => Some(usize::from(control.action - 20)),
@@ -4380,10 +4568,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if let Some(index) = slot.filter(|&i| i < self.app_count) {
                     let status = self.window_status(index);
                     let end = small.measure(UI.enter_key) + small.measure(status) + 44 * scale;
-                    if body.measure(control.label) + 56 * scale + end <= b.width {
+                    if body.measure(control.label) + 36 * scale + sign + end <= b.width {
                         c.text(
                             b.x + (b.width - end) as i32,
-                            b.y + 13 * s,
+                            b.y + 13 * s - up(Size::Small) + (b.height as i32 - 44 * s) / 2,
                             status,
                             small,
                             pal.muted,
@@ -4406,19 +4594,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             if (GROUP..=GROUP_END).contains(&control.action) {
                 let typed = self.recovery_copy[usize::from(control.action - GROUP)].as_str();
-                c.text(b.x + 12 * s, b.y + 12 * s, control.label, body, pal.muted);
-                c.text(b.x + 34 * s, b.y + 12 * s, typed, body, pal.text);
+                let typed_x = b.x + 12 * s + (self.wide(22) * scale) as i32;
+                c.text(b.x + 12 * s, text_y, control.label, body, pal.muted);
+                c.text(typed_x, text_y, typed, body, pal.text);
                 if i == self.focus && enabled {
-                    let caret = b.x + 36 * s + body.measure(typed) as i32;
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                    let caret = typed_x + 2 * s + body.measure(typed) as i32;
+                    c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
                 }
                 continue;
             }
             let glyph = Rect::new(
                 b.x + 12 * s,
-                b.y + (b.height as i32 - 20 * s) / 2,
-                20 * scale,
-                20 * scale,
+                b.y + (b.height as i32 - sign as i32) / 2,
+                sign,
+                sign,
             );
             // Open Documents shares the Files action but remains a command.
             let app = match (self.page, control.action, control.icon) {
@@ -4430,17 +4619,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 (Page::Search, 11, Icon::Settings) => Some(Symbol::Settings),
                 _ => None,
             };
+            // The two sizes of a tile that fit a row.
+            let large = self.wide(32) >= 40 && b.height >= 44 * scale;
+            let tile = if large { 40 } else { 32 } * scale;
             if let Some(icon) = app.filter(|_| b.height >= 40 * scale) {
                 c.app_tile(
-                    Rect::new(
-                        b.x + 6 * s,
-                        b.y + (b.height as i32 - 32 * s) / 2,
-                        32 * scale,
-                        32 * scale,
-                    ),
+                    Rect::new(b.x + 6 * s, b.y + (b.height - tile) as i32 / 2, tile, tile),
                     scale,
                     icon,
-                    Rect::new(b.x + 4 * s, b.y + 4 * s, 40 * scale, b.height - 8 * scale),
+                    Rect::new(
+                        b.x + 4 * s,
+                        b.y + 2 * s,
+                        tile + 8 * scale,
+                        b.height - 4 * scale,
+                    ),
                 );
             } else {
                 c.symbol(
@@ -4449,17 +4641,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     if primary { pal.accent_soft } else { pal.muted },
                 );
             }
-            let available = b.width.saturating_sub(72 * scale);
+            let available = b.width.saturating_sub(52 * scale + sign);
             if self.page == Page::Users {
-                entry_label(
-                    c,
-                    b.x + 44 * s,
-                    b.y + 12 * s,
-                    control.label,
-                    body,
-                    pal.text,
-                    available,
-                );
+                entry_label(c, text_x, text_y, control.label, body, pal.text, available);
                 continue;
             }
             let secret = self.secret_len(control.action);
@@ -4467,13 +4651,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // Masked entry: one dot per byte, clipped to the field.
                 let dots = secret.min((available / (14 * scale)) as usize);
                 for n in 0..dots as i32 {
-                    let dot =
-                        Rect::new(b.x + (46 + 14 * n) * s, b.y + 18 * s, 8 * scale, 8 * scale);
+                    let dot = Rect::new(
+                        text_x + (2 + 14 * n) * s,
+                        b.y + (b.height as i32 - 8 * s) / 2,
+                        8 * scale,
+                        8 * scale,
+                    );
                     c.rounded_rect(dot, 4 * scale, pal.text);
                 }
                 if i == self.focus {
-                    let caret = b.x + (50 + 14 * dots as i32) * s;
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                    let caret = text_x + (6 + 14 * dots as i32) * s;
+                    c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
                 }
                 continue;
             }
@@ -4505,8 +4693,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             let placeholder = self.field_action(i).is_some() && typed.is_empty();
             c.text(
-                b.x + 44 * s,
-                b.y + 12 * s,
+                text_x,
+                text_y,
                 label,
                 body,
                 if primary {
@@ -4518,8 +4706,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
             );
             if !typed.is_empty() && i == self.focus {
-                let caret = b.x + 46 * s + body.measure(&label[..cursor]) as i32;
-                c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                let caret = text_x + 2 * s + body.measure(&label[..cursor]) as i32;
+                c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
             }
         }
         if let Some(board) = self.keyboard(width, height, scale) {
@@ -4611,16 +4799,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let s = scale as i32;
         let x = p.x + 12 * s;
+        // The word beside the lock grows upwards, to keep the place of the clock.
+        let more = (self.taller(Size::Body, scale) * scale) as i32 / 2;
         let y = p.y + 8 * s;
-        let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let body = self.font(Size::Body, Weight::Semibold, scale);
         let clock = Self::lock_font(width, height, scale);
+        let lock = self.wide(17) * scale;
         c.icon(
-            Rect::new(x, y + 2 * s, 17 * scale, 17 * scale),
+            Rect::new(x, y + 10 * s - lock as i32 / 2, lock, lock),
             Icon::Lock,
             tone,
             scale,
         );
-        c.text(x + 25 * s, y, UI.locked, body, tone);
+        c.text(x + 8 * s + lock as i32, y - more, UI.locked, body, tone);
         let top = y + 34 * s;
         if self.clock_valid {
             c.text(
@@ -4634,7 +4825,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(x, top, UI.lock_welcome, Font::display(scale == 2), bright);
         }
         let date_y = top + clock.height() as i32 + 11 * s;
-        let date = Font::new(Size::Title, Weight::Regular, scale == 2);
+        let date = self.font(Size::Title, Weight::Regular, scale);
         if self.clock_valid {
             c.text(x, date_y, self.lock_date.as_str(), date, bright);
             c.text(
@@ -4645,11 +4836,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     ""
                 },
-                Font::new(Size::Small, Weight::Regular, scale == 2),
+                self.font(Size::Small, Weight::Regular, scale),
                 tone,
             );
         } else {
-            c.text(x, date_y, UI.clock_missing, body, tone);
+            // Larger letters reach the bright part of the wallpaper.
+            let ink = if more > 0 { bright } else { tone };
+            c.text(x, date_y, UI.clock_missing, body, ink);
         }
         if clip.y + clip.height as i32 <= p.y + p.height as i32 - 92 * s {
             return pal;
@@ -4689,14 +4882,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.focus == 0 {
             c.stroke_rounded_rect(focus, 17 * scale, 2 * scale, bright);
         }
-        let start = x + ((b.width - body.measure(control.label) - 27 * scale) / 2) as i32;
-        c.text(start, b.y + 12 * s, control.label, body, on);
+        let sign = self.wide(18) * scale;
+        let start = x + ((b.width - body.measure(control.label) - 9 * scale - sign) / 2) as i32;
+        let text_y = b.y + 12 * s + (b.height as i32 - 44 * s) / 2 - more;
+        c.text(start, text_y, control.label, body, on);
         c.icon(
             Rect::new(
                 start + body.measure(control.label) as i32 + 9 * s,
-                b.y + 13 * s,
-                18 * scale,
-                18 * scale,
+                b.y + (b.height as i32 - sign as i32) / 2,
+                sign,
+                sign,
             ),
             control.icon,
             on,
@@ -4717,9 +4912,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     ) {
         let s = scale as i32;
         let x = p.x + 12 * s;
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let [label, ..] = self.form_rows(scale);
+        let sign = self.wide(20);
         let square = |x, y, side: u32| Rect::new(x, y, side * scale, side * scale);
         if p.y + 6 * s >= 44 * s {
             let portrait = square(x, p.y + 8 * s, 56);
@@ -4732,27 +4929,37 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             );
             c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
             // Up to the end of the field; beyond it the wallpaper can be bright.
-            let room = 312 * scale;
+            let room = (self.wide(384) * scale).min(p.width - 24 * scale) - 72 * scale;
             // The largest size that fits; a longer name ends in an ellipsis.
             let name = [38, 28]
                 .map(|pixels| Font::name(pixels * scale))
                 .into_iter()
                 .find(|font| font.measure(self.heading()) <= room)
-                .unwrap_or(Font::new(Size::Title, Weight::Semibold, scale == 2));
+                .unwrap_or(self.font(Size::Title, Weight::Semibold, scale));
             entry_label(
                 c,
                 x + 72 * s,
-                p.y + (68 * s - name.height() as i32),
+                p.y + (68 + label as i32) * s - name.height() as i32,
                 self.heading(),
                 name,
                 pal.text,
                 room,
             );
         }
-        c.text(x, p.y + 76 * s, UI.password, bold, pal.text);
+        c.text(
+            x,
+            p.y + (76 + label as i32) * s,
+            UI.password,
+            bold,
+            pal.text,
+        );
         let mut line = |at: Rect, symbol, text: &str, ink| {
-            c.symbol(square(at.x - 28 * s, at.y, 20), symbol, ink);
-            c.text(at.x, at.y, text, body, ink);
+            c.symbol(
+                square(at.x - ((8 + sign) * scale) as i32, at.y, sign),
+                symbol,
+                ink,
+            );
+            self.draw_text(c, at, text, scale, ink);
         };
         for (n, text) in self.lines().into_iter().enumerate() {
             let (symbol, text) = match n {
@@ -4781,7 +4988,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         for (i, control) in controls.into_iter().flatten().enumerate() {
             let (b, enabled) = (control.bounds, self.enabled(i));
             let radius = 10 * scale;
-            let field = Rect::new(b.x, b.y, 384 * scale, b.height);
+            let field = Rect::new(b.x, b.y, b.width + 48 * scale, b.height);
             let outline = if i == 0 { field } else { b };
             match i {
                 0 => {
@@ -4831,11 +5038,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 4 => {}
                 _ => {
                     c.symbol(
-                        square(b.x + 12 * s, b.y + (b.height as i32 - 20 * s) / 2, 20),
+                        square(
+                            b.x + 12 * s,
+                            b.y + (b.height as i32 - (sign * scale) as i32) / 2,
+                            sign,
+                        ),
                         control.icon.symbol(),
                         ink,
                     );
-                    c.text(b.x + 40 * s, text_y, control.label, body, ink);
+                    c.text(
+                        b.x + 20 * s + (sign * scale) as i32,
+                        text_y,
+                        control.label,
+                        body,
+                        ink,
+                    );
                 }
             }
         }
@@ -4849,7 +5066,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         pal: Palette,
     ) {
         let (b, s) = (control.bounds, scale as i32);
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
         if focused {
             let ring = Rect::new(
                 b.x - 4 * s,
@@ -4859,10 +5076,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             );
             c.stroke_rounded_rect(ring, 14 * scale, 2 * scale, pal.accent);
         }
-        let icon = Rect::new(b.x + 12 * s, b.y + 12 * s, 20 * scale, 20 * scale);
+        let sign = self.wide(20) * scale;
+        let icon = Rect::new(b.x + 12 * s, b.y + (b.height - sign) as i32 / 2, sign, sign);
         c.symbol(icon, control.icon.symbol(), pal.text);
         let y = b.y + (b.height as i32 - body.height() as i32) / 2;
-        c.text(b.x + 40 * s, y, control.label, body, pal.text);
+        c.text(b.x + 20 * s + sign as i32, y, control.label, body, pal.text);
     }
     /// Dots, or the text while the person asks to see it, with the insertion
     /// point in view.
@@ -4895,27 +5113,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             left + 14 * dots * s
         };
         if self.focus == 0 && self.enabled(0) {
-            c.line(end, b.y + 12 * s, end, b.y + 32 * s, scale, pal.text);
+            let bottom = b.y + b.height as i32 - 12 * s;
+            c.line(end, b.y + 12 * s, end, bottom, scale, pal.text);
         }
     }
 
+    /// A text above the controls, in as many lines as `text_rows` counted.
+    fn draw_text(&self, c: &mut Canvas<'_>, at: Rect, text: &str, scale: u32, ink: u32) {
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let line = (settings::line_height(body, scale) * scale) as i32;
+        for (n, text) in self.wrapped(text, at.width, scale).enumerate() {
+            c.text(at.x, at.y + n as i32 * line, text, body, ink);
+        }
+    }
     fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
         let s = scale as i32;
         let pal = k.palette;
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let small = self.font(Size::Small, Weight::Regular, scale);
         if !self.notice().is_empty() && !self.sign_in_form() {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
         }
+        if self.text_percent() > 100
+            && !self.entry_page()
+            && p.y + p.height as i32 > height as i32 - 44 * s
+        {
+            return; // The panel lies over it.
+        }
+        let sign = self.wide(16) * scale;
         c.icon(
-            Rect::new(24 * s, height as i32 - 34 * s, 16 * scale, 16 * scale),
+            Rect::new(24 * s, height as i32 - 26 * s - sign as i32 / 2, sign, sign),
             Icon::Shield,
             pal.muted,
             scale,
         );
         c.text(
-            52 * s,
-            height as i32 - 34 * s,
+            36 * s + sign as i32,
+            height as i32 - 34 * s - (self.taller(Size::Small, scale) * scale) as i32 / 2,
             UI.guest_warning,
             small,
             pal.muted,
@@ -4973,12 +5207,18 @@ pub(crate) fn entry_label(
 }
 
 /// Orbital G7. The keycap is an action hint within the row's single hit target.
-pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32, pal: Palette) {
+pub(crate) fn draw_selected_result(
+    c: &mut Canvas<'_>,
+    row: Rect,
+    scale: u32,
+    percent: u16,
+    pal: Palette,
+) {
     c.rounded_rect(row, 12 * scale, pal.accent_soft);
     c.stroke_rounded_rect(row, 12 * scale, 2 * scale, pal.accent);
-    let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+    let font = Font::new(Size::Small, Weight::Regular, scale == 2).percent(percent);
     let width = font.measure(UI.enter_key) + 16 * scale;
-    let height = 24 * scale;
+    let height = (font.height() + 4 * scale).max(24 * scale);
     if width + 14 * scale > row.width || height > row.height || font.height() > height {
         return;
     }

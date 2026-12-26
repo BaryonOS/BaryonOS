@@ -58,17 +58,30 @@ impl Scene {
     }
     pub fn notifications_bounds(&self) -> Rect {
         let s = self.scale;
+        let width = self.shell.wide(440).min(self.width / s - 56) * s;
         Rect::new(
-            (self.width - 468 * s) as i32,
+            (self.width - 28 * s - width) as i32,
             56 * s as i32,
-            440 * s,
-            (232 + ROW * self.more_rows()) * s,
+            width,
+            (self.notice_hint_top() + 30 + self.shell.taller(Size::Small, s)) * s,
         )
+    }
+    /// A line about its source and a line of text.
+    fn notice_row_height(&self) -> u32 {
+        ROW + self.shell.taller(Size::Small, self.scale) + self.shell.taller(Size::Body, self.scale)
+    }
+    /// Under the rows, where the button to dismiss is.
+    fn notice_button_top(&self) -> u32 {
+        let first = 64 + self.shell.taller(Size::Body, self.scale);
+        first + self.notice_row_height() * (1 + self.more_rows()) + 144 - 64 - ROW
+    }
+    fn notice_hint_top(&self) -> u32 {
+        self.notice_button_top() + 58 + self.shell.taller(Size::Small, self.scale)
     }
     /// Room for every row, so that it also covers the panel from before a change.
     pub fn notifications_paint_bounds(&self) -> Rect {
         let mut r = self.notifications_bounds();
-        r.height = (232 + ROW * (ROWS as u32 - 1)) * self.scale;
+        r.height += self.notice_row_height() * (ROWS as u32 - 1 - self.more_rows()) * self.scale;
         let pad = 12 * self.scale;
         Rect::new(
             r.x - pad as i32,
@@ -80,13 +93,21 @@ impl Scene {
     pub fn notification_close_button(&self) -> Rect {
         let r = self.notifications_bounds();
         let s = self.scale;
-        Rect::new(r.x + 396 * s as i32, r.y + 12 * s as i32, 32 * s, 32 * s)
+        let x = r.x + (r.width - 44 * s) as i32;
+        Rect::new(x, r.y + 12 * s as i32, 32 * s, 32 * s)
     }
     pub fn notification_dismiss_button(&self) -> Rect {
         let r = self.notifications_bounds();
         let s = self.scale;
-        let y = 144 + ROW * self.more_rows();
-        Rect::new(r.x + 280 * s as i32, r.y + (y * s) as i32, 136 * s, 36 * s)
+        let y = self.notice_button_top() * s;
+        let width = self.shell.wide(136) * s;
+        let height = (36 + self.shell.taller(Size::Small, s)) * s;
+        Rect::new(
+            r.x + (r.width - 24 * s - width) as i32,
+            r.y + y as i32,
+            width,
+            height,
+        )
     }
     pub(super) fn open_notifications(&mut self, damage: &mut Damage) {
         if !self.overlay_is_open() {
@@ -199,8 +220,14 @@ impl Scene {
     pub fn notification_row(&self, row: usize) -> Rect {
         let r = self.notifications_bounds();
         let s = self.scale;
-        let y = 64 + ROW * row as u32;
-        Rect::new(r.x + 12 * s as i32, r.y + (y * s) as i32, 416 * s, ROW * s)
+        let height = self.notice_row_height();
+        let y = 64 + self.shell.taller(Size::Body, s) + height * row as u32;
+        Rect::new(
+            r.x + 12 * s as i32,
+            r.y + (y * s) as i32,
+            r.width - 24 * s,
+            height * s,
+        )
     }
     pub(super) fn render_notifications(&self, c: &mut Canvas<'_>) {
         if !self.notifications_are_open()
@@ -211,8 +238,8 @@ impl Scene {
         let p = self.shell.chrome().palette;
         let r = self.notifications_bounds();
         let s = self.scale;
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
-        let body = Font::new(Size::Body, Weight::Regular, s == 2);
+        let small = self.shell.font(Size::Small, Weight::Regular, s);
+        let body = self.shell.font(Size::Body, Weight::Regular, s);
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
             .expect("validated workspace scale and nonempty notifications");
         c.rounded_rect(r, 8 * s, p.border);
@@ -230,7 +257,7 @@ impl Scene {
             r.x + 24 * s as i32,
             r.y + 18 * s as i32,
             UI.system_notifications,
-            Font::new(Size::Body, Weight::Semibold, s == 2),
+            self.shell.font(Size::Body, Weight::Semibold, s),
             p.text,
         );
         let close = self.notification_close_button();
@@ -259,7 +286,8 @@ impl Scene {
                 }
                 let x = r.x + 24 * s as i32;
                 c.text(x, area.y + 6 * s as i32, from, small, p.muted);
-                c.text(x, area.y + 36 * s as i32, text, body, p.text);
+                let y = area.y + ((36 + self.shell.taller(Size::Small, s)) * s) as i32;
+                c.text(x, y, text, body, p.text);
             }
             let dismiss = self.notification_dismiss_button();
             c.rounded_rect(dismiss, 4 * s, p.accent_soft);
@@ -285,7 +313,7 @@ impl Scene {
         }
         c.text(
             r.x + 24 * s as i32,
-            r.y + ((202 + ROW * self.more_rows()) * s) as i32,
+            r.y + (self.notice_hint_top() * s) as i32,
             UI.notice_hint,
             small,
             p.muted,

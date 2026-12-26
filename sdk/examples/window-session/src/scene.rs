@@ -842,15 +842,19 @@ impl Scene {
     pub fn window_menu_bounds(&self) -> Rect {
         let s = self.scale;
         let button = self.window_menu_button(self.window_menu_target);
+        let width = self.shell.wide(300).min(self.width / s - 24) * s;
+        let height = (52 + 5 * self.shell.row(s) + self.taller().0) * s;
         Rect::new(
-            button.x.clamp(12 * s as i32, (self.width - 312 * s) as i32),
+            button
+                .x
+                .clamp(12 * s as i32, (self.width - 12 * s - width) as i32),
             self.windows[self.window_menu_target]
                 .body
                 .y
-                .min(self.height as i32 - 348 * s as i32)
+                .min(self.height as i32 - (76 * s + height) as i32)
                 .max(52 * s as i32),
-            300 * s,
-            272 * s,
+            width,
+            height,
         )
     }
     fn window_menu_paint_bounds(&self) -> Rect {
@@ -868,9 +872,9 @@ impl Scene {
         let s = self.scale;
         Rect::new(
             r.x + 8 * s as i32,
-            r.y + (8 + index as i32 * 44) * s as i32,
+            r.y + ((8 + index as u32 * self.shell.row(s)) * s) as i32,
             r.width - 16 * s,
-            40 * s,
+            (self.shell.row(s) - 4) * s,
         )
     }
     fn open_window_menu(&mut self) {
@@ -1068,16 +1072,23 @@ impl Scene {
         });
     }
 
+    /// How much higher a small and a normal line are than at 100 percent.
+    fn taller(&self) -> (u32, u32) {
+        let taller = |size| self.shell.taller(size, self.scale);
+        (taller(Size::Small), taller(Size::Body))
+    }
     pub fn switcher_bounds(&self) -> Rect {
         let s = self.scale;
         let count = (0..self.active_count)
             .filter(|index| !self.shell.closed[*index])
             .count();
         let width = if count <= 2 { 620 } else { 740 };
+        let width = self.shell.wide(width).min(self.width / s - 32);
+        let (small, name) = self.taller();
         let height = if count <= 3 {
-            292
+            292 + 3 * small + name
         } else {
-            440.min(self.height / s - 104)
+            (440 + 4 * small + 2 * name).min(self.height / s - 104)
         };
         Rect::new(
             (self.width - width * s) as i32 / 2,
@@ -1105,14 +1116,15 @@ impl Scene {
         // manifest windows use a bounded grid within the same overlay.
         let gap = if count <= 2 { 4 } else { 8 };
         let width = (r.width / s - 52 - (columns - 1) * gap) / columns;
+        let (small, name) = self.taller();
         let height = if rows == 1 {
-            174
+            174 + small + name
         } else {
-            (r.height / s - 118 - (rows - 1) * 8) / rows
+            (r.height / s - 118 - 2 * small - (rows - 1) * 8) / rows
         };
         Rect::new(
             r.x + ((26 + (position % columns) * (width + gap)) * s) as i32,
-            r.y + ((58 + (position / columns) * (height + 8)) * s) as i32,
+            r.y + ((58 + small + (position / columns) * (height + 8)) * s) as i32,
             width * s,
             height * s,
         )
@@ -1129,7 +1141,8 @@ impl Scene {
         }
         let card = self.switcher_card(index);
         let s = self.scale;
-        let (maxw, maxh) = (card.width - 32 * s, card.height - 62 * s);
+        let (small, name) = self.taller();
+        let (maxw, maxh) = (card.width - 32 * s, card.height - (62 + small + name) * s);
         let (w, h) =
             if u64::from(body.width) * u64::from(maxh) > u64::from(body.height) * u64::from(maxw) {
                 (
@@ -1346,8 +1359,9 @@ impl Scene {
     pub fn palette_bounds(&self) -> Rect {
         let columns = if self.active_count <= 3 { 1 } else { 2 };
         let rows = (self.active_count as u32).div_ceil(columns);
-        let width = (if columns == 1 { 540 } else { 740 }) * self.scale;
-        let height = (144 + rows * 56) * self.scale;
+        let width = self.shell.wide(if columns == 1 { 540 } else { 740 });
+        let width = width.min(self.width / self.scale - 32) * self.scale;
+        let height = (144 + 2 * self.taller().0 + self.taller().1 + rows * 56) * self.scale;
         let top = (84 * self.scale).min(self.height - 72 * self.scale - height);
         Rect::new((self.width - width) as i32 / 2, top as i32, width, height)
     }
@@ -1374,7 +1388,8 @@ impl Scene {
         let row_width = (bounds.width - 32 * s - (columns - 1) * 8 * s) / columns;
         Some(Rect::new(
             bounds.x + (16 * s + row as u32 % columns * (row_width + 8 * s)) as i32,
-            bounds.y + (96 + row as i32 / columns as i32 * 56) * s as i32,
+            bounds.y
+                + ((96 + self.taller().0 + self.taller().1 + row as u32 / columns * 56) * s) as i32,
             row_width,
             48 * s,
         ))
@@ -1839,10 +1854,17 @@ impl Scene {
 
     /// Return the physical-pixel bounds reserved for clipboard status text.
     pub fn clipboard_notice_bounds(&self) -> Rect {
+        let percent = u32::from(self.shell.text_percent());
+        // Larger letters end where the network begins, see the header of the shell.
+        let ends = if percent > 100 {
+            300 + 110 + (18 + 200) * percent / 100
+        } else {
+            540
+        };
         Rect::new(
             300 * self.scale as i32,
             0,
-            self.width.saturating_sub(540 * self.scale),
+            self.width.saturating_sub(ends * self.scale),
             44 * self.scale,
         )
     }
@@ -3083,6 +3105,7 @@ impl Scene {
             self.width,
             self.height,
             self.scale,
+            self.shell.text_percent(),
             &self.shell.closed[..self.active_count],
         )
     }
@@ -3316,7 +3339,9 @@ impl Scene {
             theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
         }
         let s = self.scale;
-        let font = Font::new(Size::Body, Weight::Semibold, s == 2);
+        let font = self.shell.font(Size::Body, Weight::Semibold, s);
+        // The bar keeps its height, so its signs stop growing at 28.
+        let sign = self.shell.wide(18).min(28);
         let title_hover = self.title_hover();
         for &index in &self.stacking_order()[covered.unwrap_or(0)..] {
             let body = self.windows[index].body;
@@ -3368,16 +3393,16 @@ impl Scene {
             c.symbol(
                 Rect::new(
                     frame.x + (chrome::INSET * s) as i32,
-                    frame.y + ((TITLE_HEIGHT - 18) / 2 * s) as i32,
-                    18 * s,
-                    18 * s,
+                    frame.y + ((TITLE_HEIGHT - sign) / 2 * s) as i32,
+                    sign * s,
+                    sign * s,
                 ),
                 crate::apps::symbol(index),
                 ink,
             );
             c.text(
-                frame.x + ((chrome::INSET + 18 + 10) * s) as i32,
-                frame.y + ((TITLE_HEIGHT * s - font.height()) / 2) as i32,
+                frame.x + ((chrome::INSET + sign + 10) * s) as i32,
+                frame.y + ((TITLE_HEIGHT * s) as i32 - font.height() as i32) / 2,
                 work_names()[index],
                 font,
                 ink,
@@ -3420,10 +3445,10 @@ impl Scene {
                 };
                 c.symbol(
                     Rect::new(
-                        bounds.x + ((bounds.width - 16 * s) / 2) as i32,
-                        bounds.y + ((bounds.height - 16 * s) / 2) as i32,
-                        16 * s,
-                        16 * s,
+                        bounds.x + ((bounds.width - (sign - 2) * s) / 2) as i32,
+                        bounds.y + ((bounds.height - (sign - 2) * s) / 2) as i32,
+                        (sign - 2) * s,
+                        (sign - 2) * s,
                     ),
                     symbol,
                     control_ink,
@@ -3452,7 +3477,7 @@ impl Scene {
                 }
             }
             if self.retired[index] {
-                let status_font = Font::new(Size::Body, Weight::Semibold, s == 2);
+                let status_font = self.shell.font(Size::Body, Weight::Semibold, s);
                 let full = self.shell.run_status(index).unwrap_or(UI.not_responding);
                 let short = UI.window_unavailable;
                 let label = if status_font.measure(full) + 32 * s <= body.width {
@@ -3491,7 +3516,7 @@ impl Scene {
     fn system_foreground(&self, c: &mut Canvas<'_>) {
         let s = self.scale;
         if !self.shell.blocks_apps() {
-            let font = Font::new(Size::Small, Weight::Regular, s == 2);
+            let font = self.shell.font(Size::Small, Weight::Regular, s);
             let bounds = self.clipboard_notice_bounds();
             let mut look = (self.shell.chrome().palette.muted, 0);
             let label = if self.keyboard_move_is_active() {
@@ -3512,7 +3537,14 @@ impl Scene {
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {
-                c.text(300 * s as i32, 12 * s as i32 - look.1, label, font, look.0);
+                let extra = (self.shell.taller(Size::Small, s) * s) as i32;
+                c.text(
+                    300 * s as i32,
+                    12 * s as i32 - extra / 2 - look.1,
+                    label,
+                    font,
+                    look.0,
+                );
             }
             for strip in self.outline() {
                 c.fill_rect(strip, self.shell.chrome().palette.accent);
@@ -3555,7 +3587,7 @@ impl Scene {
         }
     }
     fn sticky_font(&self) -> Font {
-        Font::new(Size::Small, Weight::Semibold, self.scale == 2)
+        self.shell.font(Size::Small, Weight::Semibold, self.scale)
     }
     /// The names of the keys that stay down, with their place.
     pub(crate) fn sticky_keys(&self) -> impl Iterator<Item = (Stay, &'static str, Rect)> + '_ {
@@ -3609,7 +3641,7 @@ impl Scene {
             }
             c.text(
                 key.x + 12 * s as i32,
-                key.y + (key.height.saturating_sub(font.height()) / 2) as i32,
+                key.y + (key.height as i32 - font.height() as i32) / 2,
                 name,
                 font,
                 p.text,
@@ -3643,7 +3675,8 @@ impl Scene {
         let r = self.switcher_bounds();
         let p = self.shell.chrome().palette;
         let s = self.scale;
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let small = self.shell.font(Size::Small, Weight::Regular, s);
+        let (small_more, name_more) = self.taller();
         c.fill_rect(r, p.border);
         c.fill_rect(
             Rect::new(
@@ -3719,14 +3752,14 @@ impl Scene {
             }
             c.text(
                 card.x + 16 * s as i32,
-                card.y + card.height as i32 - 44 * s as i32,
+                card.y + card.height as i32 - ((44 + small_more + name_more) * s) as i32,
                 name,
-                Font::new(Size::Body, Weight::Semibold, s == 2),
+                self.shell.font(Size::Body, Weight::Semibold, s),
                 p.text,
             );
             c.text(
                 card.x + 16 * s as i32,
-                card.y + card.height as i32 - 22 * s as i32,
+                card.y + card.height as i32 - ((22 + small_more) * s) as i32,
                 if self.retired[index] {
                     UI.switch_unavailable
                 } else if selected {
@@ -3740,7 +3773,7 @@ impl Scene {
         }
         c.text(
             r.x + 26 * s as i32,
-            r.y + r.height as i32 - 42 * s as i32,
+            r.y + r.height as i32 - ((42 + small_more) * s) as i32,
             if switcher.selected.is_none() {
                 UI.no_windows
             } else if switcher.commit_on_alt_release {
@@ -3773,7 +3806,8 @@ impl Scene {
             7 * s,
             p.surface,
         );
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let small = self.shell.font(Size::Small, Weight::Regular, s);
+        let body = self.shell.font(Size::Body, Weight::Regular, s);
         let beside = self.beside(self.window_menu_target);
         for (index, label) in [
             UI.minimize_window,
@@ -3800,9 +3834,9 @@ impl Scene {
             }
             c.text(
                 row.x + 12 * s as i32,
-                row.y + 10 * s as i32,
+                (row.height as i32 - body.height() as i32) / 2 + row.y,
                 label,
-                Font::new(Size::Body, Weight::Regular, s == 2),
+                body,
                 if index == 2 && beside.is_err() {
                     p.muted
                 } else {
@@ -3815,14 +3849,17 @@ impl Scene {
                 let right = row.x + row.width as i32 - 12 * s as i32;
                 c.text(
                     right - small.measure(with) as i32,
-                    row.y + 12 * s as i32,
+                    row.y + (row.height as i32 - small.height() as i32) / 2,
                     with,
                     small,
                     p.muted,
                 );
             }
         }
-        let (x, y) = (r.x + 20 * s as i32, r.y + 240 * s as i32);
+        let (x, y) = (
+            r.x + 20 * s as i32,
+            r.y + ((20 + 5 * self.shell.row(s)) * s) as i32,
+        );
         c.text(x, y, UI.move_window, small, p.muted);
         if resizable(self.window_menu_target) {
             let x = x + (small.measure(UI.move_window) + 16 * s) as i32;
@@ -3836,9 +3873,11 @@ impl Scene {
         let p = self.shell.chrome().palette;
         let r = self.palette_bounds();
         let s = self.scale;
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
-        let body = Font::new(Size::Body, Weight::Regular, s == 2);
-        let strong = Font::new(Size::Body, Weight::Semibold, s == 2);
+        let small = self.shell.font(Size::Small, Weight::Regular, s);
+        let body = self.shell.font(Size::Body, Weight::Regular, s);
+        let strong = self.shell.font(Size::Body, Weight::Semibold, s);
+        let (small_more, body_more) = self.taller();
+        let sign = self.shell.wide(20);
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
             .expect("validated workspace scale and nonempty palette");
         c.rounded_rect(r, 12 * s, p.border);
@@ -3860,20 +3899,25 @@ impl Scene {
             p.muted,
         );
         c.text(
-            r.x + r.width as i32 - 74 * s as i32,
+            r.x + r.width as i32 - (self.shell.wide(74) * s) as i32,
             r.y + 16 * s as i32,
             UI.esc_back,
             small,
             p.muted,
         );
         c.symbol(
-            Rect::new(r.x + 24 * s as i32, r.y + 50 * s as i32, 20 * s, 20 * s),
+            Rect::new(
+                r.x + 24 * s as i32,
+                r.y + ((50 + small_more) * s) as i32,
+                sign * s,
+                sign * s,
+            ),
             Symbol::Search,
             p.accent,
         );
         c.text(
-            r.x + 56 * s as i32,
-            r.y + 48 * s as i32,
+            r.x + ((36 + sign) * s) as i32,
+            r.y + ((48 + small_more) * s) as i32,
             if self.palette_query().is_empty() {
                 UI.find_window
             } else {
@@ -3889,7 +3933,7 @@ impl Scene {
         c.fill_rect(
             Rect::new(
                 r.x + 24 * s as i32,
-                r.y + 80 * s as i32,
+                r.y + ((80 + small_more + body_more) * s) as i32,
                 r.width - 48 * s,
                 s,
             ),
@@ -3898,7 +3942,7 @@ impl Scene {
         if self.first_palette_match().is_none() {
             c.text(
                 r.x + 24 * s as i32,
-                r.y + 112 * s as i32,
+                r.y + ((112 + small_more + body_more) * s) as i32,
                 UI.no_matching_window,
                 body,
                 p.text,
@@ -3909,7 +3953,7 @@ impl Scene {
                 continue;
             };
             if self.palette_selected() == Some(index) {
-                crate::shell::draw_selected_result(c, row, s, p);
+                crate::shell::draw_selected_result(c, row, s, self.shell.text_percent(), p);
             }
             c.app_tile(
                 Rect::new(row.x + 8 * s as i32, row.y + 8 * s as i32, 32 * s, 32 * s),
@@ -3919,7 +3963,7 @@ impl Scene {
             );
             c.text(
                 row.x + 48 * s as i32,
-                row.y + 12 * s as i32,
+                row.y + (row.height as i32 - strong.height() as i32) / 2,
                 name,
                 strong,
                 p.text,
@@ -3927,7 +3971,7 @@ impl Scene {
         }
         c.text(
             r.x + 24 * s as i32,
-            r.y + r.height as i32 - 30 * s as i32,
+            r.y + r.height as i32 - ((30 + small_more) * s) as i32,
             UI.choose_window,
             small,
             p.muted,

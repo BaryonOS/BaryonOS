@@ -31,13 +31,19 @@ pub struct Orbit {
     pub keyboard: Rect,
     pub status: Rect,
     pub power: Rect,
+    percent: u16,
     apps: [Rect; APP_SLOTS.len()],
+}
+
+/// The bar keeps its height, so a sign in it stops growing at 28.
+fn icon_size(percent: u16) -> u32 {
+    (ICON * u32::from(percent.max(100)) / 100).min(28)
 }
 
 impl Orbit {
     /// Physical bounds shared by the compositor, pointer routing and SEM1.
     pub fn new(width: u32, height: u32, scale: u32) -> Self {
-        Self::with_apps(width, height, scale, &[false; 2])
+        Self::with_apps(width, height, scale, 100, &[false; 2])
     }
 
     /// The damage and Frost paths need the rail without measuring its labels.
@@ -48,7 +54,13 @@ impl Orbit {
         Rect::new(0, (height - HEIGHT * scale) as i32, width, HEIGHT * scale)
     }
 
-    pub(crate) fn with_apps(width: u32, height: u32, scale: u32, closed: &[bool]) -> Self {
+    pub(crate) fn with_apps(
+        width: u32,
+        height: u32,
+        scale: u32,
+        percent: u16,
+        closed: &[bool],
+    ) -> Self {
         let bar = Self::bounds(width, height, scale);
         if bar.width == 0 || closed.len() > APP_SLOTS.len() {
             return Self::default();
@@ -62,26 +74,40 @@ impl Orbit {
             )
         };
         // Measure once at logical size so hit targets scale with the display.
-        let font = Font::new(Size::Small, Weight::Regular, false);
-        let menu_width = MENU_WIDTH.max(LABEL_X + font.measure(UI.menu) + PAD);
+        let font = Font::new(Size::Small, Weight::Regular, false).percent(percent);
+        let label_x = LABEL_X + icon_size(percent) - ICON;
+        let mut menu_width = MENU_WIDTH.max(label_x + font.measure(UI.menu) + PAD);
+        let mut search_width = label_x + font.measure(UI.search) + PAD - 1;
+        let mut settings_width = label_x + font.measure(UI.settings) + PAD;
+        let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
+        if percent > 100 {
+            // Words go before signs: Settings, then Search, then Menu.
+            let shut = closed.iter().filter(|&&closed| closed).count();
+            let icons = (1 + closed.len() - shut) as u32 * (TARGET + GAP);
+            let gaps = 2 * INSET + 3 * RAIL_GAP + 2 * GROUP_INSET + 2 * GAP + 2 * TARGET;
+            let room = (width / scale).saturating_sub(status_width + icons + gaps);
+            for word in [2, 1, 0] {
+                let words = [&mut menu_width, &mut search_width, &mut settings_width];
+                if words.iter().map(|w| **w).sum::<u32>() > room {
+                    *words.into_iter().nth(word).unwrap() = TARGET;
+                }
+            }
+        }
         let menu = button(INSET, menu_width);
-        let search_width = LABEL_X + font.measure(UI.search) + PAD - 1;
         let search_x = INSET + menu_width + RAIL_GAP;
         let search = button(search_x, search_width);
-        let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
         let power_x = width / scale - INSET - TARGET;
         let status_x = power_x - GAP - status_width;
         let status = button(status_x, status_width);
-        let settings_width = LABEL_X + font.measure(UI.settings) + PAD;
         let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
         let mut apps = [Rect::default(); APP_SLOTS.len()];
-        let desktop_width = LABEL_X + font.measure(UI.desktop) + PAD;
+        let desktop_width = label_x + font.measure(UI.desktop) + PAD;
         let tail = settings_width + GROUP_INSET + RAIL_GAP;
         let mut end = x + desktop_width + GAP + tail;
         let mut compact_end = x + COMPACT + GAP + tail;
         for (index, &closed) in closed.iter().enumerate() {
             if !closed {
-                let w = LABEL_X + font.measure(APP_SLOTS[index].label()) + PAD;
+                let w = label_x + font.measure(APP_SLOTS[index].label()) + PAD;
                 apps[index].width = w;
                 end += w + GAP;
                 compact_end += COMPACT + GAP;
@@ -89,8 +115,13 @@ impl Orbit {
         }
         // Keep Windows wherever the original rail offered it. Reserve the
         // keyboard first and compact only the desktop and application buttons.
-        let windows_width = 120.max(LABEL_X + font.measure(UI.windows) + PAD + COUNT_INSET);
-        let windows = end + windows_width + RAIL_GAP <= status_x;
+        let windows_width = 120.max(label_x + font.measure(UI.windows) + PAD + COUNT_INSET);
+        let least = if percent > 100 {
+            compact_end + TARGET + GAP
+        } else {
+            end
+        };
+        let windows = least + windows_width + RAIL_GAP <= status_x;
         let keyboard_x = status_x - GAP - TARGET;
         let limit = keyboard_x - if windows { windows_width + RAIL_GAP } else { 0 };
         let compact = if compact_end > limit { TARGET } else { COMPACT };
@@ -121,6 +152,7 @@ impl Orbit {
             keyboard: button(keyboard_x, TARGET),
             status,
             power: button(power_x, TARGET),
+            percent,
             files: apps[0],
             calculator: apps[1],
             apps,
@@ -178,8 +210,9 @@ impl Orbit {
         }
         let contrast = k == Chrome::CONTRAST;
         let accent = k.dock_accent;
-        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
-        let text_y = self.menu.y + ((self.menu.height - font.height()) / 2) as i32;
+        let font = Font::new(Size::Small, Weight::Regular, scale == 2).percent(self.percent);
+        let icon_size = icon_size(self.percent);
+        let text_y = self.menu.y + (self.menu.height as i32 - font.height() as i32) / 2;
         let mut button = |r: Rect, icon: Option<Symbol>, label: &str, state: State| {
             if state == State::Active {
                 // The indicator sits above the target and can occupy a separate damage tile.
@@ -219,15 +252,15 @@ impl Orbit {
             }
             let compact = r.width <= COMPACT * scale;
             let x = if compact {
-                (r.width / scale - ICON) / 2
+                (r.width / scale - icon_size) / 2
             } else {
                 PAD
             };
             let glyph = Rect::new(
                 r.x + (x * scale) as i32,
-                r.y + 7 * s,
-                ICON * scale,
-                ICON * scale,
+                r.y + (r.height - icon_size * scale) as i32 / 2,
+                icon_size * scale,
+                icon_size * scale,
             );
             if let Some(icon) = icon {
                 c.symbol(glyph, icon, color);
@@ -240,7 +273,8 @@ impl Orbit {
                 mark::draw(c, glyph, 6 * scale, mark::Variant::Compact, colors);
             }
             if !compact {
-                c.text(r.x + (LABEL_X * scale) as i32, text_y, label, font, color);
+                let x = LABEL_X + icon_size - ICON;
+                c.text(r.x + (x * scale) as i32, text_y, label, font, color);
             }
         };
         button(self.menu, None, UI.menu, State::Idle);
@@ -287,12 +321,12 @@ impl Orbit {
         if status.intersects(c.bounds()) {
             let right = status.x + status.width as i32 - (PAD * scale) as i32;
             let clock_font = if contrast {
-                Font::new(Size::Body, Weight::Semibold, scale == 2)
+                Font::new(Size::Body, Weight::Semibold, scale == 2).percent(self.percent)
             } else {
                 font
             };
             let clock_x = right - clock_font.measure(clock) as i32;
-            let clock_y = status.y + ((status.height - clock_font.height()) / 2) as i32;
+            let clock_y = status.y + (status.height as i32 - clock_font.height() as i32) / 2;
             c.text(clock_x, clock_y, clock, clock_font, k.dock_text);
             let date_x = clock_x - 8 * s - font.measure(date) as i32;
             if !date.is_empty() && date_x >= status.x {
@@ -455,7 +489,13 @@ fn windows_follows_settings_only_when_the_full_control_fits() {
             Orbit::new(800 * scale, 500 * scale, scale).windows,
             Rect::default()
         );
-        let closed = Orbit::with_apps(1440 * scale, 900 * scale, scale, &[true; APP_SLOTS.len()]);
+        let closed = Orbit::with_apps(
+            1440 * scale,
+            900 * scale,
+            scale,
+            100,
+            &[true; APP_SLOTS.len()],
+        );
         assert_eq!(closed.window_count(), "0");
         assert_eq!(closed.status, dock.status);
         assert_eq!(closed.desktop, dock.desktop);
@@ -469,7 +509,7 @@ fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
         for mask in 0..1 << slots {
             let closed: [bool; crate::apps::APP_SLOTS.len()] =
                 core::array::from_fn(|i| mask & (1 << i) != 0);
-            let dock = Orbit::with_apps(800 * scale, 500 * scale, scale, &closed);
+            let dock = Orbit::with_apps(800 * scale, 500 * scale, scale, 100, &closed);
             assert!(dock.search.x + (dock.search.width as i32) < dock.desktop.x);
             assert!(dock.desktop.width >= 32 * scale);
             let mut last = dock.desktop;
@@ -495,7 +535,7 @@ fn dock_shortcuts_follow_open_slots_after_closing_apps() {
     for scale in [1, 2] {
         for mask in 0..8 {
             let closed = [mask & 1 != 0, mask & 2 != 0, mask & 4 != 0];
-            let dock = Orbit::with_apps(1280 * scale, 720 * scale, scale, &closed);
+            let dock = Orbit::with_apps(1280 * scale, 720 * scale, scale, 100, &closed);
             assert_eq!(dock.item(0), dock.files);
             assert_eq!(dock.item(1), dock.calculator);
             assert_eq!(dock.item(2), dock.search);
@@ -563,23 +603,26 @@ fn unsupported_scales_have_no_dock_targets_or_pixels() {
 
 #[test]
 fn keyboard_always_fits_without_displacing_a_required_target() {
-    for scale in [1, 2] {
+    for (scale, percent) in [(1, 100), (2, 100), (1, 125), (1, 150), (1, 200), (2, 200)] {
         for mask in 0..1 << APP_SLOTS.len() {
             let closed: [bool; APP_SLOTS.len()] = core::array::from_fn(|i| mask & (1 << i) != 0);
-            let wide = Orbit::with_apps(1600 * scale, 500 * scale, scale, &closed);
+            let wide = Orbit::with_apps(1600 * scale, 500 * scale, scale, percent, &closed);
             assert_ne!(wide.windows.width, 0);
             let windows_end = wide.windows.x + (wide.windows.width + RAIL_GAP * scale) as i32;
             for width in 800..=1600 {
-                let o = Orbit::with_apps(width * scale, 500 * scale, scale, &closed);
+                let o = Orbit::with_apps(width * scale, 500 * scale, scale, percent, &closed);
                 let left = o.status.x - ((TARGET + GAP) * scale) as i32;
                 assert_eq!(
                     o.keyboard,
                     Rect::new(left, o.status.y, TARGET * scale, TARGET * scale)
                 );
-                assert_eq!(o.windows.width != 0, windows_end <= o.status.x);
-                assert_eq!(o.menu, wide.menu);
-                assert_eq!(o.search, wide.search);
-                assert_eq!(o.settings.width, wide.settings.width);
+                // Larger words give way to the signs, and the apps become signs first.
+                if percent == 100 {
+                    assert_eq!(o.windows.width != 0, windows_end <= o.status.x);
+                    assert_eq!(o.menu, wide.menu);
+                    assert_eq!(o.search, wide.search);
+                    assert_eq!(o.settings.width, wide.settings.width);
+                }
                 assert_eq!(
                     o.power.x + ((TARGET + INSET) * scale) as i32,
                     (width * scale) as i32

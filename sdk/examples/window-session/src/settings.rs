@@ -398,10 +398,10 @@ impl Flow {
     }
 }
 /// Rows need 1.6 times their letters and each further line 1.45 times.
-fn row_height(font: Font, scale: u32) -> u32 {
+pub(crate) fn row_height(font: Font, scale: u32) -> u32 {
     (font.em() * 8).div_ceil(5 * scale)
 }
-fn line_height(font: Font, scale: u32) -> u32 {
+pub(crate) fn line_height(font: Font, scale: u32) -> u32 {
     (font.em() * 29).div_ceil(20 * scale)
 }
 impl Layout {
@@ -1374,7 +1374,7 @@ fn label_lines(label: &str, font: Font, room: u32) -> impl Iterator<Item = &str>
 
 /// Lines of a text, split at word boundaries without allocation. The whole
 /// text is also in SEM1, including all address octets of an observation.
-fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item = &str> {
+pub(crate) fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item = &str> {
     core::iter::from_fn(move || {
         let mut advance = 0;
         let mut end = text.len();

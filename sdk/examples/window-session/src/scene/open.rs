@@ -156,13 +156,15 @@ impl Scene {
         let width = self.open_font().measure(UI.app_open_again) + 32 * s;
         Some(Rect::new(
             body.x + 16 * s as i32,
-            body.y + 80 * s as i32,
+            body.y
+                + ((80 + self.shell.taller(Size::Body, s) + self.shell.taller(Size::Small, s)) * s)
+                    as i32,
             width.min(body.width.saturating_sub(32 * s)),
-            40 * s,
+            (self.shell.row(s) - 4) * s,
         ))
     }
     fn open_font(&self) -> Font {
-        Font::new(Size::Body, Weight::Semibold, self.scale == 2)
+        self.shell.font(Size::Body, Weight::Semibold, self.scale)
     }
     pub(super) fn render_open_button(&self, c: &mut Canvas<'_>, index: usize) {
         let Some(button) = self.open_button(index) else {
@@ -175,9 +177,9 @@ impl Scene {
         if self.shell.run[index] == Run::Ended {
             c.text(
                 body.x + 16 * s as i32,
-                body.y + 46 * s as i32,
+                body.y + ((46 + self.shell.taller(Size::Body, s)) * s) as i32,
                 UI.app_loss,
-                Font::new(Size::Small, Weight::Regular, s == 2),
+                self.shell.font(Size::Small, Weight::Regular, s),
                 palette.muted,
             );
         }
