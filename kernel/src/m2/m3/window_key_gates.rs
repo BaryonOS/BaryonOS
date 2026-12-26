@@ -397,7 +397,9 @@ fn advance(s: &mut State, t: &mut Test) {
             // that the idle loop is on. The next tick must not carry it out,
             // and the test goes on only after such a tick. Without the delay init is
             // due at that tick and the scrub runs at its return.
-            if s.current == MAX {
+            // Idle polling runs before waiters wake. Moving their deadlines on
+            // every tick would prevent the return to user mode that scrubs the stack.
+            if s.current == MAX && !system::wipe_waits() && system::longest_scrub_wait() == 0 {
                 system::wipe_stack();
                 let next = s.ticks + 2;
                 for waiting in s.processes.iter_mut().filter_map(|p| p.wait.as_mut()) {
@@ -405,6 +407,7 @@ fn advance(s: &mut State, t: &mut Test) {
                 }
             }
             if system::longest_scrub_wait() != 0
+                && system::erased()
                 && word(s, INIT, 440) == 1
                 && word(s, VOLUME, 192) == 1
                 // Files has its first list.
