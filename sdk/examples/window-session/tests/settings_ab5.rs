@@ -600,7 +600,7 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
 }
 
 /// A setting that fits is one text, so its value stays on the same pixels. In a
-/// narrow window the name is cut and the value stays whole.
+/// narrow window the whole value goes below the name.
 #[test]
 fn a_row_shows_the_whole_value_of_its_setting() {
     let (mut whole, mut cut) = (0, 0);
@@ -628,7 +628,11 @@ fn a_row_shows_the_whole_value_of_its_setting() {
                     continue;
                 };
                 let fits = font.measure(label) + 44 <= b.width;
-                let text = if fits { label } else { &label[at..] };
+                let text = if fits {
+                    label
+                } else {
+                    &label[at + " · ".len()..]
+                };
                 let on_row = drawn.iter().any(|d| {
                     d.text == text
                         && d.ink.y >= b.y
@@ -641,4 +645,107 @@ fn a_row_shows_the_whole_value_of_its_setting() {
         }
     }
     assert!(whole > 0 && cut > 0, "{whole} {cut}");
+}
+
+/// Every page at every text size: no text is cut or covered, and every control comes
+/// into view when it gets the focus.
+#[test]
+fn every_page_can_be_read_and_reached_at_every_text_size() {
+    use nieuw_os_graphics::probe;
+    let mut wrong = std::collections::BTreeSet::new();
+    for (width, height, scale) in [(800, 456, 1), (960, 676, 1), (1600, 912, 2)] {
+        let area = Rect::new(0, 0, width, height);
+        let mut pixels = vec![0; (width * height) as usize];
+        for percent in nieuw_os_graphics::scale::TEXT_STEPS {
+            for category in 0..=settings::CATEGORIES {
+                let mut state = Settings::default();
+                state.text_percent = percent;
+                state.select(category);
+                let mut view = View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: true,
+                    pointer: (settings::PointerSize::Standard, false),
+                    app_count: 5,
+                    network_detail: "",
+                    persistent: true,
+                };
+                let count = state.controls(area, scale, view).iter().flatten().count();
+                for focus in 0..count {
+                    view.focus = focus;
+                    state.settle(area, scale, view);
+                    let control = state.controls(area, scale, view)[focus].unwrap();
+                    if state.skips(control.target) {
+                        continue;
+                    }
+                    let what = format!("{width}@{scale} {percent}% page {category}");
+                    let b = control.bounds;
+                    if b.width == 0 || b.y + b.height as i32 > height as i32 {
+                        wrong.insert(format!("{what}: {} at {b:?}", control.label));
+                    }
+                    let mut c = Canvas::new(area, &mut pixels).unwrap();
+                    let drawn = probe::record(|| state.draw(&mut c, area, scale, view));
+                    for text in probe::overlaps(&drawn) {
+                        wrong.insert(format!("{what}: {text}"));
+                    }
+                    for text in drawn.iter().filter(|t| t.lost > 0 || t.text.ends_with('…')) {
+                        wrong.insert(format!("{what}: lost {:?}", text.text));
+                    }
+                }
+            }
+        }
+    }
+    for line in wrong.iter().take(30) {
+        println!("{line}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.len());
+}
+
+#[test]
+fn settings_page_keys_move_only_when_another_page_is_available() {
+    let mut state = Settings::new();
+    state.select(8);
+    state.text_percent = 200;
+    let mut view = View {
+        query: "",
+        focus: 0,
+        reduced_motion: false,
+        pointer: (settings::PointerSize::Standard, false),
+        app_count: 5,
+        network_detail: "",
+        persistent: true,
+    };
+    let area = Rect::new(0, 0, 800, 456);
+    view.focus = state
+        .controls(area, 1, view)
+        .iter()
+        .flatten()
+        .position(|c| c.target == Target::Category(8))
+        .unwrap();
+    state.settle(area, 1, view);
+    assert_eq!(state.turn(false, area, 1, view), view.focus);
+    let next = state.turn(true, area, 1, view);
+    assert_ne!(next, view.focus);
+    view.focus = next;
+    let current = state.controls(area, 1, view)[next].unwrap();
+    assert!(current.bounds.width > 0);
+    assert_ne!(state.turn(false, area, 1, view), next);
+}
+
+#[test]
+fn compact_empty_search_on_a_small_panel_has_no_page() {
+    let mut state = Settings::new();
+    state.text_percent = 200;
+    let view = View {
+        query: "no-such-category",
+        focus: 0,
+        reduced_motion: false,
+        pointer: (settings::PointerSize::Standard, false),
+        app_count: 5,
+        network_detail: "",
+        persistent: true,
+    };
+    for width in [800, 200] {
+        assert!(state.turns(Rect::new(0, 0, width, 112), 1, view).is_none());
+    }
 }

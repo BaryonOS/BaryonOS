@@ -3026,6 +3026,18 @@
   "settings_updates": {
    "text": "Updates",
    "context": "Category in the list in Settings: new versions of the system"
+  },
+  "text_size_100": {
+   "text": "Text size · 100%"
+  },
+  "text_size_125": {
+   "text": "Text size · 125%"
+  },
+  "text_size_150": {
+   "text": "Text size · 150%"
+  },
+  "text_size_200": {
+   "text": "Text size · 200%"
   }
  }
 }
