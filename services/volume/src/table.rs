@@ -1322,6 +1322,16 @@ pub fn write_format_marker(disk: &mut impl Disk) -> Result<(), Status> {
     disk.flush()
 }
 
+/// Make a damaged copy invalid for good. Its content can be reused from now on,
+/// and a cut in the next save could put back exactly the bytes that are wrong.
+/// The rest stays, so a later mount still tells that a change was lost.
+pub fn retire(disk: &mut impl Disk, slot: u64) -> Result<(), Status> {
+    let mut sector = [0; SECTOR];
+    disk.read(address(slot, 0), &mut sector)?;
+    sector[TRAILER..].fill(0xff);
+    disk.write(address(slot, 0), &sector)
+}
+
 /// Whether the sectors hold only zeros. The first one with content decides, also
 /// when a sector after it cannot be read.
 fn blank(disk: &mut impl Disk, first: u64, bytes: &mut [u8]) -> Result<bool, Status> {

@@ -478,6 +478,14 @@
   "editor_revision": {
    "text": "Revision"
   },
+  "fs_byte": {
+   "text": "byte",
+   "context": "After the number 1: the size of a file"
+  },
+  "fs_bytes": {
+   "text": "bytes",
+   "context": "After a number: the size of a file"
+  },
   "editor_discard": {
    "text": "Discard changes",
    "critical": true
@@ -546,6 +554,21 @@
    "text": "Delete forever",
    "critical": true
   },
+  "fs_purge_all": {
+   "text": "Delete all",
+   "context": "Button in Recently deleted: deletes every listed file for good, after a confirmation",
+   "critical": true
+  },
+  "fs_purge_count": {
+   "text": "Files to delete:",
+   "context": "Followed by a number: \"Files to delete: 12\". The colon stays, so that the number needs no plural form.",
+   "critical": true
+  },
+  "fs_purge_all_warning": {
+   "text": "This cannot be undone. Traces can stay on disk.",
+   "context": "In the dialog Delete permanently? for every listed file: recoverable traces can remain on the disk",
+   "critical": true
+  },
   "fs_erase": {
    "text": "Erase",
    "critical": true
@@ -553,6 +576,10 @@
   "fs_delete": {
    "text": "Delete",
    "critical": true
+  },
+  "fs_duplicate": {
+   "text": "Duplicate",
+   "context": "Menu action: make a second file with the same text"
   },
   "fs_moved_to_deleted": {
    "text": "Moved to Recently deleted.",
@@ -796,6 +823,18 @@
   },
   "saved_project": {
    "text": "Document saved in the project."
+  },
+  "fs_answer_unknown": {
+   "text": "It is not known whether the last change was stored.",
+   "critical": true
+  },
+  "fs_copy_ungrouped": {
+   "text": "Copy saved, but it may not be in the same project.",
+   "critical": true
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Copy saved. Check its project.",
+   "critical": true
   },
   "assignment_failed": {
    "text": "Project saved. Document unchanged. Reopen it before trying again.",

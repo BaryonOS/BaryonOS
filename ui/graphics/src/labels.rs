@@ -818,6 +818,15 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    fs_byte: "byte", "byte";
+    fs_bytes: "bytes", "bytes";
+    fs_purge_all: "Delete all", "Delete all";
+    fs_purge_count: "Files to delete:", "Files to delete:";
+    fs_purge_all_warning: "This cannot be undone. Traces can stay on disk.", "This cannot be undone. Traces can stay on disk.";
+    fs_duplicate: "Duplicate", "Dupliceren";
+    fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Copy saved, but it may not be in the same project.";
+    fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Copy saved. Check its project.";
+    fs_answer_unknown: "It is not known whether the last change was stored.", "It is not known whether the last change was stored.";
     calculator_memory: "Memory", "Geheugen";
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";

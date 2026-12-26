@@ -752,6 +752,8 @@ pub struct DocumentSession<'a, T> {
     viewed: Option<(u64, u64, usize)>,
     /// The version of another writer that `viewed` shows instead.
     stored: Option<Stat>,
+    /// The unchanged document of which the unsaved draft is a copy.
+    copied: Option<Loaded>,
     conflict: bool,
     uncertain: bool,
     /// The next commit leaves the history as it is.
@@ -786,6 +788,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             replace: false,
             viewed: None,
             stored: None,
+            copied: None,
             conflict: false,
             uncertain: false,
         })
@@ -1147,14 +1150,42 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             return Err(Error::InvalidRequest);
         }
         self.writable()?;
+        let unchanged = !self.conflict && !self.is_dirty();
         self.start_draft(object, name, true, loaded.length)?;
+        if unchanged {
+            // What `discard_copy` puts back.
+            self.buffers.original.copy_from_slice(self.buffers.draft);
+            self.copied = Some(loaded);
+        }
         self.forget_history();
         Ok(())
+    }
+
+    /// The unsaved draft is a copy that `keep_both` made of an unchanged document.
+    pub fn is_copy(&self) -> bool {
+        self.copied.is_some()
+    }
+
+    /// Give up that copy: the document is open again as it was. Nothing is read
+    /// or written. False when there is no copy, while it is being saved, and
+    /// when it may be stored: then it stays an unsaved draft.
+    pub fn discard_copy(&mut self) -> bool {
+        if self.is_saving() || self.uncertain {
+            return false;
+        }
+        let Some(loaded) = self.copied.take() else {
+            return false;
+        };
+        self.buffers.draft.copy_from_slice(self.buffers.original);
+        self.loaded = Some(loaded);
+        self.conflict = false;
+        true
     }
 
     #[inline(never)]
     fn unload(&mut self) {
         self.loaded = None;
+        self.copied = None;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
     }
@@ -1172,6 +1203,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             created: false,
         });
         self.conflict = false;
+        self.copied = None;
     }
 
     /// Start a local draft only after STAT proves absence and supplies the
@@ -1228,6 +1260,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.leave_project();
         let mut title = [0; NAME];
         title[..name.len()].copy_from_slice(name);
+        self.copied = None;
         self.buffers.draft[keep..].fill(0);
         self.buffers.original.fill(0);
         self.loaded = Some(Loaded {
@@ -1302,6 +1335,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
         if loaded.created {
             self.loaded = None;
+            self.copied = None;
             return Ok(());
         }
         self.buffers.draft.copy_from_slice(self.buffers.original);
@@ -2034,6 +2068,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 loaded.original_name = loaded.name;
                 loaded.original_name_length = loaded.name_length;
                 loaded.created = false;
+                self.copied = None;
                 self.buffers.original.copy_from_slice(self.buffers.draft);
                 self.upload = None;
                 Ok(SaveProgress::Saved {

@@ -10,7 +10,6 @@
   "counts": {
     "font-fallback": {
       "sdk/examples/compositor/Cargo.toml": 1,
-      "sdk/examples/diagnostics-help/Cargo.toml": 1,
       "sdk/examples/download-portal/Cargo.toml": 1,
       "sdk/examples/presentation/Cargo.toml": 1
     },

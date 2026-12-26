@@ -28,7 +28,7 @@ RUST = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--target-dir", "t
         "--test", "l2_restore", "--test", "archive_v2", "--test", "shared_disk"]
 PYTHON = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_volume_*.py"]
 # Lanes per suite for the four cores of a hosted runner; most of a mutant's time is one core.
-LANES = {"rust": 3, "python": 3}
+LANES = {"rust": 3, "python": 3, "recovery": 1}
 TABLE = "services/volume/src/table.rs"
 CLIENT = "services/volume/src/client.rs"
 WIRE = "services/volume/src/wire.rs"
@@ -76,8 +76,9 @@ MUTANTS = [
     ("read-again-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if false && self", "rust"),
     ("read-again-only-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if flushed.is_err() && self", "rust"),
     ("read-again-before-flush", SERVICE, "table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;\n", "\n", "rust"),
-    ("flush-after-recovery", SERVICE, "let mut flushed = self.flush(disk);\n                    // The disk was",
-     "let mut flushed = Ok(());\n                    self.counters.flushes += 1;\n                    // The disk was", "rust"),
+    ("flush-after-recovery", SERVICE, "let mut flushed = self.flush(disk);\n                // The disk was",
+     "let mut flushed = Ok(());\n                self.counters.flushes += 1;\n                // The disk was", "rust"),
+    ("retire-again-after-reset", SERVICE, "                    self.retire_first = self.change_lost;\n", "", "recovery"),
     ("stat-version-nonzero", CLIENT, "                && version != 0\n", "", "rust"),
     ("stat-history-nonzero", CLIENT, "revision != 0 && revision < newer", "revision < newer", "rust"),
     ("list-cursor-gate", CLIENT, "let entries = if ok { count } else { 0 };",
@@ -339,8 +340,9 @@ def main() -> int:
               "test_inputs": tests,
               "status": "running", "passed": False, "baseline": [], "mutants": []}
     with tempfile.TemporaryDirectory(prefix="volume-mutants-") as scratch:
-        suites = {"rust": RUST, "python": PYTHON}
-        lanes = [(name, lane) for name in suites for lane in range(LANES[name])]
+        # The crash sweep takes tens of seconds. Run it with the reset mutant and its baseline.
+        suites = {"rust": RUST, "python": PYTHON, "recovery": [*RUST, "--test", "lost_change"]}
+        lanes = [(name, lane) for name, count in LANES.items() for lane in range(count)]
         trees = {key: Path(scratch) / f"{key[0]}-{key[1]}" for key in lanes}
         ignore = shutil.ignore_patterns(".git", "target", "build", "__pycache__")
         for tree in trees.values():

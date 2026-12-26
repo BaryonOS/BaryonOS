@@ -27,11 +27,14 @@ each row of starts has its own copy of the disk, and three rows run at the same 
 * "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
   between, and after the next start it works again;
 * with a damaged sector in the newest copy of the volume's table Files opens the state before it,
-  says that the last saved change may be missing, and changes nothing on the disk.
+  says that the last saved change may be missing, and changes nothing on the disk except that
+  the damaged copy is made invalid for good.
 
 With kernel feature test-window-session-projects-files-end the service faults when the text of
 a first save is in its queue and before it stores it. The text must stay on screen, no protected
-file may exist, and after that an ordinary document must still be saved.
+file may exist, and after that an ordinary document must still be saved. Then the disk
+takes no more writes during another save: Files says that the save is uncertain, and leaving asks
+first and says so too.
 
 With kernel feature test-window-session-projects-files-shell the kernel disturbs four questions, in
 the name of the process that could do the same:
@@ -90,6 +93,8 @@ QUESTIONS = {
     "export": "3fa7e08657a6bf61",  # Export without protection?
 }
 ANSWERS = (0, 405, 1280, 706)  # from the first answer to the last line of the screen
+UNKNOWN = (60, 310, 880, 338)  # the sentence of the question on closing
+UNKNOWN_ASKED = "8d7fda533fc45aeb"  # It is not known whether the last change was stored.
 WHOLE = {
     "restore": "71a175d197b04c45",
     "recover": "46fc5d3221f78a8f",
@@ -112,6 +117,7 @@ SAYS = {
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
     "saved nl": "680e8c76a3bc7522",  # Op dit apparaat opgeslagen.
+    "unknown": "eb2e863da0642a14",  # Save uncertain. Text stays open.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
@@ -513,11 +519,14 @@ def works(start, report: dict) -> None:
 
     def lost_change() -> None:
         image, newest = bytearray(saved), v.choose(entries(saved)[0], allow_v5=True)["generation"]
-        image[(v.FIRST + newest % 2 * v.TABLE_SECTORS + 1) * v.SECTOR + 9] ^= 0x40
+        damaged_copy = (v.FIRST + newest % 2 * v.TABLE_SECTORS) * v.SECTOR
+        image[damaged_copy + v.SECTOR + 9] ^= 0x40
         expect("generation left", v.choose(entries(image)[0], allow_v5=True)["generation"], newest - 1)
         with start("lost-change", bytes(image)) as files:
             files.ready(1)
             files.says("change lost")
+            # The start makes the damaged copy invalid for good, and writes nothing else.
+            image[damaged_copy + v.TRAILER:damaged_copy + v.SECTOR] = b"\xff" * (v.SECTOR - v.TRAILER)
             expect("disk after a lost change", files.stop() == image, True)
 
     # The longest first.
@@ -643,6 +652,18 @@ def faults(start, report: dict) -> None:
         files.says("unavailable")
         files.keys("tab", "tab", "tab")
         files.ordinary("plain words")
+        files.type(" more")
+        files.says("unsaved")
+        # The disk takes no more writes, and the kernel gives up on this one after 5 s.
+        files.control.command("block_set_io_throttle", {"device": "volume", "bps": 0, "bps_rd": 0, "bps_wr": 1,
+                                                        "iops": 0, "iops_rd": 0, "iops_wr": 0})
+        files.keys("ctrl+s")
+        files.says("unknown")
+        files.keys("esc")
+        files.settle()
+        expect("the question after an unknown answer", fingerprint(files.last, UNKNOWN), UNKNOWN_ASKED)
+        files.keys("ret")  # Cancel has the focus
+        files.says("unknown")
         image = files.stop()
     expect("objects after the fault", projects.objects(image, 0), (1, 0, 1))
     absent(image, "orchard notes")

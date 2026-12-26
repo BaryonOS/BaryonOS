@@ -442,7 +442,7 @@ jobs:
           report = json.loads(path.read_text())
           assert report["passed"] is True and report["library_gate"] is True
           assert report["library_cold"] is False and report["native_gate"] is False
-          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 11
+          assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 12
           output = Path(os.environ["CI_EVIDENCE_DIR"])
           (output / "library-write-report.json").write_bytes(path.read_bytes())
           (output / "library-parent.txt").write_text(report["run_directory"] + "\n")
@@ -843,6 +843,8 @@ jobs:
           assert qemu_accel() == "kvm"
           PY
           echo kvm > "$CI_EVIDENCE_DIR/kvm-status.txt"
+          # KVM delivers interrupts differently on AMD and Intel, and GitHub gives either machine (#1866).
+          grep -m1 "model name" /proc/cpuinfo | tee "$CI_EVIDENCE_DIR/cpu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
       - name: Build the eight-process native window probe
@@ -976,8 +978,9 @@ jobs:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
-    # Compile only: 15 s build plus about 2 min setup on run 45424451804.
-    timeout-minutes: 20
+    # The name dates from when this job only compiled one profile (15 s). It was by far the shortest
+    # of this workflow, so the three checks of #1853 use its machine instead of one of their own.
+    timeout-minutes: 45
     env:
       NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/readonly-compile
       NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-readonly-compile
@@ -1025,6 +1028,35 @@ jobs:
         # Compile the cfg-gated kernel checks. The service-refusal walkthrough
         # belongs to part 2 and is not exercised or accepted by this step.
         run: python3 -B -u tools/build.py --kernel-feature test-window-session-readonly 2>&1 | tee "$CI_EVIDENCE_DIR/readonly-profile-compile.txt"
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Rights on one document, a table in Sheets, and the disk of the installer (#1853)
+        timeout-minutes: 30
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_MACHINE: pc-q35-8.2
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        run: |
+          set -euo pipefail
+          code=0
+          roms=(--bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin)
+          run() { # runner, build folder, build command, options of the run
+            # Short, because the socket of the security chip has a limit on its path.
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/$2"
+            # shellcheck disable=SC2086 # split on purpose
+            { python3 -B -u $3 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:4}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
+          }
+          run run_window_documents window_documents "tools/build.py --kernel-feature test-window-session-documents"
+          # Its second start does most of the work: 120 s was too short on a slow machine.
+          run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
+          # One case of each kind; the nightly run has all of them and the installation itself.
+          run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
+            --case given --case other-identity --case changed --case write-error --case projects \
+            --case registered --case cut-1
+          exit "$code"
       - name: Preserve tracked source integrity
         run: |
           git diff --exit-code
@@ -1047,10 +1079,15 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
+            build/window-session-ci/evidence/run_window_documents.txt
+            build/window-session-ci/evidence/run_window_sheets.txt
+            build/window-session-ci/evidence/run_installer_kernel.txt
           path: |
             build/window-session-ci/evidence/
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
+            build/window_*/*-report.json
+            build/i/run/installer-kernel/*.json
 
   normal-and-package:
     # Normal profiles are built and packaged in parallel with the read-only compile gate,

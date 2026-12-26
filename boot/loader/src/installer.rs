@@ -9,7 +9,7 @@ use super::{
     cut, fail, floor, image, manifest, report_recovery, Loaded, Store, FLOOR_ATTRIBUTES,
     FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
 };
-use boot_protocol::{disk::Disk, install::Install, session::image_name};
+use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name};
 use r_efi::efi;
 use update_core::{
     recovery_image_sector, recovery_manifest_sector,
@@ -26,11 +26,13 @@ pub(super) const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\
 pub fn start(
     fw: &Firmware,
     store: &Store,
-    disk: Disk,
+    disk: BootDisk,
     scratch: u64,
     file_address: u64,
 ) -> Result<Loaded> {
-    if !matches!(disk, Disk::Installer { .. }) {
+    // The kernel reads the release only from a virtio medium, so another one stops here,
+    // before the first write to the TPM or the firmware (issue 1755).
+    if !matches!(disk, BootDisk::Installer { drive, .. } if drive.virtio_slot().is_some()) {
         fail(b"MEDIUM_LAYOUT");
     }
     let uefi_floor = floor(fw, FLOOR_NAME)?;

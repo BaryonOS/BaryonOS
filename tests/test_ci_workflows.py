@@ -1927,6 +1927,24 @@ python3() {
         cases, = (re.findall(r"(\w+):test-system", step["run"]) for step in steps if "run_net_link.py" in step.get("run", ""))
         self.assertEqual(re.search(r"for name in ([a-z0-9 -]+);", mounted)[1].split(), [f"net-link-{case}-ci" for case in cases])
 
+    def test_every_native_runner_is_started_by_a_workflow(self):
+        """#1853: some runners were started by nobody, and three of them no longer worked."""
+        not_named = {
+            "run_cap_bench": "a measurement without a pass or a failure",
+            "run_fr_r02_cold": "needs the release package and reserved processor cores",
+            "run_graphics": "used as a library",
+            "run_h03_audio": "to be added to native-xhci.yml (#1853)",
+            "run_smp_matrix": "native-smp.yml starts its cases one by one",
+            "run_window_key_gates": "to be added once its layout is repaired (#1853)",
+            **dict.fromkeys(("run_keyring", "run_m6b", "run_m6", "run_memory", "run_net_system", "run_qsim",
+                             "run_smp_legacy", "run_supervisor", "run_system", "run_tcp_system", "run_update",
+                             "run_volume"), "started by another tool that a workflow names"),
+        }
+        text = "\n".join(re.sub(r"(^|\s)#.*|^\s*(- )?name:.*", "", line) for path in self.workflows
+                         for line in (ROOT / path).read_text(encoding="utf-8").splitlines())
+        runners = {path.stem for path in (ROOT / "tools").glob("run_*.py")}
+        self.assertEqual({name for name in runners if not re.search(rf"\b{name}\b", text)}, set(not_named))
+
     def test_every_workspace_crate_has_a_hosted_test(self):
         """Name a new crate in "Root Rust host tests" of ci.yml, or in a component suite of the catalogue."""
         members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
@@ -3405,7 +3423,7 @@ WINDOW_STEP_ASSERTS = {
     "library-write.txt": {
         'assert report["passed"] is True and report["library_gate"] is True',
         'assert report["library_cold"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 11',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 12',
     },
     "--library-cold-parent": {
         'assert report["passed"] is True and report["library_gate"] is True',
@@ -3658,7 +3676,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_assertion_moved_between_steps_is_rejected(self):
         """Swapping the library write and cold phase counts must fail."""
-        write = 'len(report["phases"]) == 11'
+        write = 'len(report["phases"]) == 12'
         six = 'len(report["phases"]) == 6'
         # Anchored on the cold step's own preceding line: other steps may also pin six phases.
         cold = ('assert report["library_cold"] is True and report["native_gate"] is False\n'
