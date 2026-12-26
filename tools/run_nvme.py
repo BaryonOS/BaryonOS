@@ -35,6 +35,7 @@ FEATURE = "native-nvme-probe"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
+BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
 PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
@@ -105,7 +106,8 @@ def expected_lines(case: str) -> list[str]:
     if case == "no-device":
         return ["NVME:BEGIN", "NVME:ABSENT"]
     if case == "two-disks":
-        return ["NVME:BEGIN", "NVME:REFUSED:MULTIPLE"]
+        return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
+                "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", "NVME:FOUND:RUNNING"]
     if case in REFUSED:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
@@ -157,11 +159,12 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
     if case == "two-disks":
         args += ["-drive", f"if=none,id=other,format=raw,file={rel}/other.img",
                  "-device", "nvme,serial=synthetic2,drive=other,bootindex=2,addr=0x4"]
-        # A separate branch exceeds pci_core::bridge::MAX_PATH. Skipping it must
+        # A root port, a PCIe bridge and BRIDGE_DEPTH - 2 PCI bridges leave
+        # no room for an endpoint within MAX_PATH. Skipping the last bus must
         # not mask the two controllers already found on the shorter paths.
         args += ["-device", "pcie-root-port,id=extra,chassis=2,addr=0xa",
                  "-device", "pcie-pci-bridge,id=p0,bus=extra"]
-        for i in range(1, 7):
+        for i in range(1, BRIDGE_DEPTH - 1):
             args += ["-device", f"pci-bridge,id=p{i},bus=p{i - 1},chassis_nr={10 + i}"]
     return args + ["-device", f"nvme,serial=synthetic,drive=disk,bootindex=1,{where},"
                               f"logical_block_size={sector},physical_block_size={sector}"]

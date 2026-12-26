@@ -154,7 +154,11 @@ pub fn run(
     let path = match nvme::only_path(LAST_BUS) {
         Ok(path) => path,
         Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
-        Err(Refused::Multiple) => return serial::write(b"NVME:REFUSED:MULTIPLE\n"),
+        Err(Refused::Multiple { skipped }) => {
+            serial::hex(b"NVME:SCAN:LIMIT:", pci_core::bridge::MAX_PATH as u64);
+            serial::hex(b"NVME:SCAN:SKIPPED:", u64::from(skipped));
+            return serial::write(b"NVME:REFUSED:MULTIPLE\n");
+        }
         Err(_) => stop(b"SCAN"),
     };
     for (index, (steps, sector_bytes)) in PLACES.into_iter().enumerate() {

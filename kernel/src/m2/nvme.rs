@@ -51,7 +51,7 @@ pub enum Refused {
     /// No NVMe controller at the recorded place.
     Absent,
     /// There is no unique candidate for an unselected target.
-    Multiple,
+    Multiple { skipped: u32 },
     /// The bridges or the registers cannot be opened.
     Route,
     /// The registers touch RAM, firmware or the platform.
@@ -93,7 +93,7 @@ pub fn only_path(last_bus: u8) -> Result<PciPath, Refused> {
     .map_err(|_| Refused::Route)?;
     // An unvisited bus can hide another controller, never remove one already seen.
     if multiple {
-        return Err(Refused::Multiple);
+        return Err(Refused::Multiple { skipped });
     }
     if skipped != 0 {
         return Err(Refused::Route);
