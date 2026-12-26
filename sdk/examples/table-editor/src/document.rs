@@ -95,6 +95,8 @@ pub struct Document<'a, T> {
     given: Option<Given>,
     /// The file that opens when the open one is stored.
     next: Option<Given>,
+    /// Turns before retrying a read of an uncertain save under the renewed grant.
+    retry_read: u8,
     write: bool,
     /// `Editor::edits` when the cells were equal to the draft of the session.
     sent: u64,
@@ -141,6 +143,7 @@ impl<'a, T: Transport> Document<'a, T> {
             ask: None,
             focus: Action::Keep,
             closing: false,
+            retry_read: 0,
             look: Look::DARK,
             changes: 0,
         }
@@ -284,6 +287,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.retry_read = 0;
         // A close waits only for the save that ends here.
         self.closing = false;
         if let Some(old) = self.session.as_mut() {
@@ -346,15 +350,26 @@ impl<'a, T: Transport> Document<'a, T> {
         }
         self.given = Some(given);
         self.write = write;
+        // The old revision still decides about a conflict.
+        self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
+        self.settle();
+    }
+
+    fn settle(&mut self) {
+        self.retry_read = 0;
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        // The old revision still decides about a conflict.
         self.notice = None;
-        self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
         match session.settle() {
             Ok(()) if !session.is_dirty() => self.notice = Some(Notice::Saved),
             Ok(()) => {}
+            Err(Error::Service(Status::Io | Status::Busy))
+                if session.is_uncertain() && !session.is_closed() =>
+            {
+                self.notice = Some(Notice::Uncertain);
+                self.retry_read = 32;
+            }
             Err(error) => self.failed(error),
         }
     }
@@ -411,6 +426,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// Init says that the right ended, for example at a lock.
     pub fn right_ended(&mut self) {
+        self.retry_read = 0;
         if self.is_open() && !self.is_saving() {
             self.notice = Some(Notice::Reopen);
             self.changes += 1;
@@ -429,8 +445,16 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
-    /// At most one part of a save. Input is served between two parts.
+    /// One delayed reconciliation read or at most one part of a save.
     pub fn step(&mut self) {
+        if self.retry_read != 0 {
+            self.retry_read -= 1;
+            if self.retry_read == 0 {
+                self.settle();
+                self.changes += u64::from(self.retry_read == 0);
+            }
+            return;
+        }
         let Some(session) = self.session.as_mut().filter(|s| s.is_saving()) else {
             return;
         };
@@ -712,6 +736,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// End the right on the open file and keep nothing of it. Files can have given
     /// another right already, so the request names this one.
     fn empty(&mut self, notice: Option<Notice>) {
+        self.retry_read = 0;
         let given = self.given.take();
         if let Some(session) = self.session.as_mut() {
             // Init ends the right as well, also when this connection is lost.
