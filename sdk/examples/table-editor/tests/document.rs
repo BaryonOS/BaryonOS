@@ -1070,6 +1070,29 @@ fn another_file_opens_after_the_unsaved_cells_are_stored() {
 }
 
 #[test]
+fn declining_a_renewal_cancels_only_the_matching_queued_grant() {
+    for matching in [true, false] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(2, TABLE);
+        let revision = host.borrow_mut().save(2, FROM_FILES);
+        host.borrow_mut().grant(2, revision, true);
+        sheets.open(2, revision, true);
+        assert!(sheets.is_saving());
+        sheets.open_again(2, if matching { revision } else { revision - 1 });
+        while sheets.is_saving() {
+            sheets.step();
+        }
+        assert!(host.borrow().on_disk(EDITED));
+        assert_eq!(sheets.held_object(), Some(if matching { FILE } else { 2 }));
+        assert_eq!(
+            sheets.cells().table().cell(1, 0),
+            Some(if matching { "Paper" } else { "Pens" })
+        );
+    }
+}
+
+#[test]
 fn cells_that_cannot_be_stored_stay_open_with_their_right() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);

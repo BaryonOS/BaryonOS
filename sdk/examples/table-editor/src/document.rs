@@ -365,6 +365,10 @@ impl<'a, T: Transport> Document<'a, T> {
         if self.given.is_some_and(|open| open.object == object) {
             return self.open(object, revision, self.write);
         }
+        // END_GRANT retires this revision only. A later selection still stands.
+        self.next = self
+            .next
+            .filter(|next| next.object != object || next.revision != revision);
         if let Some(session) = self.session.as_mut() {
             let _ = session.end_in_app(self.app, object, revision);
         }
