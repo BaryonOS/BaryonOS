@@ -360,7 +360,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// file that is open here; no other file opens without the person.
     pub fn open_again(&mut self, object: u64, revision: u64) {
         if self.given.is_some_and(|open| open.object == object) {
-            return self.open(object, revision, true);
+            return self.open(object, revision, self.write);
         }
         if let Some(session) = self.session.as_mut() {
             let _ = session.end_in_app(self.app, object, revision);

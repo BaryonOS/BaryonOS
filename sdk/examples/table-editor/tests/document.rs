@@ -1317,6 +1317,8 @@ fn a_read_only_file_opens_a_cell_only_to_read_it() {
     use PhysicalKey::*;
     let (_host, mut sheets) = granted(TABLE, false);
     sheets.open(FILE, 1, false);
+    sheets.open_again(FILE, 1);
+    assert_eq!(sheets.notice(), Some(Notice::ReadOnly));
     let text = sheets.cells().table().cell(0, 0).unwrap().to_owned();
     for close in [Enter, KeypadEnter, Escape] {
         keys(
