@@ -189,7 +189,7 @@ def volume(path: Path) -> tuple[int, int]:
 PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge"),
           "nvme-4096": ("nvme", "addr=0x9,logical_block_size=4096,physical_block_size=4096")}
 # The loader stops for these reasons and starts no kernel.
-STOPS = ("NO_STORE", "SECTOR_SIZE")
+STOPS = ("NO_STORE", "SECTOR_SIZE", "COPY", "OTHER_UNREAD")
 DISK = ("disk", VOLUME_SLOT, 1, installed())
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
@@ -229,7 +229,8 @@ CASES = {
     "large-sectors": ([("disk", "nvme-4096", 0, large_sectors)], "SECTOR_SIZE", ["BOOT:FAIL:SECTOR_SIZE"], None),
     # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
     # not have connected it.
-    "clone": ([DISK, ("other", 9, None, cloned)], "COPY", [REJECTED], None),
+    "clone": ([DISK, ("other", 9, None, cloned)], "COPY", ["BOOT:FAIL:COPY"], None),
+    "unreadable-peer": ([DISK, ("other", "nvme", None, cloned)], "OTHER_UNREAD", ["BOOT:FAIL:OTHER_UNREAD"], None),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
@@ -370,7 +371,16 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     drives, reason, _, target = CASES[case]
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
     result = dict(acks=[], status=None)
-    with started(directory, number, drives, qemu, timeout) as machine:
+    images = None
+    if case == "unreadable-peer":
+        # If only the first header fails, OVMF rewrites it from the backup during discovery.
+        # Fail both reads so that even a firmware repair cannot mask a write by the loader.
+        faults = "".join(f",inject-error.{index}.{option}"
+                         for index, sector in enumerate((1, SIZE // SECTOR - 1))
+                         for option in ("event=none", "iotype=read", f"sector={sector}", "errno=5"))
+        images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
+                  "image.file.driver=file,image.file.filename=other.img" + faults}
+    with started(directory, number, drives, qemu, timeout, images=images) as machine:
         if reason in STOPS:
             machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
         else:
@@ -386,6 +396,10 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         quit_now(machine)
     raw = (directory / f"serial-{number}.txt").read_bytes()
     result["loader"] = desktop.split(raw)[0]
+    if reason in ("COPY", "OTHER_UNREAD"):
+        rpb.screen(result["loader"], False, raw.decode("ascii", "replace"))
+        if desktop.SIGNED in raw:
+            raise ValueError("the loader started a system with ambiguous disk identity")
     result["refusals"] = [line for line in result["loader"] if line.startswith("BOOT:DISK")]
     result["kernel"] = [line.decode("ascii", "replace") for line in raw.replace(b"\r", b"").splitlines()
                         if line.startswith(tuple(prefix.encode() for prefix in KERNEL_LINES))]
