@@ -218,6 +218,19 @@ fn viewer() -> Viewer<'static> {
 }
 
 #[test]
+fn language_change_redraws_empty_text_without_invalidating_a_load() {
+    let mut v = viewer();
+    let empty = v.generation();
+    v.language_changed().unwrap();
+    assert_ne!(v.generation(), empty);
+    let load = v.begin(selection()).unwrap();
+    let pending = v.generation();
+    v.language_changed().unwrap();
+    assert_eq!(v.generation(), pending);
+    v.fail(load, Failure::Denied).unwrap();
+}
+
+#[test]
 fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     if cfg!(feature = "locale-nl") {
         assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag, "nl");
@@ -1409,6 +1422,18 @@ fn tab_walks_the_available_buttons_and_enter_presses_once() {
     }
     assert!(first < 800);
     assert_eq!(viewer.semantics().zoom, Zoom::Percent(800));
+    // A disabled button has no focus ring. Tab continues to Zoom out.
+    let mut unmarked = showing(numbered(250, 200, None), 320, 234);
+    unmarked.command(Command::TurnRight).unwrap();
+    for _ in 0..8 {
+        unmarked.command(Command::ZoomIn).unwrap();
+    }
+    assert!(frame(&viewer, 320, 234) == frame(&unmarked, 320, 234));
+    tab(&mut viewer, false);
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(400));
     // Another window gets the keys: the mark goes away.
     let marked = frame(&viewer, 320, 234);
     viewer

@@ -583,8 +583,10 @@ impl<'a> Viewer<'a> {
     /// The words changed: draw all of it again and keep everything else.
     pub fn language_changed(&mut self) -> Result<(), Error> {
         // As for the contrast: a pending load carries the generation.
-        if self.state == State::Ready {
+        if self.drawable() {
             self.changed()?;
+        }
+        if self.state == State::Ready {
             // Longer words can take another row from the picture.
             let (x, y) = self.pan_limits()?;
             self.pan_x = self.pan_x.min(x);

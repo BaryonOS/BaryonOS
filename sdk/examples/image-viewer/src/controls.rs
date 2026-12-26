@@ -173,13 +173,15 @@ impl Viewer<'_> {
             let (symbol, label) = choice(at);
             canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
             // Without an outline as well: the colours of the text can be alike.
-            let ink = if self.available(at) {
+            let enabled = self.available(at);
+            let ink = if enabled {
                 canvas.stroke_rounded_rect(rect, radius, scale, rgb(line));
                 palette.text
             } else {
                 rgb(disabled)
             };
-            if self.control == Some(at) {
+            // Keep the Tab position at a zoom limit without marking an inert button.
+            if enabled && self.control == Some(at) {
                 let by = 3 * scale;
                 let ring = Rect::new(
                     rect.x - by as i32,
