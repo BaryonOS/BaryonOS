@@ -91,11 +91,12 @@ pub fn only_path(last_bus: u8) -> Result<PciPath, Refused> {
         multiple |= candidate.replace(path).is_some();
     })
     .map_err(|_| Refused::Route)?;
-    if skipped != 0 {
-        return Err(Refused::Route);
-    }
+    // An unvisited bus can hide another controller, never remove one already seen.
     if multiple {
         return Err(Refused::Multiple);
+    }
+    if skipped != 0 {
+        return Err(Refused::Route);
     }
     candidate.ok_or(Refused::Absent)
 }

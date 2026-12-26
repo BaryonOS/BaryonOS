@@ -157,6 +157,12 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
     if case == "two-disks":
         args += ["-drive", f"if=none,id=other,format=raw,file={rel}/other.img",
                  "-device", "nvme,serial=synthetic2,drive=other,bootindex=2,addr=0x4"]
+        # A separate branch exceeds pci_core::bridge::MAX_PATH. Skipping it must
+        # not mask the two controllers already found on the shorter paths.
+        args += ["-device", "pcie-root-port,id=extra,chassis=2,addr=0xa",
+                 "-device", "pcie-pci-bridge,id=p0,bus=extra"]
+        for i in range(1, 7):
+            args += ["-device", f"pci-bridge,id=p{i},bus=p{i - 1},chassis_nr={10 + i}"]
     return args + ["-device", f"nvme,serial=synthetic,drive=disk,bootindex=1,{where},"
                               f"logical_block_size={sector},physical_block_size={sector}"]
 
