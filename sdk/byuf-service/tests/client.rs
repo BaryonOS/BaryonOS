@@ -367,7 +367,8 @@ fn a_change_without_a_reply_is_uncertain() {
 
 /// Files owns one endpoint for the replies of two services.
 #[test]
-fn a_save_waits_a_minute_and_not_a_number_of_looks() {
+fn a_save_waits_two_storage_intervals_and_not_a_number_of_looks() {
+    let ticks = 2 * nieuw_os_sdk_runtime::STORAGE_REPLY_TICKS;
     run(|c, link| {
         c.create(24, "t").unwrap();
         let save = |c: &mut Client<Wire>, fault| {
@@ -379,14 +380,14 @@ fn a_save_waits_a_minute_and_not_a_number_of_looks() {
         save(c, Fault::Healthy);
         // The budget of this client is ten looks. The answer comes much later.
         let reply = link.0.borrow_mut().replies.pop_front().unwrap();
-        for _ in 0..5_999 {
+        for _ in 0..ticks - 1 {
             assert_eq!(c.committed(), Ok(None));
         }
         link.0.borrow_mut().replies.push_back(reply);
         assert_eq!(c.committed(), Ok(Some(1)));
 
         save(c, Fault::Silent);
-        for _ in 0..6_000 {
+        for _ in 0..ticks {
             assert_eq!(c.committed(), Ok(None));
         }
         assert_eq!(c.committed(), refused(Status::Uncertain));
