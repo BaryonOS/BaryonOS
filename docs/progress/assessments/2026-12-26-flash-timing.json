@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-flashes",
+  "task": "Record the machine, accelerator and group times behind the nightly flash verdict (#1906, #1907)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The light theme failed during window switching on KVM. More precise evidence does not resolve the failure or demonstrate accessibility."
+}

@@ -3,7 +3,8 @@
 
 One case per disposable guest, all with the kernel feature native-nvme-probe. The disk sits
 on bus 0 or behind a root port and has sectors of 512 or 4096 bytes. The firmware starts the
-controller first, and the kernel reports that it found the controller running.
+controller first, and the kernel reports that it found the controller running. With two
+controllers the kernel must refuse both before selecting either one.
 
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
@@ -34,11 +35,12 @@ FEATURE = "native-nvme-probe"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
+BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
 PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
 REFUSED = ("other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, "no-device")
+CASES = (*PASSING, *REFUSED, "no-device", "two-disks")
 
 
 def crc(data: bytes) -> int:
@@ -103,6 +105,9 @@ def expected_lines(case: str) -> list[str]:
         raise ValueError("unknown NVMe case")
     if case == "no-device":
         return ["NVME:BEGIN", "NVME:ABSENT"]
+    if case == "two-disks":
+        return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
+                "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", "NVME:FOUND:RUNNING"]
     if case in REFUSED:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
@@ -151,6 +156,16 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
     if port:
         args += ["-device", f"pcie-root-port,id=above,chassis=1,addr={device:#x}"]
         where = "bus=above"
+    if case == "two-disks":
+        args += ["-drive", f"if=none,id=other,format=raw,file={rel}/other.img",
+                 "-device", "nvme,serial=synthetic2,drive=other,bootindex=2,addr=0x4"]
+        # A root port, a PCIe bridge and BRIDGE_DEPTH - 2 PCI bridges leave
+        # no room for an endpoint within MAX_PATH. Skipping the last bus must
+        # not mask the two controllers already found on the shorter paths.
+        args += ["-device", "pcie-root-port,id=extra,chassis=2,addr=0xa",
+                 "-device", "pcie-pci-bridge,id=p0,bus=extra"]
+        for i in range(1, BRIDGE_DEPTH - 1):
+            args += ["-device", f"pci-bridge,id=p{i},bus=p{i - 1},chassis_nr={10 + i}"]
     return args + ["-device", f"nvme,serial=synthetic,drive=disk,bootindex=1,{where},"
                               f"logical_block_size={sector},physical_block_size={sector}"]
 
@@ -189,6 +204,9 @@ def run_case(case: str, timeout: int) -> dict:
     if case != "no-device":
         before = image(case)
         disk.write_bytes(before)
+    other = run_dir / "other.img"
+    if case == "two-disks":
+        other.write_bytes(before)
     rel = run_dir.relative_to(ROOT).as_posix()
     args = qemu_arguments(case, qemu, rel, machine)
     started, start = datetime.now(timezone.utc).isoformat(), time.monotonic()
@@ -211,6 +229,10 @@ def run_case(case: str, timeout: int) -> dict:
         check_firmware_unchanged(run_dir, firmware_hashes)
         if case != "no-device":
             report["disk_sha256"] = sha256(disk)
+        if case == "two-disks":
+            report["other_sha256"] = sha256(other)
+            if other.read_bytes() != before:
+                raise ValueError("the second disk changed without a unique target")
         check_serial(case, stdout, rc, timed_out)
         if case != "no-device" and disk.read_bytes() != expected_image(case, before):
             raise ValueError("the image does not hold exactly the expected sectors")
@@ -218,6 +240,8 @@ def run_case(case: str, timeout: int) -> dict:
             raise ValueError("source or manifest changed during the run")
         report["passed"] = True
         disk.unlink(missing_ok=True)
+        if case == "two-disks":
+            other.unlink()
     except Exception as error:
         report["error"] = report_error(error, root=ROOT, build=BUILD)
     save_json(run_dir / "result.json", report)

@@ -1,9 +1,14 @@
 """The judgement of tools/run_window_flashes.py on drawn frames. No emulator."""
+import json
+import os
 from pathlib import Path
+import tempfile
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_fpu  # noqa: E402
 import run_window_flashes as flashes  # noqa: E402
 
 WIDTH, HEIGHT = 640, 480
@@ -24,12 +29,39 @@ def blinks(rate: float, one=WHITE, other=BLACK, part=1.0, seconds=3, photos=20) 
 
 
 class FlashTests(unittest.TestCase):
+    def test_invalid_emulator_profile_replaces_stale_success(self):
+        args = ["flashes", "--theme", "dark", "--bios-rom", "unused", "--vga-rom", "unused"]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run_fpu, "ROOT", Path(tmp)):
+            root = Path(tmp) / "build"
+            root.mkdir()
+            (root / "manifest.json").write_text(json.dumps(dict(kernel_feature=flashes.FEATURE, source_sha256="test")))
+            report = root / "window-flashes-dark-report.json"
+            for key in ("NOS_QEMU_MACHINE", "NOS_QEMU_ACCEL"):
+                report.write_text('{"passed": true}')
+                profile = {"NOS_QEMU_MACHINE": "pc-q35-8.2", key: "invalid"}
+                with (self.subTest(key=key), patch.object(sys, "argv", args), patch.dict(os.environ, profile),
+                      patch.object(flashes, "BUILD", root), patch.object(flashes, "source_hash", return_value="test"),
+                      patch.object(flashes.net, "check_esp")):
+                    self.assertEqual(flashes.main(), 1)
+                    result = json.loads(report.read_text())
+                    self.assertFalse(result["passed"])
+                    self.assertIn("machine" if key == "NOS_QEMU_MACHINE" else "NOS_QEMU_ACCEL", result["error"])
+                    self.assertFalse((root / "run").exists())
+                    self.assertFalse(result["scenes"])
+
     def test_three_flashes_in_a_second_are_allowed_and_five_are_not(self) -> None:
         for rate, most, passed in ((0.5, 0, True), (2, 2, True), (3, 3, True), (5, 5, False), (8, 8, False)):
             with self.subTest(rate=rate):
                 result = blinks(rate)
                 self.assertEqual(result["passed"], passed)
                 self.assertLessEqual(abs(result["most_flashes"] - most), 0 if rate != 0.5 else 1)
+
+    def test_report_distinguishes_repeated_flashes_from_a_steady_scene(self) -> None:
+        self.assertEqual(blinks(0)["flash_groups_seconds"], {"luminance": [], "red": []})
+        bright = blinks(5, seconds=1, photos=20)
+        self.assertEqual(bright["flash_groups_seconds"]["luminance"], [0.2, 0.4, 0.6, 0.8])
+        self.assertEqual(bright["flash_groups_seconds"]["red"], [])
+        self.assertFalse(bright["passed"])
 
     def test_a_small_area_does_not_count(self) -> None:
         self.assertTrue(blinks(5, part=0.05)["passed"])
