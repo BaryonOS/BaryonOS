@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Fogli di calcolo non può aprire un altro file ora. Controlla prima lì.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Fogli di calcolo elabora un file.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Fogli di calcolo è chiuso. Riavvia per usarlo.",
    "source": "5c17b5d6",

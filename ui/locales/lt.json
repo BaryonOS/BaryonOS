@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Skaičiuoklės dabar negali atverti kito failo. Pirmiausia patikrinkite programą.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Skaičiuoklės apdoroja failą.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Programa Skaičiuoklės užverta. Norėdami ją naudoti, paleiskite iš naujo.",
    "source": "5c17b5d6",
