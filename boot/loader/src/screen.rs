@@ -109,6 +109,17 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
               disk as it is and look for help: your files may still be on\r\n\
               it.",
         ],
+        b"COPY" | b"OTHER_UNREAD" => [
+            b"L9",
+            if reason == b"COPY" {
+                b"Two drives have the same identity."
+            } else {
+                b"The identity of another drive could not be read."
+            },
+            b"Turn off the computer. If you connected a copy of the boot\r\n\
+              drive, disconnect the copy and start again. If you are not\r\n\
+              sure which drive to use, leave both alone and get help.",
+        ],
         _ => [b"L0", b"The reason is not known.", AGAIN],
     }
 }

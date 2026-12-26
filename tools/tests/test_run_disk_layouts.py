@@ -49,6 +49,17 @@ class DiskTests(unittest.TestCase):
 
 
 class VerdictTests(unittest.TestCase):
+    def test_uncertain_disk_identity_stops_before_handover(self):
+        for case, reason in (("clone", "COPY"), ("unreadable-peer", "OTHER_UNREAD"),
+                             ("copy-before-error", "COPY"), ("copy-after-error", "COPY")):
+            with self.subTest(case=case):
+                boot = self.good(case)
+                self.assertEqual(boot["kernel"], [f"BOOT:FAIL:{reason}"])
+                self.assertEqual(boot["written"], [])
+                for continued in (["DISK:REJECTED"], ["DISK:CAPTURED"]):
+                    problems = layouts.verdict(case, boot | {"kernel": continued}, b"")
+                    self.assertEqual([problem.partition(":")[0] for problem in problems], ["kernel"])
+
     def good(self, case):
         """A start as it must be."""
         drives, reason, marks, target = layouts.CASES[case]

@@ -731,7 +731,7 @@ fn product(
     let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
-    let disk = super::disk::find(fw, store.handle, device, scratch);
+    let disk = super::disk::find(fw, store.handle, device, scratch).unwrap_or_else(|reason| fail(reason));
     // Never an installation medium, also not to retire a recovery image on it.
     store.writable = matches!(disk, BootDisk::Unavailable | BootDisk::Captured { .. });
     if cfg!(feature = "product-cut-test") {
