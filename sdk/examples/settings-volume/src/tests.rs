@@ -637,6 +637,8 @@ fn a_failed_append_keeps_the_log_and_a_damaged_log_is_named() {
         .write(object, revision, incidents::NAME, 8, |_, part| part.fill(1))
         .unwrap();
     assert_eq!(media.load(), Err((Status::Corrupt, revision + 1)));
+    assert_eq!(media.log_landed(revision), Ok(true));
+    assert_eq!(media.log_landed(revision + 1), Ok(false));
     assert_eq!(media.append(incident(b'C'), 7), Ok(()));
     let (log, _) = media.load().unwrap();
     let codes: Vec<_> = log.entries().map(|entry| entry.incident.code).collect();

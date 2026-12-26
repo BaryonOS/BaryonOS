@@ -61,9 +61,12 @@ impl<T: Transport> VolumeMedia<T> {
 
     /// Whether a write that started at this revision is on the disk after all.
     pub fn log_landed(&mut self, before: u64) -> Result<bool, Status> {
-        self.load()
-            .map(|(_, revision)| revision > before)
-            .map_err(|(status, _)| status)
+        // A damaged log can still have a known revision. The next append repairs its contents.
+        match self.client.stat(self.object(SLOT)) {
+            Ok(stat) => Ok(stat.revision > before),
+            Err((Status::NotFound, revision)) => Ok(revision > before),
+            Err((status, _)) => Err(status),
+        }
     }
 
     /// The log and its object revision; an empty log when nothing was ever
