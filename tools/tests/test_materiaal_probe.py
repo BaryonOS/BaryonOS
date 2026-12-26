@@ -53,7 +53,7 @@ def snapshots(case="normal"):
         length=0 if ready or editor else len(d.TEXT)
         keycount=i*8;mouse=6 if case == "normal" and i>1 else 0
         v=dict(READY=1,PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=keycount,MOUSE=mouse,
-               INPUT_ACKS=keycount+mouse,SAVE_ACKS=int(saved),SAVED_REVISION=4 if saved and case == "purge" else int(saved),
+               INPUT_ACKS=keycount+mouse,SAVE_ACKS=int(saved),SAVED_REVISION=4 if saved and case in d.PURGES else int(saved),
                SAVED_BYTES=len(d.TEXT) if saved else 0,SAVED_SUM=d.TEXT_SUM if saved else 0,
                SCREEN={"ready":1,"list":1,"restored":1,"deleted":8,"purged":8,"confirm":9}.get(name,2),DRAFT_DIRTY=int(name in ("editor","dirty")),
                DRAFT_BYTES=length,DRAFT_SUM=0 if ready else d.volume.FNV_OFFSET if editor else d.TEXT_SUM,
@@ -621,6 +621,10 @@ class FrO03Chain(unittest.TestCase):
         self.assertEqual(list(purge), list(d.PHASES["purge"][1:]))
         self.assertEqual(purge["confirm"] + purge["purged"], (("shift", "delete"), ("tab",), ("ret",)))
         self.assertEqual([name for name, _ in d.qmp_groups(Path("/x"), "undelete")], ["ready", "deleted", "restored", "close"])
+        every = dict(d.fr_o03_keys("purge-all"))
+        self.assertEqual(every.pop("confirm"), (("shift", "tab"), ("ret",)))
+        purge.pop("confirm")
+        self.assertEqual(every, purge)
         self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
 
     def test_versions_compare_restore_and_undo_that_restore(self):

@@ -123,6 +123,8 @@ pub struct Layout {
     pub form_cancel: Rect,
     /// Deleted only: "Terugzetten" beside "Definitief wissen" above Terug.
     pub form_restore: Rect,
+    /// Deleted only: beside the title.
+    pub purge_all: Rect,
     pub preview: Rect,
     pub list_bottom: u32,
     pub list_top: u32,
@@ -210,6 +212,7 @@ impl Layout {
             form_confirm: Rect::default(),
             form_cancel: Rect::default(),
             form_restore: Rect::default(),
+            purge_all: Rect::default(),
             preview: Rect::default(),
             new: Rect {
                 x: content_left,
@@ -450,6 +453,12 @@ impl Layout {
             };
             layout.form_confirm.y -= d::ROW_PITCH;
             layout.form_cancel.width = panel.width - 2 * d::PANEL_INSET;
+            layout.purge_all = Rect {
+                x: panel.x + panel.width - d::PANEL_INSET - 120,
+                y: panel.y + if compact { 2 } else { 12 },
+                width: 120,
+                height: d::ICON_BUTTON,
+            };
         }
         if matches!(screen, Screen::History | Screen::Conflict) {
             // `.btn` icon squares like the list pagers, beside the title.
@@ -1405,7 +1414,9 @@ impl<'a> Frame<'a> {
         }
         let status_ink = if matches!(
             self.view.status,
-            Status::Failed(_) | Status::CollectionSavedAssignmentFailed
+            Status::Failed(_)
+                | Status::CollectionSavedAssignmentFailed
+                | Status::CopySavedAssignmentFailed
         ) {
             paint.colors.danger
         } else {
@@ -1485,6 +1496,11 @@ impl<'a> Frame<'a> {
             } else {
                 (ui.editor_unsaved, ui.editor_save_or_return)
             };
+            let body = if self.view.workspace.uncertain {
+                ui.fs_answer_unknown
+            } else {
+                body
+            };
             paint.label(layout.modal.x + 16, layout.modal.y + 16, title, p.text);
             paint.wrapped(
                 layout.modal.x + 16,
@@ -1542,7 +1558,7 @@ impl<'a> Frame<'a> {
                     .map_err(|_| Error::Tile)?;
             }
             paint.outlined(menu.bounds, p.surface, p.border, d::MENU_RADIUS);
-            for index in 0..5 {
+            for index in 0..6 {
                 paint.button(
                     menu.item(index),
                     menu_label(index, &self.view),
@@ -1675,6 +1691,7 @@ impl<'a> Frame<'a> {
                     },
                 ),
                 (2, SemanticId::Save),
+                (5, SemanticId::DuplicateDocument),
                 (4, SemanticId::DeleteDocument),
                 (3, SemanticId::CancelDocumentMenu),
             ] {
@@ -1949,7 +1966,9 @@ impl<'a> Frame<'a> {
                     Screen::History => Some((ui.editor_versions, Some(ui.editor_restore_help))),
                     Screen::Conflict => Some((ui.conflict_title, Some(ui.conflict_help))),
                     Screen::Filter => Some((ui.projects, Some(ui.browse))),
-                    Screen::ConfirmPurge => Some((ui.fs_purge_title, Some(ui.fs_purge_warning))),
+                    Screen::ConfirmPurge => {
+                        Some((ui.fs_purge_title, Some(workspace.purge_target().1)))
+                    }
                     _ => None,
                 };
                 if let Some((title, warning)) = heading {
@@ -1962,6 +1981,12 @@ impl<'a> Frame<'a> {
                     );
                 }
                 if self.view.screen == Screen::Deleted {
+                    out.button(
+                        &(SemanticId::PurgeAll, Focus::PurgeAll),
+                        ui.fs_purge_all,
+                        l.purge_all,
+                        self.view.editable && !workspace.deleted().is_empty(),
+                    );
                     let scroll = workspace.deleted_scroll();
                     for (i, entry) in workspace
                         .deleted()
@@ -2239,10 +2264,7 @@ impl<'a> Frame<'a> {
                             Some(Focus::FormConfirm),
                         ),
                         ui.fs_purge,
-                        workspace
-                            .deleted()
-                            .get(workspace.selected_deleted)
-                            .map(|_| workspace.deleted_labels[workspace.selected_deleted].as_str()),
+                        workspace.purge_target().0,
                         l.form_confirm,
                         true,
                     );
@@ -2290,7 +2312,10 @@ impl<'a> Frame<'a> {
                     } else {
                         ui.editor_unsaved
                     },
-                    None,
+                    self.view
+                        .workspace
+                        .uncertain
+                        .then_some(ui.fs_answer_unknown),
                     l.modal,
                     true,
                 );
@@ -2498,6 +2523,8 @@ pub enum SemanticId {
     DeletedItem(u64),
     DeleteDocument,
     RestoreDeleted,
+    PurgeAll,
+    DuplicateDocument,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SemanticActions {
@@ -2565,6 +2592,7 @@ fn menu_label(index: usize, view: &View<'_>) -> &'static str {
         },
         2 => UI.editor_save,
         4 => UI.fs_delete,
+        5 => UI.fs_duplicate,
         _ => UI.editor_cancel,
     }
 }
@@ -2601,6 +2629,9 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         Status::NeedsSave => return [&ui.fs_needs_save, &ui.fs_needs_save_compact],
         Status::CollectionSavedAssignmentFailed => {
             return [&ui.assignment_failed, &ui.fs_assignment_failed_compact]
+        }
+        Status::CopySavedAssignmentFailed => {
+            return [&ui.fs_copy_ungrouped, &ui.fs_copy_ungrouped_compact]
         }
         Status::PreviewUnavailable => {
             return [
@@ -2781,7 +2812,7 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
-pub(crate) fn file_metadata(revision: u64) -> Label {
+pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
     let mut label = Label::new();
     label
         .text(UI.device)
@@ -2789,6 +2820,19 @@ pub(crate) fn file_metadata(revision: u64) -> Label {
         .text(UI.editor_revision)
         .text(" ")
         .number(revision);
+    let Some(length) = length else {
+        return label;
+    };
+    let (amount, unit) = match length {
+        1 => (1, UI.fs_byte),
+        0..1000 => (length, UI.fs_bytes),
+        _ => ((length + 500) / 1000, "KB"),
+    };
+    label
+        .text("  ·  ")
+        .number(amount as u64)
+        .text(" ")
+        .text(unit);
     label
 }
 struct Paint<'a> {
@@ -3063,12 +3107,14 @@ impl Paint<'_> {
                     ui.fs_readonly_device
                 },
             ),
-            Screen::ConfirmPurge => (ui.fs_purge_title, ui.fs_purge_warning),
+            Screen::ConfirmPurge => (ui.fs_purge_title, view.workspace.purge_target().1),
             _ => return,
         };
         let compact = view.viewport.logical_height() < 360;
         let heading_width = if matches!(view.screen, Screen::History | Screen::Conflict) {
             l.list_previous.x - panel.x - 24
+        } else if view.screen == Screen::Deleted {
+            l.purge_all.x - panel.x - 24
         } else {
             panel.width - 32
         };
@@ -3079,6 +3125,13 @@ impl Paint<'_> {
             if compact { Size::Body } else { Size::Title },
             Weight::Semibold,
         );
+        let heading = if view.screen == Screen::Deleted
+            && self.measure(heading, font.0, font.1) > heading_width
+        {
+            ui.fs_recent_short
+        } else {
+            heading
+        };
         if warn && lines_in(font, heading, heading_width, view.viewport.scale()) > 1 {
             // Two small lines fit above the choices.
             self.wrapped_in(
@@ -3247,6 +3300,14 @@ impl Paint<'_> {
                 }
                 let enabled = view.editable && deleted > 0;
                 self.shaped(
+                    l.purge_all,
+                    ui.fs_purge_all,
+                    view.focus == Focus::PurgeAll,
+                    enabled,
+                    ButtonStyle::Danger,
+                    d::DIALOG_BUTTON_RADIUS,
+                );
+                self.shaped(
                     l.form_restore,
                     ui.fs_restore,
                     matches!(view.focus, Focus::RestoreDeleted),
@@ -3260,13 +3321,13 @@ impl Paint<'_> {
                 Some((ui.fs_purge_short, ui.fs_erase, Focus::FormConfirm, enabled))
             }
             Screen::ConfirmPurge => {
-                if workspace.selected_deleted >= deleted {
+                let Some(target) = workspace.purge_target().0 else {
                     return;
-                }
+                };
                 self.elided(
                     l.form_input.x,
                     l.form_input.y + 10,
-                    workspace.deleted_labels[workspace.selected_deleted].as_str(),
+                    target,
                     l.form_input.width,
                     (Size::Body, Weight::Semibold),
                     palette.text,
@@ -3423,7 +3484,12 @@ impl Paint<'_> {
             if let Some(item) = view.objects.get(index) {
                 let name = readable(item.name.get(..item.name_length));
                 self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
-                let metadata = file_metadata(item.revision);
+                let metadata = file_metadata(item.revision, view.workspace.size(item));
+                // A narrow pane shows the revision and the size.
+                let mut shown = metadata.as_str();
+                if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
+                    shown = shown.split_once("  ·  ").map_or(shown, |(_, rest)| rest);
+                }
                 self.fill(
                     Rect {
                         x,
@@ -3436,7 +3502,7 @@ impl Paint<'_> {
                 self.elided(
                     x + 14,
                     y + 36,
-                    metadata.as_str(),
+                    shown,
                     width - 14,
                     (Size::Body, Weight::Regular),
                     p.muted,
