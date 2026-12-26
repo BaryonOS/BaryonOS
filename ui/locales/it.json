@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Apre i tuoi file se dimentichi la password. Scrivi la chiave su carta.",
-   "source": "cb375501",
+   "text": "Scrivi la chiave su carta.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

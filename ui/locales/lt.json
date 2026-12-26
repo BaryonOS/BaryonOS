@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Juo atversite failus, jei pamiršite slaptažodį. Užrašykite raktą popieriuje.",
-   "source": "cb375501",
+   "text": "Užrašykite raktą popieriuje.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

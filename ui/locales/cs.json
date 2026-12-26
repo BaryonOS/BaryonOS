@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Otevře vaše soubory, když zapomenete heslo. Klíč si zapište na papír.",
-   "source": "cb375501",
+   "text": "Klíč si zapište na papír.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

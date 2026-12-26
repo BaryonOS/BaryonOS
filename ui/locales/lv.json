@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Tā atver jūsu failus, ja aizmirstat paroli. Uzrakstiet atslēgu uz papīra.",
-   "source": "cb375501",
+   "text": "Uzrakstiet atslēgu uz papīra.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

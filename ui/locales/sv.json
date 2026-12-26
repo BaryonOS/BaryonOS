@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Öppnar dina filer om du glömmer lösenordet. Skriv nyckeln på papper.",
-   "source": "cb375501",
+   "text": "Skriv nyckeln på papper.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Забравена парола? Той отваря файловете ви. Запишете го на хартия.",
-   "source": "cb375501",
+   "text": "Запишете го на хартия.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Passwort vergessen? Er öffnet deine Dateien. Schreib ihn auf Papier.",
-   "source": "cb375501",
+   "text": "Schreib ihn auf Papier.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Åbner dine filer, hvis du glemmer adgangskoden. Skriv nøglen på papir.",
-   "source": "cb375501",
+   "text": "Skriv nøglen på papir.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

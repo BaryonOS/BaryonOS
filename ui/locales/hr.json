@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Otvara vaše datoteke ako zaboravite lozinku. Zapišite ključ na papir.",
-   "source": "cb375501",
+   "text": "Zapišite ključ na papir.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {

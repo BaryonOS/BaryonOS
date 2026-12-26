@@ -1744,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Mot de passe oublié ? Elle ouvre vos fichiers. Notez-la sur papier.",
-   "source": "cb375501",
+   "text": "Notez-la sur papier.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
