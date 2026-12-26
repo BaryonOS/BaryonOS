@@ -154,11 +154,21 @@ impl Scene {
         let s = self.scale;
         let body = self.windows[index].body;
         let width = self.open_font().measure(UI.app_open_again) + 32 * s;
+        let extra = if self.shell.run[index] == Run::Ended {
+            let font = self.shell.font(Size::Small, Weight::Regular, s);
+            let rows = settings::wrap(UI.app_loss, font, body.width - 32 * s).count();
+            rows.saturating_sub(1) as u32 * settings::line_height(font, s)
+        } else {
+            0
+        };
         Some(Rect::new(
             body.x + 16 * s as i32,
             body.y
-                + ((80 + self.shell.taller(Size::Body, s) + self.shell.taller(Size::Small, s)) * s)
-                    as i32,
+                + ((80
+                    + extra
+                    + self.shell.taller(Size::Body, s)
+                    + self.shell.taller(Size::Small, s))
+                    * s) as i32,
             width.min(body.width.saturating_sub(32 * s)),
             (self.shell.row(s) - 4) * s,
         ))
@@ -175,13 +185,12 @@ impl Scene {
         let palette = chrome.palette;
         let body = self.windows[index].body;
         if self.shell.run[index] == Run::Ended {
-            c.text(
-                body.x + 16 * s as i32,
-                body.y + ((46 + self.shell.taller(Size::Body, s)) * s) as i32,
-                UI.app_loss,
-                self.shell.font(Size::Small, Weight::Regular, s),
-                palette.muted,
-            );
+            let font = self.shell.font(Size::Small, Weight::Regular, s);
+            let mut y = body.y + ((46 + self.shell.taller(Size::Body, s)) * s) as i32;
+            for line in settings::wrap(UI.app_loss, font, body.width - 32 * s) {
+                c.text(body.x + 16 * s as i32, y, line, font, palette.muted);
+                y += (settings::line_height(font, s) * s) as i32;
+            }
         }
         c.rounded_rect(button, 12 * s, chrome.raised);
         if self.focused == index {

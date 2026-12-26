@@ -283,3 +283,65 @@ fn enlarged_notifications_keep_the_dismissal_controls_on_screen() {
         assert!(inside(scene.notification_dismiss_button(), panel));
     }
 }
+
+#[test]
+fn stopped_window_warning_fits_and_precedes_open_again() {
+    for s in [1, 2] {
+        let (w, h) = (800 * s, 500 * s);
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        appearance(&mut scene, Theme::Dark, 200);
+        scene.shell.open(Page::Desktop);
+        scene.select(1).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.retire_leaf(1, &mut damage).unwrap();
+        scene.app_stopped(1);
+        let texts = drawn(&scene);
+        let body = scene.windows[1].body;
+        let button = texts.iter().find(|t| t.text == UI.app_open_again).unwrap();
+        let warning: Vec<_> = texts
+            .iter()
+            .filter(|t| {
+                !t.text.is_empty() && UI.app_loss.contains(&t.text) && t.ink.intersects(body)
+            })
+            .collect();
+        assert_eq!(
+            warning
+                .iter()
+                .map(|t| t.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+            UI.app_loss
+        );
+        for t in warning {
+            assert!(inside(t.ink, body) && t.lost == 0);
+            assert!(t.ink.y + t.ink.height as i32 <= button.ink.y);
+        }
+    }
+}
+
+#[test]
+fn unavailable_text_stays_inside_the_switcher_card() {
+    let mut scene = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5]).unwrap();
+    appearance(&mut scene, Theme::Dark, 200);
+    scene.shell.open(Page::Desktop);
+    let mut damage = Damage::new(800, 500).unwrap();
+    scene.retire_leaf(1, &mut damage).unwrap();
+    scene.app_stopped(1);
+    let key = KeyboardEvent {
+        key: PhysicalKey::Tab,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        },
+    };
+    assert!(scene.switcher_key(key, &mut damage).unwrap());
+    let card = scene.switcher_card(1);
+    let texts = drawn(&scene);
+    let labels: Vec<_> = texts
+        .iter()
+        .filter(|t| t.text == UI.switch_unavailable && t.ink.intersects(card))
+        .collect();
+    assert_eq!(labels.len(), 1);
+    assert!(inside(labels[0].ink, card));
+}

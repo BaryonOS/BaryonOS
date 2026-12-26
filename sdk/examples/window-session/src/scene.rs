@@ -3727,13 +3727,18 @@ impl Scene {
             let body = self.windows[index].body;
             if self.retired[index] {
                 c.fill_rect(preview, p.background);
-                c.text(
-                    preview.x + 8 * s as i32,
-                    preview.y + 8 * s as i32,
-                    UI.switch_unavailable,
-                    small,
-                    p.text,
-                );
+                // The status below the preview remains visible on small cards.
+                if small.height() + 16 * s <= preview.height
+                    && small.measure(UI.switch_unavailable) + 16 * s <= preview.width
+                {
+                    c.text(
+                        preview.x + 8 * s as i32,
+                        preview.y + 8 * s as i32,
+                        UI.switch_unavailable,
+                        small,
+                        p.text,
+                    );
+                }
             } else {
                 let bounds = c.bounds();
                 for y in preview.y.max(bounds.y)
