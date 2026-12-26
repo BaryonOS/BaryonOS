@@ -602,7 +602,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// The document that an app got the right to, once.
     pub fn take_handover(&mut self) -> Option<Notice> {
-        if self.renew_after_save && !self.document.is_saving() {
+        if self.renew_after_save && !self.renewal_blocked() {
             self.renew_after_save = false;
             self.give_again();
         }
@@ -610,7 +610,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// The document belongs to an app from here on; `handed_over` takes it away.
     pub fn hands_over(&self) -> bool {
-        self.handover.is_some() || (self.renew_after_save && !self.document.is_saving())
+        self.handover.is_some() || (self.renew_after_save && !self.renewal_blocked())
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
@@ -711,15 +711,21 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
 
+    // A project save keeps its channel. A local edit blocks only its own grant.
+    fn renewal_blocked(&self) -> bool {
+        self.document.is_saving()
+            || self
+                .in_sheets
+                .is_some_and(|(object, _)| self.document.has_unsaved_changes(object))
+    }
+
     /// The new service knows no right. The person opened this document in Sheets, so
     /// Sheets gets it again; when that fails, Sheets asks the person to open it.
     fn give_again(&mut self) {
         let Some((object, write)) = self.in_sheets else {
             return;
         };
-        // A project save keeps its own channel across a volume replacement.
-        // The document session cannot issue a grant until that save ends.
-        if self.document.is_saving() {
+        if self.renewal_blocked() {
             self.renew_after_save = true;
             return;
         }

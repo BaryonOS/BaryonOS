@@ -938,6 +938,45 @@ fn a_new_storage_service_gives_sheets_its_document_again() {
 }
 
 #[test]
+fn renewal_waits_for_edits_to_the_same_table_only() {
+    for (object, save) in [(1, true), (1, false), (2, false)] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(2, b"other.csv", b"a;b\n3;4\n");
+            table(host, ui, b"first.csv");
+            activate(ui, SemanticId::DocumentMenu);
+            activate(ui, SemanticId::OpenInSheets);
+            let first = ui.take_handover().unwrap();
+            ui.handed_over(first, true).unwrap();
+            ui.open(object).unwrap();
+            ui.insert("x").unwrap();
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            if object == first.object {
+                assert!(!ui.hands_over());
+                assert!(ui.take_handover().is_none());
+                assert!(grants(&next).is_empty());
+                if save {
+                    ui.save().unwrap();
+                    assert!(ui.take_handover().is_none());
+                    finish(ui).unwrap();
+                } else {
+                    ui.request_back().unwrap();
+                    activate(ui, SemanticId::Discard);
+                }
+            }
+            assert!(ui.hands_over());
+            let notice = ui.take_handover().unwrap();
+            assert!(notice.again);
+            assert_eq!(notice.object, first.object);
+            assert_eq!(notice.revision, if save { 2 } else { 1 });
+            ui.handed_over(notice, true).unwrap();
+            assert!(ui.take_handover().is_none());
+            assert_eq!(grants(&next), [(1, notice.revision, 0, 1)]);
+        });
+    }
+}
+
+#[test]
 fn losing_storage_stops_an_upload_without_losing_or_resending_the_draft() {
     use nieuw_os_document_session::volume::Error as StorageError;
     scenario(EditMode::ReadWrite, |host, ui| {

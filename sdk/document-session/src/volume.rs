@@ -1832,6 +1832,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.change_closed(wire::DELETE, object, revision, &[])
     }
 
+    /// Whether a grant for this object must wait for the local draft.
+    pub fn has_unsaved_changes(&self, object: u64) -> bool {
+        self.loaded.is_some_and(|l| l.object == object) && self.is_dirty()
+    }
+
     /// Let document app `app` read, and with `write` also save, a stored
     /// document as it is at `revision`. Only the session of Files may do this. The
     /// app keeps its right on one other document; with two of those the service
@@ -1847,7 +1852,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<(), Error> {
         self.available()?;
         self.idle()?;
-        if self.loaded.is_some_and(|l| l.object == object) && self.is_dirty() {
+        if self.has_unsaved_changes(object) {
             return Err(Error::UnsavedChanges);
         }
         let mut h = self.session.header(wire::GRANT, object)?;
