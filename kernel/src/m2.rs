@@ -261,7 +261,8 @@ extern "C" fn run() -> ! {
             Some(nvme::reserve(frames, &mut paging, zero))
         }
         BootDisk::Captured { drive, .. }
-            if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. }) =>
+            if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
+                && nvme::fixture_path(drive.path.steps()) =>
         {
             Some(nvme::reserve(frames, &mut paging, zero))
         }

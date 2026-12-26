@@ -58,7 +58,6 @@ pub(in crate::m2) fn open_nvme(
             && drive.identity.sector_bytes == 512
             && data.count > 0
             && nvme::vm_slot(last_bus)
-            && nvme::fixture_path(drive.path.steps())
             && drive.identity.size() == Some(524_288) =>
         {
             (nvme::find(last_bus, drive), Some(drive))
