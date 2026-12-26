@@ -28,17 +28,13 @@
   const makeResult = (entry) => {
     const item = document.createElement("li");
     const link = document.createElement("a");
-    const group = document.createElement("span");
     const title = document.createElement("strong");
     const summary = document.createElement("span");
 
-    link.className = "search-result-card";
     link.href = entry.route;
-    group.className = "search-result-group";
-    group.textContent = entry.group;
     title.textContent = entry.title;
     summary.textContent = entry.summary;
-    link.append(group, title, summary);
+    link.append(title, summary);
     item.append(link);
     return item;
   };
@@ -60,19 +56,12 @@
     return value;
   };
 
-  const render = (rawQuery, updateAddress = true) => {
+  const render = (rawQuery) => {
     const query = normalize(rawQuery);
     list.replaceChildren();
 
-    if (updateAddress) {
-      const url = new URL(window.location.href);
-      if (rawQuery.trim()) url.searchParams.set("q", rawQuery.trim());
-      else url.searchParams.delete("q");
-      window.history.replaceState(null, "", url);
-    }
-
     if (!query) {
-      status.textContent = "Enter a word or phrase to search the visitor guides.";
+      status.textContent = "Type a word or a question to search every page.";
       return;
     }
 
@@ -84,7 +73,7 @@
       .slice(0, 12);
 
     if (!matches.length) {
-      status.textContent = `No pages found for “${rawQuery.trim()}”. Try a broader term or open all Docs topics.`;
+      status.textContent = `No pages found for “${rawQuery.trim()}”. Try a broader word, or open the list of all subjects.`;
       return;
     }
 
@@ -111,5 +100,5 @@
 
   const initialQuery = new URLSearchParams(window.location.search).get("q") || "";
   input.value = initialQuery;
-  render(initialQuery, false);
+  render(initialQuery);
 })();

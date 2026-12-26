@@ -1,38 +1,29 @@
-<div class="wrap standalone-layout search-layout">
-  <section class="search-panel section-divider" aria-labelledby="search-form-title">
-    <h2 id="search-form-title">What do you want to know?</h2>
-    <form class="site-search" role="search" action="/search/" method="get">
-      <label for="site-search-input">Search the Baryon OS site</label>
-      <div class="search-control">
-        <input id="site-search-input" name="q" type="search" autocomplete="off" spellcheck="true" aria-describedby="search-help" placeholder="For example: privacy, apps, hardware or 58%">
-        <button class="button button-primary" type="submit">Search</button>
-      </div>
-      <p id="search-help">Matching runs in this browser against a small local index; no external search service is used. A search opens /search/?q=…, so the query is part of the page request to the site host.</p>
-    </form>
-    <noscript>
-      <p class="search-noscript">Interactive search needs the small local script. No external service is used; without scripts, <a href="/docs/#topics">browse all Docs topics</a>.</p>
-    </noscript>
-
-    <details class="disclosure search-tips">
-      <summary>Search tips</summary>
-      <div class="disclosure-body">
-        <p>Use an everyday question or a technical term. Try <em>Can I install it?</em>, <em>app permissions</em>, <em>NAS</em>, <em>QEMU</em> or <em>mission</em>. Press <kbd>/</kbd> anywhere on this page to return to the search field.</p>
-      </div>
-    </details>
-
-    <section class="search-results" aria-labelledby="search-results-title">
-      <div class="search-results-heading">
-        <h2 id="search-results-title">Results</h2>
-        <p id="search-result-status" aria-live="polite">Enter a word or phrase to search the visitor guides.</p>
-      </div>
-      <ol id="search-result-list" class="search-result-list"></ol>
-    </section>
-  </section>
-  <aside class="standalone-aside" aria-label="Popular starting points">
-    <h2>Popular starting points</h2>
-    <p>These routes answer the questions most visitors need before trying the project.</p>
-    <a class="button button-primary" href="/docs/fit/">Is it for me? <span aria-hidden="true">→</span></a>
-    <a class="button button-secondary" href="/status/">Current status <span aria-hidden="true">→</span></a>
-    <a class="button button-secondary" href="/docs/choices/">Why these choices? <span aria-hidden="true">→</span></a>
-  </aside>
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">What do you want to know?</h1>
+<form class="site-search js-only" role="search">
+<label for="site-search-input">Search the Baryon OS site</label>
+<div class="search-control">
+<input id="site-search-input" name="q" type="search" autocomplete="off" spellcheck="true" aria-describedby="search-help">
+<button class="btn" type="submit">[[i-zoeken]]Search</button>
 </div>
+<p class="quiet" id="search-help">Use an everyday question or a technical term, such as <em>Can I install it?</em>, <em>app permissions</em> or <em>NAS</em>. Your browser does the searching itself, in a small list that comes with this page. What you type is not sent.</p>
+</form>
+<noscript>
+<p class="res">Searching needs a small script. Without scripts, <a href="/docs/#topics">all subjects</a> are listed on one page.</p>
+</noscript>
+<section class="found" aria-labelledby="search-results-title">
+<h2 id="search-results-title">Results</h2>
+<p id="search-result-status" aria-live="polite">Type a word or a question to search every page.</p>
+<ol id="search-result-list" class="subjects"></ol>
+</section>
+</div>
+</section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Or browse</p>
+<a class="go1" href="/docs/">
+<h2 id="h-next">All subjects</h2>
+<span>Everything on this site, by question.</span>[[i-fwd]]</a>
+</div>
+</section>

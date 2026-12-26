@@ -1,0 +1,70 @@
+diff --git a/sdk/baryon-format/src/lib.rs b/sdk/baryon-format/src/lib.rs
+index c76273b0..29affc3d 100644
+--- a/sdk/baryon-format/src/lib.rs
++++ b/sdk/baryon-format/src/lib.rs
+@@ -309,16 +309,14 @@ fn validate(rows: &[Row], rs: bool, revision: u64, limit: u64) -> Result<()> {
+     for (i, r) in rows.iter().enumerate() {
+         check_kind(i, r.kind())?;
+     }
+-    let mut end = P;
+     let mut next = BTreeMap::<u16, u32>::new();
++    let mut spans = Vec::with_capacity(rows.len());
+     for r in rows {
+         let seq = next.entry(r.kind()).or_default();
+         check(r.seq() == *seq && r.born() > 0 && r.born() <= revision)?;
+         *seq += 1;
+         check(
+-            r.at() >= end
+-                && (revision > 1 || r.at() == end)
+-                && r.at().is_multiple_of(P)
++            r.at().is_multiple_of(P)
+                 && r.plain() <= BLOCK
+                 && (28..=BLOCK + 28).contains(&r.stored()),
+         )?;
+@@ -327,10 +325,13 @@ fn validate(rows: &[Row], rs: bool, revision: u64, limit: u64) -> Result<()> {
+             1 => r.stored() < r.plain() + 28,
+             _ => false,
+         })?;
+-        end = r
+-            .at()
+-            .checked_add(span(r.stored(), rs) as u64)
+-            .ok_or(Error::Bounds)?;
++        spans.push((r.at(), span(r.stored(), rs) as u64));
++    }
++    spans.sort_unstable();
++    let mut end = P;
++    for (at, n) in spans {
++        check(at >= end && (revision > 1 || at == end))?;
++        end = at.checked_add(n).ok_or(Error::Bounds)?;
+         check(end <= limit)?;
+     }
+     // A first revision has no superseded records, so unlisted bytes are an error.
+@@ -503,6 +504,28 @@ impl Project {
+             rs,
+         })
+     }
++    pub fn replace_block(
++        mut self,
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        kind: u16,
++        seq: u32,
++        data: &[u8],
++    ) -> Result<Self> {
++        self.live(k)?;
++        let old = self.head;
++        let i = self
++            .rows
++            .iter()
++            .position(|r| r.kind() == kind && r.seq() == seq)
++            .ok_or(Error::Missing)?;
++        let mut tx = Tx::new(old.end, old.revision + 1);
++        tx.append(&mut self, s, k, Input { kind, data }, seq)?;
++        let row = self.rows.pop().ok_or(Error::Missing)?;
++        self.rows[i] = row;
++        tx.commit(&mut self, s, k, Some(old))?;
++        Ok(self)
++    }
+     /// Open the last confirmed version at once, before the check that `verify` or
+     /// `settle` does. This authenticates the header, the last footer and the
+     /// directory, and writes nothing. An unfinished save may follow.

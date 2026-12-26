@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Comment un service défaillant devrait se rétablir, quelles règles sont fixées et ce qui a été démontré.">
+  <meta name="description" content="Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail.">
   <link rel="canonical" href="https://baryonos.org/fr/docs/recovery/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/recovery/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/recovery/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:title" content="Récupération et fiabilité · Documentation de Baryon OS">
-  <meta property="og:description" content="Comment un service défaillant devrait se rétablir, quelles règles sont fixées et ce qui a été démontré.">
+  <meta property="og:title" content="Récupération et fiabilité · Baryon OS">
+  <meta property="og:description" content="Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail.">
   <meta property="og:url" content="https://baryonos.org/fr/docs/recovery/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,161 +25,155 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Récupération et fiabilité · Documentation de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Récupération et fiabilité · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Récupération et fiabilité","item":"https://baryonos.org/fr/docs/recovery/"}],"inLanguage":"fr"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Récupération et fiabilité","item":"https://baryonos.org/fr/docs/recovery/"}],"inLanguage":"fr"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Aller au contenu</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/fr/" aria-label="Accueil de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navigation principale">
-        <ul class="nav-list">
-          <li><a href="/fr/">Vue d’ensemble</a></li>
-          <li><a href="/fr/docs/" aria-current="true">Documentation</a></li>
-          <li><a href="/fr/status/">État</a></li>
-          <li><a href="/fr/contribute/">Contribuer</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Rechercher sur le site de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Rechercher">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Langue: </span>Français</summary>
-              <ul>
-                <li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/recovery/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a></li>
-                <li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/fr/docs/">Documentation</a><span aria-hidden="true">/</span>Récupération et fiabilité</p>
-        <h1 id="guide-title">Récupération et fiabilité</h1>
-        <p class="lead">Comment un service défaillant devrait se rétablir, quelles règles sont fixées et ce qui a été démontré.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Que devrait-il se passer lorsqu’un service système est défaillant ?</h2>
-        <p>Dans la conception, un service système défaillant est remplacé individuellement pendant que le reste du système continue de fonctionner. Un redémarrage complet est le dernier recours. Le propriétaire du projet a accepté ce principe comme propriété fondamentale de l’architecture le 22 décembre 2026.</p>
-        <p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Les règles ci-dessous sont contraignantes pour la conception. Une première partie du mécanisme commun existe. Elle couvre le service réseau, ainsi que le service d’affichage avec les deux services qui gèrent la saisie. Les autres services système n’en disposent pas encore.</p>
+<body data-page="docs-recovery">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navigation principale"><a href="/fr/">Accueil</a> <a href="/fr/docs/future/">Avenir</a> <a href="/fr/docs/byuf/">Comment ça marche</a> <a href="/fr/docs/organisations/">Pour les organisations</a> <a href="/fr/status/">Ce qui marche</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button>
+<button type="button" popovertarget="langs" aria-label="Langue: Français (FR)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>FR</button>
+</div>
+<p class="name glass" role="status" data-name="Trois particules forment ensemble un baryon. C’est de là que vient le nom."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-recovery">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Récupération et fiabilité</h1>
+<p class="lead">Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail.</p>
+<p class="why"><b>Pourquoi c’est important.</b> Des problèmes surviennent sur tous les ordinateurs. Ce qui compte, c’est ce que vous perdez.</p>
+<details class="fold inpage">
+<summary>Sur cette page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#part-1">Que devrait-il se passer lorsqu’un service système est défaillant ?</a></li>
+<li><a href="#part-2">Quelles règles sont fixées ?</a></li>
+<li><a href="#part-3">Et si le bureau ne démarre pas ?</a></li>
+<li><a href="#part-4">Qu’est-ce qui est en cours de test ?</a></li>
+<li><a href="#part-5">Qu’est-ce qui a été démontré ?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="Sur cette page">
+<ol>
+<li><a href="#part-1">Que devrait-il se passer lorsqu’un service système est défaillant ?</a></li>
+<li><a href="#part-2">Quelles règles sont fixées ?</a></li>
+<li><a href="#part-3">Et si le bureau ne démarre pas ?</a></li>
+<li><a href="#part-4">Qu’est-ce qui est en cours de test ?</a></li>
+<li><a href="#part-5">Qu’est-ce qui a été démontré ?</a></li>
+</ol>
+</nav>
+<article class="text">
 
-        <h2>Quelles règles sont fixées ?</h2>
-        <ul>
-          <li><strong>Un seul mécanisme de récupération.</strong> Les services partagent un même contrat et un même parcours à travers le noyau. Aucun service n’apporte son propre code de redémarrage.</li>
-          <li><strong>De nouveaux droits pour un remplaçant.</strong> Les droits et les connexions du service défaillant prennent fin. Son remplaçant ne reçoit que les droits énumérés dans son propre manifeste.</li>
-          <li><strong>Trois états du système.</strong> Le système se trouve dans un état normal, limité ou de récupération. Le <a href="/fr/docs/security/">Security Floor</a> est le même dans les trois.</li>
-          <li><strong>Une limite au nombre de tentatives.</strong> La récupération n’est pas répétée sans fin. Une fois la limite atteinte, le système passe à l’état limité ou à la récupération.</li>
-          <li><strong>Une panne n’est pas traitée comme une compromission.</strong> Après une panne logicielle ordinaire, un service peut reprendre à partir d’un état de confiance. Un état qui a pu être falsifié n’est jamais restauré aveuglément.</li>
-          <li><strong>Aucune dépendance à l’IA générative.</strong> La détection, le confinement, les contrôles d’intégrité et la récupération fonctionnent sans elle. L’IA peut expliquer ou proposer, mais elle n’a aucune autorité sur ces opérations.</li>
-        </ul>
-
-        <h2>Et si le bureau ne démarre pas ?</h2>
-        <p>L’environnement de récupération prévu est séparé du bureau, de ses services, de ses paramètres et du volume de stockage de l’utilisateur. Il est conçu pour ouvrir ce volume en lecture seule et pour demander une confirmation avant d’écrire, de restaurer ou d’effacer quoi que ce soit. L’installation et une récupération accessible sur du matériel pris en charge restent des points ouverts.</p>
-
-        <h2>Qu’est-ce qui est en cours de test ?</h2>
-        <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Ces parties ont réussi des tests avec des défaillances provoquées délibérément dans une machine virtuelle. Elles ne comptent pas encore comme des résultats acceptés de la feuille de route.</p>
-        <ul>
-          <li><strong>Service réseau.</strong> Un service réseau qui avait pris fin en raison d’une panne a été remplacé pendant que la session de bureau continuait. Une fois la limite du nombre de tentatives atteinte, le réseau est resté désactivé et la session a continué hors ligne.</li>
-          <li><strong>Affichage et saisie.</strong> Lorsque l’un des deux services de saisie a pris fin, il a été remplacé en même temps que le service d’affichage. Les applications en cours d’exécution ont continué.</li>
-          <li><strong>Redémarrage automatique.</strong> Après une défaillance fatale ou lorsque le système ne répondait plus, la machine a redémarré d’elle-même. Lorsque la même image système continuait d’échouer, le chargeur a démarré une seconde image de test, signée séparément, depuis l’emplacement de récupération. Sans une telle image, la machine est restée arrêtée après la défaillance suivante. L’image de test était un bureau ordinaire, et non l’environnement de récupération prévu.</li>
-          <li><strong>Journal des défaillances.</strong> Le système tient un journal des défaillances de services et de sessions, qui est conservé après un redémarrage. Le journal compte au plus 40 entrées. Une entrée consigne des horodatages et la durée de la session. Elle ne contient ni contenu, ni nom de fichier, ni adresse, ni identité de l’appareil ou de l’utilisateur, et rien n’est envoyé depuis l’appareil.</li>
-          <li><strong>Applications qui ne répondent pas.</strong> Une telle application ne retarde plus le remplacement du service d’affichage ni le démarrage d’une session.</li>
-        </ul>
-        <p>Il existe des limites connues. Un service système qui continue de s’exécuter mais ne répond plus n’est pas encore remplacé. Aucun écran n’affiche, n’exporte ni n’efface encore le journal. Les défaillances des applications et des mises à jour ne sont pas consignées. Si le service des paramètres lui-même tombe en panne, les défaillances ultérieures de cette session ne sont pas consignées. Une défaillance qui arrête la machine peut manquer dans le journal si l’alimentation est ensuite coupée. Le système n’indique pas encore à l’utilisateur qu’une application ne répond plus. La limite de redémarrages et la détection d’un système qui ne répond plus n’ont pas été testées sur du matériel physique, où il est possible qu’elles ne fonctionnent pas.</p>
-
-        <h2>Qu’est-ce qui a été démontré ?</h2>
-        <p>Des parties distinctes ont satisfait à leurs contrôles d’acceptation dans une machine virtuelle :</p>
-        <ul>
-          <li><strong>Services.</strong> Dans un profil de test du noyau, un superviseur a redémarré un service après son arrêt et après une faute du processeur, et les ressources que ce service avait utilisées ont été libérées.</li>
-          <li><strong>Affichage.</strong> Après une panne du compositeur d’affichage, un nouveau compositeur a pris le relais, tandis que deux applications en cours d’exécution conservaient leur travail non enregistré.</li>
-          <li><strong>Stockage.</strong> Des échecs d’écriture injectés ont été signalés comme un résultat inconnu et non par une fausse confirmation, et l’écriture incertaine n’a pas été répétée. Après des échecs d’écriture, des dépassements de délai et la saturation d’un volume, le même stockage a pu être rouvert en lecture seule. Un stockage endommagé a été signalé et n’a pas été réparé silencieusement.</li>
-          <li><strong>Mises à jour.</strong> Avec des clés de test, le chargeur a refusé une version plus ancienne et s’est rabattu sur l’autre emplacement système lorsqu’un emplacement était défaillant, et une mise à jour interrompue a laissé intact le système en cours d’exécution.</li>
-        </ul>
-        <p>Ces résultats ne montrent pas que chaque service se rétablit, et ils ne disent rien du matériel physique. Les temps de récupération deviendront des critères de publication après une mesure de référence reproductible.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Décision sur la récupération des services <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Décision sur le redémarrage automatique <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Décision sur le journal des défaillances (proposée) <span aria-hidden="true">↗</span></a>
-          <a href="/fr/docs/storage/">Stockage, synchronisation et NAS <span aria-hidden="true">→</span></a>
-          <a href="/fr/docs/packages/">Paquets et mises à jour <span aria-hidden="true">→</span></a>
-          <a href="/fr/docs/progress/">Feuille de route et preuves <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/fr/docs/#topics"><span aria-hidden="true">←</span> Tous les sujets de la documentation</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Sujets de la documentation">
-        <p class="guide-topics-title">Sujets de la documentation</p>
-        <ul>
-          <li class="guide-topic-heading">À l’intérieur du système</li>
-          <li><a href="/fr/docs/architecture/">Architecture du système</a></li>
-          <li><a href="/fr/docs/security/">Modèle de sécurité</a></li>
-          <li><a href="/fr/docs/recovery/" aria-current="page">Récupération et fiabilité</a></li>
-          <li><a href="/fr/docs/packages/">Paquets et mises à jour</a></li>
-          <li><a href="/fr/autoference/">Autoference dans Baryon OS</a></li>
-          <li><a href="/fr/docs/research/">Axes de recherche</a></li>
-          <li class="guide-topic-heading">Explorer</li>
-          <li><a href="/fr/docs/#topics">Tous les sujets de la documentation</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Recherche indépendante sur les systèmes d’exploitation</p>
-      <div>
-        <a href="/fr/docs/">Documentation</a>
-        <a href="/fr/status/">État</a>
-        <a href="/fr/contribute/">Contribuer</a>
-        <a href="/search/">Recherche</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
-      </div>
-      <div id="languages">
-        <h2>Langue</h2>
-        <a href="/docs/recovery/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/recovery/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/recovery/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/recovery/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a>
-        <a href="/es/docs/recovery/" lang="es" hreflang="es">Español</a>
-        <p>Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">Que devrait-il se passer lorsqu’un service système est défaillant ?</h2>
+<p>Dans la conception, un service système défaillant est remplacé individuellement pendant que le reste du système continue de fonctionner. Un redémarrage complet est le dernier recours. Le propriétaire du projet a accepté ce principe comme propriété fondamentale de l’architecture le 22 décembre 2026.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Les règles ci-dessous sont contraignantes pour la conception. Une première partie du mécanisme commun existe. Elle couvre le service réseau, ainsi que le service d’affichage avec les deux services qui gèrent la saisie. Les autres services système n’en disposent pas encore.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">Quelles règles sont fixées ?</h2>
+<ul>
+  <li><strong>Un seul mécanisme de récupération.</strong> Les services partagent un même contrat et un même parcours à travers le noyau. Aucun service n’apporte son propre code de redémarrage.</li>
+  <li><strong>De nouveaux droits pour un remplaçant.</strong> Les droits et les connexions du service défaillant prennent fin. Son remplaçant ne reçoit que les droits énumérés dans son propre manifeste.</li>
+  <li><strong>Trois états du système.</strong> Le système se trouve dans un état normal, limité ou de récupération. Le <a href="/fr/docs/security/">Security Floor</a> est le même dans les trois.</li>
+  <li><strong>Une limite au nombre de tentatives.</strong> La récupération n’est pas répétée sans fin. Une fois la limite atteinte, le système passe à l’état limité ou à la récupération.</li>
+  <li><strong>Une panne n’est pas traitée comme une compromission.</strong> Après une panne logicielle ordinaire, un service peut reprendre à partir d’un état de confiance. Un état qui a pu être falsifié n’est jamais restauré aveuglément.</li>
+  <li><strong>Aucune dépendance à l’IA générative.</strong> La détection, le confinement, les contrôles d’intégrité et la récupération fonctionnent sans elle. L’IA peut expliquer ou proposer, mais elle n’a aucune autorité sur ces opérations.</li>
+</ul>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">Et si le bureau ne démarre pas ?</h2>
+<p>L’environnement de récupération prévu est séparé du bureau, de ses services, de ses paramètres et du volume de stockage de l’utilisateur. Il est conçu pour ouvrir ce volume en lecture seule et pour demander une confirmation avant d’écrire, de restaurer ou d’effacer quoi que ce soit. L’installation et une récupération accessible sur du matériel pris en charge restent des points ouverts.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Qu’est-ce qui est en cours de test ?</h2>
+<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Ces parties ont réussi des tests avec des défaillances provoquées délibérément dans une machine virtuelle. Elles ne comptent pas encore comme des résultats acceptés de la feuille de route.</p>
+<ul>
+  <li><strong>Service réseau.</strong> Un service réseau qui avait pris fin en raison d’une panne a été remplacé pendant que la session de bureau continuait. Une fois la limite du nombre de tentatives atteinte, le réseau est resté désactivé et la session a continué hors ligne.</li>
+  <li><strong>Affichage et saisie.</strong> Lorsque l’un des deux services de saisie a pris fin, il a été remplacé en même temps que le service d’affichage. Les applications en cours d’exécution ont continué.</li>
+  <li><strong>Redémarrage automatique.</strong> Après une défaillance fatale ou lorsque le système ne répondait plus, la machine a redémarré d’elle-même. Lorsque la même image système continuait d’échouer, le chargeur a démarré une seconde image de test, signée séparément, depuis l’emplacement de récupération. Sans une telle image, la machine est restée arrêtée après la défaillance suivante. L’image de test était un bureau ordinaire, et non l’environnement de récupération prévu.</li>
+  <li><strong>Journal des défaillances.</strong> Le système tient un journal des défaillances de services et de sessions, qui est conservé après un redémarrage. Le journal compte au plus 40 entrées. Une entrée consigne des horodatages et la durée de la session. Elle ne contient ni contenu, ni nom de fichier, ni adresse, ni identité de l’appareil ou de l’utilisateur, et rien n’est envoyé depuis l’appareil.</li>
+  <li><strong>Applications qui ne répondent pas.</strong> Une telle application ne retarde plus le remplacement du service d’affichage ni le démarrage d’une session.</li>
+</ul>
+<p>Il existe des limites connues. Un service système qui continue de s’exécuter mais ne répond plus n’est pas encore remplacé. Aucun écran n’affiche, n’exporte ni n’efface encore le journal. Les défaillances des applications et des mises à jour ne sont pas consignées. Si le service des paramètres lui-même tombe en panne, les défaillances ultérieures de cette session ne sont pas consignées. Une défaillance qui arrête la machine peut manquer dans le journal si l’alimentation est ensuite coupée. Le système n’indique pas encore à l’utilisateur qu’une application ne répond plus. La limite de redémarrages et la détection d’un système qui ne répond plus n’ont pas été testées sur du matériel physique, où il est possible qu’elles ne fonctionnent pas.</p>
+</section>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">Qu’est-ce qui a été démontré ?</h2>
+<p>Des parties distinctes ont satisfait à leurs contrôles d’acceptation dans une machine virtuelle :</p>
+<ul>
+  <li><strong>Services.</strong> Dans un profil de test du noyau, un superviseur a redémarré un service après son arrêt et après une faute du processeur, et les ressources que ce service avait utilisées ont été libérées.</li>
+  <li><strong>Affichage.</strong> Après une panne du compositeur d’affichage, un nouveau compositeur a pris le relais, tandis que deux applications en cours d’exécution conservaient leur travail non enregistré.</li>
+  <li><strong>Stockage.</strong> Des échecs d’écriture injectés ont été signalés comme un résultat inconnu et non par une fausse confirmation, et l’écriture incertaine n’a pas été répétée. Après des échecs d’écriture, des dépassements de délai et la saturation d’un volume, le même stockage a pu être rouvert en lecture seule. Un stockage endommagé a été signalé et n’a pas été réparé silencieusement.</li>
+  <li><strong>Mises à jour.</strong> Avec des clés de test, le chargeur a refusé une version plus ancienne et s’est rabattu sur l’autre emplacement système lorsqu’un emplacement était défaillant, et une mise à jour interrompue a laissé intact le système en cours d’exécution.</li>
+</ul>
+<p>Ces résultats ne montrent pas que chaque service se rétablit, et ils ne disent rien du matériel physique. Les temps de récupération deviendront des critères de publication après une mesure de référence reproductible.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p>
+<a class="go1" href="/fr/docs/packages/">
+<h2 id="h-next">Paquets et mises à jour</h2>
+<span>Avant d’utiliser une nouvelle application ou une mise à jour, le système doit vérifier d’où elle vient et si elle a été modifiée.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>En savoir plus</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Décision sur la récupération des services</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Décision sur le redémarrage automatique</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Décision sur le journal des défaillances (proposée)</a></li>
+<li><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li>
+<li><a href="/fr/docs/packages/">Paquets et mises à jour</a></li>
+<li><a href="/fr/docs/progress/">Feuille de route et preuves</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Retenu pendant cette visite :</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Oublier</button></div>
+<div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
+<p class="quiet">Indépendant, ouvert à la lecture, en développement.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Code source</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a></p>
+<div class="stack">
+<h3>Langue</h3>
+<p class="small quiet">Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Emplacements fixes"><a href="/fr/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Accueil</a><a href="/fr/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Avenir</a><a href="/fr/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Pages</button></nav>
+<nav id="pages" popover aria-label="Toutes les pages">
+<div class="filter" hidden>
+<label for="find-page">Trouver une page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Aucune page ne correspond. Voici la liste complète."></p>
+</div>
+<div class="pagelist">
+<div><h3>Comprendre</h3><ul><li data-k="Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable."><a href="/fr/">Accueil</a></li><li data-k="À quoi sert Baryon OS, et comment vous pouvez le vérifier."><a href="/fr/docs/mission/">Mission et vision</a></li><li data-k="2031, 2036 et 2051 : ce que la recherche confirme, ce que nous prévoyons et ce que nous choisissons."><a href="/fr/docs/future/">L’avenir du PC</a></li><li data-k="Ce qui a été étudié pour Baryon OS, ce qui en est ressorti et ce que cela a changé."><a href="/fr/docs/research/">Recherche</a></li></ul></div>
+<div><h3>Comment ça marche</h3><ul><li data-k="Pourquoi Baryon OS a son propre format de fichier, et ce que vous y gagnez."><a href="/fr/docs/byuf/">Fichiers et .byuf</a></li><li data-k="Ce que fait chaque application, pourquoi elle a été conçue ainsi et où elle en est."><a href="/fr/docs/functions/">Choix par application</a></li><li data-k="Qui peut voir quoi dans Baryon OS, et ce que ce site retient."><a href="/fr/docs/privacy/">Confidentialité</a></li><li data-k="Baryon OS se compose de petits éléments, chacun avec sa propre tâche. Voici comment ils s’assemblent."><a href="/fr/docs/architecture/">Architecture du système</a></li></ul></div>
+<div><h3>Pour qui</h3><ul><li data-k="Ce qui est prévu pour téléphone et tablette, et pourquoi le PC passe en premier."><a href="/fr/docs/mobile/">Téléphone et tablette</a></li><li data-k="Une proposition pour gérer les ordinateurs au travail sans regarder dans les fichiers privés."><a href="/fr/docs/organisations/">Organisations</a></li><li data-k="Ce qui fonctionne dans un ordinateur de test, ce qui ne fonctionne pas et ce qui manque encore."><a href="/fr/status/">Où en est le projet</a></li><li data-k="Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées."><a href="/fr/contribute/">Participer</a></li><li data-k="Tout ce qui se trouve sur ce site, par question."><a href="/fr/docs/">Tous les sujets</a></li></ul></div>
+<div data-more hidden><h3>Autres sujets</h3><ul><li data-k="Baryon OS est un nouveau système d’exploitation que nous construisons à partir de zéro. Vous ne pouvez pas encore l’installer."><a href="/fr/docs/project/">À propos de Baryon OS</a></li><li data-k="Baryon OS doit continuer à fonctionner pour vous, quoi que décide une autre entreprise."><a href="/fr/docs/independence/">Indépendance européenne</a></li><li data-k="Pour l’instant, Baryon OS est un projet à suivre et auquel réfléchir avec nous, pas un outil de travail."><a href="/fr/docs/fit/">Baryon OS est-il fait pour moi ?</a></li><li data-k="Un jour, vous devriez pouvoir faire vos tâches quotidiennes avec Baryon OS, de la navigation sur le web aux photos. L’essentiel reste à créer."><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li><li data-k="Tout système fait des choix à votre place. Voici les nôtres, avec leurs raisons."><a href="/fr/docs/choices/">Pourquoi ces choix ?</a></li><li data-k="Nous ne comptons un élément que lorsqu’il est terminé et qu’il existe une preuve."><a href="/fr/docs/progress/">Feuille de route et preuves</a></li><li data-k="Des réponses courtes aux questions que l’on pose en premier."><a href="/fr/docs/faq/">Questions fréquentes</a></li><li data-k="Le bureau doit sembler familier : des fenêtres, une barre des tâches et vos fichiers là où vous les avez laissés."><a href="/fr/docs/design/">Bureau et fichiers</a></li><li data-k="Chaque personne qui utilise l’ordinateur doit avoir son propre espace, réglé comme cela lui convient."><a href="/fr/docs/profiles/">Profils et accessibilité</a></li><li data-k="Une application ne doit recevoir que ce que vous lui donnez, même après son installation."><a href="/fr/docs/apps/">Applications et autorisations</a></li><li data-k="Haven est le lieu que nous prévoyons pour obtenir des applications : sans publicité, et sans compte pour les applications gratuites."><a href="/fr/docs/haven/">Boutique d’applications Haven</a></li><li data-k="Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve."><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li><li data-k="L’IA de Baryon OS doit aider sur votre propre appareil, seulement si vous le demandez et seulement avec ce que vous choisissez."><a href="/fr/docs/local-ai/">IA locale</a></li><li data-k="Chaque élément du système ne doit pouvoir faire que ce dont il a besoin."><a href="/fr/docs/security/">Modèle de sécurité</a></li><li data-k="Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail."><a href="/fr/docs/recovery/" aria-current="page">Récupération et fiabilité</a></li><li data-k="Avant d’utiliser une nouvelle application ou une mise à jour, le système doit vérifier d’où elle vient et si elle a été modifiée."><a href="/fr/docs/packages/">Paquets et mises à jour</a></li><li data-k="Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire."><a href="/fr/autoference/">Autoference dans Baryon OS</a></li><li data-k="Il n’existe pas encore de version à installer chez vous. Les développeurs testent sur un ordinateur simulé par un logiciel."><a href="/fr/docs/try/">La version de développement</a></li><li data-k="Baryon OS n’est pas encore prêt pour un vrai PC. Cette page explique ce qui doit d’abord se passer."><a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a></li><li data-k="Chaque test prouve quelque chose, mais jamais tout. Vous pouvez lire ici ce que chaque type de test nous apprend."><a href="/fr/docs/testing/">Tests et preuves</a></li><li data-k="Nous modifions Baryon OS par petites étapes, et chaque étape est vérifiée avant d’être ajoutée."><a href="/fr/docs/workflow/">Méthode de développement</a></li><li data-k="Tout le code source peut être lu. Cette page vous montre où trouver chaque chose."><a href="/fr/docs/repository/">Guide du dépôt</a></li><li data-k="Ce que vous lisez sur ce site vient des documents du projet lui-même. Vous pouvez voir ici de quel document il s’agit."><a href="/fr/docs/sources/">Sources et documentation</a></li><li data-k="Des mots difficiles, expliqués en langage courant."><a href="/fr/docs/glossary/">Glossaire</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Langue"><div class="pagelist"><ul>
+<li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/recovery/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" aria-current="true">Français</a></li>
+<li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

@@ -7,6 +7,9 @@ mod link;
 #[cfg(feature = "project-keys")]
 #[path = "init_projects.rs"]
 mod projects;
+#[cfg(feature = "sign-in")]
+#[path = "init_sign_in.rs"]
+mod sign_in;
 #[path = "../../system/src/support.rs"]
 mod support;
 use nieuw_os_sdk_runtime::{
@@ -255,6 +258,8 @@ fn run() -> ! {
     #[cfg(feature = "document-apps")]
     // An installer start (word 752) has no volume service to link to.
     let mut documents = (support::word(752) == 0).then(documents);
+    #[cfg(feature = "sign-in")]
+    let mut sign_in = sign_in::SignIn::start();
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -263,8 +268,8 @@ fn run() -> ! {
     let mut recovery: Option<Recovery> = None;
     let mut bonds = Bonds::default();
     // Every new display is locked until it hears that the session is open. Without sign-in
-    // it always is.
-    let mut opened = false;
+    // it always is; with sign-in only `sign_in` tells it.
+    let mut opened = cfg!(feature = "sign-in");
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
     // The app that the compositor still has to bring to the front.
@@ -312,6 +317,17 @@ fn run() -> ! {
         if !opened && send_once(boot.comp, &app_exit::SESSION_OPEN) {
             opened = true;
             refusal.clear();
+        }
+        #[cfg(feature = "sign-in")]
+        sign_in.turn(boot.launch, !stopping, |bytes| send_once(boot.comp, bytes));
+        // An app starts only while somebody is signed in, and no request outlives a lock: the
+        // pass below reads a whole queue before the next session can open.
+        #[cfg(feature = "sign-in")]
+        let signed_in = sign_in.is_open();
+        #[cfg(not(feature = "sign-in"))]
+        let signed_in = true;
+        if !signed_in {
+            starts.stop();
         }
         if jobs.pending() {
             let active = running && !recovering && !stopping;
@@ -439,7 +455,7 @@ fn run() -> ! {
                 m.payload(),
                 boot.app_count,
             ) {
-                starts.ask(slot, running && !stopping, gone, tick());
+                starts.ask(slot, running && !stopping && signed_in, gone, tick());
                 continue;
             }
             if m.tag() == CONTROL && m.payload().len() == 1 {
@@ -685,8 +701,10 @@ fn run() -> ! {
             boot = updated;
             // A request that the old display left behind gets no answer from the new one.
             sizes.clear();
+            opened = cfg!(feature = "sign-in");
+            #[cfg(feature = "sign-in")]
+            sign_in.screen_replaced();
             starts.clear();
-            opened = false;
             start = tick();
             if !again {
                 waiting = start;

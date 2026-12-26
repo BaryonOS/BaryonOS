@@ -10,9 +10,10 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 
 - The kernel uses only the first controller on PCI bus 0. It has at most 1 MiB of
   registers.
-- USB works only with an IOMMU whose firmware tables are simple. Intel: exactly one
-  unit and no reserved memory regions. AMD: exactly one unit and no memory
-  definitions. Otherwise USB stays off and the computer starts as before.
+- USB works only behind an IOMMU that can contain the controller. Intel: one unit clearly
+  stands before it, and no other device behind that unit has reserved memory. AMD: exactly
+  one unit and no memory definitions. Otherwise USB stays off and the computer starts as
+  before.
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
@@ -67,6 +68,7 @@ every USB line in the exact order, unchanged sources and the right IOMMU.
 |---|---|
 | `reports` | Keys, a modifier, movement and a button, behind an Intel IOMMU |
 | `amd-reports` | The same behind an AMD IOMMU |
+| `neighbour` | Another device behind the same IOMMU cannot write to memory, and USB goes on |
 | `fast-keyboard` | The same with a high-speed keyboard |
 | `replug` | Three times: a held key and a held button are released when the device leaves, and the new device works |
 | `hub` | A keyboard behind a hub, and the hub leaves while a key is held. The refusal of a sixth hub in one line is the host test `only_five_hubs_fit_in_one_line`, because QEMU cannot build that chain |

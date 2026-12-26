@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A direct view of accepted progress, open product boundaries and release readiness.">
+  <meta name="description" content="What works in a test computer, what does not and what is still needed.">
   <link rel="canonical" href="https://baryonos.org/status/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/status/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/status/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Status · Baryon OS">
-  <meta property="og:description" content="A direct view of accepted progress, open product boundaries and release readiness.">
+  <meta property="og:title" content="How far along it is · Baryon OS">
+  <meta property="og:description" content="What works in a test computer, what does not and what is still needed.">
   <meta property="og:url" content="https://baryonos.org/status/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,146 +25,158 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Status · Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>How far along it is · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Baryon OS home">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Primary navigation">
-        <ul class="nav-list">
-          <li><a href="/">Overview</a></li>
-          <li><a href="/docs/">Docs</a></li>
-          <li><a href="/status/" aria-current="page">Status</a></li>
-          <li><a href="/contribute/">Contribute</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Search the Baryon OS site</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Language: </span>English</summary>
-              <ul>
-                <li><a href="/status/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
-                <li><a href="/nl/status/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/status/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/status/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/status/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Status</p>
-        <h1 id="guide-title">Status</h1>
-        <p class="lead">A direct view of accepted progress, open product boundaries and release readiness.</p>
-      </div>
-    </section>
-    <div class="wrap standalone-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Is Baryon OS ready to install?</h2>
-        <p><strong>No.</strong> Baryon OS is active research and development software. There is no supported production release, supported installer for personal computers or accepted daily-use hardware profile. The documented execution route is an isolated QEMU virtual machine.</p>
-
-        <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
-          <span class="roadmap-heading"><strong>Accepted roadmap progress</strong><span>Open the source-bound status <span aria-hidden="true">↗</span></span></span>
-          <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Weighted acceptance points on the Baryon OS roadmap" width="960" height="256" referrerpolicy="no-referrer">
-        </a>
-        <p>The fixed roadmap awards points only when a complete criterion has the evidence it requires. It is not a schedule, security percentage or prediction of release time.</p>
-
-        <h2>What has been demonstrated?</h2>
-        <ul class="status-facts">
-          <li><strong>Independent foundation</strong><span>A project loader and Rust kernel, with native process, capability and service work.</span></li>
-          <li><strong>Native QEMU paths</strong><span>Selected storage, networking, UI, SDK and recovery behaviours have source-bound guest evidence.</span></li>
-          <li><strong>Quantum simulator</strong><span>A native QEMU quantum-circuit software simulator with bounded acceptance; no physical QPU and no speed-up claim.</span></li>
-        </ul>
-        <p>These statements describe separately accepted paths, all measured in the QEMU virtual machine. They do not mean that all components form one complete, supported system image.</p>
-
-        <h2>What is being tested?</h2>
-        <ul class="status-facts">
-          <li><strong>Recovery after a failure</strong><span>Replacement of a failed network service, automatic restart with a limit, and a failure log that remains after a restart. Tested with deliberately caused failures in a virtual machine.</span></li>
-          <li><strong>Installation program</strong><span>A program that copies the system to an empty disk. An earlier version was tested in a virtual machine, where the system then started from that disk alone. With the current version, the installation medium also starts on a virtual computer that is new to the system, but the installed system does not start yet. Nothing has been installed on a physical computer.</span></li>
-          <li><strong>Sign-in</strong><span>Sign-in screens, a sign-in service and code for a security chip exist. The code for the chip has run in a test build in a virtual machine, with a software version of the chip. The service has been tested only on a development computer. The parts are not connected in the normal system, and Baryon OS cannot sign a user in yet.</span></li>
-          <li><strong>Language and input</strong><span>A choice of 24 interface languages, an on-screen keyboard and a setting to press key combinations one key at a time. Tested in part in a virtual machine and in part on a development computer.</span></li>
-        </ul>
-        <p>These parts are experimental and do not count as accepted roadmap results. <a href="/docs/recovery/">Recovery and reliability</a> and <a href="/docs/profiles/">Profiles and accessibility</a> describe their limits.</p>
-
-        <h2>What is designed but not yet demonstrated?</h2>
-        <ul class="status-facts">
-          <li><strong>Product direction</strong><span>A familiar desktop, documents that do not depend on one app, explicit app authority and a connected local-first experience; not yet demonstrated end to end.</span></li>
-          <li><strong>Research tracks</strong><span>Local AI and post-quantum transport have host-side or partial work; their native acceptance remains open.</span></li>
-        </ul>
-
-        <h2>What remains open before daily use?</h2>
-        <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, sign-in, safe installation of the system, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
-
-        <h2>How should a status claim be checked?</h2>
-        <p>Use the fixed criteria for formal acceptance, the project-state record for current integration and the verification records for source-bound evidence. A green build, prototype screenshot or host-side test answers a narrower question than a native QEMU run, physical-hardware trial or human evaluation.</p>
-        <div class="guide-links">
-          <a href="/docs/progress/">How the roadmap works <span aria-hidden="true">→</span></a>
-          <a href="/docs/testing/">Testing and evidence <span aria-hidden="true">→</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Current project state <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Release acceptance matrix <span aria-hidden="true">↗</span></a>
-        </div>
-      </article>
-      <aside class="standalone-aside" aria-label="Status next steps">
-        <h2>Choose your next step</h2>
-        <p>Read the suitability guide before deciding whether to follow the project or give feedback. Building or running Baryon OS requires a written licence from the project owner.</p>
-        <a class="button button-primary" href="/docs/fit/">Is it for me? <span aria-hidden="true">→</span></a>
-        <a class="button button-secondary" href="/docs/try/">The development build <span aria-hidden="true">→</span></a>
-      </aside>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Independent operating system research</p>
-      <div>
-        <a href="/docs/">Docs</a>
-        <a href="/status/">Status</a>
-        <a href="/contribute/">Contribute</a>
-        <a href="/search/">Search</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
-      </div>
-      <div id="languages">
-        <h2>Language</h2>
-        <a href="/status/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
-        <a href="/nl/status/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/status/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/status/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/status/" lang="es" hreflang="es">Español</a>
-        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="status">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Primary navigation"><a href="/">Start</a> <a href="/docs/future/">Future</a> <a href="/docs/byuf/">How it works</a> <a href="/docs/organisations/">For organisations</a> <a href="/status/" aria-current="page">What works</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button>
+<button type="button" popovertarget="langs" aria-label="Language: English (EN)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+</div>
+<p class="name glass" role="status" data-name="Three particles together form one baryon. That is where the name comes from."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-status">
+<section class="open o-head o-status" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
+<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Not ready to install yet</h1>
+<p class="lead">Baryon OS runs in a test computer: a computer that is imitated inside another one. Do not trust it with your work or photos yet.</p></div></div></section>
+<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-parts">How far is each part?</h2>
+<p class="needs">Move the light. The parts that have come that far light up.</p></header>
+<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="How far" aria-describedby="lamp-said">
+<ol aria-hidden="true">
+<li>Design</li>
+<li>With us</li>
+<li>Test computer</li>
+<li>Real PC</li>
+<li>People</li></ol></div>
+<ul class="plates four parts7" id="parts7">
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg><b>The kernel</b><span>Starts by itself</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-versies"/></svg><b>Documents</b><span>Get an earlier version back</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg><b>After a failure</b><span>A service restarts by itself</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg><b>Desktop and windows</b><span>With five simple apps</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-internet"/></svg><b>Network</b><span>An app without permission stays off it</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-adjust"/></svg><b>Settings</b><span>Opening and changing</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg><b>Installing</b><span>Only the installation medium starts</span></li>
+<li data-far="2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><b>Signing in</b><span>Not possible yet</span></li>
+<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg><b>Languages and keyboard</b><span>24 languages, and an on-screen keyboard</span></li>
+<li data-far="2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><b>AI on your own device</b><span>No useful version yet</span></li></ul>
+<div class="under">
+<p class="res" role="status" id="lamp-said">Eight parts can be seen in a test computer.</p>
+<details class="fold">
+<summary>Where does each part stop?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><b>The kernel.</b> The proven parts do not yet form one complete system.</p>
+<p><b>Documents.</b> You still save by hand. Text you have not saved may be lost in a power cut.</p>
+<p><b>After a failure.</b> A failed network service is replaced, with a limit on how often. The full recovery that a release needs is still open.</p>
+<p><b>Desktop and windows.</b> The new design is not in it yet.</p>
+<p><b>Network.</b> This was shown in a test version. Windows that ask for your permission exist only in trials.</p>
+<p><b>Settings.</b> It has not been fully shown that they are kept after a restart.</p>
+<p><b>Installing.</b> An earlier version was copied to an empty disk and started from it. With the current version, the installation medium also starts on a virtual computer that is new to the system, but the installed system does not start yet. That computer needs a security chip (TPM). Nothing has been installed on a real computer.</p>
+<p><b>Signing in.</b> There are screens, a service and code for a security chip. The parts do not work together yet.</p>
+<p><b>Languages and keyboard.</b> Tried in part in a test computer. No person has reviewed the translations.</p>
+<p><b>AI on your own device.</b> A small calculation test ran in a test version. No real model runs in the system yet.</p></div></details></div></div></section>
+<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-left">What is still needed for daily use?</h2>
+<p>No date: something counts only once it is proven.</p></header>
+<ul class="plates six small">
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg><b>Real computers</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-apps"/></svg><b>Everyday apps</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><b>Signing in</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg><b>Installing safely</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Encrypted storage, across several devices</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg><b>Full recovery</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-mb-help"/></svg><b>Usable for everybody</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg><b>Running for days on end</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><b>AI on your own device</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg><b>Installing apps</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-swap"/></svg><b>Updates</b></li>
+<li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg><b>Trials with people</b></li></ul></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Who can see what about you?</h2><span>An app, the Assistant, shared storage and this site.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Current state of the project</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Everything a release must pass</a></li>
+<li><a href="/docs/progress/">Roadmap and evidence</a></li>
+<li><a href="/docs/testing/">How we test</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"steps": [
+"been designed",
+"been shown, at least in part, on our own computer",
+"been shown in a test computer",
+"been shown on a real PC",
+"been tried with people"
+],
+"names": [
+"Design",
+"With us",
+"Test computer",
+"Real PC",
+"People"
+],
+"all": "All ten parts have {x}.",
+"some": "{n} parts have {x}.",
+"none": "Nothing has {x} yet.",
+"eight": "Eight"
+}</script>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<p class="quiet">Independent, open to read, in development.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+<div class="stack">
+<h3>Language</h3>
+<p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Fixed places"><a href="/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
+<nav id="pages" popover aria-label="All pages">
+<div class="filter" hidden>
+<label for="find-page">Find a page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<div class="pagelist">
+<div><h3>Understand</h3><ul><li data-k="A new operating system where you decide which app sees what. In development, cannot be installed yet."><a href="/">Start</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/">Mission and vision</a></li><li data-k="2031, 2036 and 2051: what research supports, what we expect and what we choose."><a href="/docs/future/">The future of the PC</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li></ul></div>
+<div><h3>How it works</h3><ul><li data-k="Why Baryon OS has its own file format, and what you gain from it."><a href="/docs/byuf/">Files and .byuf</a></li><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Choices per app</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="Baryon OS is made of small parts, each with its own job. This is how they fit together."><a href="/docs/architecture/">System architecture</a></li></ul></div>
+<div><h3>For whom</h3><ul><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/" aria-current="page">How far along it is</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li><li data-k="Everything on this site, by question."><a href="/docs/">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="Baryon OS is a new operating system that we are building from the ground up. It cannot be installed yet."><a href="/docs/project/">About Baryon OS</a></li><li data-k="Baryon OS is meant to keep working for you, whatever another company decides."><a href="/docs/independence/">European independence</a></li><li data-k="For now, Baryon OS is something to follow and think along with, not something to work on."><a href="/docs/fit/">Is Baryon OS for me?</a></li><li data-k="One day you should be able to do your everyday work with Baryon OS, from browsing to photos. Most of that still has to be made."><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="Every system makes choices for you. These are ours, with the reasons."><a href="/docs/choices/">Why these choices?</a></li><li data-k="We count a part only when it is finished and there is proof."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="Short answers to the questions people ask first."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="The desktop should feel familiar: windows, a taskbar and your files where you left them."><a href="/docs/design/">Desktop and files</a></li><li data-k="Everyone who uses the computer should get their own space, set up in a way that suits them."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="An app should get only what you give it, even after you have installed it."><a href="/docs/apps/">Apps and permissions</a></li><li data-k="Haven is our plan for a place to get apps: no advertising, and no account for free apps."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="AI in Baryon OS is meant to help on your own device, only when you ask and only with what you choose."><a href="/docs/local-ai/">Local AI</a></li><li data-k="Every part of the system should be able to do only what it needs to do."><a href="/docs/security/">Security model</a></li><li data-k="When something fails, the system should repair that part and leave your work alone."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="Before a new app or update is used, the system should check where it comes from and whether it was changed."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference is meant to find the right settings for your computer, so that you do not have to."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="There is no version yet that you can install at home. Developers test on a computer simulated in software."><a href="/docs/try/">The development build</a></li><li data-k="Baryon OS is not ready for a real PC yet. This page says what still has to happen first."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Every test proves something, but never everything. Here you can read what each kind of test tells us."><a href="/docs/testing/">Testing and evidence</a></li><li data-k="We change Baryon OS in small steps, and each step is checked before it is added."><a href="/docs/workflow/">Development workflow</a></li><li data-k="All the source code can be read. This page shows you where to find what."><a href="/docs/repository/">Repository guide</a></li><li data-k="What you read on this site comes from the project’s own documents. Here you can find which one."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Difficult words, explained in ordinary language."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Language"><div class="pagelist"><ul>
+<li><a href="/status/" lang="en" hreflang="en" aria-current="true">English</a></li>
+<li><a href="/nl/status/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/status/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/status/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/status/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

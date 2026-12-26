@@ -1458,16 +1458,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Toegangsrechten kunnen nu niet worden opgehaald.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Herstelinstellingen zijn nu niet beschikbaar.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Welkom",
    "source": "0e2226b5",
@@ -1887,6 +1877,11 @@
    "text": "Herstel ongedaan maken",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Laatste wijziging ongedaan maken",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Standaardwaarden al actief.",
@@ -2423,16 +2418,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Toegangsrechten bekijken",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Herstelinstellingen",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Scherm vergrendelen",
    "source": "f59d9abe",
@@ -2702,6 +2687,16 @@
    "text": "Te vaak gevraagd. Probeer het later.",
    "source": "668139c9",
    "status": "ai-verified"
+  },
+  "fs_change_lost": {
+   "text": "De laatst opgeslagen wijziging kan ontbreken. Controleer je nieuwste bestanden.",
+   "source": "c1e2fe35",
+   "status": "machine-translated"
+  },
+  "fs_change_lost_compact": {
+   "text": "De laatste wijziging kan ontbreken.",
+   "source": "0ba3b147",
+   "status": "machine-translated"
   },
   "ask_restore": {
    "text": "Oudere versie terugzetten?",

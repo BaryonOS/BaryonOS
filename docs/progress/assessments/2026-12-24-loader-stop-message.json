@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "de2b3be731d8e0ba5a60c919987c0e5c73cbe6e5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/loader-messages",
+  "task": "Issue #1775: a message on the screen when a start stops in the loader",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A start that stops in the loader now shows on the screen what happened, what to do and the reason that the serial line names. Checked with a software TPM in QEMU: every product boot case and chain, all 34 first starts and three installation media that stop. Not checked on a physical computer. No criterion gained formal acceptance."
+}

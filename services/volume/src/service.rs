@@ -355,6 +355,9 @@ pub struct Service {
     cache: Cache,
     read_only: bool,
     format_initialized: bool,
+    /// Found at mount, kept until the next one: the first save overwrites the
+    /// damaged copy (#1862).
+    change_lost: bool,
     /// Something else uses the device (#1209, #1623): the scope is then never
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
@@ -421,6 +424,7 @@ impl Service {
             },
             read_only,
             format_initialized,
+            change_lost: false,
             refused: None,
             admission_checked: false,
             failed_flushes: 0,
@@ -442,7 +446,8 @@ impl Service {
     /// A writable instance flushes before it serves any request: the chosen
     /// copy may so far exist only in the device cache, while later commits
     /// may free chunks that the other, fallback copy still references. If
-    /// that flush fails, the instance does not start. In the system domain
+    /// that flush fails, the instance does not start; after a reset of the disk the
+    /// copy is read again first, and may then still count. In the system domain
     /// such a chunk is wiped, so the fallback copy no longer leads to the
     /// earlier content of a record there (ADR-SYSTEM-DOMAIN-WIPE-20261222).
     pub fn recover(epoch: u64, read_only: bool, disk: &mut impl Disk) -> Result<Self, Status> {
@@ -503,12 +508,26 @@ impl Service {
         let mounted = table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer).and_then(
             |recovered| {
                 let initialized = match recovered {
-                    table::Recovered::Mounted(initialized) => initialized,
+                    table::Recovered::Mounted {
+                        initialized,
+                        change_lost,
+                    } => {
+                        self.change_lost = change_lost;
+                        initialized
+                    }
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
                 if !self.read_only {
-                    self.flush(disk)?;
+                    let mut flushed = self.flush(disk);
+                    // The disk was reset while the tables were read, so what they said may be
+                    // gone. The chosen copy counts when it is still there after the reset. Not
+                    // after a flush that failed: a drive may still show what it lost.
+                    if flushed == Err(Status::Stale) && self.table.generation != 0 {
+                        table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;
+                        flushed = self.flush(disk);
+                    }
+                    flushed.map_err(device)?;
                 }
                 // What the previous session freed but did not wipe, or uploaded
                 // but did not commit. An error must not close the documents:
@@ -1387,7 +1406,10 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
-        if self.flush(disk).is_err() {
+        // The uploads that a reset may have hit have just ended. A flush that failed is
+        // something else: the next one can succeed all the same.
+        let settled = disk.settle();
+        if settled.is_err_and(|status| status != Status::Stale) || self.flush(disk).is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
             return Err((Status::Unknown, 0));
@@ -1645,6 +1667,9 @@ impl Service {
 
     /// The caller's own clock and generation only: never `table.generation`,
     /// the global sum of all clocks, which would reveal other domains' commits.
+    /// `count` 1: this mount may show an older state than the last saved one.
+    /// The damaged copy does not tell whose change it was, so every domain
+    /// gets the same answer.
     fn domain_stat(&self, domain: usize, request: &Header) -> [u8; SIZE] {
         let generation = self.table.domain_generation(domain);
         reply(
@@ -1652,7 +1677,7 @@ impl Service {
             self.epoch,
             generation,
             self.table.clocks[domain],
-            0,
+            u32::from(self.change_lost),
             &[],
         )
     }
@@ -1831,6 +1856,7 @@ impl Service {
         disk: &mut impl Disk,
     ) -> Result<(), (Status, u64)> {
         self.ensure_format_initialized(disk)?;
+        self.settle(disk)?;
         let generation = self.next_generation()?;
         let collections = patch.collections.unwrap_or(self.table.collections);
         let mut clocks = self.table.clocks;
@@ -1909,6 +1935,14 @@ impl Service {
         flushed
     }
 
+    /// `Disk::settle`: a failure is a certain abort of this commit, and ends the uploads.
+    fn settle(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        disk.settle().map_err(|status| {
+            self.failed_flushes += 1;
+            (device(status), 0)
+        })
+    }
+
     /// Zero one free chunk.
     fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
         let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
@@ -1957,6 +1991,7 @@ impl Service {
         if let Some(status) = self.refused {
             return Err((status, 0));
         }
+        self.settle(disk)?;
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;
             return Err((Status::Unknown, 0));
