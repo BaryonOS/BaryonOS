@@ -40,11 +40,12 @@ pub enum Completion {
     Unknown,
 }
 
-/// How long a disk may take for a flush, in 100 Hz ticks: 7 s (issue 1855). A save
+/// How long a disk may take for a flush, in 100 Hz ticks: 30 s (issue 1855), which other
+/// systems accept too: a healthy disk that is tidying up can need more than 5 s. A save
 /// flushes twice (the first one on an empty volume three times), and a service that waits
 /// for a save must wait longer than those two; `tests/test_volume_flush_limit.py` holds
 /// this against their limits.
-pub const FLUSH_TICKS: u64 = 700;
+pub const FLUSH_TICKS: u64 = 3_000;
 /// Most sectors of one request: they fill the one bounce page.
 pub const MAX_SECTORS: u64 = 8;
 /// The byte length of 1 to `MAX_SECTORS` whole sectors.

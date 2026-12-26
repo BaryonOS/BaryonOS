@@ -2368,11 +2368,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Shramba ni pripravljena. Esc za vrnitev.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Spremembe se lahko izgubijo. Za nadaljevanje ponovite izbiro.",
    "source": "4412165f",

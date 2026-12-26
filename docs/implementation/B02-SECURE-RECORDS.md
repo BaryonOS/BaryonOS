@@ -438,7 +438,7 @@ still sends only opcodes 11 and 12 on the domain endpoint; a native refusal of
 `commit_outcome` maps only a canonical `Ok` reply to success and only a
 canonical `NotReady` reply to `StoreError::Failed`; every other reply,
 including a different generation, a dirty tail, a nonzero index or any other
-status, is `StoreError::Unknown`. `COMMIT_TICKS = 1500` monotonic ticks bounds
+status, is `StoreError::Unknown`. `COMMIT_TICKS = 7500` monotonic ticks bounds
 one commit (send plus reply).
 
 ### Reply matching by generation
@@ -535,8 +535,8 @@ Common to the three passing cases (`tools/run_system.py` `RELAY_EXACT`,
 | `ADMIN_REQUESTS` / `ADMIN_DENIED` / `KEYSTATE_ADMIN_OP_DENIED` | 3 / 2 / 1 | Supply, refused second supply, refused admin GENERATE. |
 | `KEYSTATE_EXPORTS`, `KEYSTATE_RESTORES`, `CRYPTO_RESTORES`, wrong-secret and floor denials | 0 | Relay mode never exports or restores. |
 | `CRYPTO_TAMPER_DENIED` | 9 | The normal profile's 10 includes one AEAD rejection from the wrong-secret RESTORE, which relay mode does not perform. |
-| `COMMIT_TICKS` | 1500 | Bound for one commit including the volume write. The measured answered commit takes 5 ticks, so the bound leaves a margin of about 300× for a slower host while keeping the timeout case under 20 s of TCG time. |
-| `MAX_COMMIT_TICKS` | 0..1499 (answered; 0 occurs under KVM when every commit finishes within one tick), 1500..2999 (timeout) | An answered commit returns before `COMMIT_TICKS`; a withheld one returns at the first tick check at or after the deadline (measured exactly 1500). The upper bound 2 × `COMMIT_TICKS` rejects a wait that ignored the deadline while tolerating scheduling delay after it. |
+| `COMMIT_TICKS` | 7500 | Bound for one commit including the volume write, which flushes twice. A disk may take 30 s for each flush (issue 1855). The measured answered commit takes 5 ticks. |
+| `MAX_COMMIT_TICKS` | 0..7499 (answered; 0 occurs under KVM when every commit finishes within one tick), 7500..14999 (timeout) | An answered commit returns before `COMMIT_TICKS`; a withheld one returns at the first tick check at or after the deadline (measured exactly 1500 when that was the bound). The upper bound 2 × `COMMIT_TICKS` rejects a wait that ignored the deadline while tolerating scheduling delay after it. |
 | `SUM` | ≠ 0, equals FNV of the current object 8 version on disk | Init's checksum of the last acknowledged blob; random nonces make the value differ per run. |
 | Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes in this run, 128 bytes in version 2 and 136 since version 3, `key-state-0`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
 | Disk: volume state | generation 5, 5 chunks, domain clocks [2, 3] | Five volume commits: document and sealed record in domain 0, three key-state versions in domain 1. |

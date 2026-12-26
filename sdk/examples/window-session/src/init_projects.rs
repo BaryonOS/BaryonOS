@@ -8,7 +8,7 @@ use super::{
     link::{Link, Volume},
     support, try_send,
 };
-use nieuw_os_sdk_runtime::{native, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, Received, SendEndpoint, SYSTEM_REPLY_TICKS};
 use nieuw_os_window_session::{
     boot::CONTROL,
     project_keys::{commit, restore, Admin, Next},
@@ -16,8 +16,9 @@ use nieuw_os_window_session::{
 use volume_core::{client::Client, wire as vw};
 
 /// Bound of one exchange, in 100 Hz ticks. The volume answers only after it has
-/// read every sector of a blank disk: 30 to 40 s on a slow emulated machine.
-const TICKS: u64 = 6000;
+/// read every sector of a blank disk: 30 to 40 s on a slow emulated machine. A save can
+/// need three flushes of 30 s.
+const TICKS: u64 = SYSTEM_REPLY_TICKS;
 /// The last `Next` value, for the kernel's report.
 const STATE: u64 = 656;
 
