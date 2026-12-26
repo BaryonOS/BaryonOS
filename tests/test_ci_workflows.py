@@ -4769,8 +4769,9 @@ class CiImpactShadowTests(unittest.TestCase):
         self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_LIMIT"), "1")
         seconds = int(env["GIT_HTTP_LOW_SPEED_TIME"])
         self.assertGreaterEqual(seconds, 60)
-        # Three stalled transfers, two backoffs of up to 20 s, a minute for planning.
-        self.assertLess(3 * seconds + 40 + 60, 60 * int(job["timeout-minutes"]))
+        # Preserve 200 s for setup, planning and evidence after three immediate stalls
+        # and two checkout backoffs of up to 20 s. A late stall can still exhaust the job.
+        self.assertGreaterEqual(60 * int(job["timeout-minutes"]) - 3 * seconds - 40, 200)
 
     def test_shadow_job_is_independent_read_only_and_preserves_its_plan(self):
         jobs = self.ci["jobs"]
