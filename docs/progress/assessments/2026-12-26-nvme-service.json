@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "e8f34bbb818f4a340b34b40555c6d050303921d8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nvme-install-1755",
+  "task": "Use the same signed desktop to install and boot a virtual disk on virtio or NVMe (#1755).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU the ordinary desktop image installed to virtio and to direct and bridged NVMe. Each installed disk booted without the medium, saved a document, powered off, reopened it and retained the edit. The driver accepts only the designated virtual routes and test disk geometry. No physical DMA isolation, hardware acceptance, account sign-in or release claim."
+}

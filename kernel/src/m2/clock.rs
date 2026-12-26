@@ -80,7 +80,7 @@ impl Clock {
     }
 
     /// Milliseconds since the counter started.
-    #[cfg(feature = "native-nvme-probe")]
+    #[cfg(feature = "nvme-disk")]
     pub fn now(self) -> u64 {
         rdtsc() / self.per_ms
     }
