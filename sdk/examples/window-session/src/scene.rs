@@ -3930,7 +3930,8 @@ impl Scene {
             if self.palette_query().is_empty() {
                 UI.find_window
             } else {
-                self.palette_query()
+                let query = self.palette_query();
+                crate::shell::visible_input(query, query.len(), body, r.width - (60 + sign) * s).0
             },
             body,
             if self.palette_query().is_empty() {

@@ -375,3 +375,98 @@ fn enlarged_status_repaints_every_letter_when_the_fade_finishes() {
         }
     }
 }
+
+#[test]
+fn populated_lock_date_and_zone_fit() {
+    let mut scene = Scene::new(800, 500, 1, [1, 2]).unwrap();
+    appearance(&mut scene, Theme::Dark, 200);
+    scene.shell.set_clock(Some(1_790_769_600));
+    scene.shell.open(Page::Lock);
+    let texts = drawn(&scene);
+    let zone = texts.iter().find(|t| t.text == UI.clock_utc).unwrap();
+    let date = texts.iter().find(|t| t.text.contains("September")).unwrap();
+    let sign = scene.shell.controls(800, 500, 1)[0].unwrap().bounds;
+    assert!(!zone.ink.intersects(date.ink));
+    assert!(zone.ink.y + (zone.ink.height as i32) < sign.y);
+    assert_eq!(zone.lost, 0);
+}
+
+#[test]
+fn populated_summary_keeps_all_three_actions_below_the_profile() {
+    use PhysicalKey::*;
+    let mut scene = Scene::new(800, 500, 1, [1, 2]).unwrap();
+    scene.shell = Shell::new(true);
+    appearance(&mut scene, Theme::Dark, 200);
+    let shell = &mut scene.shell;
+    shell.open(Page::ProfileName);
+    let mut press = |key| {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_shift: key == M,
+                    ..Default::default()
+                },
+            },
+            800,
+            500,
+            1,
+        );
+    };
+    for _ in 0..24 {
+        press(M);
+    }
+    press(Enter);
+    for next in [Tab, Enter] {
+        for _ in 0..8 {
+            press(A);
+        }
+        press(next);
+    }
+    press(Enter);
+    assert_eq!(shell.page(), Page::Summary);
+    let panel = shell.panel(800, 500, 1);
+    let actions: Vec<_> = shell
+        .controls(800, 500, 1)
+        .into_iter()
+        .flatten()
+        .map(|c| c.bounds)
+        .collect();
+    assert_eq!(actions.len(), 3);
+    let texts = drawn(&scene);
+    let storage = texts.iter().find(|t| t.text == UI.device_storage).unwrap();
+    for (b, label) in actions
+        .iter()
+        .zip([UI.create_profile, UI.editor_back, UI.editor_cancel])
+    {
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.text == label && inside(t.ink, *b) && t.lost == 0),
+            "{label}"
+        );
+    }
+    for (i, b) in actions.iter().enumerate() {
+        assert!(inside(*b, panel), "{b:?} outside {panel:?}");
+        assert!(b.y >= storage.ink.y + storage.ink.height as i32);
+        assert!(actions[..i].iter().all(|other| !other.intersects(*b)));
+    }
+}
+
+#[test]
+fn populated_window_search_keeps_the_end_visible() {
+    let mut scene = Scene::new(800, 500, 1, [1, 2]).unwrap();
+    appearance(&mut scene, Theme::Dark, 200);
+    scene.shell.open(Page::Desktop);
+    assert!(scene.palette_open());
+    let query = "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMX";
+    for b in query.bytes() {
+        assert!(scene.palette_insert(b));
+    }
+    let texts = drawn(&scene);
+    let shown = texts.iter().find(|t| t.text.ends_with("MX")).unwrap();
+    assert_eq!(scene.palette_query(), query);
+    assert!(inside(shown.ink, scene.palette_bounds()));
+    assert_eq!(shown.lost, 0);
+}

@@ -2645,7 +2645,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 return Rect::new(x, y, entry_width, panel_height);
             }
-            let block = Self::lock_font(width, height, scale).height()
+            // Leave room for enlarged dates and a second line for the zone.
+            let extra = self.taller(Size::Title, scale)
+                + if self.text_percent() > 100 && entry_width < self.wide(544) * scale {
+                    settings::line_height(self.font(Size::Small, Weight::Regular, scale), scale)
+                } else {
+                    0
+                };
+            let block = extra * scale
+                + Self::lock_font(width, height, scale).height()
                 + if h <= 540 { 147 } else { 185 } * scale;
             let lift = if w >= 1000 && h >= 640 {
                 height * 15 / 1000
@@ -2980,6 +2988,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(0, 232, UI.create_profile, Icon::Check, 19);
                 add(1, 288, UI.editor_back, Icon::ChevronLeft, 17);
                 add(2, 344, UI.editor_cancel, Icon::Close, 18);
+                if over > 0 {
+                    // Share one row under a wrapped profile. Give the primary action half.
+                    halve(&mut out, 0, scale);
+                    let mut right = out[1].unwrap().bounds;
+                    right.y = out[0].unwrap().bounds.y;
+                    for control in out[1..3].iter_mut().flatten() {
+                        control.bounds = right;
+                    }
+                    halve(&mut out, 1, scale);
+                }
             }
             Page::RecoveryKey => {
                 add(0, 232, UI.setup_next, Icon::ChevronRight, 16);
@@ -4695,14 +4713,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 label.len()
             };
             if self.field_action(i).is_some() {
-                while cursor > 0 && body.measure(&label[..cursor]) > available {
-                    let first = label.chars().next().unwrap().len_utf8();
-                    cursor -= first;
-                    label = &label[first..];
-                }
-                while label.len() > cursor && body.measure(label) > available {
-                    label = &label[..label.char_indices().next_back().unwrap().0];
-                }
+                (label, cursor) = visible_input(label, cursor, body, available);
             }
             let placeholder = self.field_action(i).is_some() && typed.is_empty();
             c.text(
@@ -4841,17 +4852,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let date = self.font(Size::Title, Weight::Regular, scale);
         if self.clock_valid {
             c.text(x, date_y, self.lock_date.as_str(), date, bright);
-            c.text(
-                x + (date.measure(self.lock_date.as_str()) + 16 * scale) as i32,
-                date_y + 5 * s,
-                if self.settings.region.clock_zone() == settings::Zone::Utc {
-                    UI.clock_utc
+            if self.settings.region.clock_zone() == settings::Zone::Utc {
+                let font = self.font(Size::Small, Weight::Regular, scale);
+                let offset = date.measure(self.lock_date.as_str()) + 16 * scale;
+                let (dx, dy) = if offset + font.measure(UI.clock_utc) + 24 * scale <= p.width {
+                    (offset, 5 * scale)
                 } else {
-                    ""
-                },
-                self.font(Size::Small, Weight::Regular, scale),
-                tone,
-            );
+                    (0, date.height())
+                };
+                c.text(x + dx as i32, date_y + dy as i32, UI.clock_utc, font, tone);
+            }
         } else {
             // Larger letters reach the bright part of the wallpaper.
             let ink = if more > 0 { bright } else { tone };
@@ -5186,6 +5196,24 @@ pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
         44 * scale,
         44 * scale,
     )
+}
+
+/// Keep the insertion point visible without editing the stored query.
+pub(crate) fn visible_input(
+    mut label: &str,
+    mut cursor: usize,
+    font: Font,
+    available: u32,
+) -> (&str, usize) {
+    while cursor > 0 && font.measure(&label[..cursor]) > available {
+        let first = label.chars().next().unwrap().len_utf8();
+        cursor -= first;
+        label = &label[first..];
+    }
+    while label.len() > cursor && font.measure(label) > available {
+        label = &label[..label.char_indices().next_back().unwrap().0];
+    }
+    (label, cursor)
 }
 
 /// Elide only the painted name. Selection and SEM1 retain the complete profile.
