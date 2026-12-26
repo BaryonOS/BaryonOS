@@ -27,7 +27,7 @@ class Nvme(unittest.TestCase):
 
     def test_an_accepted_wrong_disk_fails(self):
         accepted = "\n".join(serial("port-512"))
-        for case in (*gate.REFUSED, "flush-error"):
+        for case in (*gate.REFUSED, "flush-error", "two-disks"):
             with self.assertRaises(ValueError):
                 gate.check_serial(case, accepted, 33, False)
 
@@ -61,7 +61,8 @@ class Nvme(unittest.TestCase):
             args = gate.qemu_arguments(case, "qemu", "build/run/x", "pc-q35-8.2")
             files = [arg for arg in args if "filename" in arg or "file=" in arg]
             self.assertTrue(all("build/run/x/" in arg for arg in files))
-            self.assertEqual(any(arg.startswith("nvme,") for arg in args), case != "no-device")
+            count = sum(arg.startswith("nvme,") for arg in args)
+            self.assertEqual(count, {"no-device": 0, "two-disks": 2}.get(case, 1))
             self.assertEqual(any("root-port" in arg for arg in args), case not in ("bus-512", "bus-4096", "no-device"))
 
 
