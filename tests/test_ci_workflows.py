@@ -926,6 +926,21 @@ tar() { echo extracted; exit 99; }
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_native_audio_fetches_sdk_before_offline_catalog_build(self):
+        steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
+        commands = "\n".join(step.get("run", "") for step in steps)
+        self.assertLess(commands.index("cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml"),
+                        commands.index("--kernel-feature \"test-h03-audio-"))
+
+    def test_native_audio_reports_are_required_individually(self):
+        """#1853: the absent-device case shares the PCM build but has its own report."""
+        steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
+        preserve, = [step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence"]
+        required = preserve["with"]["required-paths"].splitlines()
+        for case in ("bootstrap", "ipc", "full", "right", "pcm", "pcm-absent"):
+            build = case.removesuffix("-absent")
+            self.assertIn(f"build/xhci-native/audio-{build}/h03-audio-{case}.json", required)
+
     def test_d1_allows_only_compact_evidence_and_download_contract_fixtures(self):
         """Check every upload route, including dispatch with full evidence requested."""
         active = []
@@ -1929,16 +1944,15 @@ python3() {
 
     def test_every_native_runner_is_started_by_a_workflow(self):
         """#1853: some runners were started by nobody, and three of them no longer worked."""
+        # An exception: who owns it, and why no workflow starts it.
         not_named = {
-            "run_cap_bench": "a measurement without a pass or a failure",
-            "run_fr_r02_cold": "needs the release package and reserved processor cores",
-            "run_graphics": "used as a library",
-            "run_h03_audio": "to be added to native-xhci.yml (#1853)",
-            "run_smp_matrix": "native-smp.yml starts its cases one by one",
-            "run_window_key_gates": "to be added once its layout is repaired (#1853)",
+            "run_cap_bench": "CI: a measurement without a pass or a failure",
+            "run_fr_r02_cold": "Builder: needs the release package and reserved processor cores",
+            "run_graphics": "CI: used as a library",
+            "run_smp_matrix": "CI: native-smp.yml starts its cases one by one",
             **dict.fromkeys(("run_keyring", "run_m6b", "run_m6", "run_memory", "run_net_system", "run_qsim",
                              "run_smp_legacy", "run_supervisor", "run_system", "run_tcp_system", "run_update",
-                             "run_volume"), "started by another tool that a workflow names"),
+                             "run_volume"), "CI: started by another tool that a workflow names"),
         }
         text = "\n".join(re.sub(r"(^|\s)#.*|^\s*(- )?name:.*", "", line) for path in self.workflows
                          for line in (ROOT / path).read_text(encoding="utf-8").splitlines())

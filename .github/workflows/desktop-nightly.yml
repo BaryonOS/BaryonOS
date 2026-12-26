@@ -248,8 +248,41 @@ jobs:
             build/i/run/installer-kernel/*.json
             build/i/run/installer-kernel/*/*serial.txt
 
+  storage-faults:
+    # Disk errors, a full disk and power cuts while several programs save (#1861). The volume gate
+    # runs a fixed number of seeds; each night takes 40,000 that no other night has taken.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_TEST_OPT_LEVEL: "3"
+      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: "true"
+      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: "true"
+      NIGHT: ${{ github.run_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Rust
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: 40,000 seeds in four processes
+        run: |
+          cargo +1.100.0 test --locked -p volume-core --test concurrent_faults
+          mkdir -p build
+          pids=()
+          for part in 0 1 2 3; do
+            VOLUME_FAULT_SEEDS=10000 VOLUME_FAULT_START=$(((NIGHT * 4 + part) * 10000)) \
+              cargo +1.100.0 test --locked -p volume-core --test concurrent_faults > "build/faults-$part.txt" 2>&1 & pids+=("$!")
+          done
+          code=0
+          for part in 0 1 2 3; do
+            wait "${pids[$part]}" || code=1
+            tail -n 25 "build/faults-$part.txt"
+          done
+          exit "$code"
+
   report:
-    needs: [desktop, apps, installer]
+    needs: [desktop, apps, installer, storage-faults]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

@@ -92,6 +92,19 @@ UI adapter must actually display this text. The leaf contains no window.
   Dependency choice/notices remain in `services/image-codec`; no new
   registry dependency, decoder or host execution added.
 
+## Buttons
+
+Photos shows Zoom in, Zoom out, Rotate and Fit below the picture
+(`src/controls.rs`). Click a button or use Tab and Enter or Space. The
+shortcuts `+`, `-`, `R` and `0` remain available. Tab skips disabled
+buttons. In a narrow window the labels shrink, icons disappear and the
+buttons can wrap. Below 200 logical pixels of height, only shortcuts
+remain available.
+
+The Baryon E design also includes a title, Previous, Next, thumbnails,
+Share copy and Camera. These depend on file selection and system services.
+The picture uses the full available width. A light theme remains open.
+
 ## Targeted acceptance
 
 Use the existing pinned toolchain environment with a dedicated absolute
@@ -127,10 +140,10 @@ build has the TEST feature `test-picture`; in the product no service gives the
 viewer a file yet, so it draws `No image open.` The trial decodes
 the embedded `alpha.png` fixture from a private 1 MiB BSS arena and blits real
 SUR1 tiles. `tools/run_image_viewer.py --smoke` requires the kernel's slot
-snapshot, the compositor's matching frame, an exact app-body match with an
+snapshot, the compositor's matching frame, an exact match of the picture above the buttons with an
 independent host oracle built from `alpha.png.rgba`, then F10 cleanup and raw
-exit 33. With `--escape` it also turns and mirrors the picture with the keyboard
-and compares both frames with the turned oracle. The read-only segment is recorded against its 512 KiB linker bound.
+exit 33. With `--escape` it also checks rotation (R), mirroring (H) and
+activation of Rotate (Shift+Tab, Enter) against the expected pixels. The read-only segment is recorded against its 512 KiB linker bound.
 Native-only dependencies are existing path crates; the one registry crate is
 `sdk/heap-allocator`'s pinned `linked_list_allocator` 0.10.6, as in image-probe.
 Open: object-only READ portal that gives the product a file, detach/rebind

@@ -150,7 +150,7 @@ pub fn run(
     memory: &MemoryMap,
 ) {
     serial::write(b"NVME:BEGIN\n");
-    let clock = Clock::calibrate().unwrap_or_else(|| stop(b"PIT"));
+    let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
     for (index, (steps, sector_bytes)) in PLACES.into_iter().enumerate() {
         let drive = Drive {
             path: Path::new(steps).unwrap_or_else(|| stop(b"PATH")),

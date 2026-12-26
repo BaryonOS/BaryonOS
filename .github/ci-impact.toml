@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 57
+revision = 58
 
 [policy]
 mode = "select"
@@ -711,10 +711,17 @@ timeout_minutes = 90
 evidence = ["installer-nightly-evidence"]
 
 [[workflow.job]]
+id = "storage-faults"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 45
+evidence = []
+
+[[workflow.job]]
 id = "report"
 class = "operational"
 activation = "schedule"
-needs = ["desktop", "apps", "installer"]
+needs = ["desktop", "apps", "installer", "storage-faults"]
 condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []

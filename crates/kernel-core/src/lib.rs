@@ -8,6 +8,14 @@ pub const USER_QUOTA: usize = 2048;
 /// shortcut: a fixed 12 MiB phase-1 bound for the synthetic S1 artifact; S3
 /// replaces it with the separately accounted weight pool sized to the artifact.
 pub const ARTIFACT_QUOTA: usize = 3072;
+
+/// Intel SDM, CPUID leaf 15H. A zero field means the rate is not enumerated.
+pub fn tsc_ticks_per_ms(denominator: u32, numerator: u32, crystal_hz: u32) -> Option<u64> {
+    let ticks = (u64::from(crystal_hz) * u64::from(numerator))
+        .checked_div(u64::from(denominator) * 1000)?;
+    (ticks != 0).then_some(ticks)
+}
+
 /// x86-64 physical-page metadata check; no CPU instruction or pointer access.
 pub fn physical_page_fits(address: u64, width: u8) -> bool {
     (32..=52).contains(&width)
@@ -575,6 +583,16 @@ mod tests {
         frames.admit(range, 7, 8, &[]);
         assert_eq!(frames.owner(mapped), Ok(Owner::Free));
         assert_eq!(frames.owner(owned), Ok(Owner::Kernel));
+    }
+
+    #[test]
+    fn tsc_rate_requires_a_complete_crystal_ratio() {
+        assert_eq!(tsc_ticks_per_ms(2, 175, 24_000_000), Some(2_100_000));
+        assert_eq!(tsc_ticks_per_ms(1, 200, 25_000_000), Some(5_000_000));
+        assert_eq!(tsc_ticks_per_ms(0, 175, 24_000_000), None);
+        assert_eq!(tsc_ticks_per_ms(2, 0, 24_000_000), None);
+        assert_eq!(tsc_ticks_per_ms(2, 175, 0), None);
+        assert_eq!(tsc_ticks_per_ms(u32::MAX, 1, 24_000_000), None);
     }
 
     #[test]

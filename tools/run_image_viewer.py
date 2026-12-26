@@ -3,9 +3,10 @@
 
 Boots the window-session probe built with NOS_FORMAT_APP=image-viewer, waits
 for the kernel's app-slot snapshot plus the compositor's matching frame,
-compares the unmasked app body with an independent host oracle of the decoded
+compares the picture above the buttons with an independent host oracle of the decoded
 fixture and shuts down with F10. With --escape it first focuses the viewer (F6),
-turns the picture (R), mirrors it (H) and compares both with the oracle, then
+turns the picture (R), mirrors it (H), then turns it with the Rotate button
+(Shift+Tab, Enter). It compares each result with the oracle, then
 presses Escape and requires an actual clean process exit before F10.
 --recovery-after-close first recovers the live viewer, then closes it and recovers
 the remaining desktop again, using the existing probe F12 fault facility. A final
@@ -36,6 +37,9 @@ ELF = BUILD / "users/format-app/image-viewer-app.elf"
 # Reference RGBA8 of the fixture the app embeds (alpha.png), kept by the codec.
 FIXTURE = ROOT / "services/image-codec/fixtures/alpha.png.rgba"
 FIXTURE_SIZE = (128, 96)
+# The picture stands above one row of buttons, 52 pixels high.
+PICTURE_BODY = (*CALCULATOR_BODY[:3], CALCULATOR_BODY[3] - 52)
+BUTTONS_BODY = (CALCULATOR_BODY[0], CALCULATOR_BODY[1] + PICTURE_BODY[3], CALCULATOR_BODY[2], 52)
 # Independent RGB expectation for Orbital dark COLOR_SURFACE_PANEL.
 BACKGROUND = (0x0D, 0x10, 0x20)
 READONLY_BUDGET = 512 * 1024
@@ -163,7 +167,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
     private_path(BUILD)
     frozen = source_hash()
     manifest = validate_build(frozen)
-    oracle = expected_body(FIXTURE.read_bytes(), FIXTURE_SIZE, CALCULATOR_BODY, BACKGROUND)
+    oracle = expected_body(FIXTURE.read_bytes(), FIXTURE_SIZE, PICTURE_BODY, BACKGROUND)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
     code, variables = firmware()
@@ -197,7 +201,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                   kernel_feature=FEATURE, escape=escape, recovery_after_close=recovery_after_close,
                   app=app["name"], app_sha256=app["sha256"],
                   readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
-                  body=list(CALCULATOR_BODY), oracle_sha256=sha256(FIXTURE),
+                  body=list(PICTURE_BODY), oracle_sha256=sha256(FIXTURE),
                   run_directory=build_reference(directory, BUILD),
                   command=[qemu.name, *command[1:]], qemu_sha256=sha256(qemu),
                   scope="Embedded fixture decoded and drawn by the ring-3 viewer in the calculator app slot; "
@@ -241,7 +245,10 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                     path = directory / "viewer.ppm"
                     control.command("screendump", {"filename": path.name})
                     image = private_path(path, regular=True).read_bytes()
-                    if crop(image, CALCULATOR_BODY) == oracle:
+                    if crop(image, PICTURE_BODY) == oracle:
+                        row = crop(image, BUTTONS_BODY)
+                        if len({row[at:at + 3] for at in range(0, len(row), 3)}) < 8:
+                            raise ValueError("The buttons below the picture are missing")
                         report.update(app_snapshot=views[-1], compositor_snapshot=comp[-1],
                                       frame_sha256=sha256(path), frame_seconds=time.monotonic() - start)
                         break
@@ -267,7 +274,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
 
                 def rebound_frame(_raw):
                     path, image = shot("viewer-rebound")
-                    return path if crop(image, CALCULATOR_BODY) == oracle else None
+                    return path if crop(image, PICTURE_BODY) == oracle else None
 
                 path = wait_for("Rebound viewer frame differs from its original image", rebound_frame)
                 report.update(live_recovery=previous, rebound_frame_sha256=sha256(path))
@@ -280,16 +287,22 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                         raise TimeoutError("F6 did not focus the viewer slot")
                     time.sleep(0.2)
                 changed = turned_and_mirrored(FIXTURE.read_bytes(), FIXTURE_SIZE)
-                for press, (rgba, size) in zip(("r", "h"), changed):
-                    wanted = expected_body(rgba, size, CALCULATOR_BODY, BACKGROUND)
+                changed.append(turned_and_mirrored(*changed[-1])[0])
+                for press, (rgba, size) in zip(("r", "h", "rotate_button"), changed, strict=True):
+                    wanted = expected_body(rgba, size, PICTURE_BODY, BACKGROUND)
                     if wanted == oracle:
                         raise ValueError(f"Key {press} would show the same picture")
 
                     def turned_frame(_raw):
                         path, image = shot("viewer-" + press)
-                        return path if crop(image, CALCULATOR_BODY) == wanted else None
+                        return path if crop(image, PICTURE_BODY) == wanted else None
 
-                    key(press)
+                    if press == "rotate_button":
+                        # Fit is already active. Reverse Tab skips it and focuses Rotate.
+                        key("shift", "tab")
+                        key("ret")
+                    else:
+                        key(press)
                     path = wait_for(f"Key {press} did not show the expected picture", turned_frame)
                     report[f"key_{press}_frame_sha256"] = sha256(path)
                     oracle = wanted
@@ -300,7 +313,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                 while True:
                     path.unlink(missing_ok=True)
                     control.command("screendump", {"filename": path.name})
-                    if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) != oracle:
+                    if crop(private_path(path, regular=True).read_bytes(), PICTURE_BODY) != oracle:
                         break
                     if process.poll() is not None or time.monotonic() >= deadline:
                         raise TimeoutError("Escape left the viewer image on screen")
@@ -312,7 +325,7 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                                  lambda raw: recovered_state(raw, previous, 3, viewer_live=False))
                 report["ended_recovery"] = ended
                 path, image = shot("viewer-stays-closed")
-                if crop(image, CALCULATOR_BODY) == oracle:
+                if crop(image, PICTURE_BODY) == oracle:
                     raise ValueError("Recovered desktop repainted the closed viewer")
                 report["ended_frame_sha256"] = sha256(path)
                 # The remaining app must still handle real input and a native save.

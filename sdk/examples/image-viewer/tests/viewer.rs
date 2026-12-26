@@ -218,6 +218,19 @@ fn viewer() -> Viewer<'static> {
 }
 
 #[test]
+fn language_change_redraws_empty_text_without_invalidating_a_load() {
+    let mut v = viewer();
+    let empty = v.generation();
+    v.language_changed().unwrap();
+    assert_ne!(v.generation(), empty);
+    let load = v.begin(selection()).unwrap();
+    let pending = v.generation();
+    v.language_changed().unwrap();
+    assert_eq!(v.generation(), pending);
+    v.fail(load, Failure::Denied).unwrap();
+}
+
+#[test]
 fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     if cfg!(feature = "locale-nl") {
         assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag, "nl");
@@ -1278,4 +1291,163 @@ fn an_empty_window_says_so_and_counts_as_a_whole_frame() {
             .unwrap();
         assert!(!v.semantics().presented && v.drawable());
     }
+}
+
+/// Whether a click at this place in the window does something.
+fn pressed(viewer: &mut Viewer, x: u32, y: u32) -> bool {
+    let before = viewer.generation();
+    viewer.input(mouse(100 + x, 80 + y, true, true)).unwrap();
+    viewer.input(mouse(100 + x, 80 + y, false, true)).unwrap();
+    viewer.generation() != before
+}
+
+fn row_top(viewer: &Viewer, width: u16, height: u16) -> u32 {
+    // At 100 % a picture larger than the window fills everything above the row.
+    let picture = |row: &Vec<u32>| row.iter().all(|p| p & 0xff == 1);
+    let rows = frame(viewer, width, height);
+    rows.iter().take_while(|row| picture(row)).count() as u32
+}
+
+#[test]
+fn the_buttons_do_what_the_keys_do_and_leave_the_picture_whole() {
+    for (width, height, scale) in [(320, 234, 1), (900, 600, 1), (640, 468, 2), (1800, 900, 2)] {
+        let start = || {
+            let mut viewer = Viewer::new(geometry(width, height), scale).unwrap();
+            let load = viewer.begin(selection()).unwrap();
+            let image = numbered(250, 200, None);
+            viewer.decoded(load, selection(), image).unwrap();
+            viewer
+        };
+        let mut viewer = start();
+        let whole = without_matte(frame(&viewer, width, height));
+        assert!(whole.len() > 100);
+        viewer.command(Command::ZoomIn).unwrap();
+        while viewer.pan().0 == 0 || viewer.pan().1 == 0 {
+            viewer.command(Command::ZoomIn).unwrap();
+        }
+        let top = row_top(&viewer, width, height);
+        let high = u32::from(height) - top;
+        assert!((52 * scale..=140 * scale).contains(&high), "{high}");
+
+        // Every place in the row either does nothing or what one of four keys does.
+        let shown = |viewer: &Viewer| (viewer.semantics().zoom, viewer.semantics().image_size);
+        let keys = [
+            PhysicalKey::Equal,
+            PhysicalKey::Minus,
+            PhysicalKey::R,
+            PhysicalKey::Digit0,
+        ];
+        let by_key = keys.map(|code| {
+            let mut viewer = start();
+            viewer.command(Command::Actual).unwrap();
+            viewer.input(key(code, KeyAction::Press)).unwrap();
+            shown(&viewer)
+        });
+        let mut found = [false; 4];
+        let mut viewer = start();
+        for y in (top..u32::from(height)).step_by(9) {
+            for x in (0..u32::from(width)).step_by(9) {
+                viewer.command(Command::Actual).unwrap();
+                let before = viewer.semantics().image_size;
+                if !pressed(&mut viewer, x, y) {
+                    continue;
+                }
+                let same = by_key.iter().position(|key| *key == shown(&viewer));
+                found[same.expect("a button without a key")] = true;
+                if viewer.semantics().image_size != before {
+                    viewer.command(Command::TurnLeft).unwrap();
+                }
+            }
+        }
+        assert_eq!(found, [true; 4], "{width}x{height}@{scale}");
+    }
+}
+
+#[test]
+fn a_drag_starts_only_on_the_picture_and_continues_over_the_buttons() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 234);
+    for _ in 0..3 {
+        viewer.command(Command::ZoomIn).unwrap();
+    }
+    let top = row_top(&viewer, 320, 234);
+    let pan = viewer.pan();
+    // Between the buttons and the edge: no button and no drag.
+    viewer.input(mouse(101, 80 + top + 1, true, true)).unwrap();
+    viewer
+        .input(mouse(101, 80 + top - 30, true, false))
+        .unwrap();
+    assert_eq!(viewer.pan(), pan);
+    viewer
+        .input(mouse(101, 80 + top - 30, false, true))
+        .unwrap();
+    viewer.input(mouse(130, 80 + top - 10, true, true)).unwrap();
+    viewer
+        .input(mouse(130, 80 + top + 20, true, false))
+        .unwrap();
+    assert_eq!(viewer.pan(), (pan.0, pan.1 - 30));
+}
+
+#[test]
+fn tab_walks_the_available_buttons_and_enter_presses_once() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 234);
+    let plain = frame(&viewer, 320, 234);
+    let tab = |viewer: &mut Viewer, shift| press(viewer, (PhysicalKey::Tab, shift, |m| m.clone()));
+    // Enter without a chosen button does nothing.
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+    // Backwards: not Fit, because it fits already, but Rotate.
+    tab(&mut viewer, true);
+    assert_ne!(frame(&viewer, 320, 234), plain);
+    viewer
+        .input(key(PhysicalKey::Space, KeyAction::Press))
+        .unwrap();
+    viewer
+        .input(key(PhysicalKey::Space, KeyAction::Repeat))
+        .unwrap();
+    assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+    tab(&mut viewer, false);
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    let Zoom::Percent(first) = viewer.semantics().zoom else {
+        panic!("Tab went on from Rotate to Zoom in")
+    };
+    // Until the largest size: the button stays chosen, and does nothing any more.
+    for _ in 0..8 {
+        viewer
+            .input(key(PhysicalKey::Enter, KeyAction::Press))
+            .unwrap();
+    }
+    assert!(first < 800);
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(800));
+    // A disabled button has no focus ring. Tab continues to Zoom out.
+    let mut unmarked = showing(numbered(250, 200, None), 320, 234);
+    unmarked.command(Command::TurnRight).unwrap();
+    for _ in 0..8 {
+        unmarked.command(Command::ZoomIn).unwrap();
+    }
+    assert!(frame(&viewer, 320, 234) == frame(&unmarked, 320, 234));
+    tab(&mut viewer, false);
+    viewer
+        .input(key(PhysicalKey::Enter, KeyAction::Press))
+        .unwrap();
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(400));
+    // Another window gets the keys: the mark goes away.
+    let marked = frame(&viewer, 320, 234);
+    viewer
+        .input(Event::Cancel(CancelReason::FocusLost))
+        .unwrap();
+    assert_ne!(frame(&viewer, 320, 234), marked);
+}
+
+/// `PICTURE_BODY` in tools/run_image_viewer.py: the picture above one row of buttons.
+#[test]
+fn the_native_probe_expects_the_picture_above_one_row() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 484);
+    for _ in 0..3 {
+        viewer.command(Command::ZoomIn).unwrap();
+    }
+    assert_eq!(row_top(&viewer, 320, 484), 432);
 }
