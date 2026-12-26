@@ -848,6 +848,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn is_saving(&self) -> bool {
         self.upload.is_some()
     }
+    /// The next `save_next` waits for the disk, which can take a minute. The caller shows
+    /// first that the save runs.
+    pub fn commits_next(&self) -> bool {
+        matches!((self.upload, self.loaded), (Some(upload), Some(loaded))
+            if upload.offset == loaded.length)
+    }
     pub fn volume(&self) -> &VolumeSession<T> {
         &self.session
     }

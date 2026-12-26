@@ -124,13 +124,13 @@ impl NativeBroker {
             }
             Some((1, sector, bytes)) => {
                 let ticket = native::block_write(self.device, sector, &bytes)?;
-                let resets = native::block_wait(self.device, ticket, &mut [], POLL_LIMIT)?;
+                let resets = native::block_wait(self.device, ticket, &mut [], usize::MAX)?;
                 self.unflushed.used(resets);
                 Ok(())
             }
             Some(_) => {
                 let result = native::block_flush(self.device).and_then(|ticket| {
-                    native::block_wait(self.device, ticket, &mut [], POLL_LIMIT)
+                    native::block_wait(self.device, ticket, &mut [], usize::MAX)
                 });
                 self.unflushed.flushed(result)
             }

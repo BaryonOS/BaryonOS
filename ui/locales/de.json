@@ -2368,11 +2368,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Speicher nicht bereit. Zurück mit Esc.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Änderungen können verloren gehen. Zum Fortfahren die Auswahl wiederholen.",
    "source": "4412165f",
@@ -3247,6 +3242,26 @@
    "text": "Bildanzeige geschlossen.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Vergrößern",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Verkleinern",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Drehen",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Einpassen",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Download-Portal",

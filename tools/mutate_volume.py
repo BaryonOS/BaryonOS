@@ -55,7 +55,7 @@ MUTANTS = [
     ("disk-source-v2-as-unknown", ARCHIVE, "                    VERSION_V2 => (", "                    0xFFFF => (",
      "rust"),
     ("disk-source-v2-bound", ARCHIVE, "                    .filter(|length| *length <= limit)\n", "", "rust"),
-    ("choose-unrelated-generations", TABLE, "if a.min(b).checked_add(1) == Some(a.max(b)) {", "if true {", "rust"),
+    ("choose-unrelated-generations", TABLE, "if v7 || a.min(b).checked_add(1) == Some(a.max(b)) {", "if true {", "rust"),
     ("collection-clock-bound", TABLE,
      ".any(|(index, collection)| collection.revision > self.clocks[index / COLLECTIONS])",
      ".any(|_| false)", "rust"),
@@ -70,15 +70,15 @@ MUTANTS = [
     ("settle-before-marker", SERVICE, "        self.settle(disk)?;\n        if table::write", "        if table::write", "rust"),
     ("settle-before-shutdown", SERVICE, "let settled = disk.settle();", "let settled = Ok::<(), Status>(());", "rust"),
     ("shutdown-failed-flush", SERVICE, "settled.is_err_and(|status| status != Status::Stale)", "false", "rust"),
-    ("settle-ends-uploads", SERVICE, "            self.failed_flushes += 1;\n            (device(status), 0)", "            (device(status), 0)", "rust"),
+    ("settle-ends-uploads", "services/volume/src/store.rs", "disk.settle().inspect_err(|_| self.epoch = next_epoch())", "disk.settle()", "rust"),
     ("same-copy-after-scan", TABLE, "if scanned != Some(out.generation) {", "if false {", "rust"),
     ("same-copy-again", TABLE, "if out.generation != generation {", "if false {", "rust"),
     ("read-again-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if false && self", "rust"),
     ("read-again-only-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if flushed.is_err() && self", "rust"),
-    ("read-again-before-flush", SERVICE, "table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;\n", "\n", "rust"),
+    ("read-again-before-flush", SERVICE, "table::read_again(disk, &mut self.store.table, &mut self.cache.bytes)?;\n", "\n", "rust"),
     ("flush-after-recovery", SERVICE, "let mut flushed = self.flush(disk);\n                // The disk was",
      "let mut flushed = Ok(());\n                self.counters.flushes += 1;\n                // The disk was", "rust"),
-    ("retire-again-after-reset", SERVICE, "                    self.retire_first = self.change_lost;\n", "", "recovery"),
+    ("retire-again-after-reset", SERVICE, "                    self.retire_first = self.store.change_lost;\n", "", "recovery"),
     ("stat-version-nonzero", CLIENT, "                && version != 0\n", "", "rust"),
     ("stat-history-nonzero", CLIENT, "revision != 0 && revision < newer", "revision < newer", "rust"),
     ("list-cursor-gate", CLIENT, "let entries = if ok { count } else { 0 };",
@@ -105,7 +105,7 @@ MUTANTS = [
     # S09 own-domain reads (docs/implementation/S09-OWN-DOMAIN-READS.md section 6).
     ("domain-stat-request-base", WIRE, "        DOMAIN_STAT => {\n            base && h.revision == 0",
      "        DOMAIN_STAT => {\n            h.revision == 0", "rust"),
-    ("domain-stat-global-generation", SERVICE, "self.table.clocks[domain],", "self.table.generation,", "rust"),
+    ("domain-stat-global-generation", SERVICE, "self.store.table.clocks[domain],", "self.store.table.generation,", "rust"),
     ("version-stat-prefix", SERVICE, "selector > Self::prefix(entry)", "selector > entry.history_count", "rust"),
     # FR-O03: an absent slot names only the version its DELETE pushed.
     ("version-stat-deleted-older", SERVICE, "!entry.present && selector == 1 &&", "!entry.present &&", "rust"),
@@ -131,17 +131,17 @@ MUTANTS = [
     ("excess-n", TABLE, "u64::from(self.installed.saturating_sub(1))", "u64::from(self.installed)", "rust"),
     ("excess-without-install", TABLE, "u64::from(self.installed.saturating_sub(1))",
      "u64::from(self.installed.saturating_sub(1).max(1))", "rust"),
-    ("install-begin-stale", SERVICE, "        if self.table.entries[object].revision != 0 {\n            return Err((Status::Stale",
+    ("install-begin-stale", SERVICE, "        if self.store.table.entries[object].revision != 0 {\n            return Err((Status::Stale",
      "        if false {\n            return Err((Status::Stale", "rust"),
     # Unreachable through the wire (no operation can use the slot while an
     # install is staged); killed by the `install_commit_tests` unit test.
-    ("install-commit-stale", SERVICE, "        if self.table.entries[session.object].revision != 0 {",
+    ("install-commit-stale", SERVICE, "        if self.store.table.entries[session.object].revision != 0 {",
      "        if false {", "rust"),
     ("install-begin-collection", SERVICE, "        if !self.collection_ok(domain, collection) {",
      "        if false {", "rust"),
     ("install-commit-collection", SERVICE, "        if !self.collection_ok(domain, session.collection) {",
      "        if false {", "rust"),
-    ("install-collection-stale", SERVICE, "        if self.table.collections[slot].revision != 0 {",
+    ("install-collection-stale", SERVICE, "        if self.store.table.collections[slot].revision != 0 {",
      "        if false {", "rust"),
     ("install-begin-busy", SERVICE,
      "        if self.sessions[domain].is_some() {\n            return Err((Status::Busy, 0));\n        }\n"
@@ -199,8 +199,8 @@ MUTANTS = [
     # Table v3 decode and validate checks (section 2.1). The v2 history
     # reserved range and the `decode_head` excess are equivalent (section 11).
     *[(f"table-unknown-version-as-{name}", TABLE,
-       "                    VERSION_V5 => PROJECT_CLOCK_END,\n                    _ => return Err(Status::Corrupt),\n",
-       f"                    VERSION_V5 => PROJECT_CLOCK_END,\n                    _ => {end},\n", "rust")
+       "                    VERSION_V5 => PROJECT_CLOCK_END,\n                    VERSION_V7 => ROOT_END,\n                    _ => return Err(Status::Corrupt),\n",
+       f"                    VERSION_V5 => PROJECT_CLOCK_END,\n                    VERSION_V7 => ROOT_END,\n                    _ => {end},\n", "rust")
       for name, end in (("v2", "COLLECTION_ORIGINS"), ("v3", "COLLECTION_ORIGINS_END"),
                         ("v4", "SYSTEM_CLOCK_END"), ("v5", "PROJECT_CLOCK_END"))],
     ("table-v2-header-reserved", TABLE, "                    VERSION => COLLECTION_ORIGINS,\n",
@@ -253,7 +253,7 @@ MUTANTS = [
     ("collection-revision-overflow", SERVICE,
      "next.revision = next.revision.checked_add(1).ok_or((Status::Full, 0))?;", "next.revision += 1;", "rust"),
     # The service-side v2 to v3 upgrade (Patch.format, sticky in memory).
-    ("format-not-adopted", SERVICE, "        self.table.format = format;\n", "", "rust"),
+    ("format-not-adopted", SERVICE, "        self.store.table.format = format;\n", "", "rust"),
     ("install-collection-v2", SERVICE,
      "        patch.collections = Some(collections);\n        patch.format = table::VERSION_V3;\n",
      "        patch.collections = Some(collections);\n", "rust"),

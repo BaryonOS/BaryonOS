@@ -1600,6 +1600,52 @@ fn negative_blit() {
     assert!(!a.evidence().ready);
     assert!(a.controller().view().dirty);
 }
+/// The commit can wait a minute for a slow disk, and nothing is drawn meanwhile.
+fn commit_waits_for_the_picture() {
+    let h = Host::new();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    new_text(&h, &mut a);
+    a.controller_mut().save().unwrap();
+    let mut shown = None;
+    for _ in 0..geometry().tiles() {
+        a.step_interactive().unwrap();
+        if a.evidence().save_acks != 0 {
+            break;
+        }
+        assert!(matches!(
+            a.controller().view().status,
+            nieuw_os_materiaal::controller::Status::Saving { .. }
+        ));
+        shown = (!a.controller().view().dirty).then(|| h.borrow().surface.completed_frame());
+    }
+    assert_eq!(a.evidence().save_acks, 1);
+    assert!(
+        shown.flatten().is_some(),
+        "a whole picture before the commit"
+    );
+
+    // A picture that changes all the time does not hold the save up.
+    a.controller_mut().insert("a").unwrap();
+    a.controller_mut().save().unwrap();
+    for turn in 0..2 * geometry().tiles() + 4 {
+        if a.evidence().save_acks == 2 {
+            break;
+        }
+        a.controller_mut()
+            .system_theme(turn % 2 == 0, false)
+            .unwrap();
+        a.step_interactive().unwrap();
+    }
+    assert_eq!(a.evidence().save_acks, 2);
+}
 fn change_midframe() {
     let h = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -2016,6 +2062,10 @@ fn stop_after_no_work() {
     assert_eq!(a.evidence().save_acks, 0);
 }
 scenario!(negative_display_completion_never_presents, negative_blit);
+scenario!(
+    a_save_is_on_the_screen_before_it_waits_for_the_disk,
+    commit_waits_for_the_picture
+);
 scenario!(generation_change_abandons_partial_frame, change_midframe);
 scenario!(
     damage_cache_repaints_identical_pixels_with_fewer_tiles,

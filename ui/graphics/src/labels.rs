@@ -325,6 +325,8 @@ catalog! {
     profile_created: "Profile created. Sign in.", "Profiel aangemaakt. Meld je aan.";
     setup_unavailable: "Profile creation is unavailable in this build.", "In deze versie kun je nog geen profiel aanmaken.";
     setup_failed: "Could not create the profile.", "Profiel aanmaken is niet gelukt.";
+    setup_slow: "Saving takes longer than usual. Leave the computer on.", "Opslaan duurt langer dan normaal. Laat de computer aan.";
+    setup_unknown: "It is not known whether the profile was saved.", "Het is niet bekend of het profiel is opgeslagen.";
     setup_next: "Next", "Volgende";
     confirm_password: "Confirm password", "Bevestig wachtwoord";
     create_profile: "Create profile", "Profiel aanmaken";
@@ -448,7 +450,6 @@ catalog! {
     unavailable: "App unavailable", "App niet beschikbaar";
     shutdown: "Shut down", "Afsluiten";
     restart: "Restart", "Opnieuw opstarten";
-    storage_not_ready: "Storage not ready. Esc to return.", "Opslag niet gereed. Esc om terug te gaan.";
     app_stop_timeout: "App did not close. Esc to return.", "App bleef open. Esc om terug te gaan.";
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een categorie of pas je zoekopdracht aan.";
@@ -832,6 +833,10 @@ catalog! {
     calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
     sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
     sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
+    photos_zoom_in: "Zoom in", "Inzoomen";
+    photos_zoom_out: "Zoom out", "Uitzoomen";
+    photos_rotate: "Rotate", "Draaien";
+    photos_fit: "Fit", "Passend";
 }
 
 /// The words of the current language. Read them again for every frame.

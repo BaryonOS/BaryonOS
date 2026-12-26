@@ -1,4 +1,4 @@
-//! Milliseconds from the time-stamp counter, measured against the PIT. For profiles with
+//! Milliseconds from the time-stamp counter, measured against the PIT or from CPUID. For profiles with
 //! one CPU and IF=0, where no timer interrupt counts.
 use core::{arch::asm, hint::spin_loop};
 
@@ -51,9 +51,21 @@ pub struct Clock {
 }
 
 impl Clock {
-    /// Minimum of ten 10 ms PIT samples: delays only lengthen a sample.
-    /// `None`: the PIT does not run.
+    /// Keep the measured rate when available. Without a PIT, never guess a crystal frequency.
     pub fn calibrate() -> Option<Self> {
+        Self::measured().or_else(|| {
+            use core::arch::x86_64::__cpuid;
+            if __cpuid(0).eax < 0x15 {
+                return None;
+            }
+            let rate = __cpuid(0x15);
+            let per_ms = kernel_core::tsc_ticks_per_ms(rate.eax, rate.ebx, rate.ecx)?;
+            Some(Self { per_ms })
+        })
+    }
+
+    /// Minimum of ten 10 ms PIT samples: delays only lengthen a sample.
+    fn measured() -> Option<Self> {
         let mut per_ms = u64::MAX;
         for _ in 0..10 {
             let start = rdtsc();

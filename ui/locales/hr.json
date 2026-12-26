@@ -2368,11 +2368,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Pohrana nije spremna. Esc za povratak.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Moguć je gubitak promjena. Za nastavak ponovite isključivanje ili restart.",
    "source": "4412165f",
@@ -3247,6 +3242,26 @@
    "text": "Preglednik slika je zatvoren.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Povećaj",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Smanji",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Zakreni",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Prilagodi",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Portal za preuzimanje",

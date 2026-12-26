@@ -33,6 +33,7 @@ mod support;
 
 use nieuw_os_sdk_runtime::{
     native, peer::Storage, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+    SYSTEM_REPLY_TICKS,
 };
 use nieuw_os_settings_volume_example::{
     answers,
@@ -47,9 +48,9 @@ use volume_core::{
 };
 
 /// In 100 Hz ticks. The volume answers only after it has read every sector of a blank
-/// disk: 30 to 40 s on a slow emulated machine. The desktop waits for a shorter time and
-/// then shows a notice.
-const LIMIT: u64 = 6000;
+/// disk: 30 to 40 s on a slow emulated machine. A save can need three flushes of 30 s. The
+/// desktop waits a little longer for a save (`SYSTEM_REPLY_TICKS`), and shorter for a read.
+const LIMIT: u64 = SYSTEM_REPLY_TICKS - 500;
 /// Passes of a wait that ends after `LIMIT`.
 fn passes() -> impl Iterator<Item = ()> {
     let end = native::monotonic_ticks().map_or(0, |now| now.saturating_add(LIMIT));

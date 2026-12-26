@@ -256,6 +256,11 @@ const KEY_BYTES: usize = GROUPS * 5 - 1;
 const COPY_MS: u64 = 600_000;
 /// How long the screen waits for an answer of the enrolment service.
 const ENROL_MS: u64 = 60_000;
+/// The service checks that both places are empty, saves and reads back. Allow
+/// three storage waits at 100 Hz plus 30 seconds for the other enrolment work.
+const SAVE_MS: u64 = 3 * nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS * 10 + 30_000;
+/// When the screen says that the save takes longer than usual.
+const SLOW_SAVE_MS: u64 = 10_000;
 /// How far the recovery key of a new profile is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Recovery {
@@ -585,6 +590,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     declined: bool,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
+    /// A save had no answer in time; it may still land.
+    lost_set: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -685,6 +692,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             before_edit: None,
             declined: false,
             unsaved: false,
+            lost_set: false,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -800,6 +808,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
         if changed && (closing || undoing) {
             let last = self
@@ -826,16 +835,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .as_mut()
             .and_then(|client| client.expire(self.service_now));
         let lost_get = matches!(outcome, Some(Outcome::Failed(Kind::Get)));
-        let changed = self.settings_outcome(outcome);
+        self.lost_set |= matches!(outcome, Some(Outcome::Failed(Kind::Set)));
+        let lost_set = self.lost_set;
+        let mut changed = self.settings_outcome(outcome);
+        // A change that was refused meanwhile keeps its own notice.
+        if self.page == Page::Settings
+            && self.notice.as_str().is_empty()
+            && (self.service.as_ref()).is_some_and(|c| c.slow_save(self.service_now))
+        {
+            self.set_settings_notice(UI.fs_saving);
+            changed = !self.notice.as_str().is_empty();
+        }
         // The service answers only once the volume has mounted, which can
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.
+        // Also after a save without an answer, which may still have landed.
         if lost_get {
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
                 .as_mut()
-                .filter(|client| !client.has_record())
+                .filter(|client| lost_set || !client.has_record())
                 .and_then(|client| client.get(self.service_now));
         }
         changed
@@ -1564,7 +1584,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn stop_notice(&self) -> bool {
         [
             UI.storage_busy,
-            UI.storage_not_ready,
             UI.storage_unconfirmed,
             UI.app_stop_timeout,
             UI.app_stop_locked,
@@ -1968,8 +1987,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             1 => None,
             2 if known => None,
             2 => Some(UI.storage_unconfirmed),
-            _ if self.entry_page() => Some(UI.storage_busy),
-            _ => Some(UI.storage_not_ready),
+            _ => Some(UI.storage_busy),
         };
         if let Some(text) = refusal {
             // On these pages the focus stays on the action that the user chose.
@@ -2096,6 +2114,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let before = (self.notice.bytes, self.notice.len);
         if self.keyboard.is_some() {
             self.board_at = Some(self.now_ms);
+        }
+        if self.recovery == Recovery::Checking {
+            self.say_saving();
         }
         // A person who asked for a stop reads the answer first.
         let reading = self.stop_notice()
@@ -2231,8 +2252,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         self.open(page);
         if self.recovery == Recovery::Checking {
-            self.notice.set(UI.checking);
+            self.say_saving();
         }
+    }
+    /// What the person reads while the service compares the copy and saves the account.
+    fn say_saving(&mut self) {
+        let waited = SAVE_MS.saturating_sub(self.recovery_until.saturating_sub(self.now_ms));
+        self.notice.set(if waited < 1_000 {
+            UI.checking
+        } else if waited < SLOW_SAVE_MS {
+            UI.fs_saving
+        } else {
+            UI.setup_slow
+        });
     }
     /// Nothing is stored before the person has copied the recovery key.
     fn create(&mut self) {
@@ -2270,8 +2302,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.enrolment.confirm(copy.as_bytes()) {
             Ok(()) => {
                 self.recovery = Recovery::Checking;
-                self.recovery_until = self.now_ms.saturating_add(ENROL_MS);
-                self.notice.set(UI.checking);
+                self.recovery_until = self.now_ms.saturating_add(SAVE_MS);
+                self.say_saving();
             }
             Err(failure) => {
                 self.enrolment_failed(failure);
@@ -2340,13 +2372,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     fn enrolment_failed(&mut self, failure: EnrolFailure) -> bool {
+        let saving = self.recovery == Recovery::Checking;
         // This also erases the password that was not sent.
         if recovery(self.page) || self.page == Page::Summary {
             self.open(Page::Users);
         }
         self.notice.set(match failure {
             EnrolFailure::Unavailable => UI.setup_unavailable,
-            EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed,
+            // A save without an answer can still land: the list that is read now decides.
+            _ if saving && self.listing != Listing::Read => UI.setup_unknown,
+            _ => UI.setup_failed,
         });
         true
     }
@@ -2411,6 +2446,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.listing = Listing::Read;
         if self.page == Page::Users && self.notice.as_str() == UI.checking {
             self.notice.clear();
+        } else if self.page == Page::Users && self.notice.as_str() == UI.setup_unknown {
+            // The disk was read, so now it is known.
+            if list.is_empty() {
+                self.notice.set(UI.setup_failed);
+            } else {
+                self.notice.clear();
+            }
         }
         for account in list {
             if let Some(policy) = account.retry {
@@ -7017,6 +7059,52 @@ mod profile_input_tests {
         assert!(shell.accounts_reply(Some(&[listed(9, "Anna")])));
         assert_eq!(rows(&shell)[0], (30, "Anna".into()));
         assert_eq!(shell.notice(), UI.setup_failed);
+    }
+
+    /// A slow disk (issue 1855): the account can still be saved after the last step ran out
+    /// of time, so only the list says whether it exists.
+    #[test]
+    fn an_account_is_only_failed_when_the_list_was_read_and_is_empty() {
+        let anna = [listed(9, "Anna")];
+        let rows: [(Option<&[ListedAccount<'_>]>, &str); 3] = [
+            (Some(&anna), ""),
+            (Some(&[]), UI.setup_failed),
+            (None, UI.accounts_unread),
+        ];
+        for silent in [true, false] {
+            for (list, notice) in rows {
+                let mut shell = list_shell();
+                shell.accounts_reply(Some(&[]));
+                shell.recovery = Recovery::Checking;
+                shell.recovery_until = shell.now_ms + SAVE_MS;
+                shell.page = Page::RecoveryCopy;
+                let start = shell.now_ms;
+                shell.say_saving();
+                assert_eq!(shell.notice(), UI.checking);
+                assert!(shell.advance_time(start + 1_000));
+                assert_eq!(shell.notice(), UI.fs_saving);
+                assert!(shell.advance_time(start + SLOW_SAVE_MS));
+                assert_eq!(shell.notice(), UI.setup_slow);
+                // A slow preflight read, save and read-back can each use the full budget.
+                shell.advance_time(start + 315_000);
+                assert_eq!(shell.page(), Page::RecoveryCopy);
+                assert_eq!(shell.notice(), UI.setup_slow);
+                assert!(!shell.advance_time(start + SAVE_MS - 1));
+                assert!(if silent {
+                    shell.advance_time(start + SAVE_MS)
+                } else {
+                    shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Rejected))
+                });
+                assert_eq!(
+                    (shell.page(), shell.notice()),
+                    (Page::Users, UI.setup_unknown)
+                );
+                assert!(shell.accounts_reply(list));
+                assert_eq!(shell.notice(), notice, "{silent}");
+                shell.advance_time(start + SAVE_MS + 1);
+                assert_eq!(shell.notice(), notice, "{silent}");
+            }
+        }
     }
 
     /// Keeps what the screen sent, as the service would.

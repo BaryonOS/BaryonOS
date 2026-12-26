@@ -382,9 +382,13 @@ class StoreEnded(EndedSaving):
         self.order(END_STORE, WRITTEN)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
-        # AUTH waits up to 30 s for the save and as long for the reading after it. The screen can
-        # give up first and lock; the request then gets no answer.
-        yield lambda: b"WINDOW:SIGN_IN:REPLIES:00000000000000000003" in self.serial or self.waited(90)
+        # The first list predates the fault. Wait for the next list reply, regardless
+        # of its status, within the boot deadline. A save alone can take 105 seconds.
+        yield lambda: any(
+            int(reply) // 256 == LIST
+            for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n",
+                                    self.serial.partition(b"WINDOW:SIGN_IN:STORE_ENDED")[2])
+        )
         yield from self.look("the settings service ended during the save of the records", 3)
         if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
             raise RuntimeError("a lost store opened first use")
