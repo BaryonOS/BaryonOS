@@ -129,6 +129,11 @@ impl<'a> View<'a> {
         }
     }
 
+    /// The number of scrollable rows in the displayed grid.
+    pub fn page_rows(&self) -> usize {
+        self.cells.as_ref().map_or(1, Frame::page_rows)
+    }
+
     fn font(&self, size: Size, weight: Weight) -> Font {
         Font::new(size, weight, self.scale == 2)
     }

@@ -2241,3 +2241,81 @@ fn a_click_at_the_edge_of_a_cell_is_in_that_cell_at_both_scales() {
         }
     }
 }
+
+#[test]
+fn page_keys_keep_the_column_and_skip_the_pinned_header() {
+    use PhysicalKey::*;
+    let data = "id,cost\n".to_owned() + &"account,7\n".repeat(90);
+    for write in [false, true] {
+        let (_host, mut sheets) = granted(data.as_bytes(), write);
+        sheets.open(FILE, 1, write);
+        keys(&mut sheets, &[Right, Down]);
+        for (height, scale) in [(300, 1), (960, 2)] {
+            let width = 720 * scale;
+            let shown = |sheet: &Sheets| {
+                let view = View::new(sheet, width, height, scale);
+                let mut rows = std::collections::BTreeSet::new();
+                for y in 0..height {
+                    if let Some(Target::Cell((row, _), _)) = view.hit(96 * scale, y) {
+                        rows.insert(row);
+                    }
+                }
+                (view.page_rows(), rows)
+            };
+            let (page, rows) = shown(&sheets);
+            assert!(rows.contains(&0) && rows.len() > 2);
+            assert_eq!(page, rows.len() - 1);
+            let send = |s: &mut Sheets, key, action, modifiers| {
+                s.key_on_page(
+                    KeyboardEvent {
+                        key,
+                        action,
+                        modifiers,
+                    },
+                    page,
+                );
+            };
+            let plain = KeyboardModifiers::default();
+            send(&mut sheets, PageDown, KeyAction::Press, plain);
+            send(&mut sheets, PageDown, KeyAction::Release, plain);
+            assert_eq!(sheets.cells().cursor(), (1 + page, 1));
+            assert_eq!(
+                shown(&sheets).1,
+                std::iter::once(0).chain(page + 1..=2 * page).collect()
+            );
+            send(&mut sheets, PageDown, KeyAction::Repeat, plain);
+            assert_eq!(sheets.cells().cursor(), (1 + 2 * page, 1));
+            send(
+                &mut sheets,
+                PageDown,
+                KeyAction::Press,
+                KeyboardModifiers {
+                    left_control: true,
+                    ..plain
+                },
+            );
+            for _ in 0..2 {
+                send(&mut sheets, PageUp, KeyAction::Press, plain);
+            }
+            assert_eq!(sheets.cells().cursor(), (1, 1));
+            keys(&mut sheets, &[F2]);
+            send(&mut sheets, PageDown, KeyAction::Press, plain);
+            assert_eq!(sheets.cells().cursor(), (1, 1));
+            assert_eq!(sheets.cells().draft(), Some("7"));
+            keys(&mut sheets, &[Escape]);
+            send(&mut sheets, PageDown, KeyAction::Press, plain);
+            press(
+                &mut sheets,
+                Home,
+                KeyboardModifiers {
+                    left_control: true,
+                    ..plain
+                },
+            );
+            assert_eq!(sheets.cells().cursor(), (0, 0));
+            assert_eq!(shown(&sheets).1, rows);
+            keys(&mut sheets, &[Right, Down]);
+            assert_eq!(sheets.cells().edits(), 0);
+        }
+    }
+}

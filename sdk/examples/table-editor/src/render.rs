@@ -347,7 +347,7 @@ fn shown(slot: usize, first: usize, visible: usize) -> usize {
 
 /// The first row or column in view: that of the last click as far as the cursor
 /// stays in view, so that a clicked cell does not move away.
-fn first(clicked: usize, cursor: usize, count: usize, visible: usize) -> usize {
+pub(crate) fn first(clicked: usize, cursor: usize, count: usize, visible: usize) -> usize {
     let last = count.saturating_sub(visible);
     let high = if cursor == 0 && visible > 1 {
         last
@@ -491,6 +491,11 @@ impl<'a> Frame<'a> {
             first_row,
             first_column,
         }
+    }
+
+    /// One page excludes the frozen header unless only one slot fits.
+    pub(crate) fn page_rows(&self) -> usize {
+        self.rows_visible.saturating_sub(1).max(1)
     }
 
     /// The cells in view with their places. Drawing and clicks both use these.

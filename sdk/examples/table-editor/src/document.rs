@@ -426,6 +426,11 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     pub fn key(&mut self, event: KeyboardEvent) {
+        self.key_on_page(event, 1);
+    }
+
+    /// Use the page height of the last complete frame.
+    pub fn key_on_page(&mut self, event: KeyboardEvent, page_rows: usize) {
         use PhysicalKey::*;
         let press = event.action == KeyAction::Press;
         let m = event.modifiers;
@@ -468,13 +473,13 @@ impl<'a, T: Transport> Document<'a, T> {
             }
         } else if self.phase != Phase::Empty
             && match event.key {
-                Up | Down | Left | Right | Home | End => true,
+                Up | Down | Left | Right | Home | End | PageUp | PageDown => true,
                 // Without the right to write, a cell opens only to read all of it.
                 Enter | KeypadEnter | F2 | Escape => self.write || !self.cells.is_typed(),
                 _ => self.write,
             }
         {
-            self.cells.key(event);
+            self.cells.key_on_page(event, page_rows);
         }
     }
 

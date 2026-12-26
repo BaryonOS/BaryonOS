@@ -469,6 +469,11 @@ impl Editor {
     /// One key from the focused-app input stream. Releases are ignored;
     /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
     pub fn key(&mut self, event: KeyboardEvent) {
+        self.key_on_page(event, 1);
+    }
+
+    /// Use the page height of the last complete frame.
+    pub fn key_on_page(&mut self, event: KeyboardEvent, page_rows: usize) {
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
             || (event.action == KeyAction::Repeat
                 && matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter))
@@ -503,7 +508,7 @@ impl Editor {
             }
             self.editing_key(key, shift, typed)
         } else {
-            self.navigation_key(key, shift, control, alt, typed)
+            self.navigation_key(key, shift, control, alt, typed, page_rows.max(1))
         };
         match result {
             Ok(Change::None) if self.refusal.is_none() => return,
@@ -656,11 +661,26 @@ impl Editor {
         control: bool,
         alt: bool,
         typed: &str,
+        page_rows: usize,
     ) -> Result<Change, Refusal> {
         use PhysicalKey::*;
         let (rows, columns) = (self.table.rows(), self.table.columns());
-        let (row, column) = (self.row, self.column);
+        let (row, column, view) = (self.row, self.column, self.view);
         match (key, shift, control, alt) {
+            (PageUp | PageDown, false, false, false) => {
+                // Scroll the grid with the cursor, retaining its slot away from the edges.
+                let visible = page_rows.saturating_add(1);
+                let first = crate::render::first(self.view.0, row, rows, visible);
+                let shift = |at: usize| {
+                    if key == PageUp {
+                        at.saturating_sub(page_rows)
+                    } else {
+                        at.saturating_add(page_rows)
+                    }
+                };
+                self.row = shift(row).min(rows.saturating_sub(1));
+                self.view.0 = crate::render::first(shift(first), self.row, rows, visible);
+            }
             (Up, false, false, false) => self.row = row.saturating_sub(1),
             (Down, false, false, false) => self.row = (row + 1).min(rows.saturating_sub(1)),
             (Left, false, false, false) => self.column = column.saturating_sub(1),
@@ -672,6 +692,8 @@ impl Editor {
             // Ctrl+Home/End select opposite corners. Ctrl+arrows
             // change a single coordinate, including on an empty sheet.
             (Home, false, true, false) => {
+                // Both headers remain visible even after scrolling to the last page.
+                self.view = (0, 0);
                 self.row = 0;
                 self.column = 0;
             }
@@ -679,9 +701,15 @@ impl Editor {
                 self.row = rows.saturating_sub(1);
                 self.column = columns.saturating_sub(1);
             }
-            (Up, false, true, false) => self.row = 0,
+            (Up, false, true, false) => {
+                self.view.0 = 0;
+                self.row = 0;
+            }
             (Down, false, true, false) => self.row = rows.saturating_sub(1),
-            (Left, false, true, false) => self.column = 0,
+            (Left, false, true, false) => {
+                self.view.1 = 0;
+                self.column = 0;
+            }
             (Right, false, true, false) => self.column = columns.saturating_sub(1),
             (Enter | KeypadEnter | F2, false, false, false) if rows > 0 => {
                 let current = self.table.cell(row, column).unwrap_or("");
@@ -733,11 +761,13 @@ impl Editor {
             }
             _ => return Ok(Change::None),
         }
-        Ok(if (self.row, self.column) == (row, column) {
-            Change::None
-        } else {
-            Change::View
-        })
+        Ok(
+            if (self.row, self.column, self.view) == (row, column, view) {
+                Change::None
+            } else {
+                Change::View
+            },
+        )
     }
 }
 
