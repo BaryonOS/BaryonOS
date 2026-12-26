@@ -315,6 +315,16 @@ fn halve(controls: &mut [Option<Control<'_>>], at: usize, scale: u32) {
         b.x += (side as u32 * (b.width + 8 * scale)) as i32;
     }
 }
+/// Keep the primary action on the left and share the other half between Back and Cancel.
+fn action_row(controls: &mut [Option<Control<'_>>], scale: u32) {
+    halve(controls, 0, scale);
+    let mut right = controls[1].unwrap().bounds;
+    right.y = controls[0].unwrap().bounds.y;
+    for control in controls[1..3].iter_mut().flatten() {
+        control.bounds = right;
+    }
+    halve(controls, 1, scale);
+}
 /// The symbol of a recovery key that a typed character stands for.
 fn recovery_symbol(byte: u8) -> Option<u8> {
     match byte.to_ascii_uppercase() {
@@ -2989,14 +2999,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(1, 288, UI.editor_back, Icon::ChevronLeft, 17);
                 add(2, 344, UI.editor_cancel, Icon::Close, 18);
                 if over > 0 {
-                    // Share one row under a wrapped profile. Give the primary action half.
-                    halve(&mut out, 0, scale);
-                    let mut right = out[1].unwrap().bounds;
-                    right.y = out[0].unwrap().bounds.y;
-                    for control in out[1..3].iter_mut().flatten() {
-                        control.bounds = right;
-                    }
-                    halve(&mut out, 1, scale);
+                    action_row(&mut out, scale);
                 }
             }
             Page::RecoveryKey => {
@@ -3007,7 +3010,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
                 add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
                 add(GROUPS + 2, 280, UI.editor_cancel, Icon::Close, 18);
-                halve(&mut out, GROUPS + 1, scale);
+                let last = out[GROUPS + 2].unwrap().bounds;
+                if last.y + last.height as i32 > self.notice_bounds(p, scale).y {
+                    action_row(&mut out[GROUPS..], scale);
+                } else {
+                    halve(&mut out, GROUPS + 1, scale);
+                }
                 let step = (p.width - 48 * scale) / 4;
                 for (at, label) in GROUP_LABELS.into_iter().enumerate() {
                     out[at] = Some(Control {
@@ -3135,10 +3143,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Desktop | Page::Unlocking => {}
         }
         if let Some(first) = out.iter().position(Option::is_none) {
-            for (entry, control) in out[first..]
-                .iter_mut()
-                .zip(self.power_controls(width, height, scale))
-            {
+            let power = self.power_controls(width, height, scale);
+            if self.page == Page::Users {
+                if let Some(restart) = power[0] {
+                    for control in out[..first].iter_mut().flatten() {
+                        let b = &mut control.bounds;
+                        if b.intersects(restart.bounds) {
+                            b.width = (restart.bounds.x - b.x - 8 * s).max(0) as u32;
+                        }
+                    }
+                }
+            }
+            for (entry, control) in out[first..].iter_mut().zip(power) {
                 *entry = control;
             }
         }
@@ -7373,6 +7389,44 @@ mod profile_input_tests {
         shell.broker.list = Some(Err(AuthFailure::ServiceFailure));
         shell.open(Page::Users);
         assert_eq!(rows(&shell)[0].0, 35);
+    }
+
+    #[test]
+    fn enlarged_controls_leave_room_for_power_and_recovery_errors() {
+        for scale in [1, 2] {
+            let (w, h) = (800 * scale, 500 * scale);
+            let mut users = list_shell();
+            users.settings.text_percent = 200;
+            assert!(users.accounts_reply(Some(&[listed(1, "A"), listed(2, "B"), listed(3, "C")])));
+            let mut copy = Shell::new(true);
+            copy.settings.text_percent = 200;
+            copy.recovery = Recovery::Shown;
+            copy.open(Page::RecoveryCopy);
+            copy.wrong_group(0);
+            let notice = copy.notice_bounds(copy.panel(w, h, scale), scale);
+            for c in copy.controls(w, h, scale).iter().flatten() {
+                assert!(
+                    c.bounds.y + c.bounds.height as i32 <= notice.y,
+                    "{:?} {notice:?}",
+                    c.bounds
+                );
+            }
+            let controls = users.controls(w, h, scale);
+            for power in users.power_controls(w, h, scale).iter().flatten() {
+                for c in controls
+                    .iter()
+                    .flatten()
+                    .filter(|c| !matches!(c.action, 12 | 13))
+                {
+                    assert!(
+                        !c.bounds.intersects(power.bounds),
+                        "{:?} {:?}",
+                        c.bounds,
+                        power.bounds
+                    );
+                }
+            }
+        }
     }
 
     #[test]
