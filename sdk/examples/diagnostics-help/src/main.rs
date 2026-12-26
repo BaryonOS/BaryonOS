@@ -169,9 +169,10 @@ pub extern "C" fn help_main() -> ! {
                 [RESIZE_CONTROL] if window_session => {
                     // Without channels the app waits for a new display, as after a loss.
                     let next = resize(&mut config, &mut input, &mut surface, POLLS);
-                    let next = next.filter(|next| app.rebind(next.geometry).is_ok());
                     lost = next.is_none();
                     if let Some(next) = next {
+                        // A live but invalid replacement cannot be repaired by waiting for input.
+                        app.rebind(next.geometry).unwrap_or_else(|_| fail(66));
                         (input, surface) = (next.input.with_window_look(), next.surface);
                         (frame, next_tile, presented) = (0, 0, 0);
                         send(config.registry, RESIZE_CONTROL);

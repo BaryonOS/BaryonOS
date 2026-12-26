@@ -242,7 +242,8 @@ pub mod presentation {
         })
     }
 
-    /// Another window size: the same display and endpoints, a later epoch. `None`
+    /// Only retained window sessions receive resize controls. Standalone sessions
+    /// keep their original binding. Reuse the display and endpoints at a later epoch. `None`
     /// when a session was closed or the display ended meanwhile.
     #[allow(dead_code)] // Shared with fixed-size apps.
     pub fn resize(
