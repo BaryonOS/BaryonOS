@@ -191,7 +191,7 @@ pub mod presentation {
     use super::{Bootstrap, OpenStep};
     use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
     use nieuw_os_sdk_runtime::{native, supports_ipc_wait, Error, ReceiveEndpoint, WaitCondition};
-    use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+    use nieuw_os_surface_protocol::{client::Session as Surface, Geometry, RESIZE_EPOCH};
 
     pub struct Channels {
         pub input: Input<NativeTransport>,
@@ -240,6 +240,25 @@ pub mod presentation {
             surface,
             geometry,
         })
+    }
+
+    /// Another window size: the same display and endpoints, a later epoch. `None`
+    /// when a session was closed or the display ended meanwhile.
+    #[allow(dead_code)] // Shared with fixed-size apps.
+    pub fn resize(
+        config: &mut Bootstrap,
+        input: &mut Input<NativeTransport>,
+        surface: &mut Surface<NativeTransport>,
+        polls: usize,
+    ) -> Option<Channels> {
+        if !(input.release() & surface.release()) {
+            return None;
+        }
+        let surface_epoch = config.surface_epoch.checked_add(RESIZE_EPOCH)?;
+        let input_epoch = config.input_epoch.checked_add(RESIZE_EPOCH)?;
+        config.surface_epoch = surface_epoch;
+        config.input_epoch = input_epoch;
+        open(config, true, polls).ok()
     }
 
     /// End one turn of a format app. A `quiet` turn found no input and has a

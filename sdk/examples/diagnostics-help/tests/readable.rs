@@ -8,6 +8,9 @@ use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use std::collections::BTreeSet;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
+/// Display and text size.
+const SCALES: [(u16, u16); 5] = [(1, 100), (2, 100), (1, 125), (1, 150), (2, 150)];
+
 fn press(app: &mut App, key: PhysicalKey) {
     app.input(Event::Key(KeyboardEvent {
         key,
@@ -37,9 +40,16 @@ fn every_text_is_whole_and_readable() {
         .collect();
     let mut wrong = BTreeSet::new();
     probe::in_every_language(|tag| {
-        // The size of its window on every screen.
-        for scale in [1, 2] {
-            let (width, height) = (320 * scale, 260 * scale);
+        // The size of its window, larger with the text, and what a low screen has room for.
+        for ((scale, percent), high) in SCALES.into_iter().flat_map(|s| [(s, 260), (s, 183)]) {
+            // Letters and room grow together, so between the steps only the rounding
+            // differs: every language at one step, English and German at all.
+            let one = percent == 100 || (scale, percent) == (1, 150);
+            if !one && !["en", "de"].contains(&tag) {
+                continue;
+            }
+            let grown = |length: u16| (length * scale * (percent / 25)).div_ceil(4);
+            let (width, height) = (grown(320), grown(high));
             let geometry = Geometry {
                 width: width.into(),
                 height: height.into(),
@@ -61,18 +71,24 @@ fn every_text_is_whole_and_readable() {
                     let mut app = App::new_with_abi(geometry, scale.into(), Some((1, 60))).unwrap();
                     app.input_with_theme(Event::Appearance { high_contrast }, light)
                         .unwrap();
+
+                    app.set_text_percent(percent).unwrap();
                     app
                 };
                 // From the first line to the last, a page at a time.
                 let mut look = |name: &str, app: &mut App| {
                     for down in 0..99 {
-                        for text in probe::unreadable(|| {
+                        let drawn = probe::record(|| {
                             for index in 0..geometry.tiles() {
                                 app.render_tile(index, &mut [0; 256]).unwrap();
                             }
-                        }) {
+                        });
+                        let mut faults = probe::faults(&drawn);
+                        faults.extend(probe::overlaps(&drawn));
+                        for text in faults {
                             wrong.insert(format!(
-                                "{tag} @{scale} {high_contrast} {light} {name} {down}: {text}"
+                                "{tag} {high}@{scale}x{percent} {high_contrast} {light} {name} {down}: {text}"
+
                             ));
                         }
                         // The lines of a topic break by width, so its first and last page
@@ -121,7 +137,8 @@ fn every_text_is_whole_and_readable() {
                                 app.render_tile(index, &mut [0; 256]).unwrap();
                             }
                         });
-                        for entry in &page[..2] {
+                        // The lowest window shows one line at a time.
+                        for entry in &page[..if high == 260 { 2 } else { 1 }] {
                             for word in [
                                 &*entry.sequence.to_string(),
                                 severity_label(entry.severity),
