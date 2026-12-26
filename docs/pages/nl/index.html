@@ -59,7 +59,7 @@
 <div class="overview-text wrap">
 <section><h2>Werken met documenten</h2><p>Zoek in Bestanden op naam of inhoud. Houd Rekenmachine naast je documenten open en wissel met Alt+Tab tussen vensters.</p></section>
 <section><h2>De toekomst van het bureaublad</h2><div><p>In het ontwerp gebruikt het bureaublad de context van je activiteit. Lees je een uitnodiging, dan kan het systeem een afspraak in je agenda voorstellen. Jij controleert de tijd en beslist of je het toevoegt.</p><a href="/nl/docs/future/">Toekomstvisie <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<section><h2>Privacy en zeggenschap</h2><div><p>Als je een document opent, hoort een app alleen toegang te krijgen tot dat document. De kernel controleert de rechten voor elk proces afzonderlijk.</p><div class="row"><a href="/nl/docs/privacy/">Privacy</a><a href="/nl/docs/architecture/">Architectuur</a></div></div></section>
+<section><h2>Privacy en zeggenschap</h2><div><p>Bestanden kan nu nog bij alle documenten. Het doel is dat je een andere app alleen toegang geeft tot het document dat je kiest.</p><div class="row"><a href="/nl/docs/privacy/">Privacy</a><a href="/nl/docs/architecture/">Architectuur</a></div></div></section>
 <section id="far"><h2>Testen en distributie</h2><div><p>Het project test opstarten, installeren en herstellen op virtuele schijven. Er is nog geen versie voor dagelijks gebruik op een fysieke pc.</p><p class="label plan">In ontwikkeling, nog niet te installeren</p><a href="/nl/docs/try/">Testmogelijkheden <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
 </div>
 <details class="examples"><summary class="wrap">Bekijk ontwerpvoorbeelden</summary>
@@ -202,7 +202,7 @@
 <p>Een eigen kern bewijst niet dat iets veiliger is. Dat moet nog blijken.</p>
 <p>Vensters die jou om toestemming vragen, zijn er alleen in proeven. De app Bestanden kan nu nog bij alle documenten.</p>
 <p>De kern is geschreven in Rust, met gescheiden processen, en draait nu in een testcomputer (QEMU). We gebruiken wel openbare standaarden en nagekeken bibliotheken.</p>
-<p>Spreadsheets krijgt op deze manier één tabel.</p>
+<p>In de testversie opent Spreadsheets één CSV-tabel vanuit Bestanden. Sluit je de tabel, dan vervalt die toegang.</p>
 <p><a href="/nl/docs/architecture/">Hoe de onderdelen in elkaar passen</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Jij</span></li>

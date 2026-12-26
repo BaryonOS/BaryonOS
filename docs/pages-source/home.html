@@ -10,7 +10,7 @@
 <div class="overview-text wrap">
 <section><h2>Working with documents</h2><p>Search by name or content in Files. Keep Calculator open beside your documents and switch between windows with Alt+Tab.</p></section>
 <section><h2>Where the desktop is heading</h2><div><p>The proposed desktop uses the context of your current activity. When you read a meeting invitation, it could suggest a calendar entry. You check the time and decide whether to add it.</p><a href="/docs/future/">Future vision [[i-fwd]]</a></div></section>
-<section><h2>Privacy and control</h2><div><p>Opening a document should give an app access to that document alone. The kernel checks permissions separately for each process.</p><div class="row"><a href="/docs/privacy/">Privacy</a><a href="/docs/architecture/">Architecture</a></div></div></section>
+<section><h2>Privacy and control</h2><div><p>Files can currently access all documents. The goal is to let you grant another app access to just the document you choose.</p><div class="row"><a href="/docs/privacy/">Privacy</a><a href="/docs/architecture/">Architecture</a></div></div></section>
 <section id="far"><h2>Testing and distribution</h2><div><p>The project tests startup, installation and recovery on virtual disks. There is no release for everyday use on a physical PC.</p><p class="label plan">In development, cannot be installed yet</p><a href="/docs/try/">Test options [[i-fwd]]</a></div></section>
 </div>
 <details class="examples"><summary class="wrap">Explore design examples</summary>
@@ -153,7 +153,7 @@
 <p>Having our own kernel does not prove that anything is safer. It still has to show that.</p>
 <p>Windows that ask for your permission exist only in trials. The Files app can still reach all documents.</p>
 <p>The kernel is written in Rust, with separated processes, and now runs in a test computer (QEMU). We do use public standards and reviewed libraries.</p>
-<p>Spreadsheets is given one table in this way.</p>
+<p>In the test build, Spreadsheets opens one CSV table from Files. Closing the table ends that access.</p>
 <p><a href="/docs/architecture/">How the parts fit together</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span>[[i-user]]You</span></li>

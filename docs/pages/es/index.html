@@ -59,7 +59,7 @@
 <div class="overview-text wrap">
 <section><h2>Trabajar con documentos</h2><p>Busca por nombre o contenido en Archivos. Mantén la calculadora abierta junto a tus documentos y cambia de ventana con Alt+Tab.</p></section>
 <section><h2>El futuro del escritorio</h2><div><p>En el diseño, las propuestas se adaptan a la actividad del momento. Un mensaje sobre una reunión podría sugerir una cita en el calendario. Tú revisas la hora y decides si la añades.</p><a href="/es/docs/future/">Visión de futuro <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<section><h2>Privacidad y control</h2><div><p>Al abrir un documento, la aplicación solo debería tener acceso a ese documento. El núcleo comprueba los permisos de cada proceso por separado.</p><div class="row"><a href="/es/docs/privacy/">Privacidad</a><a href="/es/docs/architecture/">Arquitectura</a></div></div></section>
+<section><h2>Privacidad y control</h2><div><p>Archivos aún puede acceder a todos los documentos. El objetivo es que puedas dar a otra aplicación acceso solo al documento que elijas.</p><div class="row"><a href="/es/docs/privacy/">Privacidad</a><a href="/es/docs/architecture/">Arquitectura</a></div></div></section>
 <section id="far"><h2>Pruebas y distribución</h2><div><p>El proyecto prueba el arranque, la instalación y la recuperación en discos virtuales. Aún no hay una versión para el uso diario en un PC físico.</p><p class="label plan">En desarrollo, aún no se puede instalar</p><a href="/es/docs/try/">Opciones de prueba <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
 </div>
 <details class="examples"><summary class="wrap">Explorar los ejemplos de diseño</summary>
@@ -202,7 +202,7 @@
 <p>Tener un kernel propio no demuestra que algo sea más seguro. Todavía tiene que demostrarlo.</p>
 <p>Las ventanas que te piden permiso solo existen en pruebas. La aplicación Archivos todavía puede acceder a todos los documentos.</p>
 <p>El kernel está escrito en Rust, con procesos separados, y ahora funciona en un ordenador de pruebas (QEMU). Sí usamos estándares públicos y bibliotecas revisadas.</p>
-<p>Hojas de cálculo recibe una tabla de esta manera.</p>
+<p>En la versión de prueba, Hojas de cálculo abre una sola tabla CSV desde Archivos. Al cerrar la tabla, termina el acceso.</p>
 <p><a href="/es/docs/architecture/">Cómo encajan las partes</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Tú</span></li>

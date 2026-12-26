@@ -174,7 +174,7 @@ h1 {
   font-size: clamp(2.2rem, 1.2rem + 3.4vw, 4.4rem);
 }
 @media (min-width: 47.5625em) {
-  .o-home h2 {
+  .o-home .front-say > h2 {
     font-size: clamp(2.2rem, 1.2rem + 3vw, 4.2rem);
   }
 }
@@ -625,7 +625,7 @@ svg.i {
   max-width: min(34vw, 540px);
   margin-bottom: 22px;
 }
-.front-say h2 {
+.front-say > :is(h1, h2) {
   max-width: min(41vw, 690px);
 }
 .lead {
@@ -2595,11 +2595,11 @@ footer {
     padding-block: 84px 0;
   }
   .front-say > *,
-  .front-say h1 {
+  .front-say > :is(h1, h2) {
     max-width: 34rem;
     margin-bottom: 14px;
   }
-  .o-home .front-say h1 {
+  .o-home .front-say > h2 {
     max-width: 20em;
   }
   .plate img {
@@ -4765,7 +4765,7 @@ main {
     position: relative;
   }
   .front-say > *,
-  .front-say h1 {
+  .front-say > :is(h1, h2) {
     max-width: 34rem;
   }
   .dock {
@@ -5043,7 +5043,7 @@ main {
 /* on its side: words left, scene right */
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .front-say > *,
-  .front-say h1 {
+  .front-say > :is(h1, h2) {
     max-width: 44vw;
   }
   .open:not(.o-home) .stick {
@@ -5053,7 +5053,7 @@ main {
     width: 100vw;
     top: 54%;
   }
-  .front-say h1 {
+  .front-say > :is(h1, h2) {
     font-size: 1.9rem;
   }
   .lead {
@@ -5066,7 +5066,7 @@ main {
     align-items: start;
   }
   .o-home .front-say > *,
-  .o-home .front-say h1 {
+  .o-home .front-say > h2 {
     max-width: none;
   }
   .o-home .stage {
@@ -5140,7 +5140,7 @@ main {
   .dock button {
     font-size: min(0.75rem, 3.1vw);
   }
-  .front-say h1 {
+  .front-say > :is(h1, h2) {
     font-size: min(2.2rem, 10vw);
   }
   .for-self > .i {
@@ -5323,7 +5323,7 @@ main {
     margin: 0 16px 10px;
     width: auto;
   }
-  .o-home .front-say h1 {
+  .o-home .front-say > h2 {
     margin-top: 76px;
   }
   .o-home .front-say .seg {
@@ -5337,7 +5337,7 @@ main {
 }
 @media (max-width: 47.5em) and (max-aspect-ratio: 1/1) and (max-height: 800px) {
   /* a low screen: one row, with the chosen one always in it; "Kies een andere" shows them all */
-  .o-home .front-say h1 {
+  .o-home .front-say > h2 {
     font-size: min(1.75rem, 7.2vw);
     margin-top: 72px;
     margin-bottom: 8px;
@@ -6364,7 +6364,7 @@ html:not(.js) :is(.lock, .floor, .ver, .paste button, .hall .art) {
 }
 /* longer words stay clear of the scene beside them */
 @media (min-width: 47.5625em) {
-  .o-home h1:is(:lang(de), :lang(fr)) {
+  .o-home .front-say > h2:is(:lang(de), :lang(fr)) {
     font-size: clamp(2.1rem, 1.05rem + 2.65vw, 3.7rem);
   }
 }

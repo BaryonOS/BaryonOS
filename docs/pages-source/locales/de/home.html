@@ -1,4 +1,4 @@
-<!-- source: a853639e status: ai-verified -->
+<!-- source: bbcd65a1 status: ai-verified -->
 <section class="overview wrap" aria-labelledby="h1">
 <header>
 <h1 id="h1">Baryon OS</h1>
@@ -11,7 +11,7 @@
 <div class="overview-text wrap">
 <section><h2>Mit Dokumenten arbeiten</h2><p>Suche in Dateien nach Namen oder Inhalt. Lass den Rechner neben deinen Dokumenten geöffnet und wechsle mit Alt+Tab zwischen Fenstern.</p></section>
 <section><h2>Die Zukunft des Desktops</h2><div><p>Im Entwurf passt ein Vorschlag zur aktuellen Tätigkeit. Aus einer Nachricht über ein Treffen könnte ein Kalendereintrag entstehen. Du prüfst die Uhrzeit und entscheidest, ob du ihn hinzufügst.</p><a href="/docs/future/">Ausblick [[i-fwd]]</a></div></section>
-<section><h2>Datenschutz und Kontrolle</h2><div><p>Wenn du ein Dokument öffnest, soll die App nur darauf zugreifen dürfen. Der Kernel prüft die Rechte für jeden Prozess einzeln.</p><div class="row"><a href="/docs/privacy/">Datenschutz</a><a href="/docs/architecture/">Architektur</a></div></div></section>
+<section><h2>Datenschutz und Kontrolle</h2><div><p>Die App Dateien hat derzeit Zugriff auf alle Dokumente. Künftig sollst du einer anderen App gezielt nur das gewählte Dokument freigeben können.</p><div class="row"><a href="/docs/privacy/">Datenschutz</a><a href="/docs/architecture/">Architektur</a></div></div></section>
 <section id="far"><h2>Tests und Verteilung</h2><div><p>Das Projekt testet Start, Installation und Wiederherstellung auf virtuellen Laufwerken. Eine Version für den Alltag auf einem physischen PC gibt es noch nicht.</p><p class="label plan">In Entwicklung, noch nicht installierbar</p><a href="/docs/try/">Testmöglichkeiten [[i-fwd]]</a></div></section>
 </div>
 <details class="examples"><summary class="wrap">Entwürfe ausprobieren</summary>
@@ -154,7 +154,7 @@
 <p>Ein eigener Kernel beweist nicht, dass etwas sicherer ist. Das muss er erst noch zeigen.</p>
 <p>Fenster, die dich um Erlaubnis fragen, gibt es nur in Versuchen. Die App Dateien kommt noch an alle Dokumente heran.</p>
 <p>Der Kernel ist in Rust geschrieben, hält Prozesse voneinander getrennt und läuft jetzt in einem Testcomputer (QEMU). Wir nutzen aber öffentliche Standards und geprüfte Bibliotheken.</p>
-<p>Die App Tabellen bekommt so eine einzelne Tabelle.</p>
+<p>In der Testversion öffnet die App Tabellen eine einzelne CSV-Tabelle aus Dateien. Beim Schließen der Tabelle endet der Zugriff.</p>
 <p><a href="/docs/architecture/">Wie die Teile zusammenpassen</a></p></div></details></header>
 <div class="layers"><ol>
 <li class="l0"><span>[[i-user]]Du</span></li>
