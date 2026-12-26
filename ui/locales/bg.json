@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Таблици не може да отвори друг файл сега. Проверете в приложението.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Таблици обработва файл.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Таблици е затворено. Рестартирайте, за да го използвате.",
    "source": "5c17b5d6",

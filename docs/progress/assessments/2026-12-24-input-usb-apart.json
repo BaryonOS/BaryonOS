@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "ca1c68523a56e627bee2c69cfc5bd07a8310da94",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/input-usb-apart",
+  "task": "USB input during a reset of the PS/2 controller (issue #1851)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. USB input works while the PS/2 controller is being reset, and the desktop no longer waits for that reset. In QEMU, with a kernel that was changed locally to act as a controller without a keyboard, the start took 6.5 instead of 11.3 seconds. Not seen on a physical computer. No criterion gained formal acceptance."
+}

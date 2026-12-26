@@ -150,6 +150,8 @@ pub struct Service {
     last_control: u64,
     last_lifecycle: u64,
     online: bool,
+    /// Changes of USB devices count, also while the PS/2 controller is being reset.
+    changes: bool,
     source_alive: bool,
     compositor_alive: bool,
     halted: bool,
@@ -215,6 +217,7 @@ impl Service {
             last_control: 0,
             last_lifecycle: 0,
             online: false,
+            changes: false,
             source_alive: true,
             compositor_alive: true,
             halted: false,
@@ -240,7 +243,7 @@ impl Service {
     /// It must close its endpoints and tell consumers to cancel input.
     pub fn shutdown(&mut self) {
         self.halted = true;
-        self.online = false;
+        (self.online, self.changes) = (false, false);
         self.clear_queue();
         let _ = self.router.set_focus(None);
     }
@@ -414,7 +417,7 @@ impl Service {
         Ok(())
     }
     fn source_fault(&mut self, error: Error) -> Result<(), Error> {
-        self.online = false;
+        (self.online, self.changes) = (false, false);
         self.reset_input(CancelReason::SourceLost, true)?;
         Err(error)
     }
@@ -431,19 +434,25 @@ impl Service {
         }
         if request.operation == Operation::Sync {
             self.last_source = request.id;
-            self.reset_input(CancelReason::Resync, true)?;
-            self.online = true;
+            let ps2 = request.arg0 == wire::PS2_PROFILE;
+            // Nothing came from PS/2 since the last reset, and a key of a USB keyboard can
+            // be down now: the end of the PS/2 reset must not cancel it.
+            if !(ps2 && self.changes && !self.online) {
+                self.reset_input(CancelReason::Resync, true)?;
+            }
+            (self.online, self.changes) = (ps2, true);
             return Ok(());
         }
         let contiguous = self.last_source.checked_add(1) == Some(request.id);
         self.last_source = request.id;
-        if !self.online {
+        let change = request.operation == Operation::Change;
+        if !(self.online || change && self.changes) {
             return Err(Error::NotSynchronized);
         }
         if !contiguous {
             return self.source_fault(Error::StreamLost);
         }
-        if request.operation == Operation::Change {
+        if change {
             let change = Change::decode(request.arg0).ok_or(Error::Malformed)?;
             return self.change(change);
         }
@@ -513,10 +522,13 @@ impl Service {
             },
             Change::Button(button, down) => {
                 let bit = 1 << button;
-                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 // Otherwise a PS/2 mouse that fails while it holds a button blocks this one.
-                self.ps2_ignored |= self.ps2_buttons & bit;
-                self.ps2_buttons &= !bit;
+                if self.ps2_buttons & bit != 0 {
+                    self.ps2_ignored |= bit;
+                    self.ps2_buttons &= !bit;
+                    self.route_mouse(mouse(0, 0))?;
+                }
+                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 self.route_mouse(mouse(0, 0))
             }
             Change::Move(dx, dy) => self.route_mouse(mouse(dx, dy)),
@@ -606,7 +618,7 @@ impl Service {
             Operation::SourceDead | Operation::CompositorDead => {
                 let reason = if request.operation == Operation::SourceDead {
                     self.source_alive = false;
-                    self.online = false;
+                    (self.online, self.changes) = (false, false);
                     CancelReason::SourceDead
                 } else {
                     self.compositor_alive = false;

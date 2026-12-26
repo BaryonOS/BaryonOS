@@ -555,6 +555,11 @@ def snapshots(raw: bytes, role: str) -> list[dict]:
 
 
 
+def new_app_frame(before: dict, after: dict) -> bool:
+    return (after["PID"] == before["PID"] and after["GEN"] > before["GEN"]
+            and after["FRAMES"] > before["FRAMES"])
+
+
 def capture_synced(raw: bytes, *, material_retired: bool = False) -> bool:
     """Match each live app's latest SUR1 frame to the compositor (#825).
 
@@ -2048,14 +2053,37 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     for slot, side, app in ((1, "right", "CALCULATOR"), (0, "left", "MATERIAL")) if scale == 1 else ():
                         if comp(observed_serial()).get("FOCUSED") != slot:
                             key("f6")
+                        # Keep the resize cursor off the boundary of the trusted header.
+                        move(width - 20, 20)
                         # A key shows the focus ring, as the keys below do.
                         key("shift")
-                        wait(app.lower() + "-size-before", lambda raw, s: comp(raw).get("FOCUSED") == slot)
+                        def resized(raw, state):
+                            return comp(raw).get("FOCUSED") == slot and new_app_frame(prior, state[app][-1])
+
+                        prior = wait(app.lower() + "-size-before",
+                                     lambda raw, s: comp(raw).get("FOCUSED") == slot)[app][-1]
                         before_size = captured[app.lower() + "-size-before"]
                         shell_key("meta_l", side)
-                        wait(app.lower() + "-half", lambda raw, s: comp(raw).get("FOCUSED") == slot,
-                             image_check=lambda image: crop(image, (650, 400, 200, 100) if slot else (8, 400, 16, 100))
-                             != crop(before_size, (650, 400, 200, 100) if slot else (8, 400, 16, 100)))
+                        # A scanout can still contain the lower part of the old frame.
+                        edge = (650, 400, 200, 100) if slot else (8, 400, 16, 100)
+                        previous = None
+
+                        def stable_half(image):
+                            nonlocal previous
+                            stable = image == previous
+                            previous = image
+                            return stable and crop(image, edge) != crop(before_size, edge)
+
+                        prior = wait(app.lower() + "-half", resized, image_check=stable_half)[app][-1]
+                        half = captured[app.lower() + "-half"]
+                        opposite = (8 if slot else width - 24, 400, 16, 100)
+                        shell_key("meta_l", "f11")
+                        prior = wait(app.lower() + "-full", resized,
+                             image_check=lambda image: crop(image, opposite) != crop(half, opposite)
+                             and crop(image, (0, 0, width, 40)) == crop(half, (0, 0, width, 40)))[app][-1]
+                        shell_key("meta_l", "f11")
+                        wait(app.lower() + "-tile-restored", resized,
+                             image_check=lambda image: image == half)
                         # A quarter, and then the size from before.
                         shell_key("meta_l", "down"); shell_key("meta_l", "down")
                         wait(app.lower() + "-size-after", lambda raw, s: comp(raw).get("FOCUSED") == slot,

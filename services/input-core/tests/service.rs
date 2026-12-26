@@ -360,6 +360,8 @@ fn a_ps2_button_held_over_a_usb_click_is_no_new_press() {
     m.mouse([0x09, 0, 0]);
     m.next().unwrap();
     m.change([2, 0, 1, 0]).unwrap();
+    assert_eq!(m.next().unwrap().payload()[42..44], [0, 1]);
+    assert_eq!(m.next().unwrap().payload()[42..44], [1, 1]);
     m.change([2, 0, 0, 0]).unwrap();
     while m.next().is_some() {}
     m.mouse([0x09, 3, 0]); // still held
@@ -368,6 +370,41 @@ fn a_ps2_button_held_over_a_usb_click_is_no_new_press() {
     m.mouse([0x09, 0, 0]);
     let pressed = std::iter::from_fn(|| m.next()).any(|r| r.payload()[42..44] == [1, 1]);
     assert!(pressed, "after its release it works again");
+}
+
+#[test]
+fn usb_works_during_a_ps2_reset_and_its_end_cancels_nothing() {
+    let mut m = Model::new();
+    let sync = |m: &mut Model, profile| {
+        m.source_id += 1;
+        let sync = request(Operation::Sync, m.source_id, profile, 0);
+        m.call(0, 1, m.source_send, sync).unwrap();
+    };
+    assert_eq!(m.change([1, KEY_A, 1, 0]), Err(Error::NotSynchronized));
+    sync(&mut m, 0);
+    m.focus(101).unwrap();
+    while m.next().is_some() {}
+    m.change([1, SHIFT, 1, 0]).unwrap();
+    assert!(m.next().is_some());
+    sync(&mut m, 1);
+    // Shift is still down, and nothing was cancelled.
+    m.change([1, KEY_A, 1, 0]).unwrap();
+    let typed = m.typed().unwrap();
+    assert_eq!(
+        (typed.1, typed.2 != 0),
+        (ui_core::PhysicalKey::A as u8, true)
+    );
+    m.key(0x30);
+    assert!(m.next().is_some());
+    // PS/2 samples stay closed until their own SYNC.
+    sync(&mut m, 0);
+    m.source_id += 1;
+    let sample = request(Operation::Sample, m.source_id, 1, 0x30);
+    assert_eq!(
+        m.call(0, 1, m.source_send, sample).err(),
+        Some(Error::NotSynchronized)
+    );
+    m.change([1, KEY_A, 0, 0]).unwrap();
 }
 
 #[test]
@@ -431,7 +468,7 @@ fn fixed_wire_is_canonical_and_every_short_or_extra_input_is_rejected() {
     }
     assert_eq!(Request::decode(&bytes, EPOCH + 1), Err(Error::WrongEpoch));
     for bad in [
-        request(Operation::Sync, 1, 0, 0),
+        request(Operation::Sync, 1, 2, 0),
         request(Operation::Sample, 1, 256, 0),
         request(Operation::Peek, 1, 101, 0),
         request(Operation::Ack, 1, 0, 0),

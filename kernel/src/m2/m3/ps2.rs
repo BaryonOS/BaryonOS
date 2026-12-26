@@ -37,6 +37,11 @@ impl Ports for Hardware {
         }
     }
 }
+enum InputState {
+    Resetting,
+    Absent,
+    Ready,
+}
 struct Runtime {
     prepared: bool,
     owner: Option<(u64, u64)>,
@@ -44,8 +49,7 @@ struct Runtime {
     started: u64,
     ready: u64,
     last_ready: u64,
-    #[cfg(feature = "usb-input")]
-    absent: bool,
+    ps2: InputState,
     samples: u64,
     denied: u64,
     discarded: u64,
@@ -57,8 +61,7 @@ static mut INPUT: Runtime = Runtime {
     started: 0,
     ready: 0,
     last_ready: 0,
-    #[cfg(feature = "usb-input")]
-    absent: false,
+    ps2: InputState::Resetting,
     samples: 0,
     denied: 0,
     discarded: 0,
@@ -121,6 +124,7 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             }
             let ticket = r.controller.begin_reset(s.ticks).map_err(error)?;
             r.started = r.started.saturating_add(1);
+            r.ps2 = InputState::Resetting;
             Ok(ticket)
         }
         0x83 | 0x84 => {
@@ -164,14 +168,15 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
                     Ok(Progress::Absent(report))
                 });
                 let progress = progress.map_err(error)?;
-                #[cfg(feature = "usb-input")]
-                {
-                    r.absent = matches!(progress, Progress::Absent(_));
-                }
                 let (report, absent) = match progress {
                     Progress::Pending => return Err(-8),
                     Progress::Ready(report) => (report, false),
                     Progress::Absent(report) => (report, true),
+                };
+                r.ps2 = if absent {
+                    InputState::Absent
+                } else {
+                    InputState::Ready
                 };
                 if !absent && r.last_ready != report.ticket {
                     r.last_ready = report.ticket;
@@ -222,17 +227,20 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             }
             let output = m4::plan(s, slot, a[1], LENGTH as u64, true).map_err(|_| -3)?;
             let mut out = [0; 320];
-            // Without PS/2 and without USB nothing gives input: the input service must not
-            // look healthy.
-            #[cfg(feature = "usb-input")]
-            if runtime().absent && !crate::m2::xhci::running() {
-                return Err(-14);
-            }
+            // A stopped controller still owes the reader its release-all record.
             #[cfg(feature = "usb-input")]
             let change = crate::m2::xhci::next();
             #[cfg(not(feature = "usb-input"))]
             let change = None::<[u8; LENGTH]>;
-            out[..LENGTH].copy_from_slice(&change.ok_or(-8)?);
+            #[cfg(feature = "usb-input")]
+            let ready = match runtime().ps2 {
+                InputState::Resetting => crate::m2::xhci::input_ready(),
+                InputState::Absent => crate::m2::xhci::running(),
+                InputState::Ready => true,
+            };
+            #[cfg(not(feature = "usb-input"))]
+            let ready = matches!(runtime().ps2, InputState::Ready);
+            out[..LENGTH].copy_from_slice(&change.ok_or(if ready { -8 } else { -14 })?);
             m4::write_plan(&output, &out);
             Ok(LENGTH as u64)
         }

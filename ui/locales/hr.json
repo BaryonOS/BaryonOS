@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Proračunske tablice sada ne mogu otvoriti drugu datoteku. Prvo provjerite tamo.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Proračunske tablice su zauzete.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Proračunske tablice su zatvorene. Ponovno pokrenite uređaj da biste ih koristili.",
    "source": "5c17b5d6",

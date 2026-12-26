@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Taulukot ei voi nyt avata toista tiedostoa. Tarkista ensin sovelluksen tila.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Taulukot käsittelee tiedostoa.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Taulukot on suljettu. Käynnistä uudelleen, jos haluat käyttää sovellusta.",
    "source": "5c17b5d6",

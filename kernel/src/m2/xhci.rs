@@ -419,7 +419,6 @@ struct Live {
     _grants: [device::DmaGrant; 2],
     state: State,
     queue: Queue,
-    #[cfg(feature = "session-xhci-hid")]
     present: u32,
 }
 static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
@@ -461,21 +460,18 @@ impl Live {
                 return Ok(true);
             }
             Some(Event::Ready(_)) => {
-                #[cfg(feature = "session-xhci-hid")]
-                {
-                    self.present += 1;
-                }
+                self.present += 1;
                 serial::write(b"USB:READY\n");
             }
             Some(Event::Removed(_)) => {
                 serial::write(b"USB:REMOVED\n");
-                // Only in the test image: no device left stands for a controller that fails.
-                #[cfg(feature = "session-xhci-hid")]
-                {
-                    self.present -= 1;
-                    if self.present == 0 {
-                        return Err(Error::Driver);
-                    }
+                self.present = self.present.checked_sub(1).ok_or(Error::Driver)?;
+                if self.present == 0 {
+                    // Queued changes no longer prove that an input device is available.
+                    self.queue.lose();
+                    // Only the test image treats the last removal as controller failure.
+                    #[cfg(feature = "session-xhci-hid")]
+                    return Err(Error::Driver);
                 }
             }
             Some(Event::Refused { reason, .. }) => serial::hex(b"USB:REFUSED:", reason as u64),
@@ -535,6 +531,10 @@ pub(super) fn starting() -> bool {
 #[cfg(feature = "usb-input")]
 pub(super) fn running() -> bool {
     live().is_some_and(|live| matches!(live.state, State::Run))
+}
+#[cfg(feature = "usb-input")]
+pub(super) fn input_ready() -> bool {
+    live().is_some_and(|live| live.state == State::Run && live.present != 0)
 }
 /// Before the computer turns off or restarts.
 #[cfg(feature = "usb-input")]
@@ -687,7 +687,6 @@ fn prepare(
         _grants: grants,
         state: State::Reset,
         queue: Queue::NEW,
-        #[cfg(feature = "session-xhci-hid")]
         present: 0,
     })
 }

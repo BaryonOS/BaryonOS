@@ -3138,6 +3138,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Tableur ne peut pas ouvrir un autre fichier. Vérifiez d'abord dans Tableur.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Tableur traite un fichier.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Tableur est fermé. Redémarrez pour l'utiliser.",
    "source": "5c17b5d6",

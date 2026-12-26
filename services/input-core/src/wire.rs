@@ -5,6 +5,8 @@ pub const SIZE: usize = 96;
 pub const TAG: u64 = 0x4e49_4e50_5554_0001;
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
+/// SYNC: from here on only changes of USB devices. The PS/2 controller is still being reset.
+pub const USB_PROFILE: u64 = 0;
 pub const PS2_PROFILE: u64 = 1;
 
 /// A change from a USB keyboard or mouse: the four bytes of kernel call 0x85.
@@ -126,7 +128,7 @@ impl Request {
             return Err(Error::Malformed);
         }
         let valid = match operation {
-            Operation::Sync => request.arg0 == PS2_PROFILE && request.arg1 == 0,
+            Operation::Sync => request.arg0 <= PS2_PROFILE && request.arg1 == 0,
             Operation::Sample => request.arg0 <= u8::MAX as u64 && request.arg1 <= u8::MAX as u64,
             Operation::Change => Change::decode(request.arg0).is_some() && request.arg1 == 0,
             Operation::Focus => request.arg1 == 0,
