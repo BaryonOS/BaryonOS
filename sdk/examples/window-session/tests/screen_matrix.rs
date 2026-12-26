@@ -253,3 +253,33 @@ fn appearance(scene: &mut Scene, theme: Theme, percent: u16) {
     assert!(shell.settings_reply(31, 0, proto::TAG, &reply));
     assert_eq!(shell.text_percent(), percent);
 }
+
+#[test]
+fn enlarged_window_names_stop_before_the_menu_button() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    appearance(&mut scene, Theme::Dark, 200);
+    scene.shell.open(Page::Desktop);
+    scene.select(1).unwrap();
+    let button = scene.window_menu_button(1);
+    let texts = drawn(&scene);
+    assert!(texts.iter().any(|t| t.text.starts_with("Calc")));
+    assert!(!texts.iter().any(|t| t.ink.intersects(button)));
+}
+
+#[test]
+fn enlarged_notifications_keep_the_dismissal_controls_on_screen() {
+    for s in [1, 2] {
+        let (w, h) = (800 * s, 500 * s);
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        appearance(&mut scene, Theme::Dark, 200);
+        scene.shell.open(Page::Desktop);
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.set_clipboard_notice(Notice::Copied);
+        for index in [1, 0] {
+            scene.retire_leaf(index, &mut damage).unwrap();
+        }
+        let panel = scene.notifications_bounds();
+        assert!(inside(panel, Rect::new(0, 0, w, h)));
+        assert!(inside(scene.notification_dismiss_button(), panel));
+    }
+}

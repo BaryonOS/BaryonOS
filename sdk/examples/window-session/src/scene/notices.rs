@@ -72,8 +72,10 @@ impl Scene {
     }
     /// Under the rows, where the button to dismiss is.
     fn notice_button_top(&self) -> u32 {
-        let first = 64 + self.shell.taller(Size::Body, self.scale);
-        first + self.notice_row_height() * (1 + self.more_rows()) + 144 - 64 - ROW
+        self.notice_header() + self.notice_row_height() * (1 + self.more_rows())
+    }
+    fn notice_header(&self) -> u32 {
+        144 - ROW + self.shell.taller(Size::Body, self.scale)
     }
     fn notice_hint_top(&self) -> u32 {
         self.notice_button_top() + 58 + self.shell.taller(Size::Small, self.scale)
@@ -210,7 +212,12 @@ impl Scene {
     }
     /// Older messages come into view when a newer one goes.
     fn notification_rows(&self) -> usize {
-        (0..ROWS)
+        // Keep Dismiss and the keyboard hint below the last visible message.
+        let fixed =
+            56 + self.notice_header() + 58 + 30 + 2 * self.shell.taller(Size::Small, self.scale);
+        let room = (self.height / self.scale).saturating_sub(fixed);
+        let limit = (room / self.notice_row_height()).max(1) as usize;
+        (0..ROWS.min(limit))
             .take_while(|&row| self.notification(row).is_some())
             .count()
     }
@@ -277,7 +284,7 @@ impl Scene {
         }
         if self.notification_is_present() {
             for (row, (from, text)) in
-                (0..ROWS).map_while(|row| Some((row, self.notification(row)?)))
+                (0..self.notification_rows()).map_while(|row| Some((row, self.notification(row)?)))
             {
                 let area = self.notification_row(row);
                 if self.more_rows() > 0 && row == self.notices.focus {

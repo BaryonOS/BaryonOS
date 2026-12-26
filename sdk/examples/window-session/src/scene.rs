@@ -3400,12 +3400,16 @@ impl Scene {
                 crate::apps::symbol(index),
                 ink,
             );
-            c.text(
-                frame.x + ((chrome::INSET + sign + 10) * s) as i32,
+            let x = frame.x + ((chrome::INSET + sign + 10) * s) as i32;
+            let room = self.window_menu_button(index).x - x - (4 * s) as i32;
+            crate::shell::entry_label(
+                &mut c,
+                x,
                 frame.y + ((TITLE_HEIGHT * s) as i32 - font.height() as i32) / 2,
                 work_names()[index],
                 font,
                 ink,
+                room.max(0) as u32,
             );
             for (bounds, symbol) in [
                 (self.window_menu_button(index), Symbol::List),

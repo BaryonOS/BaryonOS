@@ -2554,16 +2554,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let line = self.taller(Size::Body, scale);
         let label = self.taller(Size::Small, scale);
         let field = label + line;
-        let second = field + self.row(scale) - 44 + line;
-        // A longer answer takes a second line; its place does not come and go.
-        let notice = second + line;
-        let two = if line > 0 { 21 + line } else { 0 };
-        let button = notice + line + two;
+        if line == 0 {
+            return [0; 6];
+        }
+        // The smallest screen has 244 logical pixels above the keyboard.
+        // Leave room between the field and Unlock for Caps Lock and two notice lines.
+        let button = field + 24;
         [
             label,
             field,
-            second,
-            notice,
+            field,
+            field.saturating_sub(10),
             button,
             button + self.row(scale) - 44,
         ]
@@ -2630,7 +2631,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.text_percent() > 100 {
                     // Clear of Restart and Shut down as long as there is room.
                     let bottom = (height - 92 * scale) as i32;
-                    y = y.min(bottom - panel_height as i32).max(52 * scale as i32);
+                    // As with the keyboard, the portrait can move behind the bar.
+                    y = y.min(bottom - panel_height as i32);
+                    if !self.sign_in_form() {
+                        y = y.max(52 * scale as i32);
+                    }
                 }
                 if let Some(board) = self.keyboard(width, height, scale) {
                     // The button of the form stays 8 above the board. On a low
@@ -4271,7 +4276,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
         // The bar stays 44 high, which holds every size of its text.
         let up = |size| (self.taller(size, scale) * scale / 2) as i32;
-        c.text(24 * s, 12 * s - up(Size::Body), UI.product, bold, pal.text);
+        // A short screen with the keyboard open leaves no separate label row.
+        let heading = if self.sign_in_form()
+            && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s
+        {
+            UI.password
+        } else {
+            UI.product
+        };
+        c.text(24 * s, 12 * s - up(Size::Body), heading, bold, pal.text);
         let user = self.wide(18) * scale;
         let right = ((width / scale) * scale) as i32 - 110 * s - user as i32;
         c.text(
@@ -4900,6 +4913,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         pal
     }
 
+    fn password_label_y(&self, panel: Rect, scale: u32) -> i32 {
+        panel.y + ((76 + self.form_rows(scale)[0]) * scale) as i32
+    }
+
     /// The form of the approved sign-in design. A symbol never stands without
     /// its word, and the note, the answer and the button keep their own places.
     fn draw_sign_in(
@@ -4946,13 +4963,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 room,
             );
         }
-        c.text(
-            x,
-            p.y + (76 + label as i32) * s,
-            UI.password,
-            bold,
-            pal.text,
-        );
+        let y = self.password_label_y(p, scale);
+        if y >= 44 * s {
+            c.text(x, y, UI.password, bold, pal.text);
+        }
         let mut line = |at: Rect, symbol, text: &str, ink| {
             c.symbol(
                 square(at.x - ((8 + sign) * scale) as i32, at.y, sign),
@@ -6618,6 +6632,66 @@ mod profile_input_tests {
             press_key(&mut shell, Key::Text('?'), size);
             press_key(&mut shell, Key::Search, size);
             assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[test]
+    fn enlarged_sign_in_actions_are_visible_and_separate() {
+        for s in [1, 2] {
+            for percent in [125, 150, 200] {
+                let mut shell = entry();
+                shell.settings.text_percent = percent;
+                let rows = shell.controls(800 * s, 500 * s, s);
+                assert!(rows[..7].iter().all(Option::is_some));
+                for (i, control) in rows.iter().enumerate() {
+                    let Some(c) = control else { continue };
+                    let r = c.bounds;
+                    assert!(
+                        r.y >= 44 * s as i32 && r.y + r.height as i32 <= 500 * s as i32,
+                        "{percent} {i} {r:?}"
+                    );
+                    assert!(
+                        r.x >= 0 && r.x + r.width as i32 <= 800 * s as i32,
+                        "{percent} {i} {r:?}"
+                    );
+                    for other in rows[..i].iter().flatten() {
+                        assert!(
+                            !other.bounds.intersects(r),
+                            "{percent} {i} {r:?} {:?}",
+                            other.bounds
+                        );
+                    }
+                }
+                shell.caps_lock = true;
+                shell.notice.set(UI.sign_in_chip_removed);
+                for board in [false, true] {
+                    if board {
+                        shell.activate(34);
+                        let board = shell.keyboard(800 * s, 500 * s, s).unwrap().bounds();
+                        for row in shell.controls(800 * s, 500 * s, s).iter().flatten() {
+                            let r = row.bounds;
+                            assert!(
+                                r.y >= 44 * s as i32 && r.y + r.height as i32 <= board.y,
+                                "{percent} {r:?} {board:?}"
+                            );
+                        }
+                    }
+                    use nieuw_os_graphics::probe;
+                    let (w, h) = (800 * s, 500 * s);
+                    let mut pixels = std::vec![0; (w*h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    assert!(texts.iter().any(|t| t.text == UI.password));
+                    assert!(board || texts.iter().any(|t| t.text == UI.guest_warning));
+                    let faults = probe::overlaps(&texts);
+                    assert!(faults.is_empty(), "{percent} {board}: {faults:?}");
+                    for t in texts {
+                        assert_eq!(t.lost, 0, "{percent} {board}: {:?}", t.text);
+                    }
+                }
+            }
         }
     }
 
