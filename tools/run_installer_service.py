@@ -9,6 +9,7 @@ is in use, has content somewhere, or is too small must keep every byte, and so m
 a computer without a token. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
 same keys must then complete the installation, or the disk must already be complete.
+The NVMe test also saves a note and reopens it after shutdown before trying the medium again.
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
 import argparse
@@ -30,6 +31,7 @@ from pathlib import Path
 from common import environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import report_error
 import install_disk
+import run_disk_layouts as layouts
 import run_installer_kernel as medium
 import run_product_boot as rpb
 import run_tpm
@@ -253,13 +255,19 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-def started(_case, serial, evidence, *, erase: bool):
+def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
     events = [line for line in serial.splitlines()
-              if line.startswith((b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:"))]
+              if line.startswith((b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:", b"NVME:"))]
     expected = [b"DISK:CAPTURED", b"WINDOW:MANIFEST:PASS"]
+    if nvme:
+        expected.insert(0, b"NVME:INSTALLED")
     if erase:
         expected.insert(0, b"INSTALL_TOKEN:ERASED")
-    if events != expected:
+    return events == expected
+
+
+def started(_case, serial, evidence, *, erase: bool, nvme: bool = False):
+    if not disk_ready(serial, erase, nvme=nvme):
         return False, "unexpected token or disk state before the desktop"
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
 
@@ -279,10 +287,27 @@ def steps(serial: bytes) -> list[str]:
     return [line for line in medium.lines(serial) if not line.startswith(SEEN)]
 
 
+def target_device(target: str, with_medium: bool) -> list[str]:
+    """The medium stays on virtio. Only a disk started alone owns boot index zero."""
+    args = []
+    if target == "virtio":
+        device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
+    elif target in ("nvme", "nvme-bridge"):
+        place = "addr=0x5"
+        if target == "nvme-bridge":
+            args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
+            place = "bus=bridge"
+        device = f"nvme,drive=target,{place}"
+    else:
+        raise ValueError("unknown installer target")
+    return args + ["-device", f"{device},serial={NAME}" + ("" if with_medium else ",bootindex=0")]
+
+
 class Bench:
     """One new computer, with blank firmware and a new TPM, for the starts of one disk, `target.img`."""
 
-    def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int):
+    def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int, target: str = "virtio"):
+        self.transport = target
         self.directory, self.env, self.qemu, self.timeout = directory, env, qemu, timeout
         directory.mkdir()
         for source, target in zip((*firmware(), *roms),
@@ -324,9 +349,8 @@ class Bench:
             # As on a real computer: a failure restarts it, up to the limit.
             place = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
             del command[place - 1:place + 1]
-        command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
-                    f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
-                    + ("" if with_medium else ",bootindex=0")]
+        command += ["-drive", f"if=none,id=target,cache=writeback,{source}"]
+        command += target_device(self.transport, with_medium)
         if tpm:
             command += tpm_args(self.tpm / self.control, self.directory)
         if ends:
@@ -343,6 +367,16 @@ class Bench:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
         (self.directory / "qmp.sock").unlink(missing_ok=True)
+        if self.transport != "virtio":
+            markers = result["serial"].splitlines()
+            if b"INSTALLER:START" in markers:
+                expected = [] if any(line.startswith(b"INSTALLER:NO_TOKEN:") for line in markers) else [b"NVME:TARGET"]
+            elif b"WINDOW:MANIFEST:PASS" in markers:
+                expected = [b"NVME:INSTALLED"]
+            else:
+                expected = []  # Registration or erasure stopped before the desktop.
+            if [line for line in markers if line.startswith(b"NVME:")] != expected:
+                raise ValueError(f"{name}: unexpected NVMe selection")
         passed, error = check(None, result["serial"], result["evidence"])
         if not passed or not result["settle_completed"] or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")
@@ -447,15 +481,40 @@ def first_starts(one: Bench, layout: dict) -> None:
     wanted = outside(without, layout)
     without.unlink()
     for name in ("disk", "disk-again"):
-        one.start(name, partial(started, erase=erase), with_medium=False)
+        one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
         erase = False
         if outside(one.target, layout) != wanted:
             raise ValueError(f"{name}: something else than the token and the data partition changed")
 
 
-def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
+def cold_edits(one: Bench, layout: dict) -> list[dict]:
+    """Keep the installed drive, firmware and TPM through two separate QEMU processes."""
+    before = one.target.read_bytes()
+    state, saves = None, []
+    devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
+               *target_device(one.transport, False), *tpm_args(one.tpm / one.control, one.directory)]
+    for number, text in enumerate((b"baryon", b"baryonx"), 1):
+        with run_tpm.backend({}, one.tpm), layouts.started(
+                one.directory, number, (), one.qemu, one.timeout, devices=devices) as machine:
+            machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
+            machine.pause(5)
+            acks, status = machine.save_and_shutdown(number)
+            raw = machine.lines()
+            if not disk_ready(raw, False, nvme=one.transport != "virtio"):
+                raise ValueError("the installed disk was not confirmed after restart")
+            if status != "shutdown" or b"WINDOW:CASE:PASS" not in raw or b"POWER:S5:WRITE" not in raw or b":FAIL" in raw:
+                raise ValueError("the installed desktop did not shut down cleanly")
+            if acks != [dict(count=1, object=0, length=len(text))]:
+                raise ValueError("unexpected save acknowledgement from the installed desktop")
+            layouts.quit_now(machine)
+        state = layouts.stored(one.target.read_bytes(), layout["data"], before, state, text)
+        saves.append(dict(acks=acks, status=status))
+    return saves
+
+
+def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int, target: str = "virtio") -> None:
     def bench(name: str) -> Bench:
-        return Bench(directory / name, env, qemu, roms, timeout)
+        return Bench(directory / name, env, qemu, roms, timeout, target)
     # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i2")
@@ -477,6 +536,13 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         if medium.digest(one.target) != held:
             raise ValueError(f"{name}: the disk was written")
         return result
+
+    report["cold_edits"] = cold_edits(first, report["disk"])
+    if target != "virtio":
+        # The same computer refuses before scanning. A fresh one (occupied
+        # below) must inspect the drive and refuse it on its own merits.
+        report["registered"] = unchanged("registered", no_token(4), first, person=Reader)
+        check_code_page(first.directory, "registered")
 
     def small() -> dict:
         one = bench("small")
@@ -587,6 +653,8 @@ def main() -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--build", action="store_true")
+    parser.add_argument("--target", choices=("virtio", "nvme", "nvme-bridge"), default="virtio",
+                        help="Select the QEMU disk for this run. All targets use the same desktop image.")
     args = parser.parse_args()
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
@@ -596,13 +664,12 @@ def main() -> int:
         medium.FEATURE = FEATURE
         medium.prepare(env, qemu)
         return 0
-    if frozen not in (medium.OUT / "build.json").read_text(encoding="utf-8"):
-        raise RuntimeError("run --build on this source first")
+    medium.require_build(frozen, FEATURE)
     directory = (medium.OUT / f"service-{uuid.uuid4().hex[:8]}").resolve()
     directory.mkdir()
-    report = dict(schema_version=1, source_sha256=frozen, passed=False)
+    report = dict(schema_version=1, source_sha256=frozen, target=args.target, kernel_feature=FEATURE, passed=False)
     try:
-        run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+        run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout, args.target)
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)
