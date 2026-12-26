@@ -12,6 +12,7 @@ pub struct Sparse {
     pub durable: Image,
     pub pending: Vec<(u64, [u8; SECTOR])>,
     pub changes: usize,
+    pub last_read: Option<u64>,
     /// The number of the write or flush at which the power goes.
     pub cut: Option<usize>,
     pub off: bool,
@@ -67,6 +68,7 @@ impl Sparse {
 
 impl Disk for Sparse {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        self.last_read = Some(sector);
         if let Some(left) = self.fail_read {
             self.fail_read = match left {
                 0 if self.fail_more == 0 => None,

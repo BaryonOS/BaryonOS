@@ -1259,6 +1259,9 @@ fn a_root_that_cannot_be_read_leaves_the_volume_readable() {
         // Readable again: nothing is lost.
         disk.unreadable.clear();
         assert_eq!(open(&mut disk).health(), Health::Good);
+        // A retry within the same service must not clear a warning already observed.
+        store.open(&mut disk, SMALL, false).unwrap();
+        assert_eq!(store.change_lost, bad == generation);
         // Or the person gives it up.
         let mut store = open(&mut disk);
         assert_first_document(&mut store, &mut disk);
@@ -1268,7 +1271,11 @@ fn a_root_that_cannot_be_read_leaves_the_volume_readable() {
     for slot in 0..2 {
         disk.unreadable.insert(table::address_v7(slot, 5));
     }
+    let writes = disk.changes;
     assert_eq!(open_with(&mut disk, SMALL, false).err(), Some(Status::Io));
+    // Once neither root is readable, do not keep scanning a failing drive.
+    assert_eq!(disk.last_read, Some(table::address_v7(1, 5)));
+    assert_eq!(disk.changes, writes);
 }
 
 #[test]
