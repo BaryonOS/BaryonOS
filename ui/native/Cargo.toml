@@ -14,7 +14,7 @@ locale-nl = ["nieuw-os-graphics/locale-nl"]
 inter-atlas = ["nieuw-os-graphics/inter-atlas"]
 
 [dependencies]
-nieuw-os-graphics = { path = "../graphics" }
+nieuw-os-graphics = { path = "../graphics", features = ["text-scale"] }
 ui-core = { path = "../../crates/ui-core" }
 nieuw-os-input-core = { path = "../../services/input-core" }
 byuf-client = { path = "../../sdk/byuf-client" }

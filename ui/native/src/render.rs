@@ -104,6 +104,8 @@ mod preview_colors {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
+    text_percent: u16,
+    line_height: u16,
     pub new: Rect,
     pub refresh: Rect,
     pub back: Rect,
@@ -330,6 +332,8 @@ impl Layout {
             height,
             content_left,
             detail_x: None,
+            text_percent: viewport.text_percent,
+            line_height: (d::LINE_HEIGHT * u32::from(viewport.text_percent) / 100) as u16,
             scale: viewport.scale(),
         };
         // Horizon .filesDesk divides the area inside the gutters 1.2:1.
@@ -570,8 +574,12 @@ impl Layout {
         // The last row needs no gap below it before the footer.
         ((self.form_confirm.y.saturating_sub(top) + d::SPACE) / d::ROW_PITCH).max(1) as usize
     }
+    pub fn line_height(&self) -> u32 {
+        u32::from(self.line_height)
+    }
     pub fn text_font(&self) -> Font {
         Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200)
+            .percent(self.text_percent)
     }
     pub fn text_metrics(&self) -> text::Proportional {
         text::Proportional::new(
@@ -616,10 +624,10 @@ impl Layout {
         }
     }
     pub fn text_top(&self) -> u32 {
-        self.editor.y + 16
+        self.editor.y + 16.min(self.editor.height.saturating_sub(self.line_height()) / 2)
     }
     pub fn rows(&self) -> usize {
-        ((self.editor.height.saturating_sub(32)) / d::LINE_HEIGHT).max(1) as usize
+        ((self.editor.height.saturating_sub(32)) / self.line_height()).max(1) as usize
     }
     fn row_metrics(&self) -> (u32, u32) {
         if self.detail_x.is_some() {
@@ -731,6 +739,7 @@ pub enum Error {
 /// Snapshot borrows immutable data owned by the process. Construct it once per
 /// frame: visible-line indexing is O(document bytes), not repeated per tile.
 pub struct Frame<'a> {
+    status: (&'static str, Rect),
     view: View<'a>,
     layout: Layout,
     file_actions: Option<[FileAction; 2]>,
@@ -760,48 +769,38 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// Workspace panels use a single small line. Other screens are bottom-anchored on `Layout::status`. A label that
-    /// wraps beyond that rect grows upward only on screens whose content
-    /// provably ends above it (UX-SR11); other screens keep the layout rect,
-    /// so one-line statuses paint exactly as before.
     pub fn status_area(&self) -> Rect {
+        self.status.1
+    }
+    pub fn status_text(&self) -> &'static str {
+        self.status.0
+    }
+    /// Fit the painted and announced label once per frame, before drawing any tile.
+    fn fit_status(&self) -> (&'static str, Rect) {
+        let [full, compact] = status_labels(self.view.status).map(|text| *text);
+        let viewport = self.view.viewport;
+        let scale = viewport.scale();
         if is_workspace(self.view.screen) {
-            let viewport = self.view.viewport;
-            let scale = viewport.scale();
             let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
-            return Rect {
+            let area = Rect {
                 x: 24,
                 y: viewport.logical_height() - 40,
                 width: viewport.logical_width() - 48,
                 height: font.height().div_ceil(scale.factor()),
             };
+            let fits = font.measure(full).div_ceil(scale.factor()) <= area.width;
+            return (if fits { full } else { compact }, area);
         }
-        self.status_area_for(self.status_text())
-    }
-    /// Painted and announced status text: the full label where it fits its
-    /// area, else the one-line compact copy (ADR-U-OWNER-20261127), so a
-    /// status is never clipped below the viewport or elided.
-    pub fn status_text(&self) -> &'static str {
-        let view = self.view;
-        let [full, compact] = status_labels(view.status).map(|text| *text);
-        let scale = view.viewport.scale();
-        let fits = if is_workspace(view.screen) {
-            // `Paint::workspace` draws the status as one Small line instead.
-            Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200)
-                .measure(full)
-                .div_ceil(scale.factor())
-                <= view.viewport.logical_width().saturating_sub(48)
+        let width = viewport
+            .logical_width()
+            .saturating_sub(self.status_x() + d::PAD);
+        let needed = |label| wrapped_lines(label, width, scale) * d::LINE_HEIGHT;
+        let height = needed(full);
+        let area = self.status_area_for(height);
+        if height <= area.height {
+            (full, area)
         } else {
-            let width = view
-                .viewport
-                .logical_width()
-                .saturating_sub(self.status_x() + d::PAD);
-            wrapped_lines(full, width, scale) * d::LINE_HEIGHT <= self.status_area_for(full).height
-        };
-        if fits {
-            full
-        } else {
-            compact
+            (compact, self.status_area_for(needed(compact)))
         }
     }
     fn status_x(&self) -> u32 {
@@ -811,12 +810,10 @@ impl<'a> Frame<'a> {
             d::PAD
         }
     }
-    fn status_area_for(&self, label: &str) -> Rect {
-        let (layout, view) = (self.layout, self.view);
+    // Grow upward only where the editor leaves room above the status.
+    fn status_area_for(&self, needed: u32) -> Rect {
+        let (layout, view) = (&self.layout, &self.view);
         let base = layout.status;
-        let width = |x: u32| view.viewport.logical_width().saturating_sub(x + d::PAD);
-        let lines = |label, width| wrapped_lines(label, width, view.viewport.scale());
-        let needed = lines(label, width(self.status_x())) * d::LINE_HEIGHT;
         if needed <= base.height {
             return base;
         }
@@ -842,6 +839,7 @@ impl<'a> Frame<'a> {
         let layout =
             Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
+            status: ("", layout.status),
             view,
             layout,
             file_actions: layout.file_actions(view),
@@ -874,6 +872,7 @@ impl<'a> Frame<'a> {
                 frame.rows[end.row - view.scroll].get_or_insert((contents.len(), contents.len()));
             }
         }
+        frame.status = frame.fit_status();
         frame
     }
     pub fn generation(&self) -> u64 {
@@ -949,7 +948,7 @@ impl<'a> Frame<'a> {
             Screen::Deleted | Screen::ConfirmPurge | Screen::Filter => {}
             Screen::Material => {
                 if let Some(divider) = layout.detail_x {
-                    paint.file_details(self.view, layout, divider);
+                    paint.file_details(&self.view, layout, divider);
                     for action in self.file_actions.iter().flatten() {
                         paint.file_action(action, self.view.focus == action.focus);
                     }
@@ -1349,6 +1348,7 @@ impl<'a> Frame<'a> {
                     );
                 }
                 if let Some(contents) = self.view.contents {
+                    let font = layout.text_font();
                     let selected = text::selection(self.view.anchor, self.view.caret);
                     let scale = self.view.viewport.scale().factor();
                     for (row, range) in self
@@ -1360,8 +1360,8 @@ impl<'a> Frame<'a> {
                         let Some((start, end)) = *range else {
                             continue;
                         };
-                        let y = (layout.text_top() + row as u32 * d::LINE_HEIGHT) * scale;
-                        if y + d::LINE_HEIGHT * scale <= rect.y || y >= rect.y + rect.height {
+                        let y = (layout.text_top() + row as u32 * layout.line_height()) * scale;
+                        if y + layout.line_height() * scale <= rect.y || y >= rect.y + rect.height {
                             continue;
                         }
                         for cell in layout.text_metrics().cells(&contents[start..end]) {
@@ -1377,13 +1377,14 @@ impl<'a> Frame<'a> {
                                         x,
                                         y,
                                         width: right.saturating_sub(x).max(scale),
-                                        height: d::LINE_HEIGHT * scale,
+                                        height: layout.line_height() * scale,
                                     },
                                     p.accent_soft,
                                 );
                             }
                             if !matches!(cell.character, '\n' | '\r' | '\t') {
                                 paint.proportional_character(
+                                    font,
                                     x,
                                     y,
                                     cell.character,
@@ -1401,10 +1402,11 @@ impl<'a> Frame<'a> {
                             Rect {
                                 x: layout.text_left() * scale + (self.caret.x_64 / 64) as u32,
                                 y: (layout.text_top()
-                                    + (self.caret.row - self.view.scroll) as u32 * d::LINE_HEIGHT)
+                                    + (self.caret.row - self.view.scroll) as u32
+                                        * layout.line_height())
                                     * scale,
                                 width: 2 * scale,
-                                height: 22 * scale,
+                                height: (layout.line_height() - 2) * scale,
                             },
                             paint.selected(selected.contains(&self.view.caret), p.accent),
                         );
@@ -1476,7 +1478,7 @@ impl<'a> Frame<'a> {
         }
         if is_workspace(self.view.screen) {
             paint.workspace(
-                self.view,
+                &self.view,
                 layout,
                 (self.status_text(), self.status_area(), status_ink),
             );
@@ -1962,7 +1964,7 @@ impl<'a> Frame<'a> {
             | Screen::Conflict => {
                 let workspace = self.view.workspace;
                 let heading = match self.view.screen {
-                    Screen::Rename => Some((rename_heading(self.view), None)),
+                    Screen::Rename => Some((rename_heading(&self.view), None)),
                     Screen::History => Some((ui.editor_versions, Some(ui.editor_restore_help))),
                     Screen::Conflict => Some((ui.conflict_title, Some(ui.conflict_help))),
                     Screen::Filter => Some((ui.projects, Some(ui.browse))),
@@ -2963,7 +2965,8 @@ impl Paint<'_> {
         }
     }
     /// The current text beside the selected earlier version.
-    fn comparison(&mut self, view: View<'_>, l: &Layout) {
+    #[inline(never)]
+    fn comparison(&mut self, view: &View<'_>, l: &Layout) {
         let palette = self.colors.palette;
         if l.preview.height < d::LINE_HEIGHT {
             return;
@@ -3071,6 +3074,7 @@ impl Paint<'_> {
         for cell in metrics.cells(&text[start..end]) {
             if !matches!(cell.character, '\r' | '\t') {
                 self.proportional_character(
+                    self.font(Size::Body, Weight::Regular),
                     x * scale + (cell.position.x_64 / 64) as u32,
                     y * scale,
                     cell.character,
@@ -3079,7 +3083,8 @@ impl Paint<'_> {
             }
         }
     }
-    fn workspace(&mut self, view: View<'_>, l: &Layout, (status, area, ink): (&str, Rect, u32)) {
+    #[inline(never)]
+    fn workspace(&mut self, view: &View<'_>, l: &Layout, (status, area, ink): (&str, Rect, u32)) {
         let ui: &'static Labels = &UI;
         let palette = self.colors.palette;
         self.fill(
@@ -3433,7 +3438,8 @@ impl Paint<'_> {
             self.rounded(r, normal, radius);
         }
     }
-    fn file_details(&mut self, view: View<'_>, layout: &Layout, divider: u32) {
+    #[inline(never)]
+    fn file_details(&mut self, view: &View<'_>, layout: &Layout, divider: u32) {
         let p = self.colors.palette;
         let left = layout.content_left - files::LIST_PAD;
         let nav = Rect {
@@ -4684,8 +4690,7 @@ impl Paint<'_> {
             );
         }
     }
-    fn proportional_character(&mut self, x: u32, y: u32, character: char, color: u32) {
-        let font = self.font(Size::Body, Weight::Regular);
+    fn proportional_character(&mut self, font: Font, x: u32, y: u32, character: char, color: u32) {
         let mut encoded = [0; 4];
         self.canvas().text(
             x as i32,
@@ -4776,7 +4781,7 @@ pub(crate) fn readable(name: Option<&[u8]>) -> &str {
     name.and_then(|name| core::str::from_utf8(name).ok())
         .unwrap_or(UI.fs_unreadable_name)
 }
-fn rename_heading(view: View<'_>) -> &'static str {
+fn rename_heading(view: &View<'_>) -> &'static str {
     if view.workspace.name_replay.is_some() {
         UI.editor_name_taken
     } else {
