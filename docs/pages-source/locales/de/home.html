@@ -1,12 +1,28 @@
-<!-- source: 69c24ada status: ai-verified -->
-<section class="open o-home" data-p aria-labelledby="h1">
+<!-- source: a853639e status: ai-verified -->
+<section class="overview wrap" aria-labelledby="h1">
+<header>
+<h1 id="h1">Baryon OS</h1>
+<p class="lead">Ein unabhängiges Betriebssystem für PCs. Baryon OS startet mit einem eigenen Kernel und zeigt seinen Desktop in einer virtuellen Maschine.</p>
+<div class="row"><a class="btn" href="/docs/apps/">Apps erkunden [[i-fwd]]</a><a href="/status/">Entwicklungsstand</a></div>
+</header>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" fetchpriority="high">
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
+</section>
+<div class="overview-text wrap">
+<section><h2>Mit Dokumenten arbeiten</h2><p>Suche in Dateien nach Namen oder Inhalt. Lass den Rechner neben deinen Dokumenten geöffnet und wechsle mit Alt+Tab zwischen Fenstern.</p></section>
+<section><h2>Die Zukunft des Desktops</h2><div><p>Im Entwurf passt ein Vorschlag zur aktuellen Tätigkeit. Aus einer Nachricht über ein Treffen könnte ein Kalendereintrag entstehen. Du prüfst die Uhrzeit und entscheidest, ob du ihn hinzufügst.</p><a href="/docs/future/">Ausblick [[i-fwd]]</a></div></section>
+<section><h2>Datenschutz und Kontrolle</h2><div><p>Wenn du ein Dokument öffnest, soll die App nur darauf zugreifen dürfen. Der Kernel prüft die Rechte für jeden Prozess einzeln.</p><div class="row"><a href="/docs/privacy/">Datenschutz</a><a href="/docs/architecture/">Architektur</a></div></div></section>
+<section id="far"><h2>Tests und Verteilung</h2><div><p>Das Projekt testet Start, Installation und Wiederherstellung auf virtuellen Laufwerken. Eine Version für den Alltag auf einem physischen PC gibt es noch nicht.</p><p class="label plan">In Entwicklung, noch nicht installierbar</p><a href="/docs/try/">Testmöglichkeiten [[i-fwd]]</a></div></section>
+</div>
+<details class="examples"><summary class="wrap">Entwürfe ausprobieren</summary>
+<section class="open o-home" data-p aria-labelledby="h-demo">
 <div class="stick">
 <div class="stage">
 <picture class="plate">
 <source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
 <source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
 <source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
 <fieldset class="world" id="panes"><legend class="sr">Wähle, was du gibst</legend>
 <label class="pane p1" data-w="schwarzes loch weltraum weltall sterne nacht lohnzettel gehaltsabrechnung gehalt lohn"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
 <img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Lohnzettel</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Schwarzes Loch</span><span class="work">Lohnzettel</span></span><span class="veil">[[i-lock]]</span></label>
@@ -39,12 +55,12 @@
 <p id="got"></p>
 <button type="button" class="btn soft" id="back">[[try-undo]]Zurücknehmen</button></div></div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Roter Lichtpunkt</span></button></div>
-<div class="wrap front-say"><h1 id="h1">Ein neues Betriebs­system, in dem du entscheidest</h1>
+<div class="wrap front-say"><h2 id="h-demo">Eine einzelne Datei teilen</h2>
 <p class="lead"><span>Gib ein Foto, nicht dein ganzes Album.</span> <span>Eine Zeichnung, nicht den ganzen Kundenordner.</span></p>
 <div class="seg" role="group" aria-label="Sieh es dir an aus der Sicht von">
 <label><input type="radio" name="place" value="home" checked><span>[[i-huis]]Zu Hause</span></label>
 <label><input type="radio" name="place" value="work"><span>[[i-doc]]Im Beruf</span></label></div>
-<p class="label plan">In Entwicklung, noch nicht installierbar</p></div>
+</div>
 <p class="sr" role="status" id="said"></p></div></section>
 
 <section id="signs" class="chap signs" aria-labelledby="h-signs">
@@ -147,38 +163,7 @@
 <li class="l3"><span>[[sys-key]]Der Pförtner</span></li>
 <li class="l4"><span>[[sys-chip]]Dein Computer</span></li></ol><i class="drop yes">[[i-check]]<b>Gegeben</b></i><i class="drop no">[[i-lock]]<b>Nicht gegeben</b></i></div></div></div></section>
 
-<section id="far" class="chap wide" data-p aria-labelledby="h-far">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-far">Wie weit es schon ist</h2>
-<p>Nicht bereit für den Alltag.</p></header>
-<div class="lanterns">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-lanterns-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light.webp">
-<img src="/assets/stage-lanterns-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture></div>
-<div class="line3 below">
-<div class="is"><h3>Funktioniert in einem Testcomputer</h3>
-<ul>
-<li>[[try-play]]Startet von selbst</li>
-<li>[[i-doc]]Dokumente und Rechnen</li>
-<li>[[i-window]]Ein Desktop mit fünf Apps</li>
-<li>[[i-download]]Eine frühere Version: Installation auf einem leeren Testdaten­träger</li>
-<li>[[i-internet]]Das Netzwerk nach einer Störung reparieren</li></ul></div>
-<div class="may"><h3>Entworfen</h3>
-<ul>
-<li>[[i-window]]Der neue Desktop</li>
-<li>[[i-check]]Zuerst ein Vorschlag</li>
-<li>[[i-toegang]]Wer an was herankommt</li></ul></div>
-<div class="plan"><h3>Geplant</h3>
-<ul>
-<li>[[i-apps]]Alle alltäglichen Apps zusammen</li>
-<li>[[v-phone]]Smartphone und Tablet</li>
-<li>[[i-coll]]Organisa­tionen (Vorschlag)</li></ul></div></div>
-<div class="under">
-<p><a href="/status/">Ansehen, wie weit jeder Teil kommt</a></p></div></div></section>
-
+</details>
 <section id="ask-all" class="chap wide" aria-labelledby="h-ask">
 <div class="wrap">
 <h2 id="h-ask">Oft gefragt</h2>

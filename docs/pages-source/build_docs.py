@@ -232,7 +232,7 @@ def language_chooser(current, route, languages):
     key = "translation.method"
     lang = "" if key in current.translated else ' lang="en"'
     return (
-        f'\n<button type="button" popovertarget="langs" aria-label="{heading}: {current.name} ({current.code.upper()})">[[sg-lang]]{current.code.upper()}</button>',
+        f'\n<button type="button" popovertarget="langs" aria-label="{current.code.upper()} · {heading}: {current.name}">[[sg-lang]]{current.code.upper()}</button>',
         f'\n<nav id="langs" popover aria-label="{heading}"><div class="pagelist"><ul>\n{options}\n</ul></div></nav>',
         f'\n<div class="stack">\n<h3>{heading}</h3>\n<p class="small quiet"{lang}>{current.html(key)}</p>\n</div>',
     )

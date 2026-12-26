@@ -42,19 +42,35 @@
 <a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
 <nav class="menu" aria-label="Navegación principal"><a href="/es/" aria-current="page">Inicio</a> <a href="/es/docs/future/">Futuro</a> <a href="/es/docs/byuf/">Cómo funciona</a> <a href="/es/docs/organisations/">Para organizaciones</a> <a href="/es/status/">Qué funciona</a></nav>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button>
-<button type="button" popovertarget="langs" aria-label="Idioma: Español (ES)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+<button type="button" popovertarget="langs" aria-label="ES · Idioma: Español"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
 </div>
 <p class="name glass" role="status" data-name="Tres partículas juntas forman un barión. De ahí viene el nombre."></p>
 </header>
 <main id="main" tabindex="-1" class="pg-home">
-<section class="open o-home" data-p aria-labelledby="h1">
+<section class="overview wrap" aria-labelledby="h1">
+<header>
+<h1 id="h1">Baryon OS</h1>
+<p class="lead">Un sistema operativo independiente para ordenadores personales. Baryon OS arranca con su propio núcleo y muestra su escritorio en una máquina virtual.</p>
+<div class="row"><a class="btn" href="/es/docs/apps/">Explorar aplicaciones <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/es/status/">Estado del proyecto</a></div>
+</header>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Archivos y Calculadora en el escritorio nativo" fetchpriority="high">
+<figcaption>Archivos y Calculadora en el escritorio nativo · Versión de prueba en QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
+</section>
+<div class="overview-text wrap">
+<section><h2>Trabajar con documentos</h2><p>Busca por nombre o contenido en Archivos. Mantén la calculadora abierta junto a tus documentos y cambia de ventana con Alt+Tab.</p></section>
+<section><h2>El futuro del escritorio</h2><div><p>En el diseño, las propuestas se adaptan a la actividad del momento. Un mensaje sobre una reunión podría sugerir una cita en el calendario. Tú revisas la hora y decides si la añades.</p><a href="/es/docs/future/">Visión de futuro <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<section><h2>Privacidad y control</h2><div><p>Al abrir un documento, la aplicación solo debería tener acceso a ese documento. El núcleo comprueba los permisos de cada proceso por separado.</p><div class="row"><a href="/es/docs/privacy/">Privacidad</a><a href="/es/docs/architecture/">Arquitectura</a></div></div></section>
+<section id="far"><h2>Pruebas y distribución</h2><div><p>El proyecto prueba el arranque, la instalación y la recuperación en discos virtuales. Aún no hay una versión para el uso diario en un PC físico.</p><p class="label plan">En desarrollo, aún no se puede instalar</p><a href="/es/docs/try/">Opciones de prueba <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+</div>
+<details class="examples"><summary class="wrap">Explorar los ejemplos de diseño</summary>
+<section class="open o-home" data-p aria-labelledby="h-demo">
 <div class="stick">
 <div class="stage">
 <picture class="plate">
 <source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
 <source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
 <source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
 <fieldset class="world" id="panes"><legend class="sr">Elige qué das</legend>
 <label class="pane p1" data-w="agujero negro espacio estrellas noche nómina nomina sueldo salario"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
 <img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Nómina</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Agujero negro</span><span class="work">Nómina</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
@@ -87,12 +103,12 @@
 <p id="got"></p>
 <button type="button" class="btn soft" id="back"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg>Retirar el acceso</button></div></div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Punto de luz rojo</span></button></div>
-<div class="wrap front-say"><h1 id="h1">Un nuevo sistema operativo en el que decides tú</h1>
+<div class="wrap front-say"><h2 id="h-demo">Prueba a compartir un solo archivo</h2>
 <p class="lead"><span>Da una foto, no todo tu álbum.</span> <span>Un plano, no toda la carpeta del cliente.</span></p>
 <div class="seg" role="group" aria-label="Míralo desde">
 <label><input type="radio" name="place" value="home" checked><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Casa</span></label>
 <label><input type="radio" name="place" value="work"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Trabajo</span></label></div>
-<p class="label plan">En desarrollo, aún no se puede instalar</p></div>
+</div>
 <p class="sr" role="status" id="said"></p></div></section>
 
 <section id="signs" class="chap signs" aria-labelledby="h-signs">
@@ -195,38 +211,7 @@
 <li class="l3"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg>El guardián</span></li>
 <li class="l4"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-chip"/></svg>Tu ordenador</span></li></ol><i class="drop yes"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><b>Entregado</b></i><i class="drop no"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>No entregado</b></i></div></div></div></section>
 
-<section id="far" class="chap wide" data-p aria-labelledby="h-far">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-far">En qué punto está</h2>
-<p>No está listo para el uso diario.</p></header>
-<div class="lanterns">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-lanterns-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light.webp">
-<img src="/assets/stage-lanterns-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture></div>
-<div class="line3 below">
-<div class="is"><h3>Funciona en un ordenador de pruebas</h3>
-<ul>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-play"/></svg>Arranca por sí mismo</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Documentos y cálculos</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Un escritorio con cinco aplicaciones</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg>Una versión anterior: instalarse en un disco de prueba vacío</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-internet"/></svg>Reparar la red tras un fallo</li></ul></div>
-<div class="may"><h3>Diseñado</h3>
-<ul>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>El nuevo escritorio</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg>Primero, una propuesta</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-toegang"/></svg>Quién puede acceder a qué</li></ul></div>
-<div class="plan"><h3>Previsto</h3>
-<ul>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-apps"/></svg>Todas las aplicaciones cotidianas juntas</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-phone"/></svg>Teléfono y tableta</li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones (propuesta)</li></ul></div></div>
-<div class="under">
-<p><a href="/es/status/">Ver hasta dónde llega cada parte</a></p></div></div></section>
-
+</details>
 <section id="ask-all" class="chap wide" aria-labelledby="h-ask">
 <div class="wrap">
 <h2 id="h-ask">Preguntas frecuentes</h2>
