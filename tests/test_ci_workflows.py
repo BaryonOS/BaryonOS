@@ -1902,6 +1902,29 @@ python3() {
             self.assertRegex(pinned, rf"(?m)^{tool}=\d+(\.\d+)+$")
             self.assertRegex(pinned, rf"(?m)^{tool}_SHA256=[0-9a-f]{{64}}$")
 
+    def test_emulator_library_fallback_rejects_bad_bytes_before_install(self):
+        """#1919: an unavailable bundle must never admit unchecked archive packages."""
+        action = self.actions[".github/actions/setup-qemu/action.yml"]
+        prepare, = [s for s in action["runs"]["steps"] if s["name"] == "Prepare for the newest emulators"]
+        script = prepare["run"].split('cd "$(mktemp -d)"', 1)[1]
+        fake = """
+curl() {
+    [[ ${!#} == https://archive.ubuntu.com/ubuntu/* ]] || return 22
+    echo fallback
+    while [[ $# -gt 0 && $1 != -o ]]; do shift; done
+    mkdir -p "$(dirname "$2")"
+    echo corrupt > "$2"
+}
+sudo() { echo install; }
+"""
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script], env=dict(os.environ, LC_ALL="C"),
+                                    cwd=root, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.splitlines().count("fallback"), 2)
+        self.assertIn("FAILED", result.stdout)
+        self.assertNotIn("install", result.stdout.splitlines())
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
