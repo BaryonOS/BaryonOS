@@ -83,6 +83,7 @@ enum Fault {
     LegacyNames,
     WrongObject,
     RefreshRead,
+    StatIo,
     BeforeEnqueue,
     CrashOnReceive,
     ChangedListClock,
@@ -236,6 +237,9 @@ impl Host {
         {
             let revision = volume_core::get64(&response, 32);
             response[32..40].copy_from_slice(&(revision + 1).to_le_bytes());
+        }
+        if matches!(self.fault, Fault::StatIo) && header.operation == wire::STAT {
+            response = upload::wrap(wire::error_reply(&header, EPOCH + 1, Status::Io, 0), 0);
         }
         if matches!(self.fault, Fault::RefreshRead)
             && matches!(header.operation, wire::STAT | wire::READ)
@@ -540,6 +544,24 @@ fn a_result_stays_unknown_until_the_disk_could_be_read() {
                 assert!(e.replace_volume(connection(&next, EPOCH + 1)).is_err());
                 assert!(e.is_uncertain() && e.is_dirty());
                 assert_eq!(e.save(), Err(Error::Uncertain));
+                assert_eq!(e.settle_volume(), Err(Error::Closed));
+                assert!(e.is_uncertain());
+                let next = replacement(host.disk.sectors.clone());
+                next.borrow_mut().fault = Fault::StatIo;
+                assert_eq!(
+                    e.replace_volume(connection(&next, EPOCH + 1)),
+                    Err(Error::Service(Status::Io))
+                );
+                assert!(e.is_uncertain() && e.is_dirty());
+                next.borrow_mut().fault = Fault::None;
+                e.settle_volume().unwrap();
+                assert!(!e.is_uncertain() && !e.is_dirty());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert!(next
+                    .borrow()
+                    .requests
+                    .iter()
+                    .all(|h| h.operation != wire::COMMIT));
             },
             |e, _| assert!(!e.is_dirty()),
         )

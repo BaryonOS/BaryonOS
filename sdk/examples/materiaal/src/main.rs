@@ -501,6 +501,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let window_session = support::word(656) == 1;
     let mut projects = config.projects;
     let (mut paused, mut unsettled) = (false, false);
+    let mut volume_pending = false;
     if window_session && support::word(720) & 1 != 0 {
         app.controller_mut().offer_sheets();
     }
@@ -516,12 +517,16 @@ pub extern "C" fn materiaal_main() -> ! {
         let service = Storage::read(support::word);
         if service != storage && !paused {
             storage = service;
+            volume_pending = false;
             if let Some((pid, send, receive)) = service.there {
                 // A failure is on the screen; the open text stays.
                 let wait = StorageWait::new(&config, abi);
-                let _ = connect(wait, service.epoch(), pid, send, receive)
-                    .map(|session| app.controller_mut().replace_volume(session));
+                if let Ok(session) = connect(wait, service.epoch(), pid, send, receive) {
+                    volume_pending = app.controller_mut().replace_volume(session).is_err();
+                }
             }
+        } else if volume_pending && !paused && support::word(8) % 256 == 0 {
+            volume_pending = app.controller_mut().settle_volume().is_err();
         }
         if let Some(p) = projects.as_mut().filter(|_| !paused) {
             let service = Peer::read(support::word);

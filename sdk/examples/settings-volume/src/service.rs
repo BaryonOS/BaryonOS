@@ -267,6 +267,7 @@ fn run() -> ! {
     let mut unstored = 0;
     // The last one that was written without an answer, with the revision before it.
     let (mut unanswered, mut landed) = (None, None);
+    let mut checking = false;
     support::put(40, 1);
     loop {
         tick();
@@ -288,12 +289,7 @@ fn run() -> ! {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
                 service.set_media(media(now.epoch(), pid, send, receive));
-                // It can be on the disk without an answer: read that, because sent
-                // again it would count twice.
-                landed = unanswered
-                    .take()
-                    .filter(|&(_, before)| service.media_mut().log_landed(before))
-                    .map(|(number, _)| number);
+                checking = unanswered.is_some();
                 reported -= unstored;
                 support::put(272, support::word(272) - unstored);
                 unstored = 0;
@@ -318,7 +314,18 @@ fn run() -> ! {
                 }
             }
             // The settings go first: the log only uses time without a request.
-            Err(error) if error.is_again() && incidents > reported => {
+            // A read failure says nothing about a previous commit. Keep its revision
+            // and retry while idle before replaying any incident on this connection.
+            Err(error) if error.is_again() && checking && support::word(8) % 32 == 0 => {
+                if let Some((number, before)) = unanswered {
+                    if let Ok(stored) = service.media_mut().log_landed(before) {
+                        landed = stored.then_some(number);
+                        unanswered = None;
+                        checking = false;
+                    }
+                }
+            }
+            Err(error) if error.is_again() && !checking && incidents > reported => {
                 // The kernel keeps the last eight reports.
                 let number = reported.max(incidents.saturating_sub(8));
                 support::put(272, support::word(272) + number - reported);

@@ -560,7 +560,10 @@ fn an_incident_without_an_answer_is_looked_up_and_not_counted_twice() {
         assert!(media.append(incident(2), 6).is_err());
         let before = media.log_write.unwrap();
         media.client.transport.lost.clear();
-        assert_eq!(media.log_landed(before), landed);
+        media.client.transport.fail_read = true;
+        assert_eq!(media.log_landed(before), Err(Status::Io));
+        media.client.transport.fail_read = false;
+        assert_eq!(media.log_landed(before), Ok(landed));
         assert_eq!(media.load().unwrap().0.len(), 1 + usize::from(landed));
     }
 }

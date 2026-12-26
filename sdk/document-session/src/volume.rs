@@ -2177,9 +2177,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if !project {
             self.upload = None;
         }
+        self.settle_volume()
+    }
+
+    /// Retry the read after a service replacement without resending the mutation.
+    pub fn settle_volume(&mut self) -> Result<(), Error> {
         if self.uncertain {
             self.uncertain = false;
-            if let Err(error) = self.read_result(project) {
+            if let Err(error) = self.read_result() {
                 self.uncertain = true;
                 return Err(error);
             }
@@ -2188,11 +2193,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
-    fn read_result(&mut self, project: bool) -> Result<(), Error> {
+    fn read_result(&mut self) -> Result<(), Error> {
         let Some(loaded) = self.loaded else {
             return Ok(());
         };
-        if project {
+        #[cfg(feature = "projects")]
+        if self.is_project() {
             return Ok(());
         }
         let stat = match self.stage(loaded.object, None) {

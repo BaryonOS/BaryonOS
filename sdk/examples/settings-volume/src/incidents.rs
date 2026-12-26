@@ -60,8 +60,10 @@ impl<T: Transport> VolumeMedia<T> {
     }
 
     /// Whether a write that started at this revision is on the disk after all.
-    pub fn log_landed(&mut self, before: u64) -> bool {
-        self.load().is_ok_and(|(_, revision)| revision > before)
+    pub fn log_landed(&mut self, before: u64) -> Result<bool, Status> {
+        self.load()
+            .map(|(_, revision)| revision > before)
+            .map_err(|(status, _)| status)
     }
 
     /// The log and its object revision; an empty log when nothing was ever

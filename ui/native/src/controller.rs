@@ -713,6 +713,23 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
         let saving = self.document.is_saving();
         let settled = self.document.replace_volume(session);
+        self.volume_result(saving, settled)
+    }
+
+    /// Retry the read of an unconfirmed save on the replacement connection.
+    pub fn settle_volume(&mut self) -> Result<(), Error> {
+        if !self.document.is_uncertain() || self.document.is_project() {
+            return Ok(());
+        }
+        self.document.settle_volume().map_err(Error::Storage)?;
+        self.volume_result(false, Ok(()))
+    }
+
+    fn volume_result(
+        &mut self,
+        saving: bool,
+        settled: Result<(), StorageError>,
+    ) -> Result<(), Error> {
         if settled.is_ok() {
             self.give_again();
         }
