@@ -22,6 +22,16 @@ class WindowKeyGates(unittest.TestCase):
                     serial(opened=21), serial(last=""), serial(erased=""), b""):
             self.assertFalse(gate.check(None, bad, None)[0])
 
+    def test_boot_evidence_excludes_guest_payloads_and_partial_markers(self):
+        raw = b"BOOT:EBS_OK\r\nKERNEL:ENTRY\nWINDOW:MANIFEST:PASS private\nWINDOW:GATES:PA"
+        run = dict(serial=raw, alive=True, settle_completed=False, duration_s=180.2, returncode=-15)
+        self.assertEqual(gate.boot_evidence(run), {
+            "markers": ["BOOT:EBS_OK", "KERNEL:ENTRY"], "alive_before_stop": True,
+            "settle_completed": False, "duration_s": 180.2, "qemu_exit": None})
+        run.update(serial=b"", alive=False, returncode=1)
+        self.assertEqual(gate.boot_evidence(run)["markers"], [])
+        self.assertEqual(gate.boot_evidence(run)["qemu_exit"], 1)
+
     def test_a_failed_check_is_named(self):
         self.assertEqual(gate.check(None, serial(last="WINDOW:FAIL:GATES_LEAK\n"), None),
                          (False, "WINDOW:FAIL:GATES_LEAK"))
