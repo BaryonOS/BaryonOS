@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "d6cc9f4ea586f734c25307ebc5fc31154fb2953d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-wait",
+  "task": "U04 Files feedback during changes to Recently deleted",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Interactive Files presents a saving status before deleting, restoring or purging listed files. This is partial FR-O03 evidence. Stop handling on slow media and the ordinary authenticated journey remain separate."
+}

@@ -1601,7 +1601,7 @@ impl<'a> Frame<'a> {
 
     // Share one traversal between sizing and emission in the bounded native executable.
     #[inline(never)]
-    fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
+    pub(crate) fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
         let ui: &'static Labels = &UI;
         #[cfg(not(target_os = "none"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {

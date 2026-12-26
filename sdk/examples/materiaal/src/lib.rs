@@ -458,6 +458,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
     /// Only the Acknowledged branch may deliver an event, start a storage
     /// operation, or count an applied key/mouse action.
+    #[inline(never)]
     fn deliver_acknowledged(&mut self, offer: &Offer) -> Result<bool, Error> {
         let mut envelope = InputEnvelope {
             epoch: offer.epoch(),
@@ -533,7 +534,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             }
             // Text typed now would be lost with the document that an app has got. It
             // waits in the queue until the caller has passed the notice on.
-            if self.controller.hands_over() {
+            if self.controller.hands_over() || self.controller.library_change_pending() {
                 break;
             }
             let offer = match self.input.peek() {
@@ -597,19 +598,22 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
     /// `shown`: the last step waits until the picture says that the save runs.
     fn save_step(&mut self, shown: bool) -> Result<(), Error> {
+        let library = self.controller.library_change_pending();
+        if shown
+            && (library || self.controller.document().commits_next())
+            && self.controller.presented_generation().is_none()
+            && !self.surface_failed
+            && self.held < 2 * self.geometry.tiles()
+        {
+            self.held += 1;
+            return Ok(());
+        }
+        self.held = 0;
+        if library {
+            let result = self.controller.finish_library_change();
+            return self.operation(result);
+        }
         if self.controller.document().is_saving() {
-            // During the last step this process waits for the disk, so the picture first
-            // says that the save runs. Input that keeps changing it does not hold it up.
-            if shown
-                && self.controller.document().commits_next()
-                && self.controller.presented_generation().is_none()
-                && !self.surface_failed
-                && self.held < 2 * self.geometry.tiles()
-            {
-                self.held += 1;
-                return Ok(());
-            }
-            self.held = 0;
             match self.controller.advance_save() {
                 Ok(true) => {
                     // Only save_next's validated COMMIT response reaches here.
@@ -867,7 +871,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// The diagnostic one-tile `step` contract remains unchanged.
     pub fn step_interactive(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;
+        self.controller.defer_library_changes(true);
         let input = self.input_step();
+        self.controller.defer_library_changes(false);
         self.save_step(true)?;
         let mut paint = Ok(());
         let mut budget = 4;
