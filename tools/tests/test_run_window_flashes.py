@@ -31,6 +31,13 @@ class FlashTests(unittest.TestCase):
                 self.assertEqual(result["passed"], passed)
                 self.assertLessEqual(abs(result["most_flashes"] - most), 0 if rate != 0.5 else 1)
 
+    def test_report_distinguishes_repeated_flashes_from_a_steady_scene(self) -> None:
+        self.assertEqual(blinks(0)["flash_groups_seconds"], {"luminance": [], "red": []})
+        bright = blinks(5, seconds=1, photos=20)
+        self.assertEqual(bright["flash_groups_seconds"]["luminance"], [0.2, 0.4, 0.6, 0.8])
+        self.assertEqual(bright["flash_groups_seconds"]["red"], [])
+        self.assertFalse(bright["passed"])
+
     def test_a_small_area_does_not_count(self) -> None:
         self.assertTrue(blinks(5, part=0.05)["passed"])
         self.assertFalse(blinks(5, part=0.08)["passed"])
