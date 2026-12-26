@@ -255,7 +255,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// and a closed or outstanding input or surface must keep the adapter runnable.
     /// A closed document connection has nothing left to wait for.
     pub fn can_idle(&self) -> bool {
-        let view = self.controller.view();
         let document = self.controller.document();
         self.step_succeeded
             && self.input_empty
@@ -267,10 +266,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             && !document.is_saving()
             && !document.is_uncertain()
             && !document.is_conflicted()
-            && !view.dirty
             && self.evidence.ready
-            && self.evidence.presented_generation == view.generation
-            && self.frame == view.generation
+            && self.controller.presented_generation() == Some(self.frame)
+            && self.evidence.presented_generation == self.frame
             && self.next_tile == self.geometry.tiles()
     }
     /// Read the current UI semantics from this app's own document state.
@@ -344,8 +342,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
     pub fn evidence(&self) -> Evidence {
         let mut evidence = self.evidence;
-        let view = self.controller.view();
-        evidence.ready &= !view.dirty && evidence.presented_generation == view.generation;
+        evidence.ready &=
+            self.controller.presented_generation() == Some(evidence.presented_generation);
         evidence
     }
     pub fn observation(&self) -> Observation {
@@ -426,7 +424,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let result = match operation {
             Operation::Copy => {
                 let cut = key.key == ui_core::PhysicalKey::X;
-                if cut && !self.controller.view().editable {
+                if cut && !self.controller.editable() {
                     return Ok(Some(ClipboardEffect::Feedback(
                         Status::ClipboardUnavailable,
                     )));
@@ -502,8 +500,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     && !key.modifiers.shift()
                     && !key.modifiers.super_key()
                 {
-                    self.controller
-                        .set_high_contrast(!self.controller.view().high_contrast)
+                    self.controller.toggle_high_contrast()
                 } else {
                     accepted
                 }
@@ -512,7 +509,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             Event::Appearance { high_contrast } => self
                 .controller
                 .set_language(offer.language())
-                .and_then(|()| self.controller.system_theme(high_contrast, offer.light())),
+                .and_then(|()| {
+                    self.controller
+                        .system_look(high_contrast, offer.light(), offer.text_percent())
+                }),
         };
         let accepted = result.is_ok();
         self.operation(result)?;
@@ -565,7 +565,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                             self.operation(result)?;
                         }
                         Some(ClipboardEffect::Cut) => {
-                            if self.controller.view().editable
+                            if self.controller.editable()
                                 && self.controller.clipboard_selection().is_some()
                             {
                                 let result = self.controller.insert("");
@@ -602,7 +602,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             // says that the save runs. Input that keeps changing it does not hold it up.
             if shown
                 && self.controller.document().commits_next()
-                && self.controller.view().dirty
+                && self.controller.presented_generation().is_none()
                 && !self.surface_failed
                 && self.held < 2 * self.geometry.tiles()
             {
@@ -636,13 +636,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     fn paint_step(&mut self, limit: usize) -> Result<usize, Error> {
         // Return the remaining budget when idle so the caller need not build
         // another view (including UTF-8 validation of the draft) to check it.
-        if self.surface_failed {
+        if self.surface_failed || self.controller.presented_generation().is_some() {
             return Ok(limit);
         }
         let mut view = self.controller.view();
-        if !view.dirty {
-            return Ok(limit);
-        }
         // A completed old frame never certifies a partial current paint.
         self.evidence.ready = false;
         if view.generation != self.frame {
@@ -931,7 +928,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let viewport = nieuw_os_materiaal::Viewport::new(
             u32::from(geometry.assigned.width),
             u32::from(geometry.assigned.height),
-            self.controller.view().viewport.scale(),
+            self.controller.viewport().scale(),
             geometry.epoch,
         )
         .map_err(|_| Error::Binding)?;

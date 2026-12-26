@@ -924,7 +924,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn contents(&self) -> Option<&str> {
-        self.view().contents
+        core::str::from_utf8(self.document.draft()?.contents).ok()
     }
     /// The document session works, and nothing about the stored file is unknown.
     #[inline(never)]
@@ -933,6 +933,32 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.document.is_conflicted()
             && !self.document.is_closed()
     }
+    /// The displayed generation, without inspecting the draft while the app is idle.
+    pub fn presented_generation(&self) -> Option<u64> {
+        (!self.dirty).then_some(self.generation)
+    }
+
+    pub fn viewport(&self) -> Viewport {
+        self.viewport
+    }
+
+    pub fn toggle_high_contrast(&mut self) -> Result<(), Error> {
+        self.set_high_contrast(!self.high_contrast)
+    }
+
+    pub fn editable(&self) -> bool {
+        self.editable
+            && (matches!(
+                self.screen,
+                Screen::Material | Screen::Deleted | Screen::ConfirmPurge
+            ) || self.tool == DocumentTool::Write)
+    }
+
+    #[inline(never)]
+    fn file_actions(&self, layout: &Layout) -> Option<[crate::render::FileAction; 2]> {
+        layout.file_actions(self.view())
+    }
+
     pub fn view(&self) -> View<'_> {
         let draft = self.document.draft();
         let contents = draft.and_then(|d| core::str::from_utf8(d.contents).ok());
@@ -967,11 +993,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             caret_trailing: self.caret_trailing,
             anchor: self.anchor,
             scroll: self.scroll,
-            editable: self.editable
-                && (matches!(
-                    self.screen,
-                    Screen::Material | Screen::Deleted | Screen::ConfirmPurge
-                ) || self.tool == DocumentTool::Write),
+            editable: self.editable(),
             conflicted: self.editable
                 && self.tool == DocumentTool::Write
                 && self.document.is_conflicted()
@@ -1011,12 +1033,29 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Apply a confirmed compositor theme as one presentation change. Keep a
     /// local contrast override until the system contrast setting itself changes.
     pub fn system_theme(&mut self, high_contrast: bool, light: bool) -> Result<(), Error> {
+        self.system_look(high_contrast, light, self.viewport.text_percent)
+    }
+
+    /// Reflow the open document without replacing its draft, selection or input binding.
+    pub fn system_look(
+        &mut self,
+        high_contrast: bool,
+        light: bool,
+        percent: u16,
+    ) -> Result<(), Error> {
+        let percent = percent.clamp(100, 200);
+        let resized = self.viewport.text_percent != percent;
+        if resized {
+            self.viewport.text_percent = percent;
+            self.ensure_caret();
+        }
         let previous = self.high_contrast;
         if self.system_contrast != Some(high_contrast) {
             self.system_contrast = Some(high_contrast);
             self.high_contrast = high_contrast;
         }
-        let repaint = previous != self.high_contrast
+        let repaint = resized
+            || previous != self.high_contrast
             || (!self.high_contrast && self.workspace.light != light);
         self.workspace.light = light;
         if repaint {
@@ -1098,7 +1137,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     pub fn resize(&mut self, viewport: Viewport) -> Result<(), Error> {
         self.dismiss_document_menu();
-        self.viewport = viewport;
+        self.viewport = Viewport {
+            text_percent: self.viewport.text_percent,
+            ..viewport
+        };
         #[cfg(not(target_os = "none"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_pointer();
@@ -1558,9 +1600,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(())
     }
     fn clean_operation(&mut self, write: bool) -> Result<bool, Error> {
+        let view = self.view();
         if self.screen != Screen::Editor
-            || !self.view().can_inspect
-            || (write && !self.view().editable)
+            || !view.can_inspect
+            || (write && !view.editable)
             || self.document.is_saving()
         {
             return Err(Error::InvalidInput);
@@ -2349,8 +2392,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             ),
             SemanticId::Save if self.document.is_saving() => Focus::CancelSave,
             SemanticId::History | SemanticId::OpenDocument if self.screen == Screen::Material => {
-                let [versions, open] = Layout::new(self.viewport)
-                    .file_actions(self.view())
+                let [versions, open] = self
+                    .file_actions(&Layout::new(self.viewport))
                     .ok_or(Error::InvalidInput)?;
                 if id == SemanticId::OpenDocument {
                     open.focus
@@ -2963,8 +3006,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 layout.text_left() + (at.x_64 / 64) as u32 / self.viewport.scale().factor(),
                 layout.text_top()
                     + at.row.saturating_sub(self.scroll).min(layout.rows()) as u32
-                        * design::LINE_HEIGHT
-                    + design::LINE_HEIGHT,
+                        * layout.line_height()
+                    + layout.line_height(),
             )
         });
         self.document_menu = Some(DocumentMenu {
@@ -3109,9 +3152,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.paint_damage.include(
                 Rect {
                     x: layout.editor.x,
-                    y: layout.text_top() + top as u32 * design::LINE_HEIGHT,
+                    y: layout.text_top() + top as u32 * layout.line_height(),
                     width: layout.editor.width,
-                    height: (bottom - top) as u32 * design::LINE_HEIGHT,
+                    height: (bottom - top) as u32 * layout.line_height(),
                 }
                 .physical(self.viewport.scale()),
             );
@@ -3310,7 +3353,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Called only after clipboard delivery and the original input ACK.
     /// DocumentSession performs its existing atomic size/rights validation.
     pub fn paste_clipboard(&mut self, value: &str) -> Result<(), Error> {
-        if !self.document_input_context() || !self.view().editable || value.is_empty() {
+        if !self.document_input_context() || !self.editable() || value.is_empty() {
             return Ok(());
         }
         self.insert(value)
@@ -3387,7 +3430,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::Refresh, true);
                 stops.add(Focus::Search, true);
                 stops.add(Focus::Filter, true);
-                let actions = layout.file_actions(self.view());
+                let actions = self.file_actions(&layout);
                 for i in 0..self.object_count {
                     stops.add(Focus::Object(i), true);
                     for action in actions.iter().flatten() {
@@ -3577,7 +3620,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && alt && !control && !logo {
-                if let Some([versions, _]) = Layout::new(self.viewport).file_actions(self.view()) {
+                if let Some([versions, _]) = self.file_actions(&Layout::new(self.viewport)) {
                     return self.activate_focus_semantically(versions.focus);
                 }
             }
@@ -3827,8 +3870,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let more = self.list_scroll + layout.list_rows() < self.object_count;
-                let [versions, open] = layout
-                    .file_actions(self.view())
+                let [versions, open] = self
+                    .file_actions(&layout)
                     .map_or([(Rect::default(), Focus::New, false); 2], |actions| {
                         actions.map(|action| (action.bounds, action.focus, true))
                     });
@@ -3884,7 +3927,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             let x_64 = u64::from(x.saturating_sub(layout.text_left()))
                 * u64::from(self.viewport.scale().factor())
                 * 64;
-            let row = y.saturating_sub(layout.text_top()) as usize / design::LINE_HEIGHT as usize
+            let row = y.saturating_sub(layout.text_top()) as usize / layout.line_height() as usize
                 + self.scroll;
             let next = layout
                 .text_metrics()

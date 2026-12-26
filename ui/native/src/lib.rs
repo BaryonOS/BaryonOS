@@ -47,6 +47,7 @@ pub enum GeometryError {
 /// Public display geometry, never a physical address or hardware stride.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Viewport {
+    text_percent: u16,
     width: u32,
     height: u32,
     scale: Scale,
@@ -61,6 +62,7 @@ impl Viewport {
             return Err(GeometryError::TooSmall);
         }
         Ok(Self {
+            text_percent: 100,
             width,
             height,
             scale,

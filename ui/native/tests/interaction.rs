@@ -1393,6 +1393,7 @@ fn editor_damage_covers_wrapping_selection_and_superseded_rows_impl() {
         (800, 600, Scale::Percent200),
         (768, 536, Scale::Percent100),
         (768, 536, Scale::Percent200),
+        (320, 240, Scale::Percent100),
     ] {
         let host = Host::new();
         let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -1414,6 +1415,19 @@ fn editor_damage_covers_wrapping_selection_and_superseded_rows_impl() {
             wrapped.push('a');
         }
         ui.insert(&wrapped).unwrap();
+        let normal = Frame::new(ui.view()).layout().text_font().height();
+        for percent in [125, 150, 200, 100] {
+            ui.system_look(false, false, percent).unwrap();
+            let view = ui.view();
+            let l = Frame::new(view).layout();
+            let size = l.text_font().height();
+            assert_eq!(size > normal, percent > 100);
+            let row = l.text_metrics().position(&wrapped, wrapped.len()).row;
+            assert!(row >= view.scroll && row < view.scroll + l.rows());
+            assert!(l.text_top() + size.div_ceil(scale.factor()) <= l.editor.y + l.editor.height);
+            assert_eq!(view.contents, Some(wrapped.as_str()));
+            assert_eq!(view.caret, wrapped.len());
+        }
         ui.presented(ui.view().generation, 2);
         fn snapshot(view: nieuw_os_materiaal::controller::View<'_>) -> Vec<[u32; TILE_PIXELS]> {
             let frame = Frame::new(view);
@@ -3081,3 +3095,40 @@ scenario!(
     r113_semantic_action_cancels_pending_pointer_gesture,
     r113_semantic_action_cancels_pending_pointer_gesture_impl
 );
+
+scenario!(scaled_click_after_resize, scaled_click_after_resize_impl);
+
+fn scaled_click_after_resize_impl() {
+    let host = Host::new();
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    ui.refresh().unwrap();
+    ui.create().unwrap();
+    ui.insert("one\nCafé\nthree").unwrap();
+    let normal = Frame::new(ui.view()).layout().line_height();
+    ui.system_look(false, false, 200).unwrap();
+    ui.resize(Viewport::new(800, 600, Scale::Percent100, 2).unwrap())
+        .unwrap();
+    let layout = Frame::new(ui.view()).layout();
+    assert!(layout.line_height() > normal);
+    let x = layout.text_left() + 1;
+    let y = layout.text_top() + layout.line_height() + 2;
+    let mut mouse = Ps2Mouse::new();
+    for (sequence, flags) in [(1, 0x09), (2, 0x08)] {
+        mouse.feed(flags).unwrap();
+        mouse.feed(0).unwrap();
+        let input = mouse.feed(0).unwrap().unwrap();
+        ui.deliver(envelope(sequence, 1, Event::Mouse { input, x, y }))
+            .unwrap();
+    }
+    assert_eq!(ui.view().caret, 4);
+    assert_eq!(ui.view().contents, Some("one\nCafé\nthree"));
+}
