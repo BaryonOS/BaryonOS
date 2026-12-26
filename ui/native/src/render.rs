@@ -2859,7 +2859,7 @@ impl Paint<'_> {
             return;
         }
         // Keep the real final extension visible even when the stem ends in another one.
-        let Some(mut end) = name.rfind('.').filter(|&i| {
+        let Some(mut end) = name.bytes().rposition(|b| b == b'.').filter(|&i| {
             let suffix = &name[i + 1..];
             i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
         }) else {

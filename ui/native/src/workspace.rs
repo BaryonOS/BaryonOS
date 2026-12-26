@@ -324,7 +324,7 @@ pub(crate) fn copy_name(
     let mark = UI.conflict_copy;
     let name = core::str::from_utf8(name).unwrap_or("");
     // An extension leaves room for the numbered mark and one character.
-    let dot = name.rfind('.').filter(|dot| {
+    let dot = name.bytes().rposition(|b| b == b'.').filter(|dot| {
         let extension = &name[dot + 1..];
         *dot > 0
             && !extension.is_empty()
@@ -338,7 +338,9 @@ pub(crate) fn copy_name(
         .and_then(|open| {
             let body = stem.strip_suffix(')')?;
             body.strip_suffix(open).or_else(|| {
-                let (prefix, number) = body.rsplit_once(' ')?;
+                let space = body.bytes().rposition(|b| b == b' ')?;
+                let (prefix, suffix) = body.split_at(space);
+                let number = &suffix[1..];
                 if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
                     return None;
                 }
