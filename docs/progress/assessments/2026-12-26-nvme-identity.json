@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "8d95cd6cbc2fc9a211c949493fa69c13d0b8108a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nvme-identity-1755",
+  "task": "Check the live controller identity before writing the synthetic NVMe disk, including after a reset (#1755).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The old probe wrote to a byte-identical copy behind a different emulated controller. The revised probe refused it, closed the route and preserved every byte. All 13 native QEMU cases returned raw 33. No process access, physical test or NVMe installation is claimed."
+}

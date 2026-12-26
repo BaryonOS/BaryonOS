@@ -56,6 +56,13 @@ class Nvme(unittest.TestCase):
                           if damaged[at] != good[at]], [552, len(good) - 512 + 40])
         self.assertNotIn(b"EFI PART", gate.image("no-table"))
 
+    def test_only_the_controller_name_changes_on_an_identical_disk(self):
+        self.assertEqual(gate.image("other-controller"), gate.image("port-512"))
+        original, changed = (gate.qemu_arguments(case, "qemu", "build/run/x", "pc-q35-8.2")
+                             for case in ("port-512", "other-controller"))
+        self.assertNotEqual(original, changed)
+        self.assertEqual([arg.replace("synthetic2", "synthetic") for arg in changed], original)
+
     def test_the_disk_is_an_image_of_the_run(self):
         for case in gate.CASES:
             args = gate.qemu_arguments(case, "qemu", "build/run/x", "pc-q35-8.2")
