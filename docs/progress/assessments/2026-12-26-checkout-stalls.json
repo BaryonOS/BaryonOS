@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "7bdc69aba85c28f08b7873a3ffac533b2eeef3f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-checkout",
+  "task": "Bound stalled HTTP transfers during CI selection (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The checkout change preserves full history and the existing job deadlines. No native acceptance score changes."
+}
