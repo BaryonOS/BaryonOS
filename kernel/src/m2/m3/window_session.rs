@@ -519,7 +519,7 @@ fn storage(s: &State) {
     // the data partition. Without a range that can be trusted there is no grant,
     // so the service reports no storage and no process can reach the disk.
     let disk = crate::m2::disk();
-    let start = disk.virtio_start(m5::device(), 4 + sectors);
+    let start = disk.volume_start(m5::confirmed_drive(), 4 + sectors);
     if disk != BootDisk::Unavailable {
         serial::write(match (disk, start) {
             (_, Some(_)) => b"DISK:CAPTURED\n",

@@ -621,6 +621,7 @@ dependencies = [
  "capability-core",
  "catalog-core",
  "driver-core",
+ "install-plan",
  "kernel-core",
  "nieuw-os-acpi-power",
  "nieuw-os-display-client",
