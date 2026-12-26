@@ -313,10 +313,20 @@ fn usb_works_during_a_ps2_reset_impl() {
     assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), pending);
     // Nothing gives input yet, and the service does not say that something does.
     assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), pending);
+    assert_eq!(
+        s.wait_plan(now).unwrap(),
+        source::wait::Action::Park(source::wait::Plan::until(now + 1).unwrap())
+    );
+    assert_eq!(s.wait_plan(now + 1).unwrap(), source::wait::Action::Run);
     raw.without_usb = false;
     let open = |ticket| Ok(Progress::Open { ticket });
     assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), open(1));
     assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), pending);
+    assert_eq!(
+        s.wait_plan(now).unwrap(),
+        source::wait::Action::Park(source::wait::Plan::until(now + 1).unwrap())
+    );
+    assert_eq!(s.wait_plan(now + 1).unwrap(), source::wait::Action::Run);
     let accepted = Ok(Progress::SampleAccepted);
     raw.changes.push_back([1, 4, 1, 0]);
     assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), accepted);

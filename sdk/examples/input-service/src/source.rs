@@ -142,7 +142,7 @@ impl Source {
         self.counts
     }
     /// Call after step. An EAGAIN/Idle observation permits a wait; newly
-    /// created local work, reset polling and completed replies never do.
+    /// created local work and completed replies never do. Poll resets each tick.
     pub fn wait_plan(&self, now: u64) -> Result<Action, Fatal> {
         if now < self.last_tick {
             return Err(Fatal::Clock);
@@ -268,7 +268,10 @@ impl Source {
                 let (ticket, known) = (reset.ticket, reset.usb);
                 match self.forward_change(now, raw) {
                     // USB does not work, or not yet. The reset decides what follows.
-                    Err(Fatal::Raw(RawError::Runtime(Error::Kernel(-14)))) => Ok(Progress::Pending),
+                    Err(Fatal::Raw(RawError::Runtime(Error::Kernel(-14)))) => {
+                        self.blocked = Blocked::RawIdle;
+                        Ok(Progress::Pending)
+                    }
                     Err(error) => Err(error),
                     Ok(Some(value))
                         if matches!(
@@ -282,8 +285,13 @@ impl Source {
                     {
                         Ok(Progress::Pending)
                     }
-                    Ok(_) if known => Ok(Progress::Pending),
-                    Ok(_) => {
+                    Ok(change) => {
+                        if change.is_none() {
+                            self.blocked = Blocked::RawIdle;
+                        }
+                        if known {
+                            return Ok(Progress::Pending);
+                        }
                         if let Some(reset) = self.resetting.as_mut() {
                             reset.usb = true;
                         }

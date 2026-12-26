@@ -445,7 +445,8 @@ mod tests {
         s.step(1, &mut raw, &mut m.peers[0]).unwrap();
         // The reset still has to be asked for.
         s.step(2, &mut raw, &mut m.peers[0]).unwrap();
-        assert_eq!(s.wait_plan(2).unwrap(), Action::Run);
+        assert_eq!(parked(&s, 2).deadline(), 3);
+        assert_eq!(s.wait_plan(3).unwrap(), Action::Run);
         raw.pending = false;
         sync(&mut s, &mut raw, &mut m, 3);
         let p = parked(&s, 3);

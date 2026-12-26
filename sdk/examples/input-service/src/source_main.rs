@@ -8,8 +8,8 @@ use nieuw_os_display_client::{InputClient, NativeTransport};
 use nieuw_os_native_input_service::{
     boot::{self, SourceBoot},
     source::{
-        wait::{self, Action, Interest, Mode, Plan},
-        Progress, Source,
+        wait::{self, Action, Interest, Mode},
+        Progress, Source, EXCHANGE_TICKS,
     },
     Ipc, NativeIpc,
 };
@@ -57,9 +57,7 @@ fn run() -> ! {
     loop {
         let now = native::monotonic_ticks().unwrap_or_else(|_| fail(4, Some(&boot)));
         if let Some(message) = &pending_ready {
-            if now.saturating_sub(ready_started)
-                > nieuw_os_native_input_service::source::EXCHANGE_TICKS
-            {
+            if now.saturating_sub(ready_started) > EXCHANGE_TICKS {
                 fail(9, Some(&boot));
             }
             match io.send(boot.registry, message) {
@@ -104,13 +102,17 @@ fn run() -> ! {
         }
         let action = if mode == Mode::Wait {
             let fresh = native::monotonic_ticks().unwrap_or_else(|_| fail(4, Some(&boot)));
-            if pending_ready.is_some() {
-                Action::Run
-            } else {
-                source
-                    .wait_plan(fresh)
-                    .unwrap_or_else(|_| fail(10, Some(&boot)))
+            let mut action = source
+                .wait_plan(fresh)
+                .unwrap_or_else(|_| fail(10, Some(&boot)));
+            if let (Some(_), Action::Park(plan)) = (&pending_ready, &mut action) {
+                let deadline = wait::expires_after(ready_started, EXCHANGE_TICKS)
+                    .unwrap_or_else(|_| fail(9, Some(&boot)));
+                plan.sooner(deadline)
+                    .and_then(|_| plan.add(Interest::Send(boot.registry)))
+                    .unwrap_or_else(|_| fail(10, Some(&boot)));
             }
+            action
         } else {
             Action::Run
         };
