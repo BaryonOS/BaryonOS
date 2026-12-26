@@ -1496,6 +1496,45 @@ fn a_copy_with_a_lost_answer_stays_an_unsaved_draft() {
 }
 
 #[test]
+fn edits_to_a_recovered_copy_survive_a_later_save_failure() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    for committed in [true, false] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            let first = stat(host, 0);
+            if committed {
+                host.borrow_mut().drop_commit = true;
+                assert!(duplicate(ui).is_err());
+            } else {
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::DuplicateDocument);
+                assert!(ui.view().saving);
+                ui.volume_ended();
+            }
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            assert_eq!(stat(&next, 1).present, committed);
+            assert_eq!(ui.view().document_dirty, !committed);
+            ui.insert("new").unwrap();
+            let edited = opened(ui);
+            assert!(ui.view().document_dirty);
+            next.borrow_mut()
+                .refuse
+                .push((wire::BEGIN, 0, VolumeStatus::Full));
+            assert_eq!(
+                ui.save(),
+                Err(Error::Storage(StorageError::Service(VolumeStatus::Full)))
+            );
+            assert_eq!(opened(ui), edited);
+            next.borrow_mut().refuse.clear();
+            ui.save().unwrap();
+            finish(ui).unwrap();
+            assert_eq!(next.borrow_mut().bytes(1), edited.1.as_bytes());
+            assert!(stat(&next, 0) == first);
+        });
+    }
+}
+
+#[test]
 fn a_stored_copy_without_its_groups_is_called_saved() {
     use nieuw_os_document_session::volume::Error as StorageError;
     for lost in [false, true] {

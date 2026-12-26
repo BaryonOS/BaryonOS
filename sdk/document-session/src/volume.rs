@@ -1147,6 +1147,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         loaded.revision = stat.revision;
         loaded.original_length = stat.length;
         loaded.created = false;
+        self.copied = None;
         self.buffers.original.copy_from_slice(self.buffers.staging);
         self.conflict = false;
         self.forget_history();
@@ -2199,6 +2200,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let project = false;
         // The save of a project runs in the project service.
         if !project {
+            // The interrupted copy survives as an editable draft. A later
+            // save failure must never roll those edits back to the source.
+            self.copied = None;
             self.upload = None;
         }
     }
