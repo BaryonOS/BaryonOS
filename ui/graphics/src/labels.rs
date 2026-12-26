@@ -843,7 +843,7 @@ catalog! {
     ins_photo: "Photograph the page, write down the code or read it aloud. This page contains no device identifiers.", "Maak een foto van de pagina, schrijf de code op of lees hem voor. Op deze pagina staan geen apparaatkenmerken.";
     ins_off_and_on: "Turn the computer off completely, wait a moment and start it again.", "Zet de computer helemaal uit, wacht even en start hem opnieuw.";
     ins_ask_help: "Keep the code and ask for help if you still cannot install Baryon OS.", "Bewaar de code en vraag om hulp als je Baryon OS nog steeds niet kunt installeren.";
-    ins_keep_chip: "Do not clear the security chip. It can hold the only key to files on this computer.", "Do not clear the security chip. It can hold the only key to files on this computer.";
+    ins_keep_chip: "Do not clear the security chip. It can hold the only key to files on this computer.", "Wis de beveiligingschip niet. Die kan de enige sleutel tot bestanden op deze computer bevatten.";
     ins_chip_why: "Baryon OS keeps the key to your files in the security chip.", "Baryon OS bewaart de sleutel van je bestanden in de beveiligingschip.";
     ins_c0_why: "The installation cannot start. The reason is not known.", "De installatie kan niet beginnen. De reden is niet bekend.";
     ins_c1_do: "Turn on the security chip in the settings of the computer (firmware). It can be called TPM 2.0, PTT or fTPM. If it is not there, ask the maker of the computer.", "Zet de beveiligingschip aan in de instellingen van de computer (firmware). Hij kan TPM 2.0, PTT of fTPM heten. Staat hij er niet, vraag het dan aan de maker van de computer.";

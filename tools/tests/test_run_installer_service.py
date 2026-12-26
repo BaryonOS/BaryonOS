@@ -20,6 +20,21 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
     return data
 
 
+class HelpCode(unittest.TestCase):
+    def test_enter_changes_the_page_and_escape_restores_the_refusal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            for name in ("before-2", "before-3", "end"):
+                (path / f"start-no-token-{name}.ppm").write_bytes(b"refusal")
+            with self.assertRaises(ValueError):
+                runner.check_code_page(path)
+            (path / "start-no-token-before-3.ppm").write_bytes(b"code")
+            runner.check_code_page(path)
+            (path / "start-no-token-end.ppm").write_bytes(b"code")
+            with self.assertRaises(ValueError):
+                runner.check_code_page(path)
+
+
 class PowerCuts(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

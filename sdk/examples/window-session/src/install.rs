@@ -554,9 +554,12 @@ impl Installer {
         self.seen = visible.then(|| self.seen.unwrap_or(now));
     }
     fn open(&mut self, screen: Screen, focus: Option<Control>) {
+        // The code page belongs to the same refusal, including any failed power action.
+        if !matches!(screen, Screen::Code(_)) && !matches!(self.screen, Screen::Code(_)) {
+            self.unrestarted = None;
+        }
         self.screen = screen;
         self.focus = focus;
-        self.unrestarted = None;
         self.unseen();
         self.changed();
     }
@@ -651,12 +654,17 @@ impl Installer {
     /// Nothing counts before it was visible, and consent only after a second,
     /// as for every question of the system.
     pub fn activate(&mut self, control: Control, now: u64) -> Option<Request> {
-        if !self.ready(control, now) {
+        // Init owns the first power request. Its reply carries no action identifier.
+        if self.leaving.is_some() || !self.ready(control, now) {
             return None;
         }
         match control {
             Control::ChooseDrive => {
-                self.lost = false;
+                if self.lost {
+                    // The plan showed the lost choice instead of the empty-list reason.
+                    self.forget();
+                    self.lost = false;
+                }
                 let index = self.chosen().map_or(0, |(index, _)| index);
                 self.first = index / self.fits * self.fits;
                 self.open(Screen::Where, None);

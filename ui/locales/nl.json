@@ -3189,9 +3189,9 @@
    "status": "machine-translated"
   },
   "ins_keep_chip": {
-   "text": "Wis de beveiligingschip niet. Daarin kan de enige sleutel staan van bestanden op deze computer.",
+   "text": "Wis de beveiligingschip niet. Die kan de enige sleutel tot bestanden op deze computer bevatten.",
    "source": "7c9bbd4e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_chip_why": {
    "text": "Baryon OS bewaart de sleutel van je bestanden in de beveiligingschip.",

@@ -457,6 +457,22 @@ fn a_small_drive_is_told_how_much_is_needed() {
 }
 
 #[test]
+fn losing_the_target_shows_the_warning_then_checks_again() {
+    let mut installer = installer(&[blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    act(&mut installer, Control::Drive(0));
+    list(&mut installer, &[]);
+    assert!(texts(&installer).join(" ").contains(UI.ins_lost));
+    assert!(matches!(
+        act(&mut installer, Control::ChooseDrive),
+        Some(Request::Look)
+    ));
+    list(&mut installer, &[]);
+    assert_eq!(installer.screen(), Screen::Cannot(Cannot::NoDrive));
+    assert!(!installer.has(Control::Install));
+}
+
+#[test]
 fn a_change_of_the_drive_voids_the_choice() {
     let mut larger = blank();
     larger.capacity_sectors += 1;
@@ -637,6 +653,36 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
         // A choice asks the service again, which gives the same answer.
         let look = act(&mut installer, Control::ChooseDrive);
         assert!(matches!(look, Some(Request::Look)));
+    }
+}
+
+#[test]
+fn the_first_power_request_owns_the_screen_until_init_answers() {
+    for (first, other) in [
+        (Control::Restart, Control::Shutdown),
+        (Control::Shutdown, Control::Restart),
+    ] {
+        let mut installer = Installer::new();
+        hear(&mut installer, Message::Cannot(2));
+        let page = installer.screen();
+        assert!(act(&mut installer, first).is_some());
+        assert!(click(&mut installer, other).is_none());
+        assert!(act(&mut installer, first).is_none());
+        assert!(act(&mut installer, Control::Code).is_none());
+        assert!(key(&mut installer, PhysicalKey::Escape).is_none());
+        assert_eq!(installer.screen(), page);
+        assert_eq!(installer.shutting_down(), first == Control::Shutdown);
+
+        installer.restart_refused();
+        assert_eq!(installer.unrestarted(), Some(first));
+        act(&mut installer, Control::Code);
+        assert!(matches!(installer.screen(), Screen::Code(_)));
+        assert_eq!(installer.unrestarted(), None);
+        key(&mut installer, PhysicalKey::Escape);
+        assert_eq!(installer.screen(), page);
+        assert_eq!(installer.unrestarted(), Some(first));
+        assert!(act(&mut installer, other).is_some());
+        assert_eq!(installer.unrestarted(), None);
     }
 }
 
