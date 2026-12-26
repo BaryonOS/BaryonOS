@@ -931,7 +931,7 @@ fn current_result_can_be_selected_by_pointer_or_shortcut_and_copied_over_existin
                     scale,
                 )
                 .unwrap();
-                let bounds = Layout::new(view).result_bounds(scale);
+                let bounds = Layout::new(view).result_bounds(view.scale());
                 let (x, y) = (
                     g.assigned.x + (bounds.x + 8) * scale,
                     g.assigned.y + (bounds.y + 8) * scale,
@@ -1940,5 +1940,62 @@ fn history_requires_a_complete_click_and_reuses_the_answer_without_recalculating
         assert_eq!(a.model().expression(), "4");
         assert_eq!(a.model().evaluations(), 1);
         assert!(h.borrow().engine.check_invariants());
+    }
+}
+
+#[test]
+fn the_stacked_memory_button_accepts_presses_and_repaints() {
+    use nieuw_os_calculator::{
+        model::Model,
+        render::{Layout, Viewport},
+    };
+    for percent in [100, 125, 150, 200] {
+        let view = Viewport::with_text(320 * percent / 100, 184 * percent / 100, 1, percent as u16)
+            .unwrap();
+        assert_eq!(u32::from(view.scale().percent()), percent);
+        let layout = Layout::new(view);
+        let memory = layout.memory_button();
+        let (x, y) = (memory.x + memory.width / 2, memory.y + memory.height / 2);
+        let mut model = Model::new();
+        model.focus_gained();
+        assert!(model.presented(model.generation()));
+        let target = layout.bar_hit(x, y);
+        model.pointer(target, true, false);
+        assert!(model
+            .paint_damage(view)
+            .intersects(x * view.scale(), y * view.scale(), 1, 1));
+        assert!(layout.history.contains(x, y));
+        model.pointer(target, false, true);
+        assert!(model.memory_open());
+    }
+}
+
+#[test]
+fn short_windows_keep_the_result_clear_of_the_keys_and_notice() {
+    use nieuw_os_calculator::render::{Layout, Viewport};
+    for display in [1, 2] {
+        for percent in [100, 125, 150, 200] {
+            for height in [183, 184, 239, 240, 268, 360] {
+                let pixels = |n: u32| (n * display * percent).div_ceil(100);
+                let Some(view) =
+                    Viewport::with_text(pixels(320), pixels(height), display, percent as u16)
+                else {
+                    continue;
+                };
+                let layout = Layout::new(view);
+                let result = layout.result_bounds(view.scale());
+                let status = layout.status_bounds(view.scale());
+                assert!(result.y + result.height <= status.y);
+                for index in 0..20 {
+                    let key = layout.button(index);
+                    assert!(result.y + result.height <= key.y);
+                    assert!(
+                        !status.contains(key.x, key.y),
+                        "{display} {percent} {height} {status:?} {key:?}"
+                    );
+                    assert_eq!(layout.hit(key.x, key.y), Some(index));
+                }
+            }
+        }
     }
 }

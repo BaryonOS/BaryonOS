@@ -332,7 +332,7 @@ const VIEWS: [(u32, u32, u32); 6] = [
 /// is cut, covered or moved fails.
 fn line(pixels: &[u32], view: Viewport) -> Vec<u32> {
     let layout = Layout::new(view);
-    let title = Font::new(Size::Title, Weight::Semibold, view.scale() == 2);
+    let title = Font::new(Size::Title, Weight::Semibold, view.scale().display() == 2);
     let top = layout.result_y * view.scale();
     (top..top + title.height())
         .flat_map(|y| {
@@ -351,7 +351,7 @@ fn drawn(
     value: &str,
     [surface, text, muted]: [u32; 3],
 ) -> Option<Vec<u32>> {
-    let double = view.scale() == 2;
+    let double = view.scale().display() == 2;
     let small = Font::new(Size::Small, Weight::Regular, double);
     let font = Font::new(size, Weight::Semibold, double);
     let title = Font::new(Size::Title, Weight::Semibold, double);

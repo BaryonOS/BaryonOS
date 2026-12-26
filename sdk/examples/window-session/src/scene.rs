@@ -21,6 +21,7 @@ use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
 use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
+use crate::input::Shown;
 use crate::orbit::Orbit;
 use crate::settings;
 #[cfg(any(test, not(feature = "sign-in")))]
@@ -1917,10 +1918,10 @@ impl Scene {
     /// between Dark and Light still invalidates the surround without a notification.
     pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
         let changed = delivered != Some(self.shell.high_contrast());
-        let previous = (!changed).then_some(damage.legacy_theme);
+        let previous = damage.legacy_look.filter(|_| !changed);
         let theme = self.theme_change(previous, damage)?;
-        damage.legacy_theme = theme;
-        changed.then_some(theme.0 == settings::Theme::Contrast)
+        damage.legacy_look = Some(theme);
+        changed.then_some(theme.theme == settings::Theme::Contrast)
     }
 
     /// The system appearance to deliver to every app: the confirmed shown value
@@ -1928,13 +1929,13 @@ impl Scene {
     /// compositor also corrects apps that kept an older value. A change damages
     /// the whole viewport: a Settings page change damages only its panel, while
     /// the surround changes colour too.
-    pub fn theme_change(
-        &self,
-        delivered: Option<(settings::Theme, &'static str)>,
-        damage: &mut Damage,
-    ) -> Option<(settings::Theme, &'static str)> {
+    pub fn theme_change(&self, delivered: Option<Shown>, damage: &mut Damage) -> Option<Shown> {
         self.shell.confirmed_high_contrast()?;
-        let shown = (self.shell.settings().theme(), UI.language_tag);
+        let shown = Shown::new(
+            self.shell.settings().theme(),
+            self.shell.text_percent(),
+            self.shell.reduced_motion,
+        );
         if delivered == Some(shown) {
             return None;
         }
@@ -3925,7 +3926,7 @@ pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
     outline: [Rect; 4],
-    legacy_theme: (settings::Theme, &'static str),
+    legacy_look: Option<Shown>,
     width: u32,
     height: u32,
     cursor: usize,
@@ -3945,7 +3946,7 @@ impl Damage {
             bits: [0; 128],
             title_control: None,
             outline: [Rect::default(); 4],
-            legacy_theme: (settings::Theme::Dark, ""),
+            legacy_look: None,
             width,
             height,
             cursor: 0,

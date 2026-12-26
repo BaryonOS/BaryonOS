@@ -58,6 +58,8 @@ pub struct App<I: Transport, S: Transport> {
     next_tile: u64,
     clipboard_enabled: bool,
     retained_enabled: bool,
+    /// What the person chose; the viewport has the step that fits in the window.
+    text_percent: u16,
     /// Wanted SUR1 cursor wire code; `None` until `enable_cursor`.
     cursor: Option<u32>,
 }
@@ -104,6 +106,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             next_tile: 0,
             clipboard_enabled: false,
             retained_enabled: false,
+            text_percent: 100,
             cursor: None,
         })
     }
@@ -295,6 +298,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                     increment(&mut self.evidence.input_acks)?;
                     if let Event::Appearance { high_contrast } = offer.event() {
                         self.model.system_theme(high_contrast, offer.light());
+                        self.set_text_percent(offer.text_percent());
                         if nieuw_os_graphics::text::labels::set_language(offer.language()) {
                             self.model.force_full_repaint();
                         }
@@ -482,6 +486,20 @@ impl<I: Transport, S: Transport> App<I, S> {
         let surface = self.surface.retire().map_err(Error::Cleanup);
         input.and(surface)
     }
+    fn set_text_percent(&mut self, percent: u16) {
+        if self.text_percent == percent {
+            return;
+        }
+        self.text_percent = percent;
+        let view = self.viewport;
+        let next =
+            Viewport::with_text(view.width(), view.height(), view.scale().display(), percent);
+        if let Some(next) = next.filter(|next| next.scale() != view.scale()) {
+            self.viewport = next;
+            self.model.cancel_pointer();
+            self.model.force_full_repaint();
+        }
+    }
     /// Ends the presentation for another window size: the endpoints stay open for
     /// `rebind_presentation` with a later epoch. `false` when one was closed.
     pub fn release_presentation(&mut self) -> bool {
@@ -513,10 +531,11 @@ impl<I: Transport, S: Transport> App<I, S> {
             let _ = surface.close();
             return Err(Error::Binding);
         }
-        let Some(viewport) = Viewport::new(
+        let Some(viewport) = Viewport::with_text(
             u32::from(geometry.assigned.width),
             u32::from(geometry.assigned.height),
-            self.viewport.scale(),
+            self.viewport.scale().display(),
+            self.text_percent,
         ) else {
             let _ = input.close();
             let _ = surface.close();

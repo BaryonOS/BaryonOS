@@ -1237,7 +1237,7 @@ fn run() -> ! {
         if let Some(shown) = scene.theme_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
-                    .push_theme(shown.0, shown.1, appearance.map(|old| old.0))
+                    .push_look(shown, appearance)
                     .unwrap_or_else(|_| fail(43));
             }
             appearance = Some(shown);

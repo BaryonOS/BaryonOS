@@ -1246,13 +1246,42 @@ fn contrast_only_clients_keep_their_contract_across_base_theme_changes() {
         assert_eq!(change, notification);
         bit = change.or(bit);
         theme = scene.theme_change(theme, &mut modern);
-        assert_eq!(theme, Some((expected, UI.language_tag)));
+        assert_eq!(
+            theme.map(|shown| (shown.theme, shown.language)),
+            Some((expected, UI.language_tag))
+        );
         assert!(legacy.has_pending() && modern.has_pending());
         while legacy.next_tile().is_some() {}
         while modern.next_tile().is_some() {}
         assert_eq!(scene.appearance_change(bit, &mut legacy), None);
         assert_eq!(scene.theme_change(theme, &mut modern), None);
         assert!(!legacy.has_pending() && !modern.has_pending());
+    }
+}
+
+#[test]
+fn the_confirmed_size_and_motion_change_even_when_the_colour_stays_the_same() {
+    use nieuw_os_window_session::scene::{Damage, Scene};
+    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    let mut damage = Damage::new(D.0, D.1).unwrap();
+    let mut shown = None;
+    for (stored, step, motion) in [
+        (100, 100, false),
+        (125, 125, false),
+        (175, 150, false),
+        (175, 150, true),
+        (200, 200, true),
+    ] {
+        scene.shell = connected(
+            COMMITTED,
+            record(RecordTheme::Dark, stored, motion, Contrast::Standard),
+        );
+        shown = scene.theme_change(shown, &mut damage);
+        assert_eq!(
+            shown.map(|s| (s.text_percent, s.reduced_motion)),
+            Some((step, motion))
+        );
+        assert_eq!(scene.theme_change(shown, &mut damage), None);
     }
 }
 
@@ -1273,7 +1302,10 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         committed_light()
     ));
     let mut delivered = scene.theme_change(None, &mut damage);
-    assert_eq!(delivered, Some((Theme::Light, UI.language_tag)));
+    assert_eq!(
+        delivered.map(|shown| (shown.theme, shown.language)),
+        Some((Theme::Light, UI.language_tag))
+    );
     for (action, before, after, theme) in [
         (UI.reset_settings, Chrome::LIGHT, Chrome::DARK, Theme::Dark),
         (UI.undo_reset, Chrome::DARK, Chrome::LIGHT, Theme::Light),
@@ -1287,7 +1319,10 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         assert!(deliver(&mut scene.shell, &frame, COMMITTED, set.value));
         assert_eq!(scene.shell.chrome(), after);
         delivered = scene.theme_change(delivered, &mut damage);
-        assert_eq!(delivered, Some((theme, UI.language_tag)));
+        assert_eq!(
+            delivered.map(|shown| (shown.theme, shown.language)),
+            Some((theme, UI.language_tag))
+        );
         assert_eq!(scene.theme_change(delivered, &mut damage), None);
         assert!(damage.has_pending());
     }

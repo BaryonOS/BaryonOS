@@ -14,7 +14,7 @@ host-oracle = []
 locale-nl = ["nieuw-os-graphics/locale-nl"]
 
 [dependencies]
-nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-scale"] }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
 nieuw-os-input-client = { path = "../../input-client" }
 nieuw-os-input-core = { path = "../../../services/input-core" }
@@ -47,5 +47,10 @@ opt-level = 2
 
 [profile.release]
 panic = "abort"
+# Within the fixed code budget; only the letters and shapes need to be fast.
+opt-level = "s"
 codegen-units = 1
 lto = false
+
+[profile.release.package.nieuw-os-graphics]
+opt-level = 3

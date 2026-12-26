@@ -3,7 +3,7 @@
 use crate::decimal::{self, MAX_INPUT};
 use crate::exact::{self, Answer};
 use crate::render::{Layout, Rect, Viewport};
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::{text::labels::UI, Scale};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
 /// The word of key 9 depends on the language: `UI.delete`.
@@ -314,13 +314,13 @@ impl PaintDamage {
                     && u64::from(r.y) < u64::from(y) + u64::from(height)
             })
     }
-    fn push(&mut self, rect: Rect, scale: u32) {
+    fn push(&mut self, rect: Rect, scale: Scale) {
         if rect.width != 0 && rect.height != 0 {
             self.rects[self.length] = Rect {
                 x: rect.x * scale,
                 y: rect.y * scale,
-                width: rect.width * scale,
-                height: rect.height * scale,
+                width: scale.span(rect.x, rect.width),
+                height: scale.span(rect.y, rect.height),
             };
             self.length += 1;
         }
@@ -635,7 +635,7 @@ impl Model {
                     width: viewport.width(),
                     height: viewport.height(),
                 },
-                1,
+                Scale::from(1),
             );
             return out;
         }
