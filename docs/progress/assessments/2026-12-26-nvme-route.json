@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "71d0edd7f5dd610f6868333d4107fdc4387de483",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nvme-route-1755",
+  "task": "Refuse a shared bridge or a conflicting register window before opening an NVMe controller (issue 1755)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The PCI route checks protect other devices during controller startup and shutdown. Host models, QEMU bridge tests and native NVMe probes cover this step. Installation and persistent user storage on NVMe still require separate integration and acceptance."
+}
