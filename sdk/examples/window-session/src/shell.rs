@@ -256,10 +256,9 @@ const KEY_BYTES: usize = GROUPS * 5 - 1;
 const COPY_MS: u64 = 600_000;
 /// How long the screen waits for an answer of the enrolment service.
 const ENROL_MS: u64 = 60_000;
-/// How long it waits for the last answer. The service saves the records and reads them
-/// back, and waits up to `STORE_SECS` for each. The screen must not end before it: only
-/// then does an empty list mean that no account was made.
-const SAVE_MS: u64 = 240_000;
+/// The service checks that both places are empty, saves and reads back. Allow
+/// three storage waits at 100 Hz plus 30 seconds for the other enrolment work.
+const SAVE_MS: u64 = 3 * nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS * 10 + 30_000;
 /// When the screen says that the save takes longer than usual.
 const SLOW_SAVE_MS: u64 = 10_000;
 /// How far the recovery key of a new profile is.
@@ -7086,6 +7085,10 @@ mod profile_input_tests {
                 assert_eq!(shell.notice(), UI.fs_saving);
                 assert!(shell.advance_time(start + SLOW_SAVE_MS));
                 assert_eq!(shell.notice(), UI.setup_slow);
+                // A slow preflight read, save and read-back can each use the full budget.
+                shell.advance_time(start + 315_000);
+                assert_eq!(shell.page(), Page::RecoveryCopy);
+                assert_eq!(shell.notice(), UI.setup_slow);
                 assert!(!shell.advance_time(start + SAVE_MS - 1));
                 assert!(if silent {
                     shell.advance_time(start + SAVE_MS)
@@ -7097,6 +7100,8 @@ mod profile_input_tests {
                     (Page::Users, UI.setup_unknown)
                 );
                 assert!(shell.accounts_reply(list));
+                assert_eq!(shell.notice(), notice, "{silent}");
+                shell.advance_time(start + SAVE_MS + 1);
                 assert_eq!(shell.notice(), notice, "{silent}");
             }
         }
