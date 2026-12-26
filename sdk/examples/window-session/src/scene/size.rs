@@ -618,7 +618,8 @@ impl Scene {
     pub(super) fn restore_size(&mut self, index: usize) {
         let normal = self.sizes.normal[index];
         if let Some((body, place)) = self.sizes.last[index].take() {
-            if place.is_some() {
+            // Reopening at full size must not remember the temporary startup bounds.
+            if place.is_some() && place != Some(Place(0, 0)) {
                 // The line that it shares with another window can have moved meanwhile.
                 self.place_window(index, place);
             } else {

@@ -412,6 +412,12 @@ class WindowRunnerTests(unittest.TestCase):
             changed=bytearray(raw);changed[header+(y*1280+x)*3]^=1
             self.assertEqual(window.changed_outside(raw,bytes(changed),window.BODY),expected)
 
+    def test_resize_requires_a_new_frame_from_the_same_app(self):
+        before = dict(PID=8, GEN=12, FRAMES=6)
+        for change in ({}, dict(GEN=13), dict(FRAMES=7), dict(PID=9, GEN=13, FRAMES=7)):
+            self.assertFalse(window.new_app_frame(before, before | change))
+        self.assertTrue(window.new_app_frame(before, dict(PID=8, GEN=13, FRAMES=7)))
+
     def test_capture_sync_waits_for_every_app_frame_and_reads_only_the_latest(self):
         def comp(material, calculator, *, retired=0, ready=1, generation=1):
             prefix="WINDOW:COMPOSITOR:"

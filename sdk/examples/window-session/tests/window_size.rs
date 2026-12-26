@@ -1025,3 +1025,30 @@ fn an_app_that_opens_again_stands_at_the_line_as_it_is_now() {
     settle(&mut desk);
     fill_the_desktop(&desk, 0, 1, false);
 }
+
+#[test]
+fn reopening_a_full_window_keeps_its_previous_tile() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    desk.arrow(PhysicalKey::Right);
+    desk.follow(1);
+    let tile = desk.scene.windows[1].body;
+    let modifiers = KeyboardModifiers {
+        left_super: true,
+        ..Default::default()
+    };
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(1);
+    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    desk.scene
+        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+    desk.follow(1);
+    assert_eq!(desk.scene.frame(1).width, 1280);
+    desk.key(PhysicalKey::F11, modifiers);
+    desk.follow(1);
+    assert_eq!(desk.scene.windows[1].body, tile);
+}
