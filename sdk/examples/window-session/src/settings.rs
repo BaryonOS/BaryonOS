@@ -719,7 +719,7 @@ impl Settings {
         };
         let nav = (width / 3).min(264);
         // At the usual size a long name is shortened; larger letters get the button.
-        let room = (nav - 24 - sign - 26) * scale;
+        let room = nav.saturating_sub(24 + sign + 26) * scale;
         let whole = || {
             let names = categories(&UI).into_iter().map(|(name, _)| name);
             names
@@ -789,7 +789,17 @@ impl Settings {
             && view.persistent
             && self.changed.is_none();
         let rows = self.items(list, view).count();
-        let places = (rows + usize::from(waits)).max(1) as u32;
+        // Keep the existing spacing of the preference rows. On a wide page
+        // Reset and Undo can share the last row if both labels fit in full.
+        let half = flow.width.saturating_sub(12) / 2;
+        let paired = self.category == ACCESSIBILITY
+            && flow.l.nav != 0
+            && view.query.is_empty()
+            && view.persistent
+            && [UI.reset_settings, UI.undo_reset, UI.undo_change]
+                .iter()
+                .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
+        let places = (rows + usize::from(waits) - usize::from(paired)).max(1) as u32;
         let mut heights = [0; ROWS];
         for turns in [false, true] {
             if turns {
@@ -804,6 +814,9 @@ impl Settings {
                     .sum()
             };
             flow.count = flow.lines + rows;
+            if flow.count == 0 {
+                return flow;
+            }
             let content = if list {
                 top
             } else {
@@ -817,7 +830,9 @@ impl Settings {
                 let lines = label_lines(label, body, (flow.width - flow.l.sign - 26) * scale);
                 *height =
                     (gap.min(52) - 8).max(flow.l.row) + (lines.count() as u32 - 1) * flow.l.line;
-                total += gap.max(*height + 8);
+                if !paired || target != Target::UndoChange {
+                    total += gap.max(*height + 8);
+                }
             }
             let place = |flow: &mut Flow, first: usize| {
                 flow.first = first;
@@ -852,6 +867,15 @@ impl Settings {
             if !turns {
                 if total <= flow.l.end + 8 {
                     place(&mut flow, 0);
+                    if paired {
+                        let reset = rows - 1 - usize::from(self.changed.is_some());
+                        flow.rows[reset].width = half;
+                        if self.changed.is_some() {
+                            let mut undo = flow.rows[reset];
+                            undo.x += (half + 12) as i32;
+                            flow.rows[reset + 1] = undo;
+                        }
+                    }
                     flow.after = flow.count;
                     return flow;
                 }
@@ -881,7 +905,7 @@ impl Settings {
                 if at < flow.first {
                     place(&mut flow, at);
                 }
-                while flow.after <= at {
+                while flow.after <= at && flow.first < at {
                     let first = flow.first + 1;
                     place(&mut flow, first);
                 }
@@ -896,6 +920,7 @@ impl Settings {
     /// Keep what is in view, before an event changes the focus.
     pub fn settle(&mut self, area: Rect, scale: u32, view: View<'_>) {
         let flow = self.flow(area, scale, view);
+        self.list = flow.list;
         (self.first, self.compact) = (flow.first, flow.l.nav == 0);
     }
     /// The buttons that show what is before and after the view, and whether there is any.
@@ -937,9 +962,17 @@ impl Settings {
                 }
             }
         }
+        let first_new = self.first;
         let flow = self.flow(area, scale, view);
         self.first = flow.first;
-        let row = flow.rows.iter().position(|row| row.width != 0);
+        // A short final page can include rows from the preceding page.
+        // Focus the first new row so focus tracking keeps the requested page.
+        let start = if forward {
+            first_new.saturating_sub(flow.lines)
+        } else {
+            0
+        };
+        let row = (start..ROWS).find(|&i| flow.rows[i].width != 0);
         row.map_or(still, |row| before + row)
     }
     /// Whether Tab passes this control: a page in a list that is closed.

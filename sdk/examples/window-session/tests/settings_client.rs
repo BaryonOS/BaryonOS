@@ -1824,3 +1824,77 @@ fn rejected_text_size_keeps_the_confirmed_scale_after_resync() {
     assert_eq!(shell.text_percent(), 125);
     assert_eq!(shell.notice(), UI.settings_not_saved);
 }
+
+#[test]
+fn compact_search_reaches_each_result_in_order() {
+    let mut shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 200, false, Contrast::Standard),
+    );
+    click(&mut shell, UI.find_settings);
+    assert_eq!(shell.focus(), 0);
+    key(&mut shell, PhysicalKey::S);
+    let count = shell.controls(D.0, D.1, D.2).iter().flatten().count() - 2;
+    assert!(count > 1);
+    for expected in 1..=count {
+        key(&mut shell, PhysicalKey::Tab);
+        assert_eq!(shell.focus(), expected);
+        assert!(
+            shell.controls(D.0, D.1, D.2)[expected]
+                .unwrap()
+                .bounds
+                .width
+                > 0
+        );
+    }
+}
+
+#[test]
+fn compact_page_down_exposes_reset() {
+    let mut shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 200, false, Contrast::Standard),
+    );
+    let visible = |s: &Shell| {
+        s.controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .any(|c| c.label == UI.reset_settings && c.bounds.width > 0)
+    };
+    assert!(!visible(&shell));
+    key(&mut shell, PhysicalKey::PageDown);
+    assert!(visible(&shell));
+    key(&mut shell, PhysicalKey::PageUp);
+    assert!(!visible(&shell));
+}
+
+#[test]
+fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
+    let mut shell = connected(
+        COMMITTED,
+        record(RecordTheme::Dark, 100, false, Contrast::Standard),
+    );
+    let bounds = |s: &Shell, label: &str| {
+        s.controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .find(|c| c.label == label)
+            .unwrap()
+            .bounds
+    };
+    let reset = bounds(&shell, UI.reset_settings);
+    let motion = bounds(&shell, motion_label(&shell));
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(bounds(&shell, UI.reset_settings), reset);
+    assert_eq!(bounds(&shell, motion_label(&shell)), motion);
+    let undo = bounds(&shell, UI.undo_change);
+    assert_eq!(undo.y, reset.y);
+    assert!(reset.width > 0 && reset.x + (reset.width as i32) < undo.x);
+    click(&mut shell, UI.undo_change);
+    assert_eq!(
+        request(&mut shell).0.value,
+        record(RecordTheme::Dark, 100, false, Contrast::Standard)
+    );
+}

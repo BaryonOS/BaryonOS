@@ -731,3 +731,21 @@ fn settings_page_keys_move_only_when_another_page_is_available() {
     assert!(current.bounds.width > 0);
     assert_ne!(state.turn(false, area, 1, view), next);
 }
+
+#[test]
+fn compact_empty_search_on_a_small_panel_has_no_page() {
+    let mut state = Settings::new();
+    state.text_percent = 200;
+    let view = View {
+        query: "no-such-category",
+        focus: 0,
+        reduced_motion: false,
+        pointer: (settings::PointerSize::Standard, false),
+        app_count: 5,
+        network_detail: "",
+        persistent: true,
+    };
+    for width in [800, 200] {
+        assert!(state.turns(Rect::new(0, 0, width, 112), 1, view).is_none());
+    }
+}
