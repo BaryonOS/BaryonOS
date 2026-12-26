@@ -22,7 +22,8 @@ pub struct Reports {
 }
 
 impl Reports {
-    pub fn reconnect(&mut self) {
+    pub fn reconnect<T: Transport>(&mut self, media: &mut VolumeMedia<T>) {
+        media.log_write = self.unanswered;
         if self.checking() {
             self.replaced = true;
         } else {
@@ -42,6 +43,7 @@ impl Reports {
             return;
         };
         self.unanswered = None;
+        media.log_write = None;
         if stored {
             self.confirm();
         } else if self.replaced {
@@ -69,7 +71,7 @@ impl Reports {
     ) {
         let stored = incident.is_some_and(|incident| media.append(incident, now).is_ok());
         self.reported = number + 1;
-        self.unanswered = media.log_write.take();
+        self.unanswered = media.log_write;
         if stored {
             self.confirm();
         }
@@ -88,7 +90,14 @@ impl<T: Transport> VolumeMedia<T> {
             return Err(Status::Range);
         }
         match self.try_append(incident, now) {
-            Err(Status::Full | Status::Quota) if self.make_room() => self.try_append(incident, now),
+            Err(status @ (Status::Full | Status::Quota)) => {
+                self.log_write = None;
+                if self.make_room() {
+                    self.try_append(incident, now)
+                } else {
+                    Err(status)
+                }
+            }
             result => result,
         }
     }
@@ -170,7 +179,9 @@ impl<T: Transport> VolumeMedia<T> {
     /// reads: the settings keep their previous record in the other slot. A
     /// chunk is free only after a second commit, so all objects take part.
     pub(crate) fn make_room(&mut self) -> bool {
+        // PURGE advances the log revision too. Keep it stable until the answer is known.
         self.domain == SYSTEM_DOMAIN
+            && self.log_write.is_none()
             && (0..=SLOT).any(|slot| {
                 let object = self.object(slot);
                 let revision = self.client.stat(object).map_or(0, |stat| stat.revision);

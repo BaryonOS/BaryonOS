@@ -314,14 +314,18 @@ impl Host {
         self.engine.send(2, self.reply_send, &message).unwrap();
     }
 
-    fn seed(&mut self, object: u64, content: &[u8]) {
+    fn direct(&mut self) -> Client<impl CoreTransport + '_> {
         struct Direct<'a>(&'a mut Service, &'a mut MemoryDisk);
         impl CoreTransport for Direct<'_> {
             fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
                 Ok(self.0.handle(0, request, self.1))
             }
         }
-        let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 100_000);
+        Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 100_000)
+    }
+
+    fn seed(&mut self, object: u64, content: &[u8]) {
+        let mut client = self.direct();
         let revision = client.stat(object).map_or(0, |s| s.revision);
         client
             .write(
@@ -516,6 +520,53 @@ fn a_version_of_another_writer_after_the_lost_reply_is_a_conflict() {
                 assert_eq!(e.view_stored(), Ok(3));
             },
         )
+    });
+}
+
+#[test]
+fn undo_before_reconciliation_keeps_the_restored_contents() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, host| {
+                let next = replacement(host.disk.sectors.clone());
+                next.borrow_mut().fault = Fault::StatIo;
+                assert_eq!(
+                    e.replace_volume(connection(&next, EPOCH + 1)),
+                    Err(Error::Service(Status::Io))
+                );
+                e.replace_contents(b"old").unwrap();
+            },
+            |e, _| {
+                assert_eq!(e.draft().unwrap().contents, b"old");
+                assert!(e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 3 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn undo_before_reconciliation_conflicts_with_a_later_write_or_deletion() {
+    run(|| {
+        for deleted in [false, true] {
+            after_lost_reply(
+                true,
+                |e, host| {
+                    e.replace_contents(b"old").unwrap();
+                    if deleted {
+                        assert_eq!(host.direct().delete(0, 2), Ok(3));
+                    } else {
+                        host.seed(0, b"theirs");
+                    }
+                },
+                |e, _| {
+                    assert_eq!(e.draft().unwrap().contents, b"old");
+                    assert!(e.is_conflicted());
+                    assert_eq!(e.save(), Err(Error::Conflict));
+                },
+            );
+        }
     });
 }
 

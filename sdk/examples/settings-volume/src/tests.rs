@@ -585,7 +585,7 @@ fn an_unanswered_incident_is_checked_before_the_next_write() {
 
     media.client.transport.lost = vec![(wire::COMMIT, false, Status::Unknown)];
     reports.append(&mut media, 1, Some(incident(2)), 2);
-    reports.reconnect();
+    reports.reconnect(&mut media);
     assert_eq!(reports.next(2), None);
     media.client.transport.lost.clear();
     reports.check(&mut media);
@@ -595,6 +595,43 @@ fn an_unanswered_incident_is_checked_before_the_next_write() {
     assert_eq!(reports.next(2), None);
     let (log, revision) = media.load().unwrap();
     assert_eq!((log.len(), revision), (2, 2));
+}
+
+#[test]
+fn making_room_before_reconciliation_cannot_confirm_a_lost_incident() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    let mut reports = incidents::Reports::default();
+    let object = media.object(incidents::SLOT) as usize;
+    reports.append(&mut media, 0, Some(incident(0)), 0);
+    let earlier = media.client.transport.service.table().entries[object].current;
+    reports.append(&mut media, 1, Some(incident(1)), 1);
+    media.client.transport.lost = vec![(wire::COMMIT, false, Status::Unknown)];
+    reports.append(&mut media, 2, Some(incident(2)), 2);
+    media.client.transport.lost.clear();
+    let mut local = media.client.transport;
+    // Before #1598 the system domain retained earlier versions.
+    let mut table = *local.service.table();
+    table.entries[object].history[0] = earlier;
+    table.entries[object].history_count = 1;
+    let slot = Table::slot(table.generation);
+    for index in 0..volume_core::table::copy_sectors(table.format) {
+        let sector = volume_core::table::address(slot, index);
+        local.disk.sectors[sector as usize] = table.encode_sector(index);
+    }
+    local.service = Service::recover(EPOCH, false, &mut local.disk).unwrap();
+    let mut media = VolumeMedia::new(
+        Client::new(local, EPOCH, 50_000),
+        volume_core::SYSTEM_DOMAIN,
+    );
+    reports.reconnect(&mut media);
+    media.client.transport.fail_read = true;
+    reports.check(&mut media);
+    media.client.transport.fail_read = false;
+    let _ = media.make_room();
+    reports.check(&mut media);
+    assert_eq!(reports.next(3), Some(2));
+    assert_eq!(reports.counts(), (2, 0));
+    assert!(media.make_room());
 }
 
 #[test]

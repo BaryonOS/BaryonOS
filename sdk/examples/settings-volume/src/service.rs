@@ -289,7 +289,7 @@ fn run() -> ! {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
                 service.set_media(media(now.epoch(), pid, send, receive));
-                reports.reconnect();
+                reports.reconnect(service.media_mut());
                 publish_counts(reports.counts());
             }
         }

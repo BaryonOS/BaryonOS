@@ -1125,11 +1125,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// version stays in the history. A name that the draft did not change
     /// follows the stored one. A still newer version refuses the save again.
     pub fn keep_draft(&mut self) -> Result<(), Error> {
+        self.rebase_draft(self.renamed())
+    }
+
+    fn rebase_draft(&mut self, keep_name: bool) -> Result<(), Error> {
         self.editable()?;
         let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
-        let renamed = self.renamed();
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
-        if !renamed {
+        if !keep_name {
             loaded.name = stat.name;
             loaded.name_length = stat.name_length;
         }
@@ -1347,6 +1350,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn discard_changes(&mut self) -> Result<(), Error> {
         self.idle()?;
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
+        // Only an explicit discard gives up a draft restored to its old contents.
+        self.sent = None;
         if loaded.created {
             self.loaded = None;
             self.copied = None;
@@ -2113,7 +2118,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 })
             }
             Err(e) => {
-                self.sent = committing.then(|| Sent {
+                let error = self.failed(e, committing);
+                self.sent = (committing && self.uncertain).then(|| Sent {
                     id: upload.id,
                     revision: loaded.revision + 1,
                     length: loaded.length,
@@ -2122,7 +2128,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                         &self.buffers.draft[..loaded.length],
                     ),
                 });
-                Err(self.failed(e, committing))
+                Err(error)
             }
         }
     }
@@ -2214,10 +2220,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_project() {
             return Ok(());
         }
+        // An undo can match the old bytes while a newer version is on disk.
+        let keep = self.sent.is_some() || self.is_dirty();
         let stat = match self.stage(loaded.object, None) {
             Ok(stat) => stat,
             Err(Error::NotFound { revision, .. }) => {
-                if !self.is_dirty() {
+                if !keep {
                     self.unload();
                 } else if !loaded.created || revision != loaded.revision {
                     self.conflict = true;
@@ -2230,9 +2238,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             }
             Err(error) => return Err(error),
         };
-        if !self.is_dirty() {
-            self.place_staged(loaded.object, &stat);
-        } else if self.sent
+        if self.sent
             == Some(Sent {
                 id: stat.request_id,
                 revision: stat.revision,
@@ -2242,7 +2248,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         {
             // The draft may have changed since. It is now a change of what was saved.
             self.stored = Some(stat);
-            self.keep_draft()?;
+            self.rebase_draft(true)?;
+        } else if !keep {
+            self.place_staged(loaded.object, &stat);
         } else if stat.revision != loaded.revision {
             self.conflict = true;
         }
