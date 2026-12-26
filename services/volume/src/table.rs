@@ -1465,9 +1465,12 @@ pub fn recover_or_unclaimed(
                 if empty {
                     // The loop puts other sectors in the buffer.
                     ahead.length = 0;
-                    let end = sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5);
-                    // Of a v7 table nothing lies directly behind copy 0.
-                    let start = if v7 { TABLE_SECTORS } else { DATA_START };
+                    // An unmarked v7 range can hold foreign data beyond the legacy pools.
+                    let (start, end) = if v7 {
+                        (TABLE_SECTORS, sectors)
+                    } else {
+                        (DATA_START, sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5))
+                    };
                     for first in (start..end).step_by(CHUNK_SECTORS as usize) {
                         let length = (end - first).min(CHUNK_SECTORS) as usize * SECTOR;
                         let bytes = &mut ahead.bytes[..length];

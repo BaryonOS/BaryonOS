@@ -378,14 +378,19 @@ fn an_app_leaves_room_for_files() {
 
 #[test]
 fn something_else_on_the_range_is_refused_and_not_written() {
-    let mut disk = Sparse::default();
-    disk.durable.insert(300, [9; SECTOR]);
-    let before = disk.durable.clone();
-    let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
-    assert_eq!(service.mount_large(&mut disk, SMALL, VOLUME), Ok(true));
-    let refused = save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 10);
-    assert_eq!(refused, Err(Status::Foreign));
-    assert!(disk.durable == before && disk.pending.is_empty());
+    let page = volume_core::page::Layout::of(SMALL)
+        .unwrap()
+        .sector(0, false);
+    for sector in [300, page, SMALL - 1] {
+        let mut disk = Sparse::default();
+        disk.durable.insert(sector, [9; SECTOR]);
+        let before = disk.durable.clone();
+        let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+        assert_eq!(service.mount_large(&mut disk, SMALL, VOLUME), Ok(true));
+        let refused = save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 10);
+        assert_eq!(refused, Err(Status::Foreign));
+        assert!(disk.durable == before && disk.pending.is_empty());
+    }
     // Without a random number no volume is made.
     let mut disk = Sparse::default();
     let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
