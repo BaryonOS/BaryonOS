@@ -551,9 +551,8 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         let panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, UI.dark);
         scene.mark_shell_damage((true, scene.shell.hidden, panel), &mut damage);
-        let shown = scene.theme_change(delivered, &mut damage);
         assert_eq!(
-            shown.map(|look| (look.theme, look.language)),
+            scene.theme_change(delivered, &mut damage),
             Some((Theme::Light, UI.language_tag))
         );
         repaint(&scene, &pixels, &mut damage, &mut screen);
@@ -649,7 +648,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
 #[test]
 fn a_local_contrast_change_in_settings_repaints_the_surround() {
     use nieuw_os_graphics::text::labels::UI;
-    use nieuw_os_window_session::{input::Shown, settings::categories};
+    use nieuw_os_window_session::settings::categories;
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     let (w, h, s) = (scene.width, scene.height, scene.scale);
@@ -657,8 +656,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
     let delivered = scene.theme_change(None, &mut damage);
-    let shown = |theme| Some(Shown::new(theme, 100, true));
-    assert_eq!(delivered, shown(Theme::Dark));
+    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag)));
     assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, categories(&UI)[8].0);
@@ -674,7 +672,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert!(scene.shell.high_contrast());
     assert_eq!(
         scene.theme_change(delivered, &mut damage),
-        shown(Theme::Contrast)
+        Some((Theme::Contrast, UI.language_tag))
     );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(

@@ -640,7 +640,7 @@ impl Model {
             return out;
         }
         let layout = Layout::new(viewport);
-        let scale = viewport.scale();
+        let scale = viewport.text_scale();
         // Proportional glyphs and intermediate scrolls share the whole field.
         if self.damage.expression_full
             || self.damage.caret_min != self.damage.caret_max

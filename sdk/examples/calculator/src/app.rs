@@ -253,8 +253,8 @@ impl<I: Transport, S: Transport> App<I, S> {
                         self.want_cursor(CURSOR_DEFAULT);
                     } else {
                         let (x, y) = (
-                            (x - r.x) / self.viewport.scale(),
-                            (y - r.y) / self.viewport.scale(),
+                            (x - r.x) / self.viewport.text_scale(),
+                            (y - r.y) / self.viewport.text_scale(),
                         );
                         let layout = Layout::new(self.viewport);
                         // The editable expression shows the text pointer.
@@ -275,14 +275,17 @@ impl<I: Transport, S: Transport> App<I, S> {
                             self.model.pointer(hit, down, up);
                         } else if layout.history.contains(x, y) {
                             self.model.pointer(layout.bar_hit(x, y), down, up);
-                        } else if layout.result_bounds(self.viewport.scale()).contains(x, y) && down
+                        } else if layout
+                            .result_bounds(self.viewport.text_scale())
+                            .contains(x, y)
+                            && down
                         {
                             self.model.command(Command::SelectResult);
                         } else if layout.expression.contains(x, y) {
                             let position = render::expression_caret_at(
                                 &self.model,
                                 layout,
-                                self.viewport.scale(),
+                                self.viewport.text_scale(),
                                 x,
                             );
                             self.model.caret_at(position, down, input.buttons.left());
@@ -492,9 +495,8 @@ impl<I: Transport, S: Transport> App<I, S> {
         }
         self.text_percent = percent;
         let view = self.viewport;
-        let next =
-            Viewport::with_text(view.width(), view.height(), view.scale().display(), percent);
-        if let Some(next) = next.filter(|next| next.scale() != view.scale()) {
+        let next = Viewport::with_text(view.width(), view.height(), view.scale(), percent);
+        if let Some(next) = next.filter(|next| next.text_scale() != view.text_scale()) {
             self.viewport = next;
             self.model.cancel_pointer();
             self.model.force_full_repaint();
@@ -534,7 +536,7 @@ impl<I: Transport, S: Transport> App<I, S> {
         let Some(viewport) = Viewport::with_text(
             u32::from(geometry.assigned.width),
             u32::from(geometry.assigned.height),
-            self.viewport.scale().display(),
+            self.viewport.scale(),
             self.text_percent,
         ) else {
             let _ = input.close();

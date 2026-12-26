@@ -1918,10 +1918,10 @@ impl Scene {
     /// between Dark and Light still invalidates the surround without a notification.
     pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
         let changed = delivered != Some(self.shell.high_contrast());
-        let previous = damage.legacy_look.filter(|_| !changed);
+        let previous = (!changed).then_some(damage.legacy_theme);
         let theme = self.theme_change(previous, damage)?;
-        damage.legacy_look = Some(theme);
-        changed.then_some(theme.theme == settings::Theme::Contrast)
+        damage.legacy_theme = theme;
+        changed.then_some(theme.0 == settings::Theme::Contrast)
     }
 
     /// The system appearance to deliver to every app: the confirmed shown value
@@ -1929,7 +1929,21 @@ impl Scene {
     /// compositor also corrects apps that kept an older value. A change damages
     /// the whole viewport: a Settings page change damages only its panel, while
     /// the surround changes colour too.
-    pub fn theme_change(&self, delivered: Option<Shown>, damage: &mut Damage) -> Option<Shown> {
+    pub fn theme_change(
+        &self,
+        delivered: Option<(settings::Theme, &'static str)>,
+        damage: &mut Damage,
+    ) -> Option<(settings::Theme, &'static str)> {
+        self.shell.confirmed_high_contrast()?;
+        let shown = (self.shell.settings().theme(), UI.language_tag);
+        if delivered == Some(shown) {
+            return None;
+        }
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(shown)
+    }
+    /// A size or motion change alone updates opted-in apps without repainting the surround.
+    pub fn look_change(&self, delivered: Option<Shown>, damage: &mut Damage) -> Option<Shown> {
         self.shell.confirmed_high_contrast()?;
         let shown = Shown::new(
             self.shell.settings().theme(),
@@ -1939,7 +1953,7 @@ impl Scene {
         if delivered == Some(shown) {
             return None;
         }
-        damage.mark(Rect::new(0, 0, self.width, self.height));
+        self.theme_change(delivered.map(|old| (old.theme, old.language)), damage);
         Some(shown)
     }
     pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
@@ -3926,7 +3940,7 @@ pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
     outline: [Rect; 4],
-    legacy_look: Option<Shown>,
+    legacy_theme: (settings::Theme, &'static str),
     width: u32,
     height: u32,
     cursor: usize,
@@ -3946,7 +3960,7 @@ impl Damage {
             bits: [0; 128],
             title_control: None,
             outline: [Rect::default(); 4],
-            legacy_look: None,
+            legacy_theme: (settings::Theme::Dark, ""),
             width,
             height,
             cursor: 0,

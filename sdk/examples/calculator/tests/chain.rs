@@ -1952,7 +1952,7 @@ fn the_stacked_memory_button_accepts_presses_and_repaints() {
     for percent in [100, 125, 150, 200] {
         let view = Viewport::with_text(320 * percent / 100, 184 * percent / 100, 1, percent as u16)
             .unwrap();
-        assert_eq!(u32::from(view.scale().percent()), percent);
+        assert_eq!(u32::from(view.text_scale().percent()), percent);
         let layout = Layout::new(view);
         let memory = layout.memory_button();
         let (x, y) = (memory.x + memory.width / 2, memory.y + memory.height / 2);
@@ -1961,9 +1961,12 @@ fn the_stacked_memory_button_accepts_presses_and_repaints() {
         assert!(model.presented(model.generation()));
         let target = layout.bar_hit(x, y);
         model.pointer(target, true, false);
-        assert!(model
-            .paint_damage(view)
-            .intersects(x * view.scale(), y * view.scale(), 1, 1));
+        assert!(model.paint_damage(view).intersects(
+            x * view.text_scale(),
+            y * view.text_scale(),
+            1,
+            1
+        ));
         assert!(layout.history.contains(x, y));
         model.pointer(target, false, true);
         assert!(model.memory_open());
@@ -1983,8 +1986,8 @@ fn short_windows_keep_the_result_clear_of_the_keys_and_notice() {
                     continue;
                 };
                 let layout = Layout::new(view);
-                let result = layout.result_bounds(view.scale());
-                let status = layout.status_bounds(view.scale());
+                let result = layout.result_bounds(view.text_scale());
+                let status = layout.status_bounds(view.text_scale());
                 assert!(result.y + result.height <= status.y);
                 for index in 0..20 {
                     let key = layout.button(index);

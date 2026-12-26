@@ -100,7 +100,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     scene.shell.connect_settings(PID, 9, 300, 0);
     answer(&mut scene.shell, COMMITTED, Some(stored));
     let mut damage = Damage::new(D.0, D.1).unwrap();
-    let shown = scene.theme_change(None, &mut damage);
+    let shown = scene.look_change(None, &mut damage);
     assert_eq!(
         shown.map(|s| (s.theme, s.language)),
         Some((Theme::Light, own))
@@ -130,7 +130,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     answer(&mut scene.shell, COMMITTED, Some(stored));
     assert_eq!(UI.language_tag, own);
     assert_eq!(scene.shell.notice(), UI.settings_not_saved);
-    assert_eq!(scene.theme_change(shown, &mut damage), None);
+    assert_eq!(scene.look_change(shown, &mut damage), None);
 
     // Once stored, the same page has the other words and every app is told.
     click(&mut scene.shell, UI.language);
@@ -151,7 +151,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     };
     assert!(shows(&scene.shell, UI.language));
     assert!(!shows(&scene.shell, old));
-    let shown = scene.theme_change(shown, &mut damage);
+    let shown = scene.look_change(shown, &mut damage);
     assert_eq!(
         shown.map(|s| (s.theme, s.language)),
         Some((Theme::Light, other))

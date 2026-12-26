@@ -61,7 +61,11 @@ impl Viewport {
     pub const fn height(self) -> u32 {
         self.height
     }
-    pub const fn scale(self) -> Scale {
+    /// Display multiplier, independent of the chosen text size.
+    pub const fn scale(self) -> u32 {
+        self.scale.display()
+    }
+    pub const fn text_scale(self) -> Scale {
         self.scale
     }
     pub fn new(width: u32, height: u32, display: u32) -> Option<Self> {
@@ -1018,23 +1022,44 @@ impl Paint<'_> {
         if value.is_empty() || !area.intersects(self.canvas.bounds()) {
             return;
         }
-        let lines = (area.height / font.height()).max(1);
-        // Without room for all of it, only the whole sentences that fit.
-        let ends = value.match_indices(". ").map(|(at, _)| at + 1);
-        let fits = |end: &usize| {
-            let mut count = 0;
-            wrap(&value[..*end], font, area.width, |_| count += 1) && count <= lines
-        };
-        let end = ends.chain([value.len()]).take_while(fits).last();
+        let text = fitting_notice(value, font, area.width, area.height);
         let mut y = area.y;
-        wrap(
-            &value[..end.unwrap_or(value.len())],
-            font,
-            area.width,
-            |line| {
-                self.canvas.text(area.x, y, line, font, color);
-                y += font.height() as i32;
-            },
+        wrap(text, font, area.width, |line| {
+            self.canvas.text(area.x, y, line, font, color);
+            y += font.height() as i32;
+        });
+    }
+}
+
+/// Show only complete sentences, including when a single word is too wide.
+fn fitting_notice(value: &str, font: Font, width: u32, height: u32) -> &str {
+    let lines = height / font.height();
+    let ends = value.match_indices(". ").map(|(at, _)| at + 1);
+    let fits = |end: &usize| {
+        let mut count = 0;
+        wrap(&value[..*end], font, width, |_| count += 1) && count <= lines
+    };
+    &value[..ends
+        .chain([value.len()])
+        .take_while(fits)
+        .last()
+        .unwrap_or(0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notices_never_extend_past_the_last_whole_sentence_that_fits() {
+        let font = Font::new(Size::Small, Weight::Regular, false);
+        let width = font.measure("Saved.");
+        let height = font.height();
+        assert_eq!(
+            fitting_notice("Saved. More information.", font, width, height),
+            "Saved."
         );
+        assert_eq!(fitting_notice("Saved.", font, width - 1, height), "");
+        assert_eq!(fitting_notice("Saved.", font, width, height - 1), "");
     }
 }

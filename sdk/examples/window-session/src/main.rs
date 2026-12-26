@@ -1234,7 +1234,7 @@ fn run() -> ! {
             }
         }
         // Only a confirmed, shown setting can reach app presentation.
-        if let Some(shown) = scene.theme_change(appearance, &mut damage) {
+        if let Some(shown) = scene.look_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
                     .push_look(shown, appearance)

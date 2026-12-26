@@ -189,7 +189,7 @@ fn every_text_is_whole_and_readable() {
                 let Some(view) = Viewport::with_text(w, h, display, percent) else {
                     continue;
                 };
-                assert_eq!(view.scale().percent(), percent);
+                assert_eq!(view.text_scale().percent(), percent);
                 for (name, model) in &states {
                     // The keys and their colours do not depend on the language.
                     let key = name.starts_with("button") || name.starts_with("tab");

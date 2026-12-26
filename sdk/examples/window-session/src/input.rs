@@ -246,19 +246,49 @@ impl Queue {
         }
         Ok(())
     }
+    /// Legacy producer for base colour, contrast and language only.
+    pub fn push_theme(
+        &mut self,
+        theme: Theme,
+        language: &str,
+        previous: Option<Theme>,
+    ) -> Result<(), Error> {
+        let look = Look {
+            light: theme == Theme::Light,
+            language: language.as_bytes().try_into().unwrap_or_default(),
+            ..Look::default()
+        };
+        self.push_appearance(theme, look, previous, true)
+    }
+
     pub fn push_look(&mut self, shown: Shown, previous: Option<Shown>) -> Result<(), Error> {
-        let high_contrast = shown.theme == Theme::Contrast;
         let look = Look {
             light: shown.theme == Theme::Light,
             reduced_motion: shown.reduced_motion,
             language: shown.language.as_bytes().try_into().unwrap_or_default(),
             text_percent: shown.text_percent,
         };
-        if previous.is_some_and(|old| (old.theme == Theme::Contrast) == high_contrast)
+        let theme_changed =
+            previous.is_none_or(|old| (old.theme, old.language) != (shown.theme, shown.language));
+        self.push_appearance(
+            shown.theme,
+            look,
+            previous.map(|old| old.theme),
+            theme_changed,
+        )
+    }
+
+    fn push_appearance(
+        &mut self,
+        theme: Theme,
+        look: Look,
+        previous: Option<Theme>,
+        theme_changed: bool,
+    ) -> Result<(), Error> {
+        let high_contrast = theme == Theme::Contrast;
+        if previous.is_some_and(|old| (old == Theme::Contrast) == high_contrast)
             && self.peek != Some(Operation::PeekLook)
-            && !(self.peek == Some(Operation::PeekTheme)
-                && previous
-                    .is_some_and(|old| (old.theme, old.language) != (shown.theme, shown.language)))
+            && !(self.peek == Some(Operation::PeekTheme) && theme_changed)
         {
             // Before the first PEEK, update the queued initial appearance in
             // place. A legacy binding never receives a notification of
@@ -537,7 +567,7 @@ mod tests {
         let empty = q.handle(42, &extended).unwrap();
         assert_eq!(word(&empty, 24), 1);
         assert_eq!(empty[6], 50);
-        q.push_look(shown(Theme::Light, "en"), None).unwrap();
+        q.push_theme(Theme::Light, "en", None).unwrap();
         let reply = q.refresh(&empty).unwrap();
         assert_eq!(&reply[40..43], &[5, 0, 1]);
         assert_eq!(reply[6], 50);
@@ -643,16 +673,14 @@ mod tests {
     fn only_theme_peek_observes_base_changes_including_before_first_offer() {
         for op in [Operation::Peek, Operation::PeekTheme] {
             let mut q = Queue::new(42, 1, 7).unwrap();
-            q.push_look(shown(Theme::Dark, "en"), None).unwrap();
-            q.push_look(shown(Theme::Light, "en"), Some(shown(Theme::Dark, "en")))
-                .unwrap();
+            q.push_theme(Theme::Dark, "en", None).unwrap();
+            q.push_theme(Theme::Light, "en", Some(Theme::Dark)).unwrap();
             let first = q.handle(42, &req(op, 1, 0)).unwrap();
             let light = u8::from(op == Operation::PeekTheme);
             assert_eq!(&first[40..43], &[5, 0, light]);
             q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
                 .unwrap();
-            q.push_look(shown(Theme::Dark, "en"), Some(shown(Theme::Light, "en")))
-                .unwrap();
+            q.push_theme(Theme::Dark, "en", Some(Theme::Light)).unwrap();
             assert_eq!(q.has_pending(), light == 1);
             let other = if light == 1 {
                 Operation::Peek
@@ -671,14 +699,13 @@ mod tests {
     fn overflow_preserves_the_contrast_edge_and_latest_base_together() {
         let mut q = Queue::new(42, 1, 7).unwrap();
         q.handle(42, &req(Operation::PeekTheme, 1, 0)).unwrap();
-        q.push_look(shown(Theme::Contrast, "en"), None).unwrap();
-        q.push_look(shown(Theme::Dark, "en"), Some(shown(Theme::Contrast, "en")))
+        q.push_theme(Theme::Contrast, "en", None).unwrap();
+        q.push_theme(Theme::Dark, "en", Some(Theme::Contrast))
             .unwrap();
         for _ in 2..CAPACITY {
             q.push(Event::PointerLeave).unwrap();
         }
-        q.push_look(shown(Theme::Light, "en"), Some(shown(Theme::Dark, "en")))
-            .unwrap();
+        q.push_theme(Theme::Light, "en", Some(Theme::Dark)).unwrap();
         for (id, expected) in [(2, [3, 3, 0]), (4, [5, 1, 0]), (6, [5, 0, 1])] {
             let offer = q.handle(42, &req(Operation::PeekTheme, id, 0)).unwrap();
             assert_eq!(&offer[40..43], &expected);
@@ -692,17 +719,14 @@ mod tests {
         for op in [Operation::Peek, Operation::PeekTheme] {
             let themed = op == Operation::PeekTheme;
             let mut q = Queue::new(42, 1, 7).unwrap();
-            q.push_look(shown(Theme::Contrast, "en"), None).unwrap();
+            q.push_theme(Theme::Contrast, "en", None).unwrap();
             let first = q.handle(42, &req(op, 1, 0)).unwrap();
             let sent = |tag: &[u8; 2]| if themed { *tag } else { [0; 2] };
             assert_eq!(first[43..45], sent(b"en"));
             q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
                 .unwrap();
-            q.push_look(
-                shown(Theme::Contrast, "nl"),
-                Some(shown(Theme::Contrast, "en")),
-            )
-            .unwrap();
+            q.push_theme(Theme::Contrast, "nl", Some(Theme::Contrast))
+                .unwrap();
             assert_eq!(q.has_pending(), themed);
             // Input that is dropped does not take the language with it.
             q.cancel(CancelReason::FocusLost).unwrap();
