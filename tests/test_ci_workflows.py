@@ -926,6 +926,12 @@ tar() { echo extracted; exit 99; }
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_native_audio_fetches_sdk_before_offline_catalog_build(self):
+        steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
+        commands = "\n".join(step.get("run", "") for step in steps)
+        self.assertLess(commands.index("cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml"),
+                        commands.index("--kernel-feature \"test-h03-audio-"))
+
     def test_native_audio_reports_are_required_individually(self):
         """#1853: the absent-device case shares the PCM build but has its own report."""
         steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
