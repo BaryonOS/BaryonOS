@@ -1272,3 +1272,26 @@ fn growth_leaves_room_for_the_current_picture_until_the_new_one_arrives() {
     settle(&mut desk);
     assert_eq!(desk.scene.windows[1].body, grown);
 }
+
+#[test]
+fn maximizing_before_the_text_resize_binds_retains_the_original_size() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    let original = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 125);
+    desk.scene.settle_board(false, &mut desk.damage);
+    let grown = desk.asked(1);
+    desk.arrow(PhysicalKey::Up);
+    let full = desk.scene.coming_body(1);
+    assert!(full.width > grown.0);
+    desk.bind(1);
+    desk.fill(1, full.width, full.height);
+    desk.arrow(PhysicalKey::Down);
+    settle(&mut desk);
+    let normal = desk.scene.windows[1].body;
+    assert_eq!((normal.width, normal.height), grown);
+    confirmed_size(&mut desk, 100);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, original);
+}

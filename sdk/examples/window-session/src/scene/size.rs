@@ -286,7 +286,8 @@ impl Scene {
             return false;
         }
         self.sizes.wanted[index] = Some(Wanted {
-            growth: None,
+            // A placement may replace a text resize before the app binds it.
+            growth: running.and_then(|wanted| wanted.growth),
             body,
             offset,
             place,
