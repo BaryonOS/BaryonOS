@@ -72,6 +72,14 @@ pub fn in_use<A: PciConfigAccess, const N: usize>(
     access: &mut A,
     ranges: [(bool, u64, u64); N],
 ) -> Result<bool, ConfigError> {
+    in_use_on_route(access, ranges, &[])
+}
+
+pub(crate) fn in_use_on_route<A: PciConfigAccess, const N: usize>(
+    access: &mut A,
+    ranges: [(bool, u64, u64); N],
+    route: &[PciAddress],
+) -> Result<bool, ConfigError> {
     let mut searches = ranges.map(|(memory, start, end)| Search {
         start,
         end,
@@ -91,7 +99,7 @@ pub fn in_use<A: PciConfigAccess, const N: usize>(
                 };
                 let present = access.read_u32(address, 0)? as u16 != u16::MAX;
                 if present {
-                    visit(access, address, search)?;
+                    visit(access, address, search, route)?;
                 }
                 // The others exist only when the first says so.
                 if function == 0 && (!present || access.read_u32(address, 0x0c)? & 0x0080_0000 == 0)
@@ -120,9 +128,12 @@ fn visit<A: PciConfigAccess>(
     access: &mut A,
     address: PciAddress,
     searches: &mut [Search],
+    route: &[PciAddress],
 ) -> Result<(), ConfigError> {
     let command = access.read_u32(address, 4)?;
-    let (ports, memory) = (command & 1 != 0, command & 2 != 0);
+    let target = route.last() == Some(&address);
+    let on_route = route.contains(&address);
+    let (ports, memory) = (command & 1 != 0, command & 2 != 0 || on_route);
     let header = (access.read_u32(address, 0x0c)? >> 16) as u8 & 0x7f;
     let (bars, rom) = match header {
         0 => (6, 0x30),
@@ -137,6 +148,7 @@ fn visit<A: PciConfigAccess>(
     };
     let mut index = 0;
     while index < bars {
+        let own = target && index == 0;
         let low = access.read_u32(address, 0x10 + 4 * index)?;
         if low & 1 != 0 {
             if ports {
@@ -148,7 +160,13 @@ fn visit<A: PciConfigAccess>(
                 index += 1;
                 base |= u64::from(access.read_u32(address, 0x10 + 4 * index)?) << 32;
             }
-            if memory {
+            if own {
+                // The assigned BAR bounds earlier windows just like any other BAR.
+                // Its own bytes are the subject of the search, not an overlap.
+                for search in searches.iter_mut().filter(|s| s.memory) {
+                    search.begins(base, base);
+                }
+            } else if memory {
                 bar(searches, true, base);
             }
         }
@@ -158,7 +176,7 @@ fn visit<A: PciConfigAccess>(
     if memory && rom & 1 != 0 {
         bar(searches, true, (rom & !0x7ff).into());
     }
-    if header == 1 {
+    if header == 1 && !on_route {
         bridge(access, address, searches, ports, memory)?;
     }
     Ok(())

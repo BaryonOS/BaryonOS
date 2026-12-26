@@ -27,6 +27,8 @@ pub enum RouteError {
     Config(ConfigError),
     /// The path leads to no usable function.
     Path(PathError),
+    /// Another function uses a bridge that closing the route would disable.
+    Shared,
     /// BAR 0 is no memory of at least one page at an aligned address.
     Registers,
     /// A bridge does not pass the registers on.
@@ -101,6 +103,11 @@ impl Route {
         })
         .map_err(RouteError::Path)?;
         route.bridges = path.steps().len() - 1;
+        for &target in &route.addresses[1..=route.bridges] {
+            if !crate::bridge::alone(access, target)? {
+                return Err(RouteError::Shared);
+            }
+        }
         Ok(route)
     }
 
@@ -129,7 +136,12 @@ impl Route {
                 return Err(RouteError::Window);
             }
         }
-        if !accept(&registers) {
+        // The target does not decode memory yet. Only its own forwarding windows
+        // may span the registers, never the BARs of those bridges.
+        let range = (true, registers.base, registers.base + registers.size);
+        if !accept(&registers)
+            || crate::windows::in_use_on_route(access, [range], &self.addresses[..=self.bridges])?
+        {
             return Err(RouteError::Place);
         }
         for &bridge in self.bridges() {

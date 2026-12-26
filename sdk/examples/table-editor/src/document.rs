@@ -439,6 +439,13 @@ impl<'a, T: Transport> Document<'a, T> {
         self.open_next();
     }
 
+    /// Current surface geometry, independent of whether a frame has been painted.
+    pub fn set_viewport(&mut self, height: u32, scale: u32) {
+        let scale = scale.clamp(1, 2);
+        self.cells
+            .set_viewport(crate::document_view::grid_height(height, scale), scale);
+    }
+
     pub fn key(&mut self, event: KeyboardEvent) {
         use PhysicalKey::*;
         let press = event.action == KeyAction::Press;
@@ -482,7 +489,7 @@ impl<'a, T: Transport> Document<'a, T> {
             }
         } else if self.phase != Phase::Empty
             && match event.key {
-                Up | Down | Left | Right | Home | End => true,
+                Up | Down | Left | Right | Home | End | PageUp | PageDown => true,
                 // Without the right to write, a cell opens only to read all of it.
                 Enter | KeypadEnter | F2 | Escape => self.write || !self.cells.is_typed(),
                 _ => self.write,
