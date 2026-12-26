@@ -86,3 +86,27 @@ fn tiles_draw_what_one_canvas_draws() {
         }
     }
 }
+
+#[test]
+fn scaled_body_preserves_left_bearings() {
+    let regular = Font::new(Size::Body, Weight::Regular, true).percent(125);
+    for letter in ["j", "ï"] {
+        let (area, pixels) = draw(regular, letter);
+        assert!(
+            pixels
+                .chunks_exact(area.width as usize)
+                .any(|row| row[..regular.height() as usize].iter().any(|&p| p != PAPER)),
+            "{letter} lost its left bearing"
+        );
+    }
+}
+
+#[test]
+fn enlarged_semibold_body_spaces_keep_the_corrected_advance() {
+    let body = Font::new(Size::Body, Weight::Semibold, true);
+    for percent in [125, 150, 200] {
+        let scaled = body.percent(percent);
+        let expected = (body.advance_64(' ') * scaled.em() + body.em() / 2) / body.em();
+        assert_eq!(scaled.advance_64(' '), expected);
+    }
+}

@@ -68,7 +68,12 @@ impl Font {
         // Resolve the intended metrics once, before choosing a larger source atlas.
         let face = Face::of(self);
         Self {
-            size: if self.double { Size::Title } else { self.size },
+            // The semibold body record carries its own word-spacing correction.
+            size: if self.double && self.size != Size::Body {
+                Size::Title
+            } else {
+                self.size
+            },
             double: true,
             display: self.double && matches!(self.weight, Weight::Regular),
             scaled_em: ((u32::from(face.em) * percent + 50) / 100) as u16,
@@ -374,8 +379,13 @@ fn scaled_glyph(
     let (left, right) = span(gx, glyph.width, clip.x, clip.width);
     // At 1x the fallback face has less than one pixel of side bearing.
     // Keep its filter fringe inside the clock cell, including on partial tiles.
-    let left = left.max(x);
-    let right = right.min(x + i64::from(font.glyph_advance(face, glyph).div_ceil(64)));
+    let (left, right) = if font.scaled_line().is_some() {
+        // Text may extend beyond its advance on either side of the pen.
+        (left, right)
+    } else {
+        let end = x + i64::from(font.glyph_advance(face, glyph).div_ceil(64));
+        (left.max(x), right.min(end))
+    };
     let (top, bottom) = span(gy, glyph.height, clip.y, clip.height);
     if left >= right || top >= bottom {
         return;
