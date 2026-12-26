@@ -399,10 +399,10 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         quit_now(machine)
     raw = (directory / f"serial-{number}.txt").read_bytes()
     result["loader"] = desktop.split(raw)[0]
-    if reason in ("COPY", "OTHER_UNREAD"):
+    if reason in STOPS:
         rpb.screen(result["loader"], False, raw.decode("ascii", "replace"))
         if desktop.SIGNED in raw:
-            raise ValueError("the loader started a system with ambiguous disk identity")
+            raise ValueError(f"the loader started a system after {reason}")
     result["refusals"] = [line for line in result["loader"] if line.startswith("BOOT:DISK")]
     result["kernel"] = [line.decode("ascii", "replace") for line in raw.replace(b"\r", b"").splitlines()
                         if line.startswith(tuple(prefix.encode() for prefix in KERNEL_LINES))]

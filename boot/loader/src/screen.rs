@@ -122,6 +122,13 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
               drive, disconnect the copy and start again. If you are not\r\n\
               sure which drive to use, leave both alone and get help.",
         ],
+        b"SECTOR_SIZE" => [
+            b"L10",
+            b"Baryon OS cannot start from this drive. It needs a drive\r\n\
+              that reads and writes in units of 512 bytes.",
+            b"Keep this drive as it is. Do not format it. If you have\r\n\
+              another drive with Baryon OS, start from that drive.",
+        ],
         _ => [b"L0", b"The reason is not known.", AGAIN],
     }
 }

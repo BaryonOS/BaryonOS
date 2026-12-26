@@ -247,7 +247,8 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
 
 # The codes of issue 1854 that a person can read out.
 CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
-             NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8", COPY="L9", OTHER_UNREAD="L9")
+             NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8", COPY="L9", OTHER_UNREAD="L9",
+             SECTOR_SIZE="L10")
 
 
 def screen(lines, boots: bool, stdout: str) -> None:
