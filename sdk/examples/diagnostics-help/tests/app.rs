@@ -919,3 +919,42 @@ fn light_is_a_separate_appearance_and_contrast_takes_priority() {
     app.input(normal).unwrap();
     assert_eq!(present(&mut app), dark);
 }
+
+#[test]
+fn the_open_topic_regains_its_text_size_when_the_window_grows_back() {
+    let mut app = app();
+    press(&mut app, PhysicalKey::Down);
+    press(&mut app, PhysicalKey::Enter);
+    let original = present(&mut app);
+    app.set_text_percent(200).unwrap();
+    let large = present(&mut app);
+    assert_ne!(original, large);
+    let generation = app.generation();
+    app.set_text_percent(200).unwrap();
+    assert_eq!(app.generation(), generation);
+    let mut small = geometry(320, 240);
+    small.epoch += 1;
+    app.rebind(small).unwrap();
+    assert!(app.semantics().open);
+    assert_eq!(app.system_info().scale_percent, 100);
+    let mut wide = geometry(640, 400);
+    wide.epoch += 2;
+    app.rebind(wide).unwrap();
+    assert_eq!(large, present(&mut app));
+}
+
+#[test]
+fn resize_minimum_is_in_logical_pixels_at_double_display_scale() {
+    let mut app = App::new(geometry(800, 600), 2).unwrap();
+    let mut small = geometry(320, 240);
+    small.epoch += 1;
+    assert_eq!(app.rebind(small), Err(Error::Configuration));
+    let mut minimum = geometry(640, 480);
+    minimum.epoch = small.epoch;
+    app.rebind(minimum).unwrap();
+    for index in 0..minimum.tiles() {
+        let tile = app.render_tile(index, &mut [0; 256]).unwrap();
+        app.acknowledge(tile).unwrap();
+    }
+    assert!(app.semantics().presented);
+}
