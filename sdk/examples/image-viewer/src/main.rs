@@ -167,6 +167,9 @@ pub extern "C" fn viewer_main() -> ! {
         mut surface,
         geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
+    if window_session {
+        input = input.with_window_look();
+    }
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     #[cfg(feature = "test-picture")]
     {
@@ -221,7 +224,7 @@ pub extern "C" fn viewer_main() -> ! {
                         let _ = replacement_surface.close();
                         fail(66)
                     }
-                    input = replacement_input;
+                    input = replacement_input.with_window_look();
                     surface = replacement_surface;
                     config = next;
                     wait = bootstrap::RecoveryWait::default();

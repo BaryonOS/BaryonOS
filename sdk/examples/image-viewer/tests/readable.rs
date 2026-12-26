@@ -44,13 +44,20 @@ fn every_text_is_whole_and_readable() {
                 },
                 epoch: 1,
             };
-            for (high_contrast, light) in
-                [(false, false), (false, true), (true, false), (true, true)]
-            {
+            for (high_contrast, light, percent) in [
+                (false, false, 100),
+                (false, true, 100),
+                (true, false, 100),
+                (true, true, 100),
+                (false, false, 125),
+                (false, true, 150),
+                (true, false, 200),
+            ] {
                 let mut viewer = Viewer::new(geometry, scale.into()).unwrap();
                 viewer
                     .input_with_theme(Event::Appearance { high_contrast }, light)
                     .unwrap();
+                viewer.set_text_percent(percent).unwrap();
                 if opened {
                     let load = viewer.begin(SELECTION).unwrap();
                     let never = Cancellation::default();
@@ -70,7 +77,7 @@ fn every_text_is_whole_and_readable() {
                     }
                 }) {
                     wrong.insert(format!(
-                        "{tag} @{scale} {high_contrast} {light} {opened}: {text}"
+                        "{tag} @{scale} {percent}% {high_contrast} {light} {opened}: {text}"
                     ));
                 }
             }

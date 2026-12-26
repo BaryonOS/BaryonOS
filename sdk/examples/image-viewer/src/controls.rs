@@ -19,8 +19,8 @@ pub(crate) const COMMANDS: [Command; 4] = [
 const LOWEST: u32 = 200;
 const PAD: u32 = tokens::SPACE_2;
 
-fn choice(at: usize) -> (Option<Symbol>, &'static str) {
-    match COMMANDS[at] {
+fn choice(command: Command) -> (Option<Symbol>, &'static str) {
+    match command {
         Command::ZoomIn => (Some(Symbol::Add), UI.photos_zoom_in),
         Command::ZoomOut => (Some(Symbol::Minimize), UI.photos_zoom_out),
         Command::TurnRight => (None, UI.photos_rotate),
@@ -32,6 +32,8 @@ struct Row {
     buttons: [Rect; COMMANDS.len()],
     /// Without symbols and with smaller words, where the full row does not fit.
     compact: bool,
+    font: Font,
+    inset: u32,
     height: u32,
 }
 
@@ -48,21 +50,31 @@ impl Viewer<'_> {
         if self.state != State::Ready || height < LOWEST * self.scale {
             return None;
         }
-        let row = |compact: bool| {
-            let font = self.control_font(compact);
+        let row = |compact: bool, percent| {
+            let font = self.control_font(compact).percent(percent);
             let (pad, high) = (PAD * self.scale, button::HEIGHT * self.scale);
+            let high = high.max(font.height() + pad);
+            let widths = COMMANDS.map(|command| font.measure(choice(command).1));
+            // Narrow the horizontal inset only if that saves a complete row.
+            let inset = if compact {
+                let gaps = (COMMANDS.len() as u32 + 1) * pad;
+                let spare = width.saturating_sub(widths.iter().sum::<u32>() + gaps);
+                let each = spare / (2 * COMMANDS.len() as u32);
+                if each >= tokens::SPACE_1 * self.scale {
+                    each.min(pad)
+                } else {
+                    pad
+                }
+            } else {
+                button::INSET * self.scale
+            };
             let (mut x, mut y) = (pad, pad);
             let mut buttons = [Rect::new(0, 0, 0, 0); COMMANDS.len()];
             for (at, rect) in buttons.iter_mut().enumerate() {
-                let (symbol, label) = choice(at);
-                let inset = if compact {
-                    tokens::SPACE_2
-                } else {
-                    button::INSET
-                };
+                let (symbol, _) = choice(COMMANDS[at]);
                 let icon = symbol.filter(|_| !compact);
                 let icon = icon.map_or(0, |_| button::ICON + button::GAP);
-                let wide = (2 * inset + icon) * self.scale + font.measure(label);
+                let wide = 2 * inset + icon * self.scale + widths[at];
                 if x > pad && x + wide + pad > width {
                     x = pad;
                     y += high + pad;
@@ -73,13 +85,26 @@ impl Viewer<'_> {
             Row {
                 buttons,
                 compact,
+                font,
+                inset,
                 height: y + high + pad,
             }
         };
-        let mut found = row(false);
-        if found.height > (button::HEIGHT + 2 * PAD) * self.scale {
-            found = row(true);
-        }
+        let mut found = self.text_steps().find_map(|step| {
+            let full = row(false, step);
+            let row = if full.buttons.iter().any(|b| b.y != full.buttons[0].y) {
+                row(true, step)
+            } else {
+                full
+            };
+            // Leave room for the picture and never push a translated control off the edge.
+            ((step == 100 || row.height <= height * 2 / 3)
+                && row
+                    .buttons
+                    .iter()
+                    .all(|b| b.x as u32 + b.width + PAD * self.scale <= width))
+            .then_some(row)
+        })?;
         let top = height.checked_sub(found.height).filter(|top| *top > 0)?;
         for rect in &mut found.buttons {
             rect.y += top as i32;
@@ -136,7 +161,7 @@ impl Viewer<'_> {
         let Some(row) = self.controls() else {
             return Ok(());
         };
-        let top = self.viewport().1;
+        let top = u32::from(self.geometry.assigned.height) - row.height;
         if tile.y + u32::from(tile.height) <= top {
             return Ok(());
         }
@@ -176,10 +201,10 @@ impl Viewer<'_> {
         let mut canvas = Canvas::new(bounds, out).map_err(|_| Error::Tile)?;
         let width = u32::from(self.geometry.assigned.width);
         canvas.fill_rect(Rect::new(0, top as i32, width, row.height), palette.surface);
-        let (scale, font) = (self.scale, self.control_font(row.compact));
+        let (scale, font) = (self.scale, row.font);
         let radius = button::RADIUS * scale;
         for (at, rect) in row.buttons.into_iter().enumerate() {
-            let (symbol, label) = choice(at);
+            let (symbol, label) = choice(COMMANDS[at]);
             canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
             // Without an outline as well: the colours of the text can be alike.
             let enabled = self.available(at);
@@ -200,12 +225,7 @@ impl Viewer<'_> {
                 );
                 canvas.stroke_rounded_rect(ring, radius + by, 2 * scale, palette.accent);
             }
-            let inset = if row.compact {
-                tokens::SPACE_2
-            } else {
-                button::INSET
-            };
-            let mut x = rect.x + (inset * scale) as i32;
+            let mut x = rect.x + row.inset as i32;
             if let Some(symbol) = symbol.filter(|_| !row.compact) {
                 let size = button::ICON * scale;
                 let y = rect.y + ((rect.height - size) / 2) as i32;
