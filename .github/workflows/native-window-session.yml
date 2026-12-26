@@ -1032,6 +1032,10 @@ jobs:
         uses: ./.github/actions/setup-qemu
         with:
           swtpm: 'true'
+          # Keep guest flushes off the shared runner disk (#1271, #1853).
+          run-in-memory: 'true'
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build
       - name: Unlock checks, document rights, Sheets and the installer disk (#1853)
         timeout-minutes: 30
         env:
@@ -1049,10 +1053,10 @@ jobs:
             # shellcheck disable=SC2086 # split on purpose
             { python3 -B -u $3 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:4}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
           }
-          run run_window_key_gates key "tools/build.py --kernel-feature test-window-session-key-gates"
-          run run_window_documents window_documents "tools/build.py --kernel-feature test-window-session-documents"
+          run run_window_key_gates run/key "tools/build.py --kernel-feature test-window-session-key-gates"
+          run run_window_documents run/window_documents "tools/build.py --kernel-feature test-window-session-documents"
           # Its second start does most of the work: 120 s was too short on a slow machine.
-          run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
+          run run_window_sheets run/window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
           # One case of each kind; the nightly run has all of them and the installation itself.
           run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
             --case given --case other-identity --case changed --case write-error --case projects \
@@ -1081,7 +1085,7 @@ jobs:
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
             build/window-session-ci/evidence/run_window_key_gates.txt
-            build/key/test-window-session-key-gates-report.json
+            build/run/key/test-window-session-key-gates-report.json
             build/window-session-ci/evidence/run_window_documents.txt
             build/window-session-ci/evidence/run_window_sheets.txt
             build/window-session-ci/evidence/run_installer_kernel.txt
@@ -1089,8 +1093,8 @@ jobs:
             build/window-session-ci/evidence/
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
-            build/window_*/*-report.json
-            build/key/test-window-session-key-gates-report.json
+            build/run/window_*/*-report.json
+            build/run/key/test-window-session-key-gates-report.json
             build/i/run/installer-kernel/*.json
 
   normal-and-package:
