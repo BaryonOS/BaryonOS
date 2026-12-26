@@ -16,8 +16,8 @@
 //! size. The loader refuses to record a disk when it sees such a copy (issue 1755).
 use super::paging::{Paging, NVME_BYTES, NVME_MMIO};
 use super::FRAME_COUNT;
-use boot_protocol::boot_disk::{Drive, Identity, Kind};
-use boot_protocol::{gpt, MemoryMap};
+use boot_protocol::boot_disk::{Drive, Kind};
+use boot_protocol::MemoryMap;
 use kernel_core::{Frames, Owner, PAGE};
 use nvme_driver::{Disk, Guarded, Host, Mapped, DMA_PAGES};
 use pci_core::bridge::PciPath;
@@ -178,15 +178,10 @@ impl Host for Port {
         close(&self.route, &mut config())
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
-        let sectors = disk.capacity / (u64::from(disk.sector_bytes) / 512);
-        let Ok(Some(guid)) = gpt::disk_guid(header, sectors) else {
-            return false;
-        };
-        let found = Identity {
-            sector_bytes: disk.sector_bytes,
-            sectors,
-            guid,
-        };
-        self.drive.kind == (Kind::Nvme { namespace }) && self.drive.identity == found
+        self.drive.kind == (Kind::Nvme { namespace })
+            && self
+                .drive
+                .identity
+                .matches_disk(disk.sector_bytes, disk.capacity, header)
     }
 }

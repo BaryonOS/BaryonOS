@@ -147,6 +147,8 @@ struct Lane {
     data: [u8; RUN],
     error: Option<(virtio_core::Request, i64)>,
     resetting: bool,
+    #[cfg(feature = "native-window-session")]
+    checking_header: bool,
     reset_deadline: u64,
     published_at: u64,
     /// Property 3 (2.7): a read whose -13/-12 result was delivered while its
@@ -156,6 +158,16 @@ struct Lane {
     ended_read: Option<u64>,
 }
 impl Lane {
+    fn finish_reset(&mut self, valid: bool) {
+        self.resetting = false;
+        if self.policy.reset_completed(valid).is_ok() {
+            self.ended_read = None;
+        } else {
+            self.offline = -14;
+            self.quarantined = true;
+        }
+    }
+
     fn idle(&self) -> bool {
         !self.resetting && self.error.is_none() && self.policy.phase() != Phase::Published
     }
@@ -177,6 +189,8 @@ const NO_LANE: Lane = Lane {
     data: [0; RUN],
     error: None,
     resetting: false,
+    #[cfg(feature = "native-window-session")]
+    checking_header: false,
     reset_deadline: 0,
     published_at: 0,
     ended_read: None,
@@ -3797,6 +3811,10 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
     }
     lane.policy.start_reset().unwrap();
     lane.resetting = true;
+    #[cfg(feature = "native-window-session")]
+    {
+        lane.checking_header = false;
+    }
     lane.reset_deadline = now + RESET_TIMEOUT;
     if let Some(device) = lane.device.as_mut() {
         device_access();
@@ -3853,6 +3871,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     if r.lanes[index].resetting {
+        #[cfg(feature = "native-window-session")]
+        if r.lanes[index].checking_header {
+            token::check_after_reset(&mut r.lanes[index], now);
+            return;
+        }
         // N38(k/f): allow the portal's WRITE or 0x44 before observing the ACK.
         // The broker's actual reset deadline remains in force.
         #[cfg(feature = "test-volume-o13-latch")]
@@ -3916,9 +3939,17 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             match initialized {
                 Ok(device) => {
                     lane.device = Some(device);
-                    lane.policy.reset_completed(true).unwrap();
-                    lane.resetting = false;
-                    lane.ended_read = None;
+                    #[cfg(feature = "native-window-session")]
+                    if index == 0
+                        && matches!(
+                            crate::m2::disk(),
+                            boot_protocol::boot_disk::BootDisk::Captured { .. }
+                        )
+                    {
+                        token::check_after_reset(lane, now);
+                        return;
+                    }
+                    lane.finish_reset(true);
                     #[cfg(feature = "test-volume-o13-latch")]
                     if index == 1 && timed_out_read(lane) {
                         serial::write(b"VOLUME:LATCH:RESET_ACK\n");
@@ -3928,12 +3959,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                         serial::write(b"VOLUME:LATCH_RESET:ACK\n");
                     }
                 }
-                Err(_) => {
-                    let _ = lane.policy.reset_completed(false);
-                    lane.offline = -14;
-                    lane.resetting = false;
-                    lane.quarantined = true;
-                }
+                Err(_) => lane.finish_reset(false),
             }
         } else if now >= lane.reset_deadline {
             let _ = lane.policy.reset_completed(false);

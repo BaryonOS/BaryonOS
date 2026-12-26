@@ -1818,6 +1818,16 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Opslaan duurt langer dan normaal. Laat de computer aan.",
+   "source": "4606c961",
+   "status": "machine-translated"
+  },
+  "setup_unknown": {
+   "text": "Het is niet bekend of het profiel is opgeslagen.",
+   "source": "dad6792d",
+   "status": "machine-translated"
+  },
   "recovery_key": {
    "text": "Je herstelsleutel",
    "source": "d419d274",
@@ -2486,11 +2496,6 @@
   "restart": {
    "text": "Opnieuw opstarten",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Opslag niet gereed. Esc om terug te gaan.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {

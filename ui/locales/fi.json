@@ -2368,11 +2368,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Tallennustila ei ole valmis. Esc palaa.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Muutoksia voi kadota. Jos haluat jatkaa, toista valintasi.",
    "source": "4412165f",

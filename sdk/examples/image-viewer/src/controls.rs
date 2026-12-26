@@ -1,9 +1,9 @@
 //! The row of buttons below the picture: only what this window can do by itself.
-use crate::{Command, Error, State, Viewer, Zoom};
+use crate::{Command, Error, State, Theme, Viewer, Zoom};
 use nieuw_os_graphics::{
     icon::orbital::Symbol,
     text::labels::UI,
-    theme::{rgb, ORBITAAL_CONTRAST, ORBITAAL_DARK},
+    theme::rgb,
     tokens::{self, component::button},
     Canvas, Font, Rect, Size, Weight,
 };
@@ -140,23 +140,32 @@ impl Viewer<'_> {
         if tile.y + u32::from(tile.height) <= top {
             return Ok(());
         }
-        // As for the matte: contrast until the normal mode is confirmed.
-        let (palette, line, disabled, fill) = if self.high_contrast == Some(false) {
-            use tokens::dark::*;
-            (
-                ORBITAAL_DARK,
-                COLOR_LINE_STRONG,
-                COLOR_TEXT_DISABLED,
-                COLOR_BUTTON_SECONDARY_BG,
-            )
-        } else {
-            use tokens::contrast::*;
-            (
-                ORBITAAL_CONTRAST,
-                COLOR_LINE_STRONG,
-                COLOR_TEXT_DISABLED,
-                COLOR_BUTTON_SECONDARY_BG,
-            )
+        let palette = self.palette();
+        let (line, disabled, fill) = match self.theme {
+            Some(Theme::Dark) => {
+                use tokens::dark::*;
+                (
+                    COLOR_LINE_STRONG,
+                    COLOR_TEXT_DISABLED,
+                    COLOR_BUTTON_SECONDARY_BG,
+                )
+            }
+            Some(Theme::Light) => {
+                use tokens::light::*;
+                (
+                    COLOR_LINE_STRONG,
+                    COLOR_TEXT_DISABLED,
+                    COLOR_BUTTON_SECONDARY_BG,
+                )
+            }
+            Some(Theme::Contrast) | None => {
+                use tokens::contrast::*;
+                (
+                    COLOR_LINE_STRONG,
+                    COLOR_TEXT_DISABLED,
+                    COLOR_BUTTON_SECONDARY_BG,
+                )
+            }
         };
         let bounds = Rect::new(
             tile.x as i32,

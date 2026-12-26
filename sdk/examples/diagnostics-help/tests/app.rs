@@ -892,3 +892,30 @@ fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
     .unwrap();
     assert_eq!(present(&mut app), default);
 }
+
+#[test]
+fn light_is_a_separate_appearance_and_contrast_takes_priority() {
+    use nieuw_os_graphics::theme::{ORBITAAL_CONTRAST, ORBITAAL_LIGHT};
+    let mut app = app();
+    let dark = present(&mut app);
+    let normal = Event::Appearance {
+        high_contrast: false,
+    };
+    app.input_with_theme(normal, true).unwrap();
+    let light = present(&mut app);
+    assert_eq!(light[0], ORBITAAL_LIGHT.surface);
+    assert!(light.contains(&ORBITAAL_LIGHT.text));
+    let generation = app.generation();
+    app.input_with_theme(normal, true).unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input_with_theme(
+        Event::Appearance {
+            high_contrast: true,
+        },
+        true,
+    )
+    .unwrap();
+    assert_eq!(present(&mut app)[0], ORBITAAL_CONTRAST.surface);
+    app.input(normal).unwrap();
+    assert_eq!(present(&mut app), dark);
+}

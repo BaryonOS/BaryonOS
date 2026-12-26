@@ -1228,6 +1228,12 @@
    "text": "Could not create the profile.",
    "critical": true
   },
+  "setup_slow": {
+   "text": "Saving takes longer than usual. Leave the computer on."
+  },
+  "setup_unknown": {
+   "text": "It is not known whether the profile was saved."
+  },
   "recovery_key": {
    "text": "Your recovery key"
   },
@@ -1650,9 +1656,6 @@
   },
   "restart": {
    "text": "Restart"
-  },
-  "storage_not_ready": {
-   "text": "Storage not ready. Esc to return."
   },
   "storage_unconfirmed": {
    "text": "Changes may be lost. Shut down or restart again to continue.",
