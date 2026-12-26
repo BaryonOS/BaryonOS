@@ -87,6 +87,8 @@ fn page_round(n: u64) -> Result<u64> {
 struct Firmware {
     services: *mut efi::BootServices,
     acpi_handoff: AcpiHandoff,
+    #[cfg(feature = "product-boot-test")]
+    table: *const efi::SystemTable,
     #[cfg_attr(
         not(any(feature = "signed-boot", feature = "hw-inventory")),
         allow(dead_code)
@@ -132,6 +134,8 @@ impl Firmware {
         let fw = Self {
             services: table.boot_services,
             acpi_handoff: capture_acpi_handoff(table),
+            #[cfg(feature = "product-boot-test")]
+            table,
             runtime: table.runtime_services,
         };
         #[cfg(feature = "product-boot-test")]
@@ -145,6 +149,16 @@ impl Firmware {
             b"WATCHDOG",
         )?;
         Ok(fw)
+    }
+
+    /// Offers every device to every driver. A driver that starts here may add an ACPI table,
+    /// so the place of the tables is read again.
+    #[cfg(feature = "product-boot-test")]
+    fn connected(mut self) -> Result<Self> {
+        signed::connect_all(&self)?;
+        // SAFETY: `new` validated this live table; boot services have not ended.
+        self.acpi_handoff = capture_acpi_handoff(unsafe { &*self.table });
+        Ok(self)
     }
 
     fn services(&self) -> &efi::BootServices {
@@ -584,6 +598,10 @@ impl Frozen {
 fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let (device, loader_start, loader_len) = fw.loaded_image(image)?;
     let session = session::Session::claim(&fw);
+    // A firmware that starts quickly connects only the disk that it boots from. `disk::find`
+    // must see them all. A display that starts here may change the mode, so this comes first.
+    #[cfg(feature = "product-boot-test")]
+    let fw = fw.connected()?;
     #[cfg(feature = "framebuffer")]
     let framebuffer = graphics::prepare(&fw)?;
     fw.pages(
@@ -676,18 +694,18 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(disk) = disk {
-        use boot_protocol::disk::{DISK_OFFSET, DISK_SIZE};
-        // SAFETY: The zeroed, retained BootInfo page has room for this 56-byte
+        use boot_protocol::{boot_disk::BOOT_DISK_SIZE, disk::DISK_OFFSET};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 88-byte
         // extension at offset 480, clear of every other one (checked there).
         unsafe {
-            ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
+            ((info_address + DISK_OFFSET) as *mut [u8; BOOT_DISK_SIZE]).write(disk.to_bytes());
         }
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(install) = install {
         use boot_protocol::install::{INSTALL_OFFSET, INSTALL_SIZE};
         // SAFETY: The zeroed, retained BootInfo page has room for this 48-byte
-        // extension at offset 536, clear of every other one (checked there).
+        // extension at offset 568, clear of every other one (checked there).
         unsafe {
             ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
         }

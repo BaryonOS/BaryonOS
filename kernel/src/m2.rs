@@ -38,9 +38,12 @@ mod snd;
 mod xhci;
 use crate::serial;
 #[cfg(feature = "native-window-session")]
-use boot_protocol::disk::{Disk, DISK_OFFSET, DISK_SIZE};
-#[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
+#[cfg(feature = "native-window-session")]
+use boot_protocol::{
+    boot_disk::{BootDisk, BOOT_DISK_SIZE},
+    disk::DISK_OFFSET,
+};
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
 use core::{arch::asm, mem::MaybeUninit, ptr};
 use kernel_core::{Frames, Kind, Owner, Range, PAGE, USER_QUOTA};
@@ -51,7 +54,7 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 /// What the loader recorded about the disk that it started from. Every window
 /// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
-static mut DISK: Disk = Disk::Rejected;
+static mut DISK: BootDisk = BootDisk::Rejected;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -98,7 +101,7 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
     }
 }
 #[cfg(feature = "native-window-session")]
-fn disk() -> Disk {
+fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
@@ -119,7 +122,7 @@ fn take_install() -> Install {
 /// the installer.
 #[cfg(feature = "native-window-session")]
 fn from_medium() -> bool {
-    matches!(disk(), Disk::Installer { .. })
+    matches!(disk(), BootDisk::Installer { .. })
 }
 extern "C" fn run() -> ! {
     arch::install();
@@ -141,8 +144,8 @@ extern "C" fn run() -> ! {
     // this extension in bounds; any bytes are a valid array. Nothing else runs
     // yet, and this is the only write of DISK.
     unsafe {
-        let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; DISK_SIZE]).read();
-        DISK = Disk::decode(&bytes);
+        let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; BOOT_DISK_SIZE]).read();
+        DISK = BootDisk::decode(&bytes);
     }
     #[cfg(feature = "native-window-session")]
     // SAFETY: As above, for the record after it. The bytes are cleared because

@@ -2957,8 +2957,8 @@ fn second_function() -> Option<virtio_blk_driver::Function> {
 /// The disk that an installer start came from. Nothing ever writes it.
 fn medium() -> Option<u8> {
     #[cfg(feature = "native-window-session-installer")]
-    if let boot_protocol::disk::Disk::Installer { slot, .. } = crate::m2::disk() {
-        return Some(slot);
+    if let boot_protocol::boot_disk::BootDisk::Installer { drive, .. } = crate::m2::disk() {
+        return drive.virtio_slot();
     }
     None
 }

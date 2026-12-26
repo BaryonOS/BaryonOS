@@ -6,7 +6,8 @@
 //! existing ELF path. The store header is a hint for slot order, never an
 //! authority; a failing slot falls back to the other; two failing slots stop
 //! the boot with `BOOT:FAIL:NO_VALID_SLOT`; no store at all stops it with
-//! `BOOT:FAIL:NO_STORE`. A `signed-boot` loader never falls back to the
+//! `BOOT:FAIL:NO_STORE`, and one on sectors of another size than 512 bytes with
+//! `BOOT:FAIL:SECTOR_SIZE`. A `signed-boot` loader never falls back to the
 //! unsigned ESP kernel of the other profiles.
 //! With `policy-ingress-test` (B04, TEST only) the signer table comes from a
 //! root-signed `\policy.bin` on the ESP instead of the compiled-in TEST table.
@@ -21,7 +22,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{disk::Disk, install::Install, session::image_name, trial::TrialHandoff};
+use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -149,10 +150,14 @@ impl Store {
 }
 
 /// A firmware that starts quickly connects only the disk that it boots from, so
-/// the search is repeated once after every driver was offered every device.
+/// the search is repeated once after every driver was offered every device. The
+/// product loader did that before it recorded the display, and does not repeat it.
 fn locate(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     if let Some(store) = search(fw, boot, scratch)? {
         return Ok(Some(store));
+    }
+    if cfg!(feature = "product-boot-test") {
+        return Ok(None);
     }
     connect_all(fw)?;
     search(fw, boot, scratch)
@@ -277,6 +282,10 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         let Ok(media) = media(fw, handle) else {
             continue;
         };
+        // The store counts sectors of 512 bytes, and its parts share larger ones.
+        if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
+            fail(b"SECTOR_SIZE");
+        }
         if !media.media_present
             || media.block_size != SECTOR as u32
             || media.last_block < u64::from(STORE_SECTORS) - 1
@@ -495,7 +504,7 @@ pub struct Loaded {
     /// Its name in the session record.
     pub image: u64,
     /// Only from the product path.
-    pub disk: Option<Disk>,
+    pub disk: Option<BootDisk>,
     /// Only from an installation medium.
     pub install: Option<Install>,
 }
@@ -722,9 +731,9 @@ fn product(
     let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
-    let disk = super::disk::find(fw, store.handle, device);
+    let disk = super::disk::find(fw, store.handle, device, scratch);
     // Never an installation medium, also not to retire a recovery image on it.
-    store.writable = matches!(disk, Disk::Unavailable | Disk::Captured { .. });
+    store.writable = matches!(disk, BootDisk::Unavailable | BootDisk::Captured { .. });
     if cfg!(feature = "product-cut-test") {
         plan_cut(fw, device, file_address)?;
     }
