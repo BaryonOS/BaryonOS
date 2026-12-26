@@ -12,8 +12,8 @@
 //!
 //! The GUID, the model and the serial number of the disk are never logged.
 //!
-//! This file looks only at the recorded path and cannot see a second disk with the same GUID and
-//! size. The loader refuses to record a disk when it sees such a copy (issue 1755).
+//! Discovery without a boot record requires a single controller. For an installed disk the
+//! loader checks for copies and only the recorded path is eligible (issue 1755).
 use super::paging::{Paging, NVME_BYTES, NVME_MMIO};
 use super::FRAME_COUNT;
 use boot_protocol::boot_disk::{Drive, Identity, Kind};
@@ -50,6 +50,8 @@ pub enum Refused {
     Kind,
     /// No NVMe controller at the recorded place.
     Absent,
+    /// There is no unique candidate for an unselected target.
+    Multiple,
     /// The bridges or the registers cannot be opened.
     Route,
     /// The registers touch RAM, firmware or the platform.
@@ -78,6 +80,24 @@ fn config() -> Mechanism1 {
 pub struct Found {
     route: Route,
     drive: Drive,
+}
+
+/// Read-only discovery without a recorded target. A skipped bridge could hide a second disk.
+/// The returned path still needs the route and disk checks before use.
+pub fn only_path(last_bus: u8) -> Result<PciPath, Refused> {
+    let mut candidate = None;
+    let mut multiple = false;
+    let skipped = pci_core::bridge::find(&mut config(), last_bus, CLASS, |path, _| {
+        multiple |= candidate.replace(path).is_some();
+    })
+    .map_err(|_| Refused::Route)?;
+    if skipped != 0 {
+        return Err(Refused::Route);
+    }
+    if multiple {
+        return Err(Refused::Multiple);
+    }
+    candidate.ok_or(Refused::Absent)
 }
 
 /// Finds the disk that the loader recorded. `last_bus` and `drive` come from one record.

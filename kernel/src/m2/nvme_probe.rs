@@ -1,8 +1,8 @@
 //! Issue 1755: kernel-only trial of `nvme` with an emulated disk (QEMU, IF=0, one CPU).
 //!
-//! The loader does not record the disk yet, so the records are constants here. The host
-//! makes the image, gives one disk at one of the recorded places, and compares the image
-//! afterwards. This is no evidence for a physical disk.
+//! The probe boots separately from its disposable disks. It requires a unique controller
+//! at a known fixture path before checking the synthetic disk and writing the test pattern.
+//! The host compares every image afterwards. This is no evidence for a physical disk.
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Pages, Refused};
 use super::paging::{Paging, NVME_MMIO};
@@ -151,7 +151,16 @@ pub fn run(
 ) {
     serial::write(b"NVME:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
+    let path = match nvme::only_path(LAST_BUS) {
+        Ok(path) => path,
+        Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
+        Err(Refused::Multiple) => return serial::write(b"NVME:REFUSED:MULTIPLE\n"),
+        Err(_) => stop(b"SCAN"),
+    };
     for (index, (steps, sector_bytes)) in PLACES.into_iter().enumerate() {
+        if steps != path.steps() {
+            continue;
+        }
         let drive = Drive {
             path: Path::new(steps).unwrap_or_else(|| stop(b"PATH")),
             kind: Kind::Nvme { namespace: 1 },
@@ -163,7 +172,7 @@ pub fn run(
         };
         let found = match nvme::find(LAST_BUS, drive) {
             Ok(found) => found,
-            Err(Refused::Absent) => continue,
+            Err(Refused::Absent) => stop(b"ROUTE"),
             Err(_) => stop(b"KIND"),
         };
         serial::write(b"NVME:PLACE:");
@@ -188,7 +197,7 @@ pub fn run(
         }
         return;
     }
-    serial::write(b"NVME:ABSENT\n");
+    stop(b"UNEXPECTED_PATH");
 }
 
 fn with_disk(mut trial: Trial) {
