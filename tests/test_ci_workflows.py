@@ -4763,6 +4763,15 @@ class CiImpactShadowTests(unittest.TestCase):
         cls.ci = load(".github/workflows/ci.yml")
         cls.action = load(SELECT_ACTION)
 
+    def assert_selector_checkout(self, job, checkout):
+        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+        env = checkout.get("env", {})
+        self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_LIMIT"), "1")
+        seconds = int(env["GIT_HTTP_LOW_SPEED_TIME"])
+        self.assertGreaterEqual(seconds, 60)
+        # Three stalled transfers, two backoffs of up to 20 s, a minute for planning.
+        self.assertLess(3 * seconds + 40 + 60, 60 * int(job["timeout-minutes"]))
+
     def test_shadow_job_is_independent_read_only_and_preserves_its_plan(self):
         jobs = self.ci["jobs"]
         job = jobs["ci-impact-shadow"]
@@ -4781,7 +4790,7 @@ class CiImpactShadowTests(unittest.TestCase):
         host_checkout = next(step for step in jobs["host-quality"]["steps"]
                              if step.get("uses", "").startswith("actions/checkout@"))
         self.assertEqual(checkout["uses"], host_checkout["uses"])
-        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+        self.assert_selector_checkout(job, checkout)
         select, candidate = [step for step in steps if step.get("uses") == "./.github/actions/select-ci"]
         self.assertEqual(set(select["with"]), {"event-name", "tested-sha", "head-sha", "base-sha"})
         self.assertNotIn("pull_request.base.sha", select["with"]["base-sha"])
@@ -4977,7 +4986,7 @@ class CiImpactShadowTests(unittest.TestCase):
                              "merge-group-base-sha": "${{ github.event.merge_group.base_sha }}"}})
                 self.assertTrue(plan["with"]["base-sha"].startswith("${{ steps.trusted.outputs.base-sha || "))
                 self.assertEqual(checkout["uses"], host_checkout["uses"])
-                self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+                self.assert_selector_checkout(select, checkout)
                 self.assertEqual(plan["uses"], "./.github/actions/select-ci")
                 self.assertEqual(set(plan["with"]), {"event-name", "tested-sha", "head-sha", "base-sha", "base-ref"})
                 # Only a select-mode plan from select-ci narrows.

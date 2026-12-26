@@ -40,6 +40,10 @@ jobs:
           persist-credentials: false
           # Full history: the merge base never depends on a shallow clone.
           fetch-depth: 0
+        # Let checkout retry a stalled HTTP fetch before the selector times out.
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Trusted base of the queue commit
