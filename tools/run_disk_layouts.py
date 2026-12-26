@@ -191,6 +191,7 @@ PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9
 # The loader stops for these reasons and starts no kernel.
 STOPS = ("NO_STORE", "SECTOR_SIZE", "COPY", "OTHER_UNREAD")
 DISK = ("disk", VOLUME_SLOT, 1, installed())
+UNREADABLE = ("other", "nvme", None, cloned)
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
 
@@ -230,7 +231,9 @@ CASES = {
     # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
     # not have connected it.
     "clone": ([DISK, ("other", 9, None, cloned)], "COPY", ["BOOT:FAIL:COPY"], None),
-    "unreadable-peer": ([DISK, ("other", "nvme", None, cloned)], "OTHER_UNREAD", ["BOOT:FAIL:OTHER_UNREAD"], None),
+    "unreadable-peer": ([DISK, UNREADABLE], "OTHER_UNREAD", ["BOOT:FAIL:OTHER_UNREAD"], None),
+    "copy-before-error": ([DISK, ("copy", 3, None, cloned), UNREADABLE], "COPY", ["BOOT:FAIL:COPY"], None),
+    "copy-after-error": ([DISK, UNREADABLE, ("copy", 10, None, cloned)], "COPY", ["BOOT:FAIL:COPY"], None),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
@@ -372,7 +375,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
     result = dict(acks=[], status=None)
     images = None
-    if case == "unreadable-peer":
+    if UNREADABLE in drives:
         # If only the first header fails, OVMF rewrites it from the backup during discovery.
         # Fail both reads so that even a firmware repair cannot mask a write by the loader.
         faults = "".join(f",inject-error.{index}.{option}"

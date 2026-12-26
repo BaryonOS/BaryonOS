@@ -214,6 +214,8 @@ fn scan(
         None => return Err(b"TABLE"),
     };
     // A missing or invalid GPT cannot match. A failed read leaves identity unknown.
+    // A confirmed copy takes priority regardless of the firmware's enumeration order.
+    let mut unreadable = false;
     for &handle in handles {
         if handle == whole
             || path(fw, handle).is_some_and(|path| path.0 == disk)
@@ -224,8 +226,11 @@ fn scan(
         match self::guid(fw, handle, scratch) {
             Ok(Some(other)) if other == guid => return Err(b"COPY"),
             Ok(_) | Err(b"TABLE") => {}
-            Err(_) => return Err(b"OTHER_UNREAD"),
+            Err(_) => unreadable = true,
         }
+    }
+    if unreadable {
+        return Err(b"OTHER_UNREAD");
     }
     let drive = Drive {
         path: place,
