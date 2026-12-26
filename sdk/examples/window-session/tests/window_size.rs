@@ -1236,6 +1236,12 @@ fn refused_growth_keeps_the_original_dimensions() {
     desk.scene.settle_board(false, &mut desk.damage);
     desk.asked(1);
     desk.scene.refuse_size(1);
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    confirmed_size(&mut desk, 125);
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.asked(1).0, 400);
+    desk.scene.refuse_size(1);
     confirmed_size(&mut desk, 100);
     desk.scene.settle_board(false, &mut desk.damage);
     settle(&mut desk);

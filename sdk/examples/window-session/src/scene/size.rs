@@ -63,6 +63,7 @@ pub(super) struct Sizes {
     last: [Option<(Rect, Option<Place>)>; WINDOWS],
     /// Init refused a size at this time; a way back is asked again after the next input.
     refused: Option<Option<u64>>,
+    refused_growth: [Option<(Option<u64>, u16)>; WINDOWS],
     grown: [Option<Grown>; WINDOWS],
 }
 /// A window that changed size with the text.
@@ -493,6 +494,9 @@ impl Scene {
     pub fn refuse_size(&mut self, index: usize) {
         if let Some(wanted) = self.sizes.wanted.get_mut(index) {
             if wanted.is_some_and(|w| w.sent && !w.bound) {
+                if let Some(growth) = wanted.and_then(|w| w.growth) {
+                    self.sizes.refused_growth[index] = Some((self.last_activity, growth.percent));
+                }
                 *wanted = None;
                 self.sizes.refused = Some(self.last_activity);
             }
@@ -537,6 +541,10 @@ impl Scene {
         let mut reclaimed = 0;
         // Files (slot zero) reflows documents within the existing file browser.
         for index in 1..self.active_count {
+            // A refusal lasts until new input or a different text setting.
+            if self.sizes.refused_growth[index] != Some((self.last_activity, percent)) {
+                self.sizes.refused_growth[index] = None;
+            }
             let grown = self.sizes.grown[index];
             let now = self.windows[index].body;
             // One that got less room asks again, unless the person changed its size.
@@ -599,6 +607,9 @@ impl Scene {
             // Reserve the planned step even if it must wait for later windows to shrink.
             // Otherwise those windows keep the space and the first one can never grow.
             needed += area(to);
+            if self.sizes.refused_growth[index].is_some() {
+                continue;
+            }
             if to != now && !self.want_body(index, to, None) {
                 continue;
             }
