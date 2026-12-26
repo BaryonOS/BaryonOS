@@ -360,7 +360,11 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
 
     if name in HALTS:
         serial = loader_ends(command, directory, env, report, tpm, 35)
-        said = b"Reason: L4 (NO_INSTALLER)" if b"NO_INSTALLER" in HALTS[name] else b"Reason: L5 (TPM_UNENROLLED)"
+        said = {
+            b"BOOT:FAIL:NO_INSTALLER": b"Reason: L4 (NO_INSTALLER)",
+            b"BOOT:FAIL:MEDIUM_LAYOUT": b"Reason: L4 (MEDIUM_LAYOUT)",
+            b"BOOT:RECOVERY:REQUIRED": b"Reason: L5 (TPM_UNENROLLED)",
+        }[HALTS[name]]
         if serial.count(b"Baryon OS did not start.") != 1 or said not in serial:
             raise ValueError("the message on the screen is wrong")
         if HALTS[name] not in serial or b"BOOT:EBS_OK" in serial or records(directory) != known:
