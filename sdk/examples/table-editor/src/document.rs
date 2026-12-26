@@ -106,6 +106,7 @@ pub struct Document<'a, T> {
     /// Close when the running save is stored.
     closing: bool,
     look: Look,
+    text_percent: u16,
     changes: u64,
 }
 
@@ -145,6 +146,7 @@ impl<'a, T: Transport> Document<'a, T> {
             closing: false,
             retry_read: 0,
             look: Look::DARK,
+            text_percent: 100,
             changes: 0,
         }
     }
@@ -172,6 +174,14 @@ impl<'a, T: Transport> Document<'a, T> {
         };
         self.changes += u64::from(look != self.look);
         self.look = look;
+    }
+    /// The size of the letters in every later frame, in percent.
+    pub fn system_text(&mut self, percent: u16) {
+        self.changes += u64::from(percent != self.text_percent);
+        self.text_percent = percent;
+    }
+    pub fn text_percent(&self) -> u16 {
+        self.text_percent
     }
     /// The words of every later frame. The text, the cells and a question stay.
     pub fn system_language(&mut self, tag: Option<&str>) {
@@ -471,11 +481,16 @@ impl<'a, T: Transport> Document<'a, T> {
         self.open_next();
     }
 
-    /// Current surface geometry, independent of whether a frame has been painted.
+    /// Full-width surface. Use set_window_size when width also limits the text size.
     pub fn set_viewport(&mut self, height: u32, scale: u32) {
-        let scale = scale.clamp(1, 2);
-        self.cells
-            .set_viewport(crate::document_view::grid_height(height, scale), scale);
+        self.set_window_size(u32::MAX, height, scale);
+    }
+
+    /// Page keys use the same fitted rows as drawing, even before the first frame.
+    pub fn set_window_size(&mut self, width: u32, height: u32, display: u32) {
+        use crate::document_view::{fitting, grid_height};
+        let scale = fitting(width, height, display, self.text_percent);
+        self.cells.set_viewport(grid_height(height, scale), scale);
     }
 
     pub fn key(&mut self, event: KeyboardEvent) {

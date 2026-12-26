@@ -112,7 +112,7 @@ pub struct Editor {
     caret: usize,
     /// First row and column in view at the last click or page movement; see `render::first`.
     view: (usize, usize),
-    viewport: Option<(u32, u32)>,
+    viewport: Option<(u32, nieuw_os_graphics::Scale)>,
     /// Held for the next character, as in the text editor of Files.
     accent: Option<u8>,
     /// Repeats of a key that held or dropped an accent do nothing.
@@ -468,9 +468,9 @@ impl Editor {
         Ok(Change::Content)
     }
 
-    /// Current grid height in physical pixels and display scale.
-    pub fn set_viewport(&mut self, height: u32, scale: u32) {
-        self.viewport = Some((height, scale.clamp(1, 2)));
+    /// Current grid height in physical pixels and fitted text scale.
+    pub fn set_viewport(&mut self, height: u32, scale: impl Into<nieuw_os_graphics::Scale>) {
+        self.viewport = Some((height, scale.into()));
     }
 
     /// One key from the focused-app input stream. Releases are ignored.

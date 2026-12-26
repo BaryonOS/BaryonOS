@@ -17,7 +17,7 @@ mod support;
 mod bootstrap;
 
 use bootstrap::{
-    presentation::{end_turn, open, Channels},
+    presentation::{end_turn, open, resize, Channels},
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -28,6 +28,7 @@ use nieuw_os_sdk_runtime::{
     native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received,
     SendEndpoint,
 };
+use nieuw_os_surface_protocol::RESIZE_CONTROL;
 use nieuw_os_table_editor::{document::Document, document_view::View};
 use volume_core::notice::Notice;
 
@@ -179,7 +180,7 @@ pub extern "C" fn table_main() -> ! {
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     // Only the window compositor sends the theme.
     if window_session {
-        input = input.with_window_theme();
+        input = input.with_window_look();
     }
     let buffer = || alloc::vec![0; volume_core::MAX_LENGTH].leak();
     let buffers = Buffers {
@@ -272,6 +273,18 @@ pub extern "C" fn table_main() -> ! {
                     support::put(400, 0);
                     send(config.registry, 7);
                 }
+                [RESIZE_CONTROL] if window_session && (paused || lost) => {}
+                [RESIZE_CONTROL] if window_session => {
+                    // Without channels the app waits for a new display, as after a loss.
+                    let next = resize(&mut config, &mut input, &mut surface, POLLS);
+                    lost = next.is_none();
+                    if let Some(next) = next {
+                        (input, surface, geometry) =
+                            (next.input.with_window_look(), next.surface, next.geometry);
+                        (frame, next_tile, presented) = (0, 0, 0);
+                        send(config.registry, RESIZE_CONTROL);
+                    }
+                }
                 [8] if window_session && paused && support::word(656) == 1 => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
                     if !config.accepts_replacement(&next) {
@@ -281,7 +294,7 @@ pub extern "C" fn table_main() -> ! {
                         open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     geometry = channels.geometry;
                     surface = channels.surface;
-                    input = channels.input.with_window_theme();
+                    input = channels.input.with_window_look();
                     config = next;
                     frame = 0;
                     next_tile = 0;
@@ -338,7 +351,7 @@ pub extern "C" fn table_main() -> ! {
                     match offer.event() {
                         Event::Key(key) => {
                             keys += 1;
-                            editor.set_viewport(height, config.scale);
+                            editor.set_window_size(width, height, config.scale);
                             editor.key(key);
                         }
                         Event::Mouse { input, x, y } => {
@@ -358,6 +371,7 @@ pub extern "C" fn table_main() -> ! {
                         Event::Appearance { high_contrast } => {
                             editor.system_theme(high_contrast, offer.light());
                             editor.system_language(offer.language());
+                            editor.system_text(offer.text_percent());
                         }
                         Event::PointerLeave => {}
                     }
