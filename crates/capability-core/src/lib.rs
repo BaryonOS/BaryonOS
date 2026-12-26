@@ -1957,6 +1957,18 @@ impl Engine {
         }
         Ok(object.index as usize)
     }
+    /// Whether `other` owns the endpoint behind a live handle of `pid`, or holds a handle
+    /// to it. Read-only, for the kernel; an error when either of the two is not there.
+    pub fn endpoint_reaches(&self, pid: u64, handle: u64, other: u64) -> Result<bool, Error> {
+        let object = self.endpoint_object(pid, handle)?;
+        let slots = &self.processes[self.process(other)?].slots;
+        Ok(self.endpoints[object].owner == other
+            || slots.iter().any(|slot| {
+                self.nodes
+                    .get(slot.node.index as usize)
+                    .is_some_and(|node| node.live && node.object.index as usize == object)
+            }))
+    }
     pub fn check_endpoint(&self, pid: u64, handle: u64, required: u64) -> Result<(), Error> {
         let node = self.resolve(pid, handle)?;
         if self.nodes[node].object.index as usize >= MAX_ENDPOINTS {
@@ -4169,6 +4181,23 @@ mod wait_readiness_tests {
         assert_eq!(*e, before);
         assert_eq!(e.stats(), stats);
         result
+    }
+    #[test]
+    fn an_endpoint_reaches_its_owner_and_every_holder() {
+        run(|e| {
+            e.register(3).unwrap();
+            let root = e.create_endpoint(1).unwrap();
+            let sender = e.bootstrap_delegate(1, root, 2, SEND).unwrap();
+            for (pid, handle) in [(1, root), (2, sender)] {
+                assert_eq!(e.endpoint_reaches(pid, handle, 1), Ok(true));
+                assert_eq!(e.endpoint_reaches(pid, handle, 2), Ok(true));
+                assert_eq!(e.endpoint_reaches(pid, handle, 3), Ok(false));
+                assert!(e.endpoint_reaches(pid, handle, 4).is_err());
+            }
+            // After the owner ended, its peer still has the number of the handle.
+            e.exit(1).unwrap();
+            assert!(e.endpoint_reaches(2, sender, 3).is_err());
+        });
     }
     #[test]
     fn queue_empty_full_wrap_queries_are_read_only() {

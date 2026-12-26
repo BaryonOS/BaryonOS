@@ -342,7 +342,7 @@ fn the_secret_lives_with_its_ticket_and_no_longer() {
         |s| assert_eq!(reply_of(send(s, 0, cancel_msg())).0, GRANTED),
         |s| assert_eq!(reply_of(activate(s, 0, [8; TICKET])).0, DENIED),
         |s| s.surface_exited(),
-        |s| s.rebind(SURFACE + 1),
+        |s| assert!(matches!(s.rebind(SURFACE + 1), Step::Drop)),
     ];
     for end in ends {
         let mut s = svc();

@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.">
+  <meta name="description" content="What Baryon OS is for, and how you can check it.">
   <link rel="canonical" href="https://baryonos.org/docs/mission/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/mission/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/mission/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Mission and vision · Baryon OS Docs">
-  <meta property="og:description" content="What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.">
+  <meta property="og:title" content="Mission and vision · Baryon OS">
+  <meta property="og:description" content="What Baryon OS is for, and how you can check it.">
   <meta property="og:url" content="https://baryonos.org/docs/mission/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,158 +25,156 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Mission and vision · Baryon OS Docs</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Mission and vision · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Mission and vision","item":"https://baryonos.org/docs/mission/"}]}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Mission and vision","item":"https://baryonos.org/docs/mission/"}]}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Baryon OS home">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Primary navigation">
-        <ul class="nav-list">
-          <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="true">Docs</a></li>
-          <li><a href="/status/">Status</a></li>
-          <li><a href="/contribute/">Contribute</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Search the Baryon OS site</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Language: </span>English</summary>
-              <ul>
-                <li><a href="/docs/mission/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
-                <li><a href="/nl/docs/mission/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/mission/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/mission/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/mission/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Mission and vision</p>
-        <h1 id="guide-title">Mission and vision</h1>
-        <p class="lead">What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Mission</h2>
-        <p>Develop an independent operating system on which people can work normally, see where their data goes and decide what each app may do. The project has a European orientation and builds its own kernel. More privacy must not mean a slower, less connected or less carefully finished computer.</p>
-
-        <h2>Vision: who decides the next step?</h2>
-        <p>The project expects computers to prepare more and more of the work. It then becomes more important that a person can understand a proposal, change it and reject it. Baryon OS is designed so that the user sets the goal and keeps control over data, attention and decisions.</p>
-        <p>The vision describes what the project expects over 25 years, in three steps. The years are reference points, not release dates, and the expectation can prove wrong:</p>
-        <ul>
-          <li><strong>2031: the proposal.</strong> The system first shows what would change. The user can edit or reject the proposal before anything happens.</li>
-          <li><strong>2036: the activity.</strong> Several tools work towards one goal. Each tool may use only the data it needs.</li>
-          <li><strong>2051: the context.</strong> The user chooses in each situation which help is wanted and when the technology withdraws.</li>
-        </ul>
-        <p>The years are no reason to postpone something that is useful and feasible now.</p>
-
-        <h2>What does this mean for everyday use?</h2>
-        <p>These are the choices that guide the design. They do not mean that every function already works; the <a href="/status/">status page</a> shows what does.</p>
-        <ul>
-          <li><strong>A familiar start.</strong> The taskbar, app windows, search and shortcuts work in a recognisable way. Moving from another system follows a safe, understandable route.</li>
-          <li><strong>Files that belong to the user.</strong> A document keeps its earlier versions when another app opens it. Each app needs its own permission.</li>
-          <li><strong>Consequences first.</strong> Before a large change or before sharing, the system shows what will change, who receives what and what cannot be undone. A simple change that can be undone happens at once.</li>
-          <li><strong>Connected and private.</strong> Internet access is an ordinary part of the system. The system is designed so that personal data stays on the user’s own devices or is encrypted before it is stored elsewhere. An app that may both read a file and use the internet can still send that file.</li>
-          <li><strong>Optional AI.</strong> AI works on the device, with the data the user has chosen and without network access. Working by hand always remains possible.</li>
-          <li><strong>Freedom to stop.</strong> People can take their work with them, withdraw access and finish without being drawn into a next task.</li>
-        </ul>
-
-        <h2>Why is a good principle not enough?</h2>
-        <p>In the 2026 Digital Decade Eurobarometer, 58% of respondents agreed that they would be willing to switch to an EU-based <em>digital service provider</em>, even at slightly higher cost. The survey did not ask whether they would install a European operating system.</p>
-        <div class="decision-callout"><strong>The research question:</strong> what must a European operating system offer before people can switch without giving up speed, reliability, familiar work or a well-finished experience?</div>
-        <p>The studies reviewed point to more than origin or privacy. Necessary apps, hardware, moving data, learned habits, collaboration, support and long-term maintenance can all affect switching. Baryon OS therefore treats privacy and an independent kernel as a foundation, not as a sufficient reason to use the product.</p>
-
-        <h2>What makes this a research programme?</h2>
-        <p>Each part of the vision is a question that needs evidence. Published studies lead to an expectation, a technical contract turns it into a limit that can be tested, and a test shows whether the limit holds. Results from a virtual machine, a physical computer and a study with users answer different questions and are reported separately.</p>
-
-        <h2>What the mission does not claim</h2>
-        <p>The 58% result is not a forecast of how many people would switch to a European operating system. European origin does not prove privacy, security or quality. The project has not demonstrated mass demand, parity with established platforms or a supported release for daily use. Those outcomes require compatibility, sustained voluntary use and completed product acceptance.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Future vision 2026–2051 <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-02/european-adoption-barriers.md">European adoption research <span aria-hidden="true">↗</span></a>
-          <a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Official Eurobarometer publication <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Design ambition <span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/docs/#topics"><span aria-hidden="true">←</span> All Docs topics</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Documentation topics">
-        <p class="guide-topics-title">Docs topics</p>
-        <ul>
-          <li class="guide-topic-heading">Decide if it fits</li>
-          <li><a href="/docs/project/">About Baryon OS</a></li>
-          <li><a href="/docs/mission/" aria-current="page">Mission and vision</a></li>
-          <li><a href="/docs/independence/">European independence</a></li>
-          <li><a href="/docs/fit/">Is Baryon OS for me?</a></li>
-          <li><a href="/docs/capabilities/">Planned capabilities</a></li>
-          <li><a href="/docs/choices/">Why these choices?</a></li>
-          <li><a href="/docs/progress/">Roadmap and evidence</a></li>
-          <li><a href="/docs/faq/">Frequently asked questions</a></li>
-          <li class="guide-topic-heading">Explore</li>
-          <li><a href="/docs/#topics">All Docs topics</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Independent operating system research</p>
-      <div>
-        <a href="/docs/">Docs</a>
-        <a href="/status/">Status</a>
-        <a href="/contribute/">Contribute</a>
-        <a href="/search/">Search</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
-      </div>
-      <div id="languages">
-        <h2>Language</h2>
-        <a href="/docs/mission/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
-        <a href="/nl/docs/mission/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/mission/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/mission/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/mission/" lang="es" hreflang="es">Español</a>
-        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="docs-mission">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Primary navigation"><a href="/">Start</a> <a href="/docs/future/">Future</a> <a href="/docs/byuf/">How it works</a> <a href="/docs/organisations/">For organisations</a> <a href="/status/">What works</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button>
+<button type="button" popovertarget="langs" aria-label="Language: English (EN)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+</div>
+<p class="name glass" role="status" data-name="Three particles together form one baryon. That is where the name comes from."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-mission">
+<section class="open o-head o-mission" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-mission-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-mission-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-mission-light.webp">
+<img src="/assets/stage-mission-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">You decide what your computer does</h1>
+<p class="lead">Computers do more and more by themselves. That is why we make Baryon OS: it suggests, and you understand it, change it or say no.</p></div></div></section>
+<section id="sharing" class="chap wide" data-p aria-labelledby="h-sharing">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-sharing">See what happens first</h2>
+<p>Suppose you shared one photo with Noor and the printer. This is how it ends if you stop.</p></header>
+<div class="sharing" id="shared">
+<figure class="frame"><span>
+<img src="/assets/foto-5.webp" alt="Your photo of the beach" width="420" height="280" loading="lazy" decoding="async"></span><figcaption>Your computer</figcaption></figure><span class="thread" aria-hidden="true"></span>
+<div class="others">
+<figure class="frame noor"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>Noor</b><em>Can look at it</em><small class="ahead">Later: sees nothing any more</small></figcaption></figure>
+<figure class="frame press"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>The printer</b><em>Has a copy of their own</em><small class="ahead">Later: keeps that copy</small></figcaption></figure></div></div>
+<div class="under">
+<div class="row">
+<button type="button" class="btn needs" id="unshare">Stop sharing</button></div>
+<p class="res" role="status" id="shared-said">Noor and the printer have your photo.</p>
+<p class="label plan">A design. You can try it here</p></div></div></section>
+<section id="choices" class="chap wide" data-p aria-labelledby="h-choices">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-choices">Six questions to hold us to</h2>
+<p>Today the answer is six times: not yet. A box counts only once it is proven. <a href="/status/">See how far along it is</a>.</p></header>
+<ul class="plates six">
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="22" width="34" height="46" rx="5"/><path class="g d" d="M54 45h20"/><rect class="g d" x="80" y="22" width="34" height="46" rx="5"/><rect class="g d" x="122" y="22" width="24" height="46" rx="5"/></svg><b>Do you see beforehand what will happen?</b><span>Designed, not built yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="10" y="54" width="140" height="22" rx="7"/><circle class="a" cx="30" cy="65" r="5"/><circle class="a" cx="50" cy="65" r="5"/><circle class="a" cx="70" cy="65" r="5"/><path class="g" d="M96 46l12-32 12 32M101 35h14M130 46l6-16 6 16M132 41h8"/></svg><b>Can you find everything again with larger letters?</b><span>Designed, not built yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="b" x="16" y="42" width="128" height="36" rx="7"/><circle class="bright" cx="80" cy="60" r="4"/><rect class="w" x="24" y="10" width="22" height="26" rx="3"/><rect class="w" x="54" y="10" width="22" height="26" rx="3"/><rect class="w" x="84" y="10" width="22" height="26" rx="3"/><rect class="w" x="114" y="10" width="22" height="26" rx="3"/></svg><b>Can somebody get four photos and not the rest?</b><span>No, Files can still reach everything</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="12" y="28" width="34" height="34" rx="5"/><path class="g" d="M50 45h44M86 38l8 7-8 7"/><rect class="p" x="102" y="24" width="46" height="42" rx="8"/><path class="l" d="M110 38h30M110 50h20"/></svg><b>Do you see where your data goes?</b><span>Designed, not built yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g d" x="14" y="14" width="132" height="62" rx="10"/><path class="l" d="M28 32h84M28 44h60"/><circle class="a" cx="34" cy="61" r="6"/><circle class="a" cx="52" cy="61" r="6"/></svg><b>Do you see what is uncertain?</b><span>AI is not useful yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M12 45h72"/><path class="g d faint" d="M96 45h52"/><rect class="a" x="80" y="35" width="20" height="20" rx="4"/></svg><b>Can you carry on by yourself at once?</b><span>Only in the design</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>What we mean<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>These are aims. Most of them do not work yet.</p>
+<p><b>Consequences first.</b> Before a large change, or before you share something, you see what will change and what cannot be undone. Something small happens at once.</p>
+<p><b>A familiar start.</b> The taskbar, windows, search and shortcuts should work the way you know, on another screen too.</p>
+<p><b>Files that are yours.</b> A document should keep its earlier versions, even in another app. <a href="/docs/future/#y2036">Try it with an exhibition</a></p>
+<p><b>Connected and private.</b> The internet is simply part of it. Your data stays on your own devices, or is locked before it is stored elsewhere.</p>
+<p><b>AI only if you want it.</b> It is meant to run on your own device, with what you chose, without the network. Doing it by hand should always be possible.</p>
+<p><b>Free to stop.</b> Take your work with you, withdraw access and be done. <a href="/docs/future/#y2051">Try it: stop halfway</a></p></div></details>
+<details class="fold">
+<summary>Where it stops<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>An app that may read a file and use the internet can still send that file.</p></div></details></div></div></section>
+<section id="vision" class="chap wide" aria-labelledby="h-vision">
+<div class="wrap mid">
+<header class="say mid">
+<h2 id="h-vision">Where we think things are heading</h2>
+<p>In 2031 a proposal, in 2036 one goal, in 2051 help on your terms. We may be wrong.</p></header><nav class="years" aria-label="Three moments"><a href="/docs/future/#y2031">2031</a><a href="/docs/future/#y2036">2036</a><a href="/docs/future/#y2051">2051</a></nav>
+<details class="fold">
+<summary>What the years mean<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>The years are markers, not release dates. What is useful and possible now need not wait.</p>
+<p>2031: see a proposal first, and change it. 2036: several tools, one goal, each with only what it needs. 2051: you choose the help, and when it steps back.</p></div></details></div></section>
+<section id="not" class="chap" aria-labelledby="h-not">
+<div class="wrap">
+<header class="say">
+<h2 id="h-not">What we do not claim</h2></header>
+<ul class="open-dots">
+<li>That it is ready for daily use</li>
+<li>That many people want to switch</li>
+<li>That European automatically means private, safe or good</li>
+<li>That it can do everything your current system does</li></ul>
+<details class="fold">
+<summary>Who wants something European?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>In a 2026 survey in the EU, 58% agreed that they would be willing to switch to a digital service from the EU, even at slightly higher cost (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, European Commission</a>).</p>
+<p class="k may"><b>Where it stops</b>Nobody was asked about an operating system. It does not predict how many people would switch.</p>
+<p class="k dot"><b>What we want to find out</b>What does it take to switch without giving up speed, reliability or familiar work?</p></div></details></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/status/">
+<h2 id="h-next">How far along it is</h2><span>How far each part gets.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<script type="application/json" id="say">{
+"stop": "Stop sharing",
+"again": "Share with Noor again",
+"sees": "Can look at it",
+"nothing": "Sees nothing any more",
+"copy": "Has a copy of their own",
+"keeps": "You cannot get that one back",
+"both": "Noor and the printer have your photo.",
+"gone": "It is gone from Noor. The printer has a copy of their own, and that one stays. Nothing changes for you."
+}</script>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<p class="quiet">Independent, open to read, in development.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+<div class="stack">
+<h3>Language</h3>
+<p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Fixed places"><a href="/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
+<nav id="pages" popover aria-label="All pages">
+<div class="filter" hidden>
+<label for="find-page">Find a page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<div class="pagelist">
+<div><h3>Understand</h3><ul><li data-k="A new operating system where you decide which app sees what. In development, cannot be installed yet."><a href="/">Start</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/" aria-current="page">Mission and vision</a></li><li data-k="2031, 2036 and 2051: what research supports, what we expect and what we choose."><a href="/docs/future/">The future of the PC</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li></ul></div>
+<div><h3>How it works</h3><ul><li data-k="Why Baryon OS has its own file format, and what you gain from it."><a href="/docs/byuf/">Files and .byuf</a></li><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Choices per app</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="Baryon OS is made of small parts, each with its own job. This is how they fit together."><a href="/docs/architecture/">System architecture</a></li></ul></div>
+<div><h3>For whom</h3><ul><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li><li data-k="Everything on this site, by question."><a href="/docs/">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="Baryon OS is a new operating system that we are building from the ground up. It cannot be installed yet."><a href="/docs/project/">About Baryon OS</a></li><li data-k="Baryon OS is meant to keep working for you, whatever another company decides."><a href="/docs/independence/">European independence</a></li><li data-k="For now, Baryon OS is something to follow and think along with, not something to work on."><a href="/docs/fit/">Is Baryon OS for me?</a></li><li data-k="One day you should be able to do your everyday work with Baryon OS, from browsing to photos. Most of that still has to be made."><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="Every system makes choices for you. These are ours, with the reasons."><a href="/docs/choices/">Why these choices?</a></li><li data-k="We count a part only when it is finished and there is proof."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="Short answers to the questions people ask first."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="The desktop should feel familiar: windows, a taskbar and your files where you left them."><a href="/docs/design/">Desktop and files</a></li><li data-k="Everyone who uses the computer should get their own space, set up in a way that suits them."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="An app should get only what you give it, even after you have installed it."><a href="/docs/apps/">Apps and permissions</a></li><li data-k="Haven is our plan for a place to get apps: no advertising, and no account for free apps."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="AI in Baryon OS is meant to help on your own device, only when you ask and only with what you choose."><a href="/docs/local-ai/">Local AI</a></li><li data-k="Every part of the system should be able to do only what it needs to do."><a href="/docs/security/">Security model</a></li><li data-k="When something fails, the system should repair that part and leave your work alone."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="Before a new app or update is used, the system should check where it comes from and whether it was changed."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference is meant to find the right settings for your computer, so that you do not have to."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="There is no version yet that you can install at home. Developers test on a computer simulated in software."><a href="/docs/try/">The development build</a></li><li data-k="Baryon OS is not ready for a real PC yet. This page says what still has to happen first."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Every test proves something, but never everything. Here you can read what each kind of test tells us."><a href="/docs/testing/">Testing and evidence</a></li><li data-k="We change Baryon OS in small steps, and each step is checked before it is added."><a href="/docs/workflow/">Development workflow</a></li><li data-k="All the source code can be read. This page shows you where to find what."><a href="/docs/repository/">Repository guide</a></li><li data-k="What you read on this site comes from the project’s own documents. Here you can find which one."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Difficult words, explained in ordinary language."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Language"><div class="pagelist"><ul>
+<li><a href="/docs/mission/" lang="en" hreflang="en" aria-current="true">English</a></li>
+<li><a href="/nl/docs/mission/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/mission/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/mission/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/mission/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

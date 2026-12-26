@@ -159,8 +159,8 @@ pub struct Reset {
     pub epoch: u64,
     pub discarded: u32,
     pub operations: u32,
-    /// The computer has no PS/2 controller: only [`crate::client::InputClient::read_change`]
-    /// gives input.
+    /// The computer has no PS/2 controller, or none with a working keyboard: only
+    /// [`crate::client::InputClient::read_change`] gives input.
     pub absent: bool,
 }
 impl Reset {

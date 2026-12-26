@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Impossible de récupérer les autorisations pour le moment.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Les paramètres de récupération sont actuellement indisponibles.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Bienvenue",
    "source": "0e2226b5",
@@ -2351,16 +2341,6 @@
   "pointer_changed": {
    "text": "Paramètre du pointeur modifié.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Voir les autorisations",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Paramètres de récupération",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

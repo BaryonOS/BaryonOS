@@ -343,3 +343,113 @@ fn a_new_clipboard_message_keeps_the_focus_at_the_clipboard() {
     assert_eq!(scene.notifications_bounds().height, height);
     assert!(scene.notification_is_present());
 }
+/// The header as it is painted now, and the header with the message fully there.
+fn header(scene: &Scene) -> Vec<u32> {
+    let area = Rect::new(0, 0, scene.width, 44 * scene.scale);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    scene
+        .render_reference(area, &mut pixels, &vec![0; MAX_PIXELS])
+        .unwrap();
+    pixels
+}
+/// A message in a scene that has painted everything, just before it appears.
+fn message(reduced: bool) -> (Scene, Damage, Vec<u32>, Vec<u32>) {
+    let mut scene = Scene::new(1280, 720, 1, [17, 29]).unwrap();
+    scene.shell.reduced_motion = reduced;
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let backing = vec![0; MAX_PIXELS];
+    let mut screen = vec![0; 1280 * 720];
+    damage.mark(Rect::new(0, 0, 1280, 720));
+    repaint(&scene, &mut damage, &mut screen, &backing);
+    scene.appear(100, &mut damage);
+    assert!(!scene.is_appearing(), "the resting title does not appear");
+    assert!(scene.set_clipboard_notice(Notice::Copied));
+    damage.mark(scene.clipboard_notice_bounds());
+    (scene, damage, screen, backing)
+}
+#[test]
+fn a_message_appears_in_time_and_every_frame_is_painted() {
+    for (reduced, ticks) in [(true, 14), (false, 22)] {
+        let (mut scene, mut damage, mut screen, backing) = message(reduced);
+        let full = header(&scene);
+        let mut seen = Vec::new();
+        for now in 200..=200 + ticks {
+            scene.appear(now, &mut damage);
+            repaint(&scene, &mut damage, &mut screen, &backing);
+            assert_eq!(scene.is_appearing(), now < 200 + ticks);
+            seen.push(header(&scene));
+        }
+        assert_eq!(seen.last(), Some(&full));
+        // The last steps are too small to see.
+        assert!(seen[..ticks as usize / 2]
+            .iter()
+            .all(|frame| *frame != full));
+        assert!(seen.windows(2).filter(|pair| pair[0] != pair[1]).count() >= 4);
+        assert_eq!(scene.appearing_frames(), ticks);
+        // Reduced motion changes no more pixels than the finished letters have.
+        let resting = seen[0].clone();
+        let stays = seen
+            .iter()
+            .all(|frame| (0..full.len()).all(|i| full[i] != resting[i] || frame[i] == full[i]));
+        assert_eq!(stays, reduced);
+        scene.appear(900, &mut damage);
+        assert!(!damage.has_pending() && !scene.is_appearing());
+    }
+}
+#[test]
+fn a_message_is_there_at_once_when_frames_come_too_late() {
+    for (reduced, late) in [(true, 4), (false, 6)] {
+        let (mut scene, mut damage, mut screen, backing) = message(reduced);
+        let full = header(&scene);
+        scene.appear(200, &mut damage);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        scene.appear(200 + late, &mut damage);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        assert!(!scene.is_appearing());
+        assert_eq!(header(&scene), full);
+    }
+}
+#[test]
+fn a_message_does_not_appear_behind_the_lock() {
+    let (mut scene, mut damage, ..) = message(true);
+    scene.appear(200, &mut damage);
+    assert!(scene.is_appearing());
+    scene.shell.open(Page::Lock);
+    scene.appear(201, &mut damage);
+    assert!(!scene.is_appearing());
+}
+#[test]
+fn only_a_new_message_appears() {
+    let (mut scene, mut damage, ..) = message(true);
+    // A message that waited behind the lock is simply there after it.
+    scene.shell.open(Page::Lock);
+    scene.appear(200, &mut damage);
+    scene.shell.open(Page::Desktop);
+    scene.appear(201, &mut damage);
+    assert!(!scene.is_appearing());
+    let copied = header(&scene);
+    // The one before it comes back in full when the newest goes.
+    assert!(scene.set_clipboard_notice(Notice::None));
+    scene.appear(202, &mut damage);
+    assert!(!scene.is_appearing());
+    assert_ne!(header(&scene), copied);
+    // The app holds up closing: that is new each time.
+    assert!(scene.set_app_is_busy(true));
+    scene.appear(203, &mut damage);
+    assert!(scene.is_appearing());
+}
+#[test]
+fn a_new_message_with_the_same_words_appears_too() {
+    let (mut scene, mut damage, ..) = message(true);
+    let mut words = Vec::new();
+    for (app, at) in [(0, 200), (1, 300)] {
+        scene.retire_leaf(app, &mut damage).unwrap();
+        scene.appear(at, &mut damage);
+        assert!(scene.is_appearing(), "app {app}");
+        while damage.next_tile().is_some() {}
+        scene.appear(at + 50, &mut damage);
+        assert!(!scene.is_appearing());
+        words.push(header(&scene));
+    }
+    assert_eq!(words[0], words[1]);
+}

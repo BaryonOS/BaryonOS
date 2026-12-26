@@ -1,54 +1,98 @@
-<!-- source: ec4c2a8e status: ai-verified -->
-<div class="wrap standalone-layout">
-  <article class="guide-topic section-divider" aria-labelledby="guide-title">
-    <h2>Baryon OS est-il prêt à être installé ?</h2>
-    <p><strong>Non.</strong> Baryon OS est un logiciel en phase active de recherche et de développement. Il n’existe ni version de production publiée et prise en charge, ni programme d’installation pris en charge pour ordinateur personnel, ni profil matériel accepté pour un usage quotidien. Le mode d’exécution documenté est une machine virtuelle QEMU isolée.</p>
-
-    <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
-      <span class="roadmap-heading"><strong>Progression acceptée de la feuille de route</strong><span>Ouvrir l’état lié aux sources <span aria-hidden="true">↗</span></span></span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Points d’acceptation pondérés de la feuille de route de Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-    <p>La feuille de route fixe n’attribue des points que lorsqu’un critère complet dispose des preuves qu’il exige. Elle n’est ni un calendrier, ni un pourcentage de sécurité, ni une prévision de la date de publication.</p>
-
-    <h2>Qu’est-ce qui a été démontré ?</h2>
-    <ul class="status-facts">
-      <li><strong>Fondation indépendante</strong><span>Un chargeur et un noyau Rust propres au projet, avec des travaux natifs sur les processus, les capacités et les services.</span></li>
-      <li><strong>Parcours natifs dans QEMU</strong><span>Certains comportements du stockage, du réseau, de l’interface utilisateur, du SDK et de la récupération disposent de preuves liées aux sources, obtenues dans le système invité.</span></li>
-      <li><strong>Simulateur quantique</strong><span>Un simulateur logiciel natif de circuits quantiques dans QEMU, avec une acceptation délimitée ; ni QPU physique, ni affirmation d’une accélération.</span></li>
-    </ul>
-    <p>Ces affirmations décrivent des parcours acceptés séparément, tous mesurés dans la machine virtuelle QEMU. Elles ne signifient pas que tous les composants forment une seule image système complète et prise en charge.</p>
-
-    <h2>Qu’est-ce qui est en cours de test ?</h2>
-    <ul class="status-facts">
-      <li><strong>Récupération après une défaillance</strong><span>Remplacement d’un service réseau défaillant, redémarrage automatique avec une limite et journal des défaillances conservé après un redémarrage. Testés avec des défaillances provoquées délibérément dans une machine virtuelle.</span></li>
-      <li><strong>Programme d’installation</strong><span>Un programme qui copie le système sur un disque vide. Une version antérieure a été testée dans une machine virtuelle, où le système a ensuite démarré à partir de ce seul disque. Avec la version actuelle, le support d’installation démarre aussi sur un ordinateur virtuel que le système ne connaît pas encore, mais le système installé ne démarre pas encore. Rien n’a encore été installé sur un ordinateur physique.</span></li>
-      <li><strong>Ouverture de session</strong><span>Des écrans d’ouverture de session, un service correspondant et du code pour une puce de sécurité existent. Le code destiné à la puce a fonctionné dans une version de test, dans une machine virtuelle, avec une version logicielle de la puce. Le service n’a été testé que sur un ordinateur de développement. Ces parties ne sont pas reliées entre elles dans le système normal, et Baryon OS ne peut pas encore ouvrir de session pour un utilisateur.</span></li>
-      <li><strong>Langue et saisie</strong><span>Un choix de 24 langues pour l’interface, un clavier visuel et un réglage pour effectuer les combinaisons de touches une touche à la fois. Testés en partie dans une machine virtuelle et en partie sur un ordinateur de développement.</span></li>
-    </ul>
-    <p>Ces parties sont expérimentales et ne comptent pas comme des résultats acceptés de la feuille de route. <a href="/docs/recovery/">Récupération et fiabilité</a> et <a href="/docs/profiles/">Profils et accessibilité</a> décrivent leurs limites.</p>
-
-    <h2>Qu’est-ce qui est conçu mais pas encore démontré ?</h2>
-    <ul class="status-facts">
-      <li><strong>Orientation du produit</strong><span>Un bureau familier, des documents qui ne dépendent pas d’une seule application, des autorisations explicites pour les applications et une expérience connectée qui donne la priorité au local ; pas encore démontrés de bout en bout.</span></li>
-      <li><strong>Axes de recherche</strong><span>L’IA locale et le transport post-quantique font l’objet de travaux côté hôte ou partiels ; leur acceptation native reste un point ouvert.</span></li>
-    </ul>
-
-    <h2>Que reste-t-il à accomplir avant un usage quotidien ?</h2>
-    <p>Les points ouverts comprennent la prise en charge du matériel physique, des tâches de bureau accessibles de bout en bout, les applications du quotidien, l’ouverture de session, l’installation sûre du système, l’installation native d’applications, le stockage chiffré sur plusieurs appareils, l’acceptation de l’IA locale, la récupération complète exigée pour publier une version, l’endurance, l’évaluation par des utilisateurs et un circuit de distribution pouvant être maintenu. La matrice de publication contraignante conserve des scénarios normaux et des scénarios d’échec pour chaque tâche du produit.</p>
-
-    <h2>Comment vérifier une affirmation sur l’état du projet ?</h2>
-    <p>Utilisez les critères fixes pour l’acceptation formelle, le compte rendu de l’état du projet pour l’intégration actuelle et les comptes rendus de vérification pour les preuves liées aux sources. Une compilation réussie, une capture d’écran de prototype ou un test côté hôte répond à une question plus étroite qu’une exécution native dans QEMU, un essai sur du matériel physique ou une évaluation par des personnes.</p>
-    <div class="guide-links">
-      <a href="/docs/progress/">Fonctionnement de la feuille de route <span aria-hidden="true">→</span></a>
-      <a href="/docs/testing/">Tests et preuves <span aria-hidden="true">→</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">État actuel du projet <span aria-hidden="true">↗</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Matrice d’acceptation pour la publication <span aria-hidden="true">↗</span></a>
-    </div>
-  </article>
-  <aside class="standalone-aside" aria-label="Étapes suivantes après l’état du projet">
-    <h2>Choisir l’étape suivante</h2>
-    <p>Lisez le guide d’adéquation avant de décider de suivre le projet ou de faire part de vos retours. Compiler ou exécuter Baryon OS nécessite une licence écrite du propriétaire du projet.</p>
-    <a class="button button-primary" href="/docs/fit/">Est-il fait pour moi ? <span aria-hidden="true">→</span></a>
-    <a class="button button-secondary" href="/docs/try/">La version de développement <span aria-hidden="true">→</span></a>
-  </aside>
-</div>
+<!-- source: c4cee48a status: ai-verified -->
+<section class="open o-head o-status" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
+<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Pas encore prêt à être installé</h1>
+<p class="lead">Baryon OS tourne dans un ordinateur de test : un ordinateur imité à l’intérieur d’un autre. Ne lui confiez pas encore votre travail ni vos photos.</p></div></div></section>
+<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-parts">Où en est chaque partie ?</h2>
+<p class="needs">Déplacez la lumière. Les parties arrivées jusque-là s’allument.</p></header>
+<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="Jusqu’où" aria-describedby="lamp-said">
+<ol aria-hidden="true">
+<li>Conception</li>
+<li>Chez nous</li>
+<li>PC de test</li>
+<li>Vrai PC</li>
+<li>Personnes</li></ol></div>
+<ul class="plates four parts7" id="parts7">
+<li data-far="3" data-lit>[[sys-key]]<b>Le noyau</b><span>Démarre tout seul</span></li>
+<li data-far="3" data-lit>[[i-versies]]<b>Documents</b><span>Retrouver une version antérieure</span></li>
+<li data-far="3" data-lit>[[try-undo]]<b>Après une panne</b><span>Un service redémarre de lui-même</span></li>
+<li data-far="3" data-lit>[[i-window]]<b>Bureau et fenêtres</b><span>Avec cinq applications simples</span></li>
+<li data-far="3" data-lit>[[i-internet]]<b>Réseau</b><span>Sans autorisation, une application n’y accède pas</span></li>
+<li data-far="3" data-lit>[[try-adjust]]<b>Paramètres</b><span>Ouvrir et modifier</span></li>
+<li data-far="3" data-lit>[[i-download]]<b>Installation</b><span>Seul le support d’instal­lation démarre</span></li>
+<li data-far="2">[[i-user]]<b>Connexion</b><span>Pas encore possible</span></li>
+<li data-far="3" data-lit>[[sg-lang]]<b>Langues et clavier</b><span>24 langues et un clavier à l’écran</span></li>
+<li data-far="2">[[i-assistent]]<b>L’IA sur votre propre appareil</b><span>Pas encore de version utile</span></li></ul>
+<div class="under">
+<p class="res" role="status" id="lamp-said">Montré dans un ordinateur de test : huit parties.</p>
+<details class="fold">
+<summary>Où s’arrête chaque partie ?[[i-plus]]</summary>
+<div>
+<p><b>Le noyau.</b> Les parties prouvées ne forment pas encore un seul système complet.</p>
+<p><b>Documents.</b> Vous enregistrez encore vous-même. Le texte non enregistré peut être perdu lors d’une coupure de courant.</p>
+<p><b>Après une panne.</b> Un service réseau défaillant est remplacé, un nombre limité de fois. La récupération complète qu’exige une version publiée reste à faire.</p>
+<p><b>Bureau et fenêtres.</b> La nouvelle conception n’y est pas encore.</p>
+<p><b>Réseau.</b> Cela a été montré dans une version de test. Les fenêtres qui vous demandent une autorisation n’existent que dans des essais.</p>
+<p><b>Paramètres.</b> Il n’est pas entièrement démontré qu’ils sont conservés après un redémarrage.</p>
+<p><b>Installation.</b> Une version antérieure a été copiée sur un disque vide et a démarré à partir de celui-ci. Avec la version actuelle, le support d’installation démarre aussi sur un ordinateur virtuel que le système ne connaît pas encore, mais le système installé ne démarre pas encore. Cet ordinateur doit avoir une puce de sécurité (TPM). Rien n’a été installé sur un vrai ordinateur.</p>
+<p><b>Connexion.</b> Il y a des écrans, un service et du code pour une puce de sécurité. Ces éléments ne fonctionnent pas encore ensemble.</p>
+<p><b>Langues et clavier.</b> Cela a été essayé en partie dans un ordinateur de test. Personne n’a relu les traductions.</p>
+<p><b>L’IA sur votre propre appareil.</b> Un petit test de calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</p></div></details></div></div></section>
+<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-left">Que manque-t-il encore pour un usage quotidien ?</h2>
+<p>Pas de date : une chose ne compte qu’une fois prouvée.</p></header>
+<ul class="plates six small">
+<li class="plan">[[i-device]]<b>Vrais ordinateurs</b></li>
+<li class="plan">[[i-apps]]<b>Applications du quotidien</b></li>
+<li class="plan">[[i-user]]<b>Connexion</b></li>
+<li class="plan">[[i-download]]<b>Installer en toute sécurité</b></li>
+<li class="plan">[[i-lock]]<b>Stockage chiffré, sur plusieurs appareils</b></li>
+<li class="plan">[[try-undo]]<b>Récupération complète</b></li>
+<li class="plan">[[v-mb-help]]<b>Utilisable par tout le monde</b></li>
+<li class="plan">[[i-klok]]<b>Tourner des jours d’affilée</b></li>
+<li class="plan">[[i-assistent]]<b>L’IA sur votre propre appareil</b></li>
+<li class="plan">[[i-plus]]<b>Installer des applications</b></li>
+<li class="plan">[[v-swap]]<b>Mises à jour</b></li>
+<li class="plan">[[i-coll]]<b>Essais avec des personnes</b></li></ul></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p><a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Qui peut voir quoi sur vous ?</h2><span>Une application, l’Assistant, le stockage partagé et ce site.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>En savoir plus</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">État actuel du projet</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Tout ce qu’une version publiée doit réussir</a></li>
+<li><a href="/docs/progress/">Feuille de route et preuves</a></li>
+<li><a href="/docs/testing/">Comment nous testons</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"steps": [
+"Conçu",
+"Montré, au moins en partie, sur notre propre ordinateur",
+"Montré dans un ordinateur de test",
+"Montré sur un vrai PC",
+"Essayé avec des personnes"
+],
+"names": [
+"Conception",
+"Chez nous",
+"PC de test",
+"Vrai PC",
+"Personnes"
+],
+"all": "{x} : les dix parties.",
+"some": "{x} : {n} parties.",
+"none": "{x} : rien pour l’instant.",
+"eight": "huit"
+}</script>

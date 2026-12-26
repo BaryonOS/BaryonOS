@@ -10,14 +10,17 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 
 - The kernel uses only the first controller on PCI bus 0. It has at most 1 MiB of
   registers.
-- USB works only with an IOMMU whose firmware tables are simple. Intel: exactly one
-  unit and no reserved memory regions. AMD: exactly one unit and no memory
-  definitions. Otherwise USB stays off and the computer starts as before.
+- USB works only behind an IOMMU that can contain the controller. Intel: one unit clearly
+  stands before it, and no other device behind that unit has reserved memory. AMD: exactly
+  one unit and no memory definitions. Otherwise USB stays off and the computer starts as
+  before.
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
-- On a computer with a PS/2 controller but without a working PS/2 keyboard and mouse
-  the input service does not start, so USB keys do not arrive either (#1851).
+- When the PS/2 keyboard fails, a PS/2 mouse or touchpad stays off as well.
+- A PS/2 keyboard that misses both attempts stays off until the input service or the
+  computer starts again, also when no USB keyboard is connected. The driver looks at
+  the USB controller only (#1899).
 - There is QEMU evidence only. No physical controller has been tried.
 
 ## From the device to the application
@@ -40,8 +43,8 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
    samples. Its focus rules are the same for both.
 
 A device that leaves releases its own keys and buttons first. It may come back on the
-same port or on another one. A computer without a PS/2 controller works when USB runs;
-the serial line then shows `PS2:ABSENT`. The kernel turns bus mastering off before
+same port or on another one. A computer without a PS/2 controller, or without a working
+keyboard on it, works when USB runs; the serial line then shows `PS2:ABSENT`. The kernel turns bus mastering off before
 power-off and reset.
 
 Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
@@ -64,6 +67,7 @@ every USB line in the exact order, unchanged sources and the right IOMMU.
 |---|---|
 | `reports` | Keys, a modifier, movement and a button, behind an Intel IOMMU |
 | `amd-reports` | The same behind an AMD IOMMU |
+| `neighbour` | Another device behind the same IOMMU cannot write to memory, and USB goes on |
 | `fast-keyboard` | The same with a high-speed keyboard |
 | `replug` | Three times: a held key and a held button are released when the device leaves, and the new device works |
 | `hub` | A keyboard behind a hub, and the hub leaves while a key is held. The refusal of a sixth hub in one line is the host test `only_five_hubs_fit_in_one_line`, because QEMU cannot build that chain |
@@ -111,9 +115,11 @@ kernel has no part in it.
 | `--no-input absent`: no PS/2 controller and no USB controller | the session fails, as it did before |
 | `--av --no-input stopped`: no PS/2 controller, and USB stops later | `USB:STOPPED`, the input service ends, and the session fails |
 
-The kernel gives the answer "absent" to a PS/2 reset only when the ports never gave
-anything but 0 or 0xff and the contained USB controller runs. A PS/2 controller or
-device that answers wrongly stays a failure.
+The kernel gives the answer "absent" to a PS/2 reset when that reset failed and the
+contained USB controller runs. Ports that never gave anything but 0 or 0xff have no
+controller. A controller that answered gets one more attempt first, two seconds later: many computers have
+the controller but no keyboard on it, while the built-in keyboard of a laptop must not
+stay off after one disturbance. Without USB every failure stays visible.
 
 ## References
 

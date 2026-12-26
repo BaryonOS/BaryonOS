@@ -1,21 +1,71 @@
-<h2>Does local-first mean offline?</h2>
-<p>No. Core tasks are intended to work locally, while internet access remains a product requirement. Under the binding privacy contract, network permission is separate from permission to read a document or reach a NAS, and a remote service must not become a silent fallback for personal storage. These are requirements; their acceptance in the native system is still open.</p>
-
-<h2>Who controls shared storage?</h2>
-<p>The design allows explicitly paired personal or family NAS storage and an explicitly chosen external provider for client-side encrypted objects. The NAS administrator may manage space and remove hosted copies, but receives no content key or right to erase local copies. Encryption does not guarantee availability or hide all size, timing and connection metadata. Native pairing, synchronisation and provider integration remain open work.</p>
-
-<h2>What can an app or assistant access?</h2>
-<p>Installing an app must not grant general file, device or network access. Rights should be limited to the resource, operation and duration needed for the task. System AI inference is required to stay on the user's device without network permission or cloud fallback; a useful native AI assistant has not yet met acceptance. See <a href="/docs/research/">research tracks</a> for the evidence boundary.</p>
-
-<h2>Can a privacy preference turn off core protection?</h2>
-<p>No. The Security Floor requires process isolation, capability enforcement, key isolation, memory protection and authentic packages and updates regardless of privacy preferences. This is a binding design requirement, not a claim that the whole OS has been proven secure. The <a href="/docs/progress/">roadmap and evidence</a> page links to accepted evidence and remaining work.</p>
-
-<h2>What does this website store?</h2>
-<p>The website sets no cookies and loads no advertising or analytics scripts. When you choose a language or close the language suggestion, your browser notes on your device that the suggestion has been answered, so that it does not return. The note contains no identifier and is not sent to the project. The website is hosted on GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub states</a> that it logs the IP address of visitors for security purposes.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Binding privacy contract <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet design <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Acceptance and evidence <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Local-first reading guide <span aria-hidden="true">↗</span></a>
-</div>
+<section class="open o-head o-privacy" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
+<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Who can see what about you?</h1>
+<p class="lead">Four examples: what they see, and what stays locked for them.</p>
+<p class="label plan">Requirements for the design. Only what is said about this website is already true</p></div></div></section>
+<section id="look" class="chap wide" data-p aria-labelledby="h-look">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-look">Open: what they see. Locked: what they do not</h2></header>
+<ul class="viewers">
+<li>[[i-apps]]<h3>An app</h3>
+<p class="can">Only the photo you gave it</p>
+<p class="cannot">[[i-lock]]<span>All your other files</span></p></li>
+<li>[[i-assistent]]<h3>The Assistant</h3>
+<p class="can">What you choose with your question</p>
+<p class="cannot">[[i-lock]]<span>Everything you did not choose</span></p></li>
+<li>[[i-archief]]<h3>Whoever manages your storage</h3>
+<p class="can">How large your files are, when they come, and your IP address</p>
+<p class="cannot">[[i-lock]]<span>What is in them</span></p></li>
+<li class="real">[[i-web]]<h3>This website</h3>
+<p class="can" id="known">In this tab: nothing.</p>
+<p class="can">GitHub, which hosts the site, sees your IP address.</p>
+<p class="cannot">[[i-lock]]<span>Who you are</span></p>
+<button type="button" class="btn soft" id="empty" hidden>Forget this visit</button></li></ul>
+<div class="under">
+<p class="res" role="status" id="known-said">There are no cookies, and nothing is counted.</p>
+<details class="fold">
+<summary>What does stay visible?[[i-plus]]</summary>
+<div>
+<p>GitHub delivers this website, and says that it records the IP addresses of visitors for security.</p>
+<p>During this visit, your browser remembers the photo and the document you chose and the lights you found. Your answer to the language suggestion stays until you clear the data in your browser.</p>
+<p>Encryption does not hide everything: with shared storage, size and time remain visible. Whoever manages the space can remove the copy stored there.</p></div></details></div></div></section>
+<section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ask">Three questions</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Does it work without the internet?</b><span>The most important things must. Not proven yet</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>Can I switch protection off by accident?</b><span>No, the basic protection always stays on. That is how it has to be</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>What if my storage service stops?</b><span>You keep your own copies. Shared storage still has to be built</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>What does that protection cover?[[i-plus]]</summary>
+<div>
+<p>Apps stay separate, permissions are checked and updates have to be genuine. A privacy choice does not change that. It is a requirement, not proof that everything is safe.</p>
+<p>Permission to use the internet is separate from permission to read a document.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/contribute/">
+<h2 id="h-next">Get involved</h2><span>No programming needed.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">The binding privacy rules</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Design for shared storage and internet</a></li>
+<li><a href="/docs/organisations/">And at work?</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"photo": "which photo you chose",
+"document": "which document you chose",
+"lights": "which lights you found",
+"tab": "In this tab: {x}.",
+"nothing": "In this tab: nothing.",
+"join": ", ",
+"forgot": "Forgotten. Nothing is left in this tab."
+}</script>

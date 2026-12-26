@@ -1346,6 +1346,127 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
 }
 
 #[test]
+fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
+    let has_row = |shell: &Shell| {
+        shell
+            .controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .any(|c| c.label == UI.undo_change)
+    };
+    let before = committed_light();
+    let mut shell = connected(COMMITTED, before);
+    let places = |shell: &Shell| -> Vec<_> {
+        // The smallest screen, where the rows share the height.
+        let controls = shell.controls(800, 500, 1);
+        let rows = controls.iter().flatten();
+        rows.map(|c| c.bounds).collect()
+    };
+    click(&mut shell, UI.accessibility);
+    assert!(!has_row(&shell), "nothing changed yet");
+    let mut rows = places(&shell);
+    let close = rows.pop();
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    let after = set.value;
+    assert_ne!(after, before);
+    assert!(!has_row(&shell), "not stored yet");
+    assert!(deliver(&mut shell, &frame, COMMITTED, after));
+    assert!(has_row(&shell));
+    let now = places(&shell);
+    assert_eq!(&now[..rows.len()], &rows, "no row moved");
+    assert_eq!(now.last().copied(), close);
+
+    // Back, and again. The row stays, so that focus keeps its place.
+    for (wanted, other) in [(before, after), (after, before)] {
+        click(&mut shell, UI.undo_change);
+        let (undo, frame) = request(&mut shell);
+        assert_eq!((undo.op, undo.value), (proto::OP_SET, wanted));
+        assert_eq!(shell.settings_report(), other | settings::SHOWN);
+        assert!(deliver(&mut shell, &frame, COMMITTED, wanted));
+        assert_eq!(shell.settings_report(), wanted | settings::SHOWN);
+        assert_eq!(shell.notice(), UI.settings_restored);
+        assert!(has_row(&shell));
+    }
+
+    // A refused undo changes nothing and can be tried again.
+    click(&mut shell, UI.undo_change);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, FAILED, 0));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, after));
+    // The person still sees that the undo was not stored.
+    assert_eq!(
+        shell.settings_report(),
+        after | settings::SHOWN | settings::NOT_SAVED
+    );
+    assert!(has_row(&shell));
+
+    // A reset has its own undo, and leaving Settings ends both.
+    click(&mut shell, UI.reset_settings);
+    let (reset, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, reset.value));
+    assert!(!has_row(&shell));
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert!(has_row(&shell));
+    shell.open(Page::Desktop);
+    shell.open(Page::Settings);
+    click(&mut shell, UI.accessibility);
+    assert!(!has_row(&shell));
+}
+
+#[test]
+fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
+    let first = committed_light();
+    let mut shell = connected(COMMITTED, first);
+    click(&mut shell, UI.accessibility);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    let second = set.value;
+    // Before the answer: another change, which the client refuses.
+    click_motion(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, second));
+    assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0);
+    // The next change goes back alone.
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    click(&mut shell, UI.undo_change);
+    assert_eq!(request(&mut shell).0.value, second);
+
+    let mut shell = connected(COMMITTED, first);
+    click(&mut shell, UI.accessibility);
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    click_motion(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, second));
+    click(&mut shell, UI.undo_change);
+    assert_eq!(request(&mut shell).0.value, first);
+}
+
+#[test]
+fn focus_never_slides_from_undo_to_close() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.accessibility);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    click(&mut shell, UI.reset_settings);
+    let (reset, frame) = request(&mut shell);
+    key(&mut shell, PhysicalKey::Tab);
+    let focused = |shell: &Shell| {
+        let controls = shell.controls(D.0, D.1, D.2);
+        controls[shell.focus()].unwrap().label.to_string()
+    };
+    assert_eq!(focused(&shell), UI.undo_change);
+    assert!(deliver(&mut shell, &frame, COMMITTED, reset.value));
+    assert_eq!(focused(&shell), UI.undo_reset);
+}
+
+#[test]
 fn a_defaulted_or_lookalike_reply_cannot_confirm_reset() {
     for (status, value) in [
         (DEFAULTED, encode(proto::defaults())),

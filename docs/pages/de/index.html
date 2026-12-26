@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Baryon OS ist ein unabhängiges Forschungsprojekt zu einem Betriebssystem. Erkunde seine Architektur, Produktrichtung und Nachweise.">
+  <meta name="description" content="Ein neues Betriebssystem, in dem du entscheidest, welche App was sieht. In Entwicklung, noch nicht installierbar.">
   <link rel="canonical" href="https://baryonos.org/de/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="de_DE">
-  <meta property="og:title" content="Baryon OS – unabhängige Betriebssystemforschung">
-  <meta property="og:description" content="Baryon OS ist ein unabhängiges Forschungsprojekt zu einem Betriebssystem. Erkunde seine Architektur, Produktrichtung und Nachweise.">
+  <meta property="og:title" content="Baryon OS · Ein Betriebssystem, in dem du entscheidest">
+  <meta property="og:description" content="Ein neues Betriebssystem, in dem du entscheidest, welche App was sieht. In Entwicklung, noch nicht installierbar.">
   <meta property="og:url" content="https://baryonos.org/de/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,183 +25,335 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Baryon OS – unabhängige Betriebssystemforschung</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Baryon OS · Ein Betriebssystem, in dem du entscheidest</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/de/","inLanguage":"de"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Zum Inhalt springen</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/de/" aria-label="Startseite von Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Hauptnavigation">
-        <ul class="nav-list">
-          <li><a href="/de/" aria-current="page">Übersicht</a></li>
-          <li><a href="/de/docs/">Dokumentation</a></li>
-          <li><a href="/de/status/">Status</a></li>
-          <li><a href="/de/contribute/">Mitwirken</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Website von Baryon OS durchsuchen</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Suchen">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Sprache: </span>Deutsch</summary>
-              <ul>
-                <li><a href="/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a></li>
-                <li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
+<body data-page="home">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/de/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Hauptnavigation"><a href="/de/" aria-current="page">Start</a> <a href="/de/docs/future/">Zukunft</a> <a href="/de/docs/byuf/">So geht’s</a> <a href="/de/docs/organisations/">Für Organisationen</a> <a href="/de/status/">Was funktioniert</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button>
+<button type="button" popovertarget="langs" aria-label="Sprache: Deutsch (DE)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>DE</button>
+</div>
+<p class="name glass" role="status" data-name="Drei Teilchen bilden zusammen ein Baryon. Daher kommt der Name."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-home">
+<section class="open o-home" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
+<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<fieldset class="world" id="panes"><legend class="sr">Wähle, was du gibst</legend>
+<label class="pane p1" data-w="schwarzes loch weltraum weltall sterne nacht lohnzettel gehaltsabrechnung gehalt lohn"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
+<img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Lohnzettel</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Schwarzes Loch</span><span class="work">Lohnzettel</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p2" data-w="brandung surfen strand meer wellen vertrag arbeit arbeitsvertrag"><input type="radio" name="photo" value="2"><span class="turn"><span class="face front">
+<img src="/assets/foto-2.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Vertrag</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h30M8 22h44M8 27h44M8 32h44M8 37h30"/><path d="M32 52q4-9 6-2t6-3 8 1"/></svg></span></span></span><span class="sr"><span class="home">Brandung</span><span class="work">Vertrag</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p3" data-w="nordlicht polarlicht eis schnee himmel schichtplan dienstplan schichten woche"><input type="radio" name="photo" value="3"><span class="turn"><span class="face front">
+<img src="/assets/foto-3.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Schichtplan</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span></span></span><span class="sr"><span class="home">Nordlicht</span><span class="work">Schichtplan</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p4" data-w="dorf hügel huegel mond nacht lichter kundenliste kunden kundinnen"><input type="radio" name="photo" value="4"><span class="turn"><span class="face front">
+<img src="/assets/foto-4.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Kundenliste</b><svg viewBox="0 0 60 62" aria-hidden="true"><circle cx="13" cy="18" r="4"/><circle cx="13" cy="33" r="4"/><circle cx="13" cy="48" r="4"/><path d="M23 18h29M23 33h24M23 48h29"/></svg></span></span></span><span class="sr"><span class="home">Dorf auf dem Hügel</span><span class="work">Kundenliste</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p5" data-w="dünen duenen düne strand meer gras sommer zeichnung küche kueche entwurf"><input type="radio" name="photo" value="5" checked><span class="turn"><span class="face front">
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Zeichnung</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span></span></span><span class="sr"><span class="home">Dünen</span><span class="work">Zeichnung</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p6" data-w="hügel huegel berge nebel grau angebot preis kostenvoranschlag dein"><input type="radio" name="photo" value="6"><span class="turn"><span class="face front">
+<img src="/assets/foto-6.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Angebot</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span></span></span><span class="sr"><span class="home">Hügel im Nebel</span><span class="work">Angebot</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p7" data-w="steg pier abend abendrot meer sonnenuntergang krankmeldung krankschreibung krank"><input type="radio" name="photo" value="7"><span class="turn"><span class="face front">
+<img src="/assets/foto-7.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Krankmeldung</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h24M8 24h44M8 30h44M8 36h26"/><path d="M42 42v12M36 48h12"/></svg></span></span></span><span class="sr"><span class="home">Steg im Abendrot</span><span class="work">Krankmeldung</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
+<label class="pane p8" data-w="haus wasser mond nacht see protokoll besprechung sitzung"><input type="radio" name="photo" value="8"><span class="turn"><span class="face front">
+<img src="/assets/foto-8.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Protokoll</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span></span></span><span class="sr"><span class="home">Haus am Wasser</span><span class="work">Protokoll</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label></fieldset>
+<div class="ring" id="ring">
+<div class="q">
+<p><span class="home">Die Karten-App möchte ein Foto</span><span class="work">Die Druckerei möchte ein Dokument</span></p>
+<button type="button" class="btn" id="give"><span class="home">Nur dieses Foto geben</span><span class="work">Nur dieses Dokument geben</span></button>
+<div class="out">
+<button type="button" class="btn soft" id="another">Anderes wählen</button>
+<button type="button" class="btn soft" id="no">Nein</button></div></div>
+<div class="choice">
+<p id="which">Wähle ein anderes oder suche</p><input id="find-photo" type="search" aria-label="Suche in deinen Sachen" placeholder="Strand" autocomplete="off" spellcheck="false" maxlength="30">
+<p class="hush">Die App schaut nicht mit</p>
+<button type="button" class="btn soft" id="anyway">Doch dieses</button></div>
+<div class="a">
+<p id="got"></p>
+<button type="button" class="btn soft" id="back"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg>Zurücknehmen</button></div></div>
+<button type="button" class="spark red" data-spark="0"><span class="sr">Roter Lichtpunkt</span></button></div>
+<div class="wrap front-say"><h1 id="h1">Ein neues Betriebs­system, in dem du entscheidest</h1>
+<p class="lead"><span>Gib ein Foto, nicht dein ganzes Album.</span> <span>Eine Zeichnung, nicht den ganzen Kundenordner.</span></p>
+<div class="seg" role="group" aria-label="Sieh es dir an aus der Sicht von">
+<label><input type="radio" name="place" value="home" checked><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Zu Hause</span></label>
+<label><input type="radio" name="place" value="work"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Im Beruf</span></label></div>
+<p class="label plan">In Entwicklung, noch nicht installierbar</p></div>
+<p class="sr" role="status" id="said"></p></div></section>
 
-    <div class="sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-      </svg>
-      <section class="hero wrap" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow">Unabhängige Betriebssystemforschung</p>
-          <h1 id="hero-title">Baryon <span>OS</span></h1>
-          <p class="lead">Ein unabhängiges Betriebssystem mit eigenem Rust-Kernel und vertrautem Desktop, das dir die Kontrolle darüber geben soll, wie Apps deine Dateien nutzen.</p>
-          <div class="actions">
-            <a class="button button-primary" href="/de/docs/">Dokumentation erkunden <span aria-hidden="true">→</span></a>
-            <a class="button button-secondary" href="/de/status/">Projektstatus</a>
-          </div>
-          <p class="release-note">In Entwicklung. Noch kein unterstütztes Release. <a href="/de/docs/try/">Der Entwicklungs-Build</a></p>
-        </div>
+<section id="signs" class="chap signs" aria-labelledby="h-signs">
+<div class="wrap">
+<h2 id="h-signs">Der Rand zeigt, was mit einem Foto ist</h2>
+<ul>
+<li><span class="t-may">
+<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Wartet auf dich</li>
+<li><span class="t-is">
+<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Erledigt</li>
+<li><span class="t-locked"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span>Gesperrt</li></ul></div></section>
+<section id="doors" class="chap doors" aria-label="Für wen es ist">
+<div class="wrap two"><a class="door d1" href="#story"><span class="pics" aria-hidden="true">
+<img src="/assets/foto-4.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
+<img src="/assets/foto-8.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Für dich selbst</b><span>Deine Fotos, deine Entscheidung.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a class="door d2" href="/de/docs/organisations/"><span class="pics" aria-hidden="true"><i class="building"></i></span><b>Für deine Organisation</b><span>Eigener Server, eigene Schlüssel.</span><em class="label plan">Vorschlag, nicht gebaut</em><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<section id="story" class="chap tall" data-p aria-labelledby="h-story">
+<div class="stick">
+<picture class="ground">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-regret-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-regret-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-regret-light.webp">
+<img src="/assets/stage-regret-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
+<div class="wrap duo">
+<header class="say">
+<h2 id="h-story">Anders überlegt? Hol es zurück</h2>
+<p>Du hast aus Versehen die Uhrzeit in deiner Einladung geändert. Einmal tippen, und die richtige Zeit ist wieder da.</p>
+<p class="label plan">Entwurf, nachgespielt</p>
+<p class="sr" role="status" id="restored"></p>
+<details class="fold">
+<summary>Wie funktioniert das?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Frühere Versionen sollen automatisch erhalten bleiben. Im Testcomputer speicherst du noch von Hand, mit höchstens zwei früheren Versionen.</p>
+<p>Eine E-Mail, die schon weg ist, lässt sich so nicht zurückholen.</p></div></details></header>
+<div class="stack3" id="sheets">
+<div class="sheet s2" aria-hidden="true"><span class="tag">Wie es zuerst war</span>
+<p>Samstag um <b data-old>drei Uhr</b></p></div>
+<div class="sheet s1"><span class="tag"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Deine Einladung an die Familie</span>
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
+<p>Oma wird 80!<br>Samstag um <b data-now>vier Uhr</b></p><small id="oops">Ups, die Feier ist um drei.</small>
+<button type="button" class="btn" id="restore"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg><span>Wieder drei Uhr daraus machen</span></button></div></div></div></div></section>
 
-        <figure class="preview" id="preview">
-          <div class="note">
-            <div class="note-art">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>
-              Notizen
-            </div>
-            <div class="note-body">
-              <div class="locations">
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></svg>Dieses Gerät · Heute</span>
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 16.5h1"/></svg>Server zu Hause · Dienstag</span>
-              </div>
-              <h2>Essen am Samstag</h2>
-              <fieldset class="versions">
-                <legend class="visually-hidden">Eine Version der Einladung lesen</legend>
-                <input type="radio" name="version" id="v1" aria-describedby="draft1" value="1" class="visually-hidden">
-                <input type="radio" name="version" id="v2" aria-describedby="draft2" value="2" class="visually-hidden">
-                <input type="radio" name="version" id="v3" aria-describedby="draft3" value="3" class="visually-hidden" checked>
-                <div class="passage" aria-live="polite">
-                  <p id="draft1">Essen um sieben. Die Adresse ist Mühlenweg 12.<br><em>Der erste Text. Die Frage nach dem Nachtisch fehlte noch.</em></p>
-                  <p id="draft2">Essen um sieben. Die Adresse ist Mühlenweg 12. Bringst du einen Nachtisch mit?<br><em>In dieser Version steht die Adresse. Auch der Server zu Hause hat diese Version noch.</em></p>
-                  <p id="draft3">Essen um sieben. Bringst du einen Nachtisch mit?<br><em>Du hast den Text gekürzt, und die Adresse ist weg. Wähle „Dienstag“, um sie wiederzufinden.</em></p>
-                </div>
-                <div class="timeline">
-                  <label for="v1"><span>Montag</span></label>
-                  <label for="v2"><span>Dienstag</span></label>
-                  <label for="v3"><span>Heute</span></label>
-                </div>
-              </fieldset>
-            </div>
-          </div>
-          <figcaption>Eine Änderung bereut? In diesem Beispiel ist die frühere Version noch da. <span aria-hidden="true">·</span> Entwurfsillustration mit erfundenem Text</figcaption>
-        </figure>
-      </section>
-    </div>
+<section id="pc" class="chap wide" data-p aria-labelledby="h-pc">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-pc">Es bleibt ein normaler Computer</h2>
+<p>Fenster, Ordner und eine Taskleiste. Neu ist eine Antwort, die dein Computer für dich vorbereitet. Rowan bekommt erst etwas, wenn du auf „Senden“ drückst.</p></header>
+<div class="desk" id="desk">
+<div class="d-top" aria-hidden="true"><b>Mittwoch, 23. Dezember</b><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg>Neue Notiz</span><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg>Datei suchen</span></div>
+<div class="d-work" aria-hidden="true">
+<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy">
+<div><small>Daran schriebst du</small><b>Foto­ausstellung</b>
+<p>Die Fotos hängen in der Halle. Beginne links, beim Meer.</p></div></div>
+<section class="d-card" aria-label="Nachricht von Rowan">
+<p class="d-from"><i aria-hidden="true">RV</i><span><b>Rowan</b> Kannst du am Dienstag um 14:00 Uhr die gerahmten Fotos aus dem Studio abholen?</span></p>
+<div class="d-may"><small id="d-head"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><span>Das bekommt Rowan</span></small><blockquote id="d-text">Hallo Rowan, ja, ich hole die gerahmten Fotos am Dienstag um 14:00 Uhr aus dem Studio ab.</blockquote>
+<p class="d-day"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg><span id="d-agenda">In deinem Kalender: Fotos abholen, Dienstag 14:00, Studio</span></p>
+<div class="d-time" role="group" aria-label="Andere Uhrzeit" hidden>
+<button type="button" data-t="10:00">10:00</button>
+<button type="button" data-t="14:00" aria-pressed="true">14:00</button>
+<button type="button" data-t="16:00">16:00</button></div>
+<div class="d-do">
+<button type="button" class="btn" id="d-send">Senden</button>
+<button type="button" class="btn soft" id="d-other" aria-expanded="false">Andere Uhrzeit</button>
+<button type="button" class="btn soft" id="d-no">Nein</button></div></div>
+<p class="sr" role="status" id="d-said"></p></section>
+<div class="d-bar" aria-hidden="true"><span class="playing"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Desktop</span><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-bestanden"/></svg>Dateien</span><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Notizen</span><span class="clock">19:42</span></div></div>
+<div class="under">
+<p class="label plan">Ein Entwurf zum Ausprobieren</p>
+<details class="fold">
+<summary>Welche Apps wird es geben?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Zur ersten vollständigen PC-Version müssen Browser, E-Mail, Kalender, Dokumente, Fotos, Video und Musik gehören. Vorerst starten fünf einfache Apps in einem Testcomputer.</p>
+<p><a href="/de/docs/functions/">Was jede App macht</a></p></div></details></div></div></section>
 
-    <section id="approach" class="section wrap" aria-labelledby="explore-title">
-      <h2 id="explore-title">Baryon OS erkunden</h2>
-      <div class="approach-grid">
-        <a class="feature" href="/de/docs/architecture/">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="2"/><path d="M11 3v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m5 5v3m5-3v3m5-3v3m5-18h3m-3 5h3m-3 5h3"/></svg>
-          <h3>Unabhängiger Kernel <span aria-hidden="true">→</span></h3>
-          <p>Folge dem Bootvorgang von UEFI über den Rust-Kernel bis zu den Diensten, die darüber laufen.</p>
-        </a>
-        <a class="feature" href="/de/docs/design/">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="19" rx="4"/><path d="M3 11h26M12 11v13M10 28h12M16 24v4M7 8h1"/></svg>
-          <h3>Orbital-Desktop <span aria-hidden="true">→</span></h3>
-          <p>Sieh dir an, wie ein Dokument seinen Verlauf behalten soll, wenn du zwischen Apps und Geräten wechselst.</p>
-        </a>
-        <a class="feature" href="/de/docs/privacy/">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 8v7c0 7-6 12-12 15C10 27 4 22 4 15V8Z"/><circle cx="16" cy="14" r="3"/><path d="M16 17v4"/></svg>
-          <h3>Datenschutz und Zugriff <span aria-hidden="true">→</span></h3>
-          <p>Erfahre, wie sich das Öffnen einer Datei, das Speichern einer Kopie auf einem Server zu Hause und die Nutzung des Internets unterscheiden.</p>
-        </a>
-      </div>
-    </section>
+<section id="core" class="chap tall" data-p aria-labelledby="h-core">
+<div class="stick">
+<picture class="ground">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-core-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-core-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-core-light.webp">
+<img src="/assets/stage-core-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
+<div class="wrap duo flip">
+<header class="say">
+<h2 id="h-core">Eigene Arbeit, bis hinunter zum Kernel</h2>
+<p>Der Kernel ist der Pförtner deines Computers. Eine App kommt nur an das heran, was sie bekommen hat. Den Kernel haben wir selbst geschrieben.</p>
+<p class="label is">Funktioniert in einem Testcomputer</p>
+<details class="fold">
+<summary>Ist das sicherer?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Ein eigener Kernel beweist nicht, dass etwas sicherer ist. Das muss er erst noch zeigen.</p>
+<p>Fenster, die dich um Erlaubnis fragen, gibt es nur in Versuchen. Die App Dateien kommt noch an alle Dokumente heran.</p>
+<p>Der Kernel ist in Rust geschrieben, hält Prozesse voneinander getrennt und läuft jetzt in einem Testcomputer (QEMU). Wir nutzen aber öffentliche Standards und geprüfte Bibliotheken.</p>
+<p>Die App Tabellen bekommt so eine einzelne Tabelle.</p>
+<p><a href="/de/docs/architecture/">Wie die Teile zusammenpassen</a></p></div></details></header>
+<div class="layers"><ol>
+<li class="l0"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Du</span></li>
+<li class="l1"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Apps</span></li>
+<li class="l2"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-swap"/></svg>Dateien</span></li>
+<li class="l3"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg>Der Pförtner</span></li>
+<li class="l4"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-chip"/></svg>Dein Computer</span></li></ol><i class="drop yes"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><b>Gegeben</b></i><i class="drop no"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Nicht gegeben</b></i></div></div></div></section>
 
-    <section id="status" class="section section-divider">
-      <div class="wrap status-layout">
-        <div class="section-heading">
-          <h2>Wo die Entwicklung steht</h2>
-          <p>Der Fahrplan zählt nur Funktionen, die ihre Abnahmeprüfungen bestanden haben. Getestet wird in isolierten virtuellen Maschinen. Verwende die Software nicht für die tägliche Arbeit oder für sensible Daten.</p>
-          <a class="inline-link" href="/de/docs/mission/">Mission und Vision <span aria-hidden="true">→</span></a>
-        </div>
-        <a class="roadmap-progress" href="/de/status/">
-          <span class="roadmap-heading">
-            <strong>Entwicklungsfortschritt</strong>
-            <span>Aktuellen Status ansehen <span aria-hidden="true">→</span></span>
-          </span>
-          <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Gewichtete Abnahmepunkte im Fahrplan von Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
-        </a>
-      </div>
-    </section>
+<section id="far" class="chap wide" data-p aria-labelledby="h-far">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-far">Wie weit es schon ist</h2>
+<p>Nicht bereit für den Alltag.</p></header>
+<div class="lanterns">
+<picture class="ground">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-lanterns-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-lanterns-light.webp">
+<img src="/assets/stage-lanterns-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture></div>
+<div class="line3 below">
+<div class="is"><h3>Funktioniert in einem Testcomputer</h3>
+<ul>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-play"/></svg>Startet von selbst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Dokumente und Rechnen</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Ein Desktop mit fünf Apps</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg>Eine frühere Version: Installation auf einem leeren Testdaten­träger</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-internet"/></svg>Das Netzwerk nach einer Störung reparieren</li></ul></div>
+<div class="may"><h3>Entworfen</h3>
+<ul>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Der neue Desktop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg>Zuerst ein Vorschlag</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-toegang"/></svg>Wer an was herankommt</li></ul></div>
+<div class="plan"><h3>Geplant</h3>
+<ul>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-apps"/></svg>Alle alltäglichen Apps zusammen</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-phone"/></svg>Smartphone und Tablet</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisa­tionen (Vorschlag)</li></ul></div></div>
+<div class="under">
+<p><a href="/de/status/">Ansehen, wie weit jeder Teil kommt</a></p></div></div></section>
 
-    <section id="contribute" class="section section-divider final-section">
-      <div class="wrap contribute-layout">
-        <div>
-          <h2>Hilf mit, Baryon OS zu gestalten</h2>
-          <p>Weise auf verwirrende Dokumentation hin, teile eine Beobachtung zur Barrierefreiheit oder melde einen reproduzierbaren Fehler. Code von außerhalb des Projekts wird erst angenommen, wenn Bedingungen für Beitragende veröffentlicht sind.</p>
-        </div>
-        <div class="contribute-links">
-          <a href="/de/contribute/">Möglichkeiten zum Mitwirken <span aria-hidden="true">→</span></a>
-        </div>
-      </div>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Unabhängige Betriebssystemforschung</p>
-      <div>
-        <a href="/de/docs/">Dokumentation</a>
-        <a href="/de/status/">Status</a>
-        <a href="/de/contribute/">Mitwirken</a>
-        <a href="/search/">Suche</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
-      </div>
-      <div id="languages">
-        <h2>Sprache</h2>
-        <a href="/" lang="en" hreflang="en">English</a>
-        <a href="/nl/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a>
-        <a href="/fr/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/" lang="es" hreflang="es">Español</a>
-        <p>Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="ask-all" class="chap wide" aria-labelledby="h-ask">
+<div class="wrap">
+<h2 id="h-ask">Oft gefragt</h2>
+<div class="asks">
+<details class="fold big">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg><span>Kann ich es heute schon benutzen?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Noch nicht. Es läuft in einem Testcomputer, nicht auf deinem. Vertraue ihm noch keine Arbeit und keine Fotos an. <a href="/de/status/">Wie weit es schon ist</a></p></div></details>
+<details class="fold big">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><span>Was merke ich davon?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Der Entwurf zeigt dir vorher, was sich ändert, lässt dich zurückholen, was da war, und zeigt, wer an deine Sachen herankommt. <a href="/de/docs/choices/">Die Entscheidungen dahinter</a></p></div></details>
+<details class="fold big">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-loc"/></svg><span>Wohin gehen meine Dateien?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Sie sollen auf deinem eigenen Gerät bleiben, bis du entscheidest, eine Kopie woanders abzulegen. <a href="/de/docs/storage/">Sieh, wie das funktioniert</a></p></div></details>
+<details class="fold big">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Und bei der Arbeit?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Zuerst kommt der PC, für zu Hause und für die Arbeit. Verwalten, ohne in private Dateien zu schauen, ist noch ein Vorschlag. <a href="/de/docs/organisations/">Für Organisationen</a></p></div></details>
+<details class="fold big">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><span>Wie sieht ein PC im Jahr 2051 aus?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Das weiß niemand. Wir haben nachgesehen, was die Forschung wirklich stützt. <a href="/de/docs/future/">Geh es Schritt für Schritt durch</a></p></div></details>
+<details class="fold big">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-near"/></svg><span>Wie kann ich helfen?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Sag uns, welche Seite unklar ist oder was mit deinem Screenreader oder deiner Tastatur nicht funktioniert. <a href="/de/contribute/">Möglichkeiten zu helfen</a></p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p>
+<a class="go1" href="/de/docs/functions/">
+<h2 id="h-next">Die Apps von Baryon OS</h2><span>Fünf lassen sich schon öffnen. Sieh, wo bei jeder Schluss ist.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<script type="application/json" id="say">{
+"docs": [
+"deinen Lohnzettel",
+"deinen Vertrag",
+"deinen Schichtplan",
+"deine Kundenliste",
+"deine Zeichnung",
+"dein Angebot",
+"deine Krankmeldung",
+"dein Protokoll"
+],
+"gave": "Omas Karte hat nur dieses Foto.",
+"gavework": "Die Druckerei hat nur {doc}.",
+"kept": "Für diesen Besuch gemerkt.",
+"took": "Die App kommt nicht mehr heran. Eine Karte, die schon verschickt ist, kommt nicht zurück.",
+"tookwork": "Die Druckerei kommt nicht mehr heran. Was schon gedruckt ist, bleibt dort.",
+"refused": "Nichts wurde gegeben.",
+"home": "Strand",
+"work": "dein Angebot",
+"search": "Wähle ein anderes oder suche",
+"found": "{n} gefunden. Wähle eins",
+"none": "Nichts gefunden. Nichts wurde gegeben",
+"look": "Wähle ein anderes oder suche. Die App schaut nicht mit.",
+"wrong": [
+"Wie es zuerst war",
+"Ups, die Feier ist um drei.",
+"Wieder drei Uhr daraus machen"
+],
+"right": [
+"Auch behalten",
+"Jetzt stimmt es wieder. Die andere Uhrzeit ist nicht weg.",
+"Doch vier Uhr"
+],
+"swapped": "In deiner Einladung steht jetzt: {text}.",
+"desk": {
+"first": {
+"yes": "Hallo Rowan, ja, ich hole die gerahmten Fotos am Dienstag um 14:00 Uhr aus dem Studio ab.",
+"other": "Hallo Rowan, Dienstag passt mir. Ginge es auch um {t} Uhr?",
+"no": "Hallo Rowan, Dienstag passt leider nicht. Geht es auch an einem anderen Tag?"
+},
+"again": {
+"yes": "Hallo Rowan, doch noch eine Änderung: Ich hole die gerahmten Fotos am Dienstag um 14:00 Uhr aus dem Studio ab.",
+"other": "Hallo Rowan, doch noch eine Änderung: Ginge es am Dienstag um {t} Uhr?",
+"no": "Hallo Rowan, doch noch eine Änderung: Dienstag passt nicht. Geht es auch an einem anderen Tag?"
+},
+"agenda": {
+"yes": "In deinem Kalender: Fotos abholen, Dienstag {t}, Studio",
+"other": "In deinem Kalender, bis Rowan antwortet: vielleicht Dienstag {t}",
+"no": "Nichts kommt in deinen Kalender"
+},
+"will": "Das bekommt Rowan",
+"sent": "An Rowan gesendet",
+"send": "Senden",
+"change": "Doch anders",
+"decline": "Nein",
+"accept": "Doch ja",
+"follow": "Rowan hat deine erste Nachricht schon. Wähle eine andere Uhrzeit oder „Nein“.",
+"same": "Rowan hat diese Antwort schon. Wähle eine andere Uhrzeit oder „Nein“."
+}
+}</script>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Für diesen Besuch gemerkt:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergessen</button></div>
+<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
+<p class="quiet">Unabhängig, offen einsehbar, in Entwicklung.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
+<div class="stack">
+<h3>Sprache</h3>
+<p class="small quiet">Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Feste Plätze"><a href="/de/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/de/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Zukunft</a><a href="/de/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisa­tionen</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></nav>
+<nav id="pages" popover aria-label="Alle Seiten">
+<div class="filter" hidden>
+<label for="find-page">Eine Seite finden</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Keine Seite passt. Das ist die ganze Liste."></p>
+</div>
+<div class="pagelist">
+<div><h3>Verstehen</h3><ul><li data-k="Ein neues Betriebssystem, in dem du entscheidest, welche App was sieht. In Entwicklung, noch nicht installierbar."><a href="/de/" aria-current="page">Start</a></li><li data-k="Wofür Baryon OS da ist und wie du das überprüfen kannst."><a href="/de/docs/mission/">Mission und Vision</a></li><li data-k="2031, 2036 und 2051: was die Forschung stützt, was wir erwarten und was wir entscheiden."><a href="/de/docs/future/">Die Zukunft des PCs</a></li><li data-k="Was für Baryon OS untersucht wurde, was dabei herauskam und was es verändert hat."><a href="/de/docs/research/">Forschung</a></li></ul></div>
+<div><h3>So geht’s</h3><ul><li data-k="Warum Baryon OS ein eigenes Dateiformat hat und was es dir bringt."><a href="/de/docs/byuf/">Dateien und .byuf</a></li><li data-k="Was jede App macht, warum sie so entworfen wurde und wie weit sie ist."><a href="/de/docs/functions/">Entscheidungen je App</a></li><li data-k="Wer in Baryon OS was zu sehen bekommt und was diese Website sich merkt."><a href="/de/docs/privacy/">Datenschutz</a></li><li data-k="Baryon OS besteht aus kleinen Teilen, jeder mit einer eigenen Aufgabe. So passen sie zusammen."><a href="/de/docs/architecture/">Systemarchitektur</a></li></ul></div>
+<div><h3>Für wen</h3><ul><li data-k="Was für Smartphone und Tablet geplant ist und warum der PC zuerst kommt."><a href="/de/docs/mobile/">Smartphone und Tablet</a></li><li data-k="Ein Vorschlag, Computer bei der Arbeit zu verwalten, ohne in private Dateien zu schauen."><a href="/de/docs/organisations/">Organisationen</a></li><li data-k="Was in einem Testcomputer funktioniert, was nicht und was noch fehlt."><a href="/de/status/">Wie weit es schon ist</a></li><li data-k="Hilf mit Fragen, Feedback zum Produkt und reproduzierbaren Meldungen. Änderungen am Repository von außerhalb des Projekts werden noch nicht angenommen."><a href="/de/contribute/">Mitwirken</a></li><li data-k="Alles auf dieser Website, nach Fragen geordnet."><a href="/de/docs/">Alle Themen</a></li></ul></div>
+<div data-more hidden><h3>Weitere Themen</h3><ul><li data-k="Baryon OS ist ein neues Betriebssystem, das wir von Grund auf entwickeln. Du kannst es noch nicht installieren."><a href="/de/docs/project/">Über Baryon OS</a></li><li data-k="Baryon OS soll für dich weiter funktionieren, egal was ein anderes Unternehmen entscheidet."><a href="/de/docs/independence/">Europäische Unabhängigkeit</a></li><li data-k="Vorerst ist Baryon OS etwas zum Verfolgen und Mitdenken, nicht zum Arbeiten."><a href="/de/docs/fit/">Ist Baryon OS etwas für mich?</a></li><li data-k="Eines Tages sollst du mit Baryon OS deine alltäglichen Dinge erledigen können, vom Surfen bis zu Fotos. Das meiste davon muss noch entstehen."><a href="/de/docs/capabilities/">Geplante Funktionen</a></li><li data-k="Jedes System trifft Entscheidungen für dich. Das sind unsere, mit den Gründen dafür."><a href="/de/docs/choices/">Warum diese Entscheidungen?</a></li><li data-k="Wir zählen einen Teil erst, wenn er fertig ist und es einen Nachweis dafür gibt."><a href="/de/docs/progress/">Fahrplan und Nachweise</a></li><li data-k="Kurze Antworten auf die Fragen, die Menschen zuerst stellen."><a href="/de/docs/faq/">Häufig gestellte Fragen</a></li><li data-k="Der Desktop soll sich vertraut anfühlen: Fenster, eine Taskleiste und deine Dateien dort, wo du sie gelassen hast."><a href="/de/docs/design/">Desktop und Dateien</a></li><li data-k="Alle, die den Computer benutzen, sollen einen eigenen Bereich bekommen, so eingerichtet, wie es zu ihnen passt."><a href="/de/docs/profiles/">Profile und Barrierefreiheit</a></li><li data-k="Eine App soll nur bekommen, was du ihr gibst, auch nachdem du sie installiert hast."><a href="/de/docs/apps/">Apps und Berechtigungen</a></li><li data-k="Haven ist unser Plan für einen Ort, an dem du Apps bekommst: ohne Werbung und ohne Konto für kostenlose Apps."><a href="/de/docs/haven/">App-Store Haven</a></li><li data-k="Deine Dateien sollen bei dir bleiben, und eine Kopie an einem anderen Ort soll für alle, die sie aufbewahren, unlesbar sein."><a href="/de/docs/storage/">Speicher, Synchronisierung und NAS</a></li><li data-k="KI in Baryon OS soll auf deinem eigenen Gerät helfen, nur wenn du darum bittest und nur mit dem, was du auswählst."><a href="/de/docs/local-ai/">Lokale KI</a></li><li data-k="Jeder Teil des Systems soll nur das tun können, was er tun muss."><a href="/de/docs/security/">Sicherheitsmodell</a></li><li data-k="Wenn etwas ausfällt, soll das System diesen Teil reparieren und deine Arbeit in Ruhe lassen."><a href="/de/docs/recovery/">Wiederherstellung und Zuverlässigkeit</a></li><li data-k="Bevor eine neue App oder ein Update verwendet wird, soll das System prüfen, woher es kommt und ob etwas daran verändert wurde."><a href="/de/docs/packages/">Pakete und Updates</a></li><li data-k="Autoference soll die richtigen Einstellungen für deinen Computer finden, damit du es nicht tun musst."><a href="/de/autoference/">Autoference in Baryon OS</a></li><li data-k="Es gibt noch keine Version, die du zu Hause installieren kannst. Bei der Entwicklung wird auf einem von Software nachgebildeten Computer getestet."><a href="/de/docs/try/">Der Entwicklungs-Build</a></li><li data-k="Baryon OS ist noch nicht bereit für einen echten PC. Hier liest du, was davor noch geschehen muss."><a href="/de/docs/hardware/">Hardware und Release-Reife</a></li><li data-k="Jeder Test beweist etwas, aber nie alles. Hier liest du, was uns jede Art von Test sagt."><a href="/de/docs/testing/">Tests und Nachweise</a></li><li data-k="Wir ändern Baryon OS in kleinen Schritten, und jeder Schritt wird geprüft, bevor er dazukommt."><a href="/de/docs/workflow/">Entwicklungsablauf</a></li><li data-k="Der gesamte Quellcode kann gelesen werden. Diese Seite zeigt dir, wo du was findest."><a href="/de/docs/repository/">Leitfaden zum Repository</a></li><li data-k="Was du auf dieser Website liest, stammt aus den eigenen Dokumenten des Projekts. Hier findest du, aus welchem."><a href="/de/docs/sources/">Quellen und Dokumentation</a></li><li data-k="Schwierige Wörter, in einfacher Sprache erklärt."><a href="/de/docs/glossary/">Glossar</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Sprache"><div class="pagelist"><ul>
+<li><a href="/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/" lang="de" hreflang="de" aria-current="true">Deutsch</a></li>
+<li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Beste Antwort:","shown":"Schon gezeigt:","over":"Von selbst beendet. Es läuft nichts mehr.","yours":"Du hast übernommen.","time":"16:#","until":"bis 17:00","none":"Hier noch keine Antwort.","nothing":"nichts","kept":"Nur in diesem Browser gespeichert.","language":"Dass du die Frage zur Sprache beantwortet hast","count":"Angezeigte Seiten: #","still":"Dass du die Bewegung angehalten hast, bis du diesen Tab schließt","photo":"dein Foto","document":"dein Dokument","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

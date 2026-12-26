@@ -40,8 +40,8 @@ use destination_core::{
 };
 use destination_native::TestId;
 use nieuw_os_sdk_runtime::{
-    block::READ_MAX, native, BlockDevice, Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
-    WaitCondition,
+    block::{Unflushed, READ_MAX},
+    native, BlockDevice, Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
 };
 
 /// Formatted sector count of the profile (kernel `dest_scope::SECTORS`).
@@ -74,6 +74,7 @@ fn code(error: Error) -> i64 {
 /// time, completed synchronously in `poll`. Reads go in broker-sized parts.
 struct NativeBroker {
     device: BlockDevice,
+    unflushed: Unflushed,
     pending: Option<(u8, u64, [u8; SECTOR])>,
 }
 
@@ -115,18 +116,23 @@ impl NativeBroker {
                         range.start as u64,
                         READ_MAX as u64,
                     )?;
-                    native::block_wait(self.device, ticket, &mut buffer[range], POLL_LIMIT)?;
+                    let resets =
+                        native::block_wait(self.device, ticket, &mut buffer[range], POLL_LIMIT)?;
+                    self.unflushed.used(resets);
                 }
                 Ok(())
             }
             Some((1, sector, bytes)) => {
                 let ticket = native::block_write(self.device, sector, &bytes)?;
-                native::block_wait(self.device, ticket, &mut [], usize::MAX)
+                let resets = native::block_wait(self.device, ticket, &mut [], usize::MAX)?;
+                self.unflushed.used(resets);
+                Ok(())
             }
             Some(_) => {
-                let ticket = native::block_flush(self.device)?;
-                // The kernel answers within its own limit, 30 s for a flush.
-                native::block_wait(self.device, ticket, &mut [], usize::MAX)
+                let result = native::block_flush(self.device).and_then(|ticket| {
+                    native::block_wait(self.device, ticket, &mut [], usize::MAX)
+                });
+                self.unflushed.flushed(result)
             }
             None => Err(Error::Kernel(-1)),
         }
@@ -187,6 +193,7 @@ pub extern "C" fn _start() -> ! {
     let portal = support::word(160);
     let mut broker = NativeBroker {
         device: BlockDevice::from_handle(handle(support::word(48))),
+        unflushed: Unflushed::default(),
         pending: None,
     };
     let mut service = Service::boot(SCOPE, portal, &mut broker);

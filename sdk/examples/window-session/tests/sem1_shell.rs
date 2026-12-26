@@ -152,12 +152,13 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
 
     scene.shell.open(Page::Settings);
     assert!(find(&nodes(&scene), sem1::NOTICE).is_none());
-    // Settings now exposes its real controls. The unavailable access adapter
-    // produces an honest notice without pretending to grant a permission.
-    for _ in 0..13 {
-        scene.shell.key(press(PhysicalKey::Tab), 1280, 720, 1);
+    // Accessibility, then its first row: the theme.
+    for tabs in [9, 4] {
+        for _ in 0..tabs {
+            scene.shell.key(press(PhysicalKey::Tab), 1280, 720, 1);
+        }
+        scene.shell.key(press(PhysicalKey::Enter), 1280, 720, 1);
     }
-    scene.shell.key(press(PhysicalKey::Enter), 1280, 720, 1);
     let tree = nodes(&scene);
     let notice = find(&tree, sem1::NOTICE).unwrap();
     assert_eq!(notice.role, Role::Status);

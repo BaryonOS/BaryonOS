@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "24b6c3c9f6b5e09e3eb8c1eaa8ae08fe23f6f0a0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sign-in-main",
+  "task": "Issue #1741: the first account and a desktop that starts at the sign-in screen, in a TEST profile",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a TEST profile on a virtual machine with a software TPM, an empty computer makes its first account, every later start opens at the sign-in screen, and an update on trial is confirmed only while the sign-in service works. A sign-in encrypts no files. No criterion changes. No criterion gained formal acceptance."
+}

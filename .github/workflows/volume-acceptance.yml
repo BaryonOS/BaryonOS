@@ -103,7 +103,7 @@ jobs:
           run-in-memory: 'true'
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
-      - name: M6e/S06 native volume gate (54 QEMU runs)
+      - name: M6e/S06 native volume gate (55 QEMU runs)
         run: python3 -B -u tools/test_volume.py
       # S06 accepted evidence path (docs/verification/S06-ACCEPTANCE.md): the hash-bound capture
       # follows the gate; m6e-volume-mutants runs the mutation check on the same commit.

@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Разрешенията не могат да бъдат заредени в момента.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Настройките за възстановяване не са налични в момента.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Добре дошли",
    "source": "0e2226b5",
@@ -2351,16 +2341,6 @@
   "pointer_changed": {
    "text": "Настройката на показалеца е променена.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Преглед на разрешенията",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Настройки за възстановяване",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

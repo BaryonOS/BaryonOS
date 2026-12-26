@@ -15,6 +15,7 @@ struct ServiceFixture {
     waits: bool,
 }
 impl AuthBroker for ServiceFixture {
+    fn lock(&mut self) {}
     fn method_available(&self, _: AccountId, _: AuthMethod) -> bool {
         true
     }

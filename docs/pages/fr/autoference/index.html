@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Le pilote automatique des paramètres et l’outil de réglage de l’IA locale : ce qu’ils sont censés faire et ce qui existe aujourd’hui.">
+  <meta name="description" content="Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire.">
   <link rel="canonical" href="https://baryonos.org/fr/autoference/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/autoference/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/autoference/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:title" content="Autoference dans Baryon OS · Documentation de Baryon OS">
-  <meta property="og:description" content="Le pilote automatique des paramètres et l’outil de réglage de l’IA locale : ce qu’ils sont censés faire et ce qui existe aujourd’hui.">
+  <meta property="og:title" content="Autoference dans Baryon OS · Baryon OS">
+  <meta property="og:description" content="Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire.">
   <meta property="og:url" content="https://baryonos.org/fr/autoference/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,147 +25,144 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Autoference dans Baryon OS · Documentation de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Autoference dans Baryon OS · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Autoference dans Baryon OS","item":"https://baryonos.org/fr/autoference/"}],"inLanguage":"fr"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Autoference dans Baryon OS","item":"https://baryonos.org/fr/autoference/"}],"inLanguage":"fr"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Aller au contenu</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/fr/" aria-label="Accueil de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navigation principale">
-        <ul class="nav-list">
-          <li><a href="/fr/">Vue d’ensemble</a></li>
-          <li><a href="/fr/docs/" aria-current="true">Documentation</a></li>
-          <li><a href="/fr/status/">État</a></li>
-          <li><a href="/fr/contribute/">Contribuer</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Rechercher sur le site de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Rechercher">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Langue: </span>Français</summary>
-              <ul>
-                <li><a href="/autoference/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/autoference/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/autoference/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/autoference/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a></li>
-                <li><a href="/es/autoference/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/fr/docs/">Documentation</a><span aria-hidden="true">/</span>Autoference dans Baryon OS</p>
-        <h1 id="guide-title">Autoference dans Baryon OS</h1>
-        <p class="lead">Le pilote automatique des paramètres et l’outil de réglage de l’IA locale : ce qu’ils sont censés faire et ce qui existe aujourd’hui.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Que fait Autoference dans Baryon OS ?</h2>
-        <p>Dans Baryon OS, Autoference est le nom de deux fonctions qui ne sont pas encore construites. En tant que pilote automatique des paramètres, il est censé reconnaître le matériel pris en charge lors de l’installation et du premier démarrage, choisir les meilleurs paramètres adaptés connus et ajuster les paramètres admissibles à mesure que la charge de travail évolue. Un utilisateur ordinaire ne devrait que rarement avoir à gérer des paramètres techniques de performance. En tant qu’outil de réglage de l’IA, il est censé déterminer comment un modèle local s’exécute le mieux sur le matériel disponible : quel backend d’exécution, quelle représentation numérique, quelle quantité de mémoire et quelle configuration d’exécution. Les deux sont conçus comme des parties natives de Baryon OS, et c’est le système lui-même qui décide de ce qui est appliqué.</p>
-        <p><strong class="status-mark" data-status="direction">État : orientation à long terme.</strong> Le pilote des paramètres est consigné comme une proposition, et la place du réglage de l’IA dans le système comme une conception. Aucun des deux n’est mis en œuvre dans le système natif, et aucun n’a satisfait aux critères d’acceptation ni ne fait partie de l’actuelle matrice d’acceptation pour la publication. Cette page n’affirme ni prise en charge universelle du matériel, ni gain mesuré, ni configuration optimale.</p>
+<body data-page="autoference">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navigation principale"><a href="/fr/">Accueil</a> <a href="/fr/docs/future/">Avenir</a> <a href="/fr/docs/byuf/">Comment ça marche</a> <a href="/fr/docs/organisations/">Pour les organisations</a> <a href="/fr/status/">Ce qui marche</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button>
+<button type="button" popovertarget="langs" aria-label="Langue: Français (FR)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>FR</button>
+</div>
+<p class="name glass" role="status" data-name="Trois particules forment ensemble un baryon. C’est de là que vient le nom."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-autoference">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Autoference dans Baryon OS</h1>
+<p class="lead">Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire.</p>
+<p class="why"><b>Pourquoi c’est important.</b> La plupart des gens ne regardent jamais les réglages techniques, alors qu’ils influent sur la vitesse et l’autonomie. Cela n’existe pas encore dans Baryon OS.</p>
+<details class="fold inpage">
+<summary>Sur cette page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#part-1">Que fait Autoference dans Baryon OS ?</a></li>
+<li><a href="#part-2">Comment le pilote des paramètres est-il censé fonctionner ?</a></li>
+<li><a href="#part-3">Comment le réglage de l’IA s’intègre-t-il au système ?</a></li>
+<li><a href="#part-4">Quel est le lien avec Autoference sur d’autres systèmes ?</a></li>
+<li><a href="#part-5">Baryon OS exige-t-il une participation à la recherche ?</a></li>
+<li><a href="#part-6">Qu’est-ce qui existe aujourd’hui ?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="Sur cette page">
+<ol>
+<li><a href="#part-1">Que fait Autoference dans Baryon OS ?</a></li>
+<li><a href="#part-2">Comment le pilote des paramètres est-il censé fonctionner ?</a></li>
+<li><a href="#part-3">Comment le réglage de l’IA s’intègre-t-il au système ?</a></li>
+<li><a href="#part-4">Quel est le lien avec Autoference sur d’autres systèmes ?</a></li>
+<li><a href="#part-5">Baryon OS exige-t-il une participation à la recherche ?</a></li>
+<li><a href="#part-6">Qu’est-ce qui existe aujourd’hui ?</a></li>
+</ol>
+</nav>
+<article class="text">
 
-        <h2>Comment le pilote des paramètres est-il censé fonctionner ?</h2>
-        <p>Un petit service isolé lit des connaissances vérifiées et versionnées sur des classes de matériel et de charges de travail, et propose des paramètres. Le noyau, les pilotes de périphériques et les services système conservent l’autorité sur l’ordonnancement, les ressources et la sûreté, et décident si une proposition est appliquée.</p>
-        <ul>
-          <li>Les modifications sont délimitées et appliquées sous forme de transaction, avec une solution de repli compatible.</li>
-          <li>L’utilisateur peut imposer son propre choix pour un paramètre, et un ajustement automatique ne prévaut jamais sur un choix d’accessibilité.</li>
-          <li>L’adaptation courante ne nécessite ni modèle de langage, ni appel au cloud, ni historique de ce que fait l’utilisateur.</li>
-          <li>L’isolation, la mise en application des capacités, la protection de la mémoire et la protection des clés ne sont pas affaiblies pour obtenir un score de performance.</li>
-        </ul>
-
-        <h2>Comment le réglage de l’IA s’intègre-t-il au système ?</h2>
-        <p>L’IA locale dans Baryon OS est conçue pour être facultative et contrôlable, avec un moyen de la désactiver complètement, et l’inférence doit s’exécuter sur l’appareil, sans autorisation réseau. Il n’existe que des travaux de test côté hôte et partiels ; aucun assistant natif utile n’a été accepté. Le réglage suit les mêmes règles de confidentialité et de contrôle. La conception prévoit un seul moteur d’optimisation pour l’IA locale. Un démarrage n’attend jamais la fin d’un banc d’essai complet, et une nouvelle mesure doit avoir une cause, telle qu’un changement de matériel ou de pilote de périphérique. La page <a href="/fr/docs/local-ai/">IA locale</a> décrit l’orientation de l’assistant lui-même.</p>
-
-        <h2>Quel est le lien avec Autoference sur d’autres systèmes ?</h2>
-        <p>Autoference existe aussi en tant que plateforme de recherche distincte, dans son propre dépôt public. Son but est de découvrir quelles combinaisons de matériel, de logiciels et de configuration fonctionnent bien, dans quelles conditions et pourquoi. L’IA locale est le premier domaine d’utilisation, et non la limite de la recherche. Sur d’autres systèmes d’exploitation, la plateforme est censée mener des expériences délimitées et réversibles dans les limites d’un budget fini. La configuration adaptative persistante à l’échelle du système appartient à Baryon OS seul.</p>
-        <p>La plateforme de recherche est censée fournir des preuves et des paramètres candidats au moyen d’une interface portable et versionnée. Baryon OS décide nativement de ce qu’il faut appliquer et fait respecter ses propres limites. Des résultats mesurés sur un autre système d’exploitation peuvent suggérer des hypothèses, mais ils ne peuvent pas certifier le comportement natif de l’ordonnancement, des pilotes de périphériques, de l’alimentation ou de l’affichage.</p>
-
-        <h2>Baryon OS exige-t-il une participation à la recherche ?</h2>
-        <p>Non. L’utilisation de Baryon OS, y compris du pilote des paramètres, est conçue pour n’exiger ni participation à la recherche d’Autoference, ni compte auprès d’un éditeur, ni télémétrie, ni connexion permanente. La conception ne recueille aucun historique d’utilisation et ne lit aucun contenu personnel. L’application officielle Autoference, distincte et destinée à d’autres systèmes d’exploitation, s’adresse aux participants à son programme de recherche. L’adhésion est volontaire. La réciprocité est le principe du programme, et non un verrou d’accès : un participant peut envoyer des résultats automatiquement, un par un ou pas du tout, sans perdre de fonctions. L’envoi n’est pas encore actif.</p>
-
-        <h2>Qu’est-ce qui existe aujourd’hui ?</h2>
-        <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Selon le dépôt d’Autoference, son application de développement détecte une partie du matériel ainsi que les modèles installés et enregistre des préférences locales. Elle ne fournit pas encore de recommandations de modèles vérifiées, d’installation de modèles ni d’inférence. Les avantages attendus du partage des résultats de recherche sont des hypothèses, et non des résultats établis. Dans Baryon OS lui-même, aucune partie du pilote des paramètres ne s’exécute.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-ADAPTIVE-SETTINGS-PILOT-20261208.md">Compte rendu de la décision sur le pilote des paramètres <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SYSTEM-LIFECYCLE-20261222.md">Conception du cycle de vie du système <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/Autoference">Dépôt d’Autoference <span aria-hidden="true">↗</span></a>
-          <a href="/fr/docs/security/">Modèle de sécurité <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/fr/docs/#topics"><span aria-hidden="true">←</span> Tous les sujets de la documentation</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Sujets de la documentation">
-        <p class="guide-topics-title">Sujets de la documentation</p>
-        <ul>
-          <li class="guide-topic-heading">À l’intérieur du système</li>
-          <li><a href="/fr/docs/architecture/">Architecture du système</a></li>
-          <li><a href="/fr/docs/security/">Modèle de sécurité</a></li>
-          <li><a href="/fr/docs/recovery/">Récupération et fiabilité</a></li>
-          <li><a href="/fr/docs/packages/">Paquets et mises à jour</a></li>
-          <li><a href="/fr/autoference/" aria-current="page">Autoference dans Baryon OS</a></li>
-          <li><a href="/fr/docs/research/">Axes de recherche</a></li>
-          <li class="guide-topic-heading">Explorer</li>
-          <li><a href="/fr/docs/#topics">Tous les sujets de la documentation</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Recherche indépendante sur les systèmes d’exploitation</p>
-      <div>
-        <a href="/fr/docs/">Documentation</a>
-        <a href="/fr/status/">État</a>
-        <a href="/fr/contribute/">Contribuer</a>
-        <a href="/search/">Recherche</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
-      </div>
-      <div id="languages">
-        <h2>Langue</h2>
-        <a href="/autoference/" lang="en" hreflang="en">English</a>
-        <a href="/nl/autoference/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/autoference/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/autoference/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a>
-        <a href="/es/autoference/" lang="es" hreflang="es">Español</a>
-        <p>Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">Que fait Autoference dans Baryon OS ?</h2>
+<p>Dans Baryon OS, Autoference est le nom de deux fonctions qui ne sont pas encore construites. En tant que pilote automatique des paramètres, il est censé reconnaître le matériel pris en charge lors de l’installation et du premier démarrage, choisir les meilleurs paramètres adaptés connus et ajuster les paramètres admissibles à mesure que la charge de travail évolue. Un utilisateur ordinaire ne devrait que rarement avoir à gérer des paramètres techniques de performance. En tant qu’outil de réglage de l’IA, il est censé déterminer comment un modèle local s’exécute le mieux sur le matériel disponible : quel backend d’exécution, quelle représentation numérique, quelle quantité de mémoire et quelle configuration d’exécution. Les deux sont conçus comme des parties natives de Baryon OS, et c’est le système lui-même qui décide de ce qui est appliqué.</p>
+<p><strong class="status-mark" data-status="direction">État : orientation à long terme.</strong> Le pilote des paramètres est consigné comme une proposition, et la place du réglage de l’IA dans le système comme une conception. Aucun des deux n’est mis en œuvre dans le système natif, et aucun n’a satisfait aux critères d’acceptation ni ne fait partie de l’actuelle matrice d’acceptation pour la publication. Cette page n’affirme ni prise en charge universelle du matériel, ni gain mesuré, ni configuration optimale.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">Comment le pilote des paramètres est-il censé fonctionner ?</h2>
+<p>Un petit service isolé lit des connaissances vérifiées et versionnées sur des classes de matériel et de charges de travail, et propose des paramètres. Le noyau, les pilotes de périphériques et les services système conservent l’autorité sur l’ordonnancement, les ressources et la sûreté, et décident si une proposition est appliquée.</p>
+<ul>
+  <li>Les modifications sont délimitées et appliquées sous forme de transaction, avec une solution de repli compatible.</li>
+  <li>L’utilisateur peut imposer son propre choix pour un paramètre, et un ajustement automatique ne prévaut jamais sur un choix d’accessibilité.</li>
+  <li>L’adaptation courante ne nécessite ni modèle de langage, ni appel au cloud, ni historique de ce que fait l’utilisateur.</li>
+  <li>L’isolation, la mise en application des capacités, la protection de la mémoire et la protection des clés ne sont pas affaiblies pour obtenir un score de performance.</li>
+</ul>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">Comment le réglage de l’IA s’intègre-t-il au système ?</h2>
+<p>L’IA locale dans Baryon OS est conçue pour être facultative et contrôlable, avec un moyen de la désactiver complètement, et l’inférence doit s’exécuter sur l’appareil, sans autorisation réseau. Il n’existe que des travaux de test côté hôte et partiels ; aucun assistant natif utile n’a été accepté. Le réglage suit les mêmes règles de confidentialité et de contrôle. La conception prévoit un seul moteur d’optimisation pour l’IA locale. Un démarrage n’attend jamais la fin d’un banc d’essai complet, et une nouvelle mesure doit avoir une cause, telle qu’un changement de matériel ou de pilote de périphérique. La page <a href="/fr/docs/local-ai/">IA locale</a> décrit l’orientation de l’assistant lui-même.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Quel est le lien avec Autoference sur d’autres systèmes ?</h2>
+<p>Autoference existe aussi en tant que plateforme de recherche distincte, dans son propre dépôt public. Son but est de découvrir quelles combinaisons de matériel, de logiciels et de configuration fonctionnent bien, dans quelles conditions et pourquoi. L’IA locale est le premier domaine d’utilisation, et non la limite de la recherche. Sur d’autres systèmes d’exploitation, la plateforme est censée mener des expériences délimitées et réversibles dans les limites d’un budget fini. La configuration adaptative persistante à l’échelle du système appartient à Baryon OS seul.</p>
+<p>La plateforme de recherche est censée fournir des preuves et des paramètres candidats au moyen d’une interface portable et versionnée. Baryon OS décide nativement de ce qu’il faut appliquer et fait respecter ses propres limites. Des résultats mesurés sur un autre système d’exploitation peuvent suggérer des hypothèses, mais ils ne peuvent pas certifier le comportement natif de l’ordonnancement, des pilotes de périphériques, de l’alimentation ou de l’affichage.</p>
+</section>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">Baryon OS exige-t-il une participation à la recherche ?</h2>
+<p>Non. L’utilisation de Baryon OS, y compris du pilote des paramètres, est conçue pour n’exiger ni participation à la recherche d’Autoference, ni compte auprès d’un éditeur, ni télémétrie, ni connexion permanente. La conception ne recueille aucun historique d’utilisation et ne lit aucun contenu personnel. L’application officielle Autoference, distincte et destinée à d’autres systèmes d’exploitation, s’adresse aux participants à son programme de recherche. L’adhésion est volontaire. La réciprocité est le principe du programme, et non un verrou d’accès : un participant peut envoyer des résultats automatiquement, un par un ou pas du tout, sans perdre de fonctions. L’envoi n’est pas encore actif.</p>
+</section>
+<section id="part-6" aria-labelledby="h-6">
+<h2 id="h-6">Qu’est-ce qui existe aujourd’hui ?</h2>
+<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Selon le dépôt d’Autoference, son application de développement détecte une partie du matériel ainsi que les modèles installés et enregistre des préférences locales. Elle ne fournit pas encore de recommandations de modèles vérifiées, d’installation de modèles ni d’inférence. Les avantages attendus du partage des résultats de recherche sont des hypothèses, et non des résultats établis. Dans Baryon OS lui-même, aucune partie du pilote des paramètres ne s’exécute.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p>
+<a class="go1" href="/fr/docs/try/">
+<h2 id="h-next">La version de développement</h2>
+<span>Il n’existe pas encore de version à installer chez vous. Les développeurs testent sur un ordinateur simulé par un logiciel.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>En savoir plus</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-ADAPTIVE-SETTINGS-PILOT-20261208.md">Compte rendu de la décision sur le pilote des paramètres</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SYSTEM-LIFECYCLE-20261222.md">Conception du cycle de vie du système</a></li>
+<li><a href="https://github.com/BaryonOS/Autoference">Dépôt d’Autoference</a></li>
+<li><a href="/fr/docs/security/">Modèle de sécurité</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Retenu pendant cette visite :</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Oublier</button></div>
+<div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
+<p class="quiet">Indépendant, ouvert à la lecture, en développement.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Code source</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a></p>
+<div class="stack">
+<h3>Langue</h3>
+<p class="small quiet">Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Emplacements fixes"><a href="/fr/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Accueil</a><a href="/fr/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Avenir</a><a href="/fr/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Pages</button></nav>
+<nav id="pages" popover aria-label="Toutes les pages">
+<div class="filter" hidden>
+<label for="find-page">Trouver une page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Aucune page ne correspond. Voici la liste complète."></p>
+</div>
+<div class="pagelist">
+<div><h3>Comprendre</h3><ul><li data-k="Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable."><a href="/fr/">Accueil</a></li><li data-k="À quoi sert Baryon OS, et comment vous pouvez le vérifier."><a href="/fr/docs/mission/">Mission et vision</a></li><li data-k="2031, 2036 et 2051 : ce que la recherche confirme, ce que nous prévoyons et ce que nous choisissons."><a href="/fr/docs/future/">L’avenir du PC</a></li><li data-k="Ce qui a été étudié pour Baryon OS, ce qui en est ressorti et ce que cela a changé."><a href="/fr/docs/research/">Recherche</a></li></ul></div>
+<div><h3>Comment ça marche</h3><ul><li data-k="Pourquoi Baryon OS a son propre format de fichier, et ce que vous y gagnez."><a href="/fr/docs/byuf/">Fichiers et .byuf</a></li><li data-k="Ce que fait chaque application, pourquoi elle a été conçue ainsi et où elle en est."><a href="/fr/docs/functions/">Choix par application</a></li><li data-k="Qui peut voir quoi dans Baryon OS, et ce que ce site retient."><a href="/fr/docs/privacy/">Confidentialité</a></li><li data-k="Baryon OS se compose de petits éléments, chacun avec sa propre tâche. Voici comment ils s’assemblent."><a href="/fr/docs/architecture/">Architecture du système</a></li></ul></div>
+<div><h3>Pour qui</h3><ul><li data-k="Ce qui est prévu pour téléphone et tablette, et pourquoi le PC passe en premier."><a href="/fr/docs/mobile/">Téléphone et tablette</a></li><li data-k="Une proposition pour gérer les ordinateurs au travail sans regarder dans les fichiers privés."><a href="/fr/docs/organisations/">Organisations</a></li><li data-k="Ce qui fonctionne dans un ordinateur de test, ce qui ne fonctionne pas et ce qui manque encore."><a href="/fr/status/">Où en est le projet</a></li><li data-k="Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées."><a href="/fr/contribute/">Participer</a></li><li data-k="Tout ce qui se trouve sur ce site, par question."><a href="/fr/docs/">Tous les sujets</a></li></ul></div>
+<div data-more hidden><h3>Autres sujets</h3><ul><li data-k="Baryon OS est un nouveau système d’exploitation que nous construisons à partir de zéro. Vous ne pouvez pas encore l’installer."><a href="/fr/docs/project/">À propos de Baryon OS</a></li><li data-k="Baryon OS doit continuer à fonctionner pour vous, quoi que décide une autre entreprise."><a href="/fr/docs/independence/">Indépendance européenne</a></li><li data-k="Pour l’instant, Baryon OS est un projet à suivre et auquel réfléchir avec nous, pas un outil de travail."><a href="/fr/docs/fit/">Baryon OS est-il fait pour moi ?</a></li><li data-k="Un jour, vous devriez pouvoir faire vos tâches quotidiennes avec Baryon OS, de la navigation sur le web aux photos. L’essentiel reste à créer."><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li><li data-k="Tout système fait des choix à votre place. Voici les nôtres, avec leurs raisons."><a href="/fr/docs/choices/">Pourquoi ces choix ?</a></li><li data-k="Nous ne comptons un élément que lorsqu’il est terminé et qu’il existe une preuve."><a href="/fr/docs/progress/">Feuille de route et preuves</a></li><li data-k="Des réponses courtes aux questions que l’on pose en premier."><a href="/fr/docs/faq/">Questions fréquentes</a></li><li data-k="Le bureau doit sembler familier : des fenêtres, une barre des tâches et vos fichiers là où vous les avez laissés."><a href="/fr/docs/design/">Bureau et fichiers</a></li><li data-k="Chaque personne qui utilise l’ordinateur doit avoir son propre espace, réglé comme cela lui convient."><a href="/fr/docs/profiles/">Profils et accessibilité</a></li><li data-k="Une application ne doit recevoir que ce que vous lui donnez, même après son installation."><a href="/fr/docs/apps/">Applications et autorisations</a></li><li data-k="Haven est le lieu que nous prévoyons pour obtenir des applications : sans publicité, et sans compte pour les applications gratuites."><a href="/fr/docs/haven/">Boutique d’applications Haven</a></li><li data-k="Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve."><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li><li data-k="L’IA de Baryon OS doit aider sur votre propre appareil, seulement si vous le demandez et seulement avec ce que vous choisissez."><a href="/fr/docs/local-ai/">IA locale</a></li><li data-k="Chaque élément du système ne doit pouvoir faire que ce dont il a besoin."><a href="/fr/docs/security/">Modèle de sécurité</a></li><li data-k="Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail."><a href="/fr/docs/recovery/">Récupération et fiabilité</a></li><li data-k="Avant d’utiliser une nouvelle application ou une mise à jour, le système doit vérifier d’où elle vient et si elle a été modifiée."><a href="/fr/docs/packages/">Paquets et mises à jour</a></li><li data-k="Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire."><a href="/fr/autoference/" aria-current="page">Autoference dans Baryon OS</a></li><li data-k="Il n’existe pas encore de version à installer chez vous. Les développeurs testent sur un ordinateur simulé par un logiciel."><a href="/fr/docs/try/">La version de développement</a></li><li data-k="Baryon OS n’est pas encore prêt pour un vrai PC. Cette page explique ce qui doit d’abord se passer."><a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a></li><li data-k="Chaque test prouve quelque chose, mais jamais tout. Vous pouvez lire ici ce que chaque type de test nous apprend."><a href="/fr/docs/testing/">Tests et preuves</a></li><li data-k="Nous modifions Baryon OS par petites étapes, et chaque étape est vérifiée avant d’être ajoutée."><a href="/fr/docs/workflow/">Méthode de développement</a></li><li data-k="Tout le code source peut être lu. Cette page vous montre où trouver chaque chose."><a href="/fr/docs/repository/">Guide du dépôt</a></li><li data-k="Ce que vous lisez sur ce site vient des documents du projet lui-même. Vous pouvez voir ici de quel document il s’agit."><a href="/fr/docs/sources/">Sources et documentation</a></li><li data-k="Des mots difficiles, expliqués en langage courant."><a href="/fr/docs/glossary/">Glossaire</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Langue"><div class="pagelist"><ul>
+<li><a href="/autoference/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/autoference/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/autoference/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/autoference/" lang="fr" hreflang="fr" aria-current="true">Français</a></li>
+<li><a href="/es/autoference/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

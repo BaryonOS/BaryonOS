@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Choose the question that matters to you: suitability, experience, architecture, evidence or development.">
+  <meta name="description" content="Everything on this site, by question.">
   <link rel="canonical" href="https://baryonos.org/docs/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Baryon OS Docs">
-  <meta property="og:description" content="Choose the question that matters to you: suitability, experience, architecture, evidence or development.">
+  <meta property="og:title" content="All subjects · Baryon OS">
+  <meta property="og:description" content="Everything on this site, by question.">
   <meta property="og:url" content="https://baryonos.org/docs/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,149 +25,143 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Baryon OS Docs</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>All subjects · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Baryon OS home">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Primary navigation">
-        <ul class="nav-list">
-          <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="page">Docs</a></li>
-          <li><a href="/status/">Status</a></li>
-          <li><a href="/contribute/">Contribute</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Search the Baryon OS site</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Language: </span>English</summary>
-              <ul>
-                <li><a href="/docs/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
-                <li><a href="/nl/docs/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Docs</p>
-        <h1 id="guide-title">Baryon OS Docs</h1>
-        <p class="lead">Choose the question that matters to you: suitability, experience, architecture, evidence or development.</p>
-      </div>
-    </section>
-    <div class="wrap docs-directory" id="topics" tabindex="-1">
-      <section class="topic-group section-divider">
-        <h2>Decide if it fits</h2>
-        <ul class="topic-grid">
-          <li id="project"><a class="resource-card topic-card" href="/docs/project/"><strong>About Baryon OS <span aria-hidden="true">→</span></strong><span>Why the project exists, what the name means and what makes the OS independent.</span></a></li>
-          <li id="mission"><a class="resource-card topic-card" href="/docs/mission/"><strong>Mission and vision <span aria-hidden="true">→</span></strong><span>What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.</span></a></li>
-          <li id="independence"><a class="resource-card topic-card" href="/docs/independence/"><strong>European independence <span aria-hidden="true">→</span></strong><span>What independence means at each layer, from daily use to hosting, and where dependencies remain.</span></a></li>
-          <li id="fit"><a class="resource-card topic-card" href="/docs/fit/"><strong>Is Baryon OS for me? <span aria-hidden="true">→</span></strong><span>Who the project is useful for today, who should wait, and what the licence allows.</span></a></li>
-          <li id="capabilities"><a class="resource-card topic-card" href="/docs/capabilities/"><strong>Planned capabilities <span aria-hidden="true">→</span></strong><span>The intended product experience, from everyday apps to storage, networking and recovery.</span></a></li>
-          <li id="choices"><a class="resource-card topic-card" href="/docs/choices/"><strong>Why these choices? <span aria-hidden="true">→</span></strong><span>The main product and technology decisions explained in everyday language and linked to their evidence.</span></a></li>
-          <li id="progress"><a class="resource-card topic-card" href="/docs/progress/"><strong>Roadmap and evidence <span aria-hidden="true">→</span></strong><span>How development progress is measured and how to interpret the available evidence.</span></a></li>
-          <li id="faq"><a class="resource-card topic-card" href="/docs/faq/"><strong>Frequently asked questions <span aria-hidden="true">→</span></strong><span>Short answers about Linux, installation, readiness, privacy, licensing and support.</span></a></li>
-        </ul>
-      </section>
-      <section class="topic-group section-divider">
-        <h2>Experience and personal data</h2>
-        <ul class="topic-grid">
-          <li id="design"><a class="resource-card topic-card" href="/docs/design/"><strong>Desktop and files <span aria-hidden="true">→</span></strong><span>How the desktop works, how earlier versions help and why files do not belong to an app.</span></a></li>
-          <li id="profiles"><a class="resource-card topic-card" href="/docs/profiles/"><strong>Profiles and accessibility <span aria-hidden="true">→</span></strong><span>The intended first start, local accounts, trusted sign-in and adaptive experience.</span></a></li>
-          <li id="apps"><a class="resource-card topic-card" href="/docs/apps/"><strong>Apps and permissions <span aria-hidden="true">→</span></strong><span>How apps, packages, data access and replaceable tools are meant to remain separate.</span></a></li>
-          <li id="byuf"><a class="resource-card topic-card" href="/docs/byuf/"><strong>Applications and .byuf <span aria-hidden="true">→</span></strong><span>Which applications the first release is planned to include, and how the project&#x27;s own file format works.</span></a></li>
-          <li id="haven"><a class="resource-card topic-card" href="/docs/haven/"><strong>Haven app store <span aria-hidden="true">→</span></strong><span>The planned app store: free apps without an account, no advertising and no access granted by installing.</span></a></li>
-          <li id="storage"><a class="resource-card topic-card" href="/docs/storage/"><strong>Storage, sync and NAS <span aria-hidden="true">→</span></strong><span>Local work, encrypted remote copies, personal NAS roles, conflicts and recovery.</span></a></li>
-          <li id="privacy"><a class="resource-card topic-card" href="/docs/privacy/"><strong>Privacy and data control <span aria-hidden="true">→</span></strong><span>Where data may go, which choices remain explicit and what local-first actually means.</span></a></li>
-          <li id="local-ai"><a class="resource-card topic-card" href="/docs/local-ai/"><strong>Local AI <span aria-hidden="true">→</span></strong><span>The on-device assistant direction, model boundaries and current experiment limits.</span></a></li>
-        </ul>
-      </section>
-      <section class="topic-group section-divider">
-        <h2>Inside the system</h2>
-        <ul class="topic-grid">
-          <li id="architecture"><a class="resource-card topic-card" href="/docs/architecture/"><strong>System architecture <span aria-hidden="true">→</span></strong><span>Follow the boot chain from firmware and the Rust kernel through services to apps.</span></a></li>
-          <li id="security"><a class="resource-card topic-card" href="/docs/security/"><strong>Security model <span aria-hidden="true">→</span></strong><span>Capabilities, isolation, the Security Floor, threat boundaries and evidence limits.</span></a></li>
-          <li id="recovery"><a class="resource-card topic-card" href="/docs/recovery/"><strong>Recovery and reliability <span aria-hidden="true">→</span></strong><span>How a failed service should recover, which rules are fixed and what has been demonstrated.</span></a></li>
-          <li id="packages"><a class="resource-card topic-card" href="/docs/packages/"><strong>Packages and updates <span aria-hidden="true">→</span></strong><span>Provenance, installation, permissions, system updates and remaining integration work.</span></a></li>
-          <li id="autoference"><a class="resource-card topic-card" href="/autoference/"><strong>Autoference in Baryon OS <span aria-hidden="true">→</span></strong><span>The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today.</span></a></li>
-          <li id="research"><a class="resource-card topic-card" href="/docs/research/"><strong>Research tracks <span aria-hidden="true">→</span></strong><span>Explore work on local AI, post-quantum protection and quantum-circuit simulation.</span></a></li>
-        </ul>
-      </section>
-      <section class="topic-group section-divider">
-        <h2>Try and verify</h2>
-        <ul class="topic-grid">
-          <li id="try"><a class="resource-card topic-card" href="/docs/try/"><strong>The development build <span aria-hidden="true">→</span></strong><span>What the isolated QEMU route shows, and the written licence that building or running it requires.</span></a></li>
-          <li id="hardware"><a class="resource-card topic-card" href="/docs/hardware/"><strong>Hardware and release readiness <span aria-hidden="true">→</span></strong><span>Why virtual-machine progress differs from PC support and a maintained release.</span></a></li>
-          <li id="testing"><a class="resource-card topic-card" href="/docs/testing/"><strong>Testing and evidence <span aria-hidden="true">→</span></strong><span>What host, build, QEMU, physical-hardware and human evidence can establish.</span></a></li>
-        </ul>
-      </section>
-      <section class="topic-group section-divider">
-        <h2>Explore the project</h2>
-        <ul class="topic-grid">
-          <li id="workflow"><a class="resource-card topic-card" href="/docs/workflow/"><strong>Development workflow <span aria-hidden="true">→</span></strong><span>How a bounded change moves from current state and contracts to evidence and review.</span></a></li>
-          <li id="repository"><a class="resource-card topic-card" href="/docs/repository/"><strong>Repository guide <span aria-hidden="true">→</span></strong><span>A map of the loader, kernel, services, drivers, SDK, UI, tests and research areas.</span></a></li>
-          <li id="sources"><a class="resource-card topic-card" href="/docs/sources/"><strong>Sources and documentation <span aria-hidden="true">→</span></strong><span>Which project source answers which question and how the website and wiki relate.</span></a></li>
-          <li id="glossary"><a class="resource-card topic-card" href="/docs/glossary/"><strong>Glossary <span aria-hidden="true">→</span></strong><span>Look up terms such as kernel, capability, NAS and QEMU in plain English.</span></a></li>
-        </ul>
-      </section>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Independent operating system research</p>
-      <div>
-        <a href="/docs/">Docs</a>
-        <a href="/status/">Status</a>
-        <a href="/contribute/">Contribute</a>
-        <a href="/search/">Search</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
-      </div>
-      <div id="languages">
-        <h2>Language</h2>
-        <a href="/docs/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
-        <a href="/nl/docs/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/" lang="es" hreflang="es">Español</a>
-        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="docs">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Primary navigation"><a href="/">Start</a> <a href="/docs/future/">Future</a> <a href="/docs/byuf/">How it works</a> <a href="/docs/organisations/">For organisations</a> <a href="/status/">What works</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button>
+<button type="button" popovertarget="langs" aria-label="Language: English (EN)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>EN</button>
+</div>
+<p class="name glass" role="status" data-name="Three particles together form one baryon. That is where the name comes from."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">All subjects</h1>
+<p class="lead">Everything on this site, by question.</p>
+<div class="filter" hidden>
+<label for="find-subject">Find a page</label>
+<input id="find-subject" type="search" autocomplete="off" data-filter="#topics">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<p><a href="/search/">Search the text of every page</a></p>
+</div>
+</section>
+<div id="topics" tabindex="-1">
+<section class="chap" aria-labelledby="group-fit">
+<div class="wrap">
+<h2 id="group-fit">Decide if it fits</h2>
+<ul class="subjects">
+<li id="mission"><a href="/docs/mission/"><strong>Mission and vision</strong><span>What Baryon OS is for, and how you can check it.</span></a></li>
+<li id="future"><a href="/docs/future/"><strong>The future of the PC</strong><span>2031, 2036 and 2051: what research supports, what we expect and what we choose.</span></a></li>
+<li id="project"><a href="/docs/project/"><strong>About Baryon OS</strong><span>Baryon OS is a new operating system that we are building from the ground up. It cannot be installed yet.</span></a></li>
+<li id="independence"><a href="/docs/independence/"><strong>European independence</strong><span>Baryon OS is meant to keep working for you, whatever another company decides.</span></a></li>
+<li id="fit"><a href="/docs/fit/"><strong>Is Baryon OS for me?</strong><span>For now, Baryon OS is something to follow and think along with, not something to work on.</span></a></li>
+<li id="capabilities"><a href="/docs/capabilities/"><strong>Planned capabilities</strong><span>One day you should be able to do your everyday work with Baryon OS, from browsing to photos. Most of that still has to be made.</span></a></li>
+<li id="choices"><a href="/docs/choices/"><strong>Why these choices?</strong><span>Every system makes choices for you. These are ours, with the reasons.</span></a></li>
+<li id="functions"><a href="/docs/functions/"><strong>Choices per app</strong><span>What each app does, why it was designed that way and how far along it is.</span></a></li>
+<li id="mobile"><a href="/docs/mobile/"><strong>Phone and tablet</strong><span>What is planned for phone and tablet, and why the PC comes first.</span></a></li>
+<li id="organisations"><a href="/docs/organisations/"><strong>Organisations</strong><span>A proposal for managing computers at work without looking into private files.</span></a></li>
+<li id="progress"><a href="/docs/progress/"><strong>Roadmap and evidence</strong><span>We count a part only when it is finished and there is proof.</span></a></li>
+<li id="faq"><a href="/docs/faq/"><strong>Frequently asked questions</strong><span>Short answers to the questions people ask first.</span></a></li>
+</ul>
+</div>
+</section>
+<section class="chap" aria-labelledby="group-experience">
+<div class="wrap">
+<h2 id="group-experience">Experience and personal data</h2>
+<ul class="subjects">
+<li id="byuf"><a href="/docs/byuf/"><strong>Files and .byuf</strong><span>Why Baryon OS has its own file format, and what you gain from it.</span></a></li>
+<li id="design"><a href="/docs/design/"><strong>Desktop and files</strong><span>The desktop should feel familiar: windows, a taskbar and your files where you left them.</span></a></li>
+<li id="profiles"><a href="/docs/profiles/"><strong>Profiles and accessibility</strong><span>Everyone who uses the computer should get their own space, set up in a way that suits them.</span></a></li>
+<li id="apps"><a href="/docs/apps/"><strong>Apps and permissions</strong><span>An app should get only what you give it, even after you have installed it.</span></a></li>
+<li id="haven"><a href="/docs/haven/"><strong>Haven app store</strong><span>Haven is our plan for a place to get apps: no advertising, and no account for free apps.</span></a></li>
+<li id="storage"><a href="/docs/storage/"><strong>Storage, sync and NAS</strong><span>Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it.</span></a></li>
+<li id="privacy"><a href="/docs/privacy/"><strong>Privacy</strong><span>Who gets to see what in Baryon OS, and what this site remembers.</span></a></li>
+<li id="local-ai"><a href="/docs/local-ai/"><strong>Local AI</strong><span>AI in Baryon OS is meant to help on your own device, only when you ask and only with what you choose.</span></a></li>
+</ul>
+</div>
+</section>
+<section class="chap" aria-labelledby="group-system">
+<div class="wrap">
+<h2 id="group-system">Inside the system</h2>
+<ul class="subjects">
+<li id="architecture"><a href="/docs/architecture/"><strong>System architecture</strong><span>Baryon OS is made of small parts, each with its own job. This is how they fit together.</span></a></li>
+<li id="security"><a href="/docs/security/"><strong>Security model</strong><span>Every part of the system should be able to do only what it needs to do.</span></a></li>
+<li id="recovery"><a href="/docs/recovery/"><strong>Recovery and reliability</strong><span>When something fails, the system should repair that part and leave your work alone.</span></a></li>
+<li id="packages"><a href="/docs/packages/"><strong>Packages and updates</strong><span>Before a new app or update is used, the system should check where it comes from and whether it was changed.</span></a></li>
+<li id="autoference"><a href="/autoference/"><strong>Autoference in Baryon OS</strong><span>Autoference is meant to find the right settings for your computer, so that you do not have to.</span></a></li>
+<li id="research"><a href="/docs/research/"><strong>Research</strong><span>What was studied for Baryon OS, what came out of it and what it changed.</span></a></li>
+</ul>
+</div>
+</section>
+<section class="chap" aria-labelledby="group-verify">
+<div class="wrap">
+<h2 id="group-verify">Try and verify</h2>
+<ul class="subjects">
+<li id="try"><a href="/docs/try/"><strong>The development build</strong><span>There is no version yet that you can install at home. Developers test on a computer simulated in software.</span></a></li>
+<li id="hardware"><a href="/docs/hardware/"><strong>Hardware and release readiness</strong><span>Baryon OS is not ready for a real PC yet. This page says what still has to happen first.</span></a></li>
+<li id="testing"><a href="/docs/testing/"><strong>Testing and evidence</strong><span>Every test proves something, but never everything. Here you can read what each kind of test tells us.</span></a></li>
+</ul>
+</div>
+</section>
+<section class="chap" aria-labelledby="group-project">
+<div class="wrap">
+<h2 id="group-project">Explore the project</h2>
+<ul class="subjects">
+<li id="workflow"><a href="/docs/workflow/"><strong>Development workflow</strong><span>We change Baryon OS in small steps, and each step is checked before it is added.</span></a></li>
+<li id="repository"><a href="/docs/repository/"><strong>Repository guide</strong><span>All the source code can be read. This page shows you where to find what.</span></a></li>
+<li id="sources"><a href="/docs/sources/"><strong>Sources and documentation</strong><span>What you read on this site comes from the project’s own documents. Here you can find which one.</span></a></li>
+<li id="glossary"><a href="/docs/glossary/"><strong>Glossary</strong><span>Difficult words, explained in ordinary language.</span></a></li>
+</ul>
+</div>
+</section>
+</div>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<p class="quiet">Independent, open to read, in development.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+<div class="stack">
+<h3>Language</h3>
+<p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Fixed places"><a href="/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
+<nav id="pages" popover aria-label="All pages">
+<div class="filter" hidden>
+<label for="find-page">Find a page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No page matches. This is the whole list."></p>
+</div>
+<div class="pagelist">
+<div><h3>Understand</h3><ul><li data-k="A new operating system where you decide which app sees what. In development, cannot be installed yet."><a href="/">Start</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/">Mission and vision</a></li><li data-k="2031, 2036 and 2051: what research supports, what we expect and what we choose."><a href="/docs/future/">The future of the PC</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li></ul></div>
+<div><h3>How it works</h3><ul><li data-k="Why Baryon OS has its own file format, and what you gain from it."><a href="/docs/byuf/">Files and .byuf</a></li><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Choices per app</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="Baryon OS is made of small parts, each with its own job. This is how they fit together."><a href="/docs/architecture/">System architecture</a></li></ul></div>
+<div><h3>For whom</h3><ul><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li><li data-k="Everything on this site, by question."><a href="/docs/" aria-current="page">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="Baryon OS is a new operating system that we are building from the ground up. It cannot be installed yet."><a href="/docs/project/">About Baryon OS</a></li><li data-k="Baryon OS is meant to keep working for you, whatever another company decides."><a href="/docs/independence/">European independence</a></li><li data-k="For now, Baryon OS is something to follow and think along with, not something to work on."><a href="/docs/fit/">Is Baryon OS for me?</a></li><li data-k="One day you should be able to do your everyday work with Baryon OS, from browsing to photos. Most of that still has to be made."><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="Every system makes choices for you. These are ours, with the reasons."><a href="/docs/choices/">Why these choices?</a></li><li data-k="We count a part only when it is finished and there is proof."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="Short answers to the questions people ask first."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="The desktop should feel familiar: windows, a taskbar and your files where you left them."><a href="/docs/design/">Desktop and files</a></li><li data-k="Everyone who uses the computer should get their own space, set up in a way that suits them."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="An app should get only what you give it, even after you have installed it."><a href="/docs/apps/">Apps and permissions</a></li><li data-k="Haven is our plan for a place to get apps: no advertising, and no account for free apps."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="AI in Baryon OS is meant to help on your own device, only when you ask and only with what you choose."><a href="/docs/local-ai/">Local AI</a></li><li data-k="Every part of the system should be able to do only what it needs to do."><a href="/docs/security/">Security model</a></li><li data-k="When something fails, the system should repair that part and leave your work alone."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="Before a new app or update is used, the system should check where it comes from and whether it was changed."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference is meant to find the right settings for your computer, so that you do not have to."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="There is no version yet that you can install at home. Developers test on a computer simulated in software."><a href="/docs/try/">The development build</a></li><li data-k="Baryon OS is not ready for a real PC yet. This page says what still has to happen first."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Every test proves something, but never everything. Here you can read what each kind of test tells us."><a href="/docs/testing/">Testing and evidence</a></li><li data-k="We change Baryon OS in small steps, and each step is checked before it is added."><a href="/docs/workflow/">Development workflow</a></li><li data-k="All the source code can be read. This page shows you where to find what."><a href="/docs/repository/">Repository guide</a></li><li data-k="What you read on this site comes from the project’s own documents. Here you can find which one."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Difficult words, explained in ordinary language."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Language"><div class="pagelist"><ul>
+<li><a href="/docs/" lang="en" hreflang="en" aria-current="true">English</a></li>
+<li><a href="/nl/docs/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

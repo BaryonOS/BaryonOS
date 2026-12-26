@@ -108,9 +108,10 @@ pub trait Session {
     /// The answer of init to an open: its epoch, and whether the session is bound. An
     /// answer with an earlier epoch is of a sign-in that a lock ended.
     fn opened(&mut self) -> Option<(u64, bool)>;
-    /// The epoch of a later turn shows that it is done. Without that the service is
+    /// `epoch`: of this turn; init drops a request from before a lock. The epoch of a later
+    /// turn shows that it is done. Without that the service is
     /// unavailable until a restart.
-    fn lock(&mut self) -> bool;
+    fn lock(&mut self, epoch: u64) -> bool;
 }
 
 pub trait Machine {
@@ -184,7 +185,8 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
                 let step = self.service.unlocked(opening.attempt, turn.now, false);
                 self.follow(step);
             }
-            self.service.rebind(turn.screen);
+            let step = self.service.rebind(turn.screen);
+            self.follow(step);
             self.replies.iter_mut().for_each(|reply| reply.zeroize());
             self.waiting = 0;
         }
@@ -239,8 +241,9 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
 
     fn tell_init(&mut self, now: u64) {
         let given_up = now.saturating_add(WAIT_SECS * self.hz);
+        let epoch = self.turn.map_or(0, |turn| turn.epoch);
         if let Some(Locking { ask, until }) = &mut self.locking {
-            if now >= *ask && self.session.lock() {
+            if now >= *ask && self.session.lock(epoch) {
                 // Once while the screen waits: a second request could end the next
                 // session. After that there is none, so asking again is safe.
                 (*ask, *until) = match until {
@@ -339,6 +342,9 @@ pub struct AuthService<R, S, I, M> {
     late: bool,
     /// A save got no answer in time: it can still be carried out.
     unanswered: bool,
+    /// In the trial of an update: all that a sign-in needs gave a good answer, and nothing
+    /// failed since; or when to ask again.
+    ready: Result<(), u64>,
 }
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
@@ -363,6 +369,27 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             places: [const { Place::EMPTY }; 2],
             late: false,
             unanswered: false,
+            ready: Err(0),
+        }
+    }
+
+    /// In the trial of an update: whether a person could sign in with this release, or make
+    /// the first account after the next start. Nobody has to do so.
+    pub fn works(&self) -> bool {
+        self.ready.is_ok() && self.desk.service.store() == Store::Read
+    }
+
+    /// Asks the random device, the disk and the TPM once a second until each gives a good answer.
+    fn ask_ready(&mut self, tpm: &mut impl Tpm) {
+        let now = self.desk.now();
+        if self.desk.machine.branch() == Some(Branch::Open)
+            && self.ready.is_err_and(|again| now >= again)
+        {
+            let ready = (self.drbg.is_some() || self.seed()) && self.load(false);
+            self.ready = match ready && protector::answers(tpm) {
+                true => Ok(()),
+                false => Err(self.desk.now().saturating_add(self.desk.hz)),
+            };
         }
     }
 
@@ -374,7 +401,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         }
         // The secrets stay in place: a move would leave a copy.
         let reply = match step {
-            None => return,
+            None => return self.ask_ready(tpm),
             Some(Step::Verify {
                 verification,
                 account,
@@ -384,6 +411,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let ready = self.drbg.is_some() || self.seed();
                 if !(ready && self.load(true) && current(&self.places).is_ok()) {
                     secret.wipe();
+                    self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
                     let reply = self.desk.service.unchecked(self.desk.now());
                     self.desk.reply(reply);
                     self.desk.send(self.desk.now());
@@ -396,6 +424,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
+                if matches!(unsealed, Err(Error::Tpm(_))) {
+                    self.ready = Err(now.saturating_add(self.desk.hz));
+                }
                 let service = &mut self.desk.service;
                 match &unsealed {
                     Ok(unsealed) => service.verified(verification, now, Some(unsealed), ticket),
@@ -501,13 +532,8 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let desk = &mut self.desk;
                 protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes())?
             }
-            Method::Recovery => {
-                // Another key and a damaged record look the same.
-                let key = RecoveryKey::decode(secret.as_bytes()).map_err(|_| Error::WrongSecret)?;
-                protector::recover(&slots, &key).map_err(|_| Error::WrongSecret)?
-            }
-            // No account has one.
-            Method::LocalPin => return Err(Error::WrongSecret),
+            // No account has a PIN, and `Service` hands out no recovery key.
+            Method::LocalPin | Method::Recovery => return Err(Error::WrongSecret),
         };
         if state.account != account {
             return Err(Error::WrongSecret);

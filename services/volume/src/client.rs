@@ -128,7 +128,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 }
         }
         // Own clock in `aux`, own generation in `revision`; no commit, no sum.
-        wire::DOMAIN_STAT => bare && h.count == 0 && (h.aux != 0 || h.revision == 0),
+        wire::DOMAIN_STAT => bare && h.count <= 1 && (h.aux != 0 || h.revision == 0),
         wire::VERSION_STAT if request.name_length == 0 => {
             let (created, modified) = (get64(body, 64), get64(body, 72));
             h.revision == request.revision
@@ -779,11 +779,23 @@ impl<T: Transport> Client<T> {
     /// The caller's own `(generation, clock)`; allowed on a read-only mount.
     /// An older service answers `NoSys`.
     pub fn domain_stat(&mut self, domain: usize) -> Result<(u64, u64), Status> {
+        let reply = self.domain_reply(domain)?;
+        Ok((reply.revision, reply.aux))
+    }
+
+    /// Whether the volume may show an older state than the last saved one,
+    /// because the newer copy of its table is damaged. A save that a power cut
+    /// interrupted can look the same.
+    pub fn change_lost(&mut self, domain: usize) -> Result<bool, Status> {
+        Ok(self.domain_reply(domain)?.count != 0)
+    }
+
+    fn domain_reply(&mut self, domain: usize) -> Result<Header, Status> {
         let object = (domain * PER_DOMAIN) as u64;
         let header = Header::new(wire::DOMAIN_STAT, self.fresh(), self.epoch, object);
         let (reply, _) = self.exchange(&header, &[])?;
         Self::status(&reply)?;
-        Ok((reply.revision, reply.aux))
+        Ok(reply)
     }
 
     /// VERSION_STAT of `object` at object `revision` (see [`VersionStat`]).

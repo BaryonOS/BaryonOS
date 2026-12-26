@@ -1,8 +1,10 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! Resident AUTH principal for the opt-in lock-epoch profile. No verifier
-//! or O2 grant is present, so this process never asserts E1.
+//! Resident AUTH principal for the opt-in lock-epoch profile. Only the sign-in profile
+//! has a verifier, and an O2 grant; without those this process never asserts E1.
+#[cfg(feature = "sign-in")]
+mod auth_links;
 #[cfg(feature = "auth-tpm-test")]
 mod auth_tpm_test;
 #[path = "../../system/src/support.rs"]
@@ -17,6 +19,9 @@ pub extern "C" fn _start() -> ! {
     }
     #[cfg(feature = "auth-tpm-test")]
     auth_tpm_test::run();
+    #[cfg(feature = "sign-in")]
+    auth_links::run();
+    #[cfg(not(feature = "sign-in"))]
     loop {
         let now = native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));
         if native::ipc_wait(&[], now.saturating_add(100)).is_err() {

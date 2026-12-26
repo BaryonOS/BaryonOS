@@ -14,7 +14,7 @@ cp evidence/inputs.b3 work/
 mkdir -p work/host
 cp -R host/src host/Cargo.toml host/Cargo.lock work/host/
 sed -i 's|path="../../../|path="../../../../|g' work/host/Cargo.toml
-cp ./*.py scalar.sh work/
+cp ./*.py scalar.sh measure.sh work/
 mkdir work/evidence
 mv work/inputs.b3 work/evidence/
 cd work

@@ -567,6 +567,11 @@ impl<T: Transport> VolumeSession<T> {
         Ok((reply.revision, reply.aux))
     }
 
+    fn change_lost(&mut self) -> Result<bool, Error> {
+        let h = self.header(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
+        Ok(self.exchange(&h, &[])?.0.count != 0)
+    }
+
     fn read(&mut self, object: u64, revision: u64, out: &mut [u8]) -> Result<(), Error> {
         self.read_version(object, revision, 0, out)
     }
@@ -1677,6 +1682,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.leave_project();
         self.unload();
         Ok(())
+    }
+
+    /// The volume may show an older state than the last saved one (#1862).
+    pub fn change_lost(&mut self) -> Result<bool, Error> {
+        self.available()?;
+        self.idle()?;
+        self.session.change_lost()
     }
 
     /// "Recently deleted" of the own domain, in slot order. Read-only; never

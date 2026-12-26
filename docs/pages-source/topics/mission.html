@@ -1,41 +1,94 @@
-<h2>Mission</h2>
-<p>Develop an independent operating system on which people can work normally, see where their data goes and decide what each app may do. The project has a European orientation and builds its own kernel. More privacy must not mean a slower, less connected or less carefully finished computer.</p>
-
-<h2>Vision: who decides the next step?</h2>
-<p>The project expects computers to prepare more and more of the work. It then becomes more important that a person can understand a proposal, change it and reject it. Baryon OS is designed so that the user sets the goal and keeps control over data, attention and decisions.</p>
-<p>The vision describes what the project expects over 25 years, in three steps. The years are reference points, not release dates, and the expectation can prove wrong:</p>
-<ul>
-  <li><strong>2031: the proposal.</strong> The system first shows what would change. The user can edit or reject the proposal before anything happens.</li>
-  <li><strong>2036: the activity.</strong> Several tools work towards one goal. Each tool may use only the data it needs.</li>
-  <li><strong>2051: the context.</strong> The user chooses in each situation which help is wanted and when the technology withdraws.</li>
-</ul>
-<p>The years are no reason to postpone something that is useful and feasible now.</p>
-
-<h2>What does this mean for everyday use?</h2>
-<p>These are the choices that guide the design. They do not mean that every function already works; the <a href="/status/">status page</a> shows what does.</p>
-<ul>
-  <li><strong>A familiar start.</strong> The taskbar, app windows, search and shortcuts work in a recognisable way. Moving from another system follows a safe, understandable route.</li>
-  <li><strong>Files that belong to the user.</strong> A document keeps its earlier versions when another app opens it. Each app needs its own permission.</li>
-  <li><strong>Consequences first.</strong> Before a large change or before sharing, the system shows what will change, who receives what and what cannot be undone. A simple change that can be undone happens at once.</li>
-  <li><strong>Connected and private.</strong> Internet access is an ordinary part of the system. The system is designed so that personal data stays on the user’s own devices or is encrypted before it is stored elsewhere. An app that may both read a file and use the internet can still send that file.</li>
-  <li><strong>Optional AI.</strong> AI works on the device, with the data the user has chosen and without network access. Working by hand always remains possible.</li>
-  <li><strong>Freedom to stop.</strong> People can take their work with them, withdraw access and finish without being drawn into a next task.</li>
-</ul>
-
-<h2>Why is a good principle not enough?</h2>
-<p>In the 2026 Digital Decade Eurobarometer, 58% of respondents agreed that they would be willing to switch to an EU-based <em>digital service provider</em>, even at slightly higher cost. The survey did not ask whether they would install a European operating system.</p>
-<div class="decision-callout"><strong>The research question:</strong> what must a European operating system offer before people can switch without giving up speed, reliability, familiar work or a well-finished experience?</div>
-<p>The studies reviewed point to more than origin or privacy. Necessary apps, hardware, moving data, learned habits, collaboration, support and long-term maintenance can all affect switching. Baryon OS therefore treats privacy and an independent kernel as a foundation, not as a sufficient reason to use the product.</p>
-
-<h2>What makes this a research programme?</h2>
-<p>Each part of the vision is a question that needs evidence. Published studies lead to an expectation, a technical contract turns it into a limit that can be tested, and a test shows whether the limit holds. Results from a virtual machine, a physical computer and a study with users answer different questions and are reported separately.</p>
-
-<h2>What the mission does not claim</h2>
-<p>The 58% result is not a forecast of how many people would switch to a European operating system. European origin does not prove privacy, security or quality. The project has not demonstrated mass demand, parity with established platforms or a supported release for daily use. Those outcomes require compatibility, sustained voluntary use and completed product acceptance.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Future vision 2026–2051 <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-02/european-adoption-barriers.md">European adoption research <span aria-hidden="true">↗</span></a>
-  <a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Official Eurobarometer publication <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Design ambition <span aria-hidden="true">↗</span></a>
-</div>
+<section class="open o-head o-mission" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-mission-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-mission-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-mission-light.webp">
+<img src="/assets/stage-mission-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">You decide what your computer does</h1>
+<p class="lead">Computers do more and more by themselves. That is why we make Baryon OS: it suggests, and you understand it, change it or say no.</p></div></div></section>
+<section id="sharing" class="chap wide" data-p aria-labelledby="h-sharing">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-sharing">See what happens first</h2>
+<p>Suppose you shared one photo with Noor and the printer. This is how it ends if you stop.</p></header>
+<div class="sharing" id="shared">
+<figure class="frame"><span>
+<img src="/assets/foto-5.webp" alt="Your photo of the beach" width="420" height="280" loading="lazy" decoding="async"></span><figcaption>Your computer</figcaption></figure><span class="thread" aria-hidden="true"></span>
+<div class="others">
+<figure class="frame noor"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>Noor</b><em>Can look at it</em><small class="ahead">Later: sees nothing any more</small></figcaption></figure>
+<figure class="frame press"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>The printer</b><em>Has a copy of their own</em><small class="ahead">Later: keeps that copy</small></figcaption></figure></div></div>
+<div class="under">
+<div class="row">
+<button type="button" class="btn needs" id="unshare">Stop sharing</button></div>
+<p class="res" role="status" id="shared-said">Noor and the printer have your photo.</p>
+<p class="label plan">A design. You can try it here</p></div></div></section>
+<section id="choices" class="chap wide" data-p aria-labelledby="h-choices">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-choices">Six questions to hold us to</h2>
+<p>Today the answer is six times: not yet. A box counts only once it is proven. <a href="/status/">See how far along it is</a>.</p></header>
+<ul class="plates six">
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="22" width="34" height="46" rx="5"/><path class="g d" d="M54 45h20"/><rect class="g d" x="80" y="22" width="34" height="46" rx="5"/><rect class="g d" x="122" y="22" width="24" height="46" rx="5"/></svg><b>Do you see beforehand what will happen?</b><span>Designed, not built yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="10" y="54" width="140" height="22" rx="7"/><circle class="a" cx="30" cy="65" r="5"/><circle class="a" cx="50" cy="65" r="5"/><circle class="a" cx="70" cy="65" r="5"/><path class="g" d="M96 46l12-32 12 32M101 35h14M130 46l6-16 6 16M132 41h8"/></svg><b>Can you find everything again with larger letters?</b><span>Designed, not built yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="b" x="16" y="42" width="128" height="36" rx="7"/><circle class="bright" cx="80" cy="60" r="4"/><rect class="w" x="24" y="10" width="22" height="26" rx="3"/><rect class="w" x="54" y="10" width="22" height="26" rx="3"/><rect class="w" x="84" y="10" width="22" height="26" rx="3"/><rect class="w" x="114" y="10" width="22" height="26" rx="3"/></svg><b>Can somebody get four photos and not the rest?</b><span>No, Files can still reach everything</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="12" y="28" width="34" height="34" rx="5"/><path class="g" d="M50 45h44M86 38l8 7-8 7"/><rect class="p" x="102" y="24" width="46" height="42" rx="8"/><path class="l" d="M110 38h30M110 50h20"/></svg><b>Do you see where your data goes?</b><span>Designed, not built yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g d" x="14" y="14" width="132" height="62" rx="10"/><path class="l" d="M28 32h84M28 44h60"/><circle class="a" cx="34" cy="61" r="6"/><circle class="a" cx="52" cy="61" r="6"/></svg><b>Do you see what is uncertain?</b><span>AI is not useful yet</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M12 45h72"/><path class="g d faint" d="M96 45h52"/><rect class="a" x="80" y="35" width="20" height="20" rx="4"/></svg><b>Can you carry on by yourself at once?</b><span>Only in the design</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>What we mean[[i-plus]]</summary>
+<div>
+<p>These are aims. Most of them do not work yet.</p>
+<p><b>Consequences first.</b> Before a large change, or before you share something, you see what will change and what cannot be undone. Something small happens at once.</p>
+<p><b>A familiar start.</b> The taskbar, windows, search and shortcuts should work the way you know, on another screen too.</p>
+<p><b>Files that are yours.</b> A document should keep its earlier versions, even in another app. <a href="/docs/future/#y2036">Try it with an exhibition</a></p>
+<p><b>Connected and private.</b> The internet is simply part of it. Your data stays on your own devices, or is locked before it is stored elsewhere.</p>
+<p><b>AI only if you want it.</b> It is meant to run on your own device, with what you chose, without the network. Doing it by hand should always be possible.</p>
+<p><b>Free to stop.</b> Take your work with you, withdraw access and be done. <a href="/docs/future/#y2051">Try it: stop halfway</a></p></div></details>
+<details class="fold">
+<summary>Where it stops[[i-plus]]</summary>
+<div>
+<p>An app that may read a file and use the internet can still send that file.</p></div></details></div></div></section>
+<section id="vision" class="chap wide" aria-labelledby="h-vision">
+<div class="wrap mid">
+<header class="say mid">
+<h2 id="h-vision">Where we think things are heading</h2>
+<p>In 2031 a proposal, in 2036 one goal, in 2051 help on your terms. We may be wrong.</p></header><nav class="years" aria-label="Three moments"><a href="/docs/future/#y2031">2031</a><a href="/docs/future/#y2036">2036</a><a href="/docs/future/#y2051">2051</a></nav>
+<details class="fold">
+<summary>What the years mean[[i-plus]]</summary>
+<div>
+<p>The years are markers, not release dates. What is useful and possible now need not wait.</p>
+<p>2031: see a proposal first, and change it. 2036: several tools, one goal, each with only what it needs. 2051: you choose the help, and when it steps back.</p></div></details></div></section>
+<section id="not" class="chap" aria-labelledby="h-not">
+<div class="wrap">
+<header class="say">
+<h2 id="h-not">What we do not claim</h2></header>
+<ul class="open-dots">
+<li>That it is ready for daily use</li>
+<li>That many people want to switch</li>
+<li>That European automatically means private, safe or good</li>
+<li>That it can do everything your current system does</li></ul>
+<details class="fold">
+<summary>Who wants something European?[[i-plus]]</summary>
+<div>
+<p>In a 2026 survey in the EU, 58% agreed that they would be willing to switch to a digital service from the EU, even at slightly higher cost (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, European Commission</a>).</p>
+<p class="k may"><b>Where it stops</b>Nobody was asked about an operating system. It does not predict how many people would switch.</p>
+<p class="k dot"><b>What we want to find out</b>What does it take to switch without giving up speed, reliability or familiar work?</p></div></details></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/status/">
+<h2 id="h-next">How far along it is</h2><span>How far each part gets.</span>[[i-fwd]]</a></div></section>
+<script type="application/json" id="say">{
+"stop": "Stop sharing",
+"again": "Share with Noor again",
+"sees": "Can look at it",
+"nothing": "Sees nothing any more",
+"copy": "Has a copy of their own",
+"keeps": "You cannot get that one back",
+"both": "Noor and the printer have your photo.",
+"gone": "It is gone from Noor. The printer has a copy of their own, and that one stays. Nothing changes for you."
+}</script>
