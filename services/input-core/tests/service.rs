@@ -314,6 +314,76 @@ fn change_a(m: &mut Model, usb: bool, down: bool) {
     }
 }
 
+// USB usage, translated PS/2 make code, lock flags in the high modifier byte.
+const LOCK_KEYS: [(u8, u8, u8); 3] = [
+    (0x39, 0x3a, 1), // Caps Lock
+    (0x53, 0x45, 2), // Num Lock
+    (0x47, 0x46, 4), // Scroll Lock
+];
+
+fn check_a_locks(m: &mut Model, usb: bool, expected: u8) {
+    change_a(m, usb, true);
+    let press = m.next().unwrap();
+    assert_eq!(press.payload()[41..43], [1, ui_core::PhysicalKey::A as u8]);
+    assert_eq!(press.payload()[45], expected);
+    change_a(m, usb, false);
+    assert_eq!(m.typed(), Some((3, ui_core::PhysicalKey::A as u8, 0)));
+}
+
+#[test]
+fn shared_lock_keys_toggle_once_across_both_keyboards() {
+    for (usage, scan, flag) in LOCK_KEYS {
+        for usb_first in [false, true] {
+            let mut m = Model::new();
+            m.start();
+            let change = |m: &mut Model, usb: bool, down: bool| {
+                if usb {
+                    m.change([1, usage, u8::from(down), 0]).unwrap();
+                } else {
+                    m.key(if down { scan } else { scan | 0x80 });
+                }
+            };
+            change(&mut m, usb_first, true);
+            assert_eq!(m.next().unwrap().payload()[45], flag);
+            check_a_locks(&mut m, !usb_first, flag);
+            change(&mut m, !usb_first, true);
+            change(&mut m, usb_first, false);
+            assert_eq!(m.typed(), None);
+            check_a_locks(&mut m, usb_first, flag);
+            change(&mut m, !usb_first, false);
+            assert_eq!(m.next().unwrap().payload()[45], flag);
+            change(&mut m, !usb_first, true);
+            assert_eq!(m.next().unwrap().payload()[45], 0);
+            check_a_locks(&mut m, usb_first, 0);
+        }
+    }
+}
+
+#[test]
+fn shared_lock_keys_ignore_old_ps2_makes_after_sync_until_break() {
+    for (_, scan, flag) in LOCK_KEYS {
+        let mut m = Model::new();
+        m.start();
+        m.key(scan);
+        assert_eq!(m.next().unwrap().payload()[45], flag);
+        m.key(scan | 0x80);
+        assert_eq!(m.next().unwrap().payload()[45], flag);
+        m.key(scan);
+        assert_eq!(m.next().unwrap().payload()[45], 0);
+        m.sync().unwrap();
+        assert_eq!(m.next().unwrap().payload()[40], 3);
+        m.key(scan);
+        m.key(scan);
+        assert_eq!(m.typed(), None);
+        check_a_locks(&mut m, false, 0);
+        m.key(scan | 0x80);
+        assert_eq!(m.typed(), None);
+        m.key(scan);
+        assert_eq!(m.next().unwrap().payload()[45], flag);
+        check_a_locks(&mut m, true, flag);
+    }
+}
+
 #[test]
 fn shared_key_is_released_only_by_the_last_keyboard() {
     let a = ui_core::PhysicalKey::A as u8;

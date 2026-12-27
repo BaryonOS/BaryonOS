@@ -5,16 +5,11 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 /// All USB keyboards together. The router decides who gets a key and which modifiers count.
 pub struct Keyboard {
     held: [u32; 8],
-    // shortcut: USB and PS/2 keyboards each have their own lock keys, until lock lights exist.
-    locks: KeyboardModifiers,
 }
 
 impl Keyboard {
     pub fn new() -> Self {
-        Self {
-            held: [0; 8],
-            locks: KeyboardModifiers::default(),
-        }
+        Self { held: [0; 8] }
     }
 
     pub fn change(&mut self, usage: u8, down: bool) -> Option<KeyboardEvent> {
@@ -24,14 +19,6 @@ impl Keyboard {
             return None;
         }
         *word ^= bit;
-        if down {
-            match key {
-                PhysicalKey::CapsLock => self.locks.caps_lock ^= true,
-                PhysicalKey::NumLock => self.locks.num_lock ^= true,
-                PhysicalKey::ScrollLock => self.locks.scroll_lock ^= true,
-                _ => {}
-            }
-        }
         Some(KeyboardEvent {
             key,
             action: if down {
@@ -39,7 +26,7 @@ impl Keyboard {
             } else {
                 KeyAction::Release
             },
-            modifiers: self.locks,
+            modifiers: KeyboardModifiers::default(),
         })
     }
 }
