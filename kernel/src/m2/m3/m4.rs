@@ -236,7 +236,21 @@ pub(super) fn read_plan_into(plan: &CopyPlan, bytes: &mut [u8]) {
 pub(super) fn write_plan(plan: &CopyPlan, bytes: &[u8]) {
     let mut at = 0;
     for chunk in &plan.chunks[..plan.count] {
+        let page = (chunk.offset == 0 && chunk.length == PAGE as usize)
+            .then(|| &bytes[at..at + chunk.length]);
         paging::physical(chunk.physical, |dest| {
+            if let Some(page) = page {
+                for (i, word) in page.as_chunks::<8>().0.iter().enumerate() {
+                    // SAFETY: The validated writable frame is mapped exclusively at a
+                    // page-aligned address. Each word stays in it; the source is bytes.
+                    unsafe {
+                        dest.cast::<u64>()
+                            .add(i)
+                            .write_volatile(u64::from_ne_bytes(*word));
+                    }
+                }
+                return;
+            }
             for i in 0..chunk.length {
                 // SAFETY: All output pages were validated writable/owned before
                 // engine commit. IF=0, one thread, no unmap/shared memory/DMA API.
