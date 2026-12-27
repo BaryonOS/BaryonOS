@@ -1781,6 +1781,161 @@
       "text": "Volver a intentarlo",
       "source": "d8b8392e",
       "status": "ai-verified"
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Propuesta de diseño",
+      "source": "f4bca17f",
+      "status": "ai-verified"
+    },
+    "gravity.title": {
+      "text": "¿Qué elementos van juntos?",
+      "source": "25dd9110",
+      "status": "ai-verified"
+    },
+    "gravity.intro": {
+      "text": "La reforma de una cocina ocupa este escritorio ficticio. Las sugerencias se basan en tus acciones en este ejemplo. No se lee el contenido de los archivos.",
+      "source": "17eae454",
+      "status": "ai-verified"
+    },
+    "gravity.instructions": {
+      "text": "Arrastra un elemento hacia el que se sugiere. Suéltalo en un espacio libre para moverlo. También puedes elegir el elemento y después un espacio libre tocando la pantalla o con el teclado.",
+      "source": "4ea75408",
+      "status": "ai-verified"
+    },
+    "gravity.layout": {
+      "text": "Reforma de la cocina",
+      "source": "cde0d22c",
+      "status": "ai-verified"
+    },
+    "gravity.space": {
+      "text": "Espacio libre",
+      "source": "64cd989e",
+      "status": "ai-verified"
+    },
+    "gravity.budget": {
+      "text": "Presupuesto",
+      "source": "1c6225ec",
+      "status": "ai-verified"
+    },
+    "gravity.quote": {
+      "text": "Oferta",
+      "source": "eb4cdebd",
+      "status": "ai-verified"
+    },
+    "gravity.plan": {
+      "text": "Plano",
+      "source": "10c4ebce",
+      "status": "ai-verified"
+    },
+    "gravity.door": {
+      "text": "Foto de la puerta",
+      "source": "917adee4",
+      "status": "ai-verified"
+    },
+    "gravity.tab": {
+      "text": "Pestaña de la tienda de azulejos",
+      "source": "71eff666",
+      "status": "ai-verified"
+    },
+    "gravity.photo": {
+      "text": "Foto de la pared",
+      "source": "d3533c52",
+      "status": "ai-verified"
+    },
+    "gravity.budgetDetail": {
+      "text": "Ventana del presupuesto · Armarios de cocina · 2400 € disponibles",
+      "source": "aabd21e3",
+      "status": "ai-verified"
+    },
+    "gravity.quoteDetail": {
+      "text": "Documento de oferta · Armarios y montaje · 2250 €",
+      "source": "9560910b",
+      "status": "ai-verified"
+    },
+    "gravity.planDetail": {
+      "text": "Plano · Hueco de la puerta · 90 cm",
+      "source": "cd7bb56b",
+      "status": "ai-verified"
+    },
+    "gravity.doorDetail": {
+      "text": "Foto de la cocina · La puerta abre hacia dentro",
+      "source": "53d25a8d",
+      "status": "ai-verified"
+    },
+    "gravity.tabDetail": {
+      "text": "Pestaña del navegador · Azulejos azules para la cocina",
+      "source": "9b93844e",
+      "status": "ai-verified"
+    },
+    "gravity.photoDetail": {
+      "text": "Foto · Pared azul del baño",
+      "source": "ab3053c0",
+      "status": "ai-verified"
+    },
+    "gravity.cost": {
+      "text": "Abriste la oferta de los armarios desde el presupuesto de la cocina.",
+      "source": "306d71be",
+      "status": "ai-verified"
+    },
+    "gravity.size": {
+      "text": "Fijaste la foto de la puerta al plano.",
+      "source": "5eaadd73",
+      "status": "ai-verified"
+    },
+    "gravity.colour": {
+      "text": "Pusiste la foto de la pared junto a la pestaña de la tienda de azulejos. ¿Es de esta cocina?",
+      "source": "a3f6bc2f",
+      "status": "ai-verified"
+    },
+    "gravity.join": {
+      "text": "Agrupar los dos",
+      "source": "b99680e1",
+      "status": "ai-verified"
+    },
+    "gravity.joined": {
+      "text": "Hoja de trabajo común",
+      "source": "0602b4d8",
+      "status": "ai-verified"
+    },
+    "gravity.unlink": {
+      "text": "Separar",
+      "source": "c977ba71",
+      "status": "ai-verified"
+    },
+    "gravity.reject": {
+      "text": "No van juntos",
+      "source": "e87046bc",
+      "status": "ai-verified"
+    },
+    "gravity.rejected": {
+      "text": "Sugerencia descartada para ambos elementos. Siguen en su sitio.",
+      "source": "82abeace",
+      "status": "ai-verified"
+    },
+    "gravity.off": {
+      "text": "Desactivar sugerencias",
+      "source": "f88b701b",
+      "status": "ai-verified"
+    },
+    "gravity.on": {
+      "text": "Activar sugerencias",
+      "source": "b156f362",
+      "status": "ai-verified"
+    },
+    "gravity.disabled": {
+      "text": "Las sugerencias están desactivadas. Puedes seguir moviendo elementos.",
+      "source": "df6f9422",
+      "status": "ai-verified"
+    },
+    "gravity.moved": {
+      "text": "Elemento movido. Los demás siguen en su sitio.",
+      "source": "94d56580",
+      "status": "ai-verified"
+    },
+    "gravity.reset": {
+      "text": "Restablecer el ejemplo",
+      "source": "a51b4989",
+      "status": "ai-verified"
     }
   }
 }

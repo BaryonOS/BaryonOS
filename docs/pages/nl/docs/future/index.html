@@ -31,6 +31,8 @@
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
   <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
+  <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
+  <link rel="stylesheet" href="/assets/gravity.css?v=89f070a6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"De toekomst van de pc","item":"https://baryonos.org/nl/docs/future/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-future">
@@ -256,6 +258,180 @@
 </div>
 </div>
 </section>
+<section id="resume" class="chap" aria-labelledby="resume-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Lokaal leren · Ontwerpvoorstel</p>
+<h2 id="resume-title">Waar was je gebleven?</h2>
+<p>Probeer een fictieve ochtend met de assistent. Deze pagina volgt je werk niet en bewaart geen geschiedenis.</p>
+</header>
+<div class="resume-panel">
+<p>De toestemming geldt voor één activiteit. Privé- en werksuggesties blijven gescheiden. Er gaat geen activiteitenverslag naar een werkgever.</p>
+<div id="resume-interactive" hidden>
+<label>Activiteit
+<select id="resume-activity" autocomplete="off">
+<option value="thesis" data-note="Hoofdstuk twee en drie staan open. In je aantekeningen vergelijk je de resultaten van twee wetenschappelijke artikelen." data-next="Waarom verschillen de steekproefgroottes? Open de website van het tijdschrift opnieuw en controleer de methoden in beide artikelen.">Scriptie</option>
+<option value="school" data-note="Het werkstuk over rivieren eindigt met een schets van een delta." data-next="Waar splitst de rivier zich? Kijk in de atlas en zet de namen bij de schets.">Werkstuk</option>
+<option value="work" data-note="Het projectplan bevat een opleverdatum, maar nog geen inschatting van de testtijd." data-next="Heeft het team genoeg tijd? Vergelijk het plan met de testplanning.">Werkproject</option>
+<option value="trip" data-note="De dienstregeling van de trein en een lijstje met mogelijke hotels staan open." data-next="Kun je aankomen voordat de receptie sluit? Kijk wanneer de laatste trein gaat.">Vakantie plannen</option>
+<option value="home" data-note="Op de keukentekening staat de nieuwe deur. De maten staan in een notitieboekje." data-next="Past de koelkast erdoor? Vergelijk de breedte van de deuropening met de maten op het productblad.">Verbouwing</option>
+<option value="music" data-note="De opname stopt vlak voor het tweede couplet." data-next="Is de overgang te abrupt? Luister vanaf de laatste maat van het eerste couplet.">Muziekproject</option>
+<option value="album" data-note="Op pagina acht is nog plek voor één foto." data-next="Welk portret past erbij? Vergelijk je twee favorieten in het album.">Fotoboek</option>
+<option value="admin" data-note="Bij het uitgavenoverzicht ontbreekt één bon." data-next="Om welke aankoop ging het? Vergelijk het overzicht met de map met bonnen.">Administratie</option>
+<option value="craft" data-note="Op de keramiekschetsen staan twee oren voor hetzelfde kopje." data-next="Welk oor ligt beter in de hand? Open de foto’s van de kleimodellen.">Creatieve hobby</option>
+<option value="group" data-note="Op het gedeelde tuinplan staan twee nieuwe paden." data-next="Kan iedereen bij de tuinbedden? Lees de opmerkingen over de paden.">Gezamenlijk project</option>
+</select></label>
+<div id="resume-consent">
+<p>Mag de assistent in dit voorbeeld lokaal leren van de gekozen activiteit?</p>
+<button type="button" class="btn" id="resume-allow">Toestaan voor deze activiteit</button>
+</div>
+<div id="resume-session" hidden>
+<div class="resume-options">
+<label>Terugkeer
+<select id="resume-when" autocomplete="off">
+<option value="morning">Morgenochtend</option>
+<option value="weekend">Maandag na het weekend</option>
+</select></label>
+<label>Toegangscontrole
+<select id="resume-device" autocomplete="off">
+<option value="here">Dit apparaat</option>
+<option value="paired">Een ander goedgekeurd apparaat</option>
+<option value="expired">Toestemming verlopen</option>
+</select></label>
+</div>
+<p role="status" id="resume-access" data-denied="Toegang geweigerd. Controleer de toestemming voordat je iets opnieuw opent." data-allowed="Toegang tot het apparaat en de activiteit gecontroleerd."></p>
+<div id="resume-review">
+<p>Klopt een voorstel niet? Haal het vinkje weg. Als je de activiteit laat vergeten, verdwijnt die uit het voorbeeld.</p>
+<label><input type="checkbox" id="resume-note" autocomplete="off">
+<span><b>Wat de assistent onthoudt</b><span id="resume-history"></span></span></label>
+<label id="resume-proposal"><input type="checkbox" id="resume-next" autocomplete="off">
+<span><b>Voorgestelde volgende stap</b><span id="resume-step"></span></span></label>
+<div class="row">
+<button type="button" class="btn" id="resume-open">Verder met de gekozen onderdelen</button>
+<button type="button" class="btn soft" id="resume-decline">Voorstel afwijzen</button>
+</div>
+<div id="resume-result" role="status" aria-atomic="true" data-resumed="Opnieuw geopend in het voorbeeld" data-declined="Er is niets opnieuw geopend. De bewaarde context is niet gewijzigd."></div>
+<button type="button" class="btn soft" id="resume-limit">Alleen aantekeningen onthouden</button>
+<p id="resume-limited" role="status" hidden>Alleen de aantekening blijft bewaard. De voorgestelde volgende stap is verwijderd.</p>
+</div>
+<button type="button" class="btn soft" id="resume-pause" data-pause="Leren pauzeren" data-continue="Verder leren">Leren pauzeren</button>
+<p id="resume-paused" role="status" hidden>Leren gepauzeerd. Er komt geen nieuwe activiteit bij. Je kunt de bewaarde context nog gebruiken.</p>
+<button type="button" class="btn soft" id="resume-forget">Deze activiteit vergeten</button>
+</div>
+<p role="status" id="resume-notice" data-forgotten="Deze activiteit is vergeten. Voor leren is opnieuw toestemming nodig." data-disabled="Leren staat uit voor alle activiteiten. Het blijft uit tot je het zelf uitdrukkelijk inschakelt."></p>
+<button type="button" class="btn soft" id="resume-disable">Leren uitgeschakeld houden</button>
+<button type="button" class="btn" id="resume-enable" hidden>Toestemmingsverzoeken inschakelen</button>
+</div>
+<noscript>
+<article>
+<h3>Scriptie</h3>
+<p>Hoofdstuk twee en drie staan open. In je aantekeningen vergelijk je de resultaten van twee wetenschappelijke artikelen.</p>
+<p>Waarom verschillen de steekproefgroottes? Open de website van het tijdschrift opnieuw en controleer de methoden in beide artikelen.</p>
+</article>
+<article>
+<h3>Werkstuk</h3>
+<p>Het werkstuk over rivieren eindigt met een schets van een delta.</p>
+<p>Waar splitst de rivier zich? Kijk in de atlas en zet de namen bij de schets.</p>
+</article>
+<article>
+<h3>Werkproject</h3>
+<p>Het projectplan bevat een opleverdatum, maar nog geen inschatting van de testtijd.</p>
+<p>Heeft het team genoeg tijd? Vergelijk het plan met de testplanning.</p>
+</article>
+<article>
+<h3>Vakantie plannen</h3>
+<p>De dienstregeling van de trein en een lijstje met mogelijke hotels staan open.</p>
+<p>Kun je aankomen voordat de receptie sluit? Kijk wanneer de laatste trein gaat.</p>
+</article>
+<article>
+<h3>Verbouwing</h3>
+<p>Op de keukentekening staat de nieuwe deur. De maten staan in een notitieboekje.</p>
+<p>Past de koelkast erdoor? Vergelijk de breedte van de deuropening met de maten op het productblad.</p>
+</article>
+<article>
+<h3>Muziekproject</h3>
+<p>De opname stopt vlak voor het tweede couplet.</p>
+<p>Is de overgang te abrupt? Luister vanaf de laatste maat van het eerste couplet.</p>
+</article>
+<article>
+<h3>Fotoboek</h3>
+<p>Op pagina acht is nog plek voor één foto.</p>
+<p>Welk portret past erbij? Vergelijk je twee favorieten in het album.</p>
+</article>
+<article>
+<h3>Administratie</h3>
+<p>Bij het uitgavenoverzicht ontbreekt één bon.</p>
+<p>Om welke aankoop ging het? Vergelijk het overzicht met de map met bonnen.</p>
+</article>
+<article>
+<h3>Creatieve hobby</h3>
+<p>Op de keramiekschetsen staan twee oren voor hetzelfde kopje.</p>
+<p>Welk oor ligt beter in de hand? Open de foto’s van de kleimodellen.</p>
+</article>
+<article>
+<h3>Gezamenlijk project</h3>
+<p>Op het gedeelde tuinplan staan twee nieuwe paden.</p>
+<p>Kan iedereen bij de tuinbedden? Lees de opmerkingen over de paden.</p>
+</article>
+</noscript>
+</div>
+</div>
+</section>
+<section id="gravity" class="chap" aria-labelledby="gravity-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Data Gravity · Ontwerpvoorstel</p>
+<h2 id="gravity-title">Wat hoort bij elkaar?</h2>
+<p>Een keukenverbouwing vult dit fictieve bureaublad. Je acties in dit voorbeeld bepalen de suggesties. De inhoud van bestanden wordt niet gelezen.</p>
+</header>
+<div class="gravity-panel">
+<div id="gravity-interactive" hidden>
+<p id="gravity-instructions">Sleep een onderdeel naar het voorgestelde andere onderdeel. Laat het los op een vrije plek om het te verplaatsen. Je kunt ook eerst het onderdeel en dan een vrije plek kiezen door te tikken of met het toetsenbord.</p>
+<div id="gravity-board" role="group" aria-label="Keukenverbouwing" aria-describedby="gravity-instructions"
+ data-space-label="Vrije plek" data-cost="Je opende de offerte voor de kastjes vanuit de keukenbegroting." data-size="Je hebt de deurfoto aan de plattegrond vastgemaakt." data-colour="Je zette de muurfoto naast het tabblad van de tegelwinkel. Hoort die foto bij deze keuken?">
+<div data-slot="1"><button type="button" data-item="budget" data-pair="cost" data-detail="Begrotingsvenster · Keukenkastjes · € 2.400 beschikbaar"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Begroting</button></div>
+<div data-slot="2"><button type="button" data-space aria-label="Vrije plek 2"><span aria-hidden="true">+</span></button></div>
+<div data-slot="3"><button type="button" data-item="door" data-pair="size" data-detail="Keukenfoto · Deur draait naar binnen"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>Deurfoto</button></div>
+<div data-slot="4"><button type="button" data-item="tab" data-pair="colour" data-detail="Browsertabblad · Blauwe keukentegels"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg>Tabblad tegelwinkel</button></div>
+<div data-slot="5"><button type="button" data-item="plan" data-pair="size" data-detail="Plattegrond · Deuropening · 90 cm"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Plattegrond</button></div>
+<div data-slot="6"><button type="button" data-space aria-label="Vrije plek 6"><span aria-hidden="true">+</span></button></div>
+<div data-slot="7"><button type="button" data-space aria-label="Vrije plek 7"><span aria-hidden="true">+</span></button></div>
+<div data-slot="8"><button type="button" data-item="photo" data-pair="colour" data-detail="Foto · Blauwe muur in de badkamer"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>Muurfoto</button></div>
+<div data-slot="9"><button type="button" data-item="quote" data-pair="cost" data-detail="Offertedocument · Kastjes en montage · € 2.250"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Offerte</button></div>
+</div>
+<div id="gravity-feedback" role="status" aria-atomic="true">
+<p id="gravity-position" data-moved="Onderdeel verplaatst. De rest bleef op zijn plek."></p>
+<p id="gravity-item"></p>
+<p id="gravity-suggestion" data-disabled="Suggesties staan uit. Je kunt nog steeds onderdelen verplaatsen." data-rejected="Suggestie voor beide onderdelen afgewezen. Ze blijven op hun plek."></p>
+</div>
+<div class="row" id="gravity-actions">
+<button type="button" class="btn" id="gravity-join">Deze twee groeperen</button>
+<button type="button" class="btn soft" id="gravity-reject">Deze horen niet bij elkaar</button>
+</div>
+<div id="gravity-worksheet" hidden>
+<h3>Gezamenlijk werkblad</h3>
+<div><p></p><p></p></div>
+<button type="button" class="btn" id="gravity-unlink">Losmaken</button>
+</div>
+<div class="row">
+<button type="button" class="btn soft" id="gravity-toggle" data-off="Suggesties uitzetten" data-on="Suggesties aanzetten">Suggesties uitzetten</button>
+<button type="button" class="btn soft" id="gravity-reset">Voorbeeld herstellen</button>
+</div>
+</div>
+<noscript>
+<article><h3>Begroting · Offerte</h3>
+<p>Begrotingsvenster · Keukenkastjes · € 2.400 beschikbaar</p><p>Offertedocument · Kastjes en montage · € 2.250</p>
+<p>Je opende de offerte voor de kastjes vanuit de keukenbegroting.</p></article>
+<article><h3>Plattegrond · Deurfoto</h3>
+<p>Plattegrond · Deuropening · 90 cm</p><p>Keukenfoto · Deur draait naar binnen</p>
+<p>Je hebt de deurfoto aan de plattegrond vastgemaakt.</p></article>
+<article><h3>Tabblad tegelwinkel · Muurfoto</h3>
+<p>Browsertabblad · Blauwe keukentegels</p><p>Foto · Blauwe muur in de badkamer</p>
+<p>Je zette de muurfoto naast het tabblad van de tegelwinkel. Hoort die foto bij deze keuken?</p></article>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -404,5 +580,7 @@
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 <script src="/assets/assistant.js?v=8436f77b" defer></script>
+<script src="/assets/resume.js?v=5ecdaac2" defer></script>
+<script src="/assets/gravity.js?v=ef8d684d" defer></script>
 </body>
 </html>

@@ -1781,6 +1781,161 @@
       "text": "Opnieuw proberen",
       "source": "d8b8392e",
       "status": "ai-verified"
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Ontwerpvoorstel",
+      "source": "f4bca17f",
+      "status": "ai-verified"
+    },
+    "gravity.title": {
+      "text": "Wat hoort bij elkaar?",
+      "source": "25dd9110",
+      "status": "ai-verified"
+    },
+    "gravity.intro": {
+      "text": "Een keukenverbouwing vult dit fictieve bureaublad. Je acties in dit voorbeeld bepalen de suggesties. De inhoud van bestanden wordt niet gelezen.",
+      "source": "17eae454",
+      "status": "ai-verified"
+    },
+    "gravity.instructions": {
+      "text": "Sleep een onderdeel naar het voorgestelde andere onderdeel. Laat het los op een vrije plek om het te verplaatsen. Je kunt ook eerst het onderdeel en dan een vrije plek kiezen door te tikken of met het toetsenbord.",
+      "source": "4ea75408",
+      "status": "ai-verified"
+    },
+    "gravity.layout": {
+      "text": "Keukenverbouwing",
+      "source": "cde0d22c",
+      "status": "ai-verified"
+    },
+    "gravity.space": {
+      "text": "Vrije plek",
+      "source": "64cd989e",
+      "status": "ai-verified"
+    },
+    "gravity.budget": {
+      "text": "Begroting",
+      "source": "1c6225ec",
+      "status": "ai-verified"
+    },
+    "gravity.quote": {
+      "text": "Offerte",
+      "source": "eb4cdebd",
+      "status": "ai-verified"
+    },
+    "gravity.plan": {
+      "text": "Plattegrond",
+      "source": "10c4ebce",
+      "status": "ai-verified"
+    },
+    "gravity.door": {
+      "text": "Deurfoto",
+      "source": "917adee4",
+      "status": "ai-verified"
+    },
+    "gravity.tab": {
+      "text": "Tabblad tegelwinkel",
+      "source": "71eff666",
+      "status": "ai-verified"
+    },
+    "gravity.photo": {
+      "text": "Muurfoto",
+      "source": "d3533c52",
+      "status": "ai-verified"
+    },
+    "gravity.budgetDetail": {
+      "text": "Begrotingsvenster · Keukenkastjes · € 2.400 beschikbaar",
+      "source": "aabd21e3",
+      "status": "ai-verified"
+    },
+    "gravity.quoteDetail": {
+      "text": "Offertedocument · Kastjes en montage · € 2.250",
+      "source": "9560910b",
+      "status": "ai-verified"
+    },
+    "gravity.planDetail": {
+      "text": "Plattegrond · Deuropening · 90 cm",
+      "source": "cd7bb56b",
+      "status": "ai-verified"
+    },
+    "gravity.doorDetail": {
+      "text": "Keukenfoto · Deur draait naar binnen",
+      "source": "53d25a8d",
+      "status": "ai-verified"
+    },
+    "gravity.tabDetail": {
+      "text": "Browsertabblad · Blauwe keukentegels",
+      "source": "9b93844e",
+      "status": "ai-verified"
+    },
+    "gravity.photoDetail": {
+      "text": "Foto · Blauwe muur in de badkamer",
+      "source": "ab3053c0",
+      "status": "ai-verified"
+    },
+    "gravity.cost": {
+      "text": "Je opende de offerte voor de kastjes vanuit de keukenbegroting.",
+      "source": "306d71be",
+      "status": "ai-verified"
+    },
+    "gravity.size": {
+      "text": "Je hebt de deurfoto aan de plattegrond vastgemaakt.",
+      "source": "5eaadd73",
+      "status": "ai-verified"
+    },
+    "gravity.colour": {
+      "text": "Je zette de muurfoto naast het tabblad van de tegelwinkel. Hoort die foto bij deze keuken?",
+      "source": "a3f6bc2f",
+      "status": "ai-verified"
+    },
+    "gravity.join": {
+      "text": "Deze twee groeperen",
+      "source": "b99680e1",
+      "status": "ai-verified"
+    },
+    "gravity.joined": {
+      "text": "Gezamenlijk werkblad",
+      "source": "0602b4d8",
+      "status": "ai-verified"
+    },
+    "gravity.unlink": {
+      "text": "Losmaken",
+      "source": "c977ba71",
+      "status": "ai-verified"
+    },
+    "gravity.reject": {
+      "text": "Deze horen niet bij elkaar",
+      "source": "e87046bc",
+      "status": "ai-verified"
+    },
+    "gravity.rejected": {
+      "text": "Suggestie voor beide onderdelen afgewezen. Ze blijven op hun plek.",
+      "source": "82abeace",
+      "status": "ai-verified"
+    },
+    "gravity.off": {
+      "text": "Suggesties uitzetten",
+      "source": "f88b701b",
+      "status": "ai-verified"
+    },
+    "gravity.on": {
+      "text": "Suggesties aanzetten",
+      "source": "b156f362",
+      "status": "ai-verified"
+    },
+    "gravity.disabled": {
+      "text": "Suggesties staan uit. Je kunt nog steeds onderdelen verplaatsen.",
+      "source": "df6f9422",
+      "status": "ai-verified"
+    },
+    "gravity.moved": {
+      "text": "Onderdeel verplaatst. De rest bleef op zijn plek.",
+      "source": "94d56580",
+      "status": "ai-verified"
+    },
+    "gravity.reset": {
+      "text": "Voorbeeld herstellen",
+      "source": "a51b4989",
+      "status": "ai-verified"
     }
   }
 }

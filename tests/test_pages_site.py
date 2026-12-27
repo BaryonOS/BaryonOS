@@ -339,11 +339,14 @@ class PagesSiteTests(unittest.TestCase):
                 expected = ["/assets/site-4.js?v=4", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
-                    filename = f"search{suffix}.js"
+                    scripts = [f"search{suffix}.js"]
                 else:
-                    filename = {"organisations": "organisation.js", "privacy": "xray.js",
-                                "future": "assistant.js"}.get(path.parent.name)
-                if filename:
+                    scripts = {
+                        "organisations": ["organisation.js"],
+                        "privacy": ["xray.js"],
+                        "future": ["assistant.js", "resume.js", "gravity.js"],
+                    }.get(path.parent.name, [])
+                for filename in scripts:
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
@@ -354,6 +357,8 @@ class PagesSiteTests(unittest.TestCase):
             ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
             ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
             ("future", "assistant", "assistant", ("assistant.consent", "assistant.missingHint")),
+            ("future", "resume", "resume", ("resume.intro", "resume.scope")),
+            ("future", "gravity", "gravity", ("gravity.intro", "gravity.instructions")),
         ):
             stylesheet = f"/assets/{name}.css"
             version = hashlib.sha256(assets[SITE / stylesheet[1:]].encode()).hexdigest()[:8]

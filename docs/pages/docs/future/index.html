@@ -31,6 +31,8 @@
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
   <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
+  <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
+  <link rel="stylesheet" href="/assets/gravity.css?v=89f070a6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"The future of the PC","item":"https://baryonos.org/docs/future/"}]}</script>
 </head>
 <body data-page="docs-future">
@@ -256,6 +258,180 @@
 </div>
 </div>
 </section>
+<section id="resume" class="chap" aria-labelledby="resume-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Local learning · Design proposal</p>
+<h2 id="resume-title">Where did you leave off?</h2>
+<p>Try a fictional morning with the Assistant. This page observes no work and saves no history.</p>
+</header>
+<div class="resume-panel">
+<p>Permission covers one activity. Personal and work suggestions stay separate. No activity report goes to an employer.</p>
+<div id="resume-interactive" hidden>
+<label>Activity
+<select id="resume-activity" autocomplete="off">
+<option value="thesis" data-note="Chapters two and three are open. Your notes compare the results of two research papers." data-next="Why do the sample sizes differ? Reopen the journal website and check the methods in both papers.">University thesis</option>
+<option value="school" data-note="The report on rivers ends at a sketch of a delta." data-next="Where does the river split? Check the atlas and label the sketch.">School report</option>
+<option value="work" data-note="The project plan has a delivery date but no estimate for testing." data-next="Will the team have time? Compare the plan with the test schedule.">Work project</option>
+<option value="trip" data-note="The train timetable and a hotel shortlist are open." data-next="Can you arrive before reception closes? Check the last train.">Holiday planning</option>
+<option value="home" data-note="The kitchen plan shows the new door. The measurements are in a notebook." data-next="Will the fridge fit? Compare the doorway width with the product sheet.">Renovation</option>
+<option value="music" data-note="The recording stops just before the second verse." data-next="Is the transition too abrupt? Listen from the last bar of the first verse.">Music project</option>
+<option value="album" data-note="Page eight has space for one more photograph." data-next="Which portrait fits? Compare the two favourites in the album.">Photo book</option>
+<option value="admin" data-note="The expense list is missing one receipt." data-next="Which purchase was it? Compare the list with the receipts folder.">Paperwork</option>
+<option value="craft" data-note="The pottery sketches show two handles for the same cup." data-next="Which handle is easier to hold? Open the photos of the clay models.">Creative hobby</option>
+<option value="group" data-note="The shared garden plan includes two new paths." data-next="Can everyone reach the beds? Read the comments on the paths.">Shared project</option>
+</select></label>
+<div id="resume-consent">
+<p>Allow local learning from the selected activity in this example?</p>
+<button type="button" class="btn" id="resume-allow">Allow for this activity</button>
+</div>
+<div id="resume-session" hidden>
+<div class="resume-options">
+<label>Return
+<select id="resume-when" autocomplete="off">
+<option value="morning">Tomorrow morning</option>
+<option value="weekend">Monday after the weekend</option>
+</select></label>
+<label>Access check
+<select id="resume-device" autocomplete="off">
+<option value="here">This device</option>
+<option value="paired">Another approved device</option>
+<option value="expired">Permission expired</option>
+</select></label>
+</div>
+<p role="status" id="resume-access" data-denied="Access denied. Review the permission before reopening anything." data-allowed="Device and activity access checked."></p>
+<div id="resume-review">
+<p>Wrong suggestion? Untick it. Forgetting removes this activity from the example.</p>
+<label><input type="checkbox" id="resume-note" autocomplete="off">
+<span><b>What the Assistant remembers</b><span id="resume-history"></span></span></label>
+<label id="resume-proposal"><input type="checkbox" id="resume-next" autocomplete="off">
+<span><b>Suggested next step</b><span id="resume-step"></span></span></label>
+<div class="row">
+<button type="button" class="btn" id="resume-open">Resume selected items</button>
+<button type="button" class="btn soft" id="resume-decline">Decline the suggestion</button>
+</div>
+<div id="resume-result" role="status" aria-atomic="true" data-resumed="Reopened in the example" data-declined="Nothing reopened. The saved context is unchanged."></div>
+<button type="button" class="btn soft" id="resume-limit">Remember notes only</button>
+<p id="resume-limited" role="status" hidden>Only the note is kept. The suggested next step has been removed.</p>
+</div>
+<button type="button" class="btn soft" id="resume-pause" data-pause="Pause learning" data-continue="Continue learning">Pause learning</button>
+<p id="resume-paused" role="status" hidden>Learning paused. No new activity is added. You can still use the saved context.</p>
+<button type="button" class="btn soft" id="resume-forget">Forget this activity</button>
+</div>
+<p role="status" id="resume-notice" data-forgotten="This activity was forgotten. Learning needs fresh permission." data-disabled="Learning is off for all activities. It stays off until you explicitly enable it."></p>
+<button type="button" class="btn soft" id="resume-disable">Keep learning off</button>
+<button type="button" class="btn" id="resume-enable" hidden>Enable permission requests</button>
+</div>
+<noscript>
+<article>
+<h3>University thesis</h3>
+<p>Chapters two and three are open. Your notes compare the results of two research papers.</p>
+<p>Why do the sample sizes differ? Reopen the journal website and check the methods in both papers.</p>
+</article>
+<article>
+<h3>School report</h3>
+<p>The report on rivers ends at a sketch of a delta.</p>
+<p>Where does the river split? Check the atlas and label the sketch.</p>
+</article>
+<article>
+<h3>Work project</h3>
+<p>The project plan has a delivery date but no estimate for testing.</p>
+<p>Will the team have time? Compare the plan with the test schedule.</p>
+</article>
+<article>
+<h3>Holiday planning</h3>
+<p>The train timetable and a hotel shortlist are open.</p>
+<p>Can you arrive before reception closes? Check the last train.</p>
+</article>
+<article>
+<h3>Renovation</h3>
+<p>The kitchen plan shows the new door. The measurements are in a notebook.</p>
+<p>Will the fridge fit? Compare the doorway width with the product sheet.</p>
+</article>
+<article>
+<h3>Music project</h3>
+<p>The recording stops just before the second verse.</p>
+<p>Is the transition too abrupt? Listen from the last bar of the first verse.</p>
+</article>
+<article>
+<h3>Photo book</h3>
+<p>Page eight has space for one more photograph.</p>
+<p>Which portrait fits? Compare the two favourites in the album.</p>
+</article>
+<article>
+<h3>Paperwork</h3>
+<p>The expense list is missing one receipt.</p>
+<p>Which purchase was it? Compare the list with the receipts folder.</p>
+</article>
+<article>
+<h3>Creative hobby</h3>
+<p>The pottery sketches show two handles for the same cup.</p>
+<p>Which handle is easier to hold? Open the photos of the clay models.</p>
+</article>
+<article>
+<h3>Shared project</h3>
+<p>The shared garden plan includes two new paths.</p>
+<p>Can everyone reach the beds? Read the comments on the paths.</p>
+</article>
+</noscript>
+</div>
+</div>
+</section>
+<section id="gravity" class="chap" aria-labelledby="gravity-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Data Gravity · Design proposal</p>
+<h2 id="gravity-title">What belongs together?</h2>
+<p>A kitchen renovation has taken over this fictional desktop. Suggestions come from actions in this example. No file contents are read.</p>
+</header>
+<div class="gravity-panel">
+<div id="gravity-interactive" hidden>
+<p id="gravity-instructions">Drag an item towards its suggested partner. To move it, drop it on a free space. You can also select an item and then a free space by tapping or using the keyboard.</p>
+<div id="gravity-board" role="group" aria-label="Kitchen renovation" aria-describedby="gravity-instructions"
+ data-space-label="Free space" data-cost="You opened the cabinet quote from the kitchen budget." data-size="You pinned the door photo to the floor plan." data-colour="You put the wall photo beside the tile shop tab. Does it belong to this kitchen?">
+<div data-slot="1"><button type="button" data-item="budget" data-pair="cost" data-detail="Budget window · Kitchen cabinets · 2,400 € available"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Budget</button></div>
+<div data-slot="2"><button type="button" data-space aria-label="Free space 2"><span aria-hidden="true">+</span></button></div>
+<div data-slot="3"><button type="button" data-item="door" data-pair="size" data-detail="Kitchen photo · Door opens inwards"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>Door photo</button></div>
+<div data-slot="4"><button type="button" data-item="tab" data-pair="colour" data-detail="Browser tab · Blue kitchen tiles"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg>Tile shop tab</button></div>
+<div data-slot="5"><button type="button" data-item="plan" data-pair="size" data-detail="Floor plan · Doorway · 90 cm"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Floor plan</button></div>
+<div data-slot="6"><button type="button" data-space aria-label="Free space 6"><span aria-hidden="true">+</span></button></div>
+<div data-slot="7"><button type="button" data-space aria-label="Free space 7"><span aria-hidden="true">+</span></button></div>
+<div data-slot="8"><button type="button" data-item="photo" data-pair="colour" data-detail="Photo · Blue wall in the bathroom"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>Wall photo</button></div>
+<div data-slot="9"><button type="button" data-item="quote" data-pair="cost" data-detail="Quote document · Cabinets and fitting · 2,250 €"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Quote</button></div>
+</div>
+<div id="gravity-feedback" role="status" aria-atomic="true">
+<p id="gravity-position" data-moved="Item moved. The other items stayed in place."></p>
+<p id="gravity-item"></p>
+<p id="gravity-suggestion" data-disabled="Suggestions are off. You can still move items." data-rejected="Suggestion dismissed for both items. Their positions stay the same."></p>
+</div>
+<div class="row" id="gravity-actions">
+<button type="button" class="btn" id="gravity-join">Group these two</button>
+<button type="button" class="btn soft" id="gravity-reject">These do not belong together</button>
+</div>
+<div id="gravity-worksheet" hidden>
+<h3>Shared worksheet</h3>
+<div><p></p><p></p></div>
+<button type="button" class="btn" id="gravity-unlink">Separate them</button>
+</div>
+<div class="row">
+<button type="button" class="btn soft" id="gravity-toggle" data-off="Turn suggestions off" data-on="Turn suggestions on">Turn suggestions off</button>
+<button type="button" class="btn soft" id="gravity-reset">Restore the example</button>
+</div>
+</div>
+<noscript>
+<article><h3>Budget · Quote</h3>
+<p>Budget window · Kitchen cabinets · 2,400 € available</p><p>Quote document · Cabinets and fitting · 2,250 €</p>
+<p>You opened the cabinet quote from the kitchen budget.</p></article>
+<article><h3>Floor plan · Door photo</h3>
+<p>Floor plan · Doorway · 90 cm</p><p>Kitchen photo · Door opens inwards</p>
+<p>You pinned the door photo to the floor plan.</p></article>
+<article><h3>Tile shop tab · Wall photo</h3>
+<p>Browser tab · Blue kitchen tiles</p><p>Photo · Blue wall in the bathroom</p>
+<p>You put the wall photo beside the tile shop tab. Does it belong to this kitchen?</p></article>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -404,5 +580,7 @@
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 <script src="/assets/assistant.js?v=8436f77b" defer></script>
+<script src="/assets/resume.js?v=5ecdaac2" defer></script>
+<script src="/assets/gravity.js?v=ef8d684d" defer></script>
 </body>
 </html>

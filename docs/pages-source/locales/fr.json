@@ -1781,6 +1781,161 @@
       "text": "Réessayer",
       "source": "d8b8392e",
       "status": "ai-verified"
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Proposition de conception",
+      "source": "f4bca17f",
+      "status": "ai-verified"
+    },
+    "gravity.title": {
+      "text": "Qu’est-ce qui va ensemble ?",
+      "source": "25dd9110",
+      "status": "ai-verified"
+    },
+    "gravity.intro": {
+      "text": "Un projet de rénovation de cuisine occupe ce bureau fictif. Vos actions dans cet exemple déterminent les suggestions. Le contenu des fichiers n’est pas lu.",
+      "source": "17eae454",
+      "status": "ai-verified"
+    },
+    "gravity.instructions": {
+      "text": "Faites glisser un élément vers celui qui est suggéré. Déposez-le sur une case libre pour le déplacer. Au toucher ou au clavier, vous pouvez aussi choisir l’élément puis une case libre.",
+      "source": "4ea75408",
+      "status": "ai-verified"
+    },
+    "gravity.layout": {
+      "text": "Rénovation de la cuisine",
+      "source": "cde0d22c",
+      "status": "ai-verified"
+    },
+    "gravity.space": {
+      "text": "Case libre",
+      "source": "64cd989e",
+      "status": "ai-verified"
+    },
+    "gravity.budget": {
+      "text": "Budget",
+      "source": "1c6225ec",
+      "status": "ai-verified"
+    },
+    "gravity.quote": {
+      "text": "Devis",
+      "source": "eb4cdebd",
+      "status": "ai-verified"
+    },
+    "gravity.plan": {
+      "text": "Plan",
+      "source": "10c4ebce",
+      "status": "ai-verified"
+    },
+    "gravity.door": {
+      "text": "Photo de la porte",
+      "source": "917adee4",
+      "status": "ai-verified"
+    },
+    "gravity.tab": {
+      "text": "Onglet du magasin de carrelage",
+      "source": "71eff666",
+      "status": "ai-verified"
+    },
+    "gravity.photo": {
+      "text": "Photo du mur",
+      "source": "d3533c52",
+      "status": "ai-verified"
+    },
+    "gravity.budgetDetail": {
+      "text": "Fenêtre du budget · Meubles de cuisine · 2 400 € disponibles",
+      "source": "aabd21e3",
+      "status": "ai-verified"
+    },
+    "gravity.quoteDetail": {
+      "text": "Devis · Meubles et pose · 2 250 €",
+      "source": "9560910b",
+      "status": "ai-verified"
+    },
+    "gravity.planDetail": {
+      "text": "Plan · Ouverture de porte · 90 cm",
+      "source": "cd7bb56b",
+      "status": "ai-verified"
+    },
+    "gravity.doorDetail": {
+      "text": "Photo de la cuisine · La porte s’ouvre vers l’intérieur",
+      "source": "53d25a8d",
+      "status": "ai-verified"
+    },
+    "gravity.tabDetail": {
+      "text": "Onglet du navigateur · Carrelage bleu pour la cuisine",
+      "source": "9b93844e",
+      "status": "ai-verified"
+    },
+    "gravity.photoDetail": {
+      "text": "Photo · Mur bleu de la salle de bains",
+      "source": "ab3053c0",
+      "status": "ai-verified"
+    },
+    "gravity.cost": {
+      "text": "Vous avez ouvert le devis des meubles depuis le budget de la cuisine.",
+      "source": "306d71be",
+      "status": "ai-verified"
+    },
+    "gravity.size": {
+      "text": "Vous avez épinglé la photo de la porte sur le plan.",
+      "source": "5eaadd73",
+      "status": "ai-verified"
+    },
+    "gravity.colour": {
+      "text": "Vous avez placé la photo du mur à côté de l’onglet du magasin de carrelage. A-t-elle un lien avec cette cuisine ?",
+      "source": "a3f6bc2f",
+      "status": "ai-verified"
+    },
+    "gravity.join": {
+      "text": "Grouper ces deux éléments",
+      "source": "b99680e1",
+      "status": "ai-verified"
+    },
+    "gravity.joined": {
+      "text": "Feuille de travail commune",
+      "source": "0602b4d8",
+      "status": "ai-verified"
+    },
+    "gravity.unlink": {
+      "text": "Séparer",
+      "source": "c977ba71",
+      "status": "ai-verified"
+    },
+    "gravity.reject": {
+      "text": "Ces éléments ne vont pas ensemble",
+      "source": "e87046bc",
+      "status": "ai-verified"
+    },
+    "gravity.rejected": {
+      "text": "Suggestion écartée pour les deux éléments. Ils restent à leur place.",
+      "source": "82abeace",
+      "status": "ai-verified"
+    },
+    "gravity.off": {
+      "text": "Désactiver les suggestions",
+      "source": "f88b701b",
+      "status": "ai-verified"
+    },
+    "gravity.on": {
+      "text": "Activer les suggestions",
+      "source": "b156f362",
+      "status": "ai-verified"
+    },
+    "gravity.disabled": {
+      "text": "Les suggestions sont désactivées. Vous pouvez toujours déplacer les éléments.",
+      "source": "df6f9422",
+      "status": "ai-verified"
+    },
+    "gravity.moved": {
+      "text": "Élément déplacé. Les autres sont restés à leur place.",
+      "source": "94d56580",
+      "status": "ai-verified"
+    },
+    "gravity.reset": {
+      "text": "Réinitialiser l’exemple",
+      "source": "a51b4989",
+      "status": "ai-verified"
     }
   }
 }

@@ -31,6 +31,8 @@
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
   <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
+  <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
+  <link rel="stylesheet" href="/assets/gravity.css?v=89f070a6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"L’avenir du PC","item":"https://baryonos.org/fr/docs/future/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-future">
@@ -256,6 +258,180 @@
 </div>
 </div>
 </section>
+<section id="resume" class="chap" aria-labelledby="resume-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Apprentissage local · Proposition de conception</p>
+<h2 id="resume-title">Où en étiez-vous ?</h2>
+<p>Essayez une matinée fictive avec l’assistant. Cette page ne surveille pas votre travail et ne conserve aucun historique.</p>
+</header>
+<div class="resume-panel">
+<p>L’autorisation concerne une seule activité. Les suggestions personnelles et professionnelles restent séparées. Aucun rapport d’activité n’est transmis à un employeur.</p>
+<div id="resume-interactive" hidden>
+<label>Activité
+<select id="resume-activity" autocomplete="off">
+<option value="thesis" data-note="Les chapitres deux et trois sont ouverts. Vos notes comparent les résultats de deux articles scientifiques." data-next="Pourquoi les tailles des échantillons diffèrent-elles ? Rouvrez le site de la revue et vérifiez les méthodes dans les deux articles.">Mémoire universitaire</option>
+<option value="school" data-note="L’exposé sur les fleuves se termine par un croquis de delta." data-next="Où le fleuve se divise-t-il ? Consultez l’atlas et légendez le croquis.">Exposé scolaire</option>
+<option value="work" data-note="Le plan du projet indique une date de livraison, mais aucune estimation du temps nécessaire aux tests." data-next="L’équipe aura-t-elle le temps ? Comparez le plan au calendrier des tests.">Projet professionnel</option>
+<option value="trip" data-note="Les horaires de train et une présélection d’hôtels sont ouverts." data-next="Pouvez-vous arriver avant la fermeture de la réception ? Vérifiez l’horaire du dernier train.">Préparation des vacances</option>
+<option value="home" data-note="Le plan de la cuisine montre la nouvelle porte. Les mesures sont dans un carnet." data-next="Le réfrigérateur passera-t-il ? Comparez la largeur de l’ouverture aux dimensions de la fiche produit.">Travaux de rénovation</option>
+<option value="music" data-note="L’enregistrement s’arrête juste avant le deuxième couplet." data-next="La transition est-elle trop brusque ? Reprenez l’écoute à la dernière mesure du premier couplet.">Projet musical</option>
+<option value="album" data-note="Il reste de la place pour une photo à la page huit." data-next="Quel portrait convient ? Comparez vos deux favoris dans l’album.">Livre photo</option>
+<option value="admin" data-note="Il manque un justificatif dans la liste des dépenses." data-next="De quel achat s’agissait-il ? Comparez la liste au dossier des justificatifs.">Démarches administratives</option>
+<option value="craft" data-note="Les croquis de poterie montrent deux anses pour la même tasse." data-next="Quelle anse est plus facile à saisir ? Ouvrez les photos des modèles en argile.">Loisir créatif</option>
+<option value="group" data-note="Le plan partagé du jardin comporte deux nouvelles allées." data-next="Tout le monde peut-il accéder aux plates-bandes ? Lisez les commentaires sur les allées.">Projet commun</option>
+</select></label>
+<div id="resume-consent">
+<p>Autoriser l’assistant à apprendre localement à partir de l’activité choisie dans cet exemple ?</p>
+<button type="button" class="btn" id="resume-allow">Autoriser pour cette activité</button>
+</div>
+<div id="resume-session" hidden>
+<div class="resume-options">
+<label>Retour
+<select id="resume-when" autocomplete="off">
+<option value="morning">Demain matin</option>
+<option value="weekend">Lundi après le week-end</option>
+</select></label>
+<label>Vérification de l’accès
+<select id="resume-device" autocomplete="off">
+<option value="here">Cet appareil</option>
+<option value="paired">Un autre appareil autorisé</option>
+<option value="expired">Autorisation expirée</option>
+</select></label>
+</div>
+<p role="status" id="resume-access" data-denied="Accès refusé. Vérifiez l’autorisation avant de rouvrir quoi que ce soit." data-allowed="L’accès à l’appareil et à l’activité a été vérifié."></p>
+<div id="resume-review">
+<p>Une suggestion ne convient pas ? Décochez-la. Si vous demandez d’oublier cette activité, elle disparaît de l’exemple.</p>
+<label><input type="checkbox" id="resume-note" autocomplete="off">
+<span><b>Ce que l’assistant retient</b><span id="resume-history"></span></span></label>
+<label id="resume-proposal"><input type="checkbox" id="resume-next" autocomplete="off">
+<span><b>Prochaine étape proposée</b><span id="resume-step"></span></span></label>
+<div class="row">
+<button type="button" class="btn" id="resume-open">Reprendre les éléments sélectionnés</button>
+<button type="button" class="btn soft" id="resume-decline">Refuser la suggestion</button>
+</div>
+<div id="resume-result" role="status" aria-atomic="true" data-resumed="Éléments rouverts dans l’exemple" data-declined="Rien n’a été rouvert. Le contexte enregistré reste inchangé."></div>
+<button type="button" class="btn soft" id="resume-limit">Ne retenir que les notes</button>
+<p id="resume-limited" role="status" hidden>Seule la note est conservée. La prochaine étape proposée a été supprimée.</p>
+</div>
+<button type="button" class="btn soft" id="resume-pause" data-pause="Suspendre l’apprentissage" data-continue="Reprendre l’apprentissage">Suspendre l’apprentissage</button>
+<p id="resume-paused" role="status" hidden>Apprentissage suspendu. Aucune nouvelle activité n’est ajoutée. Vous pouvez toujours utiliser le contexte enregistré.</p>
+<button type="button" class="btn soft" id="resume-forget">Oublier cette activité</button>
+</div>
+<p role="status" id="resume-notice" data-forgotten="Cette activité a été oubliée. L’apprentissage nécessite une nouvelle autorisation." data-disabled="L’apprentissage est désactivé pour toutes les activités. Il reste désactivé jusqu’à ce que vous le réactiviez explicitement."></p>
+<button type="button" class="btn soft" id="resume-disable">Laisser l’apprentissage désactivé</button>
+<button type="button" class="btn" id="resume-enable" hidden>Activer les demandes d’autorisation</button>
+</div>
+<noscript>
+<article>
+<h3>Mémoire universitaire</h3>
+<p>Les chapitres deux et trois sont ouverts. Vos notes comparent les résultats de deux articles scientifiques.</p>
+<p>Pourquoi les tailles des échantillons diffèrent-elles ? Rouvrez le site de la revue et vérifiez les méthodes dans les deux articles.</p>
+</article>
+<article>
+<h3>Exposé scolaire</h3>
+<p>L’exposé sur les fleuves se termine par un croquis de delta.</p>
+<p>Où le fleuve se divise-t-il ? Consultez l’atlas et légendez le croquis.</p>
+</article>
+<article>
+<h3>Projet professionnel</h3>
+<p>Le plan du projet indique une date de livraison, mais aucune estimation du temps nécessaire aux tests.</p>
+<p>L’équipe aura-t-elle le temps ? Comparez le plan au calendrier des tests.</p>
+</article>
+<article>
+<h3>Préparation des vacances</h3>
+<p>Les horaires de train et une présélection d’hôtels sont ouverts.</p>
+<p>Pouvez-vous arriver avant la fermeture de la réception ? Vérifiez l’horaire du dernier train.</p>
+</article>
+<article>
+<h3>Travaux de rénovation</h3>
+<p>Le plan de la cuisine montre la nouvelle porte. Les mesures sont dans un carnet.</p>
+<p>Le réfrigérateur passera-t-il ? Comparez la largeur de l’ouverture aux dimensions de la fiche produit.</p>
+</article>
+<article>
+<h3>Projet musical</h3>
+<p>L’enregistrement s’arrête juste avant le deuxième couplet.</p>
+<p>La transition est-elle trop brusque ? Reprenez l’écoute à la dernière mesure du premier couplet.</p>
+</article>
+<article>
+<h3>Livre photo</h3>
+<p>Il reste de la place pour une photo à la page huit.</p>
+<p>Quel portrait convient ? Comparez vos deux favoris dans l’album.</p>
+</article>
+<article>
+<h3>Démarches administratives</h3>
+<p>Il manque un justificatif dans la liste des dépenses.</p>
+<p>De quel achat s’agissait-il ? Comparez la liste au dossier des justificatifs.</p>
+</article>
+<article>
+<h3>Loisir créatif</h3>
+<p>Les croquis de poterie montrent deux anses pour la même tasse.</p>
+<p>Quelle anse est plus facile à saisir ? Ouvrez les photos des modèles en argile.</p>
+</article>
+<article>
+<h3>Projet commun</h3>
+<p>Le plan partagé du jardin comporte deux nouvelles allées.</p>
+<p>Tout le monde peut-il accéder aux plates-bandes ? Lisez les commentaires sur les allées.</p>
+</article>
+</noscript>
+</div>
+</div>
+</section>
+<section id="gravity" class="chap" aria-labelledby="gravity-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Data Gravity · Proposition de conception</p>
+<h2 id="gravity-title">Qu’est-ce qui va ensemble ?</h2>
+<p>Un projet de rénovation de cuisine occupe ce bureau fictif. Vos actions dans cet exemple déterminent les suggestions. Le contenu des fichiers n’est pas lu.</p>
+</header>
+<div class="gravity-panel">
+<div id="gravity-interactive" hidden>
+<p id="gravity-instructions">Faites glisser un élément vers celui qui est suggéré. Déposez-le sur une case libre pour le déplacer. Au toucher ou au clavier, vous pouvez aussi choisir l’élément puis une case libre.</p>
+<div id="gravity-board" role="group" aria-label="Rénovation de la cuisine" aria-describedby="gravity-instructions"
+ data-space-label="Case libre" data-cost="Vous avez ouvert le devis des meubles depuis le budget de la cuisine." data-size="Vous avez épinglé la photo de la porte sur le plan." data-colour="Vous avez placé la photo du mur à côté de l’onglet du magasin de carrelage. A-t-elle un lien avec cette cuisine ?">
+<div data-slot="1"><button type="button" data-item="budget" data-pair="cost" data-detail="Fenêtre du budget · Meubles de cuisine · 2 400 € disponibles"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Budget</button></div>
+<div data-slot="2"><button type="button" data-space aria-label="Case libre 2"><span aria-hidden="true">+</span></button></div>
+<div data-slot="3"><button type="button" data-item="door" data-pair="size" data-detail="Photo de la cuisine · La porte s’ouvre vers l’intérieur"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>Photo de la porte</button></div>
+<div data-slot="4"><button type="button" data-item="tab" data-pair="colour" data-detail="Onglet du navigateur · Carrelage bleu pour la cuisine"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg>Onglet du magasin de carrelage</button></div>
+<div data-slot="5"><button type="button" data-item="plan" data-pair="size" data-detail="Plan · Ouverture de porte · 90 cm"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Plan</button></div>
+<div data-slot="6"><button type="button" data-space aria-label="Case libre 6"><span aria-hidden="true">+</span></button></div>
+<div data-slot="7"><button type="button" data-space aria-label="Case libre 7"><span aria-hidden="true">+</span></button></div>
+<div data-slot="8"><button type="button" data-item="photo" data-pair="colour" data-detail="Photo · Mur bleu de la salle de bains"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>Photo du mur</button></div>
+<div data-slot="9"><button type="button" data-item="quote" data-pair="cost" data-detail="Devis · Meubles et pose · 2 250 €"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Devis</button></div>
+</div>
+<div id="gravity-feedback" role="status" aria-atomic="true">
+<p id="gravity-position" data-moved="Élément déplacé. Les autres sont restés à leur place."></p>
+<p id="gravity-item"></p>
+<p id="gravity-suggestion" data-disabled="Les suggestions sont désactivées. Vous pouvez toujours déplacer les éléments." data-rejected="Suggestion écartée pour les deux éléments. Ils restent à leur place."></p>
+</div>
+<div class="row" id="gravity-actions">
+<button type="button" class="btn" id="gravity-join">Grouper ces deux éléments</button>
+<button type="button" class="btn soft" id="gravity-reject">Ces éléments ne vont pas ensemble</button>
+</div>
+<div id="gravity-worksheet" hidden>
+<h3>Feuille de travail commune</h3>
+<div><p></p><p></p></div>
+<button type="button" class="btn" id="gravity-unlink">Séparer</button>
+</div>
+<div class="row">
+<button type="button" class="btn soft" id="gravity-toggle" data-off="Désactiver les suggestions" data-on="Activer les suggestions">Désactiver les suggestions</button>
+<button type="button" class="btn soft" id="gravity-reset">Réinitialiser l’exemple</button>
+</div>
+</div>
+<noscript>
+<article><h3>Budget · Devis</h3>
+<p>Fenêtre du budget · Meubles de cuisine · 2 400 € disponibles</p><p>Devis · Meubles et pose · 2 250 €</p>
+<p>Vous avez ouvert le devis des meubles depuis le budget de la cuisine.</p></article>
+<article><h3>Plan · Photo de la porte</h3>
+<p>Plan · Ouverture de porte · 90 cm</p><p>Photo de la cuisine · La porte s’ouvre vers l’intérieur</p>
+<p>Vous avez épinglé la photo de la porte sur le plan.</p></article>
+<article><h3>Onglet du magasin de carrelage · Photo du mur</h3>
+<p>Onglet du navigateur · Carrelage bleu pour la cuisine</p><p>Photo · Mur bleu de la salle de bains</p>
+<p>Vous avez placé la photo du mur à côté de l’onglet du magasin de carrelage. A-t-elle un lien avec cette cuisine ?</p></article>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -404,5 +580,7 @@
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 <script src="/assets/assistant.js?v=8436f77b" defer></script>
+<script src="/assets/resume.js?v=5ecdaac2" defer></script>
+<script src="/assets/gravity.js?v=ef8d684d" defer></script>
 </body>
 </html>

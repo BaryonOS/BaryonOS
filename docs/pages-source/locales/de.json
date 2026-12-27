@@ -1781,6 +1781,161 @@
       "text": "Erneut versuchen",
       "source": "d8b8392e",
       "status": "ai-verified"
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Entwurf",
+      "source": "f4bca17f",
+      "status": "ai-verified"
+    },
+    "gravity.title": {
+      "text": "Was gehört zusammen?",
+      "source": "25dd9110",
+      "status": "ai-verified"
+    },
+    "gravity.intro": {
+      "text": "Auf diesem fiktiven Desktop dreht sich alles um die Renovierung einer Küche. Die Vorschläge beruhen auf Aktionen in diesem Beispiel. Dateiinhalte werden nicht gelesen.",
+      "source": "17eae454",
+      "status": "ai-verified"
+    },
+    "gravity.instructions": {
+      "text": "Zieh ein Element zum vorgeschlagenen Gegenstück. Leg es auf einem freien Platz ab, um es zu verschieben. Du kannst auch per Fingertipp oder Tastatur erst das Element und dann einen freien Platz wählen.",
+      "source": "4ea75408",
+      "status": "ai-verified"
+    },
+    "gravity.layout": {
+      "text": "Küchenumbau",
+      "source": "cde0d22c",
+      "status": "ai-verified"
+    },
+    "gravity.space": {
+      "text": "Freier Platz",
+      "source": "64cd989e",
+      "status": "ai-verified"
+    },
+    "gravity.budget": {
+      "text": "Budget",
+      "source": "1c6225ec",
+      "status": "ai-verified"
+    },
+    "gravity.quote": {
+      "text": "Angebot",
+      "source": "eb4cdebd",
+      "status": "ai-verified"
+    },
+    "gravity.plan": {
+      "text": "Grundriss",
+      "source": "10c4ebce",
+      "status": "ai-verified"
+    },
+    "gravity.door": {
+      "text": "Türfoto",
+      "source": "917adee4",
+      "status": "ai-verified"
+    },
+    "gravity.tab": {
+      "text": "Fliesenladen-Tab",
+      "source": "71eff666",
+      "status": "ai-verified"
+    },
+    "gravity.photo": {
+      "text": "Wandfoto",
+      "source": "d3533c52",
+      "status": "ai-verified"
+    },
+    "gravity.budgetDetail": {
+      "text": "Budgetfenster · Küchenschränke · 2.400 € verfügbar",
+      "source": "aabd21e3",
+      "status": "ai-verified"
+    },
+    "gravity.quoteDetail": {
+      "text": "Angebotsdokument · Schränke und Montage · 2.250 €",
+      "source": "9560910b",
+      "status": "ai-verified"
+    },
+    "gravity.planDetail": {
+      "text": "Grundriss · Türöffnung · 90 cm",
+      "source": "cd7bb56b",
+      "status": "ai-verified"
+    },
+    "gravity.doorDetail": {
+      "text": "Küchenfoto · Tür öffnet nach innen",
+      "source": "53d25a8d",
+      "status": "ai-verified"
+    },
+    "gravity.tabDetail": {
+      "text": "Browser-Tab · Blaue Küchenfliesen",
+      "source": "9b93844e",
+      "status": "ai-verified"
+    },
+    "gravity.photoDetail": {
+      "text": "Foto · Blaue Wand im Bad",
+      "source": "ab3053c0",
+      "status": "ai-verified"
+    },
+    "gravity.cost": {
+      "text": "Du hast das Angebot für die Schränke aus dem Küchenbudget geöffnet.",
+      "source": "306d71be",
+      "status": "ai-verified"
+    },
+    "gravity.size": {
+      "text": "Du hast das Türfoto am Grundriss angeheftet.",
+      "source": "5eaadd73",
+      "status": "ai-verified"
+    },
+    "gravity.colour": {
+      "text": "Du hast das Wandfoto neben den Tab des Fliesenladens gelegt. Gehört es zu dieser Küche?",
+      "source": "a3f6bc2f",
+      "status": "ai-verified"
+    },
+    "gravity.join": {
+      "text": "Beide gruppieren",
+      "source": "b99680e1",
+      "status": "ai-verified"
+    },
+    "gravity.joined": {
+      "text": "Gemeinsames Arbeitsblatt",
+      "source": "0602b4d8",
+      "status": "ai-verified"
+    },
+    "gravity.unlink": {
+      "text": "Trennen",
+      "source": "c977ba71",
+      "status": "ai-verified"
+    },
+    "gravity.reject": {
+      "text": "Das gehört nicht zusammen",
+      "source": "e87046bc",
+      "status": "ai-verified"
+    },
+    "gravity.rejected": {
+      "text": "Vorschlag für beide Elemente verworfen. Sie bleiben an ihrem Platz.",
+      "source": "82abeace",
+      "status": "ai-verified"
+    },
+    "gravity.off": {
+      "text": "Vorschläge ausschalten",
+      "source": "f88b701b",
+      "status": "ai-verified"
+    },
+    "gravity.on": {
+      "text": "Vorschläge einschalten",
+      "source": "b156f362",
+      "status": "ai-verified"
+    },
+    "gravity.disabled": {
+      "text": "Vorschläge sind aus. Du kannst Elemente weiterhin verschieben.",
+      "source": "df6f9422",
+      "status": "ai-verified"
+    },
+    "gravity.moved": {
+      "text": "Element verschoben. Die anderen sind an ihrem Platz geblieben.",
+      "source": "94d56580",
+      "status": "ai-verified"
+    },
+    "gravity.reset": {
+      "text": "Beispiel zurücksetzen",
+      "source": "a51b4989",
+      "status": "ai-verified"
     }
   }
 }
