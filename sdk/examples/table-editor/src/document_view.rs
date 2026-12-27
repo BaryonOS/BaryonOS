@@ -72,6 +72,8 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         Action::Discard => (None, l.editor_discard),
         Action::ReadNew => (None, l.sheets_read_new),
         // As in Files.
+        Action::NextMatch => (None, l.setup_next),
+        Action::Menu if ask == Some(Ask::Find) => (None, l.menu),
         Action::Menu => (None, "···"),
         Action::InsertRow => (None, l.sheets_insert_row),
         Action::InsertColumn => (None, l.sheets_insert_column),
@@ -117,6 +119,7 @@ fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3
 }
 
 pub struct View<'a> {
+    search: Option<(&'a str, Option<Action>)>,
     target: Option<[Line<96>; 3]>,
     cells: Option<Frame<'a>>,
     gap: Option<Gap>,
@@ -179,6 +182,8 @@ impl<'a> View<'a> {
             .filter(|_| document.ask().is_none() && document.allows_gap())
             .and_then(|proposal| cells.as_ref()?.gap(proposal));
         Self {
+            search: (document.ask() == Some(Ask::Find))
+                .then(|| (document.menu_query(), document.menu_result())),
             target: if document.ask() == Some(Ask::Target) {
                 target_lines(document)
             } else {
@@ -541,6 +546,17 @@ impl<'a> View<'a> {
             }
             return;
         }
+        if let Some((query, result)) = self.search {
+            line(UI.search, strong);
+            line(query, plain);
+            line(
+                result.map_or(UI.fs_no_matches, |action| {
+                    choice(action, Some(Ask::Menu), &UI).1
+                }),
+                strong,
+            );
+            return;
+        }
         line(heading, strong);
         let mut rest = body;
         while !rest.is_empty() {
@@ -681,6 +697,7 @@ mod tests {
         height: u32,
     ) -> View<'static> {
         View {
+            search: None,
             target: None,
             cells: None,
             gap: None,
