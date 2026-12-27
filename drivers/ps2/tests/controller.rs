@@ -1131,3 +1131,22 @@ fn aux_at_ack_must_not_split_an_extended_keyboard_code() {
     assert!(c.try_again(ticket, 100));
     assert!(finish(&mut c, &mut io, ticket, 100).unwrap().mouse);
 }
+
+#[test]
+fn aux_fault_with_live_keyboard_prefix_requires_retry() {
+    for fault in [0x40, 0x80] {
+        let (mut c, mut io, ticket, ack) = waiting_for_mouse_tail();
+        io.byte(true, 0x08);
+        io.queue.back_mut().unwrap().0 |= fault;
+        io.byte(false, 0xe0);
+        assert_eq!(
+            finish(&mut c, &mut io, ticket, ack + 1),
+            Err(Fault::Response)
+        );
+        assert_eq!(io.queue.front().unwrap().1, 0xe0);
+        assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+        let retry = ack + STEP_TICKS;
+        assert!(c.try_again(ticket, retry));
+        assert!(finish(&mut c, &mut io, ticket, retry).unwrap().mouse);
+    }
+}
