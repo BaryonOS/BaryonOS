@@ -11,6 +11,15 @@ synthetic one of the earlier report: 59.6 MB of parts, 48 MB as BYUF.
 
 ## Recovery after an interrupted save
 
+For a new host run, use `bash measure.sh recovery-small recovery-large` in the
+prepared work directory. The small project uses its own table edit and interrupts the
+third save after 100 bytes because it can finish before the larger interruption point.
+The large case retains the original offset of twelve pages plus 100 bytes. After each
+read mode, the harness repeats recovery outside the timed interval and checks the
+confirmed table, text, image and index byte for byte. Discard the entire run if the
+command fails, even if it already printed timings. The historical results below
+predate this additional check.
+
 The earlier report measured 211 ms. The same program needs 197 ms here. `recover` ran the
 full `verify`, which reads the file twice: once per save for the digest, and once per part
 to hash it again, decrypt it and unpack it. Now it has two steps:

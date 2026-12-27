@@ -122,6 +122,35 @@ fn vault(root: &Path, name: &str) -> Result<Keys> {
     Keys::open(&root.join(name), true, false)
 }
 
+fn check_part(mut expected: impl Read, blocks: impl Iterator<Item = Result<Bytes>>) -> Result<()> {
+    let mut buffer = vec![0; BLOCK];
+    for block in blocks {
+        let actual = block?;
+        let chunk = buffer.get_mut(..actual.len()).ok_or(Error::Bounds)?;
+        io(expected.read_exact(chunk))?;
+        if *actual != *chunk {
+            return Err(Error::Integrity);
+        }
+    }
+    if io(expected.read(&mut buffer[..1]))? != 0 {
+        return Err(Error::Integrity);
+    }
+    Ok(())
+}
+
+#[test]
+fn recovered_part_must_match_every_byte_and_end_at_the_same_position() {
+    let blocks = || {
+        [b"ab", b"cd"]
+            .into_iter()
+            .map(|b| Ok(Bytes::new(b.to_vec())))
+    };
+    check_part(&b"abcd"[..], blocks()).unwrap();
+    for wrong in [&b"abce"[..], b"abc", b"abcde"] {
+        assert!(check_part(wrong, blocks()).is_err());
+    }
+}
+
 /// Recovery after an interrupted save, step by step.
 fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Result<()> {
     let mut k = vault(keys, "recovery")?;
@@ -139,7 +168,13 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
             },
         )?;
         let before = s.writes;
-        s.cut = Some(before + 12 * PAGE as u64 + 100);
+        // The small fixture completes before the original interruption point.
+        let offset = if src.ends_with("small") {
+            100
+        } else {
+            12 * PAGE as u64 + 100
+        };
+        s.cut = Some(before + offset);
         let old = io(fs::read(src.join("table.cbor")))?;
         let cut = p.replace(
             &mut s,
@@ -198,6 +233,19 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
             || again(bulk),
             |mut s| Project::last_complete(&mut s, &mut k)?.check(&mut s, &mut k),
         )?;
+        let mut store = again(bulk)?;
+        let confirmed = Project::recover(&mut store, &mut k)?;
+        // Only the table changed in the last confirmed save. Compare every
+        // part outside the timed interval, including the final partial block.
+        for (name, kind) in ITEMS {
+            let blocks = (0..confirmed.blocks(kind))
+                .map(|seq| confirmed.read(&mut store, &mut k, kind, seq as u32));
+            if kind == TABLE {
+                check_part(edit, blocks)?;
+            } else {
+                check_part(io(File::open(src.join(name)))?, blocks)?;
+            }
+        }
     }
     Ok(())
 }
@@ -746,7 +794,14 @@ pub fn run(dir: &Path, keys: &Path, what: &str) -> Result<()> {
     let edit = Path::new("inputs/large-edit.cbor");
     let text = io(fs::read(src.join("report.md")))?;
     match what {
-        "recovery" => recovery(&b, dir, keys, src, &table(edit)?),
+        "recovery" => {
+            let edit = if size == "small" {
+                Path::new("inputs/small-edit.cbor")
+            } else {
+                edit
+            };
+            recovery(&b, dir, keys, src, &table(edit)?)
+        }
         "everyday" => everyday(&b, dir, keys, src, [&src.join("table.cbor"), edit]),
         "damage" => damage(dir, keys, src, 100),
         "small" => small(&b, dir, keys, &text),
