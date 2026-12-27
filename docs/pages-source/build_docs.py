@@ -85,7 +85,7 @@ PAGE_LIST = [
     ("pages.whom", ["/docs/mobile/", "/docs/organisations/", "/status/", "/contribute/", "/docs/"]),
 ]
 MAIN_PAGES = {"home": "/", "future": "/docs/future/", "how": "/docs/byuf/", "organisations": "/docs/organisations/", "status": "/status/"}
-# The pages with a translatable body; the search page and the moved Contribute page stay English.
+# The pages with a translatable body; search is generated from verified page content.
 FRAGMENTS = {"/": "home.html", "/status/": "status.html", "/contribute/": "contribute.html"}
 FRAGMENTS |= {topic_route(slug): f"topics/{slug}.html" for slug in TOPICS}
 
@@ -120,6 +120,13 @@ def icons(text):
 PAGE_LINK = re.compile(r'(<a\b[^>]*?\shref=")(/[^"#?]*)')
 
 
+SEARCH_MESSAGES = {
+    "nav.search", "nav.start", "nav.docs", "nav.status", "nav.contribute",
+    "filter.label", "filter.none", "words.count", "docs.description", "contribute.description",
+    "search.overview.summary", "search.docs.summary", "search.status.summary",
+} | {f"topic.{slug}.{part}" for slug in TOPICS for part in ("title", "summary")}
+
+
 class Language:
     """The texts, page bodies and addresses of one language, with English where a translation is missing."""
 
@@ -148,7 +155,11 @@ class Language:
                     continue
                 text = text[header.end():]
             self.bodies[route] = icons(text)
-        self.routes = {*self.bodies, "/docs/"} | ({"/search/", "/docs/contribute/"} if self.english else set())
+        self.routes = {*self.bodies, "/docs/"}
+        if self.english:
+            self.routes.add("/docs/contribute/")
+        if self.bodies.keys() == FRAGMENTS.keys() and SEARCH_MESSAGES <= self.translated.keys():
+            self.routes.add("/search/")
         for route, text in self.bodies.items():
             self.bodies[route] = PAGE_LINK.sub(lambda link: link[1] + self.url(link[2]), text)
 
@@ -329,8 +340,9 @@ def directory(language):
 <input id="find-subject" type="search" autocomplete="off" data-filter="#topics">
 <p role="status" data-none="{language.html("filter.none")}"></p>
 </div>"""
-    if language.english:
-        find += f'\n<p><a href="/search/">{language.html("search.full")}</a></p>'
+    if "/search/" in language.routes:
+        label = "search.full" if language.english else "nav.search"
+        find += f'\n<p><a href="{language.url("/search/")}">{language.html(label)}</a></p>'
     return simple_page(language.html("nav.docs"), language.html("docs.description"), find) + f'\n<div id="topics" tabindex="-1">\n{groups}\n</div>'
 
 
@@ -392,46 +404,70 @@ def source_text(fragment):
     return parser.text()
 
 
-def search_entries(english):
+def search_script(language):
+    return "search.js" if language.english else f"search-{language.code}.js"
+
+
+def search_page(language):
+    template = Template((SOURCE / "search.html").read_text(encoding="utf-8"))
+    html = language.html
+    return template.substitute(
+        heading="What do you want to know?" if language.english else html("nav.search"),
+        label="Search the Baryon OS site" if language.english else html("filter.label"),
+        search=html("nav.search"), docs=language.url("/docs/"), topics=html("nav.docs"),
+        description=html("docs.description"),
+        prompt="Type a word or a question to search every page." if language.english else html("words.count").replace("#", "0"),
+        results_heading='<h2 id="search-results-title">Results</h2>' if language.english else "",
+        status_tag="p" if language.english else "h2",
+        labelled_by="search-results-title" if language.english else "search-result-status",
+        help=(
+            "Use an everyday question or a technical term, such as <em>Can I install it?</em>, "
+            "<em>app permissions</em> or <em>NAS</em>. Your browser does the searching itself, "
+            "in a small list that comes with this page. What you type is not sent."
+        ) if language.english else html("docs.description"),
+        fallback="Searching needs a small script. Without scripts, " if language.english else "",
+        browse='<p class="year">Or browse</p>' if language.english else "",
+        count=html("words.count"), none=html("filter.none"),
+    )
+
+
+def search_entries(language):
     entries = [
         {
-            "title": english.text("nav.start"),
+            "title": language.text("nav.start"),
             "route": "/",
-            "group": english.text("search.group"),
-            "summary": english.text("search.overview.summary"),
-            "text": "Baryon OS Rust kernel familiar desktop app permissions roadmap QEMU research software",
+            "summary": language.text("search.overview.summary"),
+            "text": source_text(language.bodies["/"])
+                    + (" Baryon OS Rust kernel familiar desktop app permissions roadmap QEMU research software" if language.english else ""),
         },
         {
-            "title": english.text("nav.docs"),
+            "title": language.text("nav.docs"),
             "route": "/docs/",
-            "group": english.text("search.group"),
-            "summary": english.text("search.docs.summary"),
-            "text": "documentation topics guide suitability experience architecture evidence development",
+            "summary": language.text("search.docs.summary"),
+            "text": source_text(directory(language))
+                    + (" documentation topics guide suitability experience architecture evidence development" if language.english else ""),
         },
         {
-            "title": english.text("nav.status"),
+            "title": language.text("nav.status"),
             "route": "/status/",
-            "group": english.text("search.group"),
-            "summary": english.text("search.status.summary"),
-            "text": source_text(english.bodies["/status/"]),
+            "summary": language.text("search.status.summary"),
+            "text": source_text(language.bodies["/status/"]),
         },
         {
-            "title": english.text("nav.contribute"),
+            "title": language.text("nav.contribute"),
             "route": "/contribute/",
-            "group": english.text("search.group"),
-            "summary": english.text("search.contribute.summary"),
-            "text": source_text(english.bodies["/contribute/"]),
+            "summary": language.text("search.contribute.summary" if language.english else "contribute.description"),
+            "text": source_text(language.bodies["/contribute/"]),
         },
     ]
-    for group, slugs in GROUPS.items():
-        for slug in slugs:
-            entries.append({
-                "title": english.text(f"topic.{slug}.title"),
-                "route": topic_route(slug),
-                "group": english.text(f"group.{group}"),
-                "summary": english.text(f"topic.{slug}.summary"),
-                "text": source_text(english.bodies[topic_route(slug)]),
-            })
+    entries.extend({
+        "title": language.text(f"topic.{slug}.title"),
+        "route": topic_route(slug),
+        "summary": language.text(f"topic.{slug}.summary"),
+        "text": source_text(language.bodies[topic_route(slug)]),
+    } for slug in TOPICS)
+    for entry in entries:
+        entry["route"] = language.url(entry["route"])
     return entries
 
 
@@ -477,9 +513,12 @@ def not_found_page(languages):
 def render_assets():
     languages = active_languages()
     script = (SOURCE / "search.js.template").read_text(encoding="utf-8")
-    index = json.dumps(search_entries(languages[0]), ensure_ascii=False, separators=(",", ":"))
+    searches = {
+        SITE / "assets" / search_script(language): script.replace("__SEARCH_INDEX__", json_text(search_entries(language)))
+        for language in languages if "/search/" in language.routes
+    }
     return {
-        SITE / "assets" / "search.js": script.replace("__SEARCH_INDEX__", index),
+        **searches,
         SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
@@ -527,15 +566,14 @@ def render_language(language, languages):
         route = f"/{name}/"
         if route not in language.routes:
             continue
-        # The search page is not translatable, so its body is no language fragment.
-        body = (SOURCE / "search.html").read_text(encoding="utf-8") if name == "search" else language.bodies[route]
+        body = search_page(language) if name == "search" else language.bodies[route]
         pages[output / name / "index.html"] = render_page(
             template, language, languages,
             route=route,
             title=html("page.title", title=text(f"nav.{name}")),
             heading=html(f"nav.{name}"),
-            description=html(f"{name}.description"),
-            scripts=["search.js?v=site-search-2"] if name == "search" else [],
+            description=html("filter.label") if name == "search" and not language.english else html(f"{name}.description"),
+            scripts=[search_script(language) + "?v=site-search-3"] if name == "search" else [],
             body=body.strip(),
         )
     if language.english:
@@ -684,6 +722,7 @@ def main():
     if args.check:
         stale = [path for path, content in outputs.items() if not path.is_file() or path.read_text(encoding="utf-8") != content]
         unexpected = set(SITE.rglob("index.html")) - set(pages)
+        unexpected |= set((SITE / "assets").glob("search-*.js")) - set(assets)
         if stale or unexpected:
             for path in sorted(set(stale) | unexpected):
                 print(f"Stale or unexpected visitor page: {path.relative_to(SITE)}")
