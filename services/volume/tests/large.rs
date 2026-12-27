@@ -288,6 +288,12 @@ fn stream_limit_for_the_original_objects_stays_at_64_kib() {
 
 #[test]
 fn stream_an_extended_document_and_read_both_versions_after_restart() {
+    for keep_pending in [false, true] {
+        check_stream_restart(keep_pending);
+    }
+}
+
+fn check_stream_restart(keep_pending: bool) {
     const OBJECT: u64 = volume_core::OBJECTS as u64;
     const FIRST: usize = MAX_LENGTH + 1;
     const LAST: usize = volume_core::store::ONE_COMMIT as usize;
@@ -298,11 +304,25 @@ fn stream_an_extended_document_and_read_both_versions_after_restart() {
         assert_eq!(save(&mut person, OBJECT, 0, FIRST), Ok(1));
         assert_eq!(save(&mut person, OBJECT, 1, LAST), Ok(2));
         assert_eq!(save(&mut person, OBJECT, 2, LAST + 1), Err(Status::Invalid));
-    }
 
-    let mut disk = Sparse::of(disk.durable);
+        // Cut power after crossing 64 KiB, before committing revision 3.
+        person
+            .write_partial(
+                OBJECT,
+                2,
+                b"third",
+                LAST,
+                MAX_LENGTH + CHUNK + 1,
+                |_, part| part.fill(0x55),
+            )
+            .unwrap();
+    }
+    assert!(!disk.pending.is_empty());
+
+    let mut disk = Sparse::of(disk.after(|_| keep_pending, None));
     let mut service = mount(&mut disk);
     let mut person = client(&mut service, &mut disk, 0, 1);
+    assert_eq!(save(&mut person, OBJECT, 1, LAST), Err(Status::Stale));
     let stat = person.stat(OBJECT).unwrap();
     assert_eq!(
         (stat.revision, stat.version_revision, stat.length),
