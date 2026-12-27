@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_vm_fr_install import check_frame, check_serial, copy_medium
+from run_vm_fr_install import check_frame, check_serial, copy_medium, panel_hash
 
 STAGES = (
     b"BOOT:INSTALLER_PREVIEW:READY",
@@ -78,6 +78,42 @@ class VmFrInstallSerial(unittest.TestCase):
             for pos in (SERIAL.index(STAGES[-1]), len(SERIAL)):
                 with self.subTest(marker=marker, pos=pos), self.assertRaises(ValueError):
                     check_serial(SERIAL[:pos] + marker + b"\n" + SERIAL[pos:])
+
+
+class PanelHashTests(unittest.TestCase):
+    def test_hash_covers_only_the_centered_rgb_rows(self):
+        for full_hd, width, height, half, left, top in (
+            (False, 1280, 720, 2, 320, 358),
+            (True, 1920, 1080, 3, 640, 537),
+        ):
+            with self.subTest(full_hd=full_hd):
+                header = f"P6\n{width} {height}\n255\n".encode()
+                right, bottom = left + 639, top + 2 * half - 1
+                rows = [bytes((i, 42, 137)) * 640 for i in range(2 * half)]
+                body = [b"abc" * width] * height
+                for i, row in enumerate(rows):
+                    body[top + i] = b"abc" * left + row + b"abc" * left
+                raw = header + b"".join(body)
+                expected = hashlib.sha256(b"".join(rows)).hexdigest()
+                self.assertEqual(panel_hash(raw, half, full_hd=full_hd), expected)
+                for x, y, inside in (
+                    (left, top, True), (right, bottom, True),
+                    (left - 1, top, False), (right + 1, bottom, False),
+                    (left, top - 1, False), (right, bottom + 1, False),
+                ):
+                    changed = bytearray(raw)
+                    changed[len(header) + (y * width + x) * 3 + 2] ^= 1
+                    actual = panel_hash(bytes(changed), half, full_hd=full_hd)
+                    self.assertEqual(actual != expected, inside, (x, y))
+
+                with self.assertRaises(ValueError):
+                    panel_hash(raw, half, full_hd=not full_hd)
+                for invalid in (0, -1, height // 2 + 1):
+                    with self.assertRaises(ValueError):
+                        panel_hash(raw, invalid, full_hd=full_hd)
+                for bad in (raw[:-1], b"P5" + raw[2:]):
+                    with self.assertRaises(ValueError):
+                        panel_hash(bad, half, full_hd=full_hd)
 
 
 class MediumTests(unittest.TestCase):
