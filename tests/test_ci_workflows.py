@@ -1999,6 +1999,33 @@ sudo() { echo install; }
         self.assertIn(report, evidence["path"].splitlines())
         self.assertIn("build/run/window_*/*-report.json", evidence["path"].splitlines())
 
+    def test_window_and_installer_join_failures(self):
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
+        script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
+        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run"):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                fake = Path(tmp, "python3")
+                fake.write_text("""#!/bin/bash
+set -eu
+lane=$(basename "$NOS_BUILD_DIR")
+case "$*" in *--build*|*tools/build.py*) phase=build ;; *) phase=run ;; esac
+echo "$lane-$phase $NOS_TARGET_DIR $CARGO_TARGET_DIR $CARGO_BUILD_JOBS" >> "$GITHUB_WORKSPACE/records"
+if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
+""", encoding="utf-8")
+                fake.chmod(0o700)
+                env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], FAIL=fail,
+                           GITHUB_WORKSPACE=tmp, CI_EVIDENCE_DIR=tmp, NOS_TARGET_DIR="native", CARGO_TARGET_DIR="host")
+                result = subprocess.run(["bash", "-c", script], env=env, cwd=tmp, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
+                expected = []
+                for lane in ("key", "window_documents", "window_sheets", "i"):
+                    suffix = "-installer" if lane == "i" else ""
+                    for phase in ("build", "run"):
+                        expected.append(f"{lane}-{phase} native{suffix} host{suffix} 2")
+                        if f"{lane}-{phase}" in fail:
+                            break
+                self.assertCountEqual(Path(tmp, "records").read_text(encoding="utf-8").splitlines(), expected)
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
