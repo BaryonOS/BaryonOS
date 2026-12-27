@@ -30,6 +30,10 @@ class Target(unittest.TestCase):
         preview(ready[:-1], None)
         preview(ready + ready, None)
         preview(ready + b"BOOT:INSTALLER_PREVIEW:CANCELLED\n", None)
+        preview(ready + runner.medium.CONTINUE, None)
+        preview(b"BOOT:EBS_OK\n", None)
+        preview(ready + b"BOOT:FAIL:DISK\n", None)
+        preview(ready + b"foo" + runner.medium.CONTINUE + b"\nBOOT:EBS_OK\n", None)
         qmp.command.assert_not_called()
         preview(ready, None)
         preview(ready + b"BOOT:INSTALLER_PREVIEW:CONTINUE\n", None)
@@ -44,8 +48,11 @@ class Target(unittest.TestCase):
         ready = runner.medium.READY + b"\n"
         preview(ready, None)
         preview(ready + runner.medium.CONTINUE, None)
+        preview(ready + b"trace\r" + runner.medium.CONTINUE + b"\nBOOT:EBS_OK\n", None)
+        preview(ready + b"BOOT:EBS_OK\n" + runner.medium.CONTINUE + b"\n", None)
+        preview(ready + runner.medium.CONTINUE + b"\nBOOT:FAIL:DISK\n", None)
         after.assert_not_called()
-        complete = ready + runner.medium.CONTINUE + b"\nINSTALLER:ST"
+        complete = ready + runner.medium.CONTINUE + b"\nBOOT:EBS_OK\nINSTALLER:ST"
         preview(complete, None)
         after.assert_called_once_with(complete, None)
 

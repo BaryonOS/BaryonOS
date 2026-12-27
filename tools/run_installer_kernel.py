@@ -192,10 +192,19 @@ CONTINUE = b"BOOT:INSTALLER_PREVIEW:CONTINUE"
 CANCELLED = b"BOOT:INSTALLER_PREVIEW:CANCELLED"
 
 
-def preview_markers(output: bytes) -> list[bytes]:
-    """The last read may end in the middle of a firmware message."""
-    return [line for line in output.rpartition(b"\n")[0].splitlines()
-            if line.startswith(b"BOOT:INSTALLER_PREVIEW:")]
+def preview_markers(output: bytes) -> list[bytes] | None:
+    """Return complete preview lines, or None if preparation is unsafe."""
+    if b"BOOT:FAIL:" in output:
+        return None
+    prefix = b"BOOT:INSTALLER_PREVIEW:"
+    before, exited, after = output.partition(b"BOOT:EBS_OK")
+    complete, _, partial = before.rpartition(b"\n")
+    if prefix in partial or prefix in after:
+        return None
+    markers = [line.removesuffix(b"\r") for line in complete.split(b"\n") if prefix in line]
+    if exited and markers != [READY, CONTINUE]:
+        return None
+    return markers
 
 
 class Prepare(net.RelinkFault):

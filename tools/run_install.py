@@ -237,9 +237,9 @@ def prepare_medium(machine: layouts.Machine) -> None:
         lines = machine.lines()
         if not lines.endswith(b"\n"):
             return False
-        if b"BOOT:FAIL:" in lines or b"BOOT:EBS_OK" in lines and medium.CONTINUE not in lines:
-            raise ValueError("the loader did not allow installation preparation")
         found = medium.preview_markers(lines)
+        if found is None:
+            raise ValueError("the loader did not allow installation preparation")
         if found != expected[:len(found)]:
             raise ValueError("unexpected installation preview sequence")
         return found == expected

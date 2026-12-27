@@ -264,10 +264,29 @@ class MarkTests(unittest.TestCase):
         ri.prepare_medium(machine)
         machine.keys.assert_called_once_with("f8")
 
+    def test_prepare_requires_complete_continue_before_exit_boot_services(self):
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        continued = medium.CONTINUE + b"\n"
+        ebs = b"BOOT:EBS_OK\n"
+        for tail in (ebs + continued, b"trace " + continued + ebs + continued,
+                     continued + continued + ebs, continued + ebs):
+            with self.subTest(tail=tail):
+                machine = unittest.mock.Mock()
+                machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+                machine.lines.side_effect = [ready, ready + tail]
+                if tail == continued + ebs:
+                    ri.prepare_medium(machine)
+                else:
+                    with self.assertRaises(ValueError):
+                        ri.prepare_medium(machine)
+                machine.keys.assert_called_once_with("f8")
+
     def test_prepare_requires_one_explicit_preview(self):
         medium = ri.service.medium
         for first in (b"", medium.READY + b" later", medium.CANCELLED, medium.CONTINUE,
-                      medium.READY + b"\n" + medium.READY, medium.READY + b"\nBOOT:FAIL:DISK", medium.READY):
+                      medium.READY + b"\n" + medium.READY, medium.READY + b"\nBOOT:FAIL:DISK",
+                      medium.READY + b"\nBOOT:EBS_OK", medium.READY):
             with self.subTest(first=first):
                 machine = unittest.mock.Mock()
                 machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
