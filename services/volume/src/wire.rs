@@ -354,6 +354,16 @@ pub fn data(body: &[u8; SIZE], length: usize) -> &[u8] {
 /// header only if every field is canonical for its operation. Cross-domain
 /// object selectors are rejected as Access before any state is consulted.
 pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<Header, Status> {
+    validate_for_volume(body, epoch, domain, OBJECTS as u32)
+}
+
+/// Only personal document operations may use the mounted volume's extra IDs.
+pub(crate) fn validate_for_volume(
+    body: &[u8; SIZE],
+    epoch: u64,
+    domain: usize,
+    documents: u32,
+) -> Result<Header, Status> {
     let h = header(body);
     if u16::from_le_bytes([body[0], body[1]]) != VERSION || body[4..8] != [0; 4] {
         return Err(Status::Invalid);
@@ -364,11 +374,28 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
     if h.epoch != epoch || h.status != 0 || h.request_id == 0 {
         return Err(Status::Invalid);
     }
-    if h.object >= OBJECTS as u64 {
+    if h.object < OBJECTS as u64 {
+        if domain_of(h.object as usize) != domain {
+            return Err(Status::Access);
+        }
+    } else if domain != 0
+        || h.object >= u64::from(documents)
+        || !matches!(
+            h.operation,
+            STAT | VERSION_STAT
+                | BEGIN
+                | APPEND
+                | COMMIT
+                | ABORT
+                | READ
+                | RENAME
+                | META
+                | DELETE
+                | PURGE
+                | RESTORE
+        )
+    {
         return Err(Status::Range);
-    }
-    if domain_of(h.object as usize) != domain {
-        return Err(Status::Access);
     }
     let length = h.length as usize;
     if length > DATA || body[64 + length..].iter().any(|byte| *byte != 0) {
