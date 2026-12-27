@@ -360,6 +360,40 @@ fn shared_key_cannot_transfer_to_a_new_focus_on_partial_release() {
 }
 
 #[test]
+fn lost_ps2_break_allows_usb_but_never_transfers_a_repeat() {
+    let a = ui_core::PhysicalKey::A as u8;
+    for usb_held in [false, true] {
+        let mut m = Model::new();
+        m.start();
+        change_a(&mut m, false, true);
+        if usb_held {
+            change_a(&mut m, true, true);
+        }
+        m.sync().unwrap();
+        m.next().unwrap(); // cancellation
+        if usb_held {
+            change_a(&mut m, true, false);
+        }
+        for _ in 0..2 {
+            change_a(&mut m, true, true);
+            assert_eq!(m.typed(), Some((1, a, 0)));
+            change_a(&mut m, false, true); // no old PS/2 make or repeat
+            assert_eq!(m.typed(), None);
+            change_a(&mut m, true, false);
+            assert_eq!(m.typed(), Some((3, a, 0)));
+        }
+        change_a(&mut m, true, true);
+        change_a(&mut m, false, false); // delayed break cannot release USB
+        assert_eq!(m.typed(), Some((1, a, 0)));
+        assert_eq!(m.typed(), None);
+        change_a(&mut m, true, false);
+        assert_eq!(m.typed(), Some((3, a, 0)));
+        change_a(&mut m, false, true);
+        assert_eq!(m.typed(), Some((1, a, 0)));
+    }
+}
+
+#[test]
 fn shared_key_stays_suppressed_across_decoder_reset() {
     let mut m = Model::new();
     m.start();

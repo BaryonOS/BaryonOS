@@ -17,6 +17,7 @@ use wire::{Change, Operation, Request};
 
 const PS2_KEY: u8 = 1;
 const USB_KEY: u8 = 2;
+const PS2_SUPPRESSED: u8 = 4;
 
 pub const MAX_CLIENTS: usize = 8;
 pub const QUEUE_CAPACITY: usize = 16;
@@ -417,6 +418,13 @@ impl Service {
             return Err(Error::CounterExhausted);
         }
         if reset_decoder {
+            // The break may be lost. Ignore PS/2 repeats until a real break,
+            // without making the USB keyboard wait for a disconnected device.
+            for held in &mut self.key_sources {
+                if *held & PS2_KEY != 0 {
+                    *held = (*held & !PS2_KEY) | PS2_SUPPRESSED;
+                }
+            }
             self.keyboard.reset();
             self.mouse.reset();
         }
@@ -489,11 +497,25 @@ impl Service {
     fn route_key(&mut self, source: u8, input: KeyboardEvent) -> Result<(), Error> {
         use ui_core::KeyAction;
         let held = &mut self.key_sources[input.key as usize];
+        if *held & PS2_SUPPRESSED != 0 {
+            if source == PS2_KEY {
+                if input.action != KeyAction::Release {
+                    return Ok(());
+                }
+                *held &= !PS2_SUPPRESSED;
+            } else if *held == PS2_SUPPRESSED && input.action == KeyAction::Press {
+                // Retire only the cancelled router token. No release goes to a client.
+                self.router.route_key(KeyboardEvent {
+                    action: KeyAction::Release,
+                    ..input
+                });
+            }
+        }
         match input.action {
             KeyAction::Press | KeyAction::Repeat => *held |= source,
             KeyAction::Release => {
                 *held &= !source;
-                if *held != 0 {
+                if *held & (PS2_KEY | USB_KEY) != 0 {
                     return Ok(());
                 }
             }
