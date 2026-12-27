@@ -839,6 +839,23 @@ fn the_full_app_board_encodes_with_all_frames_reopen_actions_and_sticky_keys() {
     desk.open();
     let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
     assert_eq!(desk.scene.sem1_nodes(&mut nodes), Ok(expected));
-    let mut bytes = vec![0; 16384];
-    assert!(desk.scene.sem1_encode(&mut bytes).unwrap() > 0);
+    use ui_core::semantics::{decode, Role, MAX_SNAPSHOT_BYTES};
+    let mut bytes = vec![0; MAX_SNAPSHOT_BYTES];
+    let length = desk.scene.sem1_encode(&mut bytes).unwrap();
+    let mut decoded = [Node::default(); sem1::MAX_SHELL_NODES];
+    let count = decode(&bytes[..length], (1280, 720), &mut decoded).unwrap();
+    assert_eq!(&decoded[..count], &nodes[..expected]);
+    let node = |id| decoded[..count].iter().find(|node| node.id == id).unwrap();
+    for (index, label) in ["Shift", "Ctrl", "Alt", "Super"].into_iter().enumerate() {
+        let key = node(sem1::STICKY + index as u32);
+        assert_eq!((key.role, key.label), (Role::Status, label));
+    }
+    for app in 0..APP_SLOTS.len() {
+        let frame = node(sem1::FRAME + app as u32);
+        assert_eq!(frame.role, Role::Window);
+        if opens_again(app, APP_SLOTS.len()) {
+            let reopen = node(sem1::OPEN_AGAIN + app as u32);
+            assert_eq!((reopen.role, reopen.parent), (Role::Button, frame.id));
+        }
+    }
 }
