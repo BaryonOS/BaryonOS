@@ -6,9 +6,9 @@
 <source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-organisations-dark-tall.webp">
 <source media="(prefers-color-scheme:light)" srcset="/assets/stage-organisations-light.webp">
 <img src="/assets/stage-organisations-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
-<div class="house" role="group" aria-label="Floors">
-<button type="button" class="floor" aria-pressed="true"><span>Lights on, second floor</span></button>
-<button type="button" class="floor" aria-pressed="true"><span>Lights on, first floor</span></button><svg class="lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="M45 48V82H8V262H22"/><path d="M142 48V82H8V262H22"/><path d="M238 48V82H8V262H22"/><path d="M335 48V82H8V262H22"/><path d="M45 148V182H8V262H22"/><path d="M142 148V182H8V262H22"/><path d="M238 148V182H8V262H22"/><path d="M335 148V182H8V262H22"/><path d="M142 250V284H60"/><path d="M238 250V284H60"/><path d="M335 250V284H60"/></svg><span class="keys">[[sys-key]]</span></div><i class="shine"></i>
+<div class="house" role="group" aria-label="Lights by floor">
+<button type="button" class="floor" aria-pressed="true"><span>Second floor <b aria-hidden="true" data-off="Off">On</b></span></button>
+<button type="button" class="floor" aria-pressed="true"><span>First floor <b aria-hidden="true" data-off="Off">On</b></span></button><svg class="lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="M45 48V82H8V262H22"/><path d="M142 48V82H8V262H22"/><path d="M238 48V82H8V262H22"/><path d="M335 48V82H8V262H22"/><path d="M45 148V182H8V262H22"/><path d="M142 148V182H8V262H22"/><path d="M238 148V182H8V262H22"/><path d="M335 148V182H8V262H22"/><path d="M142 250V284H60"/><path d="M238 250V284H60"/><path d="M335 250V284H60"/></svg><span class="keys">[[sys-key]]</span></div><i class="shine"></i>
 <button type="button" class="spark green" data-spark="2"><span class="sr">Green point of light</span></button></div>
 <div class="wrap front-say"><h1 id="h1">Your own server, your own keys</h1>
 <p class="lead">Your organisation decides about its own environment, and depends on others as little as possible.</p>
@@ -145,6 +145,7 @@
 <a class="go1" href="/docs/future/">
 <h2 id="h-next">Your computer in 5, 10 and 25 years</h2><span>One exhibition, three times, and you decide.</span>[[i-fwd]]</a></div></section>
 <script type="application/json" id="say">{
+"lightsPrompt": "Your working day is over. Switch off the lights.",
 "dark": "Lights out. The server stays on, and the private cabinets stay closed.",
 "lit": "Everything is on. The private cabinets stay closed.",
 "fail": "Let the server fail",

@@ -1807,31 +1807,54 @@ section:has([name="where"]:checked:not([value="hall"])) .note {
 }
 .floor {
   position: relative;
+  z-index: 1;
   border-radius: 4px;
   transition: background var(--move);
 }
 .floor[aria-pressed="false"] {
   background: color-mix(in srgb, var(--shade) 84%, transparent);
 }
-.floor {
-  z-index: 1;
-}
 .floor span {
   position: absolute;
-  left: -9px;
+  z-index: 1;
+  left: 8px;
   top: 50%;
-  translate: -100% -50%;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: var(--solid);
+  color: var(--text);
   font-size: 0.875rem;
   font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity var(--fast);
+  line-height: 1.25;
+  text-align: left;
 }
-.floor:is(:hover, :focus-visible) {
-  box-shadow: inset 0 0 0 2px var(--act);
+html:not(.js) .floor {
+  visibility: hidden;
 }
-.floor:is(:hover, :focus-visible) span {
-  opacity: 1;
+.floor span::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: content-box;
+  border: 3px solid var(--act);
+  border-left-width: 17px;
+  border-radius: 20px;
+  background: var(--on-act);
+}
+.floor[aria-pressed="false"] span::before {
+  border-width: 3px 17px 3px 3px;
+  border-color: var(--text);
+  background: var(--solid);
+}
+.floor:hover span {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
 }
 .floor[aria-pressed="false"]::before {
   content: "";
@@ -2767,13 +2790,6 @@ footer {
     top: 46.2%;
     width: 83%;
     height: 34%;
-  }
-  .floor span {
-    left: 8px;
-    translate: 0 -50%;
-    background: var(--solid);
-    padding: 2px 8px;
-    border-radius: 8px;
   }
   .shine {
     left: 5%;
@@ -6354,7 +6370,7 @@ p > a:only-child:not(.btn) {
 html:not(.js) :is(.needs, .pick) {
   display: none;
 }
-html:not(.js) :is(.lock, .floor, .ver, .paste button, .hall .art) {
+html:not(.js) :is(.lock, .ver, .paste button, .hall .art) {
   pointer-events: none;
 }
 .wide .choose {

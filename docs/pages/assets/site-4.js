@@ -438,13 +438,20 @@ if (hall) {
 // Organisations: the lights, the second place and the three locks.
 const house = $(".house");
 if (house) {
-  for (const e of all(".floor", house))
+  const floors = all(".floor", house),
+    initial = $("#lit").textContent;
+  say("lit", W.lightsPrompt);
+  for (const e of floors) {
+    const state = $("[data-off]", e),
+      on = state.textContent;
     e.onclick = () => {
       flip(e);
-      const dark = all('.floor[aria-pressed="false"]', house).length;
+      state.textContent = pressed(e) ? on : state.dataset.off;
+      const dark = floors.filter((floor) => !pressed(floor)).length;
       stage.style.setProperty("--out", dark);
-      say("lit", dark ? W.dark : W.lit);
+      say("lit", dark === floors.length ? W.dark : dark ? initial : W.lit);
     };
+  }
   // Three states, also with less motion: only the movement between them goes.
   const place = $("#place2"),
     out = $("#out");
