@@ -248,6 +248,10 @@ class MarkTests(unittest.TestCase):
                             "flush-fails": [*self.RIGHT, f"INSTALLER:STOPPED:{3:020d}"], "installed": self.START}.items():
             self.assertEqual(ri.said(case, ["M2:PASS", *lines]), lines)
 
+    def test_session_failure_is_not_a_refusal(self):
+        with self.assertRaisesRegex(ValueError, "WINDOW:FAIL:DISK_REQUEST"):
+            ri.said("large-sectors", [*self.START, "WINDOW:FAIL:DISK_REQUEST", "WINDOW:CASE:PASS"])
+
     def test_the_wrong_refusal_does_not_prove_the_requested_fault(self):
         for case in ("foreign-byte", "flush-fails"):
             with self.subTest(case=case), self.assertRaises(ValueError):

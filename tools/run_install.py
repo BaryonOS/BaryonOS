@@ -183,6 +183,9 @@ TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
 def said(case: str, lines: list[str]) -> list[str]:
     """The marks of the installer. The write right comes at most once, and nothing follows the end."""
+    for line in lines:
+        if line.startswith("WINDOW:FAIL:"):
+            raise ValueError(f"installation session failed: {line}")
     marks = [line for line in lines if line.startswith("INSTALLER:")]
     # install-plan wire::Message::Stopped distinguishes an occupied disk
     # (NotBlank) from an injected target I/O failure (Disk).
