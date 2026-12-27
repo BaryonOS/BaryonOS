@@ -108,6 +108,41 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_both_starts_check_the_whole_token_and_both_sides_of_the_data(self):
+        layout = dict(token=True, store=(1, 3), data=(5, 2))
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 1), \
+                unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):
+            path = Path(folder) / "target.img"
+            one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
+
+            def starts(change=None, on="disk", token=True):
+                path.write_bytes(bytes(1024) + bytes([token]) + bytes(8 * 512 - 1025))
+                seen = []
+
+                def boot(name, check, *, with_medium):
+                    self.assertFalse(with_medium)
+                    seen.append(check.keywords["erase"])
+                    with path.open("r+b") as disk:
+                        disk.seek(1024)
+                        disk.write(bytes(512))
+                        disk.seek(5 * 512)
+                        disk.write(b"data")
+                        if change is not None and name == on:
+                            disk.seek(change)
+                            disk.write(b"x")
+
+                one.start.side_effect = boot
+                runner.first_starts(one, layout)
+                self.assertEqual(seen, [token, False])
+
+            starts()
+            starts(token=False)
+            for name in ("disk", "disk-again"):
+                for position in (1023, 1535, 1536, 7 * 512):
+                    with self.subTest(name=name, position=position), self.assertRaises(ValueError):
+                        starts(position, name)
+
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
