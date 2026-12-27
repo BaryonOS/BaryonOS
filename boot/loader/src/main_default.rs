@@ -602,7 +602,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // must see them all. A display that starts here may change the mode, so this comes first.
     #[cfg(feature = "product-boot-test")]
     let fw = fw.connected()?;
-    #[cfg(feature = "framebuffer")]
+    #[cfg(all(feature = "framebuffer", not(feature = "product-boot-test")))]
     let framebuffer = graphics::prepare(&fw)?;
     fw.pages(
         (KERNEL_LEN / PAGE_SIZE) as usize,
@@ -621,6 +621,8 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         disk,
         install,
         medium,
+        #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
+        framebuffer,
     } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
