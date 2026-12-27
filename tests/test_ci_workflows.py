@@ -3914,6 +3914,33 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             "--features", "update-core/test-policy-envelope-probe",
         ])
 
+    def test_parallel_host_checks_propagate_each_cargo_failure(self):
+        """CI-EVIDENCE: exercise Bash joins and pipefail with a local Cargo stand-in."""
+        script = self.step("host-checks", "scene-host.txt")["run"]
+        stub = """
+        cargo() {
+          printf '%s %s\\n' "$CARGO_TARGET_DIR" "$*" >> calls
+          if [[ -n "$FAIL_MANIFEST" && "$*" == *"$FAIL_MANIFEST"* ]]; then
+            return 42
+          fi
+        }
+        """
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
+                    env={"PATH": os.defpath, "CI_EVIDENCE_DIR": tmp,
+                         "CARGO_TARGET_DIR": "target", "FAIL_MANIFEST": failure},
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertEqual(result.returncode, 42 if failure else 0, result.stderr)
+                calls = (Path(tmp) / "calls").read_text().splitlines()
+                self.assertTrue(any("materiaal/" in line for line in calls))
+                self.assertTrue(any("window-session/" in line for line in calls))
+                for line in calls:
+                    app = "materiaal/" in line or "calculator/" in line
+                    self.assertEqual(line.split()[0], "target-apps" if app else "target")
+
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
         lines = script.replace("\\\n", " ").splitlines()
