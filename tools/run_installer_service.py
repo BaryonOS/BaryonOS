@@ -14,7 +14,6 @@ The NVMe test also saves a note and reopens it after shutdown before trying the 
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import re
 import select
 import shutil
@@ -455,41 +454,29 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def outside(path: Path, layout: dict) -> str:
-    """SHA-256 of everything but the data partition."""
-    result, (first, count) = hashlib.sha256(), layout["data"]
-    with path.open("rb") as file:
-        result.update(file.read(first * 512))
-        file.seek((first + count) * 512)
-        result.update(file.read())
-    return result.hexdigest()
-
-
 def first_starts(one: Bench, layout: dict) -> None:
     """Two starts of the installed disk alone. The first erases the sector of the token and nothing else."""
     if not layout["token"]:
         raise ValueError("the installed disk has no token")
-    without = one.directory / "without-token.img"
-    shutil.copyfile(one.target, without)
-    with without.open("r+b") as file:
-        offset = (layout["store"][0] + install_disk.INBOX_MANIFEST) * 512
-        file.seek(offset)
-        # A failed flush can leave the preceding zero write visible on retry.
-        erase = file.read(512) != bytes(512)
-        file.seek(offset)
-        file.write(bytes(512))
-    wanted = outside(without, layout)
-    without.unlink()
+    token = layout["store"][0] + install_disk.INBOX_MANIFEST
+
+    def checked():
+        with one.target.open("rb") as disk:
+            sector = install_disk._read(disk, token)
+        return sector != bytes(install_disk.SECTOR), layouts.outside(one.target, (token, 1), layout["data"])
+
+    # A failed flush can leave the preceding zero write visible on retry.
+    erase, wanted = checked()
     for name in ("disk", "disk-again"):
         one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
         erase = False
-        if outside(one.target, layout) != wanted:
-            raise ValueError(f"{name}: something else than the token and the data partition changed")
+        if checked() != (False, wanted):
+            raise ValueError(f"{name}: the token remains or other bytes outside the data partition changed")
 
 
 def cold_edits(one: Bench, layout: dict) -> list[dict]:
     """Keep the installed drive, firmware and TPM through two separate QEMU processes."""
-    before = one.target.read_bytes()
+    before = layouts.volume_baseline(one.target, layout["data"])
     state, saves = None, []
     devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
                *target_device(one.transport, False), *tpm_args(one.tpm / one.control, one.directory)]
@@ -507,7 +494,7 @@ def cold_edits(one: Bench, layout: dict) -> list[dict]:
             if acks != [dict(count=1, object=0, length=len(text))]:
                 raise ValueError("unexpected save acknowledgement from the installed desktop")
             layouts.quit_now(machine)
-        state = layouts.stored(one.target.read_bytes(), layout["data"], before, state, text)
+        state = layouts.stored(one.target, layout["data"], before, state, text)
         saves.append(dict(acks=acks, status=status))
     return saves
 
