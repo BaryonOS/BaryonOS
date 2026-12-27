@@ -6,9 +6,8 @@
 //! - Ids are fixed per shell element, so one element keeps its id.
 //! - Shell nodes advertise no action: there is no ACT path for trusted shell
 //!   nodes before S3, and advertising one would promise input nobody checks.
-//! - A workspace overlay this producer does not model (palette, keyboard move
-//!   or resize) refuses the whole tree
-//!   instead of describing a screen without the overlay that is on top.
+//! - A keyboard move or resize, an unpainted switcher or a stale overlay
+//!   refuses the whole tree instead of describing the wrong screen.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{app_name, work_names, Scene};
@@ -73,6 +72,10 @@ pub const MESSAGE: u32 = 820;
 pub const SWITCHER: u32 = 830;
 /// Add the app slot, even when a closed window leaves a gap.
 pub const SWITCHER_CARD: u32 = 831;
+pub const PALETTE: u32 = 840;
+pub const PALETTE_FIELD: u32 = 841;
+/// Add the app slot, independent of how many preceding rows match.
+pub const PALETTE_ROW: u32 = 842;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
 /// Controls use offsets 0–9, with 10–12 for app modifiers.
@@ -170,7 +173,8 @@ impl<'a> Out<'_, 'a> {
 impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
-        if self.palette_is_open()
+        if (self.palette_is_open()
+            && (self.shell.blocks_apps() || self.notifications_are_open() || self.window_menu_is_open()))
             || self.switcher.is_some_and(|chooser| {
                 chooser.pending_since.is_some() || self.shell.blocks_apps() || self.overlay_is_open()
             })
@@ -258,6 +262,54 @@ impl Scene {
                     label: app_name(index),
                     description: Some(chooser.status(index, self.retired[index])),
                     bounds: rect(card)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.palette_is_open() {
+            let panel = self.palette_bounds();
+            out.push(Node {
+                id: PALETTE,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.resume_work,
+                description: Some(UI.esc_back),
+                bounds: rect(panel)?,
+                ..Node::default()
+            })?;
+            let query = self.palette_query();
+            let end = query.len() as u32;
+            out.push(Node {
+                id: PALETTE_FIELD,
+                parent: PALETTE,
+                role: Role::TextField,
+                states: States::ENABLED | States::FOCUSED,
+                label: UI.find_window,
+                description: Some(if self.first_palette_match().is_none() {
+                    UI.no_matching_window
+                } else {
+                    UI.choose_window
+                }),
+                value: Some(query),
+                selection: Some((end, end)),
+                bounds: rect(self.palette_field(panel))?,
+                ..Node::default()
+            })?;
+            for (index, label) in work_names().into_iter().take(self.active_count).enumerate() {
+                let Some(row) = self.palette_row(index) else {
+                    continue;
+                };
+                out.push(Node {
+                    id: PALETTE_ROW + index as u32,
+                    parent: PALETTE,
+                    role: Role::Button,
+                    states: if self.palette_selected() == Some(index) {
+                        States::ENABLED | States::SELECTED
+                    } else {
+                        States::ENABLED
+                    },
+                    label,
+                    bounds: rect(row)?,
                     ..Node::default()
                 })?;
             }

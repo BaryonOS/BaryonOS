@@ -435,10 +435,91 @@ fn desktop_frames_dock_and_header_follow_window_state() {
 }
 
 #[test]
+fn the_window_filter_exposes_only_matching_hit_targets_and_keeps_field_focus() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        // Six surfaces exceed the backing budget at 2x.
+        let count = if s == 1 { 6 } else { 3 };
+        let mut scene = Scene::with_apps(w, h, s, &[1, 2, 3, 4, 5, 6][..count]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let mut open = press(PhysicalKey::K);
+        open.modifiers.left_control = true;
+        assert!(scene.palette_key(open, &mut damage).unwrap());
+        round_trip(&scene);
+        let id = sem1::PALETTE_ROW + 1;
+        let tree = nodes(&scene);
+        assert!(find(&tree, sem1::DOCK).is_none());
+        assert_eq!(find(&tree, id).unwrap().label, UI.calculator);
+        assert_eq!(
+            tree.iter()
+                .filter(|n| n.parent == sem1::PALETTE && n.role == Role::Button)
+                .count(),
+            count
+        );
+
+        for key in [PhysicalKey::R, PhysicalKey::E, PhysicalKey::K] {
+            scene.palette_key(press(key), &mut damage).unwrap();
+        }
+        round_trip(&scene);
+        let tree = nodes(&scene);
+        let field = find(&tree, sem1::PALETTE_FIELD).unwrap();
+        assert_eq!(field.role, Role::TextField);
+        assert!(field.states.contains(States::FOCUSED));
+        assert_eq!(field.value, Some("rek"));
+        assert_eq!(field.selection, Some((3, 3)));
+        assert!(find(&tree, sem1::PALETTE_ROW).is_none());
+        let row = find(&tree, id).unwrap();
+        assert!(row.states.contains(States::SELECTED));
+        assert_eq!(row.label, UI.calculator);
+        let bounds = row.bounds;
+        let x = bounds.x + bounds.width / 2;
+        let y = bounds.y + bounds.height / 2;
+        assert_eq!(scene.palette_hit(x, y), Some(1));
+        for down in [true, false] {
+            scene
+                .mouse_with_damage(x, y, down, down, &mut damage)
+                .unwrap();
+        }
+        assert_eq!(scene.focused, 1);
+        assert!(scene.palette_query().is_empty());
+        assert!(find(&nodes(&scene), sem1::PALETTE_FIELD).is_none());
+    }
+}
+
+#[test]
+fn an_empty_result_is_named_and_a_stale_query_never_crosses_lock() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    assert!(scene.palette_open());
+    for byte in b"zzz" {
+        assert!(scene.palette_insert(*byte));
+    }
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    let field = find(&tree, sem1::PALETTE_FIELD).unwrap();
+    assert_eq!(
+        field.description,
+        Some(nieuw_os_graphics::text::labels::UI.no_matching_window)
+    );
+    assert!(!tree
+        .iter()
+        .any(|n| n.parent == sem1::PALETTE && n.role == Role::Button));
+    scene.shell.lock();
+    assert_eq!(
+        scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+        Err(Error::Unsupported)
+    );
+}
+
+#[test]
 fn unmodelled_overlays_refuse_the_tree() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     let mut out = [Node::default(); MAX_SHELL_NODES];
-    assert!(scene.palette_open());
+    let mut key = press(PhysicalKey::F7);
+    key.modifiers.left_alt = true;
+    scene
+        .palette_key(key, &mut Damage::new(1280, 720).unwrap())
+        .unwrap();
+    assert!(scene.keyboard_move_is_active());
     assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
     let mut body = vec![0; MAX_SNAPSHOT_BYTES];
     assert_eq!(scene.sem1_encode(&mut body), Err(Error::Unsupported));

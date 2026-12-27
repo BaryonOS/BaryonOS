@@ -1403,6 +1403,17 @@ impl Scene {
             r.height + 2 * pad,
         )
     }
+    fn palette_field(&self, panel: Rect) -> Rect {
+        let s = self.scale;
+        let (small, body) = self.taller();
+        Rect::new(
+            panel.x + 24 * s as i32,
+            panel.y + ((48 + small) * s) as i32,
+            panel.width - 48 * s,
+            (32 + body) * s,
+        )
+    }
+
     fn palette_row(&self, index: usize) -> Option<Rect> {
         if !self.palette.open || index >= self.active_count || !self.palette_matches(index) {
             return None;
@@ -3893,6 +3904,7 @@ impl Scene {
         let strong = self.shell.font(Size::Body, Weight::Semibold, s);
         let (small_more, body_more) = self.taller();
         let sign = self.shell.wide(20);
+        let field = self.palette_field(r);
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
             .expect("validated workspace scale and nonempty palette");
         c.rounded_rect(r, 12 * s, p.border);
@@ -3921,23 +3933,19 @@ impl Scene {
             p.muted,
         );
         c.symbol(
-            Rect::new(
-                r.x + 24 * s as i32,
-                r.y + ((50 + small_more) * s) as i32,
-                sign * s,
-                sign * s,
-            ),
+            Rect::new(field.x, field.y + 2 * s as i32, sign * s, sign * s),
             Symbol::Search,
             p.accent,
         );
         c.text(
-            r.x + ((36 + sign) * s) as i32,
-            r.y + ((48 + small_more) * s) as i32,
+            field.x + ((12 + sign) * s) as i32,
+            field.y,
             if self.palette_query().is_empty() {
                 UI.find_window
             } else {
                 let query = self.palette_query();
-                crate::shell::visible_input(query, query.len(), body, r.width - (60 + sign) * s).0
+                crate::shell::visible_input(query, query.len(), body, field.width - (12 + sign) * s)
+                    .0
             },
             body,
             if self.palette_query().is_empty() {
@@ -3947,12 +3955,7 @@ impl Scene {
             },
         );
         c.fill_rect(
-            Rect::new(
-                r.x + 24 * s as i32,
-                r.y + ((80 + small_more + body_more) * s) as i32,
-                r.width - 48 * s,
-                s,
-            ),
+            Rect::new(field.x, field.y + field.height as i32, field.width, s),
             p.accent,
         );
         if self.first_palette_match().is_none() {
