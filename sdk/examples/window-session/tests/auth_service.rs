@@ -1197,6 +1197,25 @@ fn a_full_queue_loses_no_reply_no_session_and_no_lock() {
 }
 
 #[test]
+fn extra_copy_time_needs_an_answer_and_does_not_store_an_account() {
+    let mut computer = new(Model::default());
+    assert_eq!(computer.list(), Ok(vec![]));
+    let key = computer.enrol();
+    let steps = computer.world.borrow().steps;
+    computer.world.borrow_mut().now += (OFFER_SECS - 30) * HZ;
+    let id = computer.next_id();
+    let answer = computer.ask(wire::request(wire::EXTEND, id, &key.id.to_le_bytes()));
+    assert_eq!(answer.status, wire::GRANTED);
+    assert_eq!(answer.extra[0], 1);
+    let until = u64::from_le_bytes(answer.extra[1..].try_into().unwrap());
+    assert_eq!(computer.world.borrow().steps, steps);
+    assert_eq!(computer.list(), Ok(vec![]));
+    computer.world.borrow_mut().now = until - HZ;
+    assert_eq!(computer.confirm(&key.extra).status, wire::GRANTED);
+    assert_eq!(computer.list().unwrap().len(), 1);
+}
+
+#[test]
 fn a_recovery_key_never_reaches_the_screen_after_its_first_use_ended() {
     let mut computer = new(Model::default());
     computer.list().unwrap();

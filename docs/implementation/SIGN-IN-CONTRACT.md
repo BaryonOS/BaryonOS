@@ -246,7 +246,7 @@ outcome with reduced motion.
 
 ## 4. First use
 
-The service creates the first account in two exchanges, because the person must
+The service creates the first account in two required exchanges. The person must
 copy the recovery key before the account exists
 (ADR-O2-RECOVERY-20261210, item 5).
 
@@ -275,8 +275,9 @@ read would look free, and an enrolment would replace it.
    disk proves nothing, so the list stays `UNAVAILABLE` and first use stays closed: a
    second enrolment would replace the counter that the first record needs.
 4. Until the records are stored the account does not exist. Leaving the page, a
-   lock, a restart of the screen or of the service, or 10 minutes without a
-   match erases the name, the password and the recovery key.
+   lock, a restart of the screen or of the service, or reaching the copy
+   deadline erases the name, the password and the recovery key. The initial
+   deadline is ten minutes from receipt of `ENROL`.
    After the match a lock, a cancel or another screen ends the work before the next
    operation of the TPM. The lock is answered then, and the typed copy gets no answer.
    Once the write was sent, it completes, and the account exists.
@@ -295,15 +296,30 @@ older number; `abandon` ends everything before it. The screen waits 60 seconds
 for the key, 10 minutes for a matching copy and 345 seconds for the save after it.
 The initial check for empty records, the save and the read-back each have up to
 105 seconds. This leaves 30 seconds for other enrolment work. A wrong copy
-does not lengthen the 10 minutes, and a copy sent just before their end still gets
+does not change the deadline, and a copy sent just before their end still gets
 its 345 seconds. When the save has no answer or ends with `Rejected`, the screen says
 that the outcome is not known until the list is read; only an empty list means that
-no account was made. A clock that steps back ends first use. The two AUTH1 messages are
+no account was made. A clock that steps back ends first use. The two required AUTH1 messages are
 `ENROL` (6), with the name and the password, and `CONFIRM` (8), with the length
 and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,
 say that an account cannot be made on this machine now, restart and shut down
 only; `Rejected`, read the list again and say that the account was not made only when
 the list is empty.
+
+For #1257 the service also accepts an optional `EXTEND` (9) while the key
+awaits a copy. The screen must offer this only on explicit user action in
+the last minute. The body is the original `ENROL` request ID (u64, little
+endian). Each extension uses a request ID higher than the original and
+every previously granted extension. For the same screen, offer and lock
+epoch, the service adds 600 seconds to the existing deadline at most ten
+times. The `GRANTED` reply adds nine bytes after the snapshot, the new count
+(u8) followed by the absolute monotonic deadline in ticks (u64, little
+endian). The key reply is unchanged. The screen must keep its old deadline
+until a matching grant arrives. An early request, replay or exhausted
+allowance gets `INVALID`. A missing or expired offer gets `LOCKED`.
+A queued grant is checked again before delivery. No extension stores
+records, opens a session or changes the save timeout. The prompt and
+screen reader announcement require separate interaction evidence.
 
 `AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
 goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or

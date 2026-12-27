@@ -819,6 +819,69 @@ fn a_trial_start_ends_first_use_at_once() {
 }
 
 #[test]
+fn first_use_time_only_extends_on_a_current_explicit_request() {
+    let mut s = empty();
+    let text = offer(&mut s, 0);
+    let add = |id, enrol: u64| wire::request(EXTEND, id, &enrol.to_le_bytes()).unwrap();
+    let mut end = OFFER_SECS * HZ;
+    let warning = end - 60 * HZ;
+    assert_eq!(reply_of(send(&mut s, warning - 1, add(10, 5))).0, INVALID);
+    assert_eq!(reply_of(send(&mut s, warning, add(11, 6))).0, LOCKED);
+    assert_eq!(reply_of(send(&mut s, warning, confirm_msg(b""))).0, INVALID);
+    assert_eq!(s.draft.as_ref().unwrap().until, end);
+    for count in 1u8..=10 {
+        let now = end - 60 * HZ;
+        let msg = add(11 + u64::from(count), 5);
+        let (status, snap, extra) = reply_of(send(&mut s, now, msg));
+        assert_eq!((status, snap.failures), (GRANTED, 0));
+        assert_eq!(extra[0], count);
+        let until = u64::from_le_bytes(extra[1..].try_into().unwrap());
+        assert_eq!(until, end + OFFER_SECS * HZ);
+        assert_eq!(reply_of(send(&mut s, now, msg)).0, INVALID);
+        s.expire(end);
+        assert!(s.offers());
+        end += OFFER_SECS * HZ;
+        assert_eq!(s.draft.as_ref().unwrap().until, end);
+    }
+    assert_eq!(reply_of(send(&mut s, end - 1, add(22, 5))).0, INVALID);
+    assert_eq!(reply_of(send(&mut s, end, add(23, 5))).0, LOCKED);
+    assert!(!s.offers());
+    assert_eq!(reply_of(send(&mut s, end, confirm_msg(&text))).0, LOCKED);
+}
+
+#[test]
+fn a_late_extension_cannot_survive_a_lock_or_reach_another_offer() {
+    let now = OFFER_SECS * HZ - 1;
+    let msg = wire::request(EXTEND, 9, &5u64.to_le_bytes()).unwrap();
+    for len in [0, 7, 9] {
+        assert!(parse(&wire::request(EXTEND, 9, &[0; 9][..len]).unwrap()).is_none());
+    }
+    let mut s = empty();
+    offer(&mut s, 0);
+    let mut copy = msg;
+    assert!(matches!(
+        s.request(SURFACE + 1, now, EPOCH, &mut copy),
+        Step::Drop
+    ));
+    let mut copy = msg;
+    assert_eq!(
+        reply_of(s.request(SURFACE, now, LATER, &mut copy)).0,
+        LOCKED
+    );
+    let Step::Reply(mut waiting) = send(&mut s, now, msg) else {
+        panic!()
+    };
+    assert_eq!(decode(waiting).0, GRANTED);
+    let later = now + OFFER_SECS * HZ;
+    assert_eq!(reply_of(send(&mut s, later, msg)).0, INVALID);
+    assert_eq!(reply_of(send(&mut s, later, lock_msg())).0, GRANTED);
+    s.recheck(later, &mut waiting);
+    assert_eq!(decode(waiting).0, LOCKED);
+    assert!(decode(waiting).2.is_empty());
+    assert_eq!(reply_of(send(&mut s, later, msg)).0, LOCKED);
+}
+
+#[test]
 fn first_use_has_two_exchanges_and_nothing_partial() {
     let mut s = empty();
     // No random device: nothing waits.
