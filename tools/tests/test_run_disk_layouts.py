@@ -114,7 +114,7 @@ class SaveTests(unittest.TestCase):
         self.assertEqual(self.machine().save_and_shutdown(1, False), ([], "shutdown"))
 
     def test_shutdown_rejects_an_unfinished_ack(self):
-        for tail in (b"SAVE:ACK:COUNT:2\n", b"SAVE:ACK:COUNT:2"):
+        for tail in (b"SAVE:ACK:COUNT:2\n", b"SAVE:ACK:COUNT:2", b"SAVE:A", b"SAVE:AC\r\n"):
             with self.subTest(tail=tail), self.assertRaises(ValueError):
                 self.machine(saved=self.ACK, tail=tail).save_and_shutdown(1)
 

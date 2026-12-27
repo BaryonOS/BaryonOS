@@ -391,7 +391,9 @@ class Machine:
         self.pause(1)
         status = self.control.command("query-status")["status"]
         final = self.kernel()
-        if not final.startswith(saved) or b"SAVE:ACK:" in final[len(saved):]:
+        shutdown = cold.normalise_serial(final[len(saved):])
+        if (not final.startswith(saved) or b"SAVE:ACK:" in shutdown
+                or any(line and b"SAVE:ACK:".startswith(line) for line in shutdown.splitlines())):
             raise ValueError("save acknowledgements changed during shutdown")
         return acks, status
 
