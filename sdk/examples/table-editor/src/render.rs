@@ -1,6 +1,6 @@
 //! The table of an [`Editor`] in the shared font and colours of `ui/graphics`. Pure
 //! and deterministic, so the native shell and the host oracle draw the same bytes.
-use crate::editor::{Editor, Refusal};
+use crate::editor::{parse_number, Editor, Kind, Refusal};
 use crate::Error;
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -17,7 +17,8 @@ use nieuw_os_graphics::{
 };
 use nieuw_os_spreadsheet::{
     decimal::{self, Evaluation},
-    reference_ranges, Address, Calculation, Error as CalculationError, Value, MAX_ROWS,
+    reference_ranges, typed_number, Address, Calculation, Cell, Error as CalculationError, Value,
+    MAX_ROWS,
 };
 
 /// The colours of one theme: the shared palette and the tokens that it lacks.
@@ -257,6 +258,7 @@ fn calculate(
     visible: (usize, usize),
     font: Font,
     room: u32,
+    draft: Option<(Address, &str)>,
 ) -> Result<Vec<Shown>, CalculationError> {
     let mut cells = Vec::new();
     let formulas = || {
@@ -273,7 +275,10 @@ fn calculate(
     if count == 0 {
         return Ok(cells);
     }
-    let mut calculation = Calculation::new(|at| editor.input(at))?;
+    let mut calculation = Calculation::new(|at| match draft {
+        Some((source, text)) if source == at => Cell::Input(text),
+        _ => editor.input(at),
+    })?;
     cells.try_reserve_exact(count)?;
     for (place, at) in formulas() {
         let result = calculation.value(at);
@@ -285,6 +290,25 @@ fn calculate(
     Ok(cells)
 }
 
+/// Only valid numeric drafts in an editable input can stand in for the
+/// original. Do not predict a rejected edit or a change to a literal header.
+fn proposal(editor: &Editor) -> Option<(Address, &str)> {
+    let (row, column) = editor.cursor();
+    let at = Address::new(column, row + 1)?;
+    let Cell::Input(original) = editor.input(at) else {
+        return None;
+    };
+    let text = editor.draft()?;
+    if text == original
+        || editor.refusal().is_some()
+        || (editor.kind(column) == Some(Kind::Number) && parse_number(text).is_err())
+    {
+        return None;
+    }
+    typed_number(text)?.ok()?;
+    Some((at, text))
+}
+
 /// A copy, so that a frame does not keep the results of the editor borrowed.
 fn results(
     editor: &Editor,
@@ -292,6 +316,7 @@ fn results(
     visible: (usize, usize),
     font: Font,
     room: u32,
+    marks: &mut [u16; MAX_ROWS],
 ) -> Option<Vec<Shown>> {
     let mut results = editor.results.borrow_mut();
     let key = Some((
@@ -304,10 +329,30 @@ fn results(
     if results.key != key {
         // The old results free their memory first.
         *results = Results::default();
-        results.cells = calculate(editor, first, visible, font, room).ok();
+        results.cells = calculate(editor, first, visible, font, room, None).ok();
         results.key = key;
     }
     let cells = results.cells.as_ref()?;
+    // The preview takes the place of the frame copy. Same visible formulas
+    // and order, only the input to the calculation changes. The cache keeps
+    // the committed cells, also when the preview runs out of memory.
+    if let Some(draft) = proposal(editor) {
+        if let Ok(mut preview) = calculate(editor, first, visible, font, room, Some(draft)) {
+            for (new, old) in preview.iter_mut().zip(cells) {
+                let (row, column) = old.at;
+                if (usize::from(row), usize::from(column)) == editor.cursor() {
+                    *new = *old;
+                } else if new.text.as_str() != old.text.as_str()
+                    || new.number != old.number
+                    || new.cut != old.cut
+                    || new.error != old.error
+                {
+                    marks[usize::from(row)] |= 1 << column;
+                }
+            }
+            return Some(preview);
+        }
+    }
     let mut copy = Vec::new();
     copy.try_reserve_exact(cells.len()).ok()?;
     copy.extend_from_slice(cells);
@@ -524,6 +569,37 @@ pub struct Frame<'a> {
     first_column: usize,
 }
 
+/// A proposed result has gaps on every side, unlike an input reference.
+fn dashed(canvas: &mut Canvas<'_>, place: Rect, edge: u32, color: u32) {
+    let dash = 4 * edge;
+    for x in (0..place.width).step_by((2 * dash) as usize) {
+        for y in [0, place.height - edge] {
+            canvas.fill_rect(
+                Rect::new(
+                    place.x + x as i32,
+                    place.y + y as i32,
+                    dash.min(place.width - x),
+                    edge,
+                ),
+                color,
+            );
+        }
+    }
+    for y in (0..place.height).step_by((2 * dash) as usize) {
+        for x in [0, place.width - edge] {
+            canvas.fill_rect(
+                Rect::new(
+                    place.x + x as i32,
+                    place.y + y as i32,
+                    edge,
+                    dash.min(place.height - y),
+                ),
+                color,
+            );
+        }
+    }
+}
+
 /// Shared by drawing and keyboard navigation before the first frame.
 pub(crate) fn row_layout(height: u32, scale: Scale) -> (Font, u32, u32, usize) {
     let font = scale.font(Size::Small, Weight::Regular);
@@ -556,15 +632,16 @@ impl<'a> Frame<'a> {
         let cursor = editor.cursor();
         let first_row = first(editor.view().0, cursor.0, table.rows(), rows_visible);
         let first_column = first(editor.view().1, cursor.1, table.columns(), columns_visible);
+        let mut references = [0u16; MAX_ROWS];
         let results = results(
             editor,
             (first_row, first_column),
             (rows_visible, columns_visible),
             font,
             room,
+            &mut references,
         );
         const _: () = assert!(nieuw_os_spreadsheet::MAX_COLUMNS == u16::BITS as usize);
-        let mut references = [0u16; MAX_ROWS];
         if editor.draft().is_none()
             && Address::new(cursor.1, cursor.0 + 1).is_some_and(|at| editor.has_formula(at))
         {
@@ -706,11 +783,15 @@ impl<'a> Frame<'a> {
                 // The selected cell has a solid double-width border instead.
                 let edge = self.scale.display();
                 let reference = look.reference();
-                canvas.stroke_rounded_rect(place, 0, edge, reference);
-                canvas.fill_rect(
-                    Rect::new(place.x + edge as i32, place.y + edge as i32, 8 * edge, edge),
-                    reference,
-                );
+                if self.editor.draft().is_some() {
+                    dashed(canvas, place, edge, reference);
+                } else {
+                    canvas.stroke_rounded_rect(place, 0, edge, reference);
+                    canvas.fill_rect(
+                        Rect::new(place.x + edge as i32, place.y + edge as i32, 8 * edge, edge),
+                        reference,
+                    );
+                }
             }
             let room = place.width - 2 * pad as u32;
             let result = result(&self.results, at);

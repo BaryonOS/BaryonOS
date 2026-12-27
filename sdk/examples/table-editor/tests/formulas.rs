@@ -1043,3 +1043,40 @@ fn the_complete_formula_stands_above_unambiguous_names() {
         assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
     }
 }
+
+#[test]
+fn numeric_drafts_preview_changed_dependents_without_touching_the_saved_cells() {
+    let csv = "N,M,Total\n1,2,=A2+B2\n3,=A2*0,=C2*2\n";
+    let mut editor = document(csv);
+    select(&mut editor, 1, 0);
+    let (w, h) = size(3, 3, 1);
+    let original = Picture::of(&Frame::new(&editor, w, h, 1), (w, h));
+    keys(&mut editor, &[Digit4]);
+    for scale in [1, 2] {
+        let window = size(3, 3, scale);
+        let grid = Frame::new(&editor, window.0, window.1, scale);
+        assert_eq!(place(&grid, window, scale, 1, 2), number("6"));
+        assert_eq!(place(&grid, window, scale, 2, 2), number("12"));
+        let image = Picture::of(&grid, window);
+        for ((row, column), rect) in grid.cells() {
+            let (x, y) = (rect.x as u32, rect.y as u32);
+            assert_eq!(image.at(x, y) == LOOK.reference(), row > 0 && column == 2);
+            assert_ne!(image.at(x + 5 * scale, y), LOOK.reference());
+        }
+    }
+    assert_eq!(editor.edits(), 0);
+    assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+    keys(&mut editor, &[Digit2]);
+    assert_eq!(
+        place(&Frame::new(&editor, w, h, 1), (w, h), 1, 2, 2),
+        number("88")
+    );
+    keys(&mut editor, &[X]);
+    assert_eq!(
+        place(&Frame::new(&editor, w, h, 1), (w, h), 1, 2, 2),
+        number("6")
+    );
+    keys(&mut editor, &[Escape]);
+    assert!(Picture::of(&Frame::new(&editor, w, h, 1), (w, h)) == original);
+    assert_eq!(editor.edits(), 0);
+}
