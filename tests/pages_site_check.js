@@ -144,4 +144,52 @@ expect("conflict needs a choice", [office.status.dataset.state, office.network.h
 office.keep.onclick();
 expect("both copies kept", [office.status.dataset.state, office.network.hidden, focused], ["resolved", false, "network"]);
 
+// Turning suggestions off must not undo an explicit grouping or move the items.
+{
+  const controls = {};
+  for (const id of ["interactive", "board", "feedback", "instructions", "position", "item",
+    "suggestion", "actions", "join", "reject", "worksheet", "unlink", "reset", "toggle"]) {
+    controls[id] = element({ focus() { focused = id; } });
+  }
+  const lines = [element(), element()];
+  controls.worksheet.hidden = true;
+  controls.worksheet.querySelectorAll = () => lines;
+  controls.toggle.dataset = { on: "Enable", off: "Disable" };
+  controls.suggestion.dataset.disabled = "Off";
+  const tiles = ["budget", "space", "quote"].map(name => element({
+    dataset: { pair: "cost", detail: name },
+    hasAttribute: attr => attr === (name === "space" ? "data-space" : "data-item"),
+    focus() { focused = name; },
+  }));
+  const slots = controls.board.children = tiles.map((tile, index) => {
+    const slot = element({
+      dataset: { slot: index + 1 },
+      append(child) { this.firstElementChild = child; child.parentElement = this; },
+    });
+    slot.append(tile);
+    return slot;
+  });
+  const script = require("path").join(require("path").dirname(process.argv[3]), "gravity.js");
+  new Function("document", require("fs").readFileSync(script, "utf8"))({
+    getElementById: id => controls[id.slice("gravity-".length)],
+  });
+  tiles[1].onclick();
+  controls.join.onclick();
+  expect("grouping focuses separate", focused, "unlink");
+  for (const next of ["Enable", "Disable", "Enable"]) {
+    controls.toggle.focus();
+    controls.toggle.onclick();
+    expect("only suggestions change", [controls.toggle.textContent, controls.worksheet.hidden,
+      controls.board.hidden, controls.actions.hidden, focused], [next, false, true, true, "toggle"]);
+    expect("group contents", lines.map(line => line.textContent), ["budget", "quote"]);
+  }
+  controls.unlink.onclick();
+  expect("separating preserves placement", slots.map(slot => slot.firstElementChild.dataset.detail),
+    ["space", "budget", "quote"]);
+  expect("separating respects disabled suggestions", [controls.board.hidden, controls.worksheet.hidden,
+    controls.actions.hidden, controls.suggestion.textContent, focused], [false, true, true, "Off", "budget"]);
+  controls.toggle.onclick();
+  expect("suggestions available again", controls.actions.hidden, false);
+}
+
 process.exitCode = failures ? 1 : 0;

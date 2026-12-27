@@ -28,7 +28,7 @@
     const suggestion = get("suggestion");
     suggestion.textContent = !active ? suggestion.dataset.disabled : !partner ? suggestion.dataset.rejected :
       partner.textContent + " · " + board.dataset[pair];
-    get("actions").hidden = !partner;
+    get("actions").hidden = !sheet.hidden || !partner;
   }
 
   function place(space) {
@@ -118,7 +118,6 @@
   toggle.onclick = () => {
     active = !active;
     toggle.textContent = active ? toggle.dataset.off : toggle.dataset.on;
-    group(false);
     select(selected);
   };
   get("reset").onclick = () => {

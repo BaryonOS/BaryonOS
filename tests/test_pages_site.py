@@ -387,6 +387,19 @@ class PagesSiteTests(unittest.TestCase):
             self.assertEqual(len(labels), 4, path)
             self.assertEqual([n for n, text in notes if text.strip()], ["1", "2", "3", "4"], path)
 
+    def test_local_search_includes_only_available_example_introductions(self):
+        for language in self.builder.active_languages():
+            index = {entry["route"]: entry["text"] for entry in self.builder.search_entries(language)}
+            for name, (slug, _) in self.builder.INTERACTIVE_TOPICS.items():
+                route = language.url(self.builder.topic_route(slug))
+                key = "org" if name == "organisation" else name
+                for field in ("title", "intro"):
+                    self.assertIn(language.text(f"{key}.{field}"), index[route], (language.code, key))
+            del language.translated["adaptive.allow"]
+            text = " ".join(entry["text"] for entry in self.builder.search_entries(language))
+            self.assertNotIn(language.text("adaptive.intro"), text)
+            self.assertNotIn(language.text("day.intro"), text)
+
     def test_day_links_reach_local_examples_and_require_a_complete_route(self):
         languages = self.builder.active_languages()
         for language in languages:

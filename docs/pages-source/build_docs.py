@@ -442,6 +442,26 @@ def search_page(language):
     )
 
 
+def localized_examples(language):
+    """Use the same availability and linking rules for pages and local search."""
+    examples = {}
+    for name, (topic, _) in INTERACTIVE_TOPICS.items():
+        if topic_route(topic) not in language.routes:
+            continue
+        demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
+        keys = demo.get_identifiers()
+        if language.translated.keys() >= set(keys):
+            examples[name] = demo.substitute({key: language.html(key) for key in keys})
+    if "day" in examples:
+        # Never offer a shortcut to a missing local example.
+        targets = {"adaptive", "resume", "assistant", "gravity", "project", "organisation", "xray"}
+        if targets <= examples.keys():
+            examples["day"] = PAGE_LINK.sub(lambda link: link[1] + language.url(link[2]), examples["day"])
+        else:
+            del examples["day"]
+    return examples
+
+
 def search_entries(language):
     entries = [
         {
@@ -471,11 +491,17 @@ def search_entries(language):
             "text": source_text(language.bodies["/contribute/"]),
         },
     ]
+    # Index the static introduction, never a simulated outcome or control state.
+    introductions = {}
+    for name in localized_examples(language):
+        slug, _ = INTERACTIVE_TOPICS[name]
+        key = "org" if name == "organisation" else name
+        introductions.setdefault(slug, []).extend((language.text(f"{key}.title"), language.text(f"{key}.intro")))
     entries.extend({
         "title": language.text(f"topic.{slug}.title"),
         "route": topic_route(slug),
         "summary": language.text(f"topic.{slug}.summary"),
-        "text": source_text(language.bodies[topic_route(slug)]),
+        "text": " ".join([source_text(language.bodies[topic_route(slug)]), *introductions.get(slug, [])]),
     } for slug in TOPICS)
     for entry in entries:
         entry["route"] = language.url(entry["route"])
@@ -626,21 +652,7 @@ def render_language(language, languages, assets):
                 f'<p><a class="btn" href="{destination}">{link}[[i-fwd]]</a></p>',
             ),
         )
-    examples = {}
-    for name, (topic, _) in INTERACTIVE_TOPICS.items():
-        if topic_route(topic) not in language.routes:
-            continue
-        demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
-        keys = demo.get_identifiers()
-        if language.translated.keys() >= set(keys):
-            examples[name] = demo.substitute({key: html(key) for key in keys})
-    if "day" in examples:
-        # Never offer a shortcut to a missing local example.
-        targets = {"adaptive", "resume", "assistant", "gravity", "project", "organisation", "xray"}
-        if targets <= examples.keys():
-            examples["day"] = PAGE_LINK.sub(lambda link: link[1] + language.url(link[2]), examples["day"])
-        else:
-            del examples["day"]
+    examples = localized_examples(language)
     for slug in TOPICS:
         route, title = topic_route(slug), f"topic.{slug}.title"
         if route not in language.routes:
