@@ -221,6 +221,68 @@ impl Desk {
         events
     }
 }
+#[test]
+fn app_navigation_is_reachable_on_every_layout_and_never_added_to_other_boards() {
+    use nieuw_os_window_session::keyboard::Layout;
+    let navigation = [
+        (Key::Up, PhysicalKey::Up, "Up"),
+        (Key::Down, PhysicalKey::Down, "Down"),
+        (Key::Tab, PhysicalKey::Tab, "Tab"),
+        (Key::Escape, PhysicalKey::Escape, "Escape"),
+    ];
+    for size @ (w, h, s) in SIZES {
+        let mut desk = Desk::new(size);
+        desk.open();
+        let front = desk.scene.focused;
+        desk.click(Key::Shift);
+        desk.click(Key::Tab);
+        assert_eq!(desk.keys(front), whole(PhysicalKey::Tab, true));
+        for mode in [Layout::Abc, Layout::Numbers, Layout::Symbols] {
+            match mode {
+                Layout::Abc => (),
+                Layout::Numbers => {
+                    desk.click(Key::Numbers);
+                }
+                Layout::Symbols => {
+                    desk.click(Key::Symbols);
+                }
+            }
+            let board = Keyboard::new(w, h, s, mode, false);
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+            for (index, (key, _, name)) in navigation.into_iter().enumerate() {
+                for other in [
+                    board,
+                    board.private(true),
+                    board.private(true).for_app(true),
+                ] {
+                    assert!(other.keys().all(|(k, _)| k != key));
+                }
+                let rect = desk.cap(key);
+                assert!(rect.width >= 44 * s);
+                let node = nodes[..count]
+                    .iter()
+                    .find(|n| n.id == sem1::KEY + 13 + index as u32)
+                    .unwrap();
+                assert_eq!(node.label, name);
+                assert_eq!(
+                    (
+                        node.bounds.x,
+                        node.bounds.y,
+                        node.bounds.width,
+                        node.bounds.height
+                    ),
+                    (rect.x as u32, rect.y as u32, rect.width, rect.height)
+                );
+            }
+            for (key, physical, _) in navigation {
+                desk.click(key);
+                assert_eq!(desk.keys(front), whole(physical, false));
+            }
+        }
+    }
+}
+
 /// The press and the release of a key, with left Shift or with no modifier at all.
 fn whole(key: PhysicalKey, shift: bool) -> [Raw; 2] {
     [1, 3].map(|action| [1, action, key as u8, 0, u8::from(shift), 0])

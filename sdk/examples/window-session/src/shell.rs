@@ -4333,7 +4333,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
                 self.upper = false;
             }
-            Key::Left | Key::Right => {}
+            Key::Left | Key::Right | Key::Up | Key::Down | Key::Tab | Key::Escape => {}
         }
         Command::None
     }

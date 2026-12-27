@@ -60,11 +60,11 @@ pub const COUNTDOWN: u32 = 58;
 pub const STICKY: u32 = 70;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
-/// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
+/// Controls occupy 0–16 for apps, 0–9 elsewhere. Printable keys use their code point.
 pub const KEY: u32 = 1000;
-/// Includes the Search panel, its results and up to 47 keyboard buttons,
+/// Includes up to 53 app keys or the Search panel with results and up to 47 keys,
 /// and four keys that stay down.
 pub const MAX_SHELL_NODES: usize = 68;
 
@@ -111,6 +111,10 @@ impl<'a> Out<'_, 'a> {
                 Key::Device => (1, UI.system_keyboard),
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
+                Key::Up => (13, "Up"),
+                Key::Down => (14, "Down"),
+                Key::Tab => (15, "Tab"),
+                Key::Escape => (16, "Escape"),
                 Key::Shift => (4, UI.shift),
                 Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
