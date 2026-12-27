@@ -587,6 +587,19 @@ impl<'a> View<'a> {
         canvas.stroke_rounded_rect(panel, radius, 1 * self.scale, self.look.line_strong);
     }
 
+    // Keep the search and its result on their own lines, even in the lowest window.
+    fn search_heading(&self, result: Option<Action>, labels: &Labels) -> &'static str {
+        match result {
+            Some(Action::Undo) if self.unavailable.contains(&result) => {
+                labels.sheets_nothing_to_undo
+            }
+            Some(Action::Redo) if self.unavailable.contains(&result) => {
+                labels.sheets_nothing_to_redo
+            }
+            _ => labels.search,
+        }
+    }
+
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
         if ask == Ask::Menu {
             let (x, y, width, height, _) = self.menu();
@@ -627,7 +640,7 @@ impl<'a> View<'a> {
             return;
         }
         if let Some((query, result)) = self.search {
-            line(UI.search, strong);
+            line(self.search_heading(result, &UI), strong);
             line(query, plain);
             line(
                 result.map_or(UI.fs_no_matches, |action| {
@@ -799,6 +812,40 @@ mod tests {
             width: 320,
             height,
             scale: scale.into(),
+        }
+    }
+
+    #[test]
+    fn search_explains_only_unavailable_history_actions_without_clipping() {
+        use Action::*;
+        for labels in [&ENGLISH, &DUTCH] {
+            for (action, reason) in [
+                (Undo, labels.sheets_nothing_to_undo),
+                (Redo, labels.sheets_nothing_to_redo),
+            ] {
+                for (width, height) in [(320, 183), (640, 360)] {
+                    for display in [1, 2] {
+                        let mut v =
+                            view(Some(Ask::Find), &[Menu, Pin, Keep], None, display, height);
+                        v.width = width;
+                        v.unavailable = [Some(Undo), Some(Redo), Some(PinsFull)];
+                        let text = v.search_heading(Some(action), labels);
+                        assert_eq!(text, reason);
+                        let (_, _, panel, _, pad, _) = v.panel();
+                        let room = panel - 2 * pad;
+                        for step in nieuw_os_graphics::scale::TEXT_STEPS {
+                            v.scale =
+                                Scale::fitting(display, step, (2560, 1440), (320, 183)).unwrap();
+                            let font = v.font(Size::Body, Weight::Semibold);
+                            assert_eq!(fit(text, font, room * v.scale), (text, false));
+                        }
+                        assert_eq!(v.search_heading(None, labels), labels.search);
+                        assert_eq!(v.search_heading(Some(InsertRow), labels), labels.search);
+                        v.unavailable = [None, None, Some(PinsFull)];
+                        assert_eq!(v.search_heading(Some(action), labels), labels.search);
+                    }
+                }
+            }
         }
     }
 

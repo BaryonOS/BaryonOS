@@ -2838,6 +2838,16 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Niets om ongedaan te maken",
+   "source": "83290078",
+   "status": "machine-translated"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Niets om opnieuw te doen",
+   "source": "4aaf2710",
+   "status": "machine-translated"
+  },
   "sheets_pin": {
     "text": "Vastzetten",
     "source": "ff1cee74",

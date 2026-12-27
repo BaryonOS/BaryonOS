@@ -1918,6 +1918,14 @@
   "sheets_reopen": {
    "text": "Open it again from Files."
   },
+  "sheets_nothing_to_undo": {
+   "text": "Nothing to undo",
+   "context": "Why the Sheets history command is unavailable"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Nothing to redo",
+   "context": "Why the Sheets history command is unavailable"
+  },
   "sheets_pin": {
     "text": "Pin",
     "context": "Pin this Sheets command to the window title"
