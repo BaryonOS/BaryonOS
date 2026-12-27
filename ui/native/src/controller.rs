@@ -2682,6 +2682,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.status = if copying {
                     self.finish_copy(revision)
                 } else {
+                    if let Some((_, loaded)) = &mut self.place {
+                        *loaded = revision;
+                    }
                     Status::Saved { revision }
                 };
                 if self.app_close == AppClose::Saving {
@@ -2817,6 +2820,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// The stored copy gets the groups of the file it was made of.
     fn finish_copy(&mut self, revision: u64) -> Status {
+        self.place = None;
         self.history.clear();
         let grouped = match self.workspace.metadata.take() {
             Some(stat) if (stat.tags, stat.kind, stat.collection) != (0, 0, 0) => self

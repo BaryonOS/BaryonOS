@@ -3312,6 +3312,16 @@ fn files_resume_impl() {
             (expected, expected),
             "{case:?}"
         );
+        drop(h);
+        if matches!(case, Reopen::Same) {
+            ui.insert("x").unwrap();
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+            assert_eq!(ui.view().status, Status::Saved { revision: 2 });
+            ui.request_back().unwrap();
+            ui.open(0).unwrap();
+            assert_eq!((ui.view().caret, ui.view().anchor), (place + 1, place + 1));
+        }
         assert!(!ui.document().is_dirty());
     }
 }
