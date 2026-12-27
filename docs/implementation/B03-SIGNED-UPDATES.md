@@ -216,6 +216,11 @@ checks below. Only disposable QEMU files and the repository's TEST keys are used
   document, shut down, reopen it by name after a cold start, append one character
   and check both saved versions on disk. The installation itself ends with an
   immediate VM stop to test durability before any orderly shutdown.
+- With `--case usb-nvme`, the empty virtio case runs first. The next installation
+  uses a virtual xHCI USB medium and an NVMe target. Require one NVMe selection
+  and the same write order, disk checks and cold edits. Both installations check
+  the EFI loader and kernel against the signed desktop build manifest before
+  preparing the medium. This comparison does not establish Secure Boot trust.
 
 Keep the candidate, last verified image and recovery inputs distinct. The
 [release matrix](../FULL-TEST-RELEASE.md) still requires first use, account

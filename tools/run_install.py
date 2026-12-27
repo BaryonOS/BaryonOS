@@ -71,6 +71,7 @@ DATA = FIRST + install_disk.FIRMWARE + install_disk.STORE
 MIN_DATA = 131072  # sectors
 INSTALLS = {
     "empty": (_empty(SIZE), None, "installed"),
+    "usb-nvme": (_empty(SIZE), None, "installed"),
     "cut-content": (_cut(0), None, "installed"),
     "cut-table": (_cut(1), None, "installed"),
     "cut-second-table": (_cut(2), None, "installed"),
@@ -178,7 +179,6 @@ class Writes(desktop.net.RelinkFault):
 
 # The list does not offer these disks, so the person can agree to nothing.
 NOT_OFFERED = "installed", "too-small", "large-sectors"
-TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
 
 def said(case: str, lines: list[str]) -> list[str]:
@@ -186,6 +186,8 @@ def said(case: str, lines: list[str]) -> list[str]:
     for line in lines:
         if line.startswith("WINDOW:FAIL:"):
             raise ValueError(f"installation session failed: {line}")
+    if case == "usb-nvme" and [line for line in lines if line.startswith("NVME:")] != ["NVME:TARGET"]:
+        raise ValueError("the USB installation did not select the NVMe target exactly once")
     marks = [line for line in lines if line.startswith("INSTALLER:")]
     # install-plan wire::Message::Stopped distinguishes an occupied disk
     # (NotBlank) from an injected target I/O failure (Disk).
@@ -247,13 +249,18 @@ def install(case: str, good: Path | None, one: service.Bench, images: tuple[byte
     make(good, disk)
     log.open("xb").close()
     before = {path: digest(path) for path in (medium, disk)}
-    # The medium is the disk of this start, wherever it sits.
-    drives = [("medium", 10 if case == "smallest" else 9, 0, None), TARGET]
-    options = ",logical_block_size=4096,physical_block_size=4096" if case == "large-sectors" else ""
-    devices = tpm_args(one.tpm / one.control, directory)
-    with run_tpm.backend({}, one.tpm), layouts.started(
-            directory, 0, drives, one.qemu, one.timeout, {"target": install_order.drive("target", fail)},
-            f",serial={service.NAME}" + options, devices=devices) as machine:
+    bus = "usb" if case == "usb-nvme" else "virtio"
+    place = "0xa" if case == "smallest" else "0x9"
+    devices = ["-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img",
+               *service.medium.medium_device(bus, place, "NOS-MEDIUM"),
+               "-drive", install_order.drive("target", fail),
+               *service.target_device(one.transport, with_medium=True)]
+    if case == "large-sectors":
+        devices[-1] += ",logical_block_size=4096,physical_block_size=4096"
+    devices += tpm_args(one.tpm / one.control, directory)
+    with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
+            directory, 0, (), one.qemu, one.timeout, devices=devices, memory=service.medium.MEMORY,
+            base_env=one.env) as machine:
         machine.until(lambda: b"INSTALLER:START" in machine.kernel() or b"BOOT:FAIL:" in machine.lines())
         if b"BOOT:FAIL:" in machine.lines():
             raise ValueError("the loader refused the installation medium")
@@ -264,7 +271,7 @@ def install(case: str, good: Path | None, one: service.Bench, images: tuple[byte
         else:
             machine.until(lambda: b"INSTALLER:DONE" in machine.kernel() or b"INSTALLER:STOPPED" in machine.kernel())
             machine.pause(3)  # Time for a write after the end.
-        if "medium" in layouts.written(machine, drives):
+        if "medium" in layouts.written(machine, [("medium",), ("target",)]):
             raise ValueError("the installation medium was written")
         # No power-off: what the installer calls done must already be on the disk.
         layouts.quit_now(machine)
@@ -307,7 +314,8 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
         report = dict(schema_version=2, case=case, source_sha256=frozen, directory=directory.name, passed=False)
         try:
-            one = service.Bench(directory, env, qemu, roms, timeout)
+            one = service.Bench(directory, env, qemu, roms, timeout,
+                                target="nvme" if case == "usb-nvme" else "virtio")
             report["install"] = install(case, good, one, images)
             if case == "empty":
                 good = directory

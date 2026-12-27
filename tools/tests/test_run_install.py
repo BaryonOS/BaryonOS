@@ -252,6 +252,13 @@ class MarkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "WINDOW:FAIL:DISK_REQUEST"):
             ri.said("large-sectors", [*self.START, "WINDOW:FAIL:DISK_REQUEST", "WINDOW:CASE:PASS"])
 
+    def test_usb_install_must_select_the_nvme_target_once(self):
+        done = [*self.RIGHT, "INSTALLER:DONE"]
+        for wrong in ([], ["NVME:INSTALLED"], ["NVME:TARGET"] * 2):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                ri.said("usb-nvme", [*wrong, *done])
+        self.assertEqual(ri.said("usb-nvme", ["NVME:TARGET", *done]), done)
+
     def test_the_wrong_refusal_does_not_prove_the_requested_fault(self):
         for case in ("foreign-byte", "flush-fails"):
             with self.subTest(case=case), self.assertRaises(ValueError):
