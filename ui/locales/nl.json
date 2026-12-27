@@ -2899,9 +2899,9 @@
    "status": "ai-verified"
   },
   "sheets_gone_reference": {
-   "text": "verwijzing naar een verwijderde cel",
+   "text": "verwijzing naar verwijderde cel",
    "source": "0cab132f",
-   "status": "ai-verified"
+   "status": "machine-translated"
   },
   "sheets_unclear_comma": {
    "text": "onduidelijke komma; gebruik ;",

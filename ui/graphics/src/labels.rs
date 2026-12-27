@@ -810,7 +810,7 @@ catalog! {
     sheets_cycle: "circular cell reference", "circulaire celverwijzing";
     sheets_unknown_name: "unknown name", "onbekende naam";
     sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
-    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar verwijderde cel";
     sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
     sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
     sheets_no_numbers: "no numbers", "geen getallen";
