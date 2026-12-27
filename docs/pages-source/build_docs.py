@@ -223,6 +223,13 @@ def alternates(route, languages):
     return versions + [("x-default", SITE_URL + route)] if len(versions) > 1 else []
 
 
+def panel_header(language, target, label):
+    return (
+        f'<div class="panel-top"><strong>{label}</strong>'
+        f'<button type="button" popovertarget="{target}" popovertargetaction="hide">{language.html("language.close")}</button></div>'
+    )
+
+
 def language_chooser(current, route, languages):
     """The header button, its list and the note about translating, or nothing while English is the only language."""
     if len(languages) < 2:
@@ -244,7 +251,8 @@ def language_chooser(current, route, languages):
     lang = "" if key in current.translated else ' lang="en"'
     return (
         f'\n<button type="button" popovertarget="langs" aria-label="{current.code.upper()} · {heading}: {current.name}">[[sg-lang]]{current.code.upper()}</button>',
-        f'\n<nav id="langs" popover aria-label="{heading}"><div class="pagelist"><ul>\n{options}\n</ul></div></nav>',
+        f'\n<nav id="langs" popover aria-label="{heading}">'
+        f'{panel_header(current, "langs", heading)}<div class="panel-body pagelist"><ul>\n{options}\n</ul></div></nav>',
         f'\n<div class="stack">\n<h3>{heading}</h3>\n<p class="small quiet"{lang}>{current.html(key)}</p>\n</div>',
     )
 
@@ -294,6 +302,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         language_menu=language_menu,
         translation_note=translation_note,
         page="home" if route == "/" else route.strip("/").replace("/", "-"),
+        pages_header=panel_header(language, "pages", language.html("nav.pages")),
         pagelist=page_list(language, route),
         more_pages=more_pages(language, route),
         words=json_text({name: language.text(f"words.{name}") for name in WORDS}),

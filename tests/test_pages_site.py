@@ -75,11 +75,19 @@ class PagesSiteTests(unittest.TestCase):
             if '<html lang="en"' not in content:
                 continue
             with self.subTest(path=path):
-                self.assertEqual(content.count('popovertarget="pages"'), 2)
+                self.assertEqual(content.split('<nav id="pages"', 1)[0].count('popovertarget="pages"'), 2)
                 pages = content.split('<nav id="pages" popover', 1)[1].split("</nav>", 1)[0]
                 self.assertEqual(set(re.findall(r'<a href="([^"]*)"', pages)), listed | {self.builder.topic_route(slug) for slug in self.builder.TOPICS})
                 # The field that filters the list needs the script, so it stays hidden without it.
                 self.assertIn('<div class="filter" hidden>', pages)
+
+    def test_navigation_panels_offer_a_local_close_button_without_scripts(self):
+        for code, close in (("en", "Close"), ("nl", "Sluiten"), ("de", "Schließen"), ("fr", "Fermer"), ("es", "Cerrar")):
+            home = self.pages[SITE / ("" if code == "en" else code) / "index.html"]
+            for target in ("pages", "langs"):
+                with self.subTest(language=code, panel=target):
+                    panel = home.split(f'<nav id="{target}" popover', 1)[1].split("</nav>", 1)[0]
+                    self.assertIn(f'popovertarget="{target}" popovertargetaction="hide">{close}</button>', panel)
 
     def test_every_page_has_one_heading_and_one_next_step_that_leads_on(self):
         """The reading line: from every page one marked link leads on, and it ends at taking part."""
