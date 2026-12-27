@@ -477,12 +477,16 @@ fn header_distinguishes_an_unresponsive_window_from_a_confirmed_exit() {
     let mut damage = Damage::new(scene.width, scene.height).unwrap();
     scene.retire_leaf(1, &mut damage).unwrap();
     let header = scene.clipboard_notice_bounds();
-    let shows = |scene: &Scene, text: &str| {
-        drawn(scene)
+    let check = |scene: &Scene, expected: &str, stale: &str| {
+        let texts = drawn(scene);
+        assert!(texts
             .iter()
-            .any(|t| t.text == text && inside(t.ink, header))
+            .any(|t| t.text == expected && inside(t.ink, header)));
+        assert!(!texts
+            .iter()
+            .any(|t| t.text == stale && t.ink.intersects(header)));
     };
-    assert!(shows(&scene, UI.not_responding));
+    check(&scene, UI.not_responding, UI.app_stopped);
     scene.app_stopped(1);
-    assert!(shows(&scene, UI.app_stopped));
+    check(&scene, UI.app_stopped, UI.not_responding);
 }
