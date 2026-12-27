@@ -2495,7 +2495,11 @@ fn target_requires_a_presented_change_and_keeps_the_formula() {
     assert!(sheets.actions().contains(&Action::Target));
     sheets.choose(Action::Target);
     assert!(!View::new(&sheets, 320, 183, 1).target_visible());
-    keys(&mut sheets, &[Digit1, Digit2]);
+    keys(&mut sheets, &[Period, Period]);
+    assert_eq!(sheets.target_refusal(), Some(Refusal::NotANumber));
+    assert!(!sheets.actions().contains(&Action::UseTarget));
+    keys(&mut sheets, &[Backspace, Backspace, Digit1, Digit2]);
+    assert_eq!(sheets.target_refusal(), None);
     assert!(View::new(&sheets, 320, 183, 1).target_visible());
     let first = *sheets.target_proposal().unwrap();
     let tab = KeyboardEvent {

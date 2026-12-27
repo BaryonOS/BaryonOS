@@ -157,6 +157,7 @@ pub struct Editor {
     document: bool,
     /// Of this table only: another file comes with another `Editor`.
     pub(crate) results: RefCell<Results>,
+    target_available: core::cell::Cell<Option<(u64, Address, bool)>>,
     row: usize,
     column: usize,
     draft: Option<String>,
@@ -219,6 +220,7 @@ impl Editor {
             history: History::default(),
             unrecorded: false,
             generation: 1,
+            target_available: core::cell::Cell::new(None),
             edits: 0,
             refusals: 0,
         })
@@ -579,8 +581,17 @@ impl Editor {
     }
 
     pub fn can_target(&self) -> bool {
-        self.target_cell()
-            .is_some_and(|at| target::supported(at, |cell| self.input(cell)))
+        let Some(at) = self.target_cell() else {
+            return false;
+        };
+        if let Some((edits, selected, available)) = self.target_available.get() {
+            if edits == self.edits && selected == at {
+                return available;
+            }
+        }
+        let available = target::supported(at, |cell| self.input(cell));
+        self.target_available.set(Some((self.edits, at, available)));
+        available
     }
 
     pub fn target(&self, want: decimal::Value) -> Result<[Option<TargetChange>; 2], Refusal> {

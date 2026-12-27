@@ -61,3 +61,21 @@ fn current_choice_only_and_one_undo() {
     e.select((1, 2), (0, 0));
     assert_eq!(e.target(want).unwrap(), [None; 2]);
 }
+
+#[test]
+fn target_menu_tracks_selection_edits_and_undo() {
+    let mut e = editor();
+    e.set(1, 2, "=A2/B2").unwrap();
+    assert!(e.can_target());
+    e.select((1, 1), (0, 0));
+    assert!(!e.can_target());
+    e.select((1, 2), (0, 0));
+    assert!(e.can_target());
+    e.set(1, 1, "0").unwrap();
+    assert!(!e.can_target());
+    press(&mut e, PhysicalKey::Z, true);
+    assert!(e.can_target());
+    e.set(1, 0, "9999999999").unwrap();
+    e.set(1, 2, "=A2*B2").unwrap();
+    assert!(!e.can_target());
+}
