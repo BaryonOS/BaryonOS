@@ -1,4 +1,4 @@
-# AArch64 xHCI keyboard experiment
+# AArch64 xHCI keyboard and mouse experiment
 
 This freestanding guest runs the PCI inventory, xHCI controller and input queue
 in QEMU TCG. It uses no operating system, drives, network or passthrough.
@@ -22,11 +22,13 @@ starts with zeroed RAM at 0x40000000, a raw image at 0x40080000, a descending
 stack below 0x41000000 and private DMA pages starting at 0x42000000.
 
 The runner prints the evidence directory under the build tree. Expect
-`OWNED PREPARED READY PRESS RELEASE DETACH READY2 PRESS2 RELEASE2 DETACH2 STOP` on separate serial lines,
+`OWNED PREPARED READY PRESS RELEASE DETACH READY2 PRESS2 RELEASE2 DETACH2 MOUSE MOVE DOWN UP GONE STOP` on separate serial lines,
 a successful QMP trace and QEMU exit 0. The host waits for each edge before
 the next action so removal cannot supply the expected release. After A, a
 replacement keyboard on the same port must produce B under a newer device
-generation. The controller and input queue stay live throughout. STOP requires
+generation. A mouse must then reuse the same port under a third generation,
+report relative motion (-7, +5) and a left button press and release before
+removal. The controller and input queue stay live throughout. STOP requires
 a halted controller and verified PCI bus mastering disabled. A failure during
 DMA requests bus mastering off before reporting FAIL. The entire guest is
 discarded on timeout. No kernel boot, platform isolation or physical device

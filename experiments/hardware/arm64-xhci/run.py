@@ -14,7 +14,8 @@ from run_graphics import QmpPipe
 
 
 MARKERS = (b"OWNED", b"PREPARED", b"READY", b"PRESS", b"RELEASE", b"DETACH",
-           b"READY2", b"PRESS2", b"RELEASE2", b"DETACH2", b"STOP")
+           b"READY2", b"PRESS2", b"RELEASE2", b"DETACH2",
+           b"MOUSE", b"MOVE", b"DOWN", b"UP", b"GONE", b"STOP")
 
 
 def exercise(process, control, uart, deadline):
@@ -32,13 +33,26 @@ def exercise(process, control, uart, deadline):
             raise ValueError("Unexpected UART sequence")
         for marker in complete[seen:]:
             seen += 1
-            if marker in (b"OWNED", b"PREPARED", b"DETACH2", b"STOP"):
+            if marker in (b"OWNED", b"PREPARED", b"GONE", b"STOP"):
                 continue
             if seen != len(complete) or partial:
                 raise ValueError("Guest advanced before the corresponding QMP command")
             if marker == b"DETACH":
                 control.command("device_add", {"driver": "usb-kbd", "id": "keyboard2",
                                                "bus": "xhci.0", "port": "1"})
+            elif marker == b"DETACH2":
+                control.command("device_add", {"driver": "usb-mouse", "id": "mouse",
+                                               "bus": "xhci.0", "port": "1"})
+            elif marker == b"MOUSE":
+                control.command("input-send-event", {"events": [
+                    {"type": "rel", "data": {"axis": "x", "value": -7}},
+                    {"type": "rel", "data": {"axis": "y", "value": 5}},
+                ]})
+            elif marker in (b"MOVE", b"DOWN"):
+                button = {"button": "left", "down": marker == b"MOVE"}
+                control.command("input-send-event", {"events": [{"type": "btn", "data": button}]})
+            elif marker == b"UP":
+                control.command("device_del", {"id": "mouse"})
             elif marker in (b"RELEASE", b"RELEASE2"):
                 control.command("device_del", {"id": "keyboard2" if marker == b"RELEASE2" else "keyboard"})
             else:

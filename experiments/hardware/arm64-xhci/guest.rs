@@ -106,7 +106,7 @@ pub extern "C" fn check() -> ! {
 use nieuw_os_xhci_probe::controller::{
     pages_needed, Access, Controller, Event, Takeover, PAGE_BYTES,
 };
-use nieuw_os_xhci_probe::input::{Queue, KEY};
+use nieuw_os_xhci_probe::input::{Queue, BUTTON, KEY, MOVE};
 
 struct Guest;
 const DMA: u64 = 0x42000000;
@@ -189,6 +189,20 @@ fn run() {
     let mut id = None;
     let mut edges = 0;
     let mut previous = None;
+    let mut stage = 0;
+    type Edge = ([u8; 4], &'static [u8]);
+    let expected: [&[Edge]; 3] = [
+        &[([KEY, 4, 1, 0], b"PRESS\n"), ([KEY, 4, 0, 0], b"RELEASE\n")],
+        &[
+            ([KEY, 5, 1, 0], b"PRESS2\n"),
+            ([KEY, 5, 0, 0], b"RELEASE2\n"),
+        ],
+        &[
+            ([MOVE, (-7i8) as u8, 5, 0], b"MOVE\n"),
+            ([BUTTON, 0, 1, 0], b"DOWN\n"),
+            ([BUTTON, 0, 0, 0], b"UP\n"),
+        ],
+    ];
     while ms() - start < 10000 {
         if c.prepared() && !enabled {
             master(true);
@@ -202,37 +216,29 @@ fn run() {
                 if let Some((device, generation)) = previous {
                     assert_eq!(d.device, device);
                     assert!(d.generation > generation);
-                    report(b"READY2\n");
-                } else {
-                    report(b"READY\n");
                 }
+                report([b"READY\n".as_slice(), b"READY2\n", b"MOUSE\n"][stage]);
             }
             Some(Event::Input { device, changes }) => {
                 assert_eq!(id, Some(device));
                 q.change(changes);
                 while let Some(r) = q.pop() {
-                    assert!(edges < 2);
-                    let second = previous.is_some();
-                    assert_eq!(r, [KEY, if second { 5 } else { 4 }, 1 - edges, 0]);
-                    report(match (second, edges) {
-                        (false, 0) => b"PRESS\n",
-                        (false, _) => b"RELEASE\n",
-                        (true, 0) => b"PRESS2\n",
-                        (true, _) => b"RELEASE2\n",
-                    });
+                    let (record, marker) = expected[stage][edges];
+                    assert_eq!(r, record);
+                    report(marker);
                     edges += 1;
                 }
             }
             Some(Event::Removed(d)) => {
                 assert_eq!(id.take(), Some(d));
-                assert_eq!(edges, 2);
-                if previous.is_some() {
-                    report(b"DETACH2\n");
+                assert_eq!(edges, expected[stage].len());
+                report([b"DETACH\n".as_slice(), b"DETACH2\n", b"GONE\n"][stage]);
+                stage += 1;
+                if stage == expected.len() {
                     break;
                 }
                 previous = Some((d.device, d.generation));
                 edges = 0;
-                report(b"DETACH\n");
             }
             Some(Event::Refused { .. }) => panic!(),
         }
@@ -242,6 +248,6 @@ fn run() {
         assert!(ms() - start < 12000);
     }
     master(false);
-    assert!(previous.is_some() && id.is_none() && edges == 2);
+    assert!(stage == expected.len() && id.is_none());
     report(b"STOP\n");
 }
