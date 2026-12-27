@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "86355453764d0bada328c27a7bcb41d55d2e0e03",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-product-install-main",
+  "task": "Exercise the signed product installation, write order and cold document edits (#1209).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. This check covers disposable QEMU disks. Account creation, authenticated reopening, physical installation and independent recovery remain separate requirements."
+}
