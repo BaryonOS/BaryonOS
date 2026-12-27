@@ -400,6 +400,81 @@ pub fn typed_number(input: &str) -> Option<Result<Evaluation, decimal::Error>> {
     typed.then(|| decimal::evaluate(trimmed))
 }
 
+/// A pair of local references to this row, with the row numbers removed.
+/// Keep column anchors, but never reinterpret an absolute row as relative.
+fn row_pattern(formula: &str, at: Address) -> Option<(&str, char, &str)> {
+    let expression = formula.trim_start().strip_prefix('=')?;
+    let (a, rest) = expression.split_at(expression.find(['+', '-', '*', '/'])?);
+    fn column(operand: &str, at: Address) -> Option<&str> {
+        let name = operand.trim();
+        let source = reference(name).ok()?;
+        let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        (source.row() == at.row() && source.column() != at.column() && !prefix.ends_with('$'))
+            .then_some(prefix)
+    }
+    let b = &rest[1..];
+    Some((
+        column(a, at)?,
+        char::from(rest.as_bytes()[0]),
+        column(b, at)?,
+    ))
+}
+
+/// Suggest a calculation for a typed number between two matching formulas.
+/// Require another matching row on at least one side and reject conflicting
+/// formulas within the five-row window. Read at most five cells, never write.
+/// A suggestion is not evidence that the number is a mistake. Check its
+/// inputs and result again before acting on an explicit user choice.
+/// On false or error, no previous proposal remains in `out`.
+pub fn formula_gap<'a>(
+    at: Address,
+    input: impl Fn(Address) -> Cell<'a>,
+    out: &mut String,
+) -> Result<bool, Error> {
+    out.clear();
+    let Cell::Input(number) = input(at) else {
+        return Ok(false);
+    };
+    if number.len() > MAX_INPUT || !matches!(typed_number(number), Some(Ok(_))) {
+        return Ok(false);
+    }
+    let row = at.row();
+    let mut pattern = None;
+    let mut count = 0;
+    for offset in [-1, 1, -2, 2] {
+        let neighbor = row
+            .checked_add_signed(offset)
+            .and_then(|r| Address::new(at.column(), r));
+        let text = neighbor.map(&input);
+        let (Some(cell), Some(Cell::Input(text))) = (neighbor, text) else {
+            if offset.abs() == 1 {
+                return Ok(false);
+            }
+            continue;
+        };
+        if text.len() > MAX_INPUT {
+            return Ok(false);
+        }
+        if offset.abs() == 2 && !text.trim_start().starts_with('=') {
+            continue;
+        }
+        let Some(pair) = row_pattern(text, cell) else {
+            return Ok(false);
+        };
+        if *pattern.get_or_insert(pair) != pair {
+            return Ok(false);
+        }
+        count += 1;
+    }
+    if let Some((a, op, b)) = pattern.filter(|_| count >= 3) {
+        // At most =$A256+$B256, using only the verified ASCII references.
+        out.try_reserve(12)?;
+        let _ = write!(out, "={a}{row}{op}{b}{row}");
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 /// A formula cell in calculation, and the cells to calculate before it resumes.
 struct Frame {
     address: Address,

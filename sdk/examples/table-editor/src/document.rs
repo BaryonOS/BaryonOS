@@ -2,7 +2,7 @@
 //! cells live in [`Editor`]; [`DocumentSession`] holds the bytes as they were
 //! read or last sent. Every refusal keeps the cells.
 use crate::{
-    editor::{Editor, Refusal, NATIVE_LIMITS},
+    editor::{Editor, FormulaGap, Refusal, NATIVE_LIMITS},
     render::Look,
     Error as TableError, Table,
 };
@@ -71,6 +71,8 @@ pub enum Action {
 /// What is at a place of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
+    UseGap,
+    LeaveGap,
     Action(Action),
     /// A cell, and the first row and column in view.
     Cell((usize, usize), (usize, usize)),
@@ -491,6 +493,54 @@ impl<'a, T: Transport> Document<'a, T> {
         use crate::document_view::{fitting, grid_height};
         let scale = fitting(width, height, display, self.text_percent);
         self.cells.set_viewport(grid_height(height, scale), scale);
+    }
+
+    pub fn allows_gap(&self) -> bool {
+        self.is_open()
+            && self.write
+            && self.ask.is_none()
+            && matches!(self.notice(), None | Some(Notice::Unsaved | Notice::Saved))
+            && self
+                .session
+                .as_ref()
+                .is_some_and(|s| !(s.is_closed() || s.is_uncertain() || s.is_conflicted()))
+    }
+
+    pub fn formula_gap(&self) -> Option<FormulaGap> {
+        if !self.allows_gap() {
+            return None;
+        }
+        self.cells.formula_gap().ok().flatten()
+    }
+
+    /// The caller supplies only the proposal from the fully presented frame.
+    pub fn gap_key(&mut self, shown: &FormulaGap, event: KeyboardEvent) -> bool {
+        use PhysicalKey::*;
+        let m = event.modifiers;
+        if event.action != KeyAction::Press || m.shift() || m.alt() || m.super_key() {
+            return false;
+        }
+        let choice = match event.key {
+            Enter | KeypadEnter if m.control() => Target::UseGap,
+            Escape if !m.control() => Target::LeaveGap,
+            _ => return false,
+        };
+        self.answer_gap(shown, choice);
+        true
+    }
+
+    pub fn answer_gap(&mut self, shown: &FormulaGap, choice: Target) {
+        if !self.allows_gap() {
+            return;
+        }
+        let result = match choice {
+            Target::UseGap => self.cells.use_gap(shown),
+            Target::LeaveGap => self.cells.leave_gap(shown),
+            _ => return,
+        };
+        if let Err(reason) = result {
+            self.cells.report_refusal(reason);
+        }
     }
 
     pub fn key(&mut self, event: KeyboardEvent) {

@@ -7,9 +7,11 @@ use crate::{
     reserve, Error, Limits, Row, Table,
 };
 use alloc::{string::String, vec::Vec};
+use core::sync::atomic::{AtomicU64, Ordering};
 use core::{cell::RefCell, fmt::Write};
 use nieuw_os_spreadsheet::{
-    move_references, typed_number, Address, Cell, Error as FormulaError, Shift, MAX_INPUT,
+    decimal::Evaluation, formula_gap, move_references, typed_number, Address, Calculation, Cell,
+    Error as FormulaError, Shift, Value as Calculated, MAX_INPUT,
 };
 use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -99,7 +101,37 @@ fn is_formula(text: &str) -> bool {
     text.trim_start().starts_with('=')
 }
 
+/// A preview tied to one editor and one selection. It grants no write rights.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FormulaGap {
+    editor: u64,
+    generation: u64,
+    at: Address,
+    formula: String,
+    current: Evaluation,
+    proposed: Evaluation,
+}
+
+impl FormulaGap {
+    pub fn at(&self) -> Address {
+        self.at
+    }
+    pub fn formula(&self) -> &str {
+        &self.formula
+    }
+    pub fn current(&self) -> Evaluation {
+        self.current
+    }
+    pub fn proposed(&self) -> Evaluation {
+        self.proposed
+    }
+}
+
 pub struct Editor {
+    instance: u64,
+    // Dismissals never leave this editor, and expire on the next content edit.
+    left_at: u64,
+    left: Vec<u16>,
     table: Table,
     kinds: Vec<Kind>,
     /// An opened file: every cell below the header row can hold a formula.
@@ -147,7 +179,11 @@ impl Editor {
                 }
             }
         }
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         Ok(Self {
+            instance: NEXT.fetch_add(1, Ordering::Relaxed),
+            left_at: 0,
+            left: Vec::new(),
             table,
             kinds,
             document: false,
@@ -426,6 +462,96 @@ impl Editor {
         })
     }
 
+    /// Compute once for the selection, outside tile painting. Errors in the
+    /// proposed calculation (including cycles) suppress the offer.
+    pub fn formula_gap(&self) -> Result<Option<FormulaGap>, Refusal> {
+        if self.draft.is_some() || self.refusal.is_some() || self.unrecorded {
+            return Ok(None);
+        }
+        let Some(at) = Address::new(self.column, self.row + 1) else {
+            return Ok(None);
+        };
+        if self.left_at == self.edits
+            && self
+                .left
+                .get(self.row)
+                .is_some_and(|bits| bits & (1 << self.column) != 0)
+        {
+            return Ok(None);
+        }
+        let oom = Refusal::Table(Error::OutOfMemory);
+        let mut formula = String::new();
+        if !formula_gap(at, |cell| self.input(cell), &mut formula).map_err(|_| oom)? {
+            return Ok(None);
+        }
+        let Some(Ok(current)) = self
+            .table
+            .cell(self.row, self.column)
+            .and_then(typed_number)
+        else {
+            return Ok(None);
+        };
+        let mut preview = Calculation::new(|cell| {
+            if cell == at {
+                Cell::Input(&formula)
+            } else {
+                self.input(cell)
+            }
+        })
+        .map_err(|_| oom)?;
+        let proposed = match preview.value(at) {
+            Ok(Calculated::Number(value)) => value,
+            Err(FormulaError::OutOfMemory) => return Err(oom),
+            _ => return Ok(None),
+        };
+        Ok(Some(FormulaGap {
+            editor: self.instance,
+            generation: self.generation,
+            at,
+            formula,
+            current,
+            proposed,
+        }))
+    }
+
+    /// Reuse a preview only within the selection and editor that produced it.
+    pub fn gap_is_current(&self, gap: &FormulaGap) -> bool {
+        gap.editor == self.instance && gap.generation == self.generation
+    }
+
+    /// The caller checks document access just as for set. A changed selection
+    /// or document invalidates a previous choice, even after undo.
+    pub fn use_gap(&mut self, shown: &FormulaGap) -> Result<bool, Refusal> {
+        if self.formula_gap()?.as_ref() != Some(shown) {
+            return Ok(false);
+        }
+        self.history
+            .prepare()
+            .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+        self.set(self.row, self.column, shown.formula())?;
+        Ok(true)
+    }
+
+    pub fn leave_gap(&mut self, shown: &FormulaGap) -> Result<bool, Refusal> {
+        if self.formula_gap()?.as_ref() != Some(shown) {
+            return Ok(false);
+        }
+        if self.left_at != self.edits {
+            self.left.clear();
+            self.left_at = self.edits;
+        }
+        if self.left.len() <= self.row {
+            let count = self.row + 1;
+            self.left
+                .try_reserve_exact(count - self.left.len())
+                .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+            self.left.resize(count, 0);
+        }
+        self.left[self.row] |= 1 << self.column;
+        self.generation += 1;
+        Ok(true)
+    }
+
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
         if matches!(self.commit_cell(row, column, text)?, Change::Content) {
@@ -522,11 +648,14 @@ impl Editor {
                 self.refusal = None;
                 self.edits += 1;
             }
-            Err(refusal) => {
-                self.refusal = Some(refusal);
-                self.refusals += 1;
-            }
+            Err(refusal) => return self.report_refusal(refusal),
         }
+        self.generation += 1;
+    }
+
+    pub(crate) fn report_refusal(&mut self, refusal: Refusal) {
+        self.refusal = Some(refusal);
+        self.refusals += 1;
         self.generation += 1;
     }
 

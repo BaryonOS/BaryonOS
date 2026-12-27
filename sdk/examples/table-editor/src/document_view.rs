@@ -2,7 +2,8 @@
 //! the cells, in the colours of the system theme.
 use crate::{
     document::{Action, Ask, Document, Notice, Target},
-    render::{fit, write, Frame, Look},
+    editor::FormulaGap,
+    render::{fit, write, Frame, Gap, Look},
 };
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
@@ -81,6 +82,7 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
 
 pub struct View<'a> {
     cells: Option<Frame<'a>>,
+    gap: Option<Gap>,
     look: Look,
     sample: bool,
     name: &'a str,
@@ -112,14 +114,36 @@ impl<'a> View<'a> {
         height: u32,
         display: u32,
     ) -> Self {
+        Self::with_gap(
+            document,
+            width,
+            height,
+            display,
+            document.formula_gap().as_ref(),
+        )
+    }
+
+    /// The native renderer can reuse the same proposal for each batch of tiles.
+    pub fn with_gap<T: Transport>(
+        document: &'a Document<'_, T>,
+        width: u32,
+        height: u32,
+        display: u32,
+        gap: Option<&FormulaGap>,
+    ) -> Self {
         let scale = fitting(width, height, display, document.text_percent());
         let sample = document.is_sample();
         // No half-hidden cells behind a question, as in Files.
         let shown = sample || document.is_open();
         let shown = shown && matches!(document.ask(), None | Some(Ask::Menu));
+        let cells =
+            shown.then(|| Frame::new(document.cells(), width, grid_height(height, scale), scale));
+        let gap = gap
+            .filter(|_| document.ask().is_none() && document.allows_gap())
+            .and_then(|proposal| cells.as_ref()?.gap(proposal));
         Self {
-            cells: shown
-                .then(|| Frame::new(document.cells(), width, grid_height(height, scale), scale)),
+            cells,
+            gap,
             look: document.look(),
             sample,
             // Only the test profile has the sample, so its name is not translated.
@@ -250,6 +274,11 @@ impl<'a> View<'a> {
         )
     }
 
+    /// Offer shortcuts only while both choices and their consequences are visible.
+    pub fn gap_visible(&self) -> bool {
+        self.gap.is_some()
+    }
+
     /// The choice or the cell at a physical position.
     pub fn hit(&self, x: u32, y: u32) -> Option<Target> {
         let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32));
@@ -257,7 +286,19 @@ impl<'a> View<'a> {
             return Some(Target::Action(self.actions[at]));
         }
         let cells = self.cells.as_ref()?;
-        let at = cells.cell(x, y.checked_sub(window::BAR_HEIGHT * self.scale)?)?;
+        let y = y.checked_sub(window::BAR_HEIGHT * self.scale)?;
+        if let Some(gap) = &self.gap {
+            for (bounds, target) in gap
+                .buttons
+                .into_iter()
+                .zip([Target::UseGap, Target::LeaveGap])
+            {
+                if bounds.contains(x as i32, y as i32) {
+                    return Some(target);
+                }
+            }
+        }
+        let at = cells.cell(x, y)?;
         Some(Target::Cell(at, cells.view()))
     }
 
@@ -271,6 +312,9 @@ impl<'a> View<'a> {
         let bar = window::BAR_HEIGHT * self.scale;
         if let Some(cells) = &self.cells {
             cells.draw(&mut canvas, bar, &self.look);
+            if let Some(gap) = &self.gap {
+                cells.draw_gap(&mut canvas, bar, &self.look, gap);
+            }
         }
         if y < bar {
             self.bar(&mut canvas);
@@ -542,6 +586,7 @@ mod tests {
     ) -> View<'static> {
         View {
             cells: None,
+            gap: None,
             look: Look::DARK,
             sample: false,
             name: "A long name of a table that does not fit in the title.csv",
