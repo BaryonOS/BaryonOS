@@ -91,6 +91,37 @@ class InstallDiskTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not firmware, store and data"):
             disk.check(path, self.store)
 
+    def test_medium_requires_space_for_the_backup_table_before_creation(self):
+        path = self.path.with_name("short")
+        image = esp.product_image(b"kernel", b"loader")
+        first_free = esp.PART_START + disk.FIRMWARE + disk.STORE
+        for size in (SIZE + 1, (first_free + disk.TABLE) * 512):
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                disk.write(path, self.store, image, size, medium=True)
+            self.assertFalse(path.exists())
+        exact = (first_free + disk.TABLE + 1) * 512
+        disk.write(path, self.store, image, exact, medium=True)
+        self.assertEqual(path.stat().st_size, exact)
+
+    def test_copying_to_a_larger_capacity_requires_a_new_backup_table(self):
+        path = self.path.with_name("larger")
+        image = esp.product_image(b"kernel", b"loader")
+        disk.write(path, self.store, image, SIZE, medium=True)
+        bigger = SIZE + 4096
+        with path.open("r+b") as file:
+            file.truncate(bigger)
+        for capacity in (SIZE, bigger):
+            with self.subTest(capacity=capacity), self.assertRaises(ValueError):
+                disk.check_medium(path, capacity)
+        fitted = self.path.with_name("fitted")
+        disk.write(fitted, self.store, image, bigger, medium=True)
+        disk.check_medium(fitted, bigger)
+        with fitted.open("r+b") as file:
+            file.seek(-512, 2)
+            file.write(b"X")
+        with self.assertRaises(ValueError):
+            disk.check_medium(fitted, bigger)
+
     def test_every_structural_change_is_refused(self):
         def bounds(index, first=0, last=0):
             def change(entries):
