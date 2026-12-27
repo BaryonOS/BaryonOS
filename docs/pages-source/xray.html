@@ -1,0 +1,87 @@
+<section id="xray" class="chap" aria-labelledby="xray-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">${xray.label}</p>
+<h2 id="xray-title">${xray.title}</h2>
+<p class="js-only">${xray.intro}</p>
+</header>
+<div class="xray-panel">
+<label id="xray-choice" hidden>${xray.choose}
+<select id="xray-file" autocomplete="off">
+<option value="family">${xray.family}</option>
+<option value="friends">${xray.friends}</option>
+<option value="agency">${xray.agency}</option>
+<option value="student">${xray.student}</option>
+<option value="colleague">${xray.colleague}</option>
+<option value="guest">${xray.guest}</option>
+</select></label>
+<article data-file="family" aria-labelledby="xray-family">
+<h3 id="xray-family">${xray.family}</h3>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.familyShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.familyRoute}</dd>
+</dl>
+</article>
+<article data-file="friends" aria-labelledby="xray-friends">
+<h3 id="xray-friends">${xray.friends}</h3>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.friendsShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.friendsRoute}</dd>
+</dl>
+</article>
+<article data-file="agency" aria-labelledby="xray-agency">
+<h3 id="xray-agency">${xray.agency}</h3>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.agencyShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.agencyRoute}</dd>
+</dl>
+</article>
+<article data-file="student" aria-labelledby="xray-student">
+<h3 id="xray-student">${xray.student}</h3>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.studentShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.studentRoute}</dd>
+</dl>
+</article>
+<article data-file="colleague" aria-labelledby="xray-colleague">
+<h3 id="xray-colleague">${xray.colleague}</h3>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.colleagueShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.colleagueRoute}</dd>
+</dl>
+</article>
+<article data-file="guest" aria-labelledby="xray-guest">
+<h3 id="xray-guest">${xray.guest}</h3>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.guestShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.guestRoute}</dd>
+</dl>
+</article>
+<div id="xray-actions" hidden>
+<div id="xray-status" role="status" aria-atomic="true">
+<p id="xray-access" data-open="${xray.access}" data-closed="${xray.revoked}"></p>
+<p id="xray-updates" data-open="${xray.sync}" data-closed="${xray.stopped}"></p>
+</div>
+<div class="row">
+<button type="button" class="btn" id="xray-revoke">${xray.end}</button>
+<button type="button" class="btn" id="xray-sync">${xray.stop}</button>
+<button type="button" class="btn soft" id="xray-reset">${xray.reset}</button>
+</div>
+</div>
+<p>${xray.copies}</p>
+<p class="quiet">${xray.limits}</p>
+</div>
+</div>
+</section>

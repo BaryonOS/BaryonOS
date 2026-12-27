@@ -1043,6 +1043,171 @@
       "text": "Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.",
       "context": "Organisations page. Fictional design studio and print shop example.",
       "critical": true
+    },
+    "xray.label": {
+      "text": "Privacy X-Ray · Design proposal",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.title": {
+      "text": "Who can still open this file?",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.intro": {
+      "text": "Choose a fictional file. Try stopping updates or ending access. This example runs in this page and never opens your files.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.choose": {
+      "text": "Choose a file",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.family": {
+      "text": "Holiday photo",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.familyShare": {
+      "text": "You invited your family to view one beach photo until Sunday.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.familyRoute": {
+      "text": "The Photos app on your phone sends the picture to your home server. Family members view it on their tablets.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.friends": {
+      "text": "Birthday album",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.friendsShare": {
+      "text": "You sent friends a link to the album. Anyone with the link can see all twelve photos for a week.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.friendsRoute": {
+      "text": "Your laptop sends the album to a photo service. The service processes the pictures on its servers.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.agency": {
+      "text": "Permit application",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.agencyShare": {
+      "text": "You gave the permit office access to one signed form for thirty days so it can review your application.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.agencyRoute": {
+      "text": "Your computer sends the form to a secure mailbox. The office can save a copy in its own records.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.student": {
+      "text": "Course project",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.studentShare": {
+      "text": "You invited a fellow student to edit the project report until the course ends.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.studentRoute": {
+      "text": "A local sync service on your laptop sends edits to the university server. Your classmate edits a copy on another laptop.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.colleague": {
+      "text": "Meeting agenda",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.colleagueShare": {
+      "text": "You let a colleague read the agenda until the meeting ends. Your private notes stay on your laptop.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.colleagueRoute": {
+      "text": "The calendar app sends the agenda to the office server. Your colleague reads it on a phone.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.guest": {
+      "text": "Temporary guest pass",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.guestShare": {
+      "text": "You gave a visitor a link to the floor plan for two hours. Anyone with that link can view it until it expires.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.guestRoute": {
+      "text": "A local service on your computer sends the plan to the building server. The visitor opens the link in a browser.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.grant": {
+      "text": "Original permission",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.route": {
+      "text": "Where the file goes",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.access": {
+      "text": "Shared access is open.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.revoked": {
+      "text": "Access ended. The shared copy can no longer be opened through this permission.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": true
+    },
+    "xray.sync": {
+      "text": "Your device sends changes to the server.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.stopped": {
+      "text": "Updates stopped. The latest shared copy stays on the server.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": true
+    },
+    "xray.stop": {
+      "text": "Stop updates",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.end": {
+      "text": "End access",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.reset": {
+      "text": "Reset this example",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": false
+    },
+    "xray.copies": {
+      "text": "Ending access leaves updates to the server unchanged. Stopping updates leaves access unchanged. Neither action deletes copies already saved elsewhere.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": true
+    },
+    "xray.limits": {
+      "text": "This view shows known permissions. It cannot tell who has forwarded a link or saved a separate copy.",
+      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "critical": true
     }
   }
 }

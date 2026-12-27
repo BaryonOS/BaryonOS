@@ -76,6 +76,7 @@ GROUPS = {
     "verify": ["try", "hardware", "testing"],
     "project": ["workflow", "repository", "sources", "glossary"],
 }
+INTERACTIVE_TOPICS = {"organisations": ("organisation", "second"), "privacy": ("xray", "ask")}
 TOPICS = [slug for slugs in GROUPS.values() for slug in slugs]
 # The list behind "All pages": heading, then a page and the message that names it.
 PAGE_LIST = [
@@ -533,8 +534,8 @@ def render_assets():
     }
     return {
         **searches,
-        **{SITE / "assets" / name: (SOURCE / name).read_text(encoding="utf-8")
-           for name in ("organisation.js", "organisation.css")},
+        **{SITE / "assets" / f"{name}.{ext}": (SOURCE / f"{name}.{ext}").read_text(encoding="utf-8")
+           for name, _ in INTERACTIVE_TOPICS.values() for ext in ("js", "css")},
         SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
@@ -621,18 +622,19 @@ def render_language(language, languages, assets):
             continue
         body = chapter(language, slug)
         scripts, stylesheet = [], ""
-        if slug == "organisations":
-            demo = LayoutTemplate((SOURCE / "organisation.html").read_text(encoding="utf-8"))
+        if slug in INTERACTIVE_TOPICS:
+            name, anchor = INTERACTIVE_TOPICS[slug]
+            demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
             keys = demo.get_identifiers()
             if language.translated.keys() >= set(keys):
-                before, marker, after = body.partition('<section id="second"')
+                before, marker, after = body.partition(f'<section id="{anchor}"')
                 if not marker:
-                    raise ValueError(f"{language.code}: missing second office section")
+                    raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
                 body = before + demo.substitute({key: html(key) for key in keys}) + marker + after
-                script = source_hash(assets[SITE / "assets" / "organisation.js"].encode("utf-8"))
-                style = source_hash(assets[SITE / "assets" / "organisation.css"].encode("utf-8"))
-                scripts.append(f"organisation.js?v={script}")
-                stylesheet = f'  <link rel="stylesheet" href="/assets/organisation.css?v={style}">\n'
+                script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
+                style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
+                scripts.append(f"{name}.js?v={script}")
+                stylesheet = f'  <link rel="stylesheet" href="/assets/{name}.css?v={style}">\n'
         pages[output / route.strip("/") / "index.html"] = render_page(
             template, language, languages,
             route=route,
