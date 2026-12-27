@@ -1763,6 +1763,161 @@
       "text": "Only the note is kept. The suggested next step has been removed.",
       "context": "Local Assistant. Fictional activity suggestions on the future page.",
       "critical": false
+    },
+    "gravity.label": {
+      "text": "Data Gravity · Design proposal",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.title": {
+      "text": "What belongs together?",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.intro": {
+      "text": "A kitchen renovation has taken over this fictional desktop. Suggestions come from actions in this example. No file contents are read.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": true
+    },
+    "gravity.instructions": {
+      "text": "Drag an item towards its suggested partner. To move it, drop it on a free space. You can also select an item and then a free space by tapping or using the keyboard.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.layout": {
+      "text": "Kitchen renovation",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.space": {
+      "text": "Free space",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.budget": {
+      "text": "Budget",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.quote": {
+      "text": "Quote",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.plan": {
+      "text": "Floor plan",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.door": {
+      "text": "Door photo",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.tab": {
+      "text": "Tile shop tab",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.photo": {
+      "text": "Wall photo",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.budgetDetail": {
+      "text": "Budget window · Kitchen cabinets · 2,400 € available",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.quoteDetail": {
+      "text": "Quote document · Cabinets and fitting · 2,250 €",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.planDetail": {
+      "text": "Floor plan · Doorway · 90 cm",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.doorDetail": {
+      "text": "Kitchen photo · Door opens inwards",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.tabDetail": {
+      "text": "Browser tab · Blue kitchen tiles",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.photoDetail": {
+      "text": "Photo · Blue wall in the bathroom",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.cost": {
+      "text": "You opened the cabinet quote from the kitchen budget.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.size": {
+      "text": "You pinned the door photo to the floor plan.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.colour": {
+      "text": "You put the wall photo beside the tile shop tab. Does it belong to this kitchen?",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.join": {
+      "text": "Group these two",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.joined": {
+      "text": "Shared worksheet",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.unlink": {
+      "text": "Separate them",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.reject": {
+      "text": "These do not belong together",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.rejected": {
+      "text": "Suggestion dismissed for both items. Their positions stay the same.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.off": {
+      "text": "Turn suggestions off",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.on": {
+      "text": "Turn suggestions on",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.disabled": {
+      "text": "Suggestions are off. You can still move items.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.moved": {
+      "text": "Item moved. The other items stayed in place.",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
+    },
+    "gravity.reset": {
+      "text": "Restore the example",
+      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "critical": false
     }
   }
 }

@@ -1,0 +1,55 @@
+<section id="gravity" class="chap" aria-labelledby="gravity-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">${gravity.label}</p>
+<h2 id="gravity-title">${gravity.title}</h2>
+<p>${gravity.intro}</p>
+</header>
+<div class="gravity-panel">
+<div id="gravity-interactive" hidden>
+<p id="gravity-instructions">${gravity.instructions}</p>
+<div id="gravity-board" role="group" aria-label="${gravity.layout}" aria-describedby="gravity-instructions"
+ data-space-label="${gravity.space}" data-cost="${gravity.cost}" data-size="${gravity.size}" data-colour="${gravity.colour}">
+<div data-slot="1"><button type="button" data-item="budget" data-pair="cost" data-detail="${gravity.budgetDetail}">[[i-window]]${gravity.budget}</button></div>
+<div data-slot="2"><button type="button" data-space aria-label="${gravity.space} 2"><span aria-hidden="true">+</span></button></div>
+<div data-slot="3"><button type="button" data-item="door" data-pair="size" data-detail="${gravity.doorDetail}"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>${gravity.door}</button></div>
+<div data-slot="4"><button type="button" data-item="tab" data-pair="colour" data-detail="${gravity.tabDetail}">[[i-web]]${gravity.tab}</button></div>
+<div data-slot="5"><button type="button" data-item="plan" data-pair="size" data-detail="${gravity.planDetail}">[[i-huis]]${gravity.plan}</button></div>
+<div data-slot="6"><button type="button" data-space aria-label="${gravity.space} 6"><span aria-hidden="true">+</span></button></div>
+<div data-slot="7"><button type="button" data-space aria-label="${gravity.space} 7"><span aria-hidden="true">+</span></button></div>
+<div data-slot="8"><button type="button" data-item="photo" data-pair="colour" data-detail="${gravity.photoDetail}"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M3 17l5-3 3 2 5-6 6 6"/></svg>${gravity.photo}</button></div>
+<div data-slot="9"><button type="button" data-item="quote" data-pair="cost" data-detail="${gravity.quoteDetail}">[[i-doc]]${gravity.quote}</button></div>
+</div>
+<div id="gravity-feedback" role="status" aria-atomic="true">
+<p id="gravity-position" data-moved="${gravity.moved}"></p>
+<p id="gravity-item"></p>
+<p id="gravity-suggestion" data-disabled="${gravity.disabled}" data-rejected="${gravity.rejected}"></p>
+</div>
+<div class="row" id="gravity-actions">
+<button type="button" class="btn" id="gravity-join">${gravity.join}</button>
+<button type="button" class="btn soft" id="gravity-reject">${gravity.reject}</button>
+</div>
+<div id="gravity-worksheet" hidden>
+<h3>${gravity.joined}</h3>
+<div><p></p><p></p></div>
+<button type="button" class="btn" id="gravity-unlink">${gravity.unlink}</button>
+</div>
+<div class="row">
+<button type="button" class="btn soft" id="gravity-toggle" data-off="${gravity.off}" data-on="${gravity.on}">${gravity.off}</button>
+<button type="button" class="btn soft" id="gravity-reset">${gravity.reset}</button>
+</div>
+</div>
+<noscript>
+<article><h3>${gravity.budget} · ${gravity.quote}</h3>
+<p>${gravity.budgetDetail}</p><p>${gravity.quoteDetail}</p>
+<p>${gravity.cost}</p></article>
+<article><h3>${gravity.plan} · ${gravity.door}</h3>
+<p>${gravity.planDetail}</p><p>${gravity.doorDetail}</p>
+<p>${gravity.size}</p></article>
+<article><h3>${gravity.tab} · ${gravity.photo}</h3>
+<p>${gravity.tabDetail}</p><p>${gravity.photoDetail}</p>
+<p>${gravity.colour}</p></article>
+</noscript>
+</div>
+</div>
+</section>
