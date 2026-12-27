@@ -1463,7 +1463,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(self.storage_failed(error));
         }
-        self.created()
+        self.created()?;
+        // No stored revision can match until the first confirmed save.
+        self.place = Some((object, 0));
+        Ok(())
     }
     /// A place for a new ordinary document.
     fn free_object(&mut self) -> Result<u64, Error> {
