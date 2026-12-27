@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Boot the signed USB installer on VM-FR and stop at discovery of the empty disk.
+"""Boot the signed USB installer on VM-FR and return from the drive list without selecting a disk.
 
 Run after run_install.py --case empty in the same build. F8 prepares the
 installer on fresh virtual TPM and firmware state. Never select a disk.
 This checks the target and display, not installation or release acceptance.
 """
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -32,6 +33,51 @@ def check_frame(raw: bytes, *, full_hd: bool = False) -> None:
     width, height, pixels = preview.ppm(raw)
     if (width, height) != dimensions(full_hd) or pixels.count(pixels[:3]) == width * height:
         raise ValueError("unexpected installer framebuffer size or uniform image")
+
+
+# Captured on the signed desktop (97e2aeedbfbf) at both VM-FR resolutions.
+# Only the fixed-width panels are shared. The surrounding wallpaper varies.
+PLAN = "d6e3f28c74d125a84404322659f84f352c0ec1946e457f7a0f9fc84707c5d017"
+# The installer medium, empty 34 GB virtual disk, Look again and Back.
+DRIVES = "f6d6b9ea2cb3f6cf0b0f199ce0485a581133d7d245dbe92fae76d98a78ad448a"
+
+
+def panel_hash(raw: bytes, half_height: int, *, full_hd: bool = False) -> str:
+    width, height, pixels = preview.ppm(raw)
+    if (width, height) != dimensions(full_hd) or not 0 < half_height <= height // 2:
+        raise ValueError("unexpected installer panel dimensions")
+    left = width // 2 - 320
+    panel = hashlib.sha256()
+    for y in range(height // 2 - half_height, height // 2 + half_height):
+        start = (y * width + left) * 3
+        panel.update(pixels[start:start + 640 * 3])
+    return panel.hexdigest()
+
+
+def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) -> dict:
+    def capture(name: str, half_height: int, expected: str) -> str:
+        path = directory / name
+
+        def visible():
+            if b":FAIL" in machine.lines():
+                raise ValueError("guest failed during drive inspection")
+            machine.control.command("screendump", {"filename": path.relative_to(ROOT).as_posix()})
+            return panel_hash(path.read_bytes(), half_height, full_hd=full_hd) == expected
+
+        machine.until(visible)
+        return digest(path)
+
+    initial = capture("plan.ppm", 108, PLAN)
+    # Rendering can precede the acknowledgement that enables keyboard input.
+    machine.pause(install.service.PAUSE_S)
+    machine.keys("tab")
+    machine.keys("ret")  # Choose is focused. Never press Enter in the drive list.
+    listing = capture("drives.ppm", 190, DRIVES)
+    machine.pause(install.service.PAUSE_S)
+    machine.keys("esc")
+    if capture("back.ppm", 108, PLAN) != initial:
+        raise ValueError("the installer plan changed after Escape")
+    return dict(plan_sha256=initial, drives_sha256=listing)
 
 
 def check_serial(raw: bytes, *, full_hd: bool = False) -> None:
@@ -96,6 +142,7 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
                 install.prepare_medium(machine)
                 machine.until(lambda: b"INSTALLER:TARGET:" in machine.kernel().rpartition(b"\n")[0]
                               or b":FAIL" in machine.lines())
+                report.update(inspect_drives(machine, directory, full_hd=full_hd))
                 machine.control.command("stop")
                 if layouts.written(machine, [("medium",), ("system",)]):
                     raise ValueError("write during target discovery")
@@ -108,6 +155,8 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
     check_serial(serial_log.read_bytes(), full_hd=full_hd)
     check_frame(frame.read_bytes(), full_hd=full_hd)
     report["frame_sha256"] = digest(frame)
+    if report["frame_sha256"] != report["plan_sha256"]:
+        raise ValueError("the stopped installer no longer shows the original plan")
     if system.stat().st_size != fr.SYSTEM_DISK_BYTES or system.stat().st_blocks:
         raise ValueError("system disk changed or not sparse")
     if digest(image) != report["medium_sha256"] or source_hash() != frozen:
