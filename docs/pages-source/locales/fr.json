@@ -896,6 +896,171 @@
       "text": "Il existe désormais une seule page pour toutes les personnes qui souhaitent participer.",
       "source": "7c10756f",
       "status": "ai-verified"
+    },
+    "org.title": {
+      "text": "De quoi votre équipe a-t-elle besoin ?",
+      "source": "3b3b1f8b",
+      "status": "ai-verified"
+    },
+    "org.intro": {
+      "text": "Faites un essai avec un studio de design fictif. Rien ici ne modifie vos appareils ni votre connexion.",
+      "source": "d6238cba",
+      "status": "ai-verified"
+    },
+    "org.label": {
+      "text": "Proposition de conception",
+      "source": "29e39e3f",
+      "status": "ai-verified"
+    },
+    "org.lights": {
+      "text": "En fin de journée, éteignez les deux lumières du bâtiment ci-dessus.",
+      "source": "5bb58ac4",
+      "status": "ai-verified"
+    },
+    "org.night": {
+      "text": "Les postes de travail sont éteints. Le serveur reste allumé. Seuls les membres du personnel autorisés peuvent ouvrir les fichiers partagés. Les fichiers privés restent privés.",
+      "source": "353bdf12",
+      "status": "ai-verified"
+    },
+    "org.size": {
+      "text": "Taille de l’équipe",
+      "source": "62bc7da1",
+      "status": "ai-verified"
+    },
+    "org.small": {
+      "text": "8 personnes",
+      "source": "a38b0a97",
+      "status": "ai-verified"
+    },
+    "org.large": {
+      "text": "120 personnes",
+      "source": "da0e160e",
+      "status": "ai-verified"
+    },
+    "org.sites": {
+      "text": "Sites",
+      "source": "11e36f72",
+      "status": "ai-verified"
+    },
+    "org.kit": {
+      "text": "Matériel disponible",
+      "source": "8b014376",
+      "status": "ai-verified"
+    },
+    "org.none": {
+      "text": "Aucun matériel en réserve",
+      "source": "592b55e6",
+      "status": "ai-verified"
+    },
+    "org.mini": {
+      "text": "Un mini-PC",
+      "source": "e23ac734",
+      "status": "ai-verified"
+    },
+    "org.server": {
+      "text": "Un serveur",
+      "source": "bfb26d09",
+      "status": "ai-verified"
+    },
+    "org.plan": {
+      "text": "Une configuration possible",
+      "source": "7189a525",
+      "status": "ai-verified"
+    },
+    "org.reuse": {
+      "text": "Pour une petite équipe, voyez si vous pouvez réutiliser le mini-PC pour les fichiers partagés.",
+      "source": "bce1e14c",
+      "status": "ai-verified"
+    },
+    "org.existing": {
+      "text": "Testez le serveur existant en période de pointe avant de compter sur lui.",
+      "source": "199d1f5a",
+      "status": "ai-verified"
+    },
+    "org.central": {
+      "text": "Envisagez un serveur dédié pour la grande équipe. Testez les modifications simultanées et la hausse des besoins de stockage.",
+      "source": "550485bb",
+      "status": "ai-verified"
+    },
+    "org.compact": {
+      "text": "Comparez d’abord un serveur de fichiers compact avec le matériel adéquat que vous pourriez réutiliser.",
+      "source": "6e55910f",
+      "status": "ai-verified"
+    },
+    "org.branch": {
+      "text": "Pour chaque site supplémentaire, vérifiez si une copie locale est nécessaire en cas de panne. Un mini-PC adapté pourrait la mettre à disposition.",
+      "source": "bbbfa4e7",
+      "status": "ai-verified"
+    },
+    "org.checks": {
+      "text": "Évaluez les besoins en stockage, en puissance de calcul et en disponibilité ainsi que la consommation d’énergie. Désignez une personne pour gérer les accès, les mises à jour et la restauration.",
+      "source": "7364b991",
+      "status": "ai-verified"
+    },
+    "org.disconnect": {
+      "text": "Simuler une panne d’Internet",
+      "source": "67f7978a",
+      "status": "ai-verified"
+    },
+    "org.connect": {
+      "text": "Se reconnecter",
+      "source": "bf8a9eab",
+      "status": "ai-verified"
+    },
+    "org.edit": {
+      "text": "Modifier la maquette locale",
+      "source": "b75617f8",
+      "status": "ai-verified"
+    },
+    "org.keep": {
+      "text": "Conserver les deux versions",
+      "source": "d5d32b13",
+      "status": "ai-verified"
+    },
+    "org.reset": {
+      "text": "Recommencer",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "org.online": {
+      "text": "En ligne. Le studio et l’imprimerie partagent une même maquette.",
+      "source": "971caf03",
+      "status": "ai-verified"
+    },
+    "org.offline": {
+      "text": "Hors ligne. Le studio peut ouvrir sa copie locale. L’imprimerie ne voit pas les nouvelles modifications.",
+      "source": "0bf048fc",
+      "status": "ai-verified"
+    },
+    "org.edited": {
+      "text": "Le studio a modifié la maquette hors ligne. L’imprimerie a aussi modifié sa copie. Les deux modifications sont en attente.",
+      "source": "449ce499",
+      "status": "ai-verified"
+    },
+    "org.synced": {
+      "text": "Connexion rétablie. Les copies sont identiques. Aucune modification n’était en attente.",
+      "source": "7c262e01",
+      "status": "ai-verified"
+    },
+    "org.conflict": {
+      "text": "Synchronisation en pause. Les deux copies ont changé. Conservez les deux versions pour les comparer avant de les fusionner.",
+      "source": "3053c2d2",
+      "status": "ai-verified"
+    },
+    "org.resolved": {
+      "text": "Synchronisation terminée. Les deux versions sont disponibles sur les deux sites. Rien n’a été écrasé.",
+      "source": "c2728945",
+      "status": "ai-verified"
+    },
+    "org.recovery": {
+      "text": "La synchronisation propage les modifications, y compris les suppressions. Une deuxième copie active peut aider en cas de panne. Une sauvegarde distincte conserve les versions antérieures. Testez la restauration et vérifiez les fichiers avant de vous fier à la sauvegarde.",
+      "source": "01656080",
+      "status": "ai-verified"
+    },
+    "org.spare": {
+      "text": "Gardez le mini-PC pour une copie locale s’il réussit les mêmes contrôles.",
+      "source": "62a5f131",
+      "status": "ai-verified"
     }
   }
 }

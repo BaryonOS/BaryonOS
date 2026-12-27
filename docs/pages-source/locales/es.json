@@ -896,6 +896,171 @@
       "text": "Ahora hay una sola página para todas las personas que quieran participar.",
       "source": "7c10756f",
       "status": "ai-verified"
+    },
+    "org.title": {
+      "text": "¿Qué necesita tu equipo?",
+      "source": "3b3b1f8b",
+      "status": "ai-verified"
+    },
+    "org.intro": {
+      "text": "Haz una prueba con un estudio de diseño ficticio. Nada de lo que hagas aquí modifica tus dispositivos ni tu conexión.",
+      "source": "d6238cba",
+      "status": "ai-verified"
+    },
+    "org.label": {
+      "text": "Propuesta de diseño",
+      "source": "29e39e3f",
+      "status": "ai-verified"
+    },
+    "org.lights": {
+      "text": "Al terminar la jornada, apaga las dos luces del edificio de arriba.",
+      "source": "5bb58ac4",
+      "status": "ai-verified"
+    },
+    "org.night": {
+      "text": "Los equipos de trabajo están apagados. El servidor sigue encendido. Solo el personal autorizado puede abrir los archivos compartidos. Los archivos privados siguen siendo privados.",
+      "source": "353bdf12",
+      "status": "ai-verified"
+    },
+    "org.size": {
+      "text": "Tamaño del equipo",
+      "source": "62bc7da1",
+      "status": "ai-verified"
+    },
+    "org.small": {
+      "text": "8 personas",
+      "source": "a38b0a97",
+      "status": "ai-verified"
+    },
+    "org.large": {
+      "text": "120 personas",
+      "source": "da0e160e",
+      "status": "ai-verified"
+    },
+    "org.sites": {
+      "text": "Sedes",
+      "source": "11e36f72",
+      "status": "ai-verified"
+    },
+    "org.kit": {
+      "text": "Equipos disponibles",
+      "source": "8b014376",
+      "status": "ai-verified"
+    },
+    "org.none": {
+      "text": "Ningún equipo de sobra",
+      "source": "592b55e6",
+      "status": "ai-verified"
+    },
+    "org.mini": {
+      "text": "Un mini-PC",
+      "source": "e23ac734",
+      "status": "ai-verified"
+    },
+    "org.server": {
+      "text": "Un servidor",
+      "source": "bfb26d09",
+      "status": "ai-verified"
+    },
+    "org.plan": {
+      "text": "Una posible configuración",
+      "source": "7189a525",
+      "status": "ai-verified"
+    },
+    "org.reuse": {
+      "text": "Para un equipo pequeño, comprueba si puedes reutilizar el mini-PC para los archivos compartidos.",
+      "source": "bce1e14c",
+      "status": "ai-verified"
+    },
+    "org.existing": {
+      "text": "Prueba el servidor existente en momentos de máxima carga antes de confiar en él.",
+      "source": "199d1f5a",
+      "status": "ai-verified"
+    },
+    "org.central": {
+      "text": "Para el equipo más grande, considera un servidor dedicado. Prueba las ediciones simultáneas y el aumento de las necesidades de almacenamiento.",
+      "source": "550485bb",
+      "status": "ai-verified"
+    },
+    "org.compact": {
+      "text": "Compara primero un servidor de archivos compacto con los equipos adecuados que podrías reutilizar.",
+      "source": "6e55910f",
+      "status": "ai-verified"
+    },
+    "org.branch": {
+      "text": "Comprueba si cada sede adicional necesita una copia local en caso de avería. Un mini-PC adecuado podría ofrecer acceso a esa copia.",
+      "source": "bbbfa4e7",
+      "status": "ai-verified"
+    },
+    "org.checks": {
+      "text": "Evalúa las necesidades de almacenamiento, potencia de cálculo y disponibilidad, y el consumo de energía. Designa a alguien para gestionar el acceso, las actualizaciones y la recuperación.",
+      "source": "7364b991",
+      "status": "ai-verified"
+    },
+    "org.disconnect": {
+      "text": "Simular un corte de Internet",
+      "source": "67f7978a",
+      "status": "ai-verified"
+    },
+    "org.connect": {
+      "text": "Volver a conectar",
+      "source": "bf8a9eab",
+      "status": "ai-verified"
+    },
+    "org.edit": {
+      "text": "Editar el borrador local",
+      "source": "b75617f8",
+      "status": "ai-verified"
+    },
+    "org.keep": {
+      "text": "Conservar ambas versiones",
+      "source": "d5d32b13",
+      "status": "ai-verified"
+    },
+    "org.reset": {
+      "text": "Volver a empezar",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "org.online": {
+      "text": "Conectado. El estudio y la imprenta comparten un borrador.",
+      "source": "971caf03",
+      "status": "ai-verified"
+    },
+    "org.offline": {
+      "text": "Sin conexión. El estudio puede abrir su copia local. La imprenta no ve los nuevos cambios.",
+      "source": "0bf048fc",
+      "status": "ai-verified"
+    },
+    "org.edited": {
+      "text": "El estudio ha modificado el borrador sin conexión. La imprenta también ha editado su copia. Ambos cambios están pendientes.",
+      "source": "449ce499",
+      "status": "ai-verified"
+    },
+    "org.synced": {
+      "text": "Conexión restablecida. Las copias coinciden. No había cambios pendientes.",
+      "source": "7c262e01",
+      "status": "ai-verified"
+    },
+    "org.conflict": {
+      "text": "Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas.",
+      "source": "3053c2d2",
+      "status": "ai-verified"
+    },
+    "org.resolved": {
+      "text": "Sincronización completada. Ambas versiones están disponibles en las dos sedes. No se ha sobrescrito nada.",
+      "source": "c2728945",
+      "status": "ai-verified"
+    },
+    "org.recovery": {
+      "text": "La sincronización propaga los cambios, incluidas las eliminaciones. Una segunda copia activa puede ayudar en caso de avería. Una copia de seguridad independiente conserva las versiones anteriores. Prueba la restauración y comprueba los archivos antes de confiar en la copia de seguridad.",
+      "source": "01656080",
+      "status": "ai-verified"
+    },
+    "org.spare": {
+      "text": "Conserva el mini-PC para una copia local si supera las mismas comprobaciones.",
+      "source": "62a5f131",
+      "status": "ai-verified"
     }
   }
 }

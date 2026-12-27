@@ -896,6 +896,171 @@
       "text": "Für alle, die mitmachen möchten, gibt es jetzt eine gemeinsame Seite.",
       "source": "7c10756f",
       "status": "ai-verified"
+    },
+    "org.title": {
+      "text": "Was braucht dein Team?",
+      "source": "3b3b1f8b",
+      "status": "ai-verified"
+    },
+    "org.intro": {
+      "text": "Probier es mit einem fiktiven Designstudio aus. Hier ändert sich nichts an deinen Geräten oder deiner Verbindung.",
+      "source": "d6238cba",
+      "status": "ai-verified"
+    },
+    "org.label": {
+      "text": "Entwurf",
+      "source": "29e39e3f",
+      "status": "ai-verified"
+    },
+    "org.lights": {
+      "text": "Schalte am Ende des Tages beide Lichter im Gebäude oben aus.",
+      "source": "5bb58ac4",
+      "status": "ai-verified"
+    },
+    "org.night": {
+      "text": "Die Arbeitsplatzrechner sind aus. Der Server bleibt an. Nur berechtigte Mitarbeitende können freigegebene Dateien öffnen. Private Dateien bleiben privat.",
+      "source": "353bdf12",
+      "status": "ai-verified"
+    },
+    "org.size": {
+      "text": "Teamgröße",
+      "source": "62bc7da1",
+      "status": "ai-verified"
+    },
+    "org.small": {
+      "text": "8 Personen",
+      "source": "a38b0a97",
+      "status": "ai-verified"
+    },
+    "org.large": {
+      "text": "120 Personen",
+      "source": "da0e160e",
+      "status": "ai-verified"
+    },
+    "org.sites": {
+      "text": "Standorte",
+      "source": "11e36f72",
+      "status": "ai-verified"
+    },
+    "org.kit": {
+      "text": "Verfügbare Geräte",
+      "source": "8b014376",
+      "status": "ai-verified"
+    },
+    "org.none": {
+      "text": "Keine Geräte übrig",
+      "source": "592b55e6",
+      "status": "ai-verified"
+    },
+    "org.mini": {
+      "text": "Ein Mini-PC",
+      "source": "e23ac734",
+      "status": "ai-verified"
+    },
+    "org.server": {
+      "text": "Ein Server",
+      "source": "bfb26d09",
+      "status": "ai-verified"
+    },
+    "org.plan": {
+      "text": "Eine mögliche Konfiguration",
+      "source": "7189a525",
+      "status": "ai-verified"
+    },
+    "org.reuse": {
+      "text": "Prüfe bei einem kleinen Team, ob du den Mini-PC für gemeinsame Dateien weiterverwenden kannst.",
+      "source": "bce1e14c",
+      "status": "ai-verified"
+    },
+    "org.existing": {
+      "text": "Teste den vorhandenen Server unter Spitzenlast, bevor du dich auf ihn verlässt.",
+      "source": "199d1f5a",
+      "status": "ai-verified"
+    },
+    "org.central": {
+      "text": "Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.",
+      "source": "550485bb",
+      "status": "ai-verified"
+    },
+    "org.compact": {
+      "text": "Vergleiche zuerst einen kompakten Dateiserver mit geeigneten Geräten, die du weiterverwenden könntest.",
+      "source": "6e55910f",
+      "status": "ai-verified"
+    },
+    "org.branch": {
+      "text": "Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.",
+      "source": "bbbfa4e7",
+      "status": "ai-verified"
+    },
+    "org.checks": {
+      "text": "Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.",
+      "source": "7364b991",
+      "status": "ai-verified"
+    },
+    "org.disconnect": {
+      "text": "Internetausfall simulieren",
+      "source": "67f7978a",
+      "status": "ai-verified"
+    },
+    "org.connect": {
+      "text": "Erneut verbinden",
+      "source": "bf8a9eab",
+      "status": "ai-verified"
+    },
+    "org.edit": {
+      "text": "Lokalen Entwurf bearbeiten",
+      "source": "b75617f8",
+      "status": "ai-verified"
+    },
+    "org.keep": {
+      "text": "Beide Versionen behalten",
+      "source": "d5d32b13",
+      "status": "ai-verified"
+    },
+    "org.reset": {
+      "text": "Neu beginnen",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "org.online": {
+      "text": "Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf.",
+      "source": "971caf03",
+      "status": "ai-verified"
+    },
+    "org.offline": {
+      "text": "Offline. Das Studio kann seine lokale Kopie öffnen. Die Druckerei sieht neue Änderungen nicht.",
+      "source": "0bf048fc",
+      "status": "ai-verified"
+    },
+    "org.edited": {
+      "text": "Das Studio hat den Entwurf offline geändert. Auch die Druckerei hat ihre Kopie bearbeitet. Beide Änderungen stehen aus.",
+      "source": "449ce499",
+      "status": "ai-verified"
+    },
+    "org.synced": {
+      "text": "Wieder verbunden. Die Kopien stimmen überein. Es standen keine Änderungen aus.",
+      "source": "7c262e01",
+      "status": "ai-verified"
+    },
+    "org.conflict": {
+      "text": "Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.",
+      "source": "3053c2d2",
+      "status": "ai-verified"
+    },
+    "org.resolved": {
+      "text": "Synchronisierung abgeschlossen. Beide Versionen sind an beiden Standorten verfügbar. Nichts wurde überschrieben.",
+      "source": "c2728945",
+      "status": "ai-verified"
+    },
+    "org.recovery": {
+      "text": "Die Synchronisierung überträgt Änderungen, auch Löschungen. Eine zweite aktive Kopie kann bei einem Ausfall helfen. Eine separate Sicherung bewahrt frühere Versionen. Teste die Wiederherstellung und prüfe die Dateien, bevor du dich auf die Sicherung verlässt.",
+      "source": "01656080",
+      "status": "ai-verified"
+    },
+    "org.spare": {
+      "text": "Nutze den Mini-PC weiter für eine lokale Kopie, wenn er dieselben Prüfungen besteht.",
+      "source": "62a5f131",
+      "status": "ai-verified"
     }
   }
 }

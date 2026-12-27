@@ -896,6 +896,171 @@
       "text": "Je vindt de mogelijkheden om mee te helpen nu op een eigen pagina buiten de documentatie.",
       "source": "ad799638",
       "status": "ai-verified"
+    },
+    "org.title": {
+      "text": "Wat heeft je team nodig?",
+      "source": "3b3b1f8b",
+      "status": "ai-verified"
+    },
+    "org.intro": {
+      "text": "Probeer het uit met een fictieve ontwerpstudio. Hier verandert niets aan je apparaten of verbinding.",
+      "source": "d6238cba",
+      "status": "ai-verified"
+    },
+    "org.label": {
+      "text": "Ontwerpvoorstel",
+      "source": "29e39e3f",
+      "status": "ai-verified"
+    },
+    "org.lights": {
+      "text": "Doe aan het eind van de dag beide lichten uit in het gebouw hierboven.",
+      "source": "5bb58ac4",
+      "status": "ai-verified"
+    },
+    "org.night": {
+      "text": "De werkstations staan uit. De server blijft aan. Alleen medewerkers met toestemming kunnen gedeelde bestanden openen. Privébestanden blijven privé.",
+      "source": "353bdf12",
+      "status": "ai-verified"
+    },
+    "org.size": {
+      "text": "Teamgrootte",
+      "source": "62bc7da1",
+      "status": "ai-verified"
+    },
+    "org.small": {
+      "text": "8 personen",
+      "source": "a38b0a97",
+      "status": "ai-verified"
+    },
+    "org.large": {
+      "text": "120 personen",
+      "source": "da0e160e",
+      "status": "ai-verified"
+    },
+    "org.sites": {
+      "text": "Vestigingen",
+      "source": "11e36f72",
+      "status": "ai-verified"
+    },
+    "org.kit": {
+      "text": "Beschikbare apparatuur",
+      "source": "8b014376",
+      "status": "ai-verified"
+    },
+    "org.none": {
+      "text": "Geen apparatuur over",
+      "source": "592b55e6",
+      "status": "ai-verified"
+    },
+    "org.mini": {
+      "text": "Eén mini-pc",
+      "source": "e23ac734",
+      "status": "ai-verified"
+    },
+    "org.server": {
+      "text": "Eén server",
+      "source": "bfb26d09",
+      "status": "ai-verified"
+    },
+    "org.plan": {
+      "text": "Een mogelijke opstelling",
+      "source": "7189a525",
+      "status": "ai-verified"
+    },
+    "org.reuse": {
+      "text": "Controleer voor een klein team of je de mini-pc kunt hergebruiken voor gedeelde bestanden.",
+      "source": "bce1e14c",
+      "status": "ai-verified"
+    },
+    "org.existing": {
+      "text": "Test de bestaande server bij piekbelasting voordat je erop vertrouwt.",
+      "source": "199d1f5a",
+      "status": "ai-verified"
+    },
+    "org.central": {
+      "text": "Overweeg een eigen server voor het grotere team. Test gelijktijdige bewerkingen en groei van de opslag.",
+      "source": "550485bb",
+      "status": "ai-verified"
+    },
+    "org.compact": {
+      "text": "Vergelijk eerst een compacte bestandsserver met geschikte apparatuur die je kunt hergebruiken.",
+      "source": "6e55910f",
+      "status": "ai-verified"
+    },
+    "org.branch": {
+      "text": "Bekijk voor elke extra vestiging of bij een storing een lokale kopie nodig is. Een geschikte mini-pc kan die kopie beschikbaar stellen.",
+      "source": "bbbfa4e7",
+      "status": "ai-verified"
+    },
+    "org.checks": {
+      "text": "Bekijk hoeveel opslag, rekenkracht en energie nodig zijn en hoe lang het systeem beschikbaar moet zijn. Wijs iemand aan voor toegangsbeheer, updates en herstel.",
+      "source": "7364b991",
+      "status": "ai-verified"
+    },
+    "org.disconnect": {
+      "text": "Simuleer een internetstoring",
+      "source": "67f7978a",
+      "status": "ai-verified"
+    },
+    "org.connect": {
+      "text": "Opnieuw verbinden",
+      "source": "bf8a9eab",
+      "status": "ai-verified"
+    },
+    "org.edit": {
+      "text": "Lokaal ontwerp bewerken",
+      "source": "b75617f8",
+      "status": "ai-verified"
+    },
+    "org.keep": {
+      "text": "Beide versies bewaren",
+      "source": "d5d32b13",
+      "status": "ai-verified"
+    },
+    "org.reset": {
+      "text": "Opnieuw beginnen",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "org.online": {
+      "text": "Verbonden. De studio en de drukkerij delen één ontwerp.",
+      "source": "971caf03",
+      "status": "ai-verified"
+    },
+    "org.offline": {
+      "text": "Offline. De studio kan de lokale kopie openen. De drukkerij ziet nieuwe wijzigingen niet.",
+      "source": "0bf048fc",
+      "status": "ai-verified"
+    },
+    "org.edited": {
+      "text": "De studio heeft het ontwerp offline gewijzigd. De drukkerij heeft ook haar kopie bewerkt. Beide wijzigingen staan in de wacht.",
+      "source": "449ce499",
+      "status": "ai-verified"
+    },
+    "org.synced": {
+      "text": "Weer verbonden. De kopieën zijn gelijk. Er stonden geen wijzigingen meer in de wacht.",
+      "source": "7c262e01",
+      "status": "ai-verified"
+    },
+    "org.conflict": {
+      "text": "Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt.",
+      "source": "3053c2d2",
+      "status": "ai-verified"
+    },
+    "org.resolved": {
+      "text": "Synchronisatie voltooid. Beide versies zijn op beide locaties beschikbaar. Er is niets overschreven.",
+      "source": "c2728945",
+      "status": "ai-verified"
+    },
+    "org.recovery": {
+      "text": "Synchronisatie geeft wijzigingen door, ook als je iets verwijdert. Een tweede actieve kopie kan helpen bij een storing. Een aparte reservekopie bewaart eerdere versies. Test het terugzetten en controleer de bestanden voordat je op de reservekopie vertrouwt.",
+      "source": "01656080",
+      "status": "ai-verified"
+    },
+    "org.spare": {
+      "text": "Gebruik de mini-pc voor een lokale kopie als hij dezelfde controles doorstaat.",
+      "source": "62a5f131",
+      "status": "ai-verified"
     }
   }
 }
