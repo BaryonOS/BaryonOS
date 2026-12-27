@@ -1044,6 +1044,39 @@ fn the_complete_formula_stands_above_unambiguous_names() {
     }
 }
 
+fn assert_pair(
+    grid: &Frame,
+    window: (u32, u32),
+    scale: u32,
+    at: (usize, usize),
+    before: &str,
+    after: &str,
+) {
+    let (_, rect) = grid.cells().find(|&(cell, _)| cell == at).unwrap();
+    let font = font(scale);
+    let (width, height) = (rect.width, rect.height);
+    let expected = Picture::new(width, height, LOOK.palette.surface, |canvas| {
+        let y = ((height - font.height()) / 2) as i32;
+        let x = width - 4 * scale - font.measure(after);
+        let prefix = format!("{before} ›");
+        let left = x - font.measure(" ") - font.measure(&prefix);
+        canvas.text(left as i32, y, &prefix, font, LOOK.palette.muted);
+        canvas.text(x as i32, y, after, font, LOOK.palette.text);
+    });
+    let edge = 3 * scale;
+    let actual = Picture::of(grid, window).part(rect.x as u32, rect.y as u32, width, height);
+    let inside = |image: Picture| image.part(edge, edge, width - 2 * edge, height - 2 * edge);
+    assert_eq!(inside(actual), inside(expected));
+}
+
+#[test]
+fn the_proposed_number_keeps_all_digits_when_the_pair_would_not_fit() {
+    let mut editor = document("N,Total\n1,=A2+12345678\n");
+    select(&mut editor, 1, 0);
+    keys(&mut editor, &[Digit4]);
+    assert_eq!(place(&frame(&editor), SIZE, 1, 1, 1), number("12345682"));
+}
+
 #[test]
 fn numeric_drafts_preview_changed_dependents_without_touching_the_saved_cells() {
     let csv = "N,M,Total\n1,2,=A2+B2\n3,=A2*0,=C2*2\n";
@@ -1055,8 +1088,8 @@ fn numeric_drafts_preview_changed_dependents_without_touching_the_saved_cells() 
     for scale in [1, 2] {
         let window = size(3, 3, scale);
         let grid = Frame::new(&editor, window.0, window.1, scale);
-        assert_eq!(place(&grid, window, scale, 1, 2), number("6"));
-        assert_eq!(place(&grid, window, scale, 2, 2), number("12"));
+        assert_pair(&grid, window, scale, (1, 2), "3", "6");
+        assert_pair(&grid, window, scale, (2, 2), "6", "12");
         let image = Picture::of(&grid, window);
         for ((row, column), rect) in grid.cells() {
             let (x, y) = (rect.x as u32, rect.y as u32);
@@ -1067,10 +1100,7 @@ fn numeric_drafts_preview_changed_dependents_without_touching_the_saved_cells() 
     assert_eq!(editor.edits(), 0);
     assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
     keys(&mut editor, &[Digit2]);
-    assert_eq!(
-        place(&Frame::new(&editor, w, h, 1), (w, h), 1, 2, 2),
-        number("88")
-    );
+    assert_pair(&Frame::new(&editor, w, h, 1), (w, h), 1, (2, 2), "6", "88");
     keys(&mut editor, &[X]);
     assert_eq!(
         place(&Frame::new(&editor, w, h, 1), (w, h), 1, 2, 2),

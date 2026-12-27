@@ -169,6 +169,30 @@ struct Shown {
 }
 
 impl Shown {
+    /// Keep both values in the existing display buffer, only when they fit
+    /// without further rounding. Formatted numbers never contain spaces.
+    fn show_previous(&mut self, old: &Self, font: Font, room: u32) {
+        if !self.number || !old.number || self.too_wide || old.too_wide {
+            return;
+        }
+        let arrow = if font.supports('→') {
+            " →"
+        } else if font.supports('›') {
+            " ›"
+        } else {
+            " ->"
+        };
+        let mut pair = old.text;
+        if pair.write_str(arrow).is_err() {
+            return;
+        }
+        let after = self.text.as_str();
+        let width = font.measure(pair.as_str()) + font.measure(" ") + font.measure(after);
+        if width <= room && write!(pair, " {after}").is_ok() {
+            self.text = pair;
+        }
+    }
+
     fn new(
         at: (usize, usize),
         result: Result<Value<'_>, CalculationError>,
@@ -348,6 +372,7 @@ fn results(
                     || new.error != old.error
                 {
                     marks[usize::from(row)] |= 1 << column;
+                    new.show_previous(old, font, room);
                 }
             }
             return Some(preview);
@@ -803,16 +828,28 @@ impl<'a> Frame<'a> {
             let number =
                 result.map_or_else(|| self.editor.is_number(at.0, at.1), |result| result.number);
             let marks: Line<48>;
-            let text = if number && text.1 {
+            let mut text = if number && text.1 {
                 marks = too_wide(self.font, room);
                 (marks.as_str(), false)
             } else {
                 text
             };
+            // Anchor the new result independently so its digits do not move
+            // when the previous result fits next to it.
+            let previous = result
+                .filter(|cell| cell.number)
+                .and_then(|_| text.0.rsplit_once(' '));
+            if let Some((_, after)) = previous {
+                text.0 = after;
+            }
             let mut x = place.x + pad;
             if number {
                 let mark = u32::from(text.1) * self.font.measure(MARK);
                 x += (room - self.font.measure(text.0) - mark) as i32;
+            }
+            if let Some((before, _)) = previous {
+                let left = x - (self.font.measure(" ") + self.font.measure(before)) as i32;
+                canvas.text(left, place.y + inset, before, self.font, palette.muted);
             }
             let color = if result.is_some_and(|result| result.error.is_some()) {
                 look.danger
