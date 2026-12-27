@@ -1025,6 +1025,37 @@ fn a_clock_that_ran_back_stays_a_failure() {
 }
 
 #[test]
+fn keyboard_prefix_at_mouse_tail_timeout_requires_a_fresh_reset() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        aux_at_keyboard_enable: Some((1, false)),
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    // The final keyboard ACK is consumed while the mouse still owes two bytes.
+    let ack = (0..RESET_TICKS)
+        .find(|&now| {
+            assert_eq!(c.poll_reset(ticket, now, &mut io), Ok(Progress::Pending));
+            io.aux_at_keyboard_enable.is_none() && io.queue.is_empty()
+        })
+        .expect("keyboard ACK");
+    let timeout = ack + STEP_TICKS;
+    assert_eq!(
+        c.poll_reset(ticket, timeout - 1, &mut io),
+        Ok(Progress::Pending)
+    );
+    io.byte(false, 0xe0);
+    assert_eq!(
+        finish(&mut c, &mut io, ticket, timeout),
+        Err(Fault::Response)
+    );
+    assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+    let retry = timeout + STEP_TICKS;
+    assert!(c.try_again(ticket, retry));
+    assert!(finish(&mut c, &mut io, ticket, retry).unwrap().mouse);
+}
+
+#[test]
 fn aux_at_ack_must_not_split_an_extended_keyboard_code() {
     let mut c = Controller::new();
     let mut io = Io {

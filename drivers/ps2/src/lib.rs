@@ -471,6 +471,11 @@ impl Controller {
                         self.advance(now);
                         continue;
                     }
+                    // At the packet deadline the keyboard is already scanning.
+                    // A queued prefix must survive until the full reset retry.
+                    if self.mouse_tail != 0 && status & 0x20 == 0 {
+                        return Err(Fault::Response);
+                    }
                     if self.drained == MAX_DRAIN {
                         return Err(Fault::DrainOverflow);
                     }
