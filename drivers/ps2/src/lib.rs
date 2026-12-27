@@ -296,12 +296,17 @@ impl Controller {
         }
         Ok(true)
     }
-    fn incoming(&mut self, io: &mut impl Ports) -> Result<Option<(bool, u8)>, Fault> {
+    fn incoming_raw(&mut self, io: &mut impl Ports) -> Result<Option<(u8, u8)>, Fault> {
         let status = self.status(io)?;
         if status & 1 == 0 {
             return Ok(None);
         }
-        let byte = self.read(io)?;
+        Ok(Some((status, self.read(io)?)))
+    }
+    fn incoming(&mut self, io: &mut impl Ports) -> Result<Option<(bool, u8)>, Fault> {
+        let Some((status, byte)) = self.incoming_raw(io)? else {
+            return Ok(None);
+        };
         if status & 0xc0 != 0 {
             return Err(Fault::Controller);
         }
@@ -333,13 +338,16 @@ impl Controller {
         ) {
             return false;
         }
+        self.keyboard_only(now, first);
+        true
+    }
+    fn keyboard_only(&mut self, now: u64, first: usize) {
         self.plan = KEYBOARD_ONLY;
         self.step = first;
         self.mouse = false;
         self.last_device = None;
         self.advanced = now;
         self.waited = None;
-        true
     }
     fn run(&mut self, now: u64, io: &mut impl Ports) -> Result<Progress, Fault> {
         if now < self.last_now {
@@ -489,11 +497,19 @@ impl Controller {
                         self.advance(now);
                         continue;
                     }
-                    let Some((mouse, _)) = self.incoming(io)? else {
+                    let Some((status, _)) = self.incoming_raw(io)? else {
                         return self.wait(now);
                     };
                     self.discarded += 1;
-                    if !mouse {
+                    if status & 0xc0 != 0 {
+                        // Only an AUX fault can safely leave the keyboard running.
+                        if status & 0x20 == 0 {
+                            return Err(Fault::Controller);
+                        }
+                        self.keyboard_only(now, MOUSE_OFF);
+                        return Ok(Progress::Pending);
+                    }
+                    if status & 0x20 == 0 {
                         // It could be a keyboard prefix. Retry both devices instead of
                         // starting the keyboard stream in the middle of a scan code.
                         return Err(Fault::Response);

@@ -1024,8 +1024,7 @@ fn a_clock_that_ran_back_stays_a_failure() {
     assert_eq!(c.go_without(ticket), Err(Fault::ClockRollback));
 }
 
-#[test]
-fn keyboard_prefix_at_mouse_tail_timeout_requires_a_fresh_reset() {
+fn waiting_for_mouse_tail() -> (Controller, Io, u64, u64) {
     let mut c = Controller::new();
     let mut io = Io {
         aux_at_keyboard_enable: Some((1, false)),
@@ -1039,6 +1038,30 @@ fn keyboard_prefix_at_mouse_tail_timeout_requires_a_fresh_reset() {
             io.aux_at_keyboard_enable.is_none() && io.queue.is_empty()
         })
         .expect("keyboard ACK");
+    (c, io, ticket, ack)
+}
+
+#[test]
+fn mouse_tail_errors_only_disable_the_mouse_for_aux_data() {
+    for fault in [0x40, 0x80] {
+        for mouse in [false, true] {
+            let (mut c, mut io, ticket, ack) = waiting_for_mouse_tail();
+            io.byte(mouse, 0xe0);
+            io.queue.back_mut().unwrap().0 |= fault;
+            let result = finish(&mut c, &mut io, ticket, ack + 1);
+            if mouse {
+                keyboard_alone(&mut c, &mut io, result.unwrap());
+            } else {
+                assert_eq!(result, Err(Fault::Controller));
+                assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+            }
+        }
+    }
+}
+
+#[test]
+fn keyboard_prefix_at_mouse_tail_timeout_requires_a_fresh_reset() {
+    let (mut c, mut io, ticket, ack) = waiting_for_mouse_tail();
     let timeout = ack + STEP_TICKS;
     assert_eq!(
         c.poll_reset(ticket, timeout - 1, &mut io),
