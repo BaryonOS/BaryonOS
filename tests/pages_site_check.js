@@ -47,6 +47,19 @@ const mark = { store: {}, tab: {} };
 open(mark);
 expect("nothing is kept before a visitor does something", mark, { store: {}, tab: {} });
 
+// Activation must survive immediate navigation, without waiting for a visual effect.
+const tabLights = {};
+const spark = element({
+  dataset: { spark: "0" }, getBoundingClientRect: () => ({}),
+  setAttribute(name, value) { this[name] = value; },
+});
+open({ tab: tabLights, less: true, lists: { "[data-spark]": [spark], ".mark i": [spark] } });
+expect("a new light is uncollected", spark["aria-pressed"], "false");
+spark.onclick();
+spark.onclick();
+expect("the same light is collected once", JSON.parse(tabLights["baryon-visit"]).lights, [0]);
+expect("the light announces its state", spark["aria-pressed"], "true");
+
 function filter(typed) {
   const item = (textContent, k) => element({ textContent, dataset: { k } });
   const items = [item("Research", "what was examined"), item("Local AI", "help on your own device")];
