@@ -78,12 +78,13 @@ pub const PALETTE_FIELD: u32 = 841;
 pub const PALETTE_ROW: u32 = 842;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
-/// Controls use offsets 0–9, with 10–12 for app modifiers.
+/// Controls use offsets 0–9, with 10–16 for app modifiers and navigation.
 /// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes up to 49 app keys or 47 keys alongside Search results,
-/// and four keys that stay down.
-pub const MAX_SHELL_NODES: usize = 68;
+/// The desktop can show root, clock and status, four sticky indicators,
+/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// Search and private panels replace the desktop and have fewer keys.
+pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -128,6 +129,10 @@ impl<'a> Out<'_, 'a> {
                 Key::Device => (1, UI.system_keyboard),
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
+                Key::Up => (13, UI.move_up),
+                Key::Down => (14, UI.move_down),
+                Key::Tab => (15, UI.tab_key),
+                Key::Escape => (16, UI.escape_key),
                 Key::Shift => (4, UI.shift),
                 Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
