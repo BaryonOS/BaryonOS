@@ -1,5 +1,6 @@
 """Host checks of what tools/run_window_files_projects.py reads from a screen and a disk."""
 import sys
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -13,6 +14,46 @@ def screen(*lit) -> bytes:
     for x, y in lit:
         pixels[(y * 1280 + x) * 3:(y * 1280 + x) * 3 + 3] = b"\xff\xff\xff"
     return b"P6\n1280 720\n255\n" + bytes(pixels)
+
+
+class DesktopCleanupTests(unittest.TestCase):
+    def setUp(self):
+        # Concurrent reproducibility checks include untracked files in Git status.
+        root = files.private_path(Path(__file__).resolve().parents[1] / "build")
+        root.mkdir(exist_ok=True)
+        directory = tempfile.TemporaryDirectory(dir=root)
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name) / "guest"
+        self.enterContext(mock.patch.object(files.net, "stage"))
+        self.popen = self.enterContext(mock.patch.object(files.subprocess, "Popen"))
+        self.pipe = self.enterContext(mock.patch.object(files.preview, "QmpPipe"))
+        self.process = self.popen.return_value
+        self.process.poll.side_effect = lambda: 0 if self.process.wait.called else None
+
+    def desktop(self):
+        return files.Desktop(self.directory, b"disk", mock.Mock(timeout=10), Path("qemu"), {})
+
+    def assert_reaped(self):
+        self.process.terminate.assert_called_once_with()
+        self.process.wait.assert_called_once()
+        self.assertTrue(self.popen.call_args.kwargs["stderr"].closed)
+
+    def test_failed_handshake_reaps_guest_and_preserves_error(self):
+        failure = TimeoutError("missing QMP greeting")
+        self.pipe.side_effect = failure
+        with self.assertRaises(TimeoutError) as raised:
+            self.desktop()
+        self.assertIs(raised.exception, failure)
+        self.assert_reaped()
+        self.process.stdin.close.assert_called_once_with()
+        self.process.stdout.close.assert_called_once_with()
+
+    def test_stop_followed_by_context_exit_closes_control_once(self):
+        with mock.patch.object(files.projects, "outcome", return_value={"admin_held": [0]}):
+            with self.desktop() as desktop:
+                self.assertEqual(desktop.stop(), b"disk")
+        self.assert_reaped()
+        self.pipe.return_value.close.assert_called_once_with()
 
 
 class WaitTests(unittest.TestCase):

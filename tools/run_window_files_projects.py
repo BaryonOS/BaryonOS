@@ -166,12 +166,17 @@ class Desktop:
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
         self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
-        self.stderr = (directory / "stderr.txt").open("xb")
-        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"],
-                                        cwd=directory,
-                                        env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
-                                        bufsize=0)
-        self.control = preview.QmpPipe(self.process, self.deadline)
+        command = [*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"]
+        with (directory / "stderr.txt").open("xb") as stderr:
+            self.process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
+                                            stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+        self.control = None
+        try:
+            self.control = preview.QmpPipe(self.process, self.deadline)
+        except BaseException:
+            # The caller has no context manager yet if the greeting fails.
+            self.__exit__()
+            raise
 
     def __enter__(self):
         return self
@@ -179,14 +184,21 @@ class Desktop:
     def __exit__(self, _=None, error=None, *__):
         if error:
             error.desktop = self  # for the screen that main keeps
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-        self.stderr.close()
+        try:
+            if self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+        finally:
+            if self.control is not None:
+                self.control.close()
+                self.control = None
+            else:
+                self.process.stdin.close()
+                self.process.stdout.close()
 
     def serial(self) -> bytes:
         if self.process.poll() is not None or time.monotonic() >= self.deadline:
