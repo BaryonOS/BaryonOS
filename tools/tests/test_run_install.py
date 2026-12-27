@@ -242,6 +242,15 @@ class MarkTests(unittest.TestCase):
     START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
     RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
 
+    def test_incomplete_preview_does_not_authorise_preparation(self):
+        machine = unittest.mock.Mock()
+        machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+        machine.pause.side_effect = TimeoutError
+        machine.lines.return_value = ri.service.medium.READY
+        with self.assertRaises(TimeoutError):
+            ri.prepare_medium(machine)
+        machine.keys.assert_not_called()
+
     def test_prepare_requires_one_explicit_preview(self):
         medium = ri.service.medium
         for first in (b"", medium.READY + b" later", medium.CANCELLED, medium.CONTINUE,
