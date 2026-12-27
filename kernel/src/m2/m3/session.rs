@@ -14,8 +14,9 @@
 //! exist there; `0xD2`–`0xD4` answer `NoSys` before argument validation.
 //! A profile may set one issuer record (B I1, #536; B C1/C2, #844): the live
 //! process with the recorded slot and PID also passes that gate for
-//! `0xD2`–`0xD4`. Only `test-task-grant-volume-ks` sets it (slot 5); every
-//! other slot still gets `NoSys`, counted per slot here in every profile.
+//! `0xD2`–`0xD4`. The task-grant fixture registers its service (slot 5).
+//! Native sign-in registers INIT and checks the lock epoch before opening
+//! or reactivating a session. Other slots still get `NoSys`.
 //!
 //! `0xD5 assist_of` (U04 S3b, ADR-U04-ASSIST-RIGHTS-20261209 item 5) exists
 //! only in `test-session-assist` and the window-session TEST leaf

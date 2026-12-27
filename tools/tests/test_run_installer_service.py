@@ -21,6 +21,18 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
 
 
 class Target(unittest.TestCase):
+    def test_service_refusal_must_be_the_only_outcome(self):
+        token = b"BOOT:INSTALLER:TOKEN\r\n"
+        exit_boot = b"BOOT:EBS_OK\n"
+        stop = b"WINDOW:FAIL:SERVICES_ON_MEDIUM\n"
+        refused = runner.medium.services_refused
+        self.assertTrue(refused(token + exit_boot + stop))
+        self.assertFalse(refused(token + stop + exit_boot))
+        for extra in (stop, b"BOOT:INSTALLER:NO_TOKEN:1\n", b"KS-01:PASS\n", b"INSTALLER:START\n",
+                      b"TEST:INSTALLER_GRANT_ANSWERED\n", b"WINDOW:FAIL:OTHER\n", b"KERNEL:PANIC\n"):
+            with self.subTest(extra=extra):
+                self.assertFalse(refused(token + exit_boot + extra + stop))
+
     def test_preview_waits_for_the_prompt_and_never_repeats_a_key(self):
         qmp = unittest.mock.Mock()
         qmp.command.return_value = {}

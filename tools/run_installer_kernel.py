@@ -268,6 +268,15 @@ def lines(serial: bytes) -> list[str]:
     return [line.decode("ascii", "replace") for line in LINE.findall(serial)]
 
 
+def services_refused(serial: bytes) -> bool:
+    """KS-01 marks kernel startup, well before the first process."""
+    markers = [line for line in serial.splitlines()
+               if line.startswith((b"BOOT:INSTALLER:", b"BOOT:EBS_OK", b"BOOT:FAIL:", b"TEST:INSTALLER_"))
+               or LINE.match(line) or FAILURE.match(line)]
+    return b"KS-01:" not in serial and markers == [
+        b"BOOT:INSTALLER:TOKEN", b"BOOT:EBS_OK", b"WINDOW:FAIL:SERVICES_ON_MEDIUM"]
+
+
 def digest(path: Path, skip: int | None = None) -> str:
     """SHA-256 of a disk; the sector `skip` counts as zeroes."""
     result = hashlib.sha256()
@@ -672,9 +681,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         if name in SERVICES:
-            # KS-01 is the first line of the kernel's own start, long before the first process.
-            good = (b"BOOT:INSTALLER:TOKEN" in serial.splitlines() and b"KS-01:" not in serial
-                    and serial.splitlines().count(b"WINDOW:FAIL:SERVICES_ON_MEDIUM") == 1)
+            good = good and services_refused(serial)
         if name == "long-step":
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
