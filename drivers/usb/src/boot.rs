@@ -9,9 +9,9 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Length,
+    /// A usage appears in two fields, including a modifier already encoded by its bitmap bit.
     DuplicateKey(u8),
     DisplacementOutOfRange,
-    ModifierInArray(u8),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,7 +49,7 @@ impl KeyboardReport {
         // HID 1.11 section 8.3 excludes modifier usages from the key array.
         for key in keys {
             if (0xe0..=0xe7).contains(&key) {
-                return Err(Error::ModifierInArray(key));
+                return Err(Error::DuplicateKey(key));
             }
         }
         // Byte 1 is OEM-reserved and ignored, not required to be zero (B.1).

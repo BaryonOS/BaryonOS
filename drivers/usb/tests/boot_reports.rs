@@ -43,7 +43,7 @@ fn all_keyboard_usages_and_slots_are_classified_without_a_legacy_cutoff() {
             keys[slot] = usage;
             let parsed = KeyboardReport::parse(&report(0xa5, keys));
             if (0xe0..=0xe7).contains(&usage) {
-                assert_eq!(parsed, Err(Error::ModifierInArray(usage)));
+                assert_eq!(parsed, Err(Error::DuplicateKey(usage)));
                 continue;
             }
             let expected = match usage {
@@ -66,7 +66,7 @@ fn array_modifiers_cannot_change_held_shift_or_keys() {
     for modifiers in [2, 0] {
         for key in [0, 1, 2, 3] {
             let malformed = report(modifiers, [key, 0, 0, 0, 0, 0xe1]);
-            assert_eq!(state.update(&malformed), Err(Error::ModifierInArray(0xe1)));
+            assert_eq!(state.update(&malformed), Err(Error::DuplicateKey(0xe1)));
             assert_eq!(state, before);
         }
     }
