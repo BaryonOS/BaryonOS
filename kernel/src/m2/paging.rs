@@ -1460,6 +1460,28 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
         result
     }
 }
+/// `physical_read` for one page of the copy of the installation medium, which can lie above
+/// every frame of the pool.
+#[cfg(feature = "native-window-session-installer")]
+pub fn medium_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
+    assert_eq!(pa % PAGE, 0);
+    let pages = super::medium().unwrap().pages();
+    assert!((pages.start..pages.end).contains(&pa) && pa & !ADDRESS == 0);
+    // SAFETY: Same serialized scratch lifetime as physical(). The RO/NX alias is of a page
+    // that stays reserved until the restart, so nothing else in the kernel owns or writes it.
+    unsafe {
+        let (va, entry) = scratch_slot();
+        if entry.read_volatile() != 0 {
+            scratch_busy();
+        }
+        entry.write_volatile(pa | PRESENT | NX);
+        invalidate(va);
+        let result = operation(va as *const u8);
+        entry.write_volatile(0);
+        invalidate(va);
+        result
+    }
+}
 // ---- L01 R4c weight pool (`native-ai-artifact-weights`), appended so that
 // every other image stays byte-identical (K-R4-5; K answers on #534). ----
 #[cfg(feature = "native-ai-artifact-weights")]

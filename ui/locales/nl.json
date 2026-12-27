@@ -3134,8 +3134,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS start nu vanaf deze schijf.",
-   "source": "5ee25197",
+   "text": "Dit is een installatieschijf van Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3417,11 +3417,6 @@
    "text": "Spreadsheets is nog bezig.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Spreadsheets is gesloten.",

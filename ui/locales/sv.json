@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS körs från den här disken nu.",
-   "source": "5ee25197",
+   "text": "Det här är en installationsdisk för Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Kalkylark bearbetar en fil.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Kalkylark är stängt. Starta om för att använda det.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Kalkylark är stängt.",

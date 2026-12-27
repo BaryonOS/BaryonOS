@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS rulează acum de pe acest disc.",
-   "source": "5ee25197",
+   "text": "Acesta este un disc de instalare Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Foi de calcul procesează un fișier.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Foi de calcul este închisă. Reporniți pentru a o folosi.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Foi de calcul este închisă.",

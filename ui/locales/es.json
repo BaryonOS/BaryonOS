@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS funciona ahora desde este disco.",
-   "source": "5ee25197",
+   "text": "Este es un disco de instalación de Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Hojas de cálculo procesa un archivo.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Hojas de cálculo se ha cerrado. Reinicia para usarla.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Hojas de cálculo se ha cerrado.",

@@ -20,6 +20,7 @@ struct Record {
     before: [u64; 3],
     /// The disk held a volume when a service of this session mounted it.
     volume: bool,
+    epoch: u64,
     /// The handles of each client on its link, for a service that ends.
     held: [(usize, [u64; 2]); CLIENTS],
 }
@@ -27,6 +28,7 @@ struct Record {
 const CLIENTS: usize = 5;
 static mut RECORD: Record = Record {
     start: None,
+    epoch: 1,
     before: [0; 3],
     volume: false,
     held: [(0, [0; 2]); CLIENTS],
@@ -59,12 +61,22 @@ pub(super) fn serves(report: u64) {
 /// The disk ranges and the link with Files.
 pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
     record().start = start;
+    record().epoch = epoch;
     let [init, volume, app] = [INIT, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
-    let e = m4::engine();
     // Files can have ended before the service. Then nobody sends or listens there.
     let files = if lives(s, MATERIAL) { app } else { volume };
-    let (doc_reply, volume_reply) = channel(e, files, volume);
-    let (doc_ingress, app_document) = channel(e, volume, files);
+    let (doc_reply, volume_reply) = channel(m4::engine(), files, volume);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    let (doc_ingress, app_document) = documents::files_channel(s, files);
+    #[cfg(not(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    )))]
+    let (doc_ingress, app_document) = channel(m4::engine(), volume, files);
+    let e = m4::engine();
     let root = e.create_endpoint(volume).unwrap();
     let other_doc = e.derive(volume, root, RECV).unwrap();
     e.close(volume, root).unwrap();
@@ -163,6 +175,40 @@ fn clients() -> impl Iterator<Item = (usize, [u64; 2], u64)> {
     .chain(documents::slots().map(|slot| (slot, [720, 728], 960)))
 }
 
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+pub(super) fn epoch() -> u64 {
+    record().epoch
+}
+
+/// Register only the fresh process. The other clients can write their own startup words.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+pub(super) fn reopened(s: &State, slot: usize) {
+    let epoch = epoch();
+    for (held, (client, words, base)) in record().held.iter_mut().zip(clients()) {
+        if slot == client {
+            let handles = words.map(|at| word(s, slot, at));
+            *held = (slot, handles);
+            put(s, slot, 32, epoch);
+            publish_link(
+                s,
+                slot,
+                base,
+                handles,
+                2 * (epoch - 1),
+                s.processes[VOLUME].pid,
+            );
+            return;
+        }
+    }
+    fail(b"UNKNOWN_VOLUME_CLIENT");
+}
+
 /// Publish every link, including the first one. Files and Sheets use this
 /// descriptor to confirm which document is open before a replacement.
 #[cfg(all(
@@ -255,17 +301,32 @@ fn drop_links(s: &State) {
 fn publish(s: &State, change: u64, pid: u64) {
     for ((slot, [send, receive]), (_, _, base)) in record().held.into_iter().zip(clients()) {
         if send != 0 && lives(s, slot) {
-            // The number is odd while the words change.
-            for (at, value) in [
-                (0, change | 1),
-                (8, pid),
-                (16, send),
-                (24, receive),
-                (0, change),
-            ] {
-                put(s, slot, base + at, value);
-            }
+            publish_link(s, slot, base, [send, receive], change, pid);
         }
+    }
+}
+
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+fn publish_link(
+    s: &State,
+    slot: usize,
+    base: u64,
+    [send, receive]: [u64; 2],
+    change: u64,
+    pid: u64,
+) {
+    // The number is odd while the words change.
+    for (at, value) in [
+        (0, change | 1),
+        (8, pid),
+        (16, send),
+        (24, receive),
+        (0, change),
+    ] {
+        put(s, slot, base + at, value);
     }
 }
 

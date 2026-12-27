@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS läuft gerade von diesem Datenträger.",
-   "source": "5ee25197",
+   "text": "Das ist ein Installationsdatenträger von Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Tabellen bearbeitet eine Datei.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Tabellen ist geschlossen. Starte neu, um es zu verwenden.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Tabellen ist geschlossen.",

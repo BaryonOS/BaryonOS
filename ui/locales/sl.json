@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS zdaj deluje s tega diska.",
-   "source": "5ee25197",
+   "text": "To je namestitveni disk za Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Preglednice obdelujejo datoteko.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Preglednice so zaprte. Za uporabo znova zaženite.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Preglednice so zaprte.",

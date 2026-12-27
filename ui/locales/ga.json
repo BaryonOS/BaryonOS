@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Tá Baryon OS ag rith ón diosca seo anois.",
-   "source": "5ee25197",
+   "text": "Is diosca suiteála de chuid Baryon OS é seo.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Tá Scarbhileoga ag próiseáil comhaid.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Tá Scarbhileoga dúnta. Atosaigh chun é a úsáid.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Tá Scarbhileoga dúnta.",

@@ -90,6 +90,17 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
               Baryon OS. If this text returns, Baryon OS does not support\r\n\
               this kind of drive in this computer yet.",
         ],
+        b"MEDIUM_READ" => [
+            b"L4",
+            b"The installation drive could not be read.",
+            b"Connect the drive to another port and start again. If this\r\n\
+              text returns, use another drive.",
+        ],
+        b"MEDIUM_MEMORY" => [
+            b"L4",
+            b"This computer has too little memory for the installation.",
+            b"Baryon OS needs a computer with more memory.",
+        ],
         b"TPM_UNENROLLED" | b"TPM_IDENTITY" | b"TPM_ANCHOR" | b"UEFI_FLOOR_MISSING" => [
             b"L5",
             b"The security chip or the firmware of this computer does not\r\n\
@@ -141,6 +152,14 @@ pub fn stopped(reason: &[u8]) {
     show(&[
         TITLE, happened, b"\r\n\r\n", action, b"\r\n\r\nReason: ", code, b" (", reason, b")\r\n",
     ]);
+}
+
+/// How far the installation medium is read. The line is written again in its own place.
+pub fn reading(percent: u64) {
+    let digits = [percent / 100, percent / 10 % 10, percent % 10].map(|digit| b'0' + digit as u8);
+    let skip = usize::from(percent < 100) + usize::from(percent < 10);
+    let end: &[u8] = if percent < 100 { b" %" } else { b" %\r\n" };
+    note(&[b"\rReading the installation drive: ", &digits[skip..], end]);
 }
 
 /// The registration of an installation did not finish; `number` is that of the serial line.

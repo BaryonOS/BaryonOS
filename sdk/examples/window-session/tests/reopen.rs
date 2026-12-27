@@ -198,26 +198,19 @@ fn a_stopped_app_offers_to_open_again_by_pointer_and_by_key() {
 }
 
 #[test]
-fn files_and_sheets_are_not_offered_again() {
+fn files_and_sheets_are_offered_again() {
     for index in [0, 3] {
-        let mut desk = Desk::new(1);
-        desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
-        desk.close(index);
-        assert_eq!(desk.choose_in_menu(index), Command::None);
-        desk.scene.ask_open(index);
-        assert_eq!(desk.request(), None);
-
-        let mut desk = Desk::new(1);
-        desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
-        desk.stop(index);
-        assert_eq!(desk.choose_in_menu(index), Command::Activate(index));
-        desk.scene.select(index).unwrap();
-        desk.scene.stopped_key(KeyboardEvent {
-            key: PhysicalKey::Enter,
-            action: KeyAction::Press,
-            modifiers: KeyboardModifiers::default(),
-        });
-        assert_eq!(desk.request(), None);
+        for stopped in [false, true] {
+            let mut desk = Desk::new(1);
+            desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+            if stopped {
+                desk.stop(index);
+            } else {
+                desk.close(index);
+            }
+            desk.scene.ask_open(index);
+            assert_eq!(desk.request(), Some([25, index as u8]));
+        }
     }
 }
 
@@ -707,4 +700,27 @@ fn an_app_starts_only_when_a_large_window_can_still_go_back() {
         assert_eq!(desk.scene.windows[0].body, normal, "{width}");
     }
     assert!(starts > 0 && refusals > 0, "{starts} {refusals}");
+}
+
+#[test]
+fn files_reopens_at_the_initial_size_on_a_full_product_desktop() {
+    let mut desk = Desk::new(1);
+    desk.scene = Scene::with_apps(1920, 1080, 1, &[17, 29, 41, 53, 65]).unwrap();
+    desk.damage = Damage::new(1920, 1080).unwrap();
+    let original = desk.scene.windows[0].body;
+    desk.close(0);
+    assert_eq!(desk.choose_in_menu(0), Command::Open(0));
+    desk.scene.ask_open(0);
+    assert_eq!(desk.request(), Some([25, 0]));
+    assert!(desk.reopen(0, EPOCH));
+    assert_eq!(desk.scene.windows[0].body, original);
+}
+
+#[test]
+fn files_stays_closed_without_the_document_service_link() {
+    let mut desk = Desk::new(1);
+    desk.close(0);
+    assert_eq!(desk.choose_in_menu(0), Command::None);
+    desk.scene.ask_open(0);
+    assert_eq!(desk.request(), None);
 }

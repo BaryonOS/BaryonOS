@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Το Baryon OS εκτελείται τώρα από αυτόν τον δίσκο.",
-   "source": "5ee25197",
+   "text": "Αυτός είναι δίσκος εγκατάστασης του Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Υπολογιστικά φύλλα σε χρήση.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Τα Υπολογιστικά φύλλα έκλεισαν. Επανεκκινήστε για να τα χρησιμοποιήσετε.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Τα Υπολογιστικά φύλλα έκλεισαν.",

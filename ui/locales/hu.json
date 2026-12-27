@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "A Baryon OS most erről a lemezről fut.",
-   "source": "5ee25197",
+   "text": "Ez a Baryon OS telepítőlemeze.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "A Táblázatok fájlt dolgoz fel.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "A Táblázatok bezárult. A használatához indítsa újra az eszközt.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "A Táblázatok bezárult.",

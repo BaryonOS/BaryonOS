@@ -2969,8 +2969,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS sada radi s ovog diska.",
-   "source": "5ee25197",
+   "text": "Ovo je instalacijski disk sustava Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3142,11 +3142,6 @@
    "text": "Proračunske tablice su zauzete.",
    "source": "d57bb59b",
    "status": "machine-translated"
-  },
-  "sheets_closed": {
-   "text": "Proračunske tablice su zatvorene. Ponovno pokrenite uređaj da biste ih koristili.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Proračunske tablice su zatvorene.",

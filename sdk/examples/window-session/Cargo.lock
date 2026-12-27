@@ -352,6 +352,7 @@ dependencies = [
  "nieuw-os-surface-protocol",
  "nieuw-os-tpm-crb",
  "notification-core",
+ "system-journal",
  "ui-core",
  "volume-core",
  "zeroize",
