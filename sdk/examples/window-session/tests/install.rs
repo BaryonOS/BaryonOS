@@ -600,6 +600,11 @@ fn every_screen() -> Vec<Installer> {
     let mut none = Installer::new();
     hear(&mut none, Message::NoDrives(1));
     all.push(none);
+    let both = matching_media();
+    all.push(installer(&both));
+    let mut code = installer(&both);
+    act(&mut code, Control::Code);
+    all.push(code);
     let mut complete = working();
     hear(&mut complete, Message::Complete);
     complete.restart_refused();
@@ -687,6 +692,28 @@ fn the_first_power_request_owns_the_screen_until_init_answers() {
         assert!(act(&mut installer, other).is_some());
         assert_eq!(installer.unrestarted(), None);
     }
+}
+
+#[test]
+fn matching_installation_drives_are_explained_and_neither_can_be_chosen() {
+    let mut page = installer(&matching_media());
+    assert_eq!(page.focus(), Some(Control::Shutdown));
+    let Screen::Cannot(reason) = page.screen() else {
+        panic!()
+    };
+    assert_eq!(reason.code(), "D3");
+    page.controls(|control| assert!(!matches!(control, Control::Drive(_) | Control::Install)));
+    act(&mut page, Control::Code);
+    assert_eq!(page.screen(), Screen::Code(reason));
+}
+
+fn matching_media() -> [Drive; 2] {
+    let mut drives = [mixed()[0], blank()];
+    for drive in &mut drives {
+        drive.medium = true;
+        drive.entry = None;
+    }
+    drives
 }
 
 #[test]

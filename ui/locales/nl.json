@@ -3278,6 +3278,16 @@
    "source": "acd31334",
    "status": "machine-translated"
   },
+  "ins_d3_do": {
+   "text": "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.",
+   "source": "af775336",
+   "status": "machine-translated"
+  },
+  "ins_d3_why": {
+   "text": "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.",
+   "source": "4d4e6a3b",
+   "status": "machine-translated"
+  },
   "ins_part_scan": {
    "text": "De hele schijf lezen",
    "source": "42fc4ebb",

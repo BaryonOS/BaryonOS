@@ -88,6 +88,8 @@ pub enum Cannot {
     Medium,
     NoDrive,
     SectorSize,
+    /// The drive list contains only the installation drive and matching copies.
+    MatchingMedia,
 }
 impl Cannot {
     /// From the loader registration reason or a kernel refusal.
@@ -114,6 +116,7 @@ impl Cannot {
             Self::Medium => "C6",
             Self::NoDrive => "D1",
             Self::SectorSize => "D2",
+            Self::MatchingMedia => "D3",
         }
     }
 }

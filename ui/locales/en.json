@@ -2270,6 +2270,14 @@
    "text": "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.",
    "context": "Installer, unsupported logical sector size (D2)"
   },
+  "ins_d3_do": {
+   "text": "Shut down and connect a different empty drive. Do not erase either drive.",
+   "context": "Installer refusal when another drive shares the installation drive ID"
+  },
+  "ins_d3_why": {
+   "text": "Another drive has the same ID as the installation drive. Copies share this ID.",
+   "context": "Installer refusal when another drive shares the installation drive ID"
+  },
   "ins_part_scan": {
    "text": "Read the whole drive",
    "context": "Part of the installation"
