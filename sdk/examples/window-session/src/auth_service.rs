@@ -266,13 +266,13 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
             return;
         };
         let bound = answer.filter(|(of, _)| opening.asked && *of == epoch);
-        opening.asked = opening.asked || self.session.open(account, epoch);
         if bound.is_some() || now >= opening.until {
             // An answer that comes too late ends the attempt as none does.
             let bound = now < opening.until && bound.is_some_and(|(_, bound)| bound);
             let step = self.service.unlocked(opening.attempt, now, bound);
             self.follow(step);
         } else {
+            opening.asked = opening.asked || self.session.open(account, epoch);
             self.opening = Some(opening);
         }
     }

@@ -35,6 +35,7 @@ impl Scene {
         let pressed = self.drag.is_some() || self.sizing_is_active() || self.close_press.is_some();
         if !held && !pressed {
             self.keep_above(front.zip(board), damage);
+            self.grow_with_text(damage);
         }
     }
     /// A whole key for the app that the board was open for, or nothing.
