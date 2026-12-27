@@ -3,12 +3,14 @@ import copy
 import json
 from pathlib import Path
 import sys
+import tempfile
 import tomllib
 import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import build
+from public_secret_scan import PUBLIC_SECRETS
 import recovery_image_check as ic
 from common import ROOT, sha256_bytes
 
@@ -105,6 +107,25 @@ class Repository(unittest.TestCase):
         path = ROOT / "sdk/examples/window-session/Cargo.toml"
         features = tomllib.loads(path.read_text(encoding="utf-8"))["features"]
         self.assertEqual([f for f in ic.closure(features, "sign-in") if "test" in f], [])
+
+    def test_product_checks_only_the_selected_binaries_before_packaging(self):
+        secret = next(iter(PUBLIC_SECRETS.values()))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "unused.elf").write_bytes(secret)
+            loader, kernel, app, service = files = [
+                root / name for name in ("loader.efi", "kernel", "app.elf", "service.elf")]
+            for path in files:
+                path.write_bytes(b"clean")
+            for path in files:
+                with self.subTest(path=path.name):
+                    path.write_bytes(secret)
+                    with self.assertRaisesRegex(ValueError, "Public test secret"):
+                        build.check_product_inputs(loader, kernel, [str(app), str(service)])
+                    path.write_bytes(b"clean")
+            build.check_product_inputs(loader, kernel, [str(app), str(service)])
+            with self.assertRaisesRegex(ValueError, "No files to scan"):
+                build.check_product_inputs(loader, kernel, [])
 
     def test_a_build_takes_each_marker_only_in_its_test_profile(self):
         self.assertEqual(build.WINDOW_RECOVERY_MARKER, ic.MARKER)

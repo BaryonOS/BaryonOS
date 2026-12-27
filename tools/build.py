@@ -8,11 +8,13 @@ import os
 import shutil
 import struct
 import sys
+from pathlib import Path
 from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 from m6_observer import LIVE_CASES, OBSERVER_CASES
+from public_secret_scan import refuse_public_files
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
@@ -302,6 +304,13 @@ def check_injection(kernel_feature, kernel: bytes) -> None:
         expected = kernel_feature == feature
         if (marker in kernel) != expected:
             raise ValueError(f"{marker.decode()} {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+
+
+def check_product_inputs(loader: Path, kernel: Path, users: list[str]) -> None:
+    # A reused target directory can also contain unrelated TEST binaries.
+    if not users:
+        raise ValueError("No files to scan for product services")
+    refuse_public_files((path.name, path) for path in (loader, kernel, *map(Path, users)))
 
 
 def inspect_elf(path):
@@ -908,6 +917,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())
+    if kernel_feature == WINDOW_PRODUCT_FEATURE:
+        check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
