@@ -49,7 +49,7 @@ CHECKED_HOST_PROFILE = {
 CARGO_LLVM_COV_VERSION = "0.9.4"
 CARGO_LLVM_COV_SHA256 = "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
 CARGO_LLVM_COV_TAG_COMMIT = "72dbaf99c6db8ca85e6f85bf01796a679a3f6d23"
-HOST_PYTHON_STEP = "Python syntax and DocumentSession host tests"
+HOST_PYTHON_STEP = "Root Rust host tests"
 # #494: the step's serial commands before it ran lanes; lanes may only regroup them. tools/tests is
 # split by first letter, and test_host_python_tools_lanes_cover_every_file proves that covers all of it.
 HOST_PYTHON_COMMANDS = (
@@ -2146,6 +2146,26 @@ sudo() { echo install; }
         step, = [step for step in steps if step.get("name") == HOST_PYTHON_STEP]
         return step
 
+    def python_lane_script(self):
+        run = self.host_python_step()["run"]
+        start = "timeout --kill-after=30s 15m bash -eo pipefail <<'PYTHON_LANES' || python_status=$?\n"
+        self.assertEqual(run.count(start), 1)
+        return run.split(start)[1].split("\nPYTHON_LANES\n")[0] + "\n"
+
+    def test_host_quality_joins_both_suites_and_propagates_failures(self):
+        run = self.host_python_step()["run"]
+        with tempfile.TemporaryDirectory() as directory:
+            for python_rc, rust_rc in [(0, 0), (1, 0), (0, 42), (1, 42)]:
+                with self.subTest(python=python_rc, rust=rust_rc):
+                    body = run.replace(self.python_lane_script(), f"exit {python_rc}\n")
+                    first = body.index("  # Keep expensive")
+                    last = body.index(") &\nrust_pid=")
+                    body = body[:first] + f"  sleep 0.05\n  exit {rust_rc}\n" + body[last:]
+                    result = subprocess.run(["bash", "-eo", "pipefail", "-c", body],
+                                            cwd=directory, text=True, capture_output=True, timeout=5)
+                    self.assertIn(f"Python exit {python_rc}, Rust exit {rust_rc}", result.stdout)
+                    self.assertEqual(result.returncode == 0, not (python_rc or rust_rc))
+
     def run_with_host_python_fakes(self, script, work, shell=("bash", "-e"), failing=""):
         """Run step text in work, with coverage and python3 replaced by HOST_PYTHON_FAKE."""
         fake_bin = work.parent / "bin"
@@ -2221,7 +2241,7 @@ sudo() { echo install; }
         for key in ("if", "continue-on-error", "shell"):
             self.assertNotIn(key, step)
         self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1", "COVERAGE_CORE": "sysmon"})
-        self.assert_host_python_lanes(step["run"])
+        self.assert_host_python_lanes(self.python_lane_script())
 
     def test_host_python_tools_lanes_cover_every_file(self):
         """Each tools/tests file runs in exactly one lane, so a new file name cannot drop out."""
@@ -2236,7 +2256,7 @@ sudo() { echo install; }
     def test_host_python_lane_contract_rejects_weakened_steps(self):
         """The lane pin fails for a dropped command, a backgrounded tools/tests run, a bare wait, a
         tools/tests failure that skips the lane waits and logs, a kept printed log or a lane that continues."""
-        run = self.host_python_step()["run"]
+        run = self.python_lane_script()
         foreground = HOST_PYTHON_FOREGROUND + " || rc=1\n"
         mutations = {
             "dropped command": run.replace("  python3 .agents/skills/os-dev/scripts/validate_skill.py\n", "", 1),
@@ -2265,14 +2285,15 @@ sudo() { echo install; }
         self.assertNotIn("if", job)
         # A hung lane hits the step timeout first, so the job still reaches the leftover step;
         # 15 is over twice the slowest measured serial step (363 s).
-        self.assertEqual(step["timeout-minutes"], "15")
-        self.assertLess(int(step["timeout-minutes"]), int(job["timeout-minutes"]))
+        self.assertIn("timeout --kill-after=30s 15m bash -eo pipefail", step["run"])
+        self.assertLess(15, int(job["timeout-minutes"]))
         shell = ("bash", "--noprofile", "--norc", "-eo", "pipefail")  # `shell: bash` on a runner
         self.assertEqual(leftover["shell"], "bash")
-        interrupted = step["run"][:step["run"].index("for lane in b c d")]  # stopped before printing
+        script = self.python_lane_script()
+        interrupted = script[:script.index("for lane in b c d")]  # stopped before printing
         with tempfile.TemporaryDirectory(prefix="host-python-leftover-") as directory:
             root = Path(directory)
-            for label, script in (("interrupted", interrupted), ("complete", step["run"])):
+            for label, script in (("interrupted", interrupted), ("complete", script)):
                 with self.subTest(run=label):
                     work = root / label
                     result, records = self.run_with_host_python_fakes(script, work)
@@ -3291,6 +3312,15 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         components = [entry["component"] for entry in matrix]
         self.assertEqual(sorted(c for c in set(components) if components.count(c) > 1), [],
                          "duplicate component-leaves entries")
+        # A combined job still owes every original manifest with its feature set.
+        for group, members in LEAF_GROUPS.items():
+            entry, = [item for item in matrix if item["component"] == group]
+            self.assertEqual(entry["manifest"].split(), [path for _, path, _ in members])
+            self.assertEqual(entry.get("scalar", entry["manifest"]), entry["manifest"])
+            self.assertEqual(entry["toolchain"], "1.100.0")
+            for component, _, features in members:
+                self.assertEqual(entry.get("features", ""), features)
+                components.append(component)
         self.assertEqual(sorted(REQUIRED_LEAF_COMPONENTS - set(components)), [],
                          "recorded component-leaves entries are missing")
         self.assertTrue({"artifact-store", "materiaal-ui"}.isdisjoint(
@@ -5755,6 +5785,30 @@ class MergeGroupGateTests(unittest.TestCase):
 # total count that every new leaf had to bump, which made parallel pull requests
 # conflict. A recorded leaf that disappears fails; a new leaf needs no edit here.
 # Defined after every line that .github/ci-impact.toml cites, so no citation moves.
+LEAF_GROUPS = {
+    "ai-contracts": [
+        ("ai-model-reader", "experiments/ai/model-store-contract/Cargo.toml", ""),
+        ("ai-reference-forward", "experiments/ai/reference-forward/Cargo.toml", ""),
+    ],
+    "power-devices": [
+        ("power-lifecycle-core", "crates/power-lifecycle-core/Cargo.toml", ""),
+        ("acpi-power", "drivers/acpi-power/Cargo.toml", ""),
+        ("virtio-snd", "drivers/virtio-snd/Cargo.toml", ""),
+        ("usb", "drivers/usb/Cargo.toml", ""),
+    ],
+    "document-tools": [
+        ("document-import", "sdk/examples/document-import/Cargo.toml", "--features host-cli"),
+        ("document-export", "sdk/examples/document-export/Cargo.toml", "--features host-cli"),
+        ("table-editor", "sdk/examples/table-editor/Cargo.toml", "--features host-cli"),
+        ("spreadsheet", "sdk/examples/spreadsheet/Cargo.toml", "--features host-cli"),
+    ],
+    "media-tools": [
+        ("image-crop", "sdk/examples/image-crop/Cargo.toml", "--features host-cli"),
+        ("image-export", "sdk/examples/image-export/Cargo.toml", "--features host-cli"),
+        ("audio-clip", "sdk/examples/audio-clip/Cargo.toml", "--features host-cli"),
+        ("presentation", "sdk/examples/presentation/Cargo.toml", "--features host-cli"),
+    ],
+}
 REQUIRED_LEAF_COMPONENTS = frozenset({
     "acpi-power",
     "ai-model-reader",
