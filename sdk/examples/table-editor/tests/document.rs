@@ -2484,3 +2484,63 @@ fn formula_gap_requires_a_writable_document_and_an_explicit_current_choice() {
     press(&mut sheets, PhysicalKey::Z, event.modifiers);
     assert_eq!(sheets.cells().table().cell(2, 2), Some("8"));
 }
+
+#[test]
+fn target_requires_a_presented_change_and_keeps_the_formula() {
+    use PhysicalKey::*;
+    let csv = b"Units,Rate,Total\n2,3,=A2*B2";
+    let (host, mut sheets) = opened(csv);
+    sheets.click(Some(Target::Cell((1, 2), (0, 0))), false);
+    sheets.choose(Action::Menu);
+    assert!(sheets.actions().contains(&Action::Target));
+    sheets.choose(Action::Target);
+    assert!(!View::new(&sheets, 320, 183, 1).target_visible());
+    keys(&mut sheets, &[Digit1, Digit2]);
+    assert!(View::new(&sheets, 320, 183, 1).target_visible());
+    let first = *sheets.target_proposal().unwrap();
+    let tab = KeyboardEvent {
+        key: Tab,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    sheets.window_key(tab, false);
+    assert_eq!(sheets.focus(), Action::NextTarget);
+    sheets.window_key(tab, false);
+    assert_eq!(sheets.focus(), Action::Keep);
+    sheets.choose(Action::NextTarget);
+    assert_ne!(first.cell, sheets.target_proposal().unwrap().cell);
+    assert_eq!(sheets.focus(), Action::Keep);
+    keys(&mut sheets, &[Escape]);
+    assert!(!sheets.is_unsaved());
+    sheets.choose(Action::Menu);
+    sheets.choose(Action::Target);
+    keys(&mut sheets, &[Digit1, Digit2, Tab]);
+    assert_eq!(sheets.focus(), Action::UseTarget);
+    let enter = KeyboardEvent {
+        key: Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    sheets.window_key(enter, false);
+    assert!(!sheets.is_unsaved());
+    sheets.window_key(enter, true);
+    assert!(sheets.is_unsaved());
+    assert_eq!(sheets.cells().table().cell(1, 2), Some("=A2*B2"));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    press(
+        &mut sheets,
+        Z,
+        KeyboardModifiers {
+            left_control: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("2"));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("3"));
+    let (_, mut reader) = granted(csv, false);
+    reader.open(FILE, 1, false);
+    reader.click(Some(Target::Cell((1, 2), (0, 0))), false);
+    reader.choose(Action::Menu);
+    reader.choose(Action::Target);
+    assert_eq!(reader.ask(), None);
+}

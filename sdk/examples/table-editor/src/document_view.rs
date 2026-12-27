@@ -3,8 +3,9 @@
 use crate::{
     document::{Action, Ask, Document, Notice, Target},
     editor::FormulaGap,
-    render::{fit, write, Frame, Gap, Look},
+    render::{fit, write, Frame, Gap, Line, Look},
 };
+use core::fmt::Write;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
 use nieuw_os_graphics::{
@@ -21,6 +22,7 @@ use nieuw_os_graphics::{
     },
     Canvas, Rect,
 };
+use nieuw_os_spreadsheet::Address;
 use volume_core::Status;
 
 const PANEL_WIDTH: u32 = 400;
@@ -75,12 +77,45 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         Action::InsertColumn => (None, l.sheets_insert_column),
         Action::DeleteRow => (None, l.sheets_delete_row),
         Action::DeleteColumn => (None, l.sheets_delete_column),
+        Action::Target => (None, l.sheet_target),
+        Action::UseTarget => (Some(Symbol::Check), l.sheet_use),
+        Action::NextTarget => (None, l.setup_next),
         Action::Undo => (None, l.undo),
         Action::Redo => (None, l.redo),
     }
 }
 
+fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3]> {
+    let (row, column) = document.cells().cursor();
+    let at = Address::new(column, row + 1)?;
+    let mut lines = [Line::new(); 3];
+    let input = document.target_text();
+    write!(lines[0], "{at}: {input}").ok()?;
+    if let Some(p) = document.target_proposal() {
+        write!(
+            lines[1],
+            "{}: {} -> {}",
+            p.cell,
+            p.from.format().as_str(),
+            p.to.format().as_str()
+        )
+        .ok()?;
+        let mark = if p.gives.rounded { "~" } else { "" };
+        write!(lines[2], "{at} = {mark}{}", p.gives.value.format().as_str()).ok()?;
+    } else {
+        lines[1]
+            .write_str(if input.is_empty() {
+                UI.sheet_target_hint
+            } else {
+                UI.sheet_no_target
+            })
+            .ok()?;
+    }
+    Some(lines)
+}
+
 pub struct View<'a> {
+    target: Option<[Line<96>; 3]>,
     cells: Option<Frame<'a>>,
     gap: Option<Gap>,
     look: Look,
@@ -142,6 +177,11 @@ impl<'a> View<'a> {
             .filter(|_| document.ask().is_none() && document.allows_gap())
             .and_then(|proposal| cells.as_ref()?.gap(proposal));
         Self {
+            target: if document.ask() == Some(Ask::Target) {
+                target_lines(document)
+            } else {
+                None
+            },
             cells,
             gap,
             look: document.look(),
@@ -279,11 +319,42 @@ impl<'a> View<'a> {
         self.gap.is_some()
     }
 
+    fn target_fits(&self) -> bool {
+        let (_, _, width, _, pad, _) = self.panel();
+        let room = (width - 2 * pad) * self.scale;
+        self.target.as_ref().is_some_and(|lines| {
+            lines.iter().enumerate().all(|(i, line)| {
+                self.font(
+                    Size::Body,
+                    if i == 0 {
+                        Weight::Semibold
+                    } else {
+                        Weight::Regular
+                    },
+                )
+                .measure(line.as_str())
+                    <= room
+            })
+        })
+    }
+
+    /// Applying a target requires a complete preview of both the edit and the result.
+    pub fn target_visible(&self) -> bool {
+        self.ask == Some(Ask::Target)
+            && self.target_fits()
+            && self
+                .target
+                .as_ref()
+                .is_some_and(|lines| !lines[2].as_str().is_empty())
+    }
+
     /// The choice or the cell at a physical position.
     pub fn hit(&self, x: u32, y: u32) -> Option<Target> {
         let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32));
         if let Some(at) = at {
-            return Some(Target::Action(self.actions[at]));
+            let action = self.actions[at];
+            return (action != Action::UseTarget || self.target_visible())
+                .then_some(Target::Action(action));
         }
         let cells = self.cells.as_ref()?;
         let y = y.checked_sub(window::BAR_HEIGHT * self.scale)?;
@@ -323,6 +394,9 @@ impl<'a> View<'a> {
             self.question(&mut canvas, ask);
         }
         for (index, action) in self.actions.iter().enumerate() {
+            if *action == Action::UseTarget && !self.target_visible() {
+                continue;
+            }
             let rect = self.button(index);
             if canvas.bounds().intersects(grown(rect, 4 * self.scale)) {
                 self.choice(&mut canvas, rect, *action);
@@ -447,9 +521,24 @@ impl<'a> View<'a> {
         let mut line = |text: &str, font| {
             let at = ((left * self.scale) as i32, (y * self.scale) as i32);
             let color = self.look.palette.text;
-            write(canvas, at, fit(text, font, width), font, color);
+            let shown = if ask == Ask::Target {
+                (text, false)
+            } else {
+                fit(text, font, width)
+            };
+            write(canvas, at, shown, font, color);
             y += tokens::TYPE_BODY_LINE;
         };
+        if ask == Ask::Target {
+            if let Some(lines) = self.target.as_ref().filter(|_| self.target_fits()) {
+                for (i, text) in lines.iter().enumerate() {
+                    line(text.as_str(), if i == 0 { strong } else { plain });
+                }
+            } else {
+                line(UI.sheets_too_wide, plain);
+            }
+            return;
+        }
         line(heading, strong);
         let mut rest = body;
         while !rest.is_empty() {
@@ -477,7 +566,12 @@ impl<'a> View<'a> {
                 self.look.palette.text
             }
         };
-        if self.ask.is_some() && action == self.focus {
+        let focus = if self.focus == Action::UseTarget && !self.target_visible() {
+            Action::Keep
+        } else {
+            self.focus
+        };
+        if self.ask.is_some() && action == focus {
             canvas.stroke_rounded_rect(
                 grown(rect, 4 * scale),
                 radius + 4 * scale,
@@ -585,6 +679,7 @@ mod tests {
         height: u32,
     ) -> View<'static> {
         View {
+            target: None,
             cells: None,
             gap: None,
             look: Look::DARK,
@@ -602,9 +697,34 @@ mod tests {
     }
 
     #[test]
+    fn oversized_target_cannot_be_applied() {
+        let mut v = view(
+            Some(Ask::Target),
+            &[Action::UseTarget, Action::Keep],
+            None,
+            1,
+            183,
+        );
+        let mut lines = [Line::new(); 3];
+        lines[0].write_str("C3: 8").unwrap();
+        lines[1].write_str("A3: 4 -> 6").unwrap();
+        lines[2].write_str("C3 = ~7").unwrap();
+        v.target = Some(lines);
+        assert!(v.target_visible());
+        lines[1]
+            .write_str("999999999999999999999999999999999999999999")
+            .unwrap();
+        v.target = Some(lines);
+        assert!(!v.target_visible());
+        let rect = v.button(0);
+        assert!(v.hit(rect.x as u32 + 1, rect.y as u32 + 1).is_none());
+    }
+
+    #[test]
     fn every_choice_of_every_question_is_whole_in_the_smallest_window() {
         use Action::*;
-        let questions: [(Ask, &[Action]); 4] = [
+        let questions: [(Ask, &[Action]); 5] = [
+            (Ask::Target, &[UseTarget, NextTarget, Keep]),
             (Ask::Close, &[Save, Keep, Discard]),
             (Ask::Close, &[Keep, Discard]),
             (Ask::Conflict, &[Keep, ReadNew]),
@@ -617,6 +737,7 @@ mod tests {
                     DeleteColumn,
                     Undo,
                     Redo,
+                    Target,
                     Keep,
                 ],
             ),

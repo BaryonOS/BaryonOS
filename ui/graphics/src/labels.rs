@@ -868,6 +868,9 @@ catalog! {
     ins_d3_why: "Another drive has the same ID as the installation drive. Copies share this ID.", "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.";
     sheet_use: "Use", "Gebruik";
     sheet_leave: "Leave it", "Behoud";
+    sheet_target: "Set a goal", "Kies doel";
+    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
+    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
 }
 
 /// The words of the current language. Read them again for every frame.

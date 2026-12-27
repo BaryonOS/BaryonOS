@@ -2868,6 +2868,21 @@
    "source": "2077d47c",
    "status": "ai-verified"
   },
+  "sheet_target": {
+   "text": "Kies doel",
+   "source": "8e331a71",
+   "status": "machine-translated"
+  },
+  "sheet_target_hint": {
+   "text": "Typ het gewenste resultaat.",
+   "source": "a0793d1c",
+   "status": "machine-translated"
+  },
+  "sheet_no_target": {
+   "text": "Geen betere waarde gevonden.",
+   "source": "d4f0b979",
+   "status": "machine-translated"
+  },
   "sheet_use": {
    "text": "Gebruik",
    "source": "c36d819e",

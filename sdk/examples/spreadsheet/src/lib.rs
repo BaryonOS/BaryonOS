@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod locale;
+pub mod target;
 use locale::localized;
 
 use alloc::{collections::TryReserveError, string::String, vec::Vec};

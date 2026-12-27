@@ -10,8 +10,11 @@ use alloc::{string::String, vec::Vec};
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::{cell::RefCell, fmt::Write};
 use nieuw_os_spreadsheet::{
-    decimal::Evaluation, formula_gap, move_references, typed_number, Address, Calculation, Cell,
-    Error as FormulaError, Shift, Value as Calculated, MAX_INPUT,
+    decimal::{self, Evaluation},
+    formula_gap, move_references,
+    target::{self, Proposal},
+    typed_number, Address, Calculation, Cell, Error as FormulaError, Shift, Value as Calculated,
+    MAX_INPUT,
 };
 use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -124,6 +127,22 @@ impl FormulaGap {
     }
     pub fn proposed(&self) -> Evaluation {
         self.proposed
+    }
+}
+
+/// A single input change tied to the preview the user saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TargetChange {
+    editor: u64,
+    generation: u64,
+    at: Address,
+    want: decimal::Value,
+    proposal: Proposal,
+}
+
+impl TargetChange {
+    pub fn proposal(&self) -> &Proposal {
+        &self.proposal
     }
 }
 
@@ -549,6 +568,68 @@ impl Editor {
         }
         self.left[self.row] |= 1 << self.column;
         self.generation += 1;
+        Ok(true)
+    }
+
+    fn target_cell(&self) -> Option<Address> {
+        if self.draft.is_some() || self.refusal.is_some() || self.unrecorded {
+            return None;
+        }
+        Address::new(self.column, self.row + 1)
+    }
+
+    pub fn can_target(&self) -> bool {
+        self.target_cell()
+            .is_some_and(|at| target::supported(at, |cell| self.input(cell)))
+    }
+
+    pub fn target(&self, want: decimal::Value) -> Result<[Option<TargetChange>; 2], Refusal> {
+        let Some(at) = self.target_cell() else {
+            return Ok([None; 2]);
+        };
+        let step = |cell| match self.input(cell) {
+            Cell::Input(text)
+                if typed_number(text)
+                    .is_some_and(|v| v.is_ok_and(|n| n.value.raw() % decimal::SCALE == 0)) =>
+            {
+                target::Step::Whole
+            }
+            _ => target::Step::Cents,
+        };
+        let proposals = target::solve(at, want, |cell| self.input(cell), step)
+            .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+        Ok(proposals.map(|choice| {
+            choice.map(|proposal| TargetChange {
+                editor: self.instance,
+                generation: self.generation,
+                at,
+                want,
+                proposal,
+            })
+        }))
+    }
+
+    /// Recalculate against the current selection before recording one undoable edit.
+    pub fn apply_target(&mut self, shown: &TargetChange) -> Result<bool, Refusal> {
+        if !self
+            .target(shown.want)?
+            .iter()
+            .flatten()
+            .any(|change| change == shown)
+        {
+            return Ok(false);
+        }
+        let cell = shown.proposal.cell;
+        let formatted = shown.proposal.to.format();
+        let mut text = String::new();
+        let oom = Refusal::Table(Error::OutOfMemory);
+        text.try_reserve_exact(formatted.as_str().len())
+            .map_err(|_| oom)?;
+        for ch in formatted.as_str().chars() {
+            text.push(if ch == ',' { '.' } else { ch });
+        }
+        self.history.prepare().map_err(|_| oom)?;
+        self.set(cell.row() - 1, cell.column(), &text)?;
         Ok(true)
     }
 

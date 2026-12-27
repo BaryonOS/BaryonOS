@@ -1937,6 +1937,15 @@
   "sheets_cell_too_long": {
    "text": "cell text too long"
   },
+  "sheet_target": {
+   "text": "Set a goal"
+  },
+  "sheet_target_hint": {
+   "text": "Type the result you want."
+  },
+  "sheet_no_target": {
+   "text": "No closer value found."
+  },
   "sheet_use": {
    "text": "Use"
   },
