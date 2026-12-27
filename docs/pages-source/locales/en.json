@@ -1448,6 +1448,321 @@
       "text": "Try again",
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": false
+    },
+    "resume.label": {
+      "text": "Local learning · Design proposal",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.title": {
+      "text": "Where did you leave off?",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.intro": {
+      "text": "Try a fictional morning with the Assistant. This page observes no work and saves no history.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.scope": {
+      "text": "Permission covers one activity. Personal and work suggestions stay separate. No activity report goes to an employer.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": true
+    },
+    "resume.activity": {
+      "text": "Activity",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.thesis": {
+      "text": "University thesis",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.thesisNote": {
+      "text": "Chapters two and three are open. Your notes compare the results of two research papers.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.thesisNext": {
+      "text": "Why do the sample sizes differ? Reopen the journal website and check the methods in both papers.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.school": {
+      "text": "School report",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.schoolNote": {
+      "text": "The report on rivers ends at a sketch of a delta.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.schoolNext": {
+      "text": "Where does the river split? Check the atlas and label the sketch.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.work": {
+      "text": "Work project",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.workNote": {
+      "text": "The project plan has a delivery date but no estimate for testing.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.workNext": {
+      "text": "Will the team have time? Compare the plan with the test schedule.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.trip": {
+      "text": "Holiday planning",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.tripNote": {
+      "text": "The train timetable and a hotel shortlist are open.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.tripNext": {
+      "text": "Can you arrive before reception closes? Check the last train.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.home": {
+      "text": "Renovation",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.homeNote": {
+      "text": "The kitchen plan shows the new door. The measurements are in a notebook.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.homeNext": {
+      "text": "Will the fridge fit? Compare the doorway width with the product sheet.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.music": {
+      "text": "Music project",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.musicNote": {
+      "text": "The recording stops just before the second verse.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.musicNext": {
+      "text": "Is the transition too abrupt? Listen from the last bar of the first verse.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.album": {
+      "text": "Photo book",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.albumNote": {
+      "text": "Page eight has space for one more photograph.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.albumNext": {
+      "text": "Which portrait fits? Compare the two favourites in the album.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.admin": {
+      "text": "Paperwork",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.adminNote": {
+      "text": "The expense list is missing one receipt.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.adminNext": {
+      "text": "Which purchase was it? Compare the list with the receipts folder.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.craft": {
+      "text": "Creative hobby",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.craftNote": {
+      "text": "The pottery sketches show two handles for the same cup.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.craftNext": {
+      "text": "Which handle is easier to hold? Open the photos of the clay models.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.group": {
+      "text": "Shared project",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.groupNote": {
+      "text": "The shared garden plan includes two new paths.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.groupNext": {
+      "text": "Can everyone reach the beds? Read the comments on the paths.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.permission": {
+      "text": "Allow local learning from the selected activity in this example?",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": true
+    },
+    "resume.allow": {
+      "text": "Allow for this activity",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.disable": {
+      "text": "Keep learning off",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.disabled": {
+      "text": "Learning is off for all activities. It stays off until you explicitly enable it.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": true
+    },
+    "resume.enable": {
+      "text": "Enable permission requests",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.when": {
+      "text": "Return",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.morning": {
+      "text": "Tomorrow morning",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.weekend": {
+      "text": "Monday after the weekend",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.device": {
+      "text": "Access check",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.here": {
+      "text": "This device",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.paired": {
+      "text": "Another approved device",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.expired": {
+      "text": "Permission expired",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.locked": {
+      "text": "Access denied. Review the permission before reopening anything.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": true
+    },
+    "resume.allowed": {
+      "text": "Device and activity access checked.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.review": {
+      "text": "What the Assistant remembers",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.prediction": {
+      "text": "Suggested next step",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.edit": {
+      "text": "Wrong suggestion? Untick it. Forgetting removes this activity from the example.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.resume": {
+      "text": "Resume selected items",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.decline": {
+      "text": "Decline the suggestion",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.resumed": {
+      "text": "Reopened in the example",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.declined": {
+      "text": "Nothing reopened. The saved context is unchanged.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.forget": {
+      "text": "Forget this activity",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.forgotten": {
+      "text": "This activity was forgotten. Learning needs fresh permission.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.pause": {
+      "text": "Pause learning",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.paused": {
+      "text": "Learning paused. No new activity is added. You can still use the saved context.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.continue": {
+      "text": "Continue learning",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.limit": {
+      "text": "Remember notes only",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
+    },
+    "resume.limited": {
+      "text": "Only the note is kept. The suggested next step has been removed.",
+      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "critical": false
     }
   }
 }

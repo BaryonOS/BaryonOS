@@ -1,0 +1,119 @@
+<section id="resume" class="chap" aria-labelledby="resume-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">${resume.label}</p>
+<h2 id="resume-title">${resume.title}</h2>
+<p>${resume.intro}</p>
+</header>
+<div class="resume-panel">
+<p>${resume.scope}</p>
+<div id="resume-interactive" hidden>
+<label>${resume.activity}
+<select id="resume-activity" autocomplete="off">
+<option value="thesis" data-note="${resume.thesisNote}" data-next="${resume.thesisNext}">${resume.thesis}</option>
+<option value="school" data-note="${resume.schoolNote}" data-next="${resume.schoolNext}">${resume.school}</option>
+<option value="work" data-note="${resume.workNote}" data-next="${resume.workNext}">${resume.work}</option>
+<option value="trip" data-note="${resume.tripNote}" data-next="${resume.tripNext}">${resume.trip}</option>
+<option value="home" data-note="${resume.homeNote}" data-next="${resume.homeNext}">${resume.home}</option>
+<option value="music" data-note="${resume.musicNote}" data-next="${resume.musicNext}">${resume.music}</option>
+<option value="album" data-note="${resume.albumNote}" data-next="${resume.albumNext}">${resume.album}</option>
+<option value="admin" data-note="${resume.adminNote}" data-next="${resume.adminNext}">${resume.admin}</option>
+<option value="craft" data-note="${resume.craftNote}" data-next="${resume.craftNext}">${resume.craft}</option>
+<option value="group" data-note="${resume.groupNote}" data-next="${resume.groupNext}">${resume.group}</option>
+</select></label>
+<div id="resume-consent">
+<p>${resume.permission}</p>
+<button type="button" class="btn" id="resume-allow">${resume.allow}</button>
+</div>
+<div id="resume-session" hidden>
+<div class="resume-options">
+<label>${resume.when}
+<select id="resume-when" autocomplete="off">
+<option value="morning">${resume.morning}</option>
+<option value="weekend">${resume.weekend}</option>
+</select></label>
+<label>${resume.device}
+<select id="resume-device" autocomplete="off">
+<option value="here">${resume.here}</option>
+<option value="paired">${resume.paired}</option>
+<option value="expired">${resume.expired}</option>
+</select></label>
+</div>
+<p role="status" id="resume-access" data-denied="${resume.locked}" data-allowed="${resume.allowed}"></p>
+<div id="resume-review">
+<p>${resume.edit}</p>
+<label><input type="checkbox" id="resume-note" autocomplete="off">
+<span><b>${resume.review}</b><span id="resume-history"></span></span></label>
+<label id="resume-proposal"><input type="checkbox" id="resume-next" autocomplete="off">
+<span><b>${resume.prediction}</b><span id="resume-step"></span></span></label>
+<div class="row">
+<button type="button" class="btn" id="resume-open">${resume.resume}</button>
+<button type="button" class="btn soft" id="resume-decline">${resume.decline}</button>
+</div>
+<div id="resume-result" role="status" aria-atomic="true" data-resumed="${resume.resumed}" data-declined="${resume.declined}"></div>
+<button type="button" class="btn soft" id="resume-limit">${resume.limit}</button>
+<p id="resume-limited" role="status" hidden>${resume.limited}</p>
+</div>
+<button type="button" class="btn soft" id="resume-pause" data-pause="${resume.pause}" data-continue="${resume.continue}">${resume.pause}</button>
+<p id="resume-paused" role="status" hidden>${resume.paused}</p>
+<button type="button" class="btn soft" id="resume-forget">${resume.forget}</button>
+</div>
+<p role="status" id="resume-notice" data-forgotten="${resume.forgotten}" data-disabled="${resume.disabled}"></p>
+<button type="button" class="btn soft" id="resume-disable">${resume.disable}</button>
+<button type="button" class="btn" id="resume-enable" hidden>${resume.enable}</button>
+</div>
+<noscript>
+<article>
+<h3>${resume.thesis}</h3>
+<p>${resume.thesisNote}</p>
+<p>${resume.thesisNext}</p>
+</article>
+<article>
+<h3>${resume.school}</h3>
+<p>${resume.schoolNote}</p>
+<p>${resume.schoolNext}</p>
+</article>
+<article>
+<h3>${resume.work}</h3>
+<p>${resume.workNote}</p>
+<p>${resume.workNext}</p>
+</article>
+<article>
+<h3>${resume.trip}</h3>
+<p>${resume.tripNote}</p>
+<p>${resume.tripNext}</p>
+</article>
+<article>
+<h3>${resume.home}</h3>
+<p>${resume.homeNote}</p>
+<p>${resume.homeNext}</p>
+</article>
+<article>
+<h3>${resume.music}</h3>
+<p>${resume.musicNote}</p>
+<p>${resume.musicNext}</p>
+</article>
+<article>
+<h3>${resume.album}</h3>
+<p>${resume.albumNote}</p>
+<p>${resume.albumNext}</p>
+</article>
+<article>
+<h3>${resume.admin}</h3>
+<p>${resume.adminNote}</p>
+<p>${resume.adminNext}</p>
+</article>
+<article>
+<h3>${resume.craft}</h3>
+<p>${resume.craftNote}</p>
+<p>${resume.craftNext}</p>
+</article>
+<article>
+<h3>${resume.group}</h3>
+<p>${resume.groupNote}</p>
+<p>${resume.groupNext}</p>
+</article>
+</noscript>
+</div>
+</div>
+</section>
