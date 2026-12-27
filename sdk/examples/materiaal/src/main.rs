@@ -26,7 +26,7 @@ use nieuw_os_materiaal_app::{
     idle, App, Evidence, Observation,
 };
 use nieuw_os_sdk_runtime::{
-    native,
+    memory, native,
     peer::{Peer, Storage},
     Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint, Received,
     SendEndpoint, Transport, WaitCondition,
@@ -50,12 +50,13 @@ unsafe impl Sync for CallerBuffers {}
 #[no_mangle]
 static materiaal_document_buffers: CallerBuffers =
     CallerBuffers(UnsafeCell::new([[0; CAPACITY]; 3]));
-// Damage tiles live outside the 64 KiB user stack, like the document buffers.
-struct DamageTiles(UnsafeCell<[u64; nieuw_os_materiaal_app::DAMAGE_TILES]>);
-// SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
-unsafe impl Sync for DamageTiles {}
-static MATERIAAL_DAMAGE: DamageTiles =
-    DamageTiles(UnsafeCell::new([0; nieuw_os_materiaal_app::DAMAGE_TILES]));
+// Files has no heap allocator. Reserve the start of its initial private heap
+// exclusively for tile digests. Any future allocator must exclude this range.
+type DamageTiles = [u64; nieuw_os_materiaal_app::DAMAGE_TILES];
+const _: () = {
+    assert!(size_of::<DamageTiles>() as u64 <= memory::INITIAL_HEAP_BYTES);
+    assert!(memory::HEAP_BASE.is_multiple_of(align_of::<DamageTiles>() as u64));
+};
 
 type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 
@@ -462,13 +463,14 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
         input
     };
     let controller = open_controller(config, abi, viewport);
-    // Bounded static storage; larger surfaces safely retain dense painting.
-    // SAFETY: This is the sole access to this static, acquired once in the
-    // nonreturning entry and retained by the sole `App`.
-    let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
-    // Keep a single construction path on the 64 KiB stack. An empty
-    // cache preserves the dense-frame oracle for diagnostic profiles.
-    let cache: &mut [u64] = if window_session { damage } else { &mut [] };
+    let cache: &mut [u64] = if window_session {
+        // SAFETY: The loader maps the initial heap as zeroed private RW/NX
+        // pages before entry. The bounds and alignment are checked above.
+        // This nonreturning entry takes the only reference, once, for App.
+        unsafe { &mut *(memory::HEAP_BASE as *mut DamageTiles) }
+    } else {
+        &mut []
+    };
     // SAFETY: This is the sole access to this static, acquired once in the
     // nonreturning entry.
     let app = unsafe { &mut *APP.0.get() }.write(
