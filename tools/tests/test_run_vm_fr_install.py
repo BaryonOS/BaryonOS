@@ -1,0 +1,83 @@
+"""Host-only checks of the VM-FR installer serial evidence."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from run_vm_fr_install import check_serial, copy_medium
+
+STAGES = (
+    b"BOOT:INSTALLER_PREVIEW:READY",
+    b"BOOT:INSTALLER_PREVIEW:CONTINUE",
+    b"BOOT:INSTALLER:TOKEN",
+    b"BOOT:SIGNED:OK",
+    b"BOOT:EBS_OK",
+    b"INSTALLER:START",
+    b"WINDOW:DISPLAY:WIDTH:00000000000000001280",
+    b"WINDOW:DISPLAY:HEIGHT:00000000000000000720",
+    b"INSTALLER:TARGET:00000000000067108864",
+)
+SERIAL = b"\n".join(STAGES) + b"\n"
+
+
+class VmFrInstallSerial(unittest.TestCase):
+    def test_complete_boot_through_target(self):
+        for newline in (b"\n", b"\r\n"):
+            with self.subTest(newline=newline):
+                self.assertIsNone(check_serial(SERIAL.replace(b"\n", newline)))
+
+    def test_every_stage_required_in_order(self):
+        for stage in STAGES:
+            with self.subTest(missing=stage), self.assertRaises(ValueError):
+                check_serial(SERIAL.replace(stage + b"\n", b""))
+        for first, second in zip(STAGES, STAGES[1:]):
+            with self.subTest(swapped=(first, second)), self.assertRaises(ValueError):
+                check_serial(SERIAL.replace(first + b"\n" + second, second + b"\n" + first))
+
+    def test_wrong_mode_capacity_or_field_width(self):
+        for stage, wrong in zip(STAGES[-3:], (1920, 1080, 524288)):
+            prefix, _, value = stage.rpartition(b":")
+            for replacement in (b"%020d" % wrong, value[1:], b"0" + value):
+                with self.subTest(field=prefix, value=replacement), self.assertRaises(ValueError):
+                    check_serial(SERIAL.replace(stage, prefix + b":" + replacement))
+
+    def test_repeated_queries_must_report_the_same_full_target(self):
+        self.assertIsNone(check_serial(SERIAL + STAGES[-1] + b"\n"))
+        for raw in (SERIAL[:-1], SERIAL + STAGES[-1][:-1] + b"5\n",
+                    SERIAL + STAGES[-1][:-1], SERIAL + STAGES[1] + b"\n",
+                    SERIAL + STAGES[-2] + b"\n"):
+            with self.subTest(length=len(raw)), self.assertRaises(ValueError):
+                check_serial(raw)
+
+    def test_failure_or_write_right_invalidates_even_a_complete_trace(self):
+        for marker in (b"BOOT:FAIL:FORMAT", b"WINDOW:FAIL:TIMEOUT", b"INSTALLER:WRITE_RIGHT"):
+            for pos in (SERIAL.index(STAGES[-1]), len(SERIAL)):
+                with self.subTest(marker=marker, pos=pos), self.assertRaises(ValueError):
+                    check_serial(SERIAL[:pos] + marker + b"\n" + SERIAL[pos:])
+
+
+class MediumTests(unittest.TestCase):
+    def test_only_a_matching_completed_run_can_supply_the_medium(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            run = output / "install-empty-12345678"
+            run.mkdir()
+            image = run / "installation.img"
+            image.write_bytes(b"fixture")
+            sha = hashlib.sha256(image.read_bytes()).hexdigest()
+            result = dict(case="empty", source_sha256="current", passed=True,
+                          directory=run.name, install={"medium_sha256": sha})
+            report = output / "install-empty.json"
+            target = output / "medium.img"
+            for change in (dict(passed=False), dict(case="other"), dict(source_sha256="old"),
+                           dict(directory="../" + run.name), dict(install={"medium_sha256": "bad"})):
+                report.write_text(json.dumps(result | change))
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    copy_medium(output, target, "current")
+                self.assertFalse(target.exists())
+            report.write_text(json.dumps(result))
+            self.assertEqual(copy_medium(output, target, "current"), sha)
+            self.assertEqual(target.read_bytes(), image.read_bytes())

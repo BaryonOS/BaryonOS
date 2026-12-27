@@ -33,14 +33,25 @@ SYSTEM_DISK_BYTES = 32 << 30
 TIMEOUT_S = 180
 
 
-def qemu_args(qemu: str, run_rel: str, tpm_socket_rel: str, memory_mib: int = MEMORY_MIB) -> list[str]:
+def qemu_args(
+    qemu: str, run_rel: str, tpm_socket_rel: str, memory_mib: int = MEMORY_MIB, *, installer: bool = False,
+) -> list[str]:
+    if installer:
+        from run_installer_kernel import medium_device
+
+        console = ["-serial", f"file:{run_rel}/serial.txt", "-qmp", "stdio"]
+        boot = ["-drive", f"if=none,id=medium,format=raw,file={run_rel}/medium.img",
+                *medium_device("usb", "0x9", "NOS-MEDIUM")]
+    else:
+        console = ["-serial", "stdio"]
+        boot = ["-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp"]
     return [
         qemu, "-machine", MACHINE, "-accel", "tcg,thread=single", "-cpu", CPU, "-smp", "1",
         "-m", f"{memory_mib}M", "-nodefaults", "-display", "none", "-monitor", "none",
-        "-serial", "stdio", "-no-reboot",
+        *console, "-no-reboot",
         "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={run_rel}/OVMF_CODE.fd",
         "-drive", f"if=pflash,unit=1,format=raw,file={run_rel}/OVMF_VARS.fd",
-        "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{run_rel}/esp",
+        *boot,
         "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
         # VM-FR is defined at 1280x720 (FULL-TEST-RELEASE.md). A product build
         # in BUILD/esp would pick 1920x1080 at 16 MiB; 4 MiB offers at most
