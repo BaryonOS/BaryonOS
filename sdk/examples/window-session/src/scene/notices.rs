@@ -13,6 +13,13 @@ const CLIPBOARD: u32 = 1;
 /// The message of the first app; the next numbers are the other apps.
 const APP: u32 = 2;
 
+pub(super) struct NoticeRow {
+    pub source: u32,
+    pub from: &'static str,
+    pub text: &'static str,
+    pub selected: bool,
+}
+
 pub(super) struct Notices {
     core: NotificationCore<{ WINDOWS + 1 }>,
     /// The id of the last message, and the clock: messages do not expire.
@@ -203,9 +210,10 @@ impl Scene {
         }
     }
     /// Where a message comes from and what it says, the newest first.
-    pub(super) fn notification(&self, row: usize) -> Option<(&'static str, &'static str)> {
+    pub(super) fn notification(&self, row: usize) -> Option<NoticeRow> {
         let view = self.notices.core.newest(row, self.shell.blocks_apps())?;
-        Some(match view.message.get() {
+        let source = view.message.get();
+        let (from, text) = match source {
             CLIPBOARD => (UI.clipboard_title, self.clipboard_notice.label()),
             app => {
                 let index = (app - APP) as usize;
@@ -215,7 +223,17 @@ impl Scene {
                 };
                 (app_name(index), text)
             }
+        };
+        Some(NoticeRow {
+            source,
+            from,
+            text,
+            selected: self.notices.focus == row,
         })
+    }
+    pub(super) fn visible_notices(&self) -> impl Iterator<Item = (Rect, NoticeRow)> + '_ {
+        (0..self.notification_rows())
+            .map_while(|row| Some((self.notification_row(row), self.notification(row)?)))
     }
     /// Older messages come into view when a newer one goes.
     fn notification_rows(&self) -> usize {
@@ -290,18 +308,15 @@ impl Scene {
             c.stroke_rounded_rect(close, 6 * s, 3 * s, p.accent);
         }
         if self.notification_is_present() {
-            for (row, (from, text)) in
-                (0..self.notification_rows()).map_while(|row| Some((row, self.notification(row)?)))
-            {
-                let area = self.notification_row(row);
-                if self.more_rows() > 0 && row == self.notices.focus {
+            for (area, notice) in self.visible_notices() {
+                if self.more_rows() > 0 && notice.selected {
                     c.fill_rect(area, p.accent_soft);
                     c.fill_rect(Rect::new(area.x, area.y, 3 * s, area.height), p.accent);
                 }
                 let x = r.x + 24 * s as i32;
-                c.text(x, area.y + 6 * s as i32, from, small, p.muted);
+                c.text(x, area.y + 6 * s as i32, notice.from, small, p.muted);
                 let y = area.y + ((36 + self.shell.taller(Size::Small, s)) * s) as i32;
-                c.text(x, y, text, body, p.text);
+                c.text(x, y, notice.text, body, p.text);
             }
             let dismiss = self.notification_dismiss_button();
             c.rounded_rect(dismiss, 4 * s, p.accent_soft);

@@ -275,6 +275,7 @@ enum Recovery {
     Making,
     /// The person copies the key.
     Shown,
+    Extending,
     /// The service compares the copy and stores the profile.
     Checking,
 }
@@ -293,6 +294,10 @@ pub trait ProfileEnrolment {
     }
     /// Sends the name and the password. The answer is [`EnrolReply::Key`].
     fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure>;
+    /// Only the service can grant additional time.
+    fn extend(&mut self) -> Result<(), EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
     /// Sends the 32 symbols that the person typed.
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure>;
     /// The person left. The service erases the name, password and key.
@@ -310,6 +315,7 @@ impl ProfileEnrolment for UnavailableEnrolment {
     fn abandon(&mut self) {}
 }
 /// First and last action of the fields for the typed recovery key.
+pub(crate) const EXTEND: u8 = 36;
 const GROUP: u8 = 48;
 const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
@@ -444,8 +450,8 @@ pub enum Command {
     RunQuantum,
     Shutdown,
     Restart,
-    /// A key of the on-screen keyboard for the app in front, with Shift or without.
-    Type(PhysicalKey, bool),
+    /// An app key with the modifiers selected for this tap.
+    Type(PhysicalKey, ui_core::KeyboardModifiers),
 }
 /// Whether an app runs, and if not, why it cannot be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -484,7 +490,7 @@ pub struct Control<'a> {
     pub bounds: Rect,
     pub label: &'a str,
     pub icon: Icon,
-    action: u8,
+    pub(crate) action: u8,
 }
 
 /// How the job of the launcher stands. Its line is made from this.
@@ -539,6 +545,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The app that the on-screen keyboard can type into.
     front: Option<usize>,
     upper: bool,
+    app_modifiers: ui_core::KeyboardModifiers,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
     /// The held Backspace has erased already, so its release erases nothing.
@@ -628,6 +635,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     recovery_until: u64,
     /// When the time to copy ends, whatever the service answers in between.
     copy_until: u64,
+    extensions: u8,
     recovery_key: TextBuf<KEY_BYTES>,
     recovery_copy: [TextBuf<4>; GROUPS],
     /// The group that the person has to correct, until the next change.
@@ -666,6 +674,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             on_board: false,
             front: None,
             upper: false,
+            app_modifiers: Default::default(),
             pressed_key: None,
             repeat_at: None,
             repeated: false,
@@ -724,6 +733,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery: Recovery::None,
             recovery_until: 0,
             copy_until: 0,
+            extensions: 0,
             recovery_key: TextBuf::new(),
             recovery_copy: [const { TextBuf::new() }; GROUPS],
             wrong_copy: None,
@@ -1956,6 +1966,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.cancel_pointer();
         self.keyboard = None;
+        self.app_modifiers = Default::default();
         self.upper = false;
         self.revealed = false;
         if self.ended() {
@@ -2127,6 +2138,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Boot-monotonic time from the trusted adapter. Drives the UI timeout and
     /// the lockout countdown only; the service enforces its own clock.
     pub fn advance_time(&mut self, now_ms: u64) -> bool {
+        let warned = self.offers_more_time();
         let result = self.flow.advance_time(now_ms);
         // A timeout consumes the new instant. A backwards tick does not.
         if result != Err(FlowError::InvalidTime) {
@@ -2165,7 +2177,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.countdown && !reading {
             self.refresh_countdown();
         }
-        before != (self.notice.bytes, self.notice.len)
+        warned != self.offers_more_time() || before != (self.notice.bytes, self.notice.len)
     }
     fn submit(&mut self) {
         self.revealed = false;
@@ -2320,6 +2332,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.enrolment.begin(name, self.secret.as_bytes()) {
             Ok(()) => {
                 self.recovery = Recovery::Making;
+                // The service starts its clock at ENROL, before the key arrives.
+                self.copy_until = self.now_ms.saturating_add(COPY_MS);
+                self.extensions = 0;
                 self.recovery_until = self.now_ms.saturating_add(ENROL_MS);
                 // This also erases the password here.
                 self.open(Page::RecoveryKey);
@@ -2351,6 +2366,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
     }
+    fn offers_more_time(&self) -> bool {
+        self.recovery == Recovery::Shown
+            && self.extensions < 10
+            && self.now_ms < self.copy_until
+            && self.copy_until - self.now_ms <= 60_000
+    }
+
+    fn extend_copy(&mut self) {
+        if !self.offers_more_time() {
+            return;
+        }
+        if self.enrolment.extend().is_ok() {
+            // The temporary button leaves the tab order while the request runs.
+            if self.field(self.focus).is_none() {
+                self.focus = 0;
+            }
+            self.recovery = Recovery::Extending;
+            self.notice.set(UI.checking);
+        } else {
+            self.notice.set(UI.recovery_retry);
+        }
+    }
+
     fn wrong_group(&mut self, index: usize) {
         self.focus = index;
         self.wrong_copy = Some(index);
@@ -2363,6 +2401,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             UI.recovery_wrong_suffix
         );
     }
+    /// Deliver the trusted adapter's extension count and absolute deadline in
+    /// milliseconds, or a refusal. Ignore replies after leaving the request.
+    pub fn extension_reply(&mut self, answer: Option<(u8, u64)>) -> bool {
+        if self.recovery != Recovery::Extending {
+            return false;
+        }
+        if self.now_ms >= self.copy_until {
+            return self.enrolment_failed(EnrolFailure::Rejected);
+        }
+        if let Some((count, until)) = answer {
+            // Only the first deadline can differ by the time ENROL spent in transit.
+            let expected = self.copy_until.saturating_add(COPY_MS);
+            let latest = if count == 1 {
+                expected.saturating_add(ENROL_MS)
+            } else {
+                expected
+            };
+            if count != self.extensions + 1 || count > 10 || !(expected..=latest).contains(&until) {
+                return self.enrolment_failed(EnrolFailure::Rejected);
+            }
+            self.extensions = count;
+            self.copy_until = until;
+            self.recovery_until = until;
+        }
+        self.recovery = Recovery::Shown;
+        if let Some(group) = self.wrong_copy {
+            self.wrong_group(group);
+        } else {
+            self.notice.set(if answer.is_some() {
+                UI.recovery_extended
+            } else {
+                UI.recovery_retry
+            });
+        }
+        true
+    }
+
     /// Delivers an answer of the trusted enrolment adapter. Returns whether the
     /// shell changed; an answer that nobody waits for is ignored.
     pub fn enrolment_reply(&mut self, reply: EnrolReply<'_>) -> bool {
@@ -2380,7 +2455,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return self.enrolment_failed(EnrolFailure::Rejected);
                 }
                 self.recovery = Recovery::Shown;
-                self.copy_until = self.now_ms.saturating_add(COPY_MS);
                 self.recovery_until = self.copy_until;
                 self.recovery_key.set(key);
                 self.notice.clear();
@@ -3215,6 +3289,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 });
             }
         }
+        // Use the heading row, which stays visible even above the private keyboard.
+        if self.offers_more_time() {
+            let at = out.iter().flatten().count();
+            out[at] = Some(Control {
+                bounds: Rect::new(p.x + 28 * s, p.y + 6 * s, p.width - 56 * scale, high),
+                label: UI.recovery_extend,
+                icon: Icon::Key,
+                action: EXTEND,
+            });
+        }
         out
     }
     /// Restart and Shut down in the corner of every page before the desktop. The
@@ -3403,6 +3487,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.focus = 0;
             }
             35 => self.read_accounts(false),
+            EXTEND => self.extend_copy(),
             30..=32 => {
                 let id = self.accounts[usize::from(action - 30)]
                     .as_ref()
@@ -3684,6 +3769,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         } else if self.activators & activation != 0 {
             return Effect::take(false, Command::None);
+        }
+        if key.key == PhysicalKey::F3 && self.offers_more_time() {
+            if key.action == KeyAction::Press {
+                self.extend_copy();
+            }
+            return Effect::take(true, Command::None);
         }
         let session_open =
             !self.entry_page() && self.page != Page::Unlocking && !onboarding(self.page);
@@ -4042,6 +4133,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Search);
                     }
                     self.upper = false;
+                    self.app_modifiers = Default::default();
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
                     self.toggle_desktop();
@@ -4101,7 +4193,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.page == Page::Settings {
                 self.settings.set_focus_visible(false);
             }
-            if let Some(i) = hit {
+            if let Some(i) = hit.filter(|_| action != Some(EXTEND)) {
                 self.focus = i;
                 self.hide_password_unless(i <= 1);
             }
@@ -4169,8 +4261,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        let empty = match self.page {
-            Page::Desktop => false,
+        let cannot_repeat = match self.page {
+            Page::Desktop => self.upper || self.app_modifiers != Default::default(),
             Page::Search => self.caret == 0,
             page if setup_field_page(page) => match self.field(self.focus) {
                 Some(Field::Text(text)) => text.is_empty(),
@@ -4179,7 +4271,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             },
             _ => self.flow.password_len() == 0,
         };
-        if self.pressed_key != Some(Key::Backspace) || empty {
+        if self.pressed_key != Some(Key::Backspace) || cannot_repeat {
             return false;
         }
         let next = self
@@ -4216,7 +4308,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let board = |layout| Keyboard::new(width, height, scale, layout, self.upper);
         if self.page == Page::Desktop {
             let layout = self.keyboard.filter(|_| self.front.is_some())?;
-            return Some(board(layout).for_app(true));
+            return Some(
+                board(layout)
+                    .for_app(true)
+                    .with_modifiers(self.app_modifiers),
+            );
         }
         if setup_field_page(self.page) {
             let on = self.enabled(self.focus);
@@ -4236,6 +4332,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// gets the key that is still pressed; without an app the board goes away.
     pub(crate) fn set_front(&mut self, front: Option<usize>) {
         if self.page == Page::Desktop && self.front != front {
+            self.app_modifiers = Default::default();
+            self.upper = false;
             self.pressed_key = None;
             self.repeat_at = None;
             self.repeated = false;
@@ -4273,8 +4371,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Desktop {
             if let Some((physical, shift)) = key.physical() {
-                self.upper &= !matches!(key, Key::Text(_));
-                return Command::Type(physical, shift);
+                let mut modifiers = core::mem::take(&mut self.app_modifiers);
+                let upper = core::mem::take(&mut self.upper);
+                modifiers.left_shift = shift || (upper && !matches!(key, Key::Text(_)));
+                return Command::Type(physical, modifiers);
             }
         }
         match key {
@@ -4282,6 +4382,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Key::Device if self.sign_in_form() || setup_field_page(self.page) => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
+            Key::Control => self.app_modifiers.left_control ^= true,
+            Key::Alt => self.app_modifiers.left_alt ^= true,
+            Key::Super => self.app_modifiers.left_super ^= true,
             Key::Abc | Key::Numbers | Key::Symbols => {
                 self.upper = false;
                 self.keyboard = Some(match key {
@@ -4621,13 +4724,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.rounded_rect(p, 12 * scale, pal.surface);
             let (top, _, down) = self.text_rows(p.width, scale);
             let compact = self.compact_setup(p, scale, down);
-            c.text(
-                p.x + 28 * s,
-                p.y + if compact { 8 } else { 24 } * s,
-                self.heading(),
-                title,
-                pal.text,
-            );
+            if !self.offers_more_time() {
+                c.text(
+                    p.x + 28 * s,
+                    p.y + if compact { 8 } else { 24 } * s,
+                    self.heading(),
+                    title,
+                    pal.text,
+                );
+            }
             let at = Rect::new(
                 p.x + 28 * s,
                 p.y + (top * scale) as i32,
@@ -7712,6 +7817,9 @@ mod profile_input_tests {
             self.begun.push((name.into(), secret.to_vec()));
             self.refused.map_or(Ok(()), Err)
         }
+        fn extend(&mut self) -> Result<(), EnrolFailure> {
+            Ok(())
+        }
         fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
             self.copies.push(copy.to_vec());
             Ok(())
@@ -7968,7 +8076,7 @@ mod profile_input_tests {
             (|s| s.open(Page::Users), Page::Users),
             (
                 |s| {
-                    assert!(!s.advance_time(COPY_MS - 1));
+                    assert!(s.advance_time(COPY_MS - 1));
                     assert!(s.advance_time(COPY_MS));
                     assert_eq!(s.notice(), UI.setup_failed);
                 },
@@ -8053,6 +8161,154 @@ mod profile_input_tests {
         assert_eq!(shell.listing, Listing::Unread);
         assert_eq!(shell.profiles().count(), 0);
         assert_eq!(shell.notice(), UI.accounts_unread);
+    }
+
+    #[test]
+    fn only_a_matching_answer_extends_the_copy_deadline() {
+        let mut shell = first_use();
+        shell.advance_time(500);
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        assert_eq!(shell.copy_until, COPY_MS);
+        for count in 1..=10 {
+            let old = shell.copy_until;
+            shell.advance_time(old - 60_001);
+            type_first_use(&mut shell, PhysicalKey::F3);
+            assert_eq!(shell.recovery, Recovery::Shown);
+            assert!(shell.advance_time(old - 60_000));
+            type_first_use(&mut shell, PhysicalKey::F3);
+            assert_eq!(shell.recovery, Recovery::Extending);
+            assert_eq!(shell.recovery_until, old);
+            let until = old + COPY_MS + if count == 1 { 100 } else { 0 };
+            assert!(shell.extension_reply(Some((count, until))));
+            assert_eq!(shell.recovery_until, until);
+            assert!(!shell.extension_reply(Some((count, until))));
+        }
+        let end = shell.copy_until;
+        shell.advance_time(end - 1);
+        assert!(!shell.offers_more_time());
+        shell.advance_time(end);
+        assert!(erased(&shell));
+    }
+
+    #[test]
+    fn a_refusal_keeps_the_original_expiry_and_allows_an_explicit_retry() {
+        let mut shell = first_use();
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        shell.advance_time(COPY_MS - 60_000);
+        type_first_use(&mut shell, PhysicalKey::Tab);
+        type_first_use(&mut shell, PhysicalKey::Tab);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.recovery, Recovery::Extending);
+        assert_eq!(shell.focus(), 0);
+        shell.extension_reply(None);
+        assert_eq!(shell.notice(), UI.recovery_retry);
+        assert_eq!(shell.copy_until, COPY_MS);
+        type_first_use(&mut shell, PhysicalKey::F3);
+        shell.extension_reply(Some((1, 2 * COPY_MS)));
+        assert_eq!(shell.notice(), UI.recovery_extended);
+    }
+
+    #[test]
+    fn pending_time_never_survives_lock_expiry_or_a_wrong_count() {
+        for case in 0..3 {
+            let mut shell = first_use();
+            shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+            shell.advance_time(COPY_MS - 1);
+            type_first_use(&mut shell, PhysicalKey::F3);
+            match case {
+                0 => shell.lock(),
+                1 => {
+                    shell.advance_time(COPY_MS);
+                }
+                _ => {
+                    shell.extension_reply(Some((2, COPY_MS * 2)));
+                }
+            }
+            assert!(erased(&shell));
+            assert!(!shell.extension_reply(Some((1, COPY_MS * 2))));
+        }
+    }
+
+    #[test]
+    fn the_warning_is_visible_and_live_without_announcing_the_key() {
+        use crate::scene::{sem1, Scene, MAX_PIXELS};
+        use std::vec;
+        use ui_core::semantics::{Live, Node, Role};
+        let backing = vec![0; MAX_PIXELS];
+        for (w, h, s) in [(800, 500, 1), (1600, 1000, 2)] {
+            let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+            let mut frame = vec![0; (w * h) as usize];
+            scene.shell.setup_preview = true;
+            for page in [Page::RecoveryKey, Page::RecoveryCopy] {
+                scene.shell.recovery = Recovery::Shown;
+                scene.shell.copy_until = 60_000;
+                scene.shell.recovery_key.set(TEST_KEY);
+                scene.shell.open(page);
+                for percent in [100, 125, 150, 200] {
+                    scene.shell.settings.text_percent = percent;
+                    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+                    let count = scene.sem1_nodes(&mut nodes).unwrap();
+                    let n = nodes[..count]
+                        .iter()
+                        .find(|n| n.label == UI.recovery_extend)
+                        .unwrap();
+                    assert_eq!((n.role, n.live), (Role::Button, Live::Polite));
+                    assert!(nodes[..count]
+                        .iter()
+                        .all(|n| n.live == Live::Off || !n.label.contains("A1B0")));
+                    let texts = nieuw_os_graphics::probe::record(|| {
+                        scene
+                            .render(Rect::new(0, 0, w, h), &mut frame, &backing)
+                            .unwrap();
+                    });
+                    let warning = texts.iter().find(|t| t.text == UI.recovery_extend).unwrap();
+                    assert!(warning.lost == 0 && warning.contrast >= 450);
+                    assert!(!texts
+                        .iter()
+                        .any(|t| t.text != warning.text && t.ink.intersects(warning.ink)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_time_button_keeps_the_private_keyboard_and_typed_group() {
+        for (w, h, s) in [(800, 500, 1), (1600, 1000, 2)] {
+            for percent in [100, 125, 150, 200] {
+                let mut shell = first_use();
+                shell.settings.text_percent = percent;
+                shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+                type_first_use(&mut shell, PhysicalKey::Enter);
+                shell.activate(34);
+                type_copy(&mut shell, "A1");
+                shell.advance_time(COPY_MS - 30_000);
+                let controls = shell.controls(w, h, s);
+                let button = controls
+                    .iter()
+                    .flatten()
+                    .find(|c| c.action == EXTEND)
+                    .unwrap();
+                let b = button.bounds;
+                assert!(
+                    shell
+                        .font(Size::Body, Weight::Regular, s)
+                        .measure(button.label)
+                        + 52 * s
+                        + shell.wide(20) * s
+                        <= b.width
+                );
+                for c in controls.iter().flatten().filter(|c| c.action != EXTEND) {
+                    assert!(!b.intersects(c.bounds));
+                }
+                let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                shell.mouse(at, true, true, w, h, s);
+                shell.mouse(at, false, false, w, h, s);
+                assert_eq!(shell.recovery, Recovery::Extending);
+                shell.extension_reply(Some((1, COPY_MS * 2)));
+                assert_eq!(shell.recovery_copy[0].as_str(), "A1");
+                assert!(shell.keyboard(w, h, s).is_some());
+            }
+        }
     }
 
     #[test]

@@ -46,6 +46,9 @@ pub const TARGET_RECOVERY: u32 = 2;
 /// installation medium, and starts nothing else from one
 /// (ADR-B03-PRODUCT-TPM-20261217, amendment of 23 December 2026).
 pub const TARGET_INSTALLER: u32 = 3;
+/// The payload is the SHA-256 digest of the entire packed installation copy.
+/// This role never names a bootable executable.
+pub const TARGET_MEDIUM: u32 = 4;
 /// Manifest format; the store header has its own version.
 pub const FORMAT_VERSION: u32 = 1;
 /// Largest image a slot holds: 16 MiB = 32768 sectors (the desktop image is
@@ -144,6 +147,7 @@ impl Manifest {
         if manifest.target != target
             || manifest.image_length == 0
             || manifest.image_length > MAX_IMAGE_LEN
+            || (target == TARGET_MEDIUM && manifest.image_length != 32)
             || manifest.version == 0
             || manifest.min_version > manifest.version
             || bytes[SIGNED_LEN + ED25519_SIGNATURE + MLDSA65_SIGNATURE..]
@@ -733,8 +737,26 @@ mod tests {
 
     #[test]
     fn a_signed_role_never_verifies_as_the_other() {
-        let (_, release, anchors) = signed(3);
-        let roles = [TARGET_KERNEL, TARGET_RECOVERY, TARGET_INSTALLER];
+        let anchors = keys().anchors();
+        let release = manifest_for(&[0; 32], 3, 1, &anchors).unwrap();
+        for image_length in [31, 33] {
+            let bad = Manifest {
+                target: TARGET_MEDIUM,
+                image_length,
+                ..release
+            };
+            let bytes = keys().sign(&bad).unwrap();
+            assert_eq!(
+                verify_role(&bytes, &anchors, TARGET_MEDIUM),
+                Err(Reject::Format)
+            );
+        }
+        let roles = [
+            TARGET_KERNEL,
+            TARGET_RECOVERY,
+            TARGET_INSTALLER,
+            TARGET_MEDIUM,
+        ];
         for role in roles {
             let image = Manifest {
                 target: role,

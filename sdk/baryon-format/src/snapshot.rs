@@ -106,22 +106,19 @@ impl Snapshot {
     /// The caller can pin a previously trusted footer root for rollback protection.
     pub fn open(s: &mut impl Storage, psk: &Secret, pin: Option<Hash>) -> Result<Self> {
         let width = stripe::width(s)?;
-        let mut page = [0u8; PAGE];
-        s.read(8 * width - P, &mut page)?;
-        if &page[..8] != MARK {
-            return Err(Error::InvalidMagic);
-        }
-        check(page[84..].iter().all(|x| *x == 0))?;
-        let d = decrypt(
-            &head_key(psk),
-            MARK,
-            Zeroizing::new(page[8..84].to_vec()),
-            76,
-        )?;
-        let head = Head {
-            revision: u64at(&d, 0),
-            end: u64at(&d, 8),
-            root: bytes(&d, 16),
+        let head = {
+            let mut page = Zeroizing::new([0u8; PAGE]);
+            s.read(8 * width - P, &mut page[..])?;
+            if &page[..8] != MARK {
+                return Err(Error::InvalidMagic);
+            }
+            check(page[84..].iter().all(|x| *x == 0))?;
+            let d = decrypt_in_place(&head_key(psk), MARK, &mut page[8..84], 76)?;
+            Head {
+                revision: u64at(d, 0),
+                end: u64at(d, 8),
+                root: bytes(d, 16),
+            }
         };
         check(
             head.revision == 1

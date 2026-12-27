@@ -1284,6 +1284,28 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_nightly_installs_the_signed_desktop_before_detached_restarts(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["installer"]
+        steps = job["steps"]
+        install, = (step for step in steps if "tools/run_install.py" in step.get("run", ""))
+        self.assertEqual(install["env"]["NOS_QEMU_ACCEL"], "kvm")
+        self.assertEqual(install["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build/p")
+        self.assertEqual(install["if"], "${{ !cancelled() }}")
+        self.assertFalse(install.get("continue-on-error"))
+        self.assertEqual(install["run"].splitlines(), [
+            'python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'product="$NOS_BUILD_DIR/run/product-boot"',
+            'scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")',
+            'cp -R "$product/esp-desktop/." "$scan/"',
+            'cp "$product/d1.elf" "$scan/kernel.elf"',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+        ])
+        upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
+        for case in ("desktop-release", "install-empty", "install-usb-nvme"):
+            for selection in ("path", "required-paths"):
+                self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"][selection].splitlines())
+
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
         steps = apps["steps"]

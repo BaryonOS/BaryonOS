@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "539febdf7171e81abdfa27d8324305e0ecc68404",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/blk-transfer-1209",
+  "task": "Use bounded volatile reads on the installed disk path (#1209, #1755)",
+  "previous_score": 49,
+  "summary": "Aligned reads from the pinned DMA buffers use full words and an exact tail. QEMU covered NVMe, virtio, reset, resume, installation, two standalone boots and two cold edits per route. The host copy measurements do not establish an installation time gain. No hardware acceptance or score change."
+}
