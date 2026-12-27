@@ -503,11 +503,25 @@ fn an_empty_result_is_named_and_a_stale_query_never_crosses_lock() {
     assert!(!tree
         .iter()
         .any(|n| n.parent == sem1::PALETTE && n.role == Role::Button));
+    // Exercise both halves of Scene::lock. Even before input revocation
+    // clears the query, the locked shell must refuse this stale tree.
     scene.shell.lock();
     assert_eq!(
         scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
         Err(Error::Unsupported)
     );
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene
+        .revoke_cover_input(
+            &mut damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut Default::default(),
+        )
+        .unwrap();
+    assert!(scene.palette_query().is_empty());
+    assert!(!scene.palette_is_open());
+    assert!(find(&nodes(&scene), sem1::PALETTE_FIELD).is_none());
 }
 
 #[test]
