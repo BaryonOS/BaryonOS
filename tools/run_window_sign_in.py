@@ -184,6 +184,9 @@ class First(Person):
         while (key := self.key()) is None:
             yield lambda: self.waited(1)
         self.note("recovery key shown")
+        yield from self.finish(key)
+
+    def finish(self, key):
         self.press("ret")
         yield self.at(RECOVERY_COPY)
         self.type(key.replace("-", ""))
@@ -217,6 +220,25 @@ class First(Person):
         if left:
             raise RuntimeError(f"secret texts are still in the memory of the guest: {'; '.join(left)}")
         self.note("no secret text in memory")
+
+
+class MoreTime(First):
+    """Run with --timeout 900 on KVM. Cross the original ten-minute deadline."""
+    def steps(self):
+        yield from self.fill()
+        yield from self.ask()
+        while (key := self.key()) is None:
+            yield lambda: self.waited(1)
+        yield lambda: self.waited(560)
+        if self.page != RECOVERY_KEY:
+            raise RuntimeError("the recovery page ended before its warning")
+        self.press("f3")
+        self.note("asked for more time")
+        yield lambda: self.waited(80)
+        if self.page != RECOVERY_KEY or self.key() != key:
+            raise RuntimeError("the same recovery key did not survive the original deadline")
+        self.note("same recovery key after the original deadline")
+        yield from self.finish(key)
 
 
 class Second(First):
@@ -738,6 +760,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
+    "extend": (MoreTime, Second),
     "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),

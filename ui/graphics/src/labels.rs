@@ -862,6 +862,9 @@ catalog! {
     text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
     text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
     text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
+    recovery_extend: "Time low. F3: +10 min", "Time low. F3: +10 min";
+    recovery_extended: "10 minutes added.", "10 minutes added.";
+    recovery_retry: "No extra time. Try again.", "No extra time. Try again.";
 }
 
 /// The words of the current language. Read them again for every frame.

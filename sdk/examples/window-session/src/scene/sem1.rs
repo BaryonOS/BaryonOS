@@ -455,6 +455,13 @@ impl Scene {
                     },
                     states,
                     label: control.label,
+                    live: if control.action == crate::shell::EXTEND
+                        && matches!(shell.page(), Page::RecoveryKey | Page::RecoveryCopy)
+                    {
+                        Live::Polite
+                    } else {
+                        Live::Off
+                    },
                     value: match field {
                         Some(Field::Text(value)) => Some(value),
                         _ => None,
