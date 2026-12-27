@@ -1591,6 +1591,31 @@ fn refused<T>(s: Status) -> Result<T, u8> {
 }
 
 #[test]
+fn listing_reads_the_footer_once_per_request() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    c.create(FIRST, &noise(24_000));
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    for _ in 0..2 {
+        common::READS.set(Some(Vec::new()));
+        let frame = header(op::LIST, 0, FIRST).encode();
+        let reply = c.raw(CLIENT, TAG, &frame).unwrap();
+        let reads = common::READS.take().unwrap();
+        let (h, body) = Header::decode(&reply).unwrap();
+        assert_eq!(h.part, state::STORED);
+        assert_eq!(Listed::decode(body).unwrap().1, b"Orchard.byuf");
+        let footer = u64::from(h.total) - 512;
+        let bytes: u64 = reads
+            .iter()
+            .map(|&(at, n)| (at + u64::from(n)).saturating_sub(at.max(footer)))
+            .sum();
+        eprintln!("{} volume reads, {bytes} footer bytes", reads.len());
+        assert_eq!(bytes, 512);
+    }
+}
+
+#[test]
 fn projects_are_listed_renamed_trashed_restored_and_purged() {
     let host = host();
     let mut mem = buffers();

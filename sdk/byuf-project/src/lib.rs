@@ -121,6 +121,8 @@ fn decode_name(bytes: &[u8]) -> Core<String> {
     Ok(name.into())
 }
 
+const FOOTER: usize = 512;
+
 /// A stored project that is read in pieces: a list needs only the names.
 struct Pieces<'a, 'b, V: Volume> {
     doc: &'a mut DocumentSession<'b, V>,
@@ -128,6 +130,8 @@ struct Pieces<'a, 'b, V: Volume> {
     revision: u64,
     length: usize,
     failed: Option<StorageError>,
+    // The locator and Project::open use the same bytes from this one v7 revision.
+    footer: Option<[u8; FOOTER]>,
 }
 /// Only another layout name is the work of a newer version. The known one with other
 /// content around it is damage.
@@ -149,12 +153,21 @@ impl<V: Volume> Storage for Pieces<'_, '_, V> {
         {
             return Err(Format::Bounds);
         }
+        let footer = out.len() == FOOTER && at + FOOTER == self.length;
+        if let (true, Some(bytes)) = (footer, &self.footer) {
+            out.copy_from_slice(bytes);
+            return Ok(());
+        }
         self.doc
             .read_piece(self.object, self.revision, at, out)
             .map_err(|e| {
                 self.failed = Some(e);
                 Format::Io
-            })
+            })?;
+        if footer {
+            self.footer = Some((&*out).try_into().map_err(|_| Format::Bounds)?);
+        }
+        Ok(())
     }
     fn write(&mut self, _: u64, _: &[u8]) -> Core<()> {
         Err(Format::Unsupported)
@@ -313,8 +326,11 @@ impl<T: Transport> Broker<T> {
         s.read(0, &mut name)?;
         known_layout(&name)?;
         let end = s.extent()?;
-        let mut footer = [0; 512];
-        s.read(end.checked_sub(512).ok_or(Format::Bounds)?, &mut footer)?;
+        let mut footer = [0; FOOTER];
+        s.read(
+            end.checked_sub(FOOTER as u64).ok_or(Format::Bounds)?,
+            &mut footer,
+        )?;
         // The v7 object and content revision are bound by every KEY1 record.
         // This footer locator is only trusted after KEY1 and directory authentication.
         let head = Head {
@@ -384,6 +400,7 @@ impl<T: Transport> Broker<T> {
             revision: stat.revision,
             length: stat.length,
             failed: None,
+            footer: None,
         };
         let found = self.elsewhere(object, |broker| {
             broker.opened(&mut s, stat.version_revision, f)
