@@ -27,8 +27,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.number }}
+          NEEDS_GRACE: ${{ github.event.pull_request.labels[0] == null || github.event.pull_request.milestone == null }}
         run: |
-          sleep 15
+          # Only give gh pr create time to finish when the event lacks metadata.
+          # The live query below remains authoritative, even after a removal.
+          if [ "$NEEDS_GRACE" = true ]; then
+            sleep 15
+          fi
           fields=$(gh pr view "$NUMBER" -R "$GITHUB_REPOSITORY" --json labels,milestone --jq '"\(.labels != []) \(.milestone != null)"')
           read -r LABELS MILESTONE <<< "$fields"
           missing=()
