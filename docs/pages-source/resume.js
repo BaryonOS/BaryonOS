@@ -27,7 +27,8 @@
     next.checked = !!allowed() && !!session.next;
     get("proposal").hidden = get("limit").hidden = !next.checked;
     get("limited").hidden = !allowed() || !!session.next;
-    get("paused").hidden = !session?.paused;
+    pause.hidden = !allowed();
+    get("paused").hidden = !allowed() || !session.paused;
     pause.textContent = session?.paused ? pause.dataset.continue : pause.dataset.pause;
     clearResult();
   }
@@ -67,6 +68,7 @@
     note.focus();
   };
   pause.onclick = () => {
+    if (!allowed()) return;
     const session = current();
     session.paused = !session.paused;
     pause.textContent = session.paused ? pause.dataset.continue : pause.dataset.pause;

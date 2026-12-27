@@ -27,6 +27,7 @@
 
   // A short swell of generated noise, created only after a playback gesture.
   const play = get("play");
+  const playable = data => data?.audio && ["1", "2"].includes(data.length);
   let audio, sound;
   function stop() {
     if (!sound) return;
@@ -40,7 +41,7 @@
   play.onclick = () => {
     if (sound) return stop();
     const data = content();
-    if (!data?.audio) return;
+    if (!playable(data)) return;
     try {
       audio ??= new AudioContext();
       const clip = audio.createBuffer(1, audio.sampleRate * Number(data.length), audio.sampleRate);
@@ -108,6 +109,8 @@
     a.value = data.bottles;
     b.value = data.bags;
     get("audio-view").hidden = !data.audio;
+    play.disabled = !playable(data);
+    play.textContent = play.disabled ? play.dataset.unavailable : play.dataset.play;
     get("duration").textContent = data.length;
     get("volume").textContent = data.level;
   }
