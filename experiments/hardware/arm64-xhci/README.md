@@ -13,6 +13,7 @@ d=experiments/hardware/arm64-xhci
 export CARGO_TARGET_DIR="$PWD/build/arm64-xhci"
 cargo +1.100.0 rustc --manifest-path drivers/xhci/Cargo.toml --features arm64-guest --example arm64-xhci --locked --offline --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
 python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64-xhci"
+python3 -B "$d/run.py" --unplug-held "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64-xhci"
 python3 -B -m unittest discover -s "$d" -p test_run.py
 ```
 
@@ -23,7 +24,7 @@ stack below 0x41000000 and private DMA pages starting at 0x42000000.
 
 The runner prints the evidence directory under the build tree. Expect
 `OWNED PREPARED READY PRESS RELEASE DETACH READY2 PRESS2 RELEASE2 DETACH2 MOUSE MOVE DOWN UP GONE STOP` on separate serial lines,
-a successful QMP trace and QEMU exit 0. The host waits for each edge before
+a successful QMP trace and QEMU exit 0. By default the host waits for each edge before
 the next action so removal cannot supply the expected release. After A, a
 replacement keyboard on the same port must produce B under a newer device
 generation. A mouse must then reuse the same port under a third generation,
@@ -33,3 +34,8 @@ a halted controller and verified PCI bus mastering disabled. A failure during
 DMA requests bus mastering off before reporting FAIL. The entire guest is
 discarded on timeout. No kernel boot, platform isolation or physical device
 acceptance is inferred.
+
+With `--unplug-held`, the host removes the first keyboard while A is down
+and the mouse while its left button is down. It sends neither release.
+The same guest must still see both releases before the respective removal
+events. The replacement keyboard still receives a normal press and release.

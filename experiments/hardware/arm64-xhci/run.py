@@ -18,7 +18,9 @@ MARKERS = (b"OWNED", b"PREPARED", b"READY", b"PRESS", b"RELEASE", b"DETACH",
            b"MOUSE", b"MOVE", b"DOWN", b"UP", b"GONE", b"STOP")
 
 
-def exercise(process, control, uart, deadline):
+def exercise(process, control, uart, deadline, *, unplug_held=False):
+    remove_keyboard = b"PRESS" if unplug_held else b"RELEASE"
+    remove_mouse = b"DOWN" if unplug_held else b"UP"
     seen = 0
     while time.monotonic() < deadline:
         # Poll before reading so that the final check includes any output after STOP.
@@ -35,6 +37,9 @@ def exercise(process, control, uart, deadline):
             seen += 1
             if marker in (b"OWNED", b"PREPARED", b"GONE", b"STOP"):
                 continue
+            # Removal itself must produce these releases before the detach marker.
+            if unplug_held and marker in (b"RELEASE", b"UP"):
+                continue
             if seen != len(complete) or partial:
                 raise ValueError("Guest advanced before the corresponding QMP command")
             if marker == b"DETACH":
@@ -48,12 +53,12 @@ def exercise(process, control, uart, deadline):
                     {"type": "rel", "data": {"axis": "x", "value": -7}},
                     {"type": "rel", "data": {"axis": "y", "value": 5}},
                 ]})
+            elif marker == remove_mouse:
+                control.command("device_del", {"id": "mouse"})
             elif marker in (b"MOVE", b"DOWN"):
                 button = {"button": "left", "down": marker == b"MOVE"}
                 control.command("input-send-event", {"events": [{"type": "btn", "data": button}]})
-            elif marker == b"UP":
-                control.command("device_del", {"id": "mouse"})
-            elif marker in (b"RELEASE", b"RELEASE2"):
+            elif marker in (remove_keyboard, b"RELEASE2"):
                 control.command("device_del", {"id": "keyboard2" if marker == b"RELEASE2" else "keyboard"})
             else:
                 key = {"down": marker in (b"READY", b"READY2"),
@@ -69,7 +74,7 @@ def exercise(process, control, uart, deadline):
     raise TimeoutError("ARM64 xHCI trial timed out")
 
 
-def run(binary):
+def run(binary, *, unplug_held=False):
     info = binary.lstat()
     if not stat.S_ISREG(info.st_mode) or not info.st_size:
         raise ValueError("Expected a nonempty regular guest binary")
@@ -95,7 +100,7 @@ def run(binary):
         control = None
         try:
             control = QmpPipe(process, deadline)
-            exercise(process, control, uart, deadline)
+            exercise(process, control, uart, deadline, unplug_held=unplug_held)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -108,4 +113,7 @@ def run(binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    run(parser.parse_args().binary)
+    parser.add_argument("--unplug-held", action="store_true",
+                        help="Remove the first keyboard and mouse while pressed")
+    args = parser.parse_args()
+    run(args.binary, unplug_held=args.unplug_held)
