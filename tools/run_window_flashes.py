@@ -131,6 +131,8 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
 
 def differs(one: tuple[bytes, bytes, bytes], other: tuple[bytes, bytes, bytes]) -> float:
     """The share of the measured pixels that is not the same."""
+    if one == other and one[0]:
+        return 0.0
     return sum(a != b for a, b in zip(zip(*one), zip(*other))) / len(one[0])
 
 
@@ -142,10 +144,14 @@ class Watched(Desktop):
             self.serial()
             if act and act(now, frames):
                 break
+            # Input and comparisons share the interval. Always pace from the last
+            # actual capture so a slow frame cannot cause a burst of catch-up shots.
+            if frames:
+                time.sleep(max(0.0, start + frames[-1][0] + 1 / PHOTOS - time.monotonic()))
             taken = time.monotonic()
+            if len(frames) >= 2 and taken - start >= seconds:
+                break
             frames.append((taken - start, measured(self.frame())))
-            # Photos without a pause leave the virtual machine no time to draw.
-            time.sleep(max(0.0, 1 / PHOTOS - (time.monotonic() - taken)))
         return frames
 
     def send(self, code: str) -> None:

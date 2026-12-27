@@ -104,6 +104,35 @@ class FlashTests(unittest.TestCase):
         result = flashes.judge(frames)
         self.assertEqual((result["most_flashes_anywhere"], result["passed"]), (0, True))
 
+    def test_control_work_shares_the_capture_interval_without_catch_up_bursts(self):
+        class Camera:
+            now = 0.0
+
+            def advance(self, seconds):
+                self.now += seconds
+
+            def serial(self):
+                self.advance(0.002)
+
+            def frame(self):
+                self.advance(0.004)
+                return frame(BLACK)
+
+        camera = Camera()
+
+        def act(now, frames):
+            camera.advance(0.080 if len(frames) == 2 else 0.015)
+
+        with patch.object(flashes.time, "monotonic", lambda: camera.now), \
+                patch.object(flashes.time, "sleep", camera.advance):
+            frames = flashes.Watched.photograph(camera, 0.25, act)
+
+        times = [at for at, _ in frames]
+        self.assertLess(times[-1], 0.25)
+        self.assertAlmostEqual(times[1] - times[0], 1 / flashes.PHOTOS)
+        self.assertGreaterEqual(times[2] - times[1], 0.080)
+        self.assertAlmostEqual(times[3] - times[2], 1 / flashes.PHOTOS)
+
     def test_the_next_key_waits_until_the_last_one_is_seen(self) -> None:
         class Keyboard:
             sent: list = []
