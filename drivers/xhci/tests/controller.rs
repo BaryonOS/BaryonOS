@@ -916,6 +916,65 @@ fn a_takeover_without_proof_is_an_error() {
     model.set(|world| assert_eq!(world.registers, before));
 }
 
+fn takeover_refused_before_writes(change: impl FnOnce(&mut World)) {
+    let model = Model::new();
+    model.set(change);
+    let before = model.set(|world| world.registers.clone());
+    let result = Takeover::start(&mut model.clone(), 0);
+    model.set(|world| {
+        assert!(world.registers == before, "takeover changed registers");
+        assert_eq!(world.memory[0][0], 0xaaaa_aaaa);
+    });
+    assert!(matches!(result, Err(Error::Unsupported | Error::Layout(_))));
+}
+
+#[test]
+fn malformed_tail_after_legacy_prevents_takeover() {
+    takeover_refused_before_writes(|w| w.registers[LEGACY / 4 + 8..].fill(0xffff_ff03));
+}
+
+#[test]
+fn a_later_header_cannot_start_inside_runtime_or_doorbell_registers() {
+    for next in [RUNTIME, DOORBELLS] {
+        takeover_refused_before_writes(|w| {
+            let distance = ((next - LEGACY) / 4) as u32;
+            w.registers[LEGACY / 4] = 1 << 16 | distance << 8 | 1;
+        });
+    }
+}
+
+#[test]
+fn the_legacy_control_word_cannot_overlap_the_operational_registers() {
+    takeover_refused_before_writes(|w| {
+        let header = OPERATIONAL / 4 - 1;
+        w.registers[0x10 / 4] = (header as u32) << 16 | 5;
+        w.registers[header] = 1 << 16 | 1;
+    });
+}
+
+#[test]
+fn duplicate_legacy_capabilities_prevent_takeover() {
+    takeover_refused_before_writes(|w| {
+        w.registers[LEGACY / 4 + 8] = 1 << 16 | 1;
+    });
+}
+
+#[test]
+fn both_legacy_words_fit_exactly_before_the_operational_registers() {
+    let model = Model::new();
+    let header = OPERATIONAL / 4 - 2;
+    model.set(|w| {
+        w.registers[0x10 / 4] = (header as u32) << 16 | 5;
+        w.registers[header] = 1;
+        w.registers[header + 1] = 0xe000_e011;
+    });
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|w| {
+        assert_ne!(w.registers[header] & (1 << 24), 0);
+        assert_eq!(w.registers[header + 1] & 0xe011, 0);
+    });
+}
+
 const USB2: usize = (LEGACY + 64) / 4;
 
 fn append_usb2(world: &mut World, first: u8, count: u8) {
