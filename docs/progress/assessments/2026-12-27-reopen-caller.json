@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "cdf187016de335074281d5cb0c346f2b3f9ec0e6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/reopen-caller-1758",
+  "task": "Reject a phase-four app restart from a caller other than init (#1758)",
+  "previous_score": 49,
+  "summary": "The native key gate rejects a compositor request for a stopped Calculator without changing the saved handle or resource counts. Init then starts the same app. The existing service-target refusal also ran. No production rights or progress score changed."
+}

@@ -89,6 +89,23 @@ fn sample() -> (Ram, Ring, Project) {
     (s, k, p)
 }
 #[test]
+fn borrowed_plaintext_requires_valid_padding_and_tag() {
+    let key = Zeroizing::new([7; 32]);
+    let payload = b"private directory";
+    let n = payload.len() + 28;
+    let sealed = encrypt(&key, &mut Ring::default(), b"aad", payload, true).unwrap();
+    for (offset, error) in [(n - 1, Error::Integrity), (n, Error::Bounds)] {
+        let mut damaged = Zeroizing::new(sealed.clone());
+        damaged[offset] ^= 1;
+        assert_eq!(decrypt_in_place(&key, b"aad", &mut damaged, n), Err(error));
+    }
+    let mut buffer = Zeroizing::new(sealed);
+    let start = buffer[12..].as_ptr();
+    let plain = decrypt_in_place(&key, b"aad", &mut buffer, n).unwrap();
+    assert_eq!(plain, payload);
+    assert_eq!(plain.as_ptr(), start);
+}
+#[test]
 fn failed_nonce_generation_preserves_the_committed_project() {
     let (mut s, mut k, p) = sample();
     let before = s.0.clone();

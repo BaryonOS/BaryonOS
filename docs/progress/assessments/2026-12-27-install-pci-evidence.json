@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "2096144c792bfeb12cce8e1aa5c5cb2f0e8e43ff",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-install-pci",
+  "task": "Bind installation evidence to the selected PCI controller",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic records exercise exact controller matching before sanitisation and class matching afterwards. No physical installation or R03-INSTALL acceptance is claimed."
+}

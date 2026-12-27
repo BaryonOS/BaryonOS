@@ -5340,7 +5340,7 @@ pub(super) fn blk_reinit_poll(s: &State) {
             }
             let device = lane.device.as_mut().unwrap();
             blk_reinit_access();
-            if device.status() != 15 || device.pending() || device.pool != lane.pool {
+            if device.status() != 15 || device.pending() || device.pool() != lane.pool {
                 return blk_reinit_quarantine(b"DEVICE_STATE");
             }
             // I9: the same Policy object, epoch + 1, the ticket sequence kept.
