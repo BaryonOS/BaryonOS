@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_vm_fr_install import check_serial, copy_medium
+from run_vm_fr_install import check_frame, check_serial, copy_medium
 
 STAGES = (
     b"BOOT:INSTALLER_PREVIEW:READY",
@@ -24,6 +24,27 @@ SERIAL = b"\n".join(STAGES) + b"\n"
 
 
 class VmFrInstallSerial(unittest.TestCase):
+    def test_serial_requires_the_requested_resolution(self):
+        wide = SERIAL.replace(b"1280\n", b"1920\n").replace(b"0720\n", b"1080\n")
+        check_serial(wide, full_hd=True)
+        with self.assertRaises(ValueError):
+            check_serial(wide)
+        with self.assertRaises(ValueError):
+            check_serial(SERIAL, full_hd=True)
+
+    def test_frame_requires_exact_dimensions_complete_pixels_and_contrast(self):
+        for full_hd, width, height in ((False, 1280, 720), (True, 1920, 1080)):
+            header = f"P6\n{width} {height}\n255\n".encode()
+            pixels = b"abcxyz" * (width * height // 2)
+            raw = header + pixels
+            check_frame(raw, full_hd=full_hd)
+            with self.assertRaises(ValueError):
+                check_frame(raw, full_hd=not full_hd)
+            for bad in (raw[:-1], header + b"abc" * (width * height),
+                        f"P6\n{height} {width}\n255\n".encode() + pixels):
+                with self.assertRaises(ValueError):
+                    check_frame(bad, full_hd=full_hd)
+
     def test_complete_boot_through_target(self):
         for newline in (b"\n", b"\r\n"):
             with self.subTest(newline=newline):

@@ -5,6 +5,7 @@ Run after run_install.py --case empty in the same build. F8 prepares the
 installer on fresh virtual TPM and firmware state. Never select a disk.
 This checks the target and display, not installation or release acceptance.
 """
+import argparse
 import json
 import re
 import shutil
@@ -23,10 +24,21 @@ import run_materiaal_preview as preview
 import run_vm_fr as fr
 
 
-def check_serial(raw: bytes) -> None:
+def dimensions(full_hd: bool) -> tuple[int, int]:
+    return (1920, 1080) if full_hd else (1280, 720)
+
+
+def check_frame(raw: bytes, *, full_hd: bool = False) -> None:
+    width, height, pixels = preview.ppm(raw)
+    if (width, height) != dimensions(full_hd) or pixels.count(pixels[:3]) == width * height:
+        raise ValueError("unexpected installer framebuffer size or uniform image")
+
+
+def check_serial(raw: bytes, *, full_hd: bool = False) -> None:
+    width, height = dimensions(full_hd)
     expected = [medium.READY, medium.CONTINUE, b"BOOT:INSTALLER:TOKEN", b"BOOT:SIGNED:OK",
-                b"BOOT:EBS_OK", b"INSTALLER:START", b"WINDOW:DISPLAY:WIDTH:00000000000000001280",
-                b"WINDOW:DISPLAY:HEIGHT:00000000000000000720",
+                b"BOOT:EBS_OK", b"INSTALLER:START", f"WINDOW:DISPLAY:WIDTH:{width:020d}".encode(),
+                f"WINDOW:DISPLAY:HEIGHT:{height:020d}".encode(),
                 f"INSTALLER:TARGET:{fr.SYSTEM_DISK_BYTES // 512:020d}".encode()]
     prefixes = (b"BOOT:INSTALLER", b"BOOT:SIGNED:", b"BOOT:EBS_OK", b"INSTALLER:",
                 b"WINDOW:DISPLAY:WIDTH:", b"WINDOW:DISPLAY:HEIGHT:")
@@ -55,7 +67,7 @@ def copy_medium(output: Path, destination: Path, frozen: str) -> str:
     return expected
 
 
-def probe(directory: Path, report: dict) -> None:
+def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -74,7 +86,7 @@ def probe(directory: Path, report: dict) -> None:
     serial_log = directory / "serial.txt"
     with fr.backend(report) as control, (directory / "stderr.txt").open("xb") as err:
         args = fr.qemu_args(qemu, directory.relative_to(ROOT).as_posix(), control.relative_to(ROOT).as_posix(),
-                            installer=True)
+                            installer=True, full_hd=full_hd)
         report["command"] = qemu_report_command(args)
         with subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=err, bufsize=0) as process:
@@ -87,11 +99,15 @@ def probe(directory: Path, report: dict) -> None:
                 machine.control.command("stop")
                 if layouts.written(machine, [("medium",), ("system",)]):
                     raise ValueError("write during target discovery")
+                frame = directory / "target.ppm"
+                machine.control.command("screendump", {"filename": frame.relative_to(ROOT).as_posix()})
                 layouts.quit_now(machine)
             finally:
                 if process.poll() is None:
                     process.kill()
-    check_serial(serial_log.read_bytes())
+    check_serial(serial_log.read_bytes(), full_hd=full_hd)
+    check_frame(frame.read_bytes(), full_hd=full_hd)
+    report["frame_sha256"] = digest(frame)
     if system.stat().st_size != fr.SYSTEM_DISK_BYTES or system.stat().st_blocks:
         raise ValueError("system disk changed or not sparse")
     if digest(image) != report["medium_sha256"] or source_hash() != frozen:
@@ -100,12 +116,16 @@ def probe(directory: Path, report: dict) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--full-hd", action="store_true", help="require 1920x1080 instead of 1280x720")
+    options = parser.parse_args()
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("VM-FR requires a private build in this checkout")
     directory = Path(tempfile.mkdtemp(prefix="vm-fr-install-", dir=BUILD / "run"))
     report = {"profile": "VM-FR installer target discovery", "passed": False}
     try:
-        probe(directory, report)
+        report["display"] = dimensions(options.full_hd)
+        probe(directory, report, full_hd=options.full_hd)
         report["passed"] = True
     except Exception as error:
         report["error"] = report_error(error)

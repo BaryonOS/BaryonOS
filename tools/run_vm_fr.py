@@ -35,7 +35,10 @@ TIMEOUT_S = 180
 
 def qemu_args(
     qemu: str, run_rel: str, tpm_socket_rel: str, memory_mib: int = MEMORY_MIB, *, installer: bool = False,
+    full_hd: bool = False,
 ) -> list[str]:
+    if full_hd and not installer:
+        raise ValueError("the VM-FR boot smoke keeps the reference display")
     if installer:
         from run_installer_kernel import medium_device
 
@@ -56,7 +59,7 @@ def qemu_args(
         # VM-FR is defined at 1280x720 (FULL-TEST-RELEASE.md). A product build
         # in BUILD/esp would pick 1920x1080 at 16 MiB; 4 MiB offers at most
         # 1280x720 (#1209 slice 1).
-        "-device", "VGA,vgamem_mb=4",
+        "-device", "VGA,vgamem_mb=16" if full_hd else "VGA,vgamem_mb=4",
         "-drive", f"if=none,id=system,format=raw,file={run_rel}/system.img",
         "-device", "virtio-blk-pci,drive=system,addr=0x5,disable-legacy=on,serial=NOS-VMFR-SYSTEM",
         "-object", "rng-random,id=rng0,filename=/dev/urandom",
