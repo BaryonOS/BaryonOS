@@ -5,11 +5,9 @@
 //! Documents above 1 MiB and removal in steps are not here yet. A volume that needs a
 //! repair is only read until `Store::repair`.
 //!
-//! shortcut: two lost writes of one free map page leave an old page that looks right. A save
-//! that meets the disagreement stops, but only this store knows it: the caller repairs at
-//! once. After a power cut in between, a later save can take a block that is in use. Its
-//! checksum then refuses it, so wrong content is never shown. Upgrade: the generation of
-//! every page in the root.
+//! Before reuse after a restart, check the free map against the blocks named by live
+//! versions. Two lost writes can leave both copies intact but stale, even when the
+//! total number of allocated blocks is unchanged.
 //!
 //! A version that uses a reserved field must raise the table version, because a repair marks
 //! a record that it cannot read as lost.
@@ -423,6 +421,8 @@ impl Store {
         let (mut unclean, mut damaged) = (false, false);
         let mut allocated = 0;
         let mut required = 0u64;
+        let mut cached = None;
+        let [mut bitmap, mut other] = [[0; CHUNK]; 2];
         let repair = self.needs_repair();
         let free = self.layout.record_pages();
         let root = &self.table.root;
@@ -443,6 +443,7 @@ impl Store {
             }
             // A valid page checksum does not guarantee that each record can be decoded.
             if !damaged && number < self.table.root.records {
+                let root = &self.table.root;
                 damaged = (0..RECORDS_PER_PAGE).any(|slot| {
                     let bytes = &self.page[record_at(slot).1];
                     let Ok(record) =
@@ -451,8 +452,52 @@ impl Store {
                         return true;
                     };
                     for version in record.versions() {
+                        if !version.damaged
+                            && version.remaining != version.length
+                            && !(0..root.free).all(|index| root.listed(free + index).is_some())
+                        {
+                            return true;
+                        }
                         if !version.damaged && version.remaining == version.length {
                             required += needed(version.length) as u64;
+                            // Read only maps. Adjacent versions usually share an allocation page.
+                            let mut mismatch = false;
+                            let check = self.walk(disk, version, |disk, (block, _), _| {
+                                let index = block / BLOCKS_PER_PAGE;
+                                if index >= root.free {
+                                    mismatch = true;
+                                    return Err(Status::Corrupt);
+                                }
+                                if cached != Some(index) {
+                                    cached = None;
+                                    let found = page::load(
+                                        disk,
+                                        &self.layout,
+                                        root,
+                                        self.table.generation,
+                                        free + index,
+                                        &mut bitmap,
+                                        &mut other,
+                                    )
+                                    .inspect_err(|_| mismatch = true)?;
+                                    if !matches!(found, Found::Current | Found::CurrentUnclean) {
+                                        mismatch = true;
+                                        return Err(Status::Corrupt);
+                                    }
+                                    cached = Some(index);
+                                }
+                                mismatch |= !in_use(&bitmap, block);
+                                Ok(())
+                            });
+                            // A root-confirmed allocation map retains even the blocks of
+                            // an unreadable old version. Otherwise its ownership is unknown.
+                            if mismatch
+                                || check.is_err()
+                                    && !(0..root.free)
+                                        .all(|index| root.listed(free + index).is_some())
+                            {
+                                return true;
+                            }
                         }
                     }
                     false

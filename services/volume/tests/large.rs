@@ -528,13 +528,8 @@ fn a_power_cut_keeps_every_domain_whole() {
     }
 }
 
-/// Two lost writes of one free map page: the save that finds out repairs the volume, and no
-/// later save takes a block that is in use, also after a restart.
-#[test]
-fn a_free_map_that_disagrees_is_repaired_at_once() {
-    let mut disk = Sparse::default();
-    let mut service = mount(&mut disk);
-    save(&mut client(&mut service, &mut disk, 0, 1), 7, 0, 0).unwrap();
+/// Capture the current free map so both copies can be rolled back after later saves.
+fn snapshot_free_map(disk: &Sparse) -> impl FnOnce(&mut Sparse) {
     let mut store = Box::new(volume_core::store::Store::EMPTY);
     store.open(&mut disk.clone(), SMALL, true).unwrap();
     let page = store.layout().record_pages();
@@ -543,6 +538,95 @@ fn a_free_map_that_disagrees_is_repaired_at_once() {
         .map(|at| disk.durable.get(&at).copied().unwrap_or([0; SECTOR]))
         .collect();
     let places = [false, true].map(|second| store.layout().sector(page, second));
+    move |disk| {
+        for at in places {
+            for (sector, bytes) in (at..).zip(&old) {
+                disk.durable.insert(sector, *bytes);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stale_map_with_the_right_count_cannot_release_live_blocks() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    for revision in 0..3 {
+        save(&mut person, 0, revision, 9000).unwrap();
+    }
+    let rollback = snapshot_free_map(&disk);
+    let mut person = client(&mut service, &mut disk, 0, 10);
+    // Revision four replaces revision one. Both maps still mark twelve blocks.
+    assert_eq!(save(&mut person, 0, 3, 9000), Ok(4));
+    // Move the free map out of the latest root's list of changes.
+    save(&mut person, 7, 0, 0).unwrap();
+    rollback(&mut disk);
+
+    let mut reopened = mount(&mut disk);
+    let mut person = client(&mut reopened, &mut disk, 0, 20);
+    assert_eq!(save(&mut person, 1, 0, 9000), Ok(1));
+    assert_three_versions(&mut person, 4);
+}
+
+fn assert_three_versions(person: &mut Client<impl Transport>, revision: u64) {
+    for selector in 0..3 {
+        let mut seen = 0;
+        let result = person.read_version(0, revision, selector, 9000, |offset, bytes| {
+            assert_eq!(offset, seen);
+            for &byte in bytes {
+                assert_eq!(
+                    byte,
+                    (seen / 7 + revision as usize - 1 - selector) as u8,
+                    "slot {selector}, offset {seen}"
+                );
+                seen += 1;
+            }
+        });
+        assert_eq!(result, Ok(9000), "slot {selector}");
+        assert_eq!(seen, 9000);
+    }
+}
+
+#[test]
+fn an_unreadable_oldest_map_without_a_listed_bitmap_prevents_allocation() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    for revision in 0..3 {
+        save(&mut person, 0, revision, 9000).unwrap();
+    }
+    save(&mut person, 7, 0, 0).unwrap();
+
+    let mut store = Box::new(volume_core::store::Store::EMPTY);
+    store.open(&mut disk, SMALL, true).unwrap();
+    let layout = *store.layout();
+    assert_eq!(store.table().root.listed(layout.record_pages()), None);
+    let oldest = store.record(&mut disk, 0).unwrap().0.history[1];
+    assert_eq!(oldest.revision, 1);
+    let map = layout.block(oldest.top);
+    let before = disk.durable.clone();
+    disk.unreadable.insert(map);
+    let mut reopened = mount(&mut disk);
+    let mut person = client(&mut reopened, &mut disk, 0, 20);
+    assert_eq!(save(&mut person, 1, 0, 9000), Err(Status::Access));
+    let first = layout.block(0);
+    assert!(disk.durable.range(first..).eq(before.range(first..)));
+    assert!(disk.pending.iter().all(|(sector, _)| *sector < first));
+    assert!(disk.unreadable.remove(&map));
+
+    let mut restored = mount(&mut disk);
+    assert_three_versions(&mut client(&mut restored, &mut disk, 0, 30), 3);
+}
+
+/// Two lost writes of one free map page: the save that finds out repairs the volume, and no
+/// later save takes a block that is in use, also after a restart.
+#[test]
+fn a_free_map_that_disagrees_is_repaired_at_once() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 0, 1), 7, 0, 0).unwrap();
+    let rollback = snapshot_free_map(&disk);
     for revision in 0..3 {
         save(
             &mut client(&mut service, &mut disk, 0, 10 + revision),
@@ -554,11 +638,7 @@ fn a_free_map_that_disagrees_is_repaired_at_once() {
     }
     // The latest root no longer names this page in its list of changes.
     save(&mut client(&mut service, &mut disk, 0, 30), 7, 1, 0).unwrap();
-    for at in places {
-        for (sector, bytes) in (at..).zip(&old) {
-            disk.durable.insert(sector, *bytes);
-        }
-    }
+    rollback(&mut disk);
     // Both old copies still pass the page checksum. A read-only open cannot
     // repair the map and must not advertise those twelve blocks as free.
     let mut reader = Box::new(Service::new(EPOCH, Table::EMPTY, true));
