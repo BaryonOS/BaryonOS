@@ -440,19 +440,40 @@ fn extended<A: Access, T>(
     Err(Error::Unsupported)
 }
 
-/// Slot type of a USB 2 port (7.2), or nothing for another port.
-fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8) -> Option<u8> {
-    extended(access, caps, |offset, value| {
-        if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
+/// Read the USB 2 slot types once (7.2). A later entry may invalidate the map.
+fn usb2_slot_types<A: Access>(
+    access: &A,
+    caps: &ControllerCapabilities,
+) -> Result<[Option<u8>; 256], Error> {
+    let mut slots = [None; 256];
+    let invalid = extended(access, caps, |offset, value| {
+        if value & 0xff != 2 || value >> 24 != 2 {
+            return None;
+        }
+        // The next capability cannot begin inside the four fixed dwords.
+        if matches!((value >> 8) & 0xff, 1..=3) {
+            return Some(Error::Unsupported);
+        }
+        if access.read32(offset + 4) != 0x2042_5355 {
             return None;
         }
         let ports = access.read32(offset + 8);
-        let (first, count) = (ports & 0xff, ports >> 8 & 0xff);
-        (first..first + count)
-            .contains(&u32::from(port))
-            .then(|| (access.read32(offset + 12) & 31) as u8)
-    })
-    .ok()?
+        let first = usize::from(ports as u8);
+        let count = usize::from((ports >> 8) as u8);
+        if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
+            return Some(Error::Unsupported);
+        }
+        let range = &mut slots[first..first + count];
+        if range.iter().any(Option::is_some) {
+            return Some(Error::Unsupported);
+        }
+        range.fill(Some((access.read32(offset + 12) & 31) as u8));
+        None
+    })?;
+    if let Some(error) = invalid {
+        return Err(error);
+    }
+    Ok(slots)
 }
 
 impl<A: Access> Controller<A> {
@@ -468,10 +489,7 @@ impl<A: Access> Controller<A> {
             .map_err(Error::Layout)?;
         let parameters = access.read32(0x10);
         let scratchpads = scratchpads(&access)?;
-        let mut slot_types = [None; 256];
-        for port in 1..=caps.max_ports {
-            slot_types[usize::from(port)] = usb2_slot_type(&access, &caps, port);
-        }
+        let slot_types = usb2_slot_types(&access, &caps)?;
         if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
             || slot_types.iter().all(Option::is_none)
         {
