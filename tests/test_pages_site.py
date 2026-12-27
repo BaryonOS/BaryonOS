@@ -116,6 +116,11 @@ class PagesSiteTests(unittest.TestCase):
                 page = self.pages[SITE / prefix / "index.html"]
                 image = page.index('src="/assets/native-desktop.png"')
                 examples = page.index('<details class="examples">')
+                self.assertIn("Europ", page[page.index('<h1 id="h1">'):image])
+                if prefix == "nl":
+                    promise = "Zodat we samen ongestoord in verbinding kunnen blijven."
+                    self.assertEqual(page.count(promise), 1)
+                    self.assertIn(promise, page[image:examples])
                 self.assertLess(image, examples)
                 self.assertIn('/commit/', page[image:examples])
                 self.assertLess(examples, page.index('id="panes"'))
