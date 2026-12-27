@@ -188,7 +188,7 @@ fn run() {
     let mut enabled = false;
     let mut id = None;
     let mut edges = 0;
-    let mut detached = false;
+    let mut previous = None;
     while ms() - start < 10000 {
         if c.prepared() && !enabled {
             master(true);
@@ -199,24 +199,40 @@ fn run() {
             None => continue,
             Some(Event::Ready(d)) => {
                 assert!(enabled && id.replace(d).is_none());
-                report(b"READY\n");
+                if let Some((device, generation)) = previous {
+                    assert_eq!(d.device, device);
+                    assert!(d.generation > generation);
+                    report(b"READY2\n");
+                } else {
+                    report(b"READY\n");
+                }
             }
             Some(Event::Input { device, changes }) => {
                 assert_eq!(id, Some(device));
                 q.change(changes);
                 while let Some(r) = q.pop() {
                     assert!(edges < 2);
-                    assert_eq!(r, [KEY, 4, 1 - edges, 0]);
-                    report(if edges == 0 { b"PRESS\n" } else { b"RELEASE\n" });
+                    let second = previous.is_some();
+                    assert_eq!(r, [KEY, if second { 5 } else { 4 }, 1 - edges, 0]);
+                    report(match (second, edges) {
+                        (false, 0) => b"PRESS\n",
+                        (false, _) => b"RELEASE\n",
+                        (true, 0) => b"PRESS2\n",
+                        (true, _) => b"RELEASE2\n",
+                    });
                     edges += 1;
                 }
             }
             Some(Event::Removed(d)) => {
-                assert_eq!(id, Some(d));
+                assert_eq!(id.take(), Some(d));
                 assert_eq!(edges, 2);
-                detached = true;
+                if previous.is_some() {
+                    report(b"DETACH2\n");
+                    break;
+                }
+                previous = Some((d.device, d.generation));
+                edges = 0;
                 report(b"DETACH\n");
-                break;
             }
             Some(Event::Refused { .. }) => panic!(),
         }
@@ -226,6 +242,6 @@ fn run() {
         assert!(ms() - start < 12000);
     }
     master(false);
-    assert!(detached && edges == 2);
+    assert!(previous.is_some() && id.is_none() && edges == 2);
     report(b"STOP\n");
 }

@@ -3,9 +3,13 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import run
+
+
+FIRST = [b"OWNED\r\nPREPARED\nREA", b"DY\n", b"PRESS\n", b"RELEASE\n"]
+BOTH = FIRST + [b"DETACH\n", b"READY2\n", b"PRESS2\n", b"RELEASE2\n"]
 
 
 class Trial(unittest.TestCase):
@@ -32,12 +36,27 @@ class Trial(unittest.TestCase):
         run.exercise(process, self.control, self.uart, time.monotonic() + 2)
 
     def test_complete_run(self):
-        self.replay([b"OWNED\r\nPREPARED\nREA", b"DY\n", b"PRESS\n", b"RELEASE\n", b"DETACH\nSTOP\n"])
-        down, up, detach = self.control.command.call_args_list
-        for event, pressed in [(down, True), (up, False)]:
-            data = {"down": pressed, "key": {"type": "qcode", "data": "a"}}
-            self.assertEqual(event.args, ("input-send-event", {"events": [{"type": "key", "data": data}]}))
-        self.assertEqual(detach.args, ("device_del", {"id": "keyboard"}))
+        self.replay(BOTH + [b"DETACH2\nSTOP\n"])
+
+        def key(code, down):
+            data = {"down": down, "key": {"type": "qcode", "data": code}}
+            return call("input-send-event", {"events": [{"type": "key", "data": data}]})
+
+        self.assertEqual(self.control.command.call_args_list, [
+            key("a", True), key("a", False),
+            call("device_del", {"id": "keyboard"}),
+            call("device_add", {"driver": "usb-kbd", "id": "keyboard2", "bus": "xhci.0", "port": "1"}),
+            key("b", True), key("b", False),
+            call("device_del", {"id": "keyboard2"}),
+        ])
+
+    def test_requires_replacement_after_detach(self):
+        for tail in (b"STOP\n", b"DETACH\nSTOP\n", b"READY2\n", b"DETACH\nREADY2\n"):
+            self.uart.write_bytes(b"")
+            self.control.reset_mock()
+            with self.subTest(tail=tail), self.assertRaises(ValueError):
+                self.replay(FIRST + [tail])
+            self.assertFalse(any(c.args[0] == "device_add" for c in self.control.command.call_args_list))
 
     def test_rejects_bad_order_and_premature_output(self):
         for trace in (b"PRESS\n", b"OWNED\nOWNED\n", b"OWNED\nPREPARED\nNOTREADY\n",
@@ -48,14 +67,14 @@ class Trial(unittest.TestCase):
         self.control.command.assert_not_called()
 
     def test_checks_final_output_and_status(self):
-        start = [b"OWNED\nPREPARED\nREADY\n", b"PRESS\n", b"RELEASE\n"]
-        for tail in (b"STOP\n", b"DETACH\nSTOP", b"DETACH\nSTOP\nextra", b"DETACH\nSTOP\n\n"):
+        for tail in (b"STOP\n", b"DETACH2\n", b"DETACH2\nSTOP",
+                     b"DETACH2\nSTOP\nextra", b"DETACH2\nSTOP\n\n"):
             self.uart.write_bytes(b"")
             with self.subTest(tail=tail), self.assertRaises(ValueError):
-                self.replay(start + [tail])
+                self.replay(BOTH + [tail])
         self.uart.write_bytes(b"")
         with self.assertRaises(RuntimeError):
-            self.replay(start + [b"DETACH\nSTOP\n"], status=1)
+            self.replay(BOTH + [b"DETACH2\nSTOP\n"], status=1)
 
     def test_silent_guest_expires(self):
         process = Mock()

@@ -13,7 +13,8 @@ from common import BUILD, save_json
 from run_graphics import QmpPipe
 
 
-MARKERS = (b"OWNED", b"PREPARED", b"READY", b"PRESS", b"RELEASE", b"DETACH", b"STOP")
+MARKERS = (b"OWNED", b"PREPARED", b"READY", b"PRESS", b"RELEASE", b"DETACH",
+           b"READY2", b"PRESS2", b"RELEASE2", b"DETACH2", b"STOP")
 
 
 def exercise(process, control, uart, deadline):
@@ -31,14 +32,19 @@ def exercise(process, control, uart, deadline):
             raise ValueError("Unexpected UART sequence")
         for marker in complete[seen:]:
             seen += 1
-            if marker in (b"READY", b"PRESS", b"RELEASE"):
-                if seen != len(complete) or partial:
-                    raise ValueError("Guest advanced before the corresponding QMP command")
-                if marker == b"RELEASE":
-                    control.command("device_del", {"id": "keyboard"})
-                else:
-                    key = {"down": marker == b"READY", "key": {"type": "qcode", "data": "a"}}
-                    control.command("input-send-event", {"events": [{"type": "key", "data": key}]})
+            if marker in (b"OWNED", b"PREPARED", b"DETACH2", b"STOP"):
+                continue
+            if seen != len(complete) or partial:
+                raise ValueError("Guest advanced before the corresponding QMP command")
+            if marker == b"DETACH":
+                control.command("device_add", {"driver": "usb-kbd", "id": "keyboard2",
+                                               "bus": "xhci.0", "port": "1"})
+            elif marker in (b"RELEASE", b"RELEASE2"):
+                control.command("device_del", {"id": "keyboard2" if marker == b"RELEASE2" else "keyboard"})
+            else:
+                key = {"down": marker in (b"READY", b"READY2"),
+                       "key": {"type": "qcode", "data": "b" if marker.endswith(b"2") else "a"}}
+                control.command("input-send-event", {"events": [{"type": "key", "data": key}]})
         if status is not None:
             if status != 0:
                 raise RuntimeError(f"QEMU exited with status {status}")
@@ -63,7 +69,7 @@ def run(binary):
         "-m", "128M", "-smp", "1", "-nic", "none", "-display", "none",
         "-monitor", "none", "-serial", "file:serial.txt", "-kernel", str(binary.resolve()),
         "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=03.0,p2=4,p3=4",
-        "-device", "usb-kbd,id=keyboard,bus=xhci.0", "-qmp", "stdio",
+        "-device", "usb-kbd,id=keyboard,bus=xhci.0,port=1", "-qmp", "stdio",
     ]
     uart = directory / "serial.txt"
     uart.touch()
