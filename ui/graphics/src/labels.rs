@@ -136,6 +136,8 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    editor_column: "Column", "Kolom";
+    editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";
     editor_read: "Read", "Lezen";
     editor_write: "Write", "Schrijven";

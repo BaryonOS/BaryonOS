@@ -739,6 +739,7 @@ pub enum Error {
 /// Snapshot borrows immutable data owned by the process. Construct it once per
 /// frame: visible-line indexing is O(document bytes), not repeated per tile.
 pub struct Frame<'a> {
+    position: Label,
     status: (&'static str, Rect),
     view: View<'a>,
     layout: Layout,
@@ -839,6 +840,7 @@ impl<'a> Frame<'a> {
         let layout =
             Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
+            position: Label::new(),
             status: ("", layout.status),
             view,
             layout,
@@ -874,6 +876,79 @@ impl<'a> Frame<'a> {
         }
         frame.status = frame.fit_status();
         frame
+    }
+
+    /// Files adds cursor information below the document message when it fits.
+    pub fn for_files(view: View<'a>) -> Self {
+        let mut frame = Self::new(view);
+        let layout = &frame.layout;
+        if view.screen == Screen::Editor
+            && layout.status.height >= 48
+            && !matches!(view.status, Status::Saving { .. })
+            && wrapped_lines(
+                frame.status_text(),
+                layout.editor.width,
+                view.viewport.scale(),
+            ) <= 1
+        {
+            frame.prepare_position();
+        }
+        frame
+    }
+    /// One-based logical lines and columns, counting Unicode scalars, not
+    /// bytes or soft wraps. Collect once before the frame's tiles are drawn.
+    // Keep this out of the tiled frame constructor to fit the Files code segment.
+    #[inline(never)]
+    fn prepare_position(&mut self) {
+        let Some(contents) = self.view.contents else {
+            return;
+        };
+        let caret = self.view.caret;
+        let selection = text::selection(self.view.anchor, caret);
+        let (mut line, mut column, mut selected, mut total) = (1, 1, 0, 0);
+        for (at, byte) in contents.bytes().enumerate() {
+            // Count each scalar once, skipping UTF-8 continuation bytes.
+            if matches!(byte, 0x80..=0xbf) {
+                continue;
+            }
+            total += 1;
+            if selection.contains(&at) {
+                selected += 1;
+            }
+            if at < caret {
+                if byte == b'\n' || byte == b'\r' && contents.as_bytes().get(at + 1) != Some(&b'\n')
+                {
+                    line += 1;
+                    column = 1;
+                } else {
+                    column += 1;
+                }
+            }
+        }
+        if self.position_part(UI.compare_line, line)
+            && self.position_part(UI.editor_column, column)
+            && (selected == 0 || self.position_part(UI.switch_selected, selected))
+        {
+            self.position_part(UI.editor_characters, total);
+        }
+    }
+    /// Append one whole field or stop at the previous field.
+    #[inline(never)]
+    fn position_part(&mut self, name: &str, value: u64) -> bool {
+        let scale = self.view.viewport.scale();
+        let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
+        let label = &mut self.position;
+        let saved = label.len;
+        if saved > 0 {
+            label.text(" · ");
+        }
+        label.text(name).text(" ").number(value);
+        let fits = !label.full
+            && font.measure(label.as_str()) <= self.layout.editor.width * scale.factor();
+        if !fits {
+            label.len = saved;
+        }
+        fits
     }
     pub fn generation(&self) -> u64 {
         self.view.generation
@@ -1443,6 +1518,14 @@ impl<'a> Frame<'a> {
             status_width,
             status_ink,
         );
+        if self.position.len != 0 {
+            paint.small(
+                d::PAD,
+                viewport.logical_height() - 19,
+                self.position.as_str(),
+                p.muted,
+            );
+        }
         if let Status::Saving { completed, total } = self.view.status {
             let width = if total == 0 {
                 0
@@ -4468,19 +4551,14 @@ impl Paint<'_> {
             return;
         }
         let hovered = enabled && self.cursor.is_some_and(|(x, y)| r.contains(x, y));
-        let (background, border, foreground) = if !enabled {
-            if self.high_contrast {
-                (p.surface, p.muted, p.muted)
-            } else {
-                (self.divider(), self.divider(), p.muted)
-            }
+        let create = matches!(style, ButtonStyle::Create);
+        let foreground = if create && enabled {
+            self.key_face(r, radius, hovered);
+            self.colors.key_ink
         } else {
-            match style {
-                ButtonStyle::Create => (
-                    self.colors.key_base,
-                    if hovered { p.text } else { p.border },
-                    self.colors.key_ink,
-                ),
+            let (background, border, ink) = match style {
+                _ if !enabled && self.high_contrast => (p.surface, p.muted, p.muted),
+                _ if !enabled => (self.divider(), self.divider(), p.muted),
                 ButtonStyle::Primary => (
                     p.accent,
                     if hovered && !self.high_contrast {
@@ -4500,43 +4578,14 @@ impl Paint<'_> {
                     },
                     self.selected(hovered, p.text),
                 ),
-            }
-        };
-        let create = matches!(style, ButtonStyle::Create);
-        if create && enabled {
-            self.key_face(r, radius, hovered);
-        } else {
+            };
             self.outlined(r, background, border, radius);
-        }
-        if self.high_contrast && !enabled {
-            // A dashed boundary distinguishes unavailable controls without color.
-            for x in (r.x + radius..r.x + r.width - radius).step_by(8) {
-                for y in [r.y, r.y + r.height - 1] {
-                    self.fill(
-                        Rect {
-                            x,
-                            y,
-                            width: 4,
-                            height: 1,
-                        },
-                        background,
-                    );
-                }
+            if self.high_contrast && !enabled {
+                // A dashed boundary distinguishes unavailable controls without color.
+                self.dashed_edges(r, radius, background);
             }
-            for y in (r.y + radius..r.y + r.height - radius).step_by(8) {
-                for x in [r.x, r.x + r.width - 1] {
-                    self.fill(
-                        Rect {
-                            x,
-                            y,
-                            width: 1,
-                            height: 4,
-                        },
-                        background,
-                    );
-                }
-            }
-        }
+            ink
+        };
         if focused {
             match style {
                 ButtonStyle::MenuItem => self.focus(r),
@@ -4570,6 +4619,35 @@ impl Paint<'_> {
             (Size::Body, Weight::Semibold),
             foreground,
         );
+    }
+    fn dashed_edges(&mut self, r: Rect, radius: u32, color: u32) {
+        for vertical in [false, true] {
+            let (start, length, near, span) = if vertical {
+                (r.y, r.height, r.x, r.width)
+            } else {
+                (r.x, r.width, r.y, r.height)
+            };
+            for at in (start + radius..start + length - radius).step_by(8) {
+                for edge in [near, near + span - 1] {
+                    let dash = if vertical {
+                        Rect {
+                            x: edge,
+                            y: at,
+                            width: 1,
+                            height: 4,
+                        }
+                    } else {
+                        Rect {
+                            x: at,
+                            y: edge,
+                            width: 4,
+                            height: 1,
+                        }
+                    };
+                    self.fill(dash, color);
+                }
+            }
+        }
     }
     fn key_face(&mut self, r: Rect, radius: u32, hovered: bool) {
         use nieuw_os_graphics::{blend, rounded_coverage};
