@@ -214,6 +214,32 @@ fn the_medium_and_a_copy_of_it_are_no_target() {
 }
 
 #[test]
+fn either_unreadable_table_keeps_the_disk_visible_but_revokes_the_previous_choice() {
+    for at in [1, CAPACITY - 1] {
+        let (disk, mut installer, mut screen) = setup();
+        look(&mut installer, &mut screen);
+        screen.seen.clear();
+        disk.0.borrow_mut().broken_read = Some(at);
+        look(&mut installer, &mut screen);
+        let [Message::Drive(_, _), Message::Drive(place, target)] = screen.seen[..] else {
+            panic!("missing drive after a read failure at {at}");
+        };
+        assert_eq!(
+            (place.index, place.total, target.capacity_sectors),
+            (1, 2, CAPACITY)
+        );
+        assert!(!target.medium && target.entry.is_none());
+        disk.0.borrow_mut().broken_read = None;
+        installer.install(&confirmed(), &mut screen);
+        assert_eq!(
+            screen.last_report,
+            stopped(Failure::Changed, Left::Unchanged)
+        );
+        assert_eq!(disk.0.borrow().written, 0);
+    }
+}
+
+#[test]
 fn an_empty_disk_is_shown_and_installed() {
     let (disk, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);

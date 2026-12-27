@@ -109,7 +109,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         self.list = self.list.wrapping_add(1);
         let target = self.target.as_mut().and_then(|target| {
             let (name, capacity) = target.name()?;
-            let entry = scan(target, &mut self.medium);
+            let mut entry = scan(target, &mut self.medium);
             // No binding can mean the disk rejects 512-byte reads. Show it as
             // unavailable without probing either partition table.
             let mut medium = false;
@@ -120,7 +120,8 @@ impl<T: Target, M: Medium> Installer<T, M> {
                 for at in [1, capacity.checked_sub(1)?] {
                     let mut header = [0; SECTOR];
                     if target.read(at, &mut header) != Some(SECTOR) {
-                        return None;
+                        entry = None;
+                        break;
                     }
                     medium |= table_guid(&header) == Some(self.medium_guid);
                 }
