@@ -664,9 +664,19 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     fn start(&mut self, given: Given) {
+        // A fresh grant still has to read and parse the exact saved revision.
+        let resume = given.write
+            && self.can_offer()
+            && self
+                .session
+                .as_ref()
+                .and_then(|s| s.draft())
+                .is_some_and(|draft| {
+                    draft.object == given.object && draft.loaded_revision == given.revision
+                });
         self.given = Some(given);
         self.write = given.write;
-        self.load(given.object, given.revision);
+        self.load(given.object, given.revision, resume);
     }
 
     fn decline_next(&mut self) {
@@ -677,6 +687,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// Init says that the right ended, for example at a lock.
     pub fn right_ended(&mut self) {
+        self.pins.fill(Action::Keep);
         self.cancel_search();
         self.retry_read = 0;
         if self.is_open() && !self.is_saving() {
@@ -1181,7 +1192,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.focus = Action::Keep;
     }
 
-    fn load(&mut self, object: u64, revision: u64) {
+    fn load(&mut self, object: u64, revision: u64, resume: bool) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
@@ -1202,7 +1213,10 @@ impl<'a, T: Transport> Document<'a, T> {
             return self.empty(Some(notice));
         }
         match read(session.draft().map_or(b"", |draft| draft.contents)) {
-            Ok(cells) => {
+            Ok(mut cells) => {
+                if resume {
+                    cells.select(self.cells.cursor(), self.cells.view());
+                }
                 self.replace(cells);
                 self.phase = Phase::Open;
                 self.notice = None;

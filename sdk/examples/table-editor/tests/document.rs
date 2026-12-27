@@ -112,6 +112,7 @@ impl Disk for Memory {
 enum Lose {
     Nothing,
     ReadIo,
+    ReadDenied,
     ReadReply,
     CommitRequest,
     CommitReply,
@@ -223,6 +224,7 @@ impl Host {
         let refusal = match (self.lose, wire::header(&body).operation) {
             (Lose::Refuse(status), wire::BEGIN) => Some(status),
             (Lose::ReadIo, wire::READ) => Some(Status::Io),
+            (Lose::ReadDenied, wire::READ) => Some(Status::Access),
             _ => None,
         };
         if let Some(status) = refusal {
@@ -2832,5 +2834,63 @@ fn a_pin_stays_in_place_after_an_edit_and_ends_with_the_grant() {
         assert_eq!(place(&sheets, size, scale, target), Some(before));
         sheets.open(FILE, 2, false);
         assert!(sheets.pinned().is_empty());
+    }
+}
+
+#[test]
+fn only_an_uninterrupted_writable_reopen_of_the_same_revision_keeps_the_cell() {
+    enum Case {
+        Same,
+        Revised,
+        Denied,
+        Reconnected,
+        Ended,
+        ReadOnly,
+    }
+    use Case::*;
+    for case in [Same, Revised, Denied, Reconnected, Ended, ReadOnly] {
+        let (host, mut sheets) = opened(TABLE);
+        keys(&mut sheets, &[PhysicalKey::Down, PhysicalKey::Right]);
+        assert_eq!(sheets.cells().cursor(), (1, 1));
+        assert!(!sheets.is_unsaved());
+        let revision = match case {
+            Revised => host.borrow_mut().save(FILE, TABLE),
+            Denied => {
+                host.borrow_mut().lose = Lose::ReadDenied;
+                1
+            }
+            Reconnected => {
+                sheets.connect(channel(&host)).unwrap();
+                1
+            }
+            Ended => {
+                toggle_pin(&mut sheets, Action::InsertColumn, Action::Pin);
+                assert_eq!(sheets.pinned(), &[Action::InsertColumn]);
+                host.borrow_mut().end();
+                sheets.right_ended();
+                assert!(sheets.pinned().is_empty());
+                1
+            }
+            Same | ReadOnly => 1,
+        };
+        assert_eq!(revision != 1, matches!(case, Revised));
+        let write = !matches!(case, ReadOnly);
+        host.borrow_mut().grant(FILE, revision, write);
+        let reads = host.borrow().sent(wire::READ);
+        sheets.open(FILE, revision, write);
+        assert_eq!(host.borrow().sent(wire::READ), reads + 1);
+        if matches!(case, Denied) {
+            assert!(!sheets.is_open());
+            assert_eq!(sheets.notice(), Some(Notice::Reopen));
+            assert!(!host.borrow_mut().app_may_read());
+            host.borrow_mut().lose = Lose::Nothing;
+            host.borrow_mut().grant(FILE, revision, true);
+            sheets.open(FILE, revision, true);
+        }
+        assert!(sheets.is_open());
+        let expected = if matches!(case, Same) { (1, 1) } else { (0, 0) };
+        assert_eq!(sheets.cells().cursor(), expected);
+        assert_eq!(sheets.cells().table().export_kept().unwrap(), TABLE);
+        assert_eq!(sheets.cells().edits(), 0);
     }
 }
