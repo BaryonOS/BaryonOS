@@ -24,6 +24,48 @@ fn shared_keys_and_modifiers_survive_one_keyboard_detaching() {
 }
 
 #[test]
+fn backslash_keeps_the_first_usage_across_loss_and_detach() {
+    for (first, other) in [(0x31, 0x32), (0x32, 0x31)] {
+        let mut queue = Queue::NEW;
+        let mut a = KeyboardState::new();
+        let mut b = KeyboardState::new();
+        let initial = [0, 0, first, 0, 0, 0, 0, 0];
+        let alias = [0, 0, other, 0, 0, 0, 0, 0];
+        queue.change(Changes::Keyboard(a.update(&initial).unwrap()));
+        assert_eq!(drain(&mut queue), [[KEY, first, 1, 0]]);
+        queue.lose();
+        queue.change(Changes::Keyboard(b.update(&alias).unwrap()));
+        assert_eq!(drain(&mut queue), [RELEASE_ALL]);
+        queue.change(Changes::Keyboard(a.clear()));
+        assert_eq!(queue.pop(), None);
+        queue.change(Changes::Keyboard(b.clear()));
+        assert_eq!(drain(&mut queue), [[KEY, first, 0, 0]]);
+
+        queue.change(Changes::Keyboard(b.update(&alias).unwrap()));
+        queue.change(Changes::Keyboard(b.clear()));
+        assert_eq!(drain(&mut queue), [[KEY, other, 1, 0], [KEY, other, 0, 0]]);
+    }
+}
+
+#[test]
+fn changing_backslash_usage_in_one_report_does_not_revive_a_lost_press() {
+    for (first, other) in [(0x31, 0x32), (0x32, 0x31)] {
+        let mut queue = Queue::NEW;
+        let mut keyboard = KeyboardState::new();
+        let initial = [0, 0, first, 0, 0, 0, 0, 0];
+        let alias = [0, 0, other, 0, 0, 0, 0, 0];
+        queue.change(Changes::Keyboard(keyboard.update(&initial).unwrap()));
+        queue.lose();
+        queue.change(Changes::Keyboard(keyboard.update(&alias).unwrap()));
+        assert_eq!(drain(&mut queue), [RELEASE_ALL]);
+        queue.change(Changes::Keyboard(keyboard.clear()));
+        assert_eq!(drain(&mut queue), [[KEY, first, 0, 0]]);
+        queue.change(Changes::Keyboard(keyboard.update(&alias).unwrap()));
+        assert_eq!(drain(&mut queue), [[KEY, other, 1, 0]]);
+    }
+}
+
+#[test]
 fn both_mice_move_while_one_button_is_shared_until_the_last_detach() {
     let mut queue = Queue::NEW;
     let mut first = MouseState::new();

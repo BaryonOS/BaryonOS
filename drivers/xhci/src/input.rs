@@ -22,6 +22,8 @@ pub struct Queue {
     // At most 16 devices with two boot interfaces each. A session supplies
     // transitions exactly once, including its final releases on detach.
     keys: [u8; 256],
+    // Input maps both usages to Backslash. Keep the first usage through the last release.
+    backslash: u8,
     buttons: [u8; 8],
 }
 impl Queue {
@@ -32,6 +34,7 @@ impl Queue {
         count: 0,
         lost: false,
         keys: [0; 256],
+        backslash: 0,
         buttons: [0; 8],
     };
     /// Drops what waits: input was lost, stopped, or was meant for another reader.
@@ -66,9 +69,18 @@ impl Queue {
         // At most six old and six new usages, plus two eight-bit modifier masks.
         let mut batch = [[0; 4]; 6 + 6 + 8 + 8];
         let mut count = 0;
-        let mut emit = |record: Record| {
+        let mut emit = |mut record: Record| {
             let [kind, code, value, _] = record;
             let changed = match kind {
+                KEY if matches!(code, 0x31 | 0x32) => {
+                    // Up to two usages per interface. Keep their combined count across loss.
+                    let held = &mut self.keys[0x31];
+                    if *held == 0 && value != 0 {
+                        self.backslash = code;
+                    }
+                    record[1] = self.backslash;
+                    transition(held, value != 0)
+                }
                 KEY => transition(&mut self.keys[code as usize], value != 0),
                 BUTTON => transition(&mut self.buttons[code as usize], value != 0),
                 _ => true,
@@ -80,12 +92,16 @@ impl Queue {
         };
         match changes {
             Changes::Keyboard(keys) => {
-                for &key in keys.released() {
+                // An alias swap in one report has no intervening key-up state.
+                let swap = keys.released().contains(&0x31) && keys.pressed().contains(&0x32)
+                    || keys.released().contains(&0x32) && keys.pressed().contains(&0x31);
+                let changed = |key: &&u8| !swap || !matches!(**key, 0x31 | 0x32);
+                for &key in keys.released().iter().filter(changed) {
                     emit([KEY, key, 0, 0]);
                 }
                 bits(KEY, 0xe0, keys.modifiers_released, false, &mut emit);
                 bits(KEY, 0xe0, keys.modifiers_pressed, true, &mut emit);
-                for &key in keys.pressed() {
+                for &key in keys.pressed().iter().filter(changed) {
                     emit([KEY, key, 1, 0]);
                 }
             }
