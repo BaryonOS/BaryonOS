@@ -30,6 +30,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/day.css?v=748e51e8">
+  <link rel="stylesheet" href="/assets/history.css?v=83c801a7">
   <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
   <link rel="stylesheet" href="/assets/gravity.css?v=78596531">
@@ -64,6 +66,27 @@
 <p class="label plan">A direction, not a promise</p>
 <nav class="years" aria-label="Three moments"><a href="#y2031">2031</a><a href="#y2036">2036</a><a href="#y2051">2051</a></nav></div></div></section>
 
+<nav id="day" class="chap" aria-labelledby="day-label day-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan" id="day-label">A day with Baryon OS</p>
+<h2 id="day-title">Where would you start?</h2>
+<p>Follow a few people through their day or choose any moment. These examples illustrate design proposals. They do not change your device.</p>
+</header>
+<ol role="list">
+<li><a href="/autoference/#adaptive"><time datetime="07:30">07:30</time>Keep larger text during a settings trial<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume" data-activity="thesis"><time datetime="08:00">08:00</time>Pick up a thesis where you left off<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant" data-source="work"><time datetime="09:30">09:30</time>Check a colleague’s meeting request<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#gravity"><time datetime="11:00">11:00</time>Compare a kitchen quote with the family budget<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant" data-source="friend"><time datetime="12:30">12:30</time>Suggest a time for lunch with a friend<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/docs/byuf/#project"><time datetime="14:00">14:00</time>Turn a school report into two slides<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/docs/organisations/#org-demo"><time datetime="16:30">16:30</time>Prepare the studio for tomorrow while the network is down<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/docs/privacy/#xray"><time datetime="18:00">18:00</time>Check who can see a family holiday photo<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume" data-activity="music"><time datetime="20:00">20:00</time>Return to a recording before the second verse<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume"><time datetime="22:00">22:00</time>Decide what the Assistant may remember<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+</ol>
+</div>
+</nav>
 <section id="y2031" class="chap wide" aria-labelledby="h-y2031">
 <div class="wrap">
 <header class="say mid">
@@ -185,6 +208,72 @@
 <ul><li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg>Your messaging service receives the reply you approve. Your private calendar and the Assistant’s memory stay on your device.</li></ul></div>
 </div></div></section>
 
+<section id="history" class="chap" aria-labelledby="history-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">A short history of interaction</p>
+<h2 id="history-title">Five ways to hang one photo</h2>
+<p>Put the dune photo on a small exhibition wall. Try another method to start again. These sketches illustrate ideas from different periods. They are not replicas or working Baryon OS features.</p>
+</header>
+<div class="history-panel">
+<label id="history-picker" hidden>How would you do it?
+<select id="history-mode" autocomplete="off">
+<option value="command">Command line</option>
+<option value="desktop">Desktop windows</option>
+<option value="touch">Touchscreen</option>
+<option value="spatial">Layers and depth</option>
+<option value="assist">Local suggestion</option>
+</select></label>
+<div data-method="command">
+<h3>Command line</h3>
+<p>At a terminal you might have to recall a command and a file name. Here is a fictional example.</p>
+<div hidden>
+<code>&gt; hang dunes.jpg</code>
+<button type="button" class="btn" id="history-run">Run the example</button>
+</div></div>
+<div data-method="desktop">
+<h3>Desktop windows</h3>
+<p>Graphical desktops made familiar objects visible in windows. Select the framed photo, then choose its destination.</p>
+<div hidden>
+<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Select the dune photo</button>
+<button type="button" class="btn" id="history-place">Place on the wall</button>
+</div></div>
+<div data-method="touch">
+<h3>Touchscreen</h3>
+<p>A flat design can leave more room for the picture. Can you tell where to tap? Here a single tap adds the photo.</p>
+<div hidden>
+<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Add the dune photo</button>
+</div></div>
+<div data-method="spatial">
+<h3>Layers and depth</h3>
+<p>Overlapping objects suggest depth but can hide what you need. Bring the photo forward before you pin it.</p>
+<div hidden>
+<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Bring to front</button>
+<button type="button" class="btn" id="history-pin">Pin to the wall</button>
+</div></div>
+<div data-method="assist">
+<h3>Local suggestion</h3>
+<p>Imagine giving a local assistant permission to use this exhibition. It suggests the dune photo because you just framed it. Only you can approve the change.</p>
+<div hidden>
+<button type="button" class="btn" id="history-accept">Accept the suggestion</button>
+<button type="button" class="btn soft" id="history-reject">Decline</button>
+</div></div>
+<div id="history-output" hidden>
+<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
+<p id="history-status" role="status" data-ready="The wall is empty." data-selected="Photo selected. The wall is still empty." data-placed="The dune photo is on the wall." data-rejected="Suggestion declined. The wall is still empty."></p>
+<button type="button" class="btn soft" id="history-undo">Undo</button>
+</div>
+<p>New methods often sit alongside older ones. A visible action, a predictable result and a way back still matter. The studies below helped shape three possible directions for Baryon OS.</p>
+<p>These years mark research horizons, not release dates.</p>
+<ul>
+<li><a href="#y2031">2031 · Preview the change</a></li>
+<li><a href="#y2036">2036 · Keep one activity together</a></li>
+<li><a href="#y2051">2051 · Choose how much help you want</a></li>
+</ul>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md#eleven-patterns">Read the eleven patterns behind the design</a>
+</div>
+</div>
+</section>
 <section id="assistant" class="chap" aria-labelledby="assistant-title">
 <div class="wrap">
 <header class="say mid">
@@ -589,8 +678,10 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/day.js?v=23473389" defer></script>
+<script src="/assets/history.js?v=383be25e" defer></script>
 <script src="/assets/assistant.js?v=8436f77b" defer></script>
 <script src="/assets/resume.js?v=5ecdaac2" defer></script>
 <script src="/assets/gravity.js?v=ef8d684d" defer></script>

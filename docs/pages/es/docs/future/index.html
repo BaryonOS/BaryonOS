@@ -30,6 +30,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/day.css?v=748e51e8">
+  <link rel="stylesheet" href="/assets/history.css?v=83c801a7">
   <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
   <link rel="stylesheet" href="/assets/gravity.css?v=78596531">
@@ -64,6 +66,27 @@
 <p class="label plan">Un rumbo, no una promesa</p>
 <nav class="years" aria-label="Tres momentos"><a href="#y2031">2031</a><a href="#y2036">2036</a><a href="#y2051">2051</a></nav></div></div></section>
 
+<nav id="day" class="chap" aria-labelledby="day-label day-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan" id="day-label">Un día con Baryon OS</p>
+<h2 id="day-title">¿Por dónde empezarías?</h2>
+<p>Acompaña a varias personas a lo largo del día o elige el momento que quieras. Estos ejemplos ilustran propuestas de diseño. No modifican tu dispositivo.</p>
+</header>
+<ol role="list">
+<li><a href="/es/autoference/#adaptive"><time datetime="07:30">07:30</time>Mantener el texto más grande al probar un ajuste<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume" data-activity="thesis"><time datetime="08:00">08:00</time>Retomar una tesis donde la dejaste<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant" data-source="work"><time datetime="09:30">09:30</time>Revisar la solicitud de reunión de un compañero de trabajo<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#gravity"><time datetime="11:00">11:00</time>Comparar un presupuesto de cocina con el presupuesto familiar<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant" data-source="friend"><time datetime="12:30">12:30</time>Proponer una hora para comer con un amigo<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/es/docs/byuf/#project"><time datetime="14:00">14:00</time>Convertir un informe escolar en dos diapositivas<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/es/docs/organisations/#org-demo"><time datetime="16:30">16:30</time>Preparar el estudio para mañana mientras la red está caída<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/es/docs/privacy/#xray"><time datetime="18:00">18:00</time>Comprobar quién puede ver una foto de las vacaciones en familia<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume" data-activity="music"><time datetime="20:00">20:00</time>Volver al punto justo antes de la segunda estrofa en una grabación<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume"><time datetime="22:00">22:00</time>Decidir qué puede recordar el Asistente<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+</ol>
+</div>
+</nav>
 <section id="y2031" class="chap wide" aria-labelledby="h-y2031">
 <div class="wrap">
 <header class="say mid">
@@ -185,6 +208,72 @@
 <ul><li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg>Tu servicio de mensajería recibe la respuesta que apruebas. Tu calendario personal y la memoria del asistente se quedan en tu dispositivo.</li></ul></div>
 </div></div></section>
 
+<section id="history" class="chap" aria-labelledby="history-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Breve historia de la interacción</p>
+<h2 id="history-title">Cinco formas de colgar una foto</h2>
+<p>Coloca la foto de la duna en una pequeña pared de exposición. Prueba otro método para empezar de nuevo. Estos bocetos ilustran ideas de distintas épocas. No son réplicas ni funciones operativas de Baryon OS.</p>
+</header>
+<div class="history-panel">
+<label id="history-picker" hidden>¿Cómo lo harías?
+<select id="history-mode" autocomplete="off">
+<option value="command">Línea de comandos</option>
+<option value="desktop">Ventanas del escritorio</option>
+<option value="touch">Pantalla táctil</option>
+<option value="spatial">Capas y profundidad</option>
+<option value="assist">Sugerencia local</option>
+</select></label>
+<div data-method="command">
+<h3>Línea de comandos</h3>
+<p>En un terminal quizá tengas que recordar un comando y un nombre de archivo. Aquí tienes un ejemplo ficticio.</p>
+<div hidden>
+<code>&gt; hang dunes.jpg</code>
+<button type="button" class="btn" id="history-run">Ejecutar el ejemplo</button>
+</div></div>
+<div data-method="desktop">
+<h3>Ventanas del escritorio</h3>
+<p>Los escritorios gráficos mostraron objetos familiares en ventanas. Selecciona la foto enmarcada y luego elige dónde colocarla.</p>
+<div hidden>
+<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Seleccionar la foto de la duna</button>
+<button type="button" class="btn" id="history-place">Colocar en la pared</button>
+</div></div>
+<div data-method="touch">
+<h3>Pantalla táctil</h3>
+<p>Un diseño plano puede dejar más espacio para la imagen. ¿Ves dónde tocar? Aquí basta un toque para añadir la foto.</p>
+<div hidden>
+<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Añadir la foto de la duna</button>
+</div></div>
+<div data-method="spatial">
+<h3>Capas y profundidad</h3>
+<p>Los objetos superpuestos sugieren profundidad, pero pueden ocultar lo que necesitas. Trae la foto al frente antes de fijarla.</p>
+<div hidden>
+<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Traer al frente</button>
+<button type="button" class="btn" id="history-pin">Fijar a la pared</button>
+</div></div>
+<div data-method="assist">
+<h3>Sugerencia local</h3>
+<p>Imagina que das permiso a un asistente local para usar esta exposición. Te sugiere la foto de la duna porque acabas de enmarcarla. Solo tú puedes aprobar el cambio.</p>
+<div hidden>
+<button type="button" class="btn" id="history-accept">Aceptar la sugerencia</button>
+<button type="button" class="btn soft" id="history-reject">Rechazar</button>
+</div></div>
+<div id="history-output" hidden>
+<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
+<p id="history-status" role="status" data-ready="La pared está vacía." data-selected="Foto seleccionada. La pared sigue vacía." data-placed="La foto de la duna está en la pared." data-rejected="Sugerencia rechazada. La pared sigue vacía."></p>
+<button type="button" class="btn soft" id="history-undo">Deshacer</button>
+</div>
+<p>Los métodos nuevos suelen convivir con los antiguos. Sigue siendo importante que puedas ver qué hacer, prever el resultado y volver atrás. Los estudios que aparecen a continuación ayudaron a definir tres posibles rumbos para Baryon OS.</p>
+<p>Estos años señalan horizontes de investigación, no fechas de lanzamiento.</p>
+<ul>
+<li><a href="#y2031">2031 · Ver una vista previa del cambio</a></li>
+<li><a href="#y2036">2036 · Agrupar todo lo relacionado con una actividad</a></li>
+<li><a href="#y2051">2051 · Elegir cuánta ayuda quieres</a></li>
+</ul>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md#eleven-patterns">Leer sobre los once patrones en los que se basa el diseño</a>
+</div>
+</div>
+</section>
 <section id="assistant" class="chap" aria-labelledby="assistant-title">
 <div class="wrap">
 <header class="say mid">
@@ -589,8 +678,10 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" aria-current="true">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/day.js?v=23473389" defer></script>
+<script src="/assets/history.js?v=383be25e" defer></script>
 <script src="/assets/assistant.js?v=8436f77b" defer></script>
 <script src="/assets/resume.js?v=5ecdaac2" defer></script>
 <script src="/assets/gravity.js?v=ef8d684d" defer></script>

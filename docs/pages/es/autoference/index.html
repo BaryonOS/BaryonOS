@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Autoference en Baryon OS","item":"https://baryonos.org/es/autoference/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="autoference">
@@ -92,6 +93,62 @@
   <li>La adaptación rutinaria no necesita ningún modelo de lenguaje, ninguna llamada a la nube ni ningún historial de lo que hace el usuario.</li>
   <li>El aislamiento, la aplicación obligatoria de las capacidades, la protección de la memoria y la protección de las claves no se debilitan para obtener una mejor puntuación de rendimiento.</li>
 </ul>
+</section>
+<section id="adaptive" aria-labelledby="adaptive-title">
+<p class="label plan">Propuesta de diseño</p>
+<h2 id="adaptive-title">Prueba un ajuste en un portátil ficticio</h2>
+<p>En el primer arranque, el piloto automático asociaría el portátil a una categoría de hardware compatible. Cambia aquí de tarea o de controlador. Este ejemplo nunca analiza ni modifica tu dispositivo.</p>
+<div id="adaptive-controls" hidden>
+<div class="adaptive-options">
+<label>Tarea actual
+<select id="adaptive-workload" autocomplete="off">
+<option value="call" data-setting="Reservar tiempo de procesador para la llamada" data-reason="Una llamada requiere una respuesta rápida. El piloto automático aplazaría las tareas en segundo plano mientras hablas.">Videollamada</option>
+<option value="export" data-setting="Permitir más trabajo en segundo plano" data-reason="Exportar muchas fotos lleva tiempo. El piloto automático permitiría que la exportación usara una mayor parte del tiempo de procesador disponible.">Exportación de fotos</option>
+</select></label>
+<label>Comprobación del hardware y del controlador
+<select id="adaptive-driver" autocomplete="off">
+<option value="ready">Portátil compatible, controlador 1</option>
+<option value="failed">El controlador 1 rechaza el cambio</option>
+<option value="updated">Controlador actualizado a la versión 2</option>
+<option value="unknown">Portátil no reconocido</option>
+</select></label>
+</div>
+<fieldset>
+<legend>Tus opciones de accesibilidad</legend>
+<div class="adaptive-options">
+<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Texto más grande</label>
+<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Menos movimiento</label>
+</div>
+</fieldset>
+<div id="adaptive-panel" role="status" aria-atomic="true">
+<dl>
+<dt>Ajuste activo</dt>
+<dd id="adaptive-current" data-baseline="Reparto estándar del tiempo de procesador"></dd>
+<dt>Ajuste sugerido</dt>
+<dd id="adaptive-candidate" data-none="No hay sugerencias compatibles"></dd>
+</dl>
+<p id="adaptive-reason"></p>
+<p id="adaptive-status" data-proposal="El ajuste estándar sigue activo hasta que aceptes una prueba." data-trial="Prueba en curso. Tus opciones de accesibilidad siguen vigentes. Mantén el cambio o deshazlo."
+ data-fallback="El controlador ha rechazado la prueba. El ajuste estándar vuelve a estar activo." data-stale="La recomendación para el controlador 1 ya no se aplica. Mantén el ajuste estándar hasta que se verifique una nueva correspondencia." data-unknown="El piloto automático no tiene una correspondencia verificada para este portátil. El ajuste estándar sigue activo."
+ data-kept="Se conserva el ajuste solo para esta tarea y este controlador. Aún puedes deshacer el cambio." data-declined="Prueba rechazada. Nada ha cambiado." data-undone="Ajuste estándar restaurado. Tus opciones de accesibilidad no han cambiado."></p>
+</div>
+<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Permitir solo esta prueba en el ejemplo</label>
+<div class="row">
+<button type="button" class="btn" id="adaptive-try" disabled>Probar el ajuste</button>
+<button type="button" class="btn soft" id="adaptive-decline">Mantener el ajuste estándar</button>
+<button type="button" class="btn" id="adaptive-keep" hidden>Mantener para esta tarea</button>
+<button type="button" class="btn soft" id="adaptive-undo" hidden>Deshacer el cambio</button>
+<button type="button" class="btn soft" id="adaptive-reset">Reiniciar el ejemplo</button>
+</div>
+</div>
+<noscript>
+<p>Una llamada requiere una respuesta rápida. El piloto automático aplazaría las tareas en segundo plano mientras hablas.</p>
+<p>Exportar muchas fotos lleva tiempo. El piloto automático permitiría que la exportación usara una mayor parte del tiempo de procesador disponible.</p>
+<p>El ajuste estándar sigue activo hasta que aceptes una prueba.</p>
+<p>La recomendación para el controlador 1 ya no se aplica. Mantén el ajuste estándar hasta que se verifique una nueva correspondencia.</p>
+<p>El piloto automático no tiene una correspondencia verificada para este portátil. El ajuste estándar sigue activo.</p>
+</noscript>
+<p>Cambiar de tarea o de controlador pone fin a esta prueba. El piloto automático debe respetar tus opciones de accesibilidad y mantener las protecciones del sistema.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
 <h2 id="h-3">¿Cómo encaja la optimización de la IA en el sistema?</h2>
@@ -165,7 +222,8 @@
 <li><a href="/es/autoference/" lang="es" hreflang="es" aria-current="true">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>

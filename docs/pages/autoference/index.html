@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Autoference in Baryon OS","item":"https://baryonos.org/autoference/"}]}</script>
 </head>
 <body data-page="autoference">
@@ -92,6 +93,62 @@
   <li>Routine adaptation needs no language model, no cloud call and no history of what the user does.</li>
   <li>Isolation, capability enforcement, memory protection and key protection are not weakened for a performance score.</li>
 </ul>
+</section>
+<section id="adaptive" aria-labelledby="adaptive-title">
+<p class="label plan">Design proposal</p>
+<h2 id="adaptive-title">Try a setting on a fictional laptop</h2>
+<p>At first start, the pilot would match the laptop to a supported hardware class. Change the task or the driver here. This example never inspects or changes your device.</p>
+<div id="adaptive-controls" hidden>
+<div class="adaptive-options">
+<label>Current task
+<select id="adaptive-workload" autocomplete="off">
+<option value="call" data-setting="Reserve processor time for the call" data-reason="A call needs a prompt response. The pilot would delay background work while you talk.">Video call</option>
+<option value="export" data-setting="Allow more background work" data-reason="Exporting many photos takes time. The pilot would let the export use more of the available processor time.">Photo export</option>
+</select></label>
+<label>Hardware and driver check
+<select id="adaptive-driver" autocomplete="off">
+<option value="ready">Supported laptop, driver 1</option>
+<option value="failed">Driver 1 rejects the change</option>
+<option value="updated">Driver updated to version 2</option>
+<option value="unknown">Unrecognised laptop</option>
+</select></label>
+</div>
+<fieldset>
+<legend>Your accessibility choices</legend>
+<div class="adaptive-options">
+<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Larger text</label>
+<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Reduced motion</label>
+</div>
+</fieldset>
+<div id="adaptive-panel" role="status" aria-atomic="true">
+<dl>
+<dt>Active setting</dt>
+<dd id="adaptive-current" data-baseline="Standard processor allocation"></dd>
+<dt>Suggested setting</dt>
+<dd id="adaptive-candidate" data-none="No compatible suggestion"></dd>
+</dl>
+<p id="adaptive-reason"></p>
+<p id="adaptive-status" data-proposal="The standard setting stays active until you agree to a trial." data-trial="Trial in progress. Your accessibility choices still apply. Keep the change or undo it."
+ data-fallback="The driver rejected the trial. The standard setting is back in effect." data-stale="The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified." data-unknown="The pilot has no verified match for this laptop. The standard setting stays active."
+ data-kept="Setting kept for this task and driver only. You can still undo it." data-declined="Trial declined. Nothing changed." data-undone="Standard setting restored. Your accessibility choices are unchanged."></p>
+</div>
+<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Allow this one trial in the example</label>
+<div class="row">
+<button type="button" class="btn" id="adaptive-try" disabled>Try the setting</button>
+<button type="button" class="btn soft" id="adaptive-decline">Keep the standard setting</button>
+<button type="button" class="btn" id="adaptive-keep" hidden>Keep for this task</button>
+<button type="button" class="btn soft" id="adaptive-undo" hidden>Undo the change</button>
+<button type="button" class="btn soft" id="adaptive-reset">Restart the example</button>
+</div>
+</div>
+<noscript>
+<p>A call needs a prompt response. The pilot would delay background work while you talk.</p>
+<p>Exporting many photos takes time. The pilot would let the export use more of the available processor time.</p>
+<p>The standard setting stays active until you agree to a trial.</p>
+<p>The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified.</p>
+<p>The pilot has no verified match for this laptop. The standard setting stays active.</p>
+</noscript>
+<p>Changing the task or driver ends this trial. The pilot must respect your accessibility choices and keep system protections in place.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
 <h2 id="h-3">How does AI tuning fit the system?</h2>
@@ -165,7 +222,8 @@
 <li><a href="/es/autoference/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>

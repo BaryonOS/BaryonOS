@@ -1,0 +1,66 @@
+<section id="history" class="chap" aria-labelledby="history-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">${history.label}</p>
+<h2 id="history-title">${history.title}</h2>
+<p>${history.intro}</p>
+</header>
+<div class="history-panel">
+<label id="history-picker" hidden>${history.method}
+<select id="history-mode" autocomplete="off">
+<option value="command">${history.command}</option>
+<option value="desktop">${history.desktop}</option>
+<option value="touch">${history.touch}</option>
+<option value="spatial">${history.spatial}</option>
+<option value="assist">${history.assist}</option>
+</select></label>
+<div data-method="command">
+<h3>${history.command}</h3>
+<p>${history.commandHint}</p>
+<div hidden>
+<code>&gt; hang dunes.jpg</code>
+<button type="button" class="btn" id="history-run">${history.run}</button>
+</div></div>
+<div data-method="desktop">
+<h3>${history.desktop}</h3>
+<p>${history.desktopHint}</p>
+<div hidden>
+<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">${history.select}</button>
+<button type="button" class="btn" id="history-place">${history.place}</button>
+</div></div>
+<div data-method="touch">
+<h3>${history.touch}</h3>
+<p>${history.touchHint}</p>
+<div hidden>
+<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">${history.tap}</button>
+</div></div>
+<div data-method="spatial">
+<h3>${history.spatial}</h3>
+<p>${history.spatialHint}</p>
+<div hidden>
+<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">${history.front}</button>
+<button type="button" class="btn" id="history-pin">${history.pin}</button>
+</div></div>
+<div data-method="assist">
+<h3>${history.assist}</h3>
+<p>${history.assistHint}</p>
+<div hidden>
+<button type="button" class="btn" id="history-accept">${history.accept}</button>
+<button type="button" class="btn soft" id="history-reject">${history.reject}</button>
+</div></div>
+<div id="history-output" hidden>
+<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
+<p id="history-status" role="status" data-ready="${history.ready}" data-selected="${history.selected}" data-placed="${history.placed}" data-rejected="${history.rejected}"></p>
+<button type="button" class="btn soft" id="history-undo">${history.undo}</button>
+</div>
+<p>${history.lesson}</p>
+<p>${history.horizons}</p>
+<ul>
+<li><a href="#y2031">2031 · ${history.first}</a></li>
+<li><a href="#y2036">2036 · ${history.second}</a></li>
+<li><a href="#y2051">2051 · ${history.third}</a></li>
+</ul>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md#eleven-patterns">${history.source}</a>
+</div>
+</div>
+</section>

@@ -336,16 +336,17 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=5", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=6", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     scripts = [f"search{suffix}.js"]
                 else:
                     scripts = {
+                        "autoference": ["adaptive.js"],
                         "byuf": ["project.js"],
                         "organisations": ["organisation.js"],
                         "privacy": ["xray.js"],
-                        "future": ["assistant.js", "resume.js", "gravity.js"],
+                        "future": ["day.js", "history.js", "assistant.js", "resume.js", "gravity.js"],
                     }.get(path.parent.name, [])
                 for filename in scripts:
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
@@ -355,16 +356,18 @@ class PagesSiteTests(unittest.TestCase):
     def test_scenarios_are_available_in_each_language_only_on_their_own_page(self):
         assets = self.builder.render_assets()
         for topic, name, section, keys in (
+            ("autoference", "adaptive", "adaptive", ("adaptive.intro", "adaptive.limits")),
             ("byuf", "project", "project", ("project.scope", "project.evidence")),
             ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
             ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
+            ("future", "history", "history", ("history.intro", "history.source")),
             ("future", "assistant", "assistant", ("assistant.consent", "assistant.missingHint")),
             ("future", "resume", "resume", ("resume.intro", "resume.scope")),
             ("future", "gravity", "gravity", ("gravity.intro", "gravity.instructions")),
         ):
             stylesheet = f"/assets/{name}.css"
             version = hashlib.sha256(assets[SITE / stylesheet[1:]].encode()).hexdigest()[:8]
-            pages = {SITE / language.prefix.strip("/") / "docs" / topic / "index.html": language
+            pages = {SITE / language.prefix.strip("/") / self.builder.topic_route(topic).strip("/") / "index.html": language
                      for language in self.builder.active_languages()}
             for path, content in self.pages.items():
                 with self.subTest(topic=topic, path=path):
@@ -374,6 +377,27 @@ class PagesSiteTests(unittest.TestCase):
                         self.assertIn(f'{stylesheet}?v={version}', content)
                         for key in keys:
                             self.assertIn(pages[path].html(key), content)
+
+    def test_day_links_reach_local_examples_and_require_a_complete_route(self):
+        languages = self.builder.active_languages()
+        for language in languages:
+            path = SITE / language.prefix.strip("/") / "docs/future/index.html"
+            day = self.pages[path].split('<nav id="day"', 1)[1].split("</nav>", 1)[0]
+            links = re.findall(r'<a href="([^"]*)#([^"]+)"', day)
+            self.assertEqual(len(links), 10)
+            for route, anchor in links:
+                if route:
+                    self.assertTrue(route.startswith(language.prefix + "/"), route)
+                target = SITE / route.strip("/") / "index.html" if route else path
+                self.assertIn(f'id="{anchor}"', self.pages[target])
+
+        nl = next(language for language in languages if language.code == "nl")
+        del nl.translated["adaptive.allow"]
+        pages = self.builder.render_language(nl, languages, self.builder.render_assets())
+        future = pages[SITE / "nl/docs/future/index.html"]
+        self.assertNotIn('<nav id="day"', future)
+        self.assertNotIn("/assets/day.", future)
+        self.assertIn('<section id="assistant"', future)
 
     def test_former_contribution_address_leads_to_each_local_destination(self):
         for language in self.builder.active_languages():

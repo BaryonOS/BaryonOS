@@ -2383,6 +2383,236 @@
       "text": "Changing the task or driver ends this trial. The pilot must respect your accessibility choices and keep system protections in place.",
       "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
       "critical": true
+    },
+    "day.label": {
+      "text": "A day with Baryon OS",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.title": {
+      "text": "Where would you start?",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.intro": {
+      "text": "Follow a few people through their day or choose any moment. These examples illustrate design proposals. They do not change your device.",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.access": {
+      "text": "Keep larger text during a settings trial",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.thesis": {
+      "text": "Pick up a thesis where you left off",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.work": {
+      "text": "Check a colleague’s meeting request",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.budget": {
+      "text": "Compare a kitchen quote with the family budget",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.lunch": {
+      "text": "Suggest a time for lunch with a friend",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.school": {
+      "text": "Turn a school report into two slides",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.studio": {
+      "text": "Prepare the studio for tomorrow while the network is down",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.photos": {
+      "text": "Check who can see a family holiday photo",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.music": {
+      "text": "Return to a recording before the second verse",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "day.memory": {
+      "text": "Decide what the Assistant may remember",
+      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "critical": false
+    },
+    "history.label": {
+      "text": "A short history of interaction",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.title": {
+      "text": "Five ways to hang one photo",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.intro": {
+      "text": "Put the dune photo on a small exhibition wall. Try another method to start again. These sketches illustrate ideas from different periods. They are not replicas or working Baryon OS features.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.method": {
+      "text": "How would you do it?",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.command": {
+      "text": "Command line",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.commandHint": {
+      "text": "At a terminal you might have to recall a command and a file name. Here is a fictional example.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.run": {
+      "text": "Run the example",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.desktop": {
+      "text": "Desktop windows",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.desktopHint": {
+      "text": "Graphical desktops made familiar objects visible in windows. Select the framed photo, then choose its destination.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.select": {
+      "text": "Select the dune photo",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.place": {
+      "text": "Place on the wall",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.touch": {
+      "text": "Touchscreen",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.touchHint": {
+      "text": "A flat design can leave more room for the picture. Can you tell where to tap? Here a single tap adds the photo.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.tap": {
+      "text": "Add the dune photo",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.spatial": {
+      "text": "Layers and depth",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.spatialHint": {
+      "text": "Overlapping objects suggest depth but can hide what you need. Bring the photo forward before you pin it.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.front": {
+      "text": "Bring to front",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.pin": {
+      "text": "Pin to the wall",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.assist": {
+      "text": "Local suggestion",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.assistHint": {
+      "text": "Imagine giving a local assistant permission to use this exhibition. It suggests the dune photo because you just framed it. Only you can approve the change.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.accept": {
+      "text": "Accept the suggestion",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.reject": {
+      "text": "Decline",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.ready": {
+      "text": "The wall is empty.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.selected": {
+      "text": "Photo selected. The wall is still empty.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.placed": {
+      "text": "The dune photo is on the wall.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.rejected": {
+      "text": "Suggestion declined. The wall is still empty.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.undo": {
+      "text": "Undo",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.lesson": {
+      "text": "New methods often sit alongside older ones. A visible action, a predictable result and a way back still matter. The studies below helped shape three possible directions for Baryon OS.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.horizons": {
+      "text": "These years mark research horizons, not release dates.",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.first": {
+      "text": "Preview the change",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.second": {
+      "text": "Keep one activity together",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.third": {
+      "text": "Choose how much help you want",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
+    },
+    "history.source": {
+      "text": "Read the eleven patterns behind the design",
+      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "critical": false
     }
   }
 }

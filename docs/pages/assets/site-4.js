@@ -698,7 +698,7 @@ paint();
 
 // Native selects truncate long names at large text sizes. Keep their labels,
 // keyboard handling and pickers, and let the visible value wrap underneath.
-for (const section of all("#org-demo, #assistant, #resume, #xray, #project")) {
+for (const section of all("#org-demo, #assistant, #resume, #xray, #project, #adaptive, #history")) {
   const values = all("select", section).map((select) => {
     const box = document.createElement("span");
     const value = document.createElement("span");

@@ -97,7 +97,7 @@ const choices = ["Morning", "Work"].map(textContent => element({
   selectedOptions: [{ textContent }], before(box) { this.box = box; },
 }));
 const panel = element({ querySelectorAll: () => choices });
-open({ lists: { "#org-demo, #assistant, #resume, #xray, #project": [panel] } });
+open({ lists: { "#org-demo, #assistant, #resume, #xray, #project, #adaptive, #history": [panel] } });
 const visible = choices[1].box.children[1];
 expect("initial visible choice", visible.textContent, "Work");
 expect("the native select alone announces its value", visible["aria-hidden"], "true");

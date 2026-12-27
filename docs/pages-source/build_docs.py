@@ -79,6 +79,8 @@ GROUPS = {
 INTERACTIVE_TOPICS = {
     "organisation": ("organisations", "second"),
     "xray": ("privacy", "ask"),
+    "day": ("future", "y2031"),
+    "history": ("future", "patterns"),
     "assistant": ("future", "patterns"),
     "resume": ("future", "patterns"),
     "gravity": ("future", "patterns"),
@@ -304,7 +306,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=5", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=6", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -624,6 +626,21 @@ def render_language(language, languages, assets):
                 f'<p><a class="btn" href="{destination}">{link}[[i-fwd]]</a></p>',
             ),
         )
+    examples = {}
+    for name, (topic, _) in INTERACTIVE_TOPICS.items():
+        if topic_route(topic) not in language.routes:
+            continue
+        demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
+        keys = demo.get_identifiers()
+        if language.translated.keys() >= set(keys):
+            examples[name] = demo.substitute({key: html(key) for key in keys})
+    if "day" in examples:
+        # Never offer a shortcut to a missing local example.
+        targets = {"adaptive", "resume", "assistant", "gravity", "project", "organisation", "xray"}
+        if targets <= examples.keys():
+            examples["day"] = PAGE_LINK.sub(lambda link: link[1] + language.url(link[2]), examples["day"])
+        else:
+            del examples["day"]
     for slug in TOPICS:
         route, title = topic_route(slug), f"topic.{slug}.title"
         if route not in language.routes:
@@ -631,19 +648,16 @@ def render_language(language, languages, assets):
         body = chapter(language, slug)
         scripts, stylesheet = [], ""
         for name, (topic, anchor) in INTERACTIVE_TOPICS.items():
-            if slug != topic:
+            if slug != topic or name not in examples:
                 continue
-            demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
-            keys = demo.get_identifiers()
-            if language.translated.keys() >= set(keys):
-                before, marker, after = body.partition(f'<section id="{anchor}"')
-                if not marker:
-                    raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
-                body = before + demo.substitute({key: html(key) for key in keys}) + marker + after
-                script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
-                style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
-                scripts.append(f"{name}.js?v={script}")
-                stylesheet += f'  <link rel="stylesheet" href="/assets/{name}.css?v={style}">\n'
+            before, marker, after = body.partition(f'<section id="{anchor}"')
+            if not marker:
+                raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
+            body = before + examples[name] + marker + after
+            script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
+            style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
+            scripts.append(f"{name}.js?v={script}")
+            stylesheet += f'  <link rel="stylesheet" href="/assets/{name}.css?v={style}">\n'
         pages[output / route.strip("/") / "index.html"] = render_page(
             template, language, languages,
             route=route,

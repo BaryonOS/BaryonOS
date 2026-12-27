@@ -30,6 +30,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/day.css?v=748e51e8">
+  <link rel="stylesheet" href="/assets/history.css?v=83c801a7">
   <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
   <link rel="stylesheet" href="/assets/gravity.css?v=78596531">
@@ -64,6 +66,27 @@
 <p class="label plan">Een richting, geen belofte</p>
 <nav class="years" aria-label="Drie momenten"><a href="#y2031">2031</a><a href="#y2036">2036</a><a href="#y2051">2051</a></nav></div></div></section>
 
+<nav id="day" class="chap" aria-labelledby="day-label day-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan" id="day-label">Een dag met Baryon OS</p>
+<h2 id="day-title">Waar zou je beginnen?</h2>
+<p>Volg een paar mensen tijdens hun dag of kies zelf een moment. Deze voorbeelden laten ontwerpvoorstellen zien. Ze veranderen niets aan je apparaat.</p>
+</header>
+<ol role="list">
+<li><a href="/nl/autoference/#adaptive"><time datetime="07:30">07:30</time>Grotere tekst behouden bij het uitproberen van een instelling<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume" data-activity="thesis"><time datetime="08:00">08:00</time>Verdergaan met je scriptie waar je was gebleven<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant" data-source="work"><time datetime="09:30">09:30</time>Een vergaderverzoek van een collega bekijken<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#gravity"><time datetime="11:00">11:00</time>Een keukenofferte vergelijken met het gezinsbudget<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant" data-source="friend"><time datetime="12:30">12:30</time>Een tijd voorstellen om met een vriend te lunchen<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/nl/docs/byuf/#project"><time datetime="14:00">14:00</time>Van een schoolverslag twee dia’s maken<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/nl/docs/organisations/#org-demo"><time datetime="16:30">16:30</time>De studio voorbereiden op morgen terwijl het netwerk uitgevallen is<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="/nl/docs/privacy/#xray"><time datetime="18:00">18:00</time>Controleren wie een vakantiefoto van het gezin kan zien<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume" data-activity="music"><time datetime="20:00">20:00</time>Teruggaan naar het punt vóór het tweede couplet in een opname<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#resume"><time datetime="22:00">22:00</time>Bepalen wat de Assistent mag onthouden<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+</ol>
+</div>
+</nav>
 <section id="y2031" class="chap wide" aria-labelledby="h-y2031">
 <div class="wrap">
 <header class="say mid">
@@ -185,6 +208,72 @@
 <ul><li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg>Je berichtendienst ontvangt het antwoord dat je goedkeurt. Je privéagenda en het geheugen van de assistent blijven op je apparaat.</li></ul></div>
 </div></div></section>
 
+<section id="history" class="chap" aria-labelledby="history-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Een korte geschiedenis van interactie</p>
+<h2 id="history-title">Vijf manieren om één foto op te hangen</h2>
+<p>Hang de duinfoto aan een kleine tentoonstellingswand. Kies een andere methode om opnieuw te beginnen. Deze schetsen laten ideeën uit verschillende tijden zien. Het zijn geen replica’s of werkende functies van Baryon OS.</p>
+</header>
+<div class="history-panel">
+<label id="history-picker" hidden>Hoe zou je het doen?
+<select id="history-mode" autocomplete="off">
+<option value="command">Opdrachtregel</option>
+<option value="desktop">Vensters op het bureaublad</option>
+<option value="touch">Aanraakscherm</option>
+<option value="spatial">Lagen en diepte</option>
+<option value="assist">Lokaal voorstel</option>
+</select></label>
+<div data-method="command">
+<h3>Opdrachtregel</h3>
+<p>In een terminal moet je soms een opdracht en een bestandsnaam uit je hoofd kennen. Hier zie je een verzonnen voorbeeld.</p>
+<div hidden>
+<code>&gt; hang dunes.jpg</code>
+<button type="button" class="btn" id="history-run">Voorbeeld uitvoeren</button>
+</div></div>
+<div data-method="desktop">
+<h3>Vensters op het bureaublad</h3>
+<p>Grafische bureaubladen maakten vertrouwde voorwerpen zichtbaar in vensters. Selecteer de ingelijste foto en kies daarna waar die moet komen.</p>
+<div hidden>
+<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Duinfoto selecteren</button>
+<button type="button" class="btn" id="history-place">Aan de wand hangen</button>
+</div></div>
+<div data-method="touch">
+<h3>Aanraakscherm</h3>
+<p>Een vlak ontwerp kan meer ruimte laten voor de afbeelding. Zie je waar je moet tikken? Hier voeg je de foto met één tik toe.</p>
+<div hidden>
+<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Duinfoto toevoegen</button>
+</div></div>
+<div data-method="spatial">
+<h3>Lagen en diepte</h3>
+<p>Overlappende voorwerpen suggereren diepte, maar kunnen verbergen wat je nodig hebt. Haal de foto naar voren voordat je die vastprikt.</p>
+<div hidden>
+<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Helemaal naar voren halen</button>
+<button type="button" class="btn" id="history-pin">Aan de wand prikken</button>
+</div></div>
+<div data-method="assist">
+<h3>Lokaal voorstel</h3>
+<p>Stel dat je een lokale assistent toestemming geeft om met deze tentoonstelling te werken. Die stelt de duinfoto voor omdat je die net hebt ingelijst. Alleen jij kunt de wijziging goedkeuren.</p>
+<div hidden>
+<button type="button" class="btn" id="history-accept">Voorstel accepteren</button>
+<button type="button" class="btn soft" id="history-reject">Weigeren</button>
+</div></div>
+<div id="history-output" hidden>
+<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
+<p id="history-status" role="status" data-ready="De wand is leeg." data-selected="Foto geselecteerd. De wand is nog leeg." data-placed="De duinfoto hangt aan de wand." data-rejected="Voorstel geweigerd. De wand is nog leeg."></p>
+<button type="button" class="btn soft" id="history-undo">Ongedaan maken</button>
+</div>
+<p>Nieuwe methoden bestaan vaak naast oudere. Het blijft belangrijk dat je ziet wat je kunt doen, het resultaat kunt voorspellen en terug kunt. De onderzoeken hieronder droegen bij aan drie mogelijke richtingen voor Baryon OS.</p>
+<p>Deze jaartallen geven aan hoe ver het onderzoek vooruitkijkt. Het zijn geen releasedatums.</p>
+<ul>
+<li><a href="#y2031">2031 · De wijziging vooraf bekijken</a></li>
+<li><a href="#y2036">2036 · Alles voor één activiteit bij elkaar houden</a></li>
+<li><a href="#y2051">2051 · Kiezen hoeveel hulp je wilt</a></li>
+</ul>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md#eleven-patterns">Lees over de elf patronen achter het ontwerp</a>
+</div>
+</div>
+</section>
 <section id="assistant" class="chap" aria-labelledby="assistant-title">
 <div class="wrap">
 <header class="say mid">
@@ -589,8 +678,10 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Beste antwoord:","shown":"Al getoond:","over":"Vanzelf klaar. Er loopt niets meer.","yours":"Jij hebt het overgenomen.","time":"16.#","until":"tot 17.00","none":"Hier staat nog geen antwoord.","nothing":"niets","kept":"Alleen in deze browser bewaard.","language":"Dat je de vraag over de taal hebt beantwoord","count":"Getoonde pagina’s: #","still":"Dat je de beweging stilzette, tot je dit tabblad sluit","photo":"je foto","document":"je document","light":"één lichtpunt","lights":"# lichtpunten"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/day.js?v=23473389" defer></script>
+<script src="/assets/history.js?v=383be25e" defer></script>
 <script src="/assets/assistant.js?v=8436f77b" defer></script>
 <script src="/assets/resume.js?v=5ecdaac2" defer></script>
 <script src="/assets/gravity.js?v=ef8d684d" defer></script>

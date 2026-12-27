@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Autoference in Baryon OS","item":"https://baryonos.org/de/autoference/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="autoference">
@@ -92,6 +93,62 @@
   <li>Die routinemäßige Anpassung braucht kein Sprachmodell, keinen Cloud-Aufruf und keinen Verlauf dessen, was der Nutzer tut.</li>
   <li>Isolation, Durchsetzung von Capabilities, Speicherschutz und Schlüsselschutz werden nicht für einen Leistungswert abgeschwächt.</li>
 </ul>
+</section>
+<section id="adaptive" aria-labelledby="adaptive-title">
+<p class="label plan">Entwurf</p>
+<h2 id="adaptive-title">Teste eine Einstellung auf einem fiktiven Laptop</h2>
+<p>Beim ersten Start würde der Pilot für automatische Einstellungen den Laptop einer unterstützten Hardwareklasse zuordnen. Wechsle hier die Aufgabe oder den Treiber. Dieses Beispiel untersucht dein Gerät nie und ändert daran nichts.</p>
+<div id="adaptive-controls" hidden>
+<div class="adaptive-options">
+<label>Aktuelle Aufgabe
+<select id="adaptive-workload" autocomplete="off">
+<option value="call" data-setting="Prozessorzeit für den Anruf reservieren" data-reason="Ein Anruf erfordert kurze Reaktionszeiten. Der Pilot würde Hintergrundaufgaben verschieben, während du sprichst.">Videoanruf</option>
+<option value="export" data-setting="Mehr Hintergrundarbeit zulassen" data-reason="Viele Fotos zu exportieren braucht Zeit. Der Pilot würde dem Export mehr von der verfügbaren Prozessorzeit zuweisen.">Fotoexport</option>
+</select></label>
+<label>Prüfung von Hardware und Treiber
+<select id="adaptive-driver" autocomplete="off">
+<option value="ready">Unterstützter Laptop, Treiber 1</option>
+<option value="failed">Treiber 1 lehnt die Änderung ab</option>
+<option value="updated">Treiber auf Version 2 aktualisiert</option>
+<option value="unknown">Unbekannter Laptop</option>
+</select></label>
+</div>
+<fieldset>
+<legend>Deine Einstellungen zur Barrierefreiheit</legend>
+<div class="adaptive-options">
+<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Größerer Text</label>
+<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Weniger Bewegung</label>
+</div>
+</fieldset>
+<div id="adaptive-panel" role="status" aria-atomic="true">
+<dl>
+<dt>Aktive Einstellung</dt>
+<dd id="adaptive-current" data-baseline="Standardverteilung der Prozessorzeit"></dd>
+<dt>Vorgeschlagene Einstellung</dt>
+<dd id="adaptive-candidate" data-none="Kein passender Vorschlag"></dd>
+</dl>
+<p id="adaptive-reason"></p>
+<p id="adaptive-status" data-proposal="Die Standardeinstellung bleibt aktiv, bis du einem Test zustimmst." data-trial="Der Test läuft. Deine Einstellungen zur Barrierefreiheit gelten weiterhin. Behalte die Änderung bei oder mache sie rückgängig."
+ data-fallback="Der Treiber hat den Test abgelehnt. Die Standardeinstellung ist wieder aktiv." data-stale="Die Empfehlung für Treiber 1 gilt nicht mehr. Behalte die Standardeinstellung bei, bis eine neue Kombination überprüft wurde." data-unknown="Der Pilot hat für diesen Laptop keine geprüfte Zuordnung. Die Standardeinstellung bleibt aktiv."
+ data-kept="Die Einstellung gilt nur für diese Aufgabe und diesen Treiber. Du kannst die Änderung weiterhin rückgängig machen." data-declined="Test abgelehnt. Nichts hat sich geändert." data-undone="Standardeinstellung wiederhergestellt. Deine Einstellungen zur Barrierefreiheit sind unverändert."></p>
+</div>
+<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Nur diesen einen Test im Beispiel erlauben</label>
+<div class="row">
+<button type="button" class="btn" id="adaptive-try" disabled>Einstellung testen</button>
+<button type="button" class="btn soft" id="adaptive-decline">Standardeinstellung beibehalten</button>
+<button type="button" class="btn" id="adaptive-keep" hidden>Für diese Aufgabe beibehalten</button>
+<button type="button" class="btn soft" id="adaptive-undo" hidden>Änderung rückgängig machen</button>
+<button type="button" class="btn soft" id="adaptive-reset">Beispiel neu starten</button>
+</div>
+</div>
+<noscript>
+<p>Ein Anruf erfordert kurze Reaktionszeiten. Der Pilot würde Hintergrundaufgaben verschieben, während du sprichst.</p>
+<p>Viele Fotos zu exportieren braucht Zeit. Der Pilot würde dem Export mehr von der verfügbaren Prozessorzeit zuweisen.</p>
+<p>Die Standardeinstellung bleibt aktiv, bis du einem Test zustimmst.</p>
+<p>Die Empfehlung für Treiber 1 gilt nicht mehr. Behalte die Standardeinstellung bei, bis eine neue Kombination überprüft wurde.</p>
+<p>Der Pilot hat für diesen Laptop keine geprüfte Zuordnung. Die Standardeinstellung bleibt aktiv.</p>
+</noscript>
+<p>Wenn du die Aufgabe oder den Treiber wechselst, endet dieser Test. Der Pilot muss deine Einstellungen zur Barrierefreiheit beachten und den Systemschutz aufrechterhalten.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
 <h2 id="h-3">Wie fügt sich das KI-Tuning in das System ein?</h2>
@@ -165,7 +222,8 @@
 <li><a href="/es/autoference/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Beste Antwort:","shown":"Schon gezeigt:","over":"Von selbst beendet. Es läuft nichts mehr.","yours":"Du hast übernommen.","time":"16:#","until":"bis 17:00","none":"Hier noch keine Antwort.","nothing":"nichts","kept":"Nur in diesem Browser gespeichert.","language":"Dass du die Frage zur Sprache beantwortet hast","count":"Angezeigte Seiten: #","still":"Dass du die Bewegung angehalten hast, bis du diesen Tab schließt","photo":"dein Foto","document":"dein Dokument","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>

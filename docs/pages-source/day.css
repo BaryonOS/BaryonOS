@@ -1,0 +1,36 @@
+#day ol {
+  margin-inline: auto;
+  max-width: 62rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  column-gap: 36px;
+  list-style: none;
+  padding: 0;
+}
+#day li {
+  border-block-start: 1px solid var(--rim);
+}
+#day a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(10px, 2vw, 18px);
+  align-items: center;
+  height: 100%;
+  min-height: 56px;
+  padding-block: 16px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+#day time,
+#day .i {
+  color: var(--act);
+}
+#day time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+#day a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}

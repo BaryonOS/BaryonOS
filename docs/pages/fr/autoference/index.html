@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Autoference dans Baryon OS","item":"https://baryonos.org/fr/autoference/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="autoference">
@@ -92,6 +93,62 @@
   <li>L’adaptation courante ne nécessite ni modèle de langage, ni appel au cloud, ni historique de ce que fait l’utilisateur.</li>
   <li>L’isolation, la mise en application des capacités, la protection de la mémoire et la protection des clés ne sont pas affaiblies pour obtenir un score de performance.</li>
 </ul>
+</section>
+<section id="adaptive" aria-labelledby="adaptive-title">
+<p class="label plan">Proposition de conception</p>
+<h2 id="adaptive-title">Essayez un paramètre sur un ordinateur portable fictif</h2>
+<p>Au premier démarrage, le pilote automatique associerait l’ordinateur portable à une catégorie de matériel prise en charge. Changez ici de tâche ou de pilote. Cet exemple n’analyse ni ne modifie jamais votre appareil.</p>
+<div id="adaptive-controls" hidden>
+<div class="adaptive-options">
+<label>Tâche en cours
+<select id="adaptive-workload" autocomplete="off">
+<option value="call" data-setting="Réserver du temps processeur à l’appel" data-reason="Un appel exige une réponse rapide. Le pilote automatique différerait les tâches en arrière-plan pendant que vous parlez.">Appel vidéo</option>
+<option value="export" data-setting="Autoriser davantage de tâches en arrière-plan" data-reason="Exporter de nombreuses photos prend du temps. Le pilote automatique accorderait à l’exportation une plus grande part du temps processeur disponible.">Exportation de photos</option>
+</select></label>
+<label>Vérification du matériel et du pilote
+<select id="adaptive-driver" autocomplete="off">
+<option value="ready">Ordinateur portable pris en charge, pilote 1</option>
+<option value="failed">Le pilote 1 refuse la modification</option>
+<option value="updated">Pilote mis à jour vers la version 2</option>
+<option value="unknown">Ordinateur portable non reconnu</option>
+</select></label>
+</div>
+<fieldset>
+<legend>Vos choix d’accessibilité</legend>
+<div class="adaptive-options">
+<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Texte agrandi</label>
+<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Réduction des animations</label>
+</div>
+</fieldset>
+<div id="adaptive-panel" role="status" aria-atomic="true">
+<dl>
+<dt>Paramètre actif</dt>
+<dd id="adaptive-current" data-baseline="Répartition standard du temps processeur"></dd>
+<dt>Paramètre proposé</dt>
+<dd id="adaptive-candidate" data-none="Aucune proposition compatible"></dd>
+</dl>
+<p id="adaptive-reason"></p>
+<p id="adaptive-status" data-proposal="Le paramètre standard reste actif tant que vous n’acceptez pas de faire un essai." data-trial="Essai en cours. Vos choix d’accessibilité restent en vigueur. Conservez la modification ou annulez-la."
+ data-fallback="Le pilote a refusé l’essai. Le paramètre standard est de nouveau actif." data-stale="La recommandation pour le pilote 1 ne s’applique plus. Conservez le paramètre standard en attendant la vérification d’une nouvelle correspondance." data-unknown="Le pilote automatique n’a trouvé aucune configuration vérifiée pour cet ordinateur portable. Le paramètre standard reste actif."
+ data-kept="Paramètre conservé uniquement pour cette tâche et ce pilote. Vous pouvez encore annuler la modification." data-declined="Essai refusé. Rien n’a changé." data-undone="Paramètre standard rétabli. Vos choix d’accessibilité restent inchangés."></p>
+</div>
+<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Autoriser uniquement cet essai dans l’exemple</label>
+<div class="row">
+<button type="button" class="btn" id="adaptive-try" disabled>Essayer le paramètre</button>
+<button type="button" class="btn soft" id="adaptive-decline">Conserver le paramètre standard</button>
+<button type="button" class="btn" id="adaptive-keep" hidden>Conserver pour cette tâche</button>
+<button type="button" class="btn soft" id="adaptive-undo" hidden>Annuler la modification</button>
+<button type="button" class="btn soft" id="adaptive-reset">Relancer l’exemple</button>
+</div>
+</div>
+<noscript>
+<p>Un appel exige une réponse rapide. Le pilote automatique différerait les tâches en arrière-plan pendant que vous parlez.</p>
+<p>Exporter de nombreuses photos prend du temps. Le pilote automatique accorderait à l’exportation une plus grande part du temps processeur disponible.</p>
+<p>Le paramètre standard reste actif tant que vous n’acceptez pas de faire un essai.</p>
+<p>La recommandation pour le pilote 1 ne s’applique plus. Conservez le paramètre standard en attendant la vérification d’une nouvelle correspondance.</p>
+<p>Le pilote automatique n’a trouvé aucune configuration vérifiée pour cet ordinateur portable. Le paramètre standard reste actif.</p>
+</noscript>
+<p>Changer de tâche ou de pilote met fin à cet essai. Le pilote automatique doit respecter vos choix d’accessibilité et maintenir les protections du système.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
 <h2 id="h-3">Comment le réglage de l’IA s’intègre-t-il au système ?</h2>
@@ -165,7 +222,8 @@
 <li><a href="/es/autoference/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
-<script src="/assets/site-4.js?v=5" defer></script>
+<script src="/assets/site-4.js?v=6" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>
