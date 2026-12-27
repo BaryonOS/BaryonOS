@@ -906,13 +906,18 @@ impl<'a> Frame<'a> {
         let caret = self.view.caret;
         let selection = text::selection(self.view.anchor, caret);
         let (mut line, mut column, mut selected, mut total) = (1, 1, 0, 0);
-        for (at, ch) in contents.char_indices() {
+        for (at, byte) in contents.bytes().enumerate() {
+            // Count each scalar once, skipping UTF-8 continuation bytes.
+            if matches!(byte, 0x80..=0xbf) {
+                continue;
+            }
             total += 1;
             if selection.contains(&at) {
                 selected += 1;
             }
             if at < caret {
-                if ch == '\n' || ch == '\r' && contents.as_bytes().get(at + 1) != Some(&b'\n') {
+                if byte == b'\n' || byte == b'\r' && contents.as_bytes().get(at + 1) != Some(&b'\n')
+                {
                     line += 1;
                     column = 1;
                 } else {
@@ -920,28 +925,30 @@ impl<'a> Frame<'a> {
                 }
             }
         }
+        if self.position_part(UI.compare_line, line)
+            && self.position_part(UI.editor_column, column)
+            && (selected == 0 || self.position_part(UI.switch_selected, selected))
+        {
+            self.position_part(UI.editor_characters, total);
+        }
+    }
+    /// Append one whole field or stop at the previous field.
+    #[inline(never)]
+    fn position_part(&mut self, name: &str, value: u64) -> bool {
         let scale = self.view.viewport.scale();
         let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
         let label = &mut self.position;
-        for (name, value) in [
-            (UI.compare_line, Some(line)),
-            (UI.editor_column, Some(column)),
-            (UI.switch_selected, (selected != 0).then_some(selected)),
-            (UI.editor_characters, Some(total)),
-        ] {
-            let Some(value) = value else { continue };
-            let saved = label.len;
-            if saved > 0 {
-                label.text(" · ");
-            }
-            label.text(name).text(" ").number(value);
-            if label.full
-                || font.measure(label.as_str()) > self.layout.editor.width * scale.factor()
-            {
-                label.len = saved;
-                break;
-            }
+        let saved = label.len;
+        if saved > 0 {
+            label.text(" · ");
         }
+        label.text(name).text(" ").number(value);
+        let fits = !label.full
+            && font.measure(label.as_str()) <= self.layout.editor.width * scale.factor();
+        if !fits {
+            label.len = saved;
+        }
+        fits
     }
     pub fn generation(&self) -> u64 {
         self.view.generation
