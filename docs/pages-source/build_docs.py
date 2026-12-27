@@ -83,6 +83,7 @@ INTERACTIVE_TOPICS = {
     "resume": ("future", "patterns"),
     "gravity": ("future", "patterns"),
     "project": ("byuf", "why"),
+    "adaptive": ("autoference", "part-3"),
 }
 TOPICS = [slug for slugs in GROUPS.values() for slug in slugs]
 # The list behind "All pages": heading, then a page and the message that names it.

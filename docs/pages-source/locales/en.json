@@ -2198,6 +2198,191 @@
       "text": "Add a sentence using made-up details only. Do not enter personal information.",
       "context": "A fictional beach report in the BYUF website example.",
       "critical": true
+    },
+    "adaptive.label": {
+      "text": "Design proposal",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.title": {
+      "text": "Try a setting on a fictional laptop",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.intro": {
+      "text": "At first start, the pilot would match the laptop to a supported hardware class. Change the task or the driver here. This example never inspects or changes your device.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": true
+    },
+    "adaptive.workload": {
+      "text": "Current task",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.call": {
+      "text": "Video call",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.export": {
+      "text": "Photo export",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.driver": {
+      "text": "Hardware and driver check",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.ready": {
+      "text": "Supported laptop, driver 1",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.failed": {
+      "text": "Driver 1 rejects the change",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.updated": {
+      "text": "Driver updated to version 2",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.unknown": {
+      "text": "Unrecognised laptop",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.access": {
+      "text": "Your accessibility choices",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.large": {
+      "text": "Larger text",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.motion": {
+      "text": "Reduced motion",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.current": {
+      "text": "Active setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.candidate": {
+      "text": "Suggested setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.baseline": {
+      "text": "Standard processor allocation",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.responsive": {
+      "text": "Reserve processor time for the call",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.batch": {
+      "text": "Allow more background work",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.none": {
+      "text": "No compatible suggestion",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.callReason": {
+      "text": "A call needs a prompt response. The pilot would delay background work while you talk.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.exportReason": {
+      "text": "Exporting many photos takes time. The pilot would let the export use more of the available processor time.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.allow": {
+      "text": "Allow this one trial in the example",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": true
+    },
+    "adaptive.try": {
+      "text": "Try the setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.decline": {
+      "text": "Keep the standard setting",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.keep": {
+      "text": "Keep for this task",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.undo": {
+      "text": "Undo the change",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.reset": {
+      "text": "Restart the example",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.proposal": {
+      "text": "The standard setting stays active until you agree to a trial.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.trial": {
+      "text": "Trial in progress. Your accessibility choices still apply. Keep the change or undo it.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.fallback": {
+      "text": "The driver rejected the trial. The standard setting is back in effect.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.stale": {
+      "text": "The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.unsupported": {
+      "text": "The pilot has no verified match for this laptop. The standard setting stays active.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.kept": {
+      "text": "Setting kept for this task and driver only. You can still undo it.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.declined": {
+      "text": "Trial declined. Nothing changed.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.undone": {
+      "text": "Standard setting restored. Your accessibility choices are unchanged.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": false
+    },
+    "adaptive.limits": {
+      "text": "Changing the task or driver ends this trial. The pilot must respect your accessibility choices and keep system protections in place.",
+      "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
+      "critical": true
     }
   }
 }

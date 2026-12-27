@@ -1,0 +1,90 @@
+#adaptive {
+  overflow-wrap: anywhere;
+}
+#adaptive-controls,
+.adaptive-options {
+  display: grid;
+  gap: 16px;
+}
+.adaptive-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: end;
+}
+#adaptive label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+#adaptive-controls > .adaptive-options label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+#adaptive select {
+  min-height: 48px;
+  width: 100%;
+  color: var(--text);
+  background: var(--solid);
+  font: inherit;
+  padding-inline: 8px;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+}
+#adaptive input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--act);
+}
+#adaptive fieldset {
+  min-width: 0;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+  padding: 8px 14px;
+}
+#adaptive legend {
+  padding-inline: 6px;
+  max-width: 100%;
+}
+#adaptive-panel {
+  background: var(--solid);
+  padding: clamp(14px, 3vw, 24px);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#adaptive-panel.large {
+  font-size: 1.18em;
+}
+#adaptive-panel dt {
+  font-weight: 650;
+}
+#adaptive-panel dd {
+  margin: 0 0 14px;
+}
+#adaptive-status {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 12px;
+  margin-top: 16px;
+}
+#adaptive-status:is([data-state="fallback"], [data-state="stale"], [data-state="unknown"]) {
+  border-color: var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #adaptive-panel:not(.still) #adaptive-status {
+    transition: border-color .2s ease;
+  }
+}
+#adaptive .btn {
+  white-space: normal;
+}
+#adaptive .btn:disabled {
+  cursor: default;
+  transform: none;
+  background: var(--solid);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#adaptive-panel.still ~ .row .btn {
+  transition: none;
+  transform: none;
+}
