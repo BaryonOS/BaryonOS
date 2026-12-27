@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "3a84d631b8c2f9aff9679e250dc1cc1f4b7450b4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr-discovery",
+  "task": "Check actual VM-FR installer framebuffer dimensions and signed USB target discovery",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Signed test desktop reached an empty 32 GiB target at 1280x720 and 1920x1080 under TCG. Installation and two cold saves used a separate 256 MiB KVM disk. No full-size installation, high-DPI or physical acceptance."
+}
