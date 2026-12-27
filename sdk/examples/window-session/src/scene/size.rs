@@ -755,6 +755,13 @@ impl Scene {
                 self.want_body(index, body, place);
             }
             self.sizes.normal[index] = normal;
+            // The new process starts at its default size. Only a completed restore
+            // can make the remembered growth apply to it.
+            if let Some(wanted) = &mut self.sizes.wanted[index] {
+                wanted.growth = self.sizes.grown[index].take();
+            } else if self.windows[index].body != body {
+                self.sizes.grown[index] = None;
+            }
         }
     }
     pub(super) fn forget_size(&mut self, index: usize) {

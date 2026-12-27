@@ -1192,13 +1192,7 @@ fn check_reopened_size(pending: bool) {
     }
     assert_eq!(grown.width, 400);
 
-    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
-    desk.scene.ask_open(1);
-    desk.scene.compact(&mut desk.backing);
-    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
-    desk.scene
-        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
-        .unwrap();
+    reopen_calculator(&mut desk);
     settle(&mut desk);
     desk.scene.settle_board(false, &mut desk.damage);
     settle(&mut desk);
@@ -1208,6 +1202,34 @@ fn check_reopened_size(pending: bool) {
     desk.scene.settle_board(false, &mut desk.damage);
     settle(&mut desk);
     assert_eq!(desk.scene.windows[1].body, initial);
+}
+
+fn reopen_calculator(desk: &mut Desk) {
+    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    desk.scene
+        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+}
+
+#[test]
+fn refused_restore_does_not_scale_from_a_size_that_never_appeared() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let initial = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 125);
+    desk.scene.settle_board(false, &mut desk.damage);
+    desk.asked(1);
+    reopen_calculator(&mut desk);
+    desk.asked(1);
+    desk.scene.refuse_size(1);
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    confirmed_size(&mut desk, 150);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    assert_eq!(desk.scene.windows[1].body.width, initial.width * 3 / 2);
 }
 
 #[test]
