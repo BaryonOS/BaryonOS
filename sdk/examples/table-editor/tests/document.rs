@@ -2548,3 +2548,91 @@ fn target_requires_a_presented_change_and_keeps_the_formula() {
     reader.choose(Action::Target);
     assert_eq!(reader.ask(), None);
 }
+
+#[test]
+fn finding_a_row_command_opens_the_menu_without_running_it() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Down]);
+    let row = if UI.sheets_insert_row == DUTCH.sheets_insert_row {
+        [R, I, J]
+    } else {
+        [R, O, W]
+    };
+    keys(&mut sheets, &[Menu]);
+    keys(&mut sheets, &row);
+    assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+    keys(&mut sheets, &[Down, Up, Down]);
+    assert_eq!(sheets.menu_result(), Some(Action::DeleteRow));
+    sheets.choose(Action::DeleteRow);
+    assert_eq!(sheets.ask(), Some(Ask::Find));
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    assert_eq!(sheets.focus(), Action::DeleteRow);
+    assert_eq!(sheets.cells().edits(), 0);
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.cells().table().rows(), 1);
+}
+
+#[test]
+fn compact_search_hits_reveal_only_and_never_enable_undo() {
+    use PhysicalKey::*;
+    for scale in [1, 2] {
+        let (_, mut sheets) = opened(b"a,b\nc,d\n");
+        keys(&mut sheets, &[Menu]);
+        press(
+            &mut sheets,
+            F,
+            KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+        );
+        let size = (320 * scale, 183 * scale);
+        let hit = |s: &Sheets, action| {
+            let at = place(s, size, scale, Target::Action(action)).unwrap();
+            View::new(s, size.0, size.1, scale).hit(at.0, at.1)
+        };
+        sheets.click(hit(&sheets, Action::NextMatch), false);
+        assert_eq!(sheets.menu_result(), Some(Action::InsertColumn));
+        sheets.click(hit(&sheets, Action::Menu), false);
+        assert_eq!(sheets.focus(), Action::InsertColumn);
+        assert_eq!(sheets.cells().edits(), 0);
+        keys(&mut sheets, &[Down, Down]);
+        press(
+            &mut sheets,
+            F,
+            KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+        );
+        keys(&mut sheets, &[Up, Up]);
+        assert_eq!(sheets.menu_result(), Some(Action::Undo));
+        sheets.click(hit(&sheets, Action::Menu), false);
+        assert_eq!(sheets.focus(), Action::Undo);
+        keys(&mut sheets, &[Enter]);
+        assert_eq!(sheets.ask(), Some(Ask::Menu));
+        assert_eq!(sheets.cells().edits(), 0);
+    }
+}
+
+#[test]
+fn menu_search_keeps_no_query_after_cancellation_or_a_new_grant() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Menu, Q, Q, Backspace]);
+    assert_eq!(sheets.menu_query(), "q");
+    assert_eq!(sheets.actions(), &[Action::Keep]);
+    keys(&mut sheets, &[Enter, Menu, R]);
+    assert_eq!(sheets.menu_query(), "r");
+    sheets.cancel_input();
+    assert!(sheets.menu_query().is_empty());
+    assert_eq!(sheets.ask(), None);
+    keys(&mut sheets, &[Menu, R]);
+    sheets.open(FILE, 1, false);
+    assert!(sheets.menu_query().is_empty());
+    keys(&mut sheets, &[Menu]);
+    assert_eq!(sheets.ask(), None);
+    assert!(!sheets.is_unsaved());
+}
