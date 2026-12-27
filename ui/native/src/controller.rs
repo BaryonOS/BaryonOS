@@ -3107,42 +3107,51 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     fn menu_key(&mut self, event: KeyboardEvent) -> Result<(), Error> {
         self.menu_pressed = None;
-        match event.key {
-            PhysicalKey::Escape if event.action == KeyAction::Press => {
+        use PhysicalKey::*;
+        let mods = event.modifiers;
+        let press = event.action == KeyAction::Press;
+        let mut initial = None;
+        let reverse = match event.key {
+            Escape if press => {
                 self.dismiss_document_menu();
-                self.invalidate()
+                return self.invalidate();
             }
-            PhysicalKey::Enter | PhysicalKey::KeypadEnter if event.action == KeyAction::Press => {
-                self.activate_menu_item(self.document_menu.unwrap().selected)
+            Enter | KeypadEnter if press => {
+                return self.activate_menu_item(self.document_menu.unwrap().selected);
             }
-            PhysicalKey::Up
-            | PhysicalKey::Down
-            | PhysicalKey::Left
-            | PhysicalKey::Right
-            | PhysicalKey::Tab => {
-                let reverse = matches!(event.key, PhysicalKey::Up | PhysicalKey::Left)
-                    || (event.key == PhysicalKey::Tab && event.modifiers.shift());
-                let view = self.view();
-                let menu = self.document_menu.unwrap();
-                let at = MENU_ORDER
-                    .iter()
-                    .position(|i| *i == menu.selected)
-                    .unwrap_or(0);
-                for step in 1..MENU_ORDER.len() {
-                    let next = MENU_ORDER[if reverse {
-                        (at + MENU_ORDER.len() - step) % MENU_ORDER.len()
-                    } else {
-                        (at + step) % MENU_ORDER.len()
-                    }];
-                    if view.menu_enabled(next) {
-                        self.document_menu.as_mut().unwrap().selected = next;
-                        break;
-                    }
-                }
-                self.invalidate()
+            Up | Left => true,
+            Down | Right => false,
+            Tab => mods.shift(),
+            _ if !press || mods.control() || mods.alt() || mods.super_key() => return Ok(()),
+            Home | End => event.key == End,
+            key => {
+                let Some(byte) = us_character(key, true, false) else {
+                    return Ok(());
+                };
+                initial = Some(byte);
+                false
             }
-            _ => Ok(()),
+        };
+        let view = self.view();
+        let selected = self.document_menu.unwrap().selected;
+        let mut at = match event.key {
+            Home => MENU_ORDER.len() - 1,
+            End => 0,
+            _ => MENU_ORDER.iter().position(|i| *i == selected).unwrap_or(0),
+        };
+        for _ in MENU_ORDER {
+            at = (at + if reverse { MENU_ORDER.len() - 1 } else { 1 }) % MENU_ORDER.len();
+            let next = MENU_ORDER[at];
+            if view.menu_enabled(next)
+                && initial.is_none_or(|ch| {
+                    crate::render::menu_label(next, &view).as_bytes().first() == Some(&ch)
+                })
+            {
+                self.document_menu.as_mut().unwrap().selected = next;
+                return self.invalidate();
+            }
         }
+        Ok(())
     }
     /// Reuse only the explicit selection, never a query from another document.
     fn find_selection(&mut self, reverse: bool) -> Result<(), Error> {

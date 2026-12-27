@@ -105,6 +105,51 @@ fn activate(ui: &mut Controller<'_, Port>, id: SemanticId) {
 }
 
 #[test]
+fn menu_boundaries_and_localized_initials_only_move_focus() {
+    use PhysicalKey::*;
+    for (mode, writable) in [(EditMode::ReadWrite, true), (EditMode::ReadOnly, false)] {
+        scenario(mode, move |host, ui| {
+            let mut sequence = 0;
+            if writable {
+                ui.insert("Draft").unwrap();
+                send(ui, &mut sequence, key(Left, true, false));
+                assert_ne!(ui.view().caret, ui.view().anchor);
+            }
+            let before = state(ui);
+            let sends = host.borrow().sends;
+            let mut check = |code, control, selected| {
+                send(ui, &mut sequence, key(code, false, control));
+                send(ui, &mut sequence, key_action(code, KeyAction::Release));
+                assert_eq!(
+                    ui.view().document_menu.unwrap().selected,
+                    selected,
+                    "{code:?}"
+                );
+                assert_eq!(state(ui), before);
+                assert_eq!(host.borrow().sends, sends);
+            };
+            check(Menu, false, 0);
+            check(End, false, 3);
+            check(Home, false, 0);
+            check(D, true, 0);
+            check(D, false, if writable { 5 } else { 0 });
+            if UI.editor_select_all.starts_with('A') {
+                // Alles selecteren and Annuleren share an initial, even when read-only.
+                check(Home, false, 0);
+                check(A, false, 3);
+                check(A, false, 0);
+                check(O, false, if writable { 2 } else { 0 });
+            } else {
+                // Select all and Save share an initial. Skip Save when disabled.
+                check(Home, false, 0);
+                check(S, false, if writable { 2 } else { 0 });
+                check(S, false, 0);
+            }
+        });
+    }
+}
+
+#[test]
 fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_changes() {
     scenario(EditMode::ReadWrite, |host, ui| {
         ui.insert("Mijn draft. ").unwrap();
