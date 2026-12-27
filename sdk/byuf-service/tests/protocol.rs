@@ -321,7 +321,10 @@ fn edits_survive_restart_and_restore() {
         c.create(0, b"first");
         assert_eq!(c.revision, 1);
         // The image was not sent again and stays.
+        host.borrow_mut().unsealed.clear();
         c.save(&long).unwrap();
+        // One directory and four parts per revision, with no separate image read.
+        assert_eq!(host.borrow().unsealed.len(), 10);
         assert_eq!(c.revision, 2);
         assert_eq!(c.read(part::MARKDOWN).unwrap(), long);
         assert_eq!(c.read(part::PNG).unwrap(), PNG);
@@ -2073,6 +2076,25 @@ fn the_largest_project_stays_within_the_memory_budget() {
         "image {largest} bytes, heap peak {before} bytes, with text and restores {peak} bytes"
     );
     assert!(peak < 1024 * 1024, "{peak}");
+}
+
+#[test]
+fn reading_compressed_text_keeps_only_one_plaintext_buffer() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    let text = vec![b'x'; 48_000];
+    c.create((PROJECT_DOMAIN * PER_DOMAIN) as u64, &text);
+    // Measure the first reply. Later replies use the same authenticated part.
+    let start = HEAP.get().0;
+    HEAP.set((start, start));
+    let (reply, first) = c.call(header(op::READ, part::MARKDOWN, 0), b"").unwrap();
+    let peak = HEAP.get().1 - start;
+    assert_eq!(reply.total as usize, text.len());
+    assert!(!first.is_empty());
+    assert_eq!(first, text[..first.len()]);
+    println!("first reply heap peak {peak} bytes above baseline");
+    assert!(peak < 2 * text.len() as isize, "{peak}");
 }
 
 /// The project domain has room for eight projects of the largest size with
