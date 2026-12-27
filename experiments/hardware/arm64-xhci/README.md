@@ -11,12 +11,12 @@ Python and qemu-system-aarch64 (tested with 10.2.1), run:
 ```sh
 d=experiments/hardware/arm64-xhci
 export CARGO_TARGET_DIR="$PWD/build/arm64-xhci"
-cargo +1.100.0 rustc --manifest-path "$d/Cargo.toml" --locked --offline --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
-python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/arm64-xhci"
+cargo +1.100.0 rustc --manifest-path drivers/xhci/Cargo.toml --features arm64-guest --example arm64-xhci --locked --offline --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
+python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64-xhci"
 python3 -B -m unittest discover -s "$d" -p test_run.py
 ```
 
-The standalone lockfile records only local path dependencies. Build in a
+The opt-in example reuses the xHCI workspace and its locked local dependencies. Build in a
 fresh target directory after changing the linker script. The virtual machine
 starts with zeroed RAM at 0x40000000, a raw image at 0x40080000, a descending
 stack below 0x41000000 and private DMA pages starting at 0x42000000.
