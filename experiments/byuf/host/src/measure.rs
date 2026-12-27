@@ -224,7 +224,8 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
         } else {
             12 * PAGE as u64 + 100
         };
-        s.cut = Some(before + offset);
+        let stop = before + offset;
+        s.cut = Some(stop);
         let old = io(fs::read(src.join("table.cbor")))?;
         let cut = p.replace(
             &mut s,
@@ -234,7 +235,7 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
                 data: &old,
             },
         );
-        if cut.err() != Some(Error::Io) {
+        if cut.err() != Some(Error::Io) || s.writes != stop {
             return Err(Error::Integrity);
         }
     }
