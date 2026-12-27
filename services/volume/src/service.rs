@@ -1829,8 +1829,8 @@ impl Service {
         if replace && domain != PROJECT_DOMAIN {
             return Err((Status::Access, 0));
         }
-        self.sessions[domain] = None;
         let current = *self.document(session.object, disk)?;
+        self.sessions[domain] = None;
         if current.revision != session.expected {
             self.counters.aborted_sessions += 1;
             return Err((Status::Stale, 0));
@@ -2193,9 +2193,15 @@ impl Service {
             if !current.present {
                 return Err((Status::NotFound, current.revision));
             }
-            let in_use = self.store.table.entries[domain * PER_DOMAIN..(domain + 1) * PER_DOMAIN]
-                .iter()
-                .any(|entry| usize::from(entry.collection) == index);
+            let in_use = if self.is_large(domain) {
+                self.store
+                    .collection_in_use(disk, index)
+                    .map_err(|status| (status, 0))?
+            } else {
+                self.store.table.entries[domain * PER_DOMAIN..(domain + 1) * PER_DOMAIN]
+                    .iter()
+                    .any(|entry| usize::from(entry.collection) == index)
+            };
             if in_use {
                 return Err((Status::Busy, 0));
             }

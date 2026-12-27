@@ -473,10 +473,51 @@ impl Store {
             Ok(_) => Status::Io,
             Err(status) => status,
         };
+        Err(self.record_error(status))
+    }
+
+    fn record_error(&mut self, status: Status) -> Status {
         if self.health != Health::Uncertain {
             self.health = Health::Damaged;
         }
-        Err(status)
+        status
+    }
+
+    /// A collection can be removed only after checking the current personal records.
+    pub(crate) fn collection_in_use(
+        &mut self,
+        disk: &mut impl Disk,
+        index: usize,
+    ) -> Result<bool, Status> {
+        if !(1..=COLLECTIONS).contains(&index) {
+            return Err(Status::Range);
+        }
+        match self.health {
+            Health::Uncertain => return Err(Status::Unknown),
+            Health::Damaged => return Err(Status::Corrupt),
+            Health::Good | Health::Unclean => {}
+        }
+        for page in 0..self.table.root.records {
+            match self.load(disk, page) {
+                Ok(Found::Current) => {}
+                Ok(Found::CurrentUnclean) => self.health = Health::Unclean,
+                Ok(Found::Recovered | Found::Unread) => return Err(self.record_error(Status::Io)),
+                Err(status) => return Err(self.record_error(status)),
+            }
+            let first = page * RECORDS_PER_PAGE;
+            for document in first..(first + RECORDS_PER_PAGE).min(self.layout.documents) {
+                if (PER_DOMAIN as u32..FIRST_NEW).contains(&document) {
+                    continue;
+                }
+                let bytes = &self.page[record_at(document).1];
+                let record = Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
+                    .map_err(|status| self.record_error(status))?;
+                if usize::from(record.collection) == index {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// `true`: from the place that the root does not name.

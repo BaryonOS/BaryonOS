@@ -703,6 +703,41 @@ fn a_moment_without_reads_never_shows_an_older_state() {
     assert!(hidden > 0);
 }
 
+#[test]
+fn a_collection_covers_extended_record_pages() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    let collection = person.collection(0, 1, 0, b"Work").unwrap();
+    let [first, second] = [32, 35].map(|object| {
+        let revision = save(&mut person, object, 0, 1).unwrap();
+        person.meta(object, revision, 0, 0, 1).unwrap()
+    });
+    let busy = Err((Status::Busy, 0));
+    assert_eq!(person.collection(0, 1, collection, b""), busy);
+
+    let mut disk = Sparse::of(disk.durable);
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 40);
+    assert_eq!(person.collection(0, 1, collection, b""), busy);
+    person.meta(32, first, 0, 0, 0).unwrap();
+    assert_eq!(person.collection(0, 1, collection, b""), busy);
+    person.meta(35, second, 0, 0, 0).unwrap();
+
+    // Even an empty collection cannot be removed without checking the last page.
+    let mut faulty = Sparse::of(disk.durable.clone());
+    let mut reader = mount(&mut faulty);
+    let layout = volume_core::page::Layout::of(SMALL).unwrap();
+    let page = volume_core::page::record_at(35).0;
+    for copy in [false, true] {
+        faulty.unreadable.insert(layout.sector(page, copy));
+    }
+    let mut blocked = client(&mut reader, &mut faulty, 0, 60);
+    assert!(blocked.collection(0, 1, collection, b"").is_err());
+    let mut person = client(&mut service, &mut disk, 0, 60);
+    assert_eq!(person.collection(0, 1, collection, b""), Ok(collection + 1));
+}
+
 /// A collection stays while a document that cannot be read may be in it.
 #[test]
 fn a_collection_stays_while_a_record_cannot_be_read() {
