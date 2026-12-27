@@ -123,7 +123,8 @@ pub trait Access {
     fn write32(&mut self, offset: u64, value: u32);
     /// Number of DMA pages, each of [`PAGE_BYTES`].
     fn pages(&self) -> usize;
-    /// Address of a page, as the controller sees it.
+    /// Stable address of a page, as the controller sees it. The caller must
+    /// keep the backing pages distinct even under address translation.
     fn address(&self, page: usize) -> u64;
     /// Reads from a page.
     fn load32(&self, page: usize, offset: usize) -> u32;
@@ -501,13 +502,27 @@ impl<A: Access> Controller<A> {
             1 << 52
         };
         let pages = FIRST_SCRATCHPAD + scratchpads;
-        if access.pages() < pages
-            || (0..pages).any(|page| {
-                let address = access.address(page);
-                address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit
-            })
-        {
+        if access.pages() < pages {
             return Err(Error::Pages);
+        }
+        // Only pages handed to the controller need distinct DMA addresses.
+        // Without scratchpads, run_on_pages never publishes the pointer array.
+        let active = |page| page != SCRATCHPADS || scratchpads != 0;
+        let mut highest = 0;
+        for page in 0..pages {
+            let address = access.address(page);
+            if address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit {
+                return Err(Error::Pages);
+            }
+            if active(page) {
+                // Ordered ranges need no rescan or additional kernel stack space.
+                if address <= highest
+                    && (0..page).any(|prior| active(prior) && access.address(prior) == address)
+                {
+                    return Err(Error::Pages);
+                }
+                highest = highest.max(address);
+            }
         }
         Ok(Self {
             access,
