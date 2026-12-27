@@ -136,7 +136,13 @@ fn recover(
         // The kernel supplies this count only for a confirmed data partition.
         // Keep a foreign head refused without probing beyond the old scope.
         let count = support::word(432);
-        if count != 0 && !service.refused() && volume_core::table::select_v7(disk, count)? {
+        if count != 0 && !service.refused() {
+            use volume_core::table::{select_v7, Selection};
+            match select_v7(disk, count)? {
+                Selection::Legacy => return service.mount_or_refuse(disk, sectors),
+                Selection::ExistingLarge => service.expect_volume(),
+                Selection::Large => {}
+            }
             let id = u128::from(support::word(440)) | (u128::from(support::word(448)) << 64);
             return service.mount_large(disk, count, id.to_le_bytes());
         }
