@@ -287,7 +287,7 @@ WORDS = ("found", "shown", "over", "yours", "time", "until", "none", "nothing", 
 
 
 def render_page(template, language, languages, *, route, title, heading, description, body,
-                scripts=(), canonical=None, structured=""):
+                scripts=(), structured=""):
     language_button, language_menu, translation_note = language_chooser(language, route, languages)
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -308,7 +308,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         title=title,
         heading=heading,
         description=description,
-        canonical=SITE_URL + (canonical or language.url(route)),
+        canonical=SITE_URL + language.url(route),
         structured=structured,
         body=body,
         scripts="\n".join(
@@ -591,8 +591,7 @@ def render_language(language, languages):
         link = html("moved.link" if "moved.link" in language.translated else "nav.contribute")
         pages[output / "docs" / "contribute" / "index.html"] = render_page(
             template, language, languages,
-            route="/docs/contribute/",
-            canonical=destination,
+            route="/contribute/",
             title=html("page.title", title=title),
             heading=escape(title),
             description=description,

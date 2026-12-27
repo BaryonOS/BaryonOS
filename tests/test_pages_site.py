@@ -323,7 +323,9 @@ class PagesSiteTests(unittest.TestCase):
                 page = self.pages[prefix / "docs/contribute/index.html"]
                 self.assertIn(f'<html lang="{language.code}"', page)
                 self.assertRegex(page, f'<a class="btn" href="{language.prefix}/contribute/">[^<]+<svg')
-                self.assertIn(prefix / "contribute/index.html", self.pages)
+                destination = self.pages[prefix / "contribute/index.html"]
+                alternate = r'<link rel="alternate" hreflang="[^"]+" href="[^"]+">'
+                self.assertEqual(re.findall(alternate, page), re.findall(alternate, destination))
                 if not language.english:
                     self.assertNotIn(self.builder.read_messages("en")["moved.description"]["text"], page)
                     self.assertNotIn("Contribute has moved", page)
