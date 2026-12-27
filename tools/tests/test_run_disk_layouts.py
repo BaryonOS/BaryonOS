@@ -194,6 +194,30 @@ class VerdictTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside the volume"):
                 layouts.stored(path, data, before, None, b"note")
 
+    def test_large_blank_partition_scope_excludes_neither_head_nor_neighbour(self):
+        first, count = 2048, 64 * 2048
+        self.assertEqual(layouts.partition_scope((first, count - 1)), layouts.SCOPE)
+        self.assertEqual(layouts.partition_scope((0, count)), layouts.SCOPE)
+        data = first, count
+        self.assertEqual(layouts.partition_scope(data), count - 4)
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "blank.img"
+            with path.open("wb") as file:
+                file.truncate((first + count + 1) * 512)
+            before = layouts.volume_baseline(path, data)
+            for sector in (first + 3, first + count):
+                with path.open("r+b") as file:
+                    file.seek(sector * 512)
+                    file.write(b"x")
+                with self.assertRaisesRegex(ValueError, "outside the volume"):
+                    layouts.stored(path, data, before, None, b"note")
+                with path.open("r+b") as file:
+                    file.seek(sector * 512)
+                    file.write(b"\0")
+            # An unchanged disk cannot stand in for an acknowledged save.
+            with self.assertRaisesRegex(ValueError, "table sectors"):
+                layouts.stored(path, data, before, None, b"note")
+
     def test_only_the_volume_may_change(self):
         first, used = 2048, (4 + layouts.SCOPE) * 512
         before = bytes(first * 512 + used + 512)
