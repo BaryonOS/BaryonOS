@@ -74,6 +74,35 @@ pub enum Action {
     Redo,
 }
 
+const MENU_LEN: usize = 8;
+const QUERY_LIMIT: usize = 24;
+
+/// Rank only the visible label. The query contains ASCII from the keyboard.
+fn match_rank(label: &[u8], query: &[u8]) -> Option<u8> {
+    if label
+        .get(..query.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(query))
+    {
+        return Some(0);
+    }
+    let contains = |term: &[u8]| {
+        label
+            .windows(term.len())
+            .any(|part| part.eq_ignore_ascii_case(term))
+    };
+    if contains(query) {
+        return Some(1);
+    }
+    if !query.contains(&b' ') {
+        return None;
+    }
+    query
+        .split(|&byte| byte == b' ')
+        .filter(|word| !word.is_empty())
+        .all(contains)
+        .then_some(2)
+}
+
 /// What is at a place of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -276,7 +305,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     fn menu_actions(&self) -> &'static [Action] {
         use Action::*;
-        const ALL: [Action; 8] = [
+        const ALL: [Action; MENU_LEN] = [
             InsertRow,
             InsertColumn,
             DeleteRow,
@@ -286,7 +315,7 @@ impl<'a, T: Transport> Document<'a, T> {
             Target,
             Keep,
         ];
-        const BASIC: [Action; 8] = {
+        const BASIC: [Action; MENU_LEN] = {
             let mut list = ALL;
             list[6] = Keep;
             list
@@ -301,15 +330,32 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     fn matches(&self) -> impl Iterator<Item = Action> + '_ {
-        let query = self.query.as_bytes();
-        self.menu_actions().iter().copied().filter(move |&action| {
-            let label = crate::document_view::choice(action, Some(Ask::Menu), &UI).1;
-            action != Action::Keep
-                && (query.is_empty()
-                    || label
-                        .as_bytes()
-                        .windows(query.len())
-                        .any(|part| part.eq_ignore_ascii_case(query)))
+        // Collapse spaces for ranking without changing what the person typed.
+        let mut bytes = [0; QUERY_LIMIT];
+        let mut len = 0;
+        for word in self.query.split_ascii_whitespace() {
+            if len != 0 {
+                bytes[len] = b' ';
+                len += 1;
+            }
+            bytes[len..len + word.len()].copy_from_slice(word.as_bytes());
+            len += word.len();
+        }
+
+        // Score once, then walk each rank in the original menu order.
+        let actions = self.menu_actions();
+        let mut ranks = [None; MENU_LEN];
+        for (i, &action) in actions.iter().enumerate() {
+            if action != Action::Keep {
+                let label = crate::document_view::choice(action, Some(Ask::Menu), &UI).1;
+                ranks[i] = match_rank(label.as_bytes(), &bytes[..len]);
+            }
+        }
+        (0..=2).flat_map(move |rank| {
+            actions
+                .iter()
+                .enumerate()
+                .filter_map(move |(i, &action)| (ranks[i] == Some(rank)).then_some(action))
         })
     }
 
@@ -363,7 +409,7 @@ impl<'a, T: Transport> Document<'a, T> {
             if !(ch.is_ascii_graphic() || ch == b' ' && searching) {
                 return false;
             }
-            if self.query.len() >= 24 || self.query.try_reserve(1).is_err() {
+            if self.query.len() >= QUERY_LIMIT || self.query.try_reserve(1).is_err() {
                 self.focus = Action::Keep;
                 self.changes += 1;
                 return true;
@@ -378,7 +424,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.ask = Some(Ask::Find);
         self.result = 0;
         // A single stray character followed by Enter still closes the menu.
-        if self.query.len() == 1 {
+        if !self.query.is_empty() && self.query.trim_ascii().len() < 2 {
             self.focus = Action::Keep;
         } else {
             self.focus_match();

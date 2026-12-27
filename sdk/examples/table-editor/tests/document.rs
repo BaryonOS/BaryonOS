@@ -2677,3 +2677,46 @@ fn title_search_respects_space_drafts_and_write_access() {
         assert_eq!(read.ask(), None);
     }
 }
+
+#[test]
+fn command_words_can_be_reversed_without_applying_the_match() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Down, Menu]);
+    let query = if UI.sheets_insert_row == DUTCH.sheets_insert_row {
+        [I, N, V, Space, Space, R, I, J, Space]
+    } else {
+        [R, O, W, Space, Space, I, N, S, Space]
+    };
+    keys(&mut sheets, &query);
+    assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+    keys(&mut sheets, &[Down, Up]);
+    assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+    keys(&mut sheets, &[X]);
+    assert_eq!(sheets.menu_result(), None);
+    keys(&mut sheets, &[Backspace, Enter]);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    assert_eq!(sheets.focus(), Action::InsertRow);
+    assert_eq!(sheets.cells().edits(), 0);
+    keys(&mut sheets, &[Escape]);
+    assert_eq!(sheets.cells().table().rows(), 2);
+    assert!(sheets.menu_query().is_empty());
+}
+
+#[test]
+fn command_words_rank_prefixes_and_keep_short_queries_safe() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[Down, Menu, R, Space, Space]);
+    let first = if UI.sheets_insert_row == DUTCH.sheets_insert_row {
+        Action::InsertRow
+    } else {
+        Action::Redo
+    };
+    assert_eq!(sheets.menu_result(), Some(first));
+    assert_eq!(sheets.focus(), Action::Keep);
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.ask(), None);
+    assert_eq!(sheets.cells().edits(), 0);
+    assert!(sheets.menu_query().is_empty());
+}
