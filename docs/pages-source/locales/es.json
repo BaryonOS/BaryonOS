@@ -1375,67 +1375,67 @@
     "day.label": {
       "text": "Un día con Baryon OS",
       "source": "907abfe8",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.title": {
       "text": "¿Por dónde empezarías?",
       "source": "2e6b66a4",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.intro": {
       "text": "Acompaña a varias personas a lo largo del día o elige el momento que quieras. Estos ejemplos ilustran propuestas de diseño. No modifican tu dispositivo.",
       "source": "2445a105",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.access": {
       "text": "Mantener el texto más grande al probar un ajuste",
       "source": "124bbeb1",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.thesis": {
       "text": "Retomar una tesis donde la dejaste",
       "source": "a2014fed",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.work": {
       "text": "Revisar la solicitud de reunión de un compañero de trabajo",
       "source": "eb04f5f0",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.budget": {
       "text": "Comparar un presupuesto de cocina con el presupuesto familiar",
       "source": "4af7ec5b",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.lunch": {
       "text": "Proponer una hora para comer con un amigo",
       "source": "c0774f3a",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.school": {
       "text": "Convertir un informe escolar en dos diapositivas",
       "source": "71b1736a",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.studio": {
       "text": "Preparar el estudio para mañana mientras la red está caída",
       "source": "cc3f1755",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.photos": {
       "text": "Comprobar quién puede ver una foto de las vacaciones en familia",
       "source": "f9777fc6",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.music": {
-      "text": "Volver al punto de una grabación anterior a la segunda estrofa",
+      "text": "Volver al punto justo antes de la segunda estrofa en una grabación",
       "source": "08ae1304",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.memory": {
       "text": "Decidir qué puede recordar el Asistente",
       "source": "6f588586",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "org.label": {
       "text": "Propuesta de diseño",
