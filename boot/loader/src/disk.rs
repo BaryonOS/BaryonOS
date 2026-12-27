@@ -175,12 +175,12 @@ fn scan(
     if kind != STORE_TYPE && kind != MEDIUM_STORE_TYPE {
         return Err(b"STORE_TYPE");
     }
-    // The kernel drives one disk: the one that the system starts from.
+    // The boot and store partitions must have the same parent.
     let (_, boot_node) = path(fw, boot)
         .and_then(hard_drive)
         .filter(|(parent, _)| *parent == disk)
         .ok_or(b"BOOT_DISK" as Failure)?;
-    let (place, driver) = locate(disk).ok_or(b"SLOT" as Failure)?;
+
     let mut data = None;
     for entry in partitions(fw, handles, disk) {
         let (kind, range) = entry?;
@@ -188,12 +188,11 @@ fn scan(
             return Err(b"DATA_COUNT");
         }
     }
-    type Record = fn(Range, Range, Drive, u8) -> BootDisk;
-    let (other, record): (_, Record) = match (kind == STORE_TYPE, data) {
-        (true, Some(data)) => (data, BootDisk::new),
+    let other = match (kind == STORE_TYPE, data) {
+        (true, Some(data)) => data,
         // An installation medium has no data partition; it is told apart by its own type.
         (false, None) => match partition(fw, boot, &boot_node)? {
-            (FIRMWARE_TYPE, range) => (range, BootDisk::installer),
+            (FIRMWARE_TYPE, range) => range,
             _ => return Err(b"FIRMWARE_TYPE"),
         },
         _ => return Err(b"DATA_COUNT"),
@@ -209,6 +208,9 @@ fn scan(
         .iter()
         .find(|&&handle| path(fw, handle).is_some_and(|path| path.0 == disk))
         .ok_or(b"DISK" as Failure)?;
+    if kind == STORE_TYPE && media(fw, whole)?.removable_media {
+        return Err(b"MEDIA");
+    }
     let sectors = sectors(fw, whole, false)?;
     let guid = match guid(fw, whole, scratch)? {
         Some(guid) => guid,
@@ -233,16 +235,21 @@ fn scan(
     if unreadable {
         return Err(b"OTHER_UNREAD");
     }
-    let drive = Drive {
-        path: place,
-        kind: driver,
-        identity: Identity {
-            sector_bytes: SECTOR as u32,
-            sectors,
-            guid,
-        },
+    let identity = Identity { sector_bytes: SECTOR as u32, sectors, guid };
+    let last_bus = root_buses(fw, whole);
+    let record = match locate(disk) {
+        Some((path, driver)) => {
+            let drive = Drive { path, kind: driver, identity };
+            if kind == STORE_TYPE {
+                BootDisk::new(store, other, drive, last_bus)
+            } else {
+                BootDisk::installer(store, other, drive, last_bus)
+            }
+        }
+        None if kind == MEDIUM_STORE_TYPE => BootDisk::firmware_medium(store, other, identity, last_bus),
+        None => return Err(b"SLOT"),
     };
-    match record(store, other, drive, root_buses(fw, whole)) {
+    match record {
         BootDisk::Rejected => Err(b"RANGES"),
         disk => Ok(disk),
     }
@@ -440,12 +447,11 @@ fn partition(
     Ok((entry.partition_type_guid, range))
 }
 
-/// The size of a partition or of a whole disk that is fixed and has the block
+/// The size of a partition or of a whole disk that has the block
 /// size of the store.
 fn sectors(fw: &Firmware, handle: efi::Handle, partition: bool) -> Result<u64> {
     let media = media(fw, handle)?;
     if !media.media_present
-        || media.removable_media
         || media.block_size != SECTOR as u32
         || media.logical_partition != partition
     {

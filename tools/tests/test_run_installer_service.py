@@ -21,6 +21,39 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
 
 
 class Target(unittest.TestCase):
+    def test_tpm_launch_keeps_the_checked_environment_private(self):
+        tpm = runner.run_tpm
+        base = {"PATH": "selected", "LD_LIBRARY_PATH": "original"}
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(tpm, "LOCAL", Path(folder)), \
+                unittest.mock.patch.object(tpm, "environment", side_effect=AssertionError):
+            binary = Path(folder) / "swtpm-native/usr/bin/swtpm"
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            (binary.parent.parent / "lib").mkdir()
+            selected, child = tpm.swtpm(base)
+            self.assertEqual(selected, binary)
+            self.assertEqual(child["PATH"], "selected")
+            self.assertNotEqual(child["LD_LIBRARY_PATH"], base["LD_LIBRARY_PATH"])
+            self.assertEqual(base["LD_LIBRARY_PATH"], "original")
+
+
+    def test_installer_memory_replaces_only_the_default_size(self):
+        layouts = runner.layouts
+        devices = ["-device", "qemu-xhci,id=usb,addr=0x9"]
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(layouts, "environment", return_value={}) as discover, \
+                unittest.mock.patch.object(layouts.subprocess, "Popen") as start, \
+                unittest.mock.patch.object(layouts.preview, "QmpPipe"):
+            for number, (options, size) in enumerate([({}, "256M"), ({"memory": "512M", "base_env": {"PATH": "selected"}}, "512M")]):
+                with layouts.started(Path(folder), number, (), "qemu", 1, devices=devices, **options):
+                    command = start.call_args.args[0]
+                    self.assertEqual(command.count("-m"), 1)
+                    self.assertEqual(command[command.index("-m") + 1], size)
+                    self.assertEqual(command[-2:], devices)
+                    self.assertEqual(start.call_args.kwargs["env"], options.get("base_env", {}))
+            discover.assert_called_once_with()
+
     def test_only_the_disk_alone_gets_boot_priority(self):
         for target in ("virtio", "nvme", "nvme-bridge"):
             install = runner.target_device(target, True)

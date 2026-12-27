@@ -317,7 +317,8 @@ class Bench:
         self.tpm, self.control = run_tpm.fresh_state(), "ctrl.sock"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, tpm: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
+              random: bool = True, tpm: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0,
+              bus: str = "virtio") -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
         With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
@@ -331,13 +332,13 @@ class Bench:
             command += ["-device",
                         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
         if with_medium:
+            command[command.index("-m") + 1] = medium.MEMORY
             # Nothing keeps the guest from a write to its medium except the kernel. The start with a log
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
                 shutil.copyfile(medium.OUT / own.name, own)
             source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
-            command += ["-drive", f"if=none,id=medium,format=raw,{source}",
-                        "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=NOS-MEDIUM,bootindex=0"]
+            command += ["-drive", f"if=none,id=medium,format=raw,{source}", *medium.medium_device(bus, "0x9", "NOS-MEDIUM")]
         source = "format=raw,file=target.img"
         if log:
             (self.directory / "target.log").touch(exist_ok=False)
@@ -356,11 +357,14 @@ class Bench:
         if ends:
             # With -no-shutdown the exit device only pauses QEMU.
             command.remove("-no-shutdown")
+            before = medium.digest(own)
             medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
+            if medium.digest(own) != before:
+                raise ValueError(f"{name}: the medium was written")
             own.unlink()
             (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
             return {}
-        with run_tpm.backend({}, self.tpm) if tpm else nullcontext():
+        with run_tpm.backend({}, self.tpm, base_env=self.env) if tpm else nullcontext():
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
                                       FAILURE.search, hook=person or (Person if with_medium else Picture))
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
@@ -494,8 +498,8 @@ def cold_edits(one: Bench, layout: dict) -> list[dict]:
     devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
                *target_device(one.transport, False), *tpm_args(one.tpm / one.control, one.directory)]
     for number, text in enumerate((b"baryon", b"baryonx"), 1):
-        with run_tpm.backend({}, one.tpm), layouts.started(
-                one.directory, number, (), one.qemu, one.timeout, devices=devices) as machine:
+        with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
+                one.directory, number, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
             machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
             machine.pause(5)
             acks, status = machine.save_and_shutdown(number)
@@ -583,10 +587,10 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         layout, held = install_disk.check(one.target, store), medium.digest(one.target)
         medium.write_medium(one.directory / "medium.img", "", "cut-probe")
         one.start("cut", None, ends=37)
-        if medium.digest(one.target) != held or medium.probes(one.tpm) != [0, 1, 2, 3, 4]:
+        if medium.digest(one.target) != held or medium.probes(one.tpm, one.env) != [0, 1, 2, 3, 4]:
             raise ValueError("left-over: the cut left something else")
         first_starts(one, layout)
-        if medium.probes(one.tpm):
+        if medium.probes(one.tpm, one.env):
             raise ValueError("left-over: a trial index is still in the TPM")
         return dict(cleared=True)
 
@@ -618,6 +622,27 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         first_starts(one, layout)
         return result
 
+    def other_bus(bus: str) -> dict:
+        """The firmware reads the medium, so the kernel needs no driver for it."""
+        one = bench(f"medium-{bus}")
+        one.empty()
+        if bus == "nvme" and target != "virtio":
+            # The target driver requires a single NVMe controller. Never guess which
+            # one is the target when the installation medium adds a second one.
+            shutil.copyfile(medium.OUT / "medium.img", one.directory / "medium.img")
+            unchanged("ambiguous", None, one, bus=bus, ends=35)
+            lines = (one.directory / "start-ambiguous-serial.txt").read_bytes().splitlines()
+            if lines.count(b"M1:FAIL:NVME_ROUTE") != 1 or any(
+                    line.startswith((b"NVME:", b"INSTALLER:WRITE_RIGHT", b"DISK:CAPTURED")) for line in lines):
+                raise ValueError("two NVMe controllers were not refused before selection")
+            return dict(refused="NVME_ROUTE", raw_qemu_exit=35)
+        result = one.start("install", installed, bus=bus, log=True)
+        layout = install_disk.check(one.target, store)
+        first_starts(one, layout)
+        if bus == "usb":
+            result["cold_edits"] = cold_edits(one, layout)
+        return result
+
     def content() -> dict:
         one = bench("content")
         one.empty()
@@ -640,6 +665,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "no-answer": pool.submit(no_answer),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
+                "medium-usb": pool.submit(other_bus, "usb"),
+                "medium-nvme": pool.submit(other_bus, "nvme"),
                 "content": pool.submit(content), "no-token": pool.submit(early, "no-token", 2, random=False),
                 "no-tpm": pool.submit(early, "no-tpm", 1, tpm=False)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]

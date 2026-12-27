@@ -333,7 +333,8 @@ class Machine:
 
 
 @contextlib.contextmanager
-def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *, devices=()):
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *,
+            devices=(), memory: str | None = None, base_env=None):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
     `options` belong to the last drive. The installer supplies its own target and TPM in `devices`."""
     log = directory / f"serial-{number}.txt"
@@ -344,6 +345,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+    if memory is not None:
+        command[command.index("-m") + 1] = memory
     for name, slot, order, _ in drives:
         model, place = PLACES.get(slot) or ("virtio-blk-pci", f"addr={slot:#x}")
         if place == "bus=bridge":
@@ -355,7 +358,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
     command[-1] += options
     command.extend(devices)
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
-        process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
+        env = environment() if base_env is None else base_env
+        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
             deadline = time.monotonic() + timeout

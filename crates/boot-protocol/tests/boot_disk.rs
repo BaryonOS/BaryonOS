@@ -329,12 +329,30 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
     let expected = Installer {
         store,
         firmware,
-        drive,
+        identity: drive.identity,
+        route: Some((drive.path, drive.kind)),
         last_bus: LAST_BUS,
     };
     assert_eq!(disk, expected);
     let good = disk.to_bytes();
     assert_eq!((BootDisk::decode(&good), good[12]), (disk, 3));
+    let usb = BootDisk::firmware_medium(store, firmware, drive.identity, LAST_BUS);
+    assert_eq!(BootDisk::decode(&usb.to_bytes()), usb);
+    assert_eq!(usb.medium_guid(), disk.medium_guid());
+    assert_eq!(usb.volume_disk(), None);
+    assert_eq!(
+        disk.medium_guid().and_then(Guid::new),
+        Some(drive.identity.guid)
+    );
+    assert_eq!(
+        BootDisk::new(store, firmware, drive, LAST_BUS).medium_guid(),
+        None
+    );
+    for offset in [13, 14, 16, 24] {
+        let mut routed = usb.to_bytes();
+        routed[offset] = 1;
+        assert_eq!(BootDisk::decode(&routed), Rejected);
+    }
     assert_eq!(disk.volume_start(Some(drive), 1), None);
     assert_eq!(disk.volume_disk(), None);
     // The place of the disk that is installed to, for the driver that looks there.
