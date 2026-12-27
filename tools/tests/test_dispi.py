@@ -56,7 +56,7 @@ class Reporting(unittest.TestCase):
                     patch.object(dispi.shutil, 'which', return_value=str(qemu)), \
                     patch.object(dispi.subprocess, 'check_output', return_value='fixture'), \
                     patch.object(dispi.subprocess, 'Popen') as launch, \
-                    patch.object(dispi, 'Qmp', side_effect=bootstrap(runs)) as qmp:
+                    patch('run_graphics.Qmp', side_effect=bootstrap(runs)) as qmp:
                 launch.return_value.poll.return_value = 1 if stopped else None
                 launch.return_value.returncode = 1
                 report = dispi.run_dispi(case, build_directory=build, run_root=runs)

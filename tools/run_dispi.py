@@ -21,7 +21,7 @@ import time
 import uuid
 from common import ROOT, BUILD, QEMU_MACHINES, environment, firmware, qemu_machine, save_json, sha256, source_hash
 from evidence_paths import qemu_report_command, report_error
-from run_graphics import Qmp, ppm, run_reference
+from run_graphics import open_paused_qmp, ppm, run_reference
 
 MODES = ((640, 480), (800, 600), (1024, 768), (1280, 720))
 GOP = (1280, 720)
@@ -175,15 +175,7 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
         process = subprocess.Popen(arguments, cwd=directory, env=env, stdout=stdout,
                                    stdin=subprocess.DEVNULL, stderr=stderr, bufsize=0)
         try:
-            # As in run_hw_inventory, reconnect only while -S still holds the guest.
-            socket_path = directory/'qmp.sock'
-            try:
-                control = Qmp(socket_path, deadline, process)
-            except ValueError as error:
-                if (str(error) != 'Missing QMP greeting' or process.poll() is not None
-                        or time.monotonic() >= deadline):
-                    raise
-                control = Qmp(socket_path, deadline, process)
+            control, _ = open_paused_qmp(directory/'qmp.sock', deadline, process)
             control.command('cont')
             def wait_for(marker):
                 while True:
