@@ -263,6 +263,106 @@ fn a_ninth_personal_document_survives_a_restart() {
 }
 
 #[test]
+fn stream_limit_for_the_original_objects_stays_at_64_kib() {
+    assert_eq!(MAX_LENGTH, 64 * 1024);
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    for domain in 0..DOMAINS {
+        let mut owner = client(&mut service, &mut disk, domain, 1);
+        for slot in 0..PER_DOMAIN {
+            let object = (domain * PER_DOMAIN + slot) as u64;
+            assert_eq!(
+                save(&mut owner, object, 0, MAX_LENGTH + 1),
+                Err(Status::Invalid)
+            );
+        }
+        if domain != 0 {
+            assert_eq!(
+                save(&mut owner, volume_core::OBJECTS as u64, 0, MAX_LENGTH + 1),
+                Err(Status::Range)
+            );
+        }
+    }
+    assert!(disk.durable.is_empty() && disk.pending.is_empty());
+}
+
+#[test]
+fn stream_an_extended_document_and_read_both_versions_after_restart() {
+    const OBJECT: u64 = volume_core::OBJECTS as u64;
+    const FIRST: usize = MAX_LENGTH + 1;
+    const LAST: usize = volume_core::store::ONE_COMMIT as usize;
+    let mut disk = Sparse::default();
+    {
+        let mut service = mount(&mut disk);
+        let mut person = client(&mut service, &mut disk, 0, 1);
+        assert_eq!(save(&mut person, OBJECT, 0, FIRST), Ok(1));
+        assert_eq!(save(&mut person, OBJECT, 1, LAST), Ok(2));
+        assert_eq!(save(&mut person, OBJECT, 2, LAST + 1), Err(Status::Invalid));
+    }
+
+    let mut disk = Sparse::of(disk.durable);
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    let stat = person.stat(OBJECT).unwrap();
+    assert_eq!(
+        (stat.revision, stat.version_revision, stat.length),
+        (2, 2, LAST)
+    );
+    assert_eq!(stat.history_count, 1);
+    assert_eq!(
+        (stat.history[0].revision, stat.history[0].length),
+        (1, FIRST)
+    );
+
+    // A reply cannot advertise even one byte beyond the store's bound.
+    let request = Header::new(wire::STAT, person.next_request_id(), EPOCH, OBJECT);
+    let (_, body) = person.exchange(&request, &[]).unwrap();
+    let mut invalid = body;
+    volume_core::put64(&mut invalid, 56, LAST as u64 + 1);
+    let mut bad_history = body;
+    volume_core::put32(&mut bad_history, 64 + 80 + 8, LAST as u32 + 1);
+    for malformed in [invalid, bad_history] {
+        assert_eq!(
+            volume_core::client::validate_reply(&request, &malformed, EPOCH),
+            Err(Status::Protocol)
+        );
+    }
+
+    for (selector, length) in [(0, LAST), (1, FIRST)] {
+        let expected = |at: usize| (at / 7 + OBJECT as usize + 1 - selector) as u8;
+        let mut seen = 0;
+        let count = person.read_version(OBJECT, 2, selector, length, |offset, bytes| {
+            assert_eq!(offset, seen);
+            for &byte in bytes {
+                assert_eq!(
+                    byte,
+                    expected(seen),
+                    "version slot {selector}, offset {seen}"
+                );
+                seen += 1;
+            }
+        });
+        assert_eq!(count, Ok(length));
+        assert_eq!(seen, length);
+
+        // A request crossing EOF stops there. At EOF it returns no data.
+        for offset in [length - 1, length] {
+            let mut request = Header::new(wire::READ, person.next_request_id(), EPOCH, OBJECT);
+            request.revision = 2;
+            request.name_length = selector as u32;
+            request.aux = offset as u64;
+            request.count = 2;
+            let (reply, body) = person.exchange(&request, &[]).unwrap();
+            assert_eq!(reply.status, Status::Ok as i32);
+            assert_eq!(reply.length as usize, length - offset);
+            if offset < length {
+                assert_eq!(wire::data(&body, 1), &[expected(offset)]);
+            }
+        }
+    }
+}
+
+#[test]
 fn extended_objects_require_a_full_personal_binding_and_fit_the_layout() {
     let mut disk = Sparse::default();
     let mut service = mount(&mut disk);
