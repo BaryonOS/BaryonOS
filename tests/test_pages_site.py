@@ -224,7 +224,8 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn('<noscript>', search)
         self.assertIn('href="/docs/#topics"', search)
         self.assertIn("script-src 'self'", search)
-        self.assertIn('<script src="/assets/search.js?v=site-search-3" defer></script>', search)
+        version = hashlib.sha256(script.encode()).hexdigest()[:8]
+        self.assertIn(f'<script src="/assets/search.js?v={version}" defer></script>', search)
         self.assertNotIn("search.js", status + overview)
         self.assertNotIn("fetch(", script)
 
@@ -318,7 +319,9 @@ class PagesSiteTests(unittest.TestCase):
                 expected = ["/assets/site-4.js?v=3", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
-                    expected.append(f"/assets/search{suffix}.js?v=site-search-3")
+                    filename = f"search{suffix}.js"
+                    digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
+                    expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
 
     def test_former_contribution_address_leads_to_each_local_destination(self):

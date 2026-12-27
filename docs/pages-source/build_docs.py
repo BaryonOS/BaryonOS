@@ -533,15 +533,17 @@ def render_assets():
     }
 
 
-def render():
+def render(assets=None):
+    if assets is None:
+        assets = render_assets()
     languages = active_languages()
     pages = {}
     for language in languages:
-        pages |= render_language(language, languages)
+        pages |= render_language(language, languages, assets)
     return pages
 
 
-def render_language(language, languages):
+def render_language(language, languages, assets):
     template = LayoutTemplate((SOURCE / "layout-4.html").read_text(encoding="utf-8"))
     output = SITE / language.prefix.strip("/")
     text, html = language.text, language.html
@@ -575,13 +577,18 @@ def render_language(language, languages):
         if route not in language.routes:
             continue
         body = search_page(language) if name == "search" else language.bodies[route]
+        scripts = []
+        if name == "search":
+            filename = search_script(language)
+            version = source_hash(assets[SITE / "assets" / filename].encode("utf-8"))
+            scripts.append(f"{filename}?v={version}")
         pages[output / name / "index.html"] = render_page(
             template, language, languages,
             route=route,
             title=html("page.title", title=text(f"nav.{name}")),
             heading=html(f"nav.{name}"),
             description=html("filter.label") if name == "search" and not language.english else html(f"{name}.description"),
-            scripts=[search_script(language) + "?v=site-search-3"] if name == "search" else [],
+            scripts=scripts,
             body=body.strip(),
         )
     if "/docs/contribute/" in language.routes:
@@ -727,8 +734,8 @@ def main():
         for error in errors:
             print(f"Invalid locale source: {error}")
         return 1
-    pages = render()
     assets = render_assets()
+    pages = render(assets)
     outputs = pages | assets
     if args.check:
         stale = [path for path, content in outputs.items() if not path.is_file() or path.read_text(encoding="utf-8") != content]
