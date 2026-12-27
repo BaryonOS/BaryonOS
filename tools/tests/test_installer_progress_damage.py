@@ -7,15 +7,26 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 SESSION = HERE.parents[1] / 'sdk/examples/window-session'
 
 
 class InstallerDamageTests(unittest.TestCase):
-    def test_progress_and_controls(self):
+    @classmethod
+    def setUpClass(cls):
         if not shutil.which('cargo') or not shutil.which('rustc'):
-            self.skipTest('existing Rust toolchain unavailable')
+            raise unittest.SkipTest('existing Rust toolchain unavailable')
+        env = dict(os.environ, RUSTUP_AUTO_INSTALL='0')
+        for tool in ('cargo', 'rustc'):
+            probe = subprocess.run(
+                [tool, '+1.100.0', '--version'], env=env, text=True,
+                capture_output=True, timeout=10)
+            if probe.returncode:
+                raise unittest.SkipTest('pinned Rust 1.100.0 toolchain unavailable')
+
+    def test_progress_and_controls(self):
         with tempfile.TemporaryDirectory(prefix='installer-damage-') as name:
             out = Path(name)
             env = dict(os.environ, RUSTUP_AUTO_INSTALL='0', CARGO_PROFILE_DEV_PANIC='unwind',
@@ -53,3 +64,23 @@ class InstallerDamageTests(unittest.TestCase):
                 '--extern', f"nieuw_os_window_session={libs['nieuw_os_window_session']}",
                 '-o', binary)
             self.assertIn('1 passed', run(binary))
+
+
+class ToolchainAvailabilityTests(unittest.TestCase):
+    def test_missing_pin_skips_before_building_without_auto_install(self):
+        absent = subprocess.CompletedProcess([], 1, '', 'toolchain not installed')
+        with patch.object(shutil, 'which', return_value='/existing/tool'), \
+                patch.object(subprocess, 'run', return_value=absent) as run:
+            with self.assertRaisesRegex(unittest.SkipTest, 'pinned Rust 1.100.0'):
+                InstallerDamageTests.setUpClass()
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[0], ['cargo', '+1.100.0', '--version'])
+        self.assertEqual(run.call_args.kwargs['env']['RUSTUP_AUTO_INSTALL'], '0')
+
+    def test_both_pinned_tools_must_be_available(self):
+        present = subprocess.CompletedProcess([], 0, 'version', '')
+        with patch.object(shutil, 'which', return_value='/existing/tool'), \
+                patch.object(subprocess, 'run', return_value=present) as run:
+            InstallerDamageTests.setUpClass()
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            ['cargo', '+1.100.0', '--version'], ['rustc', '+1.100.0', '--version']])
