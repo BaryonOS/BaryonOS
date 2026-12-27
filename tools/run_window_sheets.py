@@ -162,7 +162,9 @@ def works(start) -> None:
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.keys("up", "up")
-        changed = d.settled("the changed table", lambda now: now != opened)
+        # A saved disk can precede the next frame. The old A2 selection already
+        # differs from the original table, but a cold open starts at A1.
+        changed = d.settled("the changed table", lambda now: now not in (opened, edited))
         image = d.stop()
     with start("again", image) as d:
         d.up()
