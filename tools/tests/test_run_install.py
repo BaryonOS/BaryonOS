@@ -245,11 +245,14 @@ class MarkTests(unittest.TestCase):
     def test_incomplete_preview_does_not_authorise_preparation(self):
         machine = unittest.mock.Mock()
         machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
-        machine.pause.side_effect = TimeoutError
-        machine.lines.return_value = ri.service.medium.READY
-        with self.assertRaises(TimeoutError):
-            ri.prepare_medium(machine)
-        machine.keys.assert_not_called()
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        # Finish the line only after the wait has yielded once.
+        machine.lines.side_effect = [medium.READY, ready, ready + medium.CONTINUE + b"\n"]
+        machine.pause.side_effect = lambda _: machine.keys.assert_not_called()
+        ri.prepare_medium(machine)
+        machine.pause.assert_called_once()
+        machine.keys.assert_called_once_with("f8")
 
     def test_complete_preview_is_checked_on_the_observed_lines(self):
         machine = unittest.mock.Mock()
@@ -284,23 +287,22 @@ class MarkTests(unittest.TestCase):
 
     def test_prepare_requires_one_explicit_preview(self):
         medium = ri.service.medium
-        for first in (b"", medium.READY + b" later", medium.CANCELLED, medium.CONTINUE,
-                      medium.READY + b"\n" + medium.READY, medium.READY + b"\nBOOT:FAIL:DISK",
-                      medium.READY + b"\nBOOT:EBS_OK", medium.READY):
+        refused = "the loader did not allow installation preparation"
+        unexpected = "unexpected installation preview sequence"
+        for first, reason in ((medium.READY + b" later", unexpected),
+                              (medium.CANCELLED, unexpected),
+                              (medium.CONTINUE, unexpected),
+                              (medium.READY + b"\n" + medium.READY, unexpected),
+                              (medium.READY + b"\nBOOT:FAIL:DISK", refused),
+                              (medium.READY + b"\nBOOT:EBS_OK", refused)):
             with self.subTest(first=first):
                 machine = unittest.mock.Mock()
                 machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
-                machine.pause.side_effect = TimeoutError
-                machine.lines.return_value = first + b"\n"
-                if first == medium.READY:
-                    machine.keys.side_effect = lambda key: setattr(machine.lines, "return_value",
-                                                                   first + b"\n" + medium.CONTINUE + b"\n")
+                machine.lines.side_effect = [b"\n", first + b"\n"]
+                with self.assertRaisesRegex(ValueError, reason):
                     ri.prepare_medium(machine)
-                    machine.keys.assert_called_once_with("f8")
-                else:
-                    with self.assertRaises((ValueError, TimeoutError)):
-                        ri.prepare_medium(machine)
-                    machine.keys.assert_not_called()
+                machine.pause.assert_called_once()
+                machine.keys.assert_not_called()
 
     def test_confirmation_waits_for_a_changed_screen_or_a_fresh_list(self):
         machine = unittest.mock.Mock()

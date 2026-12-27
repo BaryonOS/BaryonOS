@@ -92,7 +92,14 @@ class InstallerStartGateTests(unittest.TestCase):
         self.assertIn('if let Some(name) = label {\n        serial::write(b"BOOT:STORAGE:");\n        serial::write(name);', preview)
         disk = (LOADER / "disk.rs").read_text()
         label = re.search(r"pub fn label\(&self\) -> Option<&'static \[u8\]> \{(.*?)\n    \}", disk, re.S)[1]
-        self.assertRegex(label, r'^\s*match \(self.nvme, self.sata\) \{(?:\s*\((?:true|false), (?:true|false)\) => (?:Some\(b"(?:NVMe|SATA|NVMe and SATA)"\)|None),){4}\s*\}\s*$')
+        self.assertRegex(
+            label,
+            r'^\s*match \(self.nvme, self.sata\) \{'
+            r'\s*\(true, true\) => Some\(b"NVMe and SATA"\),'
+            r'\s*\(true, false\) => Some\(b"NVMe"\),'
+            r'\s*\(false, true\) => Some\(b"SATA"\),'
+            r'\s*\(false, false\) => None,\s*\}\s*$',
+        )
         source = source.replace(preview, preview.replace("serial::write(name);", "", 1))
         for name, call in re.findall(r"serial::(\w+)\((.*)\)", source):
             if name == "halt":
