@@ -36,6 +36,16 @@ class VmFrProfile(unittest.TestCase):
         self.assertEqual(option_values(self.args, "-accel"), ["tcg,thread=single"])
         self.assertEqual(option_values(self.args, "-m"), ["8192M"])
 
+    def test_full_hd_changes_only_installer_video_memory(self):
+        args = ("qemu-system-x86_64", RUN_REL, SOCKET_REL)
+        with self.assertRaises(ValueError):
+            run_vm_fr.qemu_args(*args, full_hd=True)
+        for memory in run_vm_fr.MEMORY_CHOICES:
+            expected = run_vm_fr.qemu_args(*args, memory, installer=True)
+            self.assertEqual(expected.count("VGA,vgamem_mb=4"), 1)
+            expected[expected.index("VGA,vgamem_mb=4")] = "VGA,vgamem_mb=16"
+            self.assertEqual(run_vm_fr.qemu_args(*args, memory, installer=True, full_hd=True), expected)
+
     def test_installer_replaces_only_boot_media_and_console(self):
         for memory in run_vm_fr.MEMORY_CHOICES:
             with self.subTest(memory=memory):
