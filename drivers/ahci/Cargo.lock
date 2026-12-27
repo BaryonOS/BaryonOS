@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "driver-core"
-version = "0.1.0"
-
-[[package]]
-name = "nieuw-os-ahci"
+name = "baryon-os-ahci"
 version = "0.1.0"
 dependencies = [
  "driver-core",
 ]
+
+[[package]]
+name = "driver-core"
+version = "0.1.0"

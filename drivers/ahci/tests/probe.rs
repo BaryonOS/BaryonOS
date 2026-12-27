@@ -1,5 +1,5 @@
+use baryon_os_ahci::{probe, Link};
 use driver_core::{PciAddress, PciDeviceDescriptor};
-use nieuw_os_ahci::{probe, Link};
 
 const AE: u32 = 1 << 31;
 const SSTS0: u32 = 0x128;
@@ -115,7 +115,7 @@ fn full_bitmap_is_valid_but_reset_during_scan_discards_the_sample() {
         });
         assert_eq!(ports, 32);
         if reset {
-            assert_eq!(result, Err(nieuw_os_ahci::Error::Inactive));
+            assert_eq!(result, Err(baryon_os_ahci::Error::Inactive));
         } else {
             assert_eq!(result.unwrap().ports, [Some(Link::NoDevice); 32]);
         }
