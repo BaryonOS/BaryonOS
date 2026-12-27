@@ -913,6 +913,33 @@ fn a_report_without_ps2_is_always_one_that_the_client_accepts() {
 }
 
 #[test]
+fn a_delayed_retry_checks_the_clock_even_during_the_pause() {
+    for rollback in [false, true] {
+        let mut c = Controller::new();
+        let mut io = Io {
+            silence: true,
+            ..Io::default()
+        };
+        let ticket = c.begin_reset(0).unwrap();
+        let (failed, ready) = settle(&mut c, &mut io, ticket, 0);
+        assert!(!ready);
+        let retry = failed + 10;
+        assert!(c.try_again(ticket, retry));
+        let before = io.operations;
+        if rollback {
+            assert_eq!(
+                c.poll_reset(ticket, retry - 1, &mut io),
+                Err(Fault::ClockRollback)
+            );
+            assert_eq!(c.go_without(ticket), Err(Fault::ClockRollback));
+        } else {
+            assert_eq!(c.poll_reset(ticket, retry, &mut io), Ok(Progress::Pending));
+        }
+        assert_eq!(io.operations, before);
+    }
+}
+
+#[test]
 fn a_clock_that_ran_back_stays_a_failure() {
     let mut c = Controller::new();
     let mut io = Io::default();

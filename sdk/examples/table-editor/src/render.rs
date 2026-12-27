@@ -1,6 +1,6 @@
 //! The table of an [`Editor`] in the shared font and colours of `ui/graphics`. Pure
 //! and deterministic, so the native shell and the host oracle draw the same bytes.
-use crate::editor::{Editor, Refusal};
+use crate::editor::{parse_number, Editor, Kind, Refusal};
 use crate::Error;
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -17,7 +17,8 @@ use nieuw_os_graphics::{
 };
 use nieuw_os_spreadsheet::{
     decimal::{self, Evaluation},
-    Address, Calculation, Error as CalculationError, Value,
+    reference_ranges, typed_number, Address, Calculation, Cell, Error as CalculationError, Value,
+    MAX_ROWS,
 };
 
 /// The colours of one theme: the shared palette and the tokens that it lacks.
@@ -48,6 +49,16 @@ macro_rules! look {
     };
 }
 impl Look {
+    /// Keep custom palettes legible without requiring a new struct field.
+    pub fn reference(&self) -> u32 {
+        match self.palette {
+            ORBITAAL_DARK => rgb(tokens::dark::HORIZON_ENTRY_SIGNAL),
+            ORBITAAL_LIGHT => rgb(tokens::light::HORIZON_ENTRY_SIGNAL),
+            ORBITAAL_CONTRAST => rgb(tokens::contrast::HORIZON_ENTRY_SIGNAL),
+            _ => self.palette.text,
+        }
+    }
+
     pub const DARK: Self = look!(ORBITAAL_DARK, dark);
     pub const LIGHT: Self = look!(ORBITAAL_LIGHT, light);
     pub const CONTRAST: Self = look!(ORBITAAL_CONTRAST, contrast);
@@ -158,6 +169,30 @@ struct Shown {
 }
 
 impl Shown {
+    /// Keep both values in the existing display buffer, only when they fit
+    /// without further rounding. Formatted numbers never contain spaces.
+    fn show_previous(&mut self, old: &Self, font: Font, room: u32) {
+        if !self.number || !old.number || self.too_wide || old.too_wide {
+            return;
+        }
+        let arrow = if font.supports('→') {
+            " →"
+        } else if font.supports('›') {
+            " ›"
+        } else {
+            " ->"
+        };
+        let mut pair = old.text;
+        if pair.write_str(arrow).is_err() {
+            return;
+        }
+        let after = self.text.as_str();
+        let width = font.measure(pair.as_str()) + font.measure(" ") + font.measure(after);
+        if width <= room && write!(pair, " {after}").is_ok() {
+            self.text = pair;
+        }
+    }
+
     fn new(
         at: (usize, usize),
         result: Result<Value<'_>, CalculationError>,
@@ -247,6 +282,7 @@ fn calculate(
     visible: (usize, usize),
     font: Font,
     room: u32,
+    draft: Option<(Address, &str)>,
 ) -> Result<Vec<Shown>, CalculationError> {
     let mut cells = Vec::new();
     let formulas = || {
@@ -263,7 +299,10 @@ fn calculate(
     if count == 0 {
         return Ok(cells);
     }
-    let mut calculation = Calculation::new(|at| editor.input(at))?;
+    let mut calculation = Calculation::new(|at| match draft {
+        Some((source, text)) if source == at => Cell::Input(text),
+        _ => editor.input(at),
+    })?;
     cells.try_reserve_exact(count)?;
     for (place, at) in formulas() {
         let result = calculation.value(at);
@@ -275,6 +314,25 @@ fn calculate(
     Ok(cells)
 }
 
+/// Only valid numeric drafts in an editable input can stand in for the
+/// original. Do not predict a rejected edit or a change to a literal header.
+fn proposal(editor: &Editor) -> Option<(Address, &str)> {
+    let (row, column) = editor.cursor();
+    let at = Address::new(column, row + 1)?;
+    let Cell::Input(original) = editor.input(at) else {
+        return None;
+    };
+    let text = editor.draft()?;
+    if text == original
+        || editor.refusal().is_some()
+        || (editor.kind(column) == Some(Kind::Number) && parse_number(text).is_err())
+    {
+        return None;
+    }
+    typed_number(text)?.ok()?;
+    Some((at, text))
+}
+
 /// A copy, so that a frame does not keep the results of the editor borrowed.
 fn results(
     editor: &Editor,
@@ -282,6 +340,7 @@ fn results(
     visible: (usize, usize),
     font: Font,
     room: u32,
+    marks: &mut [u16; MAX_ROWS],
 ) -> Option<Vec<Shown>> {
     let mut results = editor.results.borrow_mut();
     let key = Some((
@@ -294,10 +353,31 @@ fn results(
     if results.key != key {
         // The old results free their memory first.
         *results = Results::default();
-        results.cells = calculate(editor, first, visible, font, room).ok();
+        results.cells = calculate(editor, first, visible, font, room, None).ok();
         results.key = key;
     }
     let cells = results.cells.as_ref()?;
+    // The preview takes the place of the frame copy. Same visible formulas
+    // and order, only the input to the calculation changes. The cache keeps
+    // the committed cells, also when the preview runs out of memory.
+    if let Some(draft) = proposal(editor) {
+        if let Ok(mut preview) = calculate(editor, first, visible, font, room, Some(draft)) {
+            for (new, old) in preview.iter_mut().zip(cells) {
+                let (row, column) = old.at;
+                if (usize::from(row), usize::from(column)) == editor.cursor() {
+                    *new = *old;
+                } else if new.text.as_str() != old.text.as_str()
+                    || new.number != old.number
+                    || new.cut != old.cut
+                    || new.error != old.error
+                {
+                    marks[usize::from(row)] |= 1 << column;
+                    new.show_previous(old, font, room);
+                }
+            }
+            return Some(preview);
+        }
+    }
     let mut copy = Vec::new();
     copy.try_reserve_exact(cells.len()).ok()?;
     copy.extend_from_slice(cells);
@@ -365,6 +445,55 @@ pub(crate) fn first(clicked: usize, cursor: usize, count: usize, visible: usize)
     clicked.min(high).max((cursor + 1).saturating_sub(visible))
 }
 
+/// A short reading of a direct calculation in this row. A column name
+/// alone would hide a change of row, or be ambiguous if repeated.
+fn named_pair(editor: &Editor, formula: &str, font: Font) -> Option<Line<128>> {
+    let expression = formula.trim_start().strip_prefix('=')?;
+    let (left, rest) = expression.split_at(expression.find(['+', '-', '*', '/'])?);
+    let operator = match rest.as_bytes()[0] {
+        b'*' => '×',
+        b'/' => '÷',
+        op => char::from(op),
+    };
+    let table = editor.table();
+    let address = |operand: &str| {
+        let mut name = Line::<4>::new();
+        for ch in operand.trim().chars().filter(|&ch| ch != '$') {
+            name.write_char(ch.to_ascii_uppercase()).ok()?;
+        }
+        Address::parse(name.as_str()).ok()
+    };
+    let header = |operand: &str| {
+        let at = address(operand)?;
+        if at.row() != editor.cursor().0 + 1 {
+            return None;
+        }
+        let label = table.cell(0, at.column())?.trim();
+        if address(label).is_some()
+            || !label.starts_with(char::is_alphabetic)
+            || !label.chars().all(|ch| ch == ' ' || ch.is_alphanumeric())
+            || (0..table.columns()).any(|col| {
+                col != at.column()
+                    && table.cell(0, col).is_some_and(|s| {
+                        s.trim()
+                            .chars()
+                            .flat_map(char::to_uppercase)
+                            .eq(label.chars().flat_map(char::to_uppercase))
+                    })
+            })
+        {
+            return None;
+        }
+        Some(label)
+    };
+    let mut line = Line::new();
+    write!(line, "{} {operator} {}", header(left)?, header(&rest[1..])?).ok()?;
+    line.as_str()
+        .chars()
+        .all(|ch| font.supports(ch))
+        .then_some(line)
+}
+
 /// The line above the grid: an address or a warning, a reason, and the text of the
 /// cell or the draft with its caret.
 struct Status<'a> {
@@ -372,17 +501,19 @@ struct Status<'a> {
     warning: bool,
     reason: Line<128>,
     text: &'a str,
+    reading: Option<Line<128>>,
     caret: Option<usize>,
 }
 
 impl<'a> Status<'a> {
-    fn new(editor: &'a Editor, results: &Option<Vec<Shown>>) -> Self {
+    fn new(editor: &'a Editor, results: &Option<Vec<Shown>>, font: Font) -> Self {
         let (row, column) = editor.cursor();
         let mut status = Self {
             address: Line::new(),
             warning: false,
             reason: Line::new(),
             text: "",
+            reading: None,
             caret: None,
         };
         let reason_line = &mut status.reason;
@@ -421,7 +552,12 @@ impl<'a> Status<'a> {
                     None if cell.is_some_and(|cell| cell.too_wide) => {
                         reason_line.write_str(UI.sheets_too_wide)
                     }
-                    None => Ok(()),
+                    None => {
+                        if cell.is_some_and(|cell| cell.number) {
+                            status.reading = named_pair(editor, status.text, font);
+                        }
+                        Ok(())
+                    }
                 }
             }
         };
@@ -440,6 +576,8 @@ pub struct Frame<'a> {
     editor: &'a Editor,
     /// None if memory ran out: every cell then shows its own text.
     results: Option<Vec<Shown>>,
+    /// A bit per column, computed once per frame, never per repaint tile.
+    references: [u16; MAX_ROWS],
     status: Status<'a>,
     font: Font,
     scale: Scale,
@@ -454,6 +592,37 @@ pub struct Frame<'a> {
     columns_visible: usize,
     first_row: usize,
     first_column: usize,
+}
+
+/// A proposed result has gaps on every side, unlike an input reference.
+fn dashed(canvas: &mut Canvas<'_>, place: Rect, edge: u32, color: u32) {
+    let dash = 4 * edge;
+    for x in (0..place.width).step_by((2 * dash) as usize) {
+        for y in [0, place.height - edge] {
+            canvas.fill_rect(
+                Rect::new(
+                    place.x + x as i32,
+                    place.y + y as i32,
+                    dash.min(place.width - x),
+                    edge,
+                ),
+                color,
+            );
+        }
+    }
+    for y in (0..place.height).step_by((2 * dash) as usize) {
+        for x in [0, place.width - edge] {
+            canvas.fill_rect(
+                Rect::new(
+                    place.x + x as i32,
+                    place.y + y as i32,
+                    edge,
+                    dash.min(place.height - y),
+                ),
+                color,
+            );
+        }
+    }
 }
 
 /// Shared by drawing and keyboard navigation before the first frame.
@@ -488,15 +657,32 @@ impl<'a> Frame<'a> {
         let cursor = editor.cursor();
         let first_row = first(editor.view().0, cursor.0, table.rows(), rows_visible);
         let first_column = first(editor.view().1, cursor.1, table.columns(), columns_visible);
+        let mut references = [0u16; MAX_ROWS];
         let results = results(
             editor,
             (first_row, first_column),
             (rows_visible, columns_visible),
             font,
             room,
+            &mut references,
         );
+        const _: () = assert!(nieuw_os_spreadsheet::MAX_COLUMNS == u16::BITS as usize);
+        if editor.draft().is_none()
+            && Address::new(cursor.1, cursor.0 + 1).is_some_and(|at| editor.has_formula(at))
+        {
+            let formula = table.cell(cursor.0, cursor.1).unwrap_or("");
+            reference_ranges(formula, |a, b| {
+                let left = a.column().min(b.column());
+                let right = a.column().max(b.column());
+                let mask = (u16::MAX << left) & (u16::MAX >> (15 - right));
+                for row in &mut references[a.row().min(b.row()) - 1..a.row().max(b.row())] {
+                    *row |= mask;
+                }
+            });
+        }
         Self {
-            status: Status::new(editor, &results),
+            references,
+            status: Status::new(editor, &results, font),
             editor,
             results,
             font,
@@ -612,6 +798,25 @@ impl<'a> Frame<'a> {
             canvas.fill_rect(hairline(place), palette.border);
             if selected {
                 canvas.stroke_rounded_rect(place, 0, 2 * self.scale, palette.accent);
+            } else if at.1 < u16::BITS as usize
+                && self
+                    .references
+                    .get(at.0)
+                    .is_some_and(|row| row & (1 << at.1) != 0)
+            {
+                // In the padding, a thin outline with a short second stroke.
+                // The selected cell has a solid double-width border instead.
+                let edge = self.scale.display();
+                let reference = look.reference();
+                if self.editor.draft().is_some() {
+                    dashed(canvas, place, edge, reference);
+                } else {
+                    canvas.stroke_rounded_rect(place, 0, edge, reference);
+                    canvas.fill_rect(
+                        Rect::new(place.x + edge as i32, place.y + edge as i32, 8 * edge, edge),
+                        reference,
+                    );
+                }
             }
             let room = place.width - 2 * pad as u32;
             let result = result(&self.results, at);
@@ -623,16 +828,28 @@ impl<'a> Frame<'a> {
             let number =
                 result.map_or_else(|| self.editor.is_number(at.0, at.1), |result| result.number);
             let marks: Line<48>;
-            let text = if number && text.1 {
+            let mut text = if number && text.1 {
                 marks = too_wide(self.font, room);
                 (marks.as_str(), false)
             } else {
                 text
             };
+            // Anchor the new result independently so its digits do not move
+            // when the previous result fits next to it.
+            let previous = result
+                .filter(|cell| cell.number)
+                .and_then(|_| text.0.rsplit_once(' '));
+            if let Some((_, after)) = previous {
+                text.0 = after;
+            }
             let mut x = place.x + pad;
             if number {
                 let mark = u32::from(text.1) * self.font.measure(MARK);
                 x += (room - self.font.measure(text.0) - mark) as i32;
+            }
+            if let Some((before, _)) = previous {
+                let left = x - (self.font.measure(" ") + self.font.measure(before)) as i32;
+                canvas.text(left, place.y + inset, before, self.font, palette.muted);
             }
             let color = if result.is_some_and(|result| result.error.is_some()) {
                 look.danger
@@ -654,6 +871,7 @@ impl<'a> Frame<'a> {
             warning,
             reason,
             text,
+            reading,
             caret,
         } = &self.status;
         let (palette, scale) = (&look.palette, self.scale);
@@ -681,7 +899,22 @@ impl<'a> Frame<'a> {
             // Not even room for the mark after a long reason.
             if room >= self.font.measure(MARK) {
                 let text = fit(text, self.font, room);
-                write(canvas, (x as i32, y), text, self.font, palette.text);
+                let height = self.font.height();
+                if let Some(label) = reading.as_ref().map(Line::as_str).filter(|label| {
+                    !text.1 && 2 * height <= self.line && self.font.measure(label) <= room
+                }) {
+                    let first = (top + (self.line - 2 * height) / 2) as i32;
+                    write(canvas, (x as i32, first), text, self.font, palette.text);
+                    canvas.text(
+                        x as i32,
+                        first + height as i32,
+                        label,
+                        self.font,
+                        palette.muted,
+                    );
+                } else {
+                    write(canvas, (x as i32, y), text, self.font, palette.text);
+                }
             }
             return;
         };

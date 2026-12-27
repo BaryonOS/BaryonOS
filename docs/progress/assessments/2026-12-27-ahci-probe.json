@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "2096144c792bfeb12cce8e1aa5c5cb2f0e8e43ff",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-probe",
+  "task": "Sample AHCI link state through a bounded read-only interface",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Six host tests include a replay of emulated ICH9 controller registers with and without a SATA disk. The library builds for freestanding x86-64 and AArch64. No kernel binding, disk identification, transfer, installation or physical acceptance is claimed."
+}
