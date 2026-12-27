@@ -646,7 +646,7 @@ class SignedPhysicalSupportTests(MatrixCase):
                                    lines=lines[:target] + ["INSTALL:TARGET:NVME:0000:01:00.0"] + lines[target + 1:])
         self.assertEqual(self.check()["supported"], 1)
         ahci.update(status="supported", evidence_level="physical", evidence=[name])
-        self.rejects("does not bind|physical evidence level lacks")
+        self.rejects(r"does not bind this profile/target/device \(HW-FR/ahci\)")
 
 
 if __name__ == "__main__":
