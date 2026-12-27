@@ -354,6 +354,9 @@ class Machine:
             self.pause(1)
             self.keys("end")
             self.keys("x")
+        # A live transcript may end between fields of an ACK or inside another line.
+        if b"SAVE:ACK:" in self.kernel():
+            raise ValueError("the desktop began acknowledging a save before Ctrl+S")
         self.keys("ctrl", "s")
         if usable:
             self.until(lambda: cold.product_acks(self.kernel()))
@@ -362,10 +365,21 @@ class Machine:
 
     def save_and_shutdown(self, number: int, usable: bool = True) -> tuple[list[dict], str]:
         acks = self.save(number, usable)
+        # F10 normally emits EXIT_SLOT. Finish the live checks before those exits.
+        saved = self.kernel()
+        while saved and not cold.normalise_serial(saved).endswith(b"\n"):
+            self.pause(0.1)
+            saved = self.kernel()
+        if cold.product_acks(saved, final=True) != acks:
+            raise ValueError("save acknowledgements changed before shutdown")
         self.keys("f10")
         self.until(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel())
         self.pause(1)
-        return acks, self.control.command("query-status")["status"]
+        status = self.control.command("query-status")["status"]
+        final = self.kernel()
+        if not final.startswith(saved) or b"SAVE:ACK:" in final[len(saved):]:
+            raise ValueError("save acknowledgements changed during shutdown")
+        return acks, status
 
 
 @contextlib.contextmanager
