@@ -461,6 +461,19 @@ class PagesSiteTests(unittest.TestCase):
             self.assertIn(target, parser.ids)
         self.assertIn('<meta name="robots" content="noindex">', page)
 
+    def test_unknown_address_offers_verified_help_without_scripts(self):
+        page = self.builder.render_assets()[SITE / "404.html"]
+        self.assertNotIn("<script", page)
+        main = page.split("<main", 1)[1].split("</main>", 1)[0]
+        for language in self.builder.active_languages():
+            with self.subTest(locale=language.code):
+                code = language.code
+                self.assertIn(f'<a lang="{code}" href="#help-{code}">{language.name}</a>', main)
+                block = main.split(f'<section lang="{code}"', 1)[1].split("</section>", 1)[0]
+                self.assertIn(f'<h2 id="help-{code}">{language.html("not_found.title")}</h2>', block)
+                self.assertIn(language.html("not_found.description"), block)
+                self.assertIn(f'href="{language.prefix}/docs/">{language.html("not_found.link")}', block)
+
     def test_website_font_covers_every_page_character(self):
         css = (SITE / "assets" / "site-4.css").read_text(encoding="utf-8")
         face = re.search(r"@font-face \{(.*?)\}", css, re.S).group(1)
@@ -569,6 +582,12 @@ class LanguageTests(unittest.TestCase):
 
     def use_temporary_site(self):
         self.builder.SITE = self.root / "site"
+
+    def test_unknown_address_does_not_label_an_english_fallback_as_dutch(self):
+        self.messages("nl", {"not_found.title": "Onbekende pagina", "not_found.link": "Onderwerpen"})
+        page = self.builder.render_assets()[SITE / "404.html"]
+        self.assertIn('href="#help-en"', page)
+        self.assertNotIn("help-nl", page)
 
     def test_old_address_requires_a_local_destination_and_verified_copy(self):
         messages = {"nav.contribute": "Meedoen", "contribute.description": "Deel ervaringen."}

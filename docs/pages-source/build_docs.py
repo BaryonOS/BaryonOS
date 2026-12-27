@@ -492,17 +492,32 @@ def sitemap(languages):
 
 
 def not_found_page(languages):
-    """The page the web server shows for an unknown address; English only, because it has no language of its own."""
+    """One static response serves unknown addresses in every language."""
     english = languages[0]
+    links, sections = [], []
+    for language in languages:
+        if not {"not_found.title", "not_found.description", "not_found.link"} <= language.translated.keys():
+            continue
+        code, html = language.code, language.html
+        links.append(f'<a lang="{code}" href="#help-{code}">{escape(language.name)}</a>')
+        sections.append(
+            f'<section lang="{code}" aria-labelledby="help-{code}">'
+            f'<h2 id="help-{code}">{html("not_found.title")}</h2>'
+            f'<div><p>{html("not_found.description")}</p>'
+            f'<a class="btn" href="{language.url("/docs/")}">{html("not_found.link")}[[i-fwd]]</a></div></section>'
+        )
+    layout = (SOURCE / "layout-4.html").read_text(encoding="utf-8")
+    layout = layout.replace('<script type="application/json" id="words">$words</script>\n$scripts', "")
     page = render_page(
-        LayoutTemplate((SOURCE / "layout-4.html").read_text(encoding="utf-8")), english, languages,
+        LayoutTemplate(layout), english, languages,
         route="/404.html",
         title=english.html("page.title", title=english.text("not_found.title")),
         heading=english.html("not_found.title"),
         description=english.html("not_found.description"),
-        body=simple_page(
-            english.html("not_found.title"), english.html("not_found.description"),
-            f'<p><a class="btn" href="/docs/">{english.html("not_found.link")}[[i-fwd]]</a></p>',
+        body=(
+            '<header class="head"><div class="wrap"><h1 id="h1">404</h1>'
+            f'<div class="row">{" ".join(links)}</div></div></header>\n'
+            '<div class="overview-text wrap">\n' + "\n".join(sections) + "\n</div>"
         ),
     )
     return page.replace('  <link rel="canonical"', '  <meta name="robots" content="noindex">\n  <link rel="canonical"', 1)
