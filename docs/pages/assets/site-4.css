@@ -6167,11 +6167,6 @@ footer .stack h3 {
 html:not(.js) :is(.btn:not(a), .spark, .ring .btn, .screen video) {
   display: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-}
 @media (max-width: 67.5em) {
   .menu a {
     padding: 0 9px;
