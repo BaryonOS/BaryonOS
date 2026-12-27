@@ -350,6 +350,16 @@ pub fn data(body: &[u8; SIZE], length: usize) -> &[u8] {
     &body[64..64 + length]
 }
 
+/// Only the additional personal slots require the paged store. Existing slots
+/// retain their bound for fixed-size app buffers and legacy media.
+pub(crate) fn stream_limit(object: u64) -> u64 {
+    if object < OBJECTS as u64 {
+        MAX_LENGTH as u64
+    } else {
+        crate::store::ONE_COMMIT
+    }
+}
+
 /// Strict structural validation of a request from `domain`. Returns the
 /// header only if every field is canonical for its operation. Cross-domain
 /// object selectors are rejected as Access before any state is consulted.
@@ -401,24 +411,23 @@ pub(crate) fn validate_for_volume(
     if length > DATA || body[64 + length..].iter().any(|byte| *byte != 0) {
         return Err(Status::Invalid);
     }
+    let limit = stream_limit(h.object);
     let base = h.object as usize == domain * PER_DOMAIN;
     let named =
         || h.name_length as usize == length && length <= NAME && valid_name(&body[64..64 + length]);
     let ok = match h.operation {
         STAT => h.revision == 0 && length == 0 && h.name_length == 0 && h.count == 0 && h.aux == 0,
-        BEGIN => h.count == 0 && h.aux as usize <= MAX_LENGTH && named(),
-        APPEND => h.count == 0 && h.name_length == 0 && length != 0 && h.aux < MAX_LENGTH as u64,
+        BEGIN => h.count == 0 && h.aux <= limit && named(),
+        APPEND => h.count == 0 && h.name_length == 0 && length != 0 && h.aux < limit,
         // `count` is `REPLACE` or 0.
-        COMMIT => {
-            h.count <= REPLACE && h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64
-        }
+        COMMIT => h.count <= REPLACE && h.name_length == 0 && length == 0 && h.aux <= limit,
         ABORT | DELETE | PURGE => h.count == 0 && h.name_length == 0 && length == 0 && h.aux == 0,
         READ => {
             // The requested maximum travels in `count`; no data is supplied.
             h.name_length as usize <= HISTORY
                 && length == 0
                 && (1..=DATA as u32).contains(&h.count)
-                && h.aux <= MAX_LENGTH as u64
+                && h.aux <= limit
         }
         RENAME => h.count == 0 && h.aux == 0 && named(),
         LIST => {
