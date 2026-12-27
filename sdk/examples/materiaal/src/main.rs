@@ -3,6 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Real CPL3 adapter. Only IPC endpoints are owned here; the compositor owns
 //! display, the isolated source owns raw PS/2, the volume service owns disk.
+use nieuw_os_sdk_runtime::app_control as app_stop;
 #[path = "../../system/src/support.rs"]
 mod support;
 #[path = "../../window-session/src/probe.rs"]
@@ -63,7 +64,7 @@ static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
 // Control can arrive during an IPC wait or a display pause, before Files rebinds.
 static HELD_OBJECT: AtomicU8 = AtomicU8::new(0);
 static HELD_EPOCH: AtomicU64 = AtomicU64::new(0);
-/// When the last request of init arrived.
+/// Issue tick of the pending stop, including when a read took it first.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 /// Another window size that a read found: it waits here, so a stop behind it is still seen.
 static RESIZE_ASKED: AtomicBool = AtomicBool::new(false);
@@ -219,11 +220,24 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                 fail(94);
             }
             match message.payload() {
-                &[asked] if asked != 0 => {
+                [STOP, bytes @ ..] => {
                     let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
-                    INIT_ASKED_AT.store(now, Relaxed);
-                    Some(asked)
+                    let sent = if support::word(656) == 1 {
+                        let at = app_stop::sent(bytes).unwrap_or_else(|| fail(94));
+                        // An expired request must not shorten a storage read.
+                        if !app_stop::current(at, now) {
+                            return None;
+                        }
+                        at
+                    } else if bytes.is_empty() {
+                        now
+                    } else {
+                        fail(94)
+                    };
+                    INIT_ASKED_AT.store(sent, Relaxed);
+                    Some(STOP)
                 }
+                &[asked] if asked != 0 => Some(asked),
                 bytes => {
                     let (object, epoch) =
                         volume_core::notice::confirmation(bytes).unwrap_or_else(|| fail(94));
@@ -663,6 +677,15 @@ pub extern "C" fn materiaal_main() -> ! {
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
             } else if message == STOP {
+                // StorageWait may have taken this request long before dispatch.
+                if window_session
+                    && !app_stop::current(
+                        INIT_ASKED_AT.load(Relaxed),
+                        native::monotonic_ticks().unwrap_or_else(|_| fail(96)),
+                    )
+                {
+                    continue;
+                }
                 // Closing an open project asks its service, which may be silent.
                 INIT_ASKED.store(STOP, Relaxed);
                 let stopped = app.stop_clean();

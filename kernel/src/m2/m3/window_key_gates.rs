@@ -387,10 +387,38 @@ pub(super) fn poll(s: &mut State) {
     if t.step != before {
         t.since = s.ticks;
     }
-    require(
-        t.step == Step::Done || s.ticks.saturating_sub(t.since) < PATIENCE || before == Step::Boot,
-        b"GATES_STUCK",
-    );
+    if before != Step::Boot && t.step != Step::Done && s.ticks.saturating_sub(t.since) >= PATIENCE {
+        stuck(t);
+    }
+}
+
+// The runner keeps only the first failure line. Include test coordinates, never messages.
+#[cold]
+fn stuck(t: &Test) -> ! {
+    let step: &[u8] = match t.step {
+        Step::Boot => b"BOOT",
+        Step::Locked => b"LOCKED",
+        Step::Opening => b"OPENING",
+        Step::Answer => b"ANSWER",
+        Step::Open => b"OPEN",
+        Step::Keys => b"KEYS",
+        Step::Serving => b"SERVING",
+        Step::Save => b"SAVE",
+        Step::Lock => b"LOCK",
+        Step::Ended => b"ENDED",
+        Step::SignIn => b"SIGN_IN",
+        Step::SignInEnded => b"SIGN_IN_ENDED",
+        Step::Done => b"DONE",
+    };
+    let mut line = serial::Line::new();
+    line.push(b"GATES_STUCK:RUN:")
+        .decimal(t.run)
+        .push(b":")
+        .push(step);
+    if t.step == Step::Save {
+        line.push(b":").decimal(u64::from(t.save.stage));
+    }
+    fail(line.as_bytes());
 }
 
 fn advance(s: &mut State, t: &mut Test) {

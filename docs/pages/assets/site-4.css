@@ -241,7 +241,8 @@ svg.i {
 .skip {
   position: fixed;
   left: 16px;
-  top: -80px;
+  top: 0;
+  translate: 0 -100%;
   z-index: 30;
   background: var(--act);
   color: var(--on-act);
@@ -249,7 +250,7 @@ svg.i {
   border-radius: 12px;
 }
 .skip:focus {
-  top: 12px;
+  translate: 0 12px;
 }
 .sky {
   position: fixed;
@@ -305,7 +306,7 @@ svg.i {
   left: 50%;
   translate: -50% 0;
   width: min(100% - 24px, 1240px);
-  height: 60px;
+  min-height: 60px;
   border-radius: 30px;
   display: flex;
   align-items: center;
@@ -316,6 +317,7 @@ svg.i {
   backdrop-filter: url(#lens) blur(7px) saturate(150%);
 }
 .brand {
+  line-height: 1.15;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -426,7 +428,7 @@ svg.i {
 }
 @media (max-width: 47.5em) {
   .bar > .glass:first-child {
-    height: 52px;
+    min-height: 52px;
   }
   .name {
     top: 72px;
@@ -530,6 +532,22 @@ svg.i {
 .label.may::before {
   border-top: 3px dashed var(--may);
   mask: none;
+}
+@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+  details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size calc(2 * var(--fast)) var(--ease),
+      opacity var(--fast) var(--ease),
+      content-visibility calc(2 * var(--fast)) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
 }
 .fold {
   border-top: 1px solid var(--hair);
@@ -962,6 +980,16 @@ svg.i {
   border-radius: 50%;
   z-index: 4;
 }
+body > .spark {
+  position: fixed;
+  pointer-events: none;
+  z-index: 21;
+}
+.spark:focus-visible {
+  color: var(--act);
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .spark::before {
   content: "";
   position: absolute;
@@ -977,6 +1005,9 @@ svg.i {
 .spark:hover::before,
 .spark:focus-visible::before {
   scale: 1.7;
+  opacity: 1;
+}
+.spark.on:focus-visible::before {
   opacity: 1;
 }
 .spark.on::before {
@@ -3080,11 +3111,9 @@ footer {
   @keyframes nearer {
     from {
       transform: perspective(1400px) translateY(56px) rotateX(9deg) scale(0.95);
-      opacity: 0.25;
     }
     to {
       transform: none;
-      opacity: 1;
     }
   }
 }
@@ -5179,8 +5208,9 @@ main {
   }
 }
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
-  .o-home .spark {
-    top: -18px;
+  .o-home .stick > .spark {
+    right: 14px;
+    top: 16px;
   }
 }
 .btn[aria-disabled="true"],
@@ -5929,6 +5959,8 @@ html:not(.js) .js-only {
   box-shadow: inset 0 0 0 1.5px var(--hair);
 }
 .menu {
+  flex-wrap: wrap;
+  justify-content: center;
   margin-left: auto;
 }
 .menu a {
@@ -6126,6 +6158,9 @@ html:not(.js) :is(.btn:not(a), .spark, .ring .btn, .screen video) {
   .top .all {
     display: none;
   }
+  .top button:not(.all) {
+    padding-inline: 6px;
+  }
   .bar .glass {
     justify-content: space-between !important;
     padding: 0 6px 0 16px !important;
@@ -6135,7 +6170,7 @@ html:not(.js) :is(.btn:not(a), .spark, .ring .btn, .screen video) {
   }
   .dock {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     position: fixed;
     z-index: 20;
     left: 12px;
@@ -6341,6 +6376,7 @@ html:not(.js) :is(.lock, .floor, .ver, .paste button, .hall .art) {
 }
 /* on a phone the hidden light stands beside the name it belongs to */
 .bar .glass > .spark {
+  flex: none;
   position: relative;
   inset: auto;
   min-height: 44px;
@@ -6360,6 +6396,27 @@ html:not(.js) :is(.lock, .floor, .ver, .paste button, .hall .art) {
   .dock a,
   .dock button {
     white-space: nowrap;
+  }
+}
+@media (max-width: 60em) and (min-height: 501px) {
+  .dock {
+    container: dock / inline-size;
+  }
+  .dock,
+  .dock :is(a, button) {
+    height: auto;
+    min-height: 62px;
+  }
+  .dock :is(a, button) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: center;
+  }
+}
+@container dock (width < 15rem) {
+  .dock :is(a, button) {
+    grid-column: span 2;
   }
 }
 /* longer words stay clear of the scene beside them */

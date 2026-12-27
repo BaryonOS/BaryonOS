@@ -107,6 +107,19 @@ fn a_controller_that_runs_already_stops_before_it_gets_dma() {
 }
 
 #[test]
+fn rejected_geometry_is_available_only_after_revocation() {
+    for stays_open in [false, true] {
+        let (_, seen, mut disk) = guarded(Controller::new(12, 125));
+        seen.borrow_mut().stays_open = stays_open;
+        seen.borrow_mut().wanted = false;
+        assert_eq!(disk.rejected_sector_bytes(), None);
+        assert_eq!(finish(&mut disk, 0), Err(Error::Invalid));
+        assert!(disk.device().is_none());
+        assert_eq!(disk.rejected_sector_bytes(), (!stays_open).then_some(4096));
+    }
+}
+
+#[test]
 fn another_disk_gets_one_read_and_nothing_else() {
     let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
     seen.borrow_mut().wanted = false;

@@ -231,7 +231,7 @@ def stopped(_case, serial, evidence):
 
 
 def no_token(reason: int):
-    """The support code must agree with the loader reason before any target scan."""
+    """The support code must agree with the refusal before any installer scan."""
     def check(_case, serial, evidence):
         found = steps(serial)
         passed = found == [START[0], f"INSTALLER:NO_TOKEN:{reason:020d}",
@@ -317,9 +317,10 @@ class Bench:
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
               random: bool = True, tpm: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0,
-              bus: str = "virtio") -> dict:
+              bus: str = "virtio", four_kn: bool = False) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
         With `ends` it is a start of an own medium that ends in the loader with that exit code."""
+        log = log or four_kn
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                    "-serial", "file:serial.txt", "-nic", "none", "-no-shutdown", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -351,6 +352,8 @@ class Bench:
             del command[place - 1:place + 1]
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}"]
         command += target_device(self.transport, with_medium)
+        if four_kn:
+            command[-1] += ",logical_block_size=4096,physical_block_size=4096"
         if tpm:
             command += tpm_args(self.tpm / self.control, self.directory)
         if ends:
@@ -383,6 +386,8 @@ class Bench:
         passed, error = check(None, result["serial"], result["evidence"])
         if not passed or not result["settle_completed"] or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")
+        if four_kn and (self.directory / "target.log").stat().st_size:
+            raise ValueError("the refused 4Kn disk received a write or flush")
         if log and medium.digest(own) != medium.digest(medium.OUT / own.name):
             raise ValueError(f"{name}: the medium was written")
         own.unlink(missing_ok=True)
@@ -656,6 +661,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "medium-nvme": pool.submit(other_bus, "nvme"),
                 "content": pool.submit(content), "no-token": pool.submit(early, "no-token", 2, random=False),
                 "no-tpm": pool.submit(early, "no-tpm", 1, tpm=False)}
+        if target != "virtio":
+            jobs["4kn"] = pool.submit(early, "4kn", 128, four_kn=True, bus="usb")
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]

@@ -294,7 +294,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         body=body,
         scripts="\n".join(
             f'<script src="/assets/{name}" defer></script>'
-            for name in ("site-4.js?v=1", *(["language.js?v=2"] if language_menu else []), *scripts)
+            for name in ("site-4.js?v=2", *(["language.js?v=2"] if language_menu else []), *scripts)
         ),
         **{f"{name}_url": language.url(address) for name, address in MAIN_PAGES.items()},
         **{f"at_{name}": current_page(route, address) for name, address in MAIN_PAGES.items()},

@@ -77,6 +77,16 @@ pub(in crate::m2) fn open_nvme(
         match disk.poll(clock.now()) {
             Ok(true) => break,
             Ok(false) => core::hint::spin_loop(),
+            Err(Error::Invalid)
+                if drive.is_none() && disk.rejected_sector_bytes() == Some(4096) =>
+            {
+                // The guard has revoked the route. Leave the target offline and
+                // report the refusal through the ordinary installer.
+                let r = runtime();
+                r.lanes[0].offline = -14;
+                r.target_sector_mismatch = true;
+                return;
+            }
             Err(_) => serial::fail(b"NVME_START"),
         }
     }

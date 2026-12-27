@@ -54,7 +54,11 @@ function paint() {
     $("#empty").hidden = !what.length;
   }
   all(".mark i").forEach((e, k) => e.classList.toggle("on", lights.includes(k)));
-  for (const e of all("[data-spark]")) e.classList.toggle("on", lights.includes(+e.dataset.spark));
+  for (const e of all("[data-spark]")) {
+    const on = lights.includes(+e.dataset.spark);
+    e.classList.toggle("on", on);
+    e.setAttribute("aria-pressed", String(on));
+  }
   const kept = [visit.photo && T.photo, visit.doc && T.document, lights.length && (lights.length > 1 ? T.lights.replace("#", lights.length) : T.light)].filter(Boolean),
     text = kept.join(", ") + ".";
   for (const box of all(".mem")) {
@@ -566,21 +570,27 @@ for (const e of all("[data-spark]"))
       lights = visit.lights || [];
     if (lights.includes(k)) return;
     const to = all(".mark i")[k].getBoundingClientRect(),
-      from = e.getBoundingClientRect(),
-      land = () => {
-        visit.lights = [...lights, k];
-        keep();
-        if (visit.lights.length < 3) return;
-        document.body.classList.add("together");
-        $(".name").textContent = $(".name").dataset.name;
-        setTimeout(() => document.body.classList.remove("together"), 2500);
-      };
-    if (calm.matches) return land();
+      from = e.getBoundingClientRect();
+    const light = document.createElement("span");
+    light.className = e.className;
+    visit.lights = [...lights, k];
+    keep();
+    if (visit.lights.length === 3) {
+      document.body.classList.add("together");
+      $(".name").textContent = $(".name").dataset.name;
+      setTimeout(() => document.body.classList.remove("together"), 2500);
+    }
+    if (calm.matches || to.bottom <= 0) return;
+    // The scene clips its children. Only the decorative light leaves it, never the focused button.
+    light.style.left = from.x + from.width / 2 + "px";
+    light.style.top = from.y + from.height / 2 + "px";
+    document.body.append(light);
     const move = (dx, dy, s) => ({ transform: `translate(${dx}px, ${dy}px) scale(${s})` });
-    e.animate(
+    const flight = light.animate(
       [{ transform: "none" }, move((to.x - from.x) * 0.4, (to.y - from.y) * 0.2 - 60, 1.5), move(to.x + to.width / 2 - from.x - from.width / 2, to.y + to.height / 2 - from.y - from.height / 2, 0.6)],
       { duration: 900, easing: "cubic-bezier(.4,0,.2,1)" },
-    ).onfinish = land;
+    );
+    flight.onfinish = flight.oncancel = () => light.remove();
   };
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") $(".name").textContent = "";
@@ -620,7 +630,14 @@ addEventListener(
   },
   { passive: true },
 );
-if (matchMedia("(max-width: 47.5em) and (max-aspect-ratio: 1/1)").matches) for (const e of all(".stage .spark")) $(".top .brand").after(e);
+// Keep the button above the scene artwork and text, even after rotating the device.
+const narrow = matchMedia("(max-width: 47.5em) and (max-aspect-ratio: 1/1)");
+for (const light of all(".stage .spark")) {
+  const scene = light.parentElement;
+  const place = () => (narrow.matches ? $(".top .brand") : scene).after(light);
+  narrow.addEventListener("change", place);
+  place();
+}
 
 motion();
 paint();

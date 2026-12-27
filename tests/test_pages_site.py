@@ -287,7 +287,7 @@ class PagesSiteTests(unittest.TestCase):
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
                 if path != SITE / "search" / "index.html":
                     self.assertEqual([s["src"] for s in executable],
-                                     ["/assets/site-4.js?v=1", "/assets/language.js?v=2"])
+                                     ["/assets/site-4.js?v=2", "/assets/language.js?v=2"])
 
     def test_sitemap_lists_each_page_except_the_moved_one(self):
         assets = self.builder.render_assets()
