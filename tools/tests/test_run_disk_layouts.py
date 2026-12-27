@@ -86,6 +86,28 @@ class SaveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     machine.save_and_shutdown(1, usable)
 
+    def test_partial_marker_must_resolve_before_ctrl_s(self):
+        for split in range(1, len(b"SAVE:ACK:")):
+            with self.subTest(split=split):
+                machine = self.machine()
+                machine.kernel = unittest.mock.Mock(side_effect=[b"READY\r\n" + self.ACK[:split],
+                                                                 b"READY\r\n" + self.ACK])
+                with self.assertRaises(ValueError):
+                    machine.save(1)
+                self.assertNotIn(unittest.mock.call("ctrl", "s"), machine.keys.call_args_list)
+
+    def test_partial_marker_can_resolve_to_an_unrelated_line(self):
+        machine = self.machine()
+        machine.kernel = unittest.mock.Mock(side_effect=[b"S", b"SYST", b"SYSTEM\n" + self.ACK,
+                                                         b"SYSTEM\n" + self.ACK])
+        self.assertEqual(machine.save(1), [dict(count=1, object=0, length=6)])
+
+    def test_save_cannot_replace_the_serial_prefix(self):
+        machine = self.machine()
+        machine.kernel = unittest.mock.Mock(side_effect=[b"READY\n", self.ACK, self.ACK])
+        with self.assertRaises(ValueError):
+            machine.save(1)
+
     def test_live_partial_line_and_no_save_are_allowed(self):
         machine = self.machine(b"WINDOW:INI", b"T\n" + self.ACK)
         self.assertEqual(machine.save_and_shutdown(1), ([dict(count=1, object=0, length=6)], "shutdown"))

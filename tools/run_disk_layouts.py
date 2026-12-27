@@ -354,14 +354,28 @@ class Machine:
             self.pause(1)
             self.keys("end")
             self.keys("x")
-        # A live transcript may end between fields of an ACK or inside another line.
-        if b"SAVE:ACK:" in self.kernel():
+        # Resolve only an ambiguous prefix of the marker, not unrelated live lines.
+        marker = b"SAVE:ACK:"
+        before = self.kernel()
+        while marker not in before:
+            tail = cold.normalise_serial(before).rpartition(b"\n")[2]
+            if not tail or not marker.startswith(tail):
+                break
+            self.pause(0.1)
+            current = self.kernel()
+            if not current.startswith(before):
+                raise ValueError("the serial transcript changed before Ctrl+S")
+            before = current
+        else:
             raise ValueError("the desktop began acknowledging a save before Ctrl+S")
         self.keys("ctrl", "s")
         if usable:
             self.until(lambda: cold.product_acks(self.kernel()))
         self.pause(1 if usable else 5)  # Time for a write that must not come.
-        return cold.product_acks(self.kernel())
+        saved = self.kernel()
+        if not saved.startswith(before):
+            raise ValueError("the serial transcript changed during the save")
+        return cold.product_acks(saved)
 
     def save_and_shutdown(self, number: int, usable: bool = True) -> tuple[list[dict], str]:
         acks = self.save(number, usable)
