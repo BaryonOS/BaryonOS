@@ -17,20 +17,6 @@ impl Keyboard {
         }
     }
 
-    pub fn is_down(&self, key: PhysicalKey) -> bool {
-        for (index, &word) in self.held.iter().enumerate() {
-            let mut bits = word;
-            while bits != 0 {
-                let usage = index as u8 * 32 + bits.trailing_zeros() as u8;
-                if physical(usage) == Some(key) {
-                    return true;
-                }
-                bits &= bits - 1;
-            }
-        }
-        false
-    }
-
     pub fn change(&mut self, usage: u8, down: bool) -> Option<KeyboardEvent> {
         let key = physical(usage)?;
         let (word, bit) = (&mut self.held[usize::from(usage / 32)], 1 << (usage % 32));

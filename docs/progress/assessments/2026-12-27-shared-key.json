@@ -5,5 +5,5 @@
   "branch": "codex/e-key-ownership",
   "task": "Preserve keyboard focus ownership until both input sources release a shared key",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Two input service regressions reproduce early release and transfer to a new focus across PS/2 and USB. Four x86 session smoke tests cover device availability. Physical input acceptance remains open."
+  "summary": "49/100 unchanged. Three input service regressions cover early release, focus transfer and decoder reset across PS/2 and USB. Four x86 session smoke tests cover device availability. Physical input acceptance remains open."
 }

@@ -360,6 +360,27 @@ fn shared_key_cannot_transfer_to_a_new_focus_on_partial_release() {
 }
 
 #[test]
+fn shared_key_stays_suppressed_across_decoder_reset() {
+    let mut m = Model::new();
+    m.start();
+    change_a(&mut m, false, true);
+    change_a(&mut m, true, true);
+    m.focus(202).unwrap();
+    m.sync().unwrap();
+    let cancel = m.peek(1);
+    m.ack(1, &cancel);
+    change_a(&mut m, true, false);
+    change_a(&mut m, false, true); // PS/2 typematic after reset
+    assert_eq!(number(m.peek(1).payload(), 24), 1);
+    change_a(&mut m, false, false);
+    change_a(&mut m, true, true);
+    assert_eq!(
+        m.peek(1).payload()[40..43],
+        [1, 1, ui_core::PhysicalKey::A as u8]
+    );
+}
+
+#[test]
 fn a_held_key_does_not_follow_the_focus_or_a_new_start() {
     for restart in [false, true] {
         let mut m = Model::new();

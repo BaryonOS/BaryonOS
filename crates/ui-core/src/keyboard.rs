@@ -307,10 +307,6 @@ impl Set1Keyboard {
     pub fn reset(&mut self) {
         *self = Self::new();
     }
-    /// Local state only. The router owns delivery across focus changes.
-    pub fn is_down(&self, key: PhysicalKey) -> bool {
-        self.down[key as usize]
-    }
     pub fn modifiers(&self) -> KeyboardModifiers {
         use PhysicalKey::*;
         KeyboardModifiers {
