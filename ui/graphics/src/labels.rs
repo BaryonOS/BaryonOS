@@ -632,6 +632,11 @@ catalog! {
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
     accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
     read_again: "Read again", "Opnieuw lezen";
+    sheet_use: "Use", "Gebruik";
+    sheet_leave: "Leave it", "Behoud";
+    sheet_target: "Set a goal", "Kies doel";
+    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
+    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
@@ -869,11 +874,10 @@ catalog! {
     ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
     ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";
     ins_d3_why: "Another drive has the same ID as the installation drive. Copies share this ID.", "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.";
-    sheet_use: "Use", "Gebruik";
-    sheet_leave: "Leave it", "Behoud";
-    sheet_target: "Set a goal", "Kies doel";
-    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
-    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
+    move_up: "Move up", "Naar boven";
+    move_down: "Move down", "Naar beneden";
+    tab_key: "Tab", "Tab";
+    escape_key: "Escape", "Escape";
 }
 
 /// The words of the current language. Read them again for every frame.

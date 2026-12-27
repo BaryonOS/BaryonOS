@@ -27,9 +27,12 @@ def main() -> int:
     features = "native"
     if "--test-save-conflict" in sys.argv:
         features += ",test-save-conflict"
-    command = ["cargo", "+1.100.0", "build", "--offline", "--locked", "--release",
+    # Share repeated machine sequences in the final Files binary. The pinned
+    # compiler and linker still enforce the same 192 KiB executable limit.
+    command = ["cargo", "+1.100.0", "rustc", "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", features,
-               "--bin", "materiaal-app", "--target", "x86_64-unknown-none"]
+               "--bin", "materiaal-app", "--target", "x86_64-unknown-none",
+               "--", "-C", "llvm-args=-enable-machine-outliner=always"]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
     return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
 
