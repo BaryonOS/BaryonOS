@@ -635,6 +635,9 @@ catalog! {
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_pin: "Pin", "Vastzetten";
+    sheets_unpin: "Unpin", "Losmaken";
+    sheets_pins_full: "3 pinned", "3 vast";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";

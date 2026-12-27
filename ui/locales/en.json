@@ -1918,6 +1918,18 @@
   "sheets_reopen": {
    "text": "Open it again from Files."
   },
+  "sheets_pin": {
+    "text": "Pin",
+    "context": "Pin this Sheets command to the window title"
+  },
+  "sheets_unpin": {
+    "text": "Unpin",
+    "context": "Remove this Sheets command from the window title"
+  },
+  "sheets_pins_full": {
+    "text": "3 pinned",
+    "context": "All three Sheets command slots are occupied"
+  },
   "sheets_keep": {
    "text": "Keep my text open",
    "context": "Button beside the one that discards the typed cells",

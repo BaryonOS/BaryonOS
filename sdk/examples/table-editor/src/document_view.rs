@@ -1,7 +1,7 @@
 //! The title of the open file, its questions and its menu around the [`Frame`] with
 //! the cells, in the colours of the system theme.
 use crate::{
-    document::{Action, Ask, Document, Notice, Target},
+    document::{Action, Ask, Document, Notice, Target, PIN_LIMIT},
     editor::FormulaGap,
     render::{fit, write, Frame, Gap, Line, Look},
 };
@@ -72,6 +72,9 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         Action::Discard => (None, l.editor_discard),
         Action::ReadNew => (None, l.sheets_read_new),
         // As in Files.
+        Action::Pin => (None, l.sheets_pin),
+        Action::Unpin => (None, l.sheets_unpin),
+        Action::PinsFull => (None, l.sheets_pins_full),
         Action::NextMatch => (None, l.setup_next),
         Action::Menu if ask == Some(Ask::Find) => (None, l.menu),
         Action::Menu => (None, "···"),
@@ -120,6 +123,7 @@ fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3
 
 pub struct View<'a> {
     find: Option<Rect>,
+    pins: [Option<(Action, Rect, bool)>; PIN_LIMIT],
     search: Option<(&'a str, Option<Action>)>,
     target: Option<[Line<96>; 3]>,
     cells: Option<Frame<'a>>,
@@ -131,8 +135,8 @@ pub struct View<'a> {
     ask: Option<Ask>,
     actions: &'static [Action],
     focus: Action,
-    /// Undo and redo have nothing to do.
-    unavailable: [Option<Action>; 2],
+    /// Unavailable choices remain visible in the menu and search.
+    unavailable: [Option<Action>; 3],
     width: u32,
     height: u32,
     scale: Scale,
@@ -184,6 +188,7 @@ impl<'a> View<'a> {
             .and_then(|proposal| cells.as_ref()?.gap(proposal));
         let mut view = Self {
             find: None,
+            pins: [None; PIN_LIMIT],
             search: (document.ask() == Some(Ask::Find))
                 .then(|| (document.menu_query(), document.menu_result())),
             target: if document.ask() == Some(Ask::Target) {
@@ -203,14 +208,14 @@ impl<'a> View<'a> {
             ask: document.ask(),
             actions: document.actions(),
             focus: document.focus(),
-            unavailable: [Action::Undo, Action::Redo]
+            unavailable: [Action::Undo, Action::Redo, Action::PinsFull]
                 .map(|action| (!document.is_available(action)).then_some(action)),
             width: width / scale,
             height: height / scale,
             scale,
         };
         if document.can_find() {
-            view.find = view.find_button();
+            view.title_controls(document);
         }
         view
     }
@@ -253,7 +258,7 @@ impl<'a> View<'a> {
     }
 
     /// The panel of a question, its padding, and whether the window is so low that the
-    /// first two of three choices stand beside each other.
+    /// choices stand in pairs.
     fn panel(&self) -> (u32, u32, u32, u32, u32, bool) {
         let width = self
             .width
@@ -314,8 +319,9 @@ impl<'a> View<'a> {
         let (x, top, width, _, pad, low) = self.panel();
         let (index, inner) = (index as u32, width - 2 * pad);
         let half = (inner - tokens::SPACE_3) / 2;
-        let pair = low && self.actions.len() == 3;
+        let pair = low && self.actions.len() >= 3;
         let (row, column, width) = match index {
+            _ if low && self.actions.len() == 4 => (index / 2, index % 2, half),
             0 | 1 if pair => (0, index, half),
             _ => (index - u32::from(pair), 0, inner),
         };
@@ -369,11 +375,17 @@ impl<'a> View<'a> {
         {
             return Some(Target::Find);
         }
+        for &(action, rect, enabled) in self.pins.iter().flatten() {
+            if rect.contains(x as i32, y as i32) {
+                return enabled.then_some(Target::Pinned(action));
+            }
+        }
         let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32));
         if let Some(at) = at {
             let action = self.actions[at];
-            return (action != Action::UseTarget || self.target_visible())
-                .then_some(Target::Action(action));
+            return (action != Action::PinsFull
+                && (action != Action::UseTarget || self.target_visible()))
+            .then_some(Target::Action(action));
         }
         let cells = self.cells.as_ref()?;
         let y = y.checked_sub(window::BAR_HEIGHT * self.scale)?;
@@ -418,7 +430,8 @@ impl<'a> View<'a> {
             }
             let rect = self.button(index);
             if canvas.bounds().intersects(grown(rect, 4 * self.scale)) {
-                self.choice(&mut canvas, rect, *action);
+                let enabled = !self.unavailable.contains(&Some(*action));
+                self.choice(&mut canvas, rect, *action, enabled);
             }
         }
     }
@@ -431,24 +444,52 @@ impl<'a> View<'a> {
         (self.button(0).x as u32 / self.scale).saturating_sub(tokens::SPACE_2)
     }
 
-    // Use only empty space. Never move a control or shorten either title line.
-    fn find_button(&self) -> Option<Rect> {
+    fn title_notice(&self) -> Option<&'static str> {
+        match self.notice {
+            Some(notice) => Some(words(notice, &UI)),
+            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
+            // Like its name: only in the test profile, so not translated.
+            None => self.sample.then_some("Not saved after restart."),
+        }
+    }
+
+    // Reserve both title lines and the magnifier before offering any pins.
+    fn title_controls<T: Transport>(&mut self, document: &Document<'_, T>) {
         let start = window::BAR_INSET_START + TITLE_SYMBOL + window::BAR_GAP;
-        let x = self.title_end().checked_sub(button::HEIGHT)?;
-        let room = x.checked_sub(start + tokens::SPACE_2)? * self.scale;
-        let name = self.font(Size::Body, Weight::Semibold).measure(self.name);
-        let status = self.notice.map_or(0, |notice| {
-            self.font(Size::Small, Weight::Regular)
-                .measure(words(notice, &UI))
+        let font = self.font(Size::Body, Weight::Semibold);
+        let name = font.measure(self.name);
+        let status = self.title_notice().map_or(0, |text| {
+            self.font(Size::Small, Weight::Regular).measure(text)
         });
-        (name.max(status) <= room).then(|| {
-            self.physical(
-                x,
-                (window::BAR_HEIGHT - button::HEIGHT) / 2,
-                button::HEIGHT,
-                button::HEIGHT,
-            )
-        })
+        let left = start + self.scale.cover(name.max(status)) + tokens::SPACE_2;
+        let right = self.title_end();
+        if left + button::HEIGHT > right {
+            return;
+        }
+        let x = right - button::HEIGHT;
+        let y = (window::BAR_HEIGHT - button::HEIGHT) / 2;
+        self.find = Some(self.physical(x, y, button::HEIGHT, button::HEIGHT));
+        if document.pinned().is_empty() {
+            return;
+        }
+        // Keep pins stationary as the save status changes under the title.
+        let small = self.font(Size::Small, Weight::Regular);
+        let reserved = [UI.editor_unsaved, UI.fs_saving, UI.fs_saved_device]
+            .into_iter()
+            .fold(name.max(status), |width, text| {
+                width.max(small.measure(text))
+            });
+        let mut left = start + self.scale.cover(reserved) + tokens::SPACE_2;
+        for (i, &action) in document.pinned().iter().enumerate() {
+            let label = choice(action, None, &UI).1;
+            let width = 2 * button::INSET + self.scale.cover(font.measure(label));
+            if left + width + tokens::SPACE_2 > x {
+                break;
+            }
+            let bounds = self.physical(left, y, width, button::HEIGHT);
+            self.pins[i] = Some((action, bounds, document.is_available(action)));
+            left += width + tokens::SPACE_2;
+        }
     }
 
     fn bar(&self, canvas: &mut Canvas<'_>) {
@@ -467,12 +508,12 @@ impl<'a> View<'a> {
             let y = rect.y + ((rect.height - size) / 2) as i32;
             canvas.symbol(Rect::new(x, y, size, size), Symbol::Search, ink);
         }
-        let status = match self.notice {
-            Some(notice) => Some(words(notice, &UI)),
-            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
-            // Like its name: only in the test profile, so not translated.
-            None => self.sample.then_some("Not saved after restart."),
-        };
+        for &(action, rect, enabled) in self.pins.iter().flatten() {
+            if rect.intersects(canvas.bounds()) {
+                self.choice(canvas, rect, action, enabled);
+            }
+        }
+        let status = self.title_notice();
         let small = self.font(Size::Small, Weight::Regular);
         let symbol_x = window::BAR_INSET_START;
         let mut x = symbol_x + TITLE_SYMBOL + window::BAR_GAP;
@@ -618,7 +659,7 @@ impl<'a> View<'a> {
         }
     }
 
-    fn choice(&self, canvas: &mut Canvas<'_>, rect: Rect, action: Action) {
+    fn choice(&self, canvas: &mut Canvas<'_>, rect: Rect, action: Action, enabled: bool) {
         let scale = self.scale;
         let (symbol, label) = choice(action, self.ask, &UI);
         let radius = button::RADIUS * scale;
@@ -626,7 +667,7 @@ impl<'a> View<'a> {
             canvas.rounded_rect(rect, radius, self.look.primary);
             self.look.primary_text
         } else {
-            self.secondary(canvas, rect, !self.unavailable.contains(&Some(action)))
+            self.secondary(canvas, rect, enabled)
         };
         let focus = if self.focus == Action::UseTarget && !self.target_visible() {
             Action::Keep
@@ -642,7 +683,7 @@ impl<'a> View<'a> {
             );
         }
         // Two choices of the menu stand beside each other.
-        let (inset, size) = if self.ask == Some(Ask::Menu) {
+        let (inset, size) = if matches!(self.ask, Some(Ask::Menu | Ask::Find)) {
             (tokens::SPACE_2, Size::Small)
         } else {
             (button::INSET, Size::Body)
@@ -742,6 +783,7 @@ mod tests {
     ) -> View<'static> {
         View {
             find: None,
+            pins: [None; PIN_LIMIT],
             search: None,
             target: None,
             cells: None,
@@ -753,7 +795,7 @@ mod tests {
             ask,
             actions,
             focus: Action::Keep,
-            unavailable: [None; 2],
+            unavailable: [None; 3],
             width: 320,
             height,
             scale: scale.into(),
@@ -787,7 +829,10 @@ mod tests {
     #[test]
     fn every_choice_of_every_question_is_whole_in_the_smallest_window() {
         use Action::*;
-        let questions: [(Ask, &[Action]); 5] = [
+        let questions: [(Ask, &[Action]); 8] = [
+            (Ask::Find, &[Menu, NextMatch, Pin, Keep]),
+            (Ask::Find, &[Menu, NextMatch, Unpin, Keep]),
+            (Ask::Find, &[Menu, NextMatch, PinsFull, Keep]),
             (Ask::Target, &[UseTarget, NextTarget, Keep]),
             (Ask::Close, &[Save, Keep, Discard]),
             (Ask::Close, &[Keep, Discard]),
@@ -839,7 +884,7 @@ mod tests {
                     }
                     let (symbol, label) = choice(*action, Some(ask), &UI);
                     let (inset, size) = match ask {
-                        Ask::Menu => (tokens::SPACE_2, Size::Small),
+                        Ask::Menu | Ask::Find => (tokens::SPACE_2, Size::Small),
                         _ => (button::INSET, Size::Body),
                     };
                     let icon = symbol.map_or(0, |_| button::ICON + button::GAP);
@@ -874,7 +919,7 @@ mod tests {
                 let rect = Rect::new(0, 0, room, button::HEIGHT * scale);
                 let mut pixels = std::vec![0; (rect.width * rect.height) as usize];
                 let mut canvas = Canvas::new(rect, &mut pixels).unwrap();
-                view.choice(&mut canvas, rect, Action::Keep);
+                view.choice(&mut canvas, rect, Action::Keep, true);
                 // The columns from `from` to `to`, below the outline.
                 let empty = |from: u32, to: u32| {
                     let row = |y: u32| (from..to).map(move |x| (y * room + x) as usize);

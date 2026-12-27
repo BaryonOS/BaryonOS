@@ -57,6 +57,9 @@ pub enum Ask {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     NextMatch,
+    Pin,
+    Unpin,
+    PinsFull,
     Target,
     NextTarget,
     UseTarget,
@@ -74,6 +77,7 @@ pub enum Action {
     Redo,
 }
 
+pub const PIN_LIMIT: usize = 3;
 const MENU_LEN: usize = 8;
 const QUERY_LIMIT: usize = 24;
 
@@ -110,6 +114,7 @@ pub enum Target {
     UseGap,
     LeaveGap,
     Action(Action),
+    Pinned(Action),
     /// A cell, and the first row and column in view.
     Cell((usize, usize), (usize, usize)),
 }
@@ -132,6 +137,7 @@ struct Goal {
 pub struct Document<'a, T> {
     query: alloc::string::String,
     result: usize,
+    pins: [Action; PIN_LIMIT],
     goal: Goal,
     cells: Editor,
     session: Option<DocumentSession<'a, T>>,
@@ -181,6 +187,7 @@ impl<'a, T: Transport> Document<'a, T> {
         Self {
             query: alloc::string::String::new(),
             result: 0,
+            pins: [Action::Keep; PIN_LIMIT],
             goal: Goal::default(),
             cells: read(b"").unwrap_or_else(|_| unreachable!("an empty table is valid")),
             session: None,
@@ -329,6 +336,15 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    /// Window-local until personal preferences are available. Keep is never a command.
+    pub fn pinned(&self) -> &[Action] {
+        &self.pins[..self
+            .pins
+            .iter()
+            .position(|a| *a == Action::Keep)
+            .unwrap_or(PIN_LIMIT)]
+    }
+
     fn matches(&self) -> impl Iterator<Item = Action> + '_ {
         // Collapse spaces for ranking without changing what the person typed.
         let mut bytes = [0; QUERY_LIMIT];
@@ -348,10 +364,19 @@ impl<'a, T: Transport> Document<'a, T> {
         for (i, &action) in actions.iter().enumerate() {
             if action != Action::Keep {
                 let label = crate::document_view::choice(action, Some(Ask::Menu), &UI).1;
-                ranks[i] = match_rank(label.as_bytes(), &bytes[..len]);
+                ranks[i] = if len == 0 {
+                    Some(
+                        self.pinned()
+                            .iter()
+                            .position(|a| *a == action)
+                            .unwrap_or(PIN_LIMIT) as u8,
+                    )
+                } else {
+                    match_rank(label.as_bytes(), &bytes[..len])
+                };
             }
         }
-        (0..=2).flat_map(move |rank| {
+        (0..=PIN_LIMIT as u8).flat_map(move |rank| {
             actions
                 .iter()
                 .enumerate()
@@ -454,11 +479,24 @@ impl<'a, T: Transport> Document<'a, T> {
             Some(Ask::Target) if self.goal.options[1].is_some() => &[UseTarget, NextTarget, Keep],
             Some(Ask::Target) => &[UseTarget, Keep],
             Some(Ask::Menu) => self.menu_actions(),
-            Some(Ask::Find) => match self.matches().count() {
-                0 => &[Keep],
-                1 => &[Menu, Keep],
-                _ => &[Menu, NextMatch, Keep],
-            },
+            Some(Ask::Find) => {
+                let Some(result) = self.menu_result() else {
+                    return &[Keep];
+                };
+                let many = self.matches().nth(1).is_some();
+                match (
+                    self.pinned().contains(&result),
+                    self.pinned().len() == PIN_LIMIT,
+                    many,
+                ) {
+                    (true, _, false) => &[Menu, Unpin, Keep],
+                    (true, _, true) => &[Menu, NextMatch, Unpin, Keep],
+                    (_, true, false) => &[Menu, PinsFull, Keep],
+                    (_, true, true) => &[Menu, NextMatch, PinsFull, Keep],
+                    (_, _, false) => &[Menu, Pin, Keep],
+                    (_, _, true) => &[Menu, NextMatch, Pin, Keep],
+                }
+            }
             None => {
                 // The words of a problem need the room of the menu button.
                 let menu = self.write
@@ -481,6 +519,8 @@ impl<'a, T: Transport> Document<'a, T> {
     /// A choice that is not available stays visible, but cannot be chosen.
     pub fn is_available(&self, action: Action) -> bool {
         match action {
+            Action::PinsFull => false,
+            Action::Target => self.menu_actions().contains(&action),
             Action::Undo => self.cells.can_replay(false),
             Action::Redo => self.cells.can_replay(true),
             _ => true,
@@ -490,6 +530,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.pins.fill(Action::Keep);
         self.cancel_goal();
         self.cancel_search();
         self.retry_read = 0;
@@ -517,6 +558,9 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Files opened `object` here as it is at `revision`, or gave the right to
     /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
+        if !write || self.given.is_none_or(|old| old.object != object) {
+            self.pins.fill(Action::Keep);
+        }
         self.cancel_goal();
         self.cancel_search();
         let given = Given {
@@ -902,6 +946,16 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn click(&mut self, target: Option<Target>, right: bool) {
         self.cells.drop_accent();
         match target {
+            Some(Target::Pinned(action))
+                if !right
+                    && self.can_find()
+                    && self.pinned().contains(&action)
+                    && self.menu_actions().contains(&action)
+                    && self.is_available(action) =>
+            {
+                self.question(Ask::Menu);
+                self.choose(action);
+            }
             Some(Target::Find) if !right && self.can_find() => {
                 self.query.clear();
                 self.show_matches();
@@ -957,6 +1011,22 @@ impl<'a, T: Transport> Document<'a, T> {
         }
         self.changes += 1;
         if self.ask == Some(Ask::Find) {
+            if matches!(action, Action::Pin | Action::Unpin) {
+                if let Some(result) = self.menu_result() {
+                    if let Some(index) = self.pinned().iter().position(|a| *a == result) {
+                        self.pins[index..].rotate_left(1);
+                        self.pins[PIN_LIMIT - 1] = Action::Keep;
+                        self.focus = Action::Pin;
+                    } else if let Some(slot) = self.pins.iter_mut().find(|a| **a == Action::Keep) {
+                        *slot = result;
+                        self.focus = Action::Unpin;
+                    }
+                    // Empty search is ordered by pin, so the current result can move.
+                    let index = self.matches().position(|a| a == result);
+                    self.result = index.unwrap_or(0);
+                }
+                return;
+            }
             if action == Action::NextMatch {
                 self.cycle_match(false);
                 return;
@@ -989,7 +1059,7 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.goal = Goal::default();
             }
             Action::Keep => self.goal = Goal::default(),
-            Action::NextMatch => unreachable!(),
+            Action::Pin | Action::Unpin | Action::PinsFull | Action::NextMatch => unreachable!(),
             Action::Menu => self.menu(),
             Action::InsertRow => self.press(PhysicalKey::Insert, false, false),
             Action::InsertColumn => self.press(PhysicalKey::Insert, true, false),
@@ -1147,6 +1217,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// End the right on the open file and keep nothing of it. Files can have given
     /// another right already, so the request names this one.
     fn empty(&mut self, notice: Option<Notice>) {
+        self.pins.fill(Action::Keep);
         self.query.clear();
         self.goal = Goal::default();
         self.retry_read = 0;
