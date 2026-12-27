@@ -406,7 +406,8 @@ class RetiredQueueCleanupTests(TestCase):
                 api, output = FakeApi(), io.StringIO()
                 argv = ["--cleanup-retired-groups"] + (["--apply"] if apply else [])
                 with mock.patch.dict(cleanup.os.environ, {
-                        "GITHUB_EVENT_PATH": "cleanup-event.json", "GH_TOKEN": "test-token", "REPO": REPO}), \
+                        "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_EVENT_PATH": "cleanup-event.json",
+                        "GH_TOKEN": "test-token", "REPO": REPO}, clear=True), \
                         mock.patch("builtins.open", mock.mock_open(read_data=json.dumps(activity()))), \
                         mock.patch.object(cleanup, "client", return_value=(api.get, api.post)), \
                         contextlib.redirect_stdout(output):
