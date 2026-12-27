@@ -208,6 +208,11 @@ def main() -> int:
     options = parser.parse_args()
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("VM-FR requires a private build in this checkout")
+    case = "1080" if options.full_hd else "720"
+    if options.cancel:
+        case = "cancel-full-hd" if options.full_hd else "cancel"
+    summary = install.rpb.OUT / f"vm-fr-{case}.json"
+    summary.unlink(missing_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="vm-fr-install-", dir=BUILD / "run"))
     profile = "VM-FR installer cancellation" if options.cancel else "VM-FR installer target discovery"
     report = {"profile": profile, "passed": False}
@@ -219,6 +224,9 @@ def main() -> int:
     except Exception as error:
         report["error"] = report_error(error)
     save_json(directory / "report.json", report)
+    # Keep launch arguments, temporary paths and backend logs with the local run.
+    save_json(summary, {key: value for key, value in report.items()
+                        if key not in ("command", "backend")})
     print(f"{profile}: passed={report['passed']} report={directory.name}/report.json")
     return 0 if report["passed"] else 1
 

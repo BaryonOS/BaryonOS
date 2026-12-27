@@ -1300,9 +1300,13 @@ tar() { echo extracted; exit 99; }
             'cp -R "$product/esp-desktop/." "$scan/"',
             'cp "$product/d1.elf" "$scan/kernel.elf"',
             'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+            'python3 -B -u tools/run_vm_fr_install.py --cancel',
+            'python3 -B -u tools/run_vm_fr_install.py',
+            'python3 -B -u tools/run_vm_fr_install.py --full-hd',
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
-        for case in ("desktop-release", "install-empty", "install-usb-nvme"):
+        for case in ("desktop-release", "install-empty", "install-usb-nvme",
+                     "vm-fr-cancel", "vm-fr-720", "vm-fr-1080"):
             for selection in ("path", "required-paths"):
                 self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"][selection].splitlines())
 
