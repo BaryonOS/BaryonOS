@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "f1da9d38bd744685ded04168a71025a62e1a7a65",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-menu-tree",
+  "task": "Describe visible desktop panels in the shell accessibility tree",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host checks cover the window menu, notifications, window switcher and open-window search in SEM1. The native VM opened and dismissed all four panels. A session-authorised reader and human testing remain open under U04."
+}
