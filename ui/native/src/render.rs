@@ -739,6 +739,7 @@ pub enum Error {
 /// Snapshot borrows immutable data owned by the process. Construct it once per
 /// frame: visible-line indexing is O(document bytes), not repeated per tile.
 pub struct Frame<'a> {
+    position: Label,
     status: (&'static str, Rect),
     view: View<'a>,
     layout: Layout,
@@ -839,6 +840,7 @@ impl<'a> Frame<'a> {
         let layout =
             Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
+            position: Label::new(),
             status: ("", layout.status),
             view,
             layout,
@@ -874,6 +876,70 @@ impl<'a> Frame<'a> {
         }
         frame.status = frame.fit_status();
         frame
+    }
+
+    /// Files adds cursor information below the document message when it fits.
+    pub fn for_files(view: View<'a>) -> Self {
+        let mut frame = Self::new(view);
+        let layout = &frame.layout;
+        if view.screen == Screen::Editor
+            && layout.status.height >= 48
+            && !matches!(view.status, Status::Saving { .. })
+            && wrapped_lines(
+                frame.status_text(),
+                layout.editor.width,
+                view.viewport.scale(),
+            ) <= 1
+        {
+            frame.prepare_position();
+        }
+        frame
+    }
+    /// One-based logical lines and columns, counting Unicode scalars, not
+    /// bytes or soft wraps. Collect once before the frame's tiles are drawn.
+    fn prepare_position(&mut self) {
+        let Some(contents) = self.view.contents else {
+            return;
+        };
+        let caret = self.view.caret;
+        let selection = text::selection(self.view.anchor, caret);
+        let (mut line, mut column, mut selected, mut total) = (1, 1, 0, 0);
+        for (at, ch) in contents.char_indices() {
+            total += 1;
+            if selection.contains(&at) {
+                selected += 1;
+            }
+            if at < caret {
+                if ch == '\n' {
+                    line += 1;
+                    column = 1;
+                } else {
+                    column += 1;
+                }
+            }
+        }
+        let scale = self.view.viewport.scale();
+        let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
+        let label = &mut self.position;
+        for (name, value) in [
+            (UI.compare_line, Some(line)),
+            (UI.editor_column, Some(column)),
+            (UI.switch_selected, (selected != 0).then_some(selected)),
+            (UI.editor_characters, Some(total)),
+        ] {
+            let Some(value) = value else { continue };
+            let saved = label.len;
+            if saved > 0 {
+                label.text(" · ");
+            }
+            label.text(name).text(" ").number(value);
+            if label.full
+                || font.measure(label.as_str()) > self.layout.editor.width * scale.factor()
+            {
+                label.len = saved;
+                break;
+            }
+        }
     }
     pub fn generation(&self) -> u64 {
         self.view.generation
@@ -1443,6 +1509,14 @@ impl<'a> Frame<'a> {
             status_width,
             status_ink,
         );
+        if self.position.len != 0 {
+            paint.small(
+                d::PAD,
+                viewport.logical_height() - 19,
+                self.position.as_str(),
+                p.muted,
+            );
+        }
         if let Status::Saving { completed, total } = self.view.status {
             let width = if total == 0 {
                 0

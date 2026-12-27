@@ -380,20 +380,23 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
 ];
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct PaintDamage(Option<Rect>);
+pub struct PaintDamage {
+    content: Option<Rect>,
+    status: Option<Rect>,
+}
 impl PaintDamage {
     pub fn intersects(self, x: u32, y: u32, width: u32, height: u32) -> bool {
-        self.0.is_some_and(|rect| {
-            rect.intersects(Rect {
-                x,
-                y,
-                width,
-                height,
-            })
-        })
+        let tile = Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        self.content.is_some_and(|rect| rect.intersects(tile))
+            || self.status.is_some_and(|rect| rect.intersects(tile))
     }
     fn include(&mut self, rect: Rect) {
-        self.0 = Some(match self.0 {
+        self.content = Some(match self.content {
             None => rect,
             Some(old) => {
                 let x = old.x.min(rect.x);
@@ -540,7 +543,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             scroll: 0,
             generation: 1,
             dirty: true,
-            paint_damage: PaintDamage(Some(viewport.bounds())),
+            paint_damage: PaintDamage {
+                content: Some(viewport.bounds()),
+                status: None,
+            },
             render_exhausted: false,
             input_epoch,
             awaiting_input: false,
@@ -836,7 +842,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.focus = Focus::Refresh;
             self.pressed = None;
         }
-        self.paint_damage = PaintDamage(Some(self.viewport.bounds()));
+        self.paint_damage = PaintDamage {
+            content: Some(self.viewport.bounds()),
+            status: None,
+        };
         self.invalidate_generation()
     }
     fn invalidate_generation(&mut self) -> Result<(), Error> {
@@ -3244,6 +3253,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             .saturating_add(1)
             .saturating_sub(self.scroll)
             .min(layout.rows());
+        // Edits can change the counts below the status even without a new message.
+        if layout.status.height >= 48 {
+            // Keep the intervening unchanged rows reusable.
+            self.paint_damage.status = Some(
+                Rect {
+                    x: layout.editor.x,
+                    width: layout.editor.width,
+                    ..layout.status
+                }
+                .physical(self.viewport.scale()),
+            );
+        }
         // Keep the union until the whole current frame has been acknowledged.
         // Superseding a partially painted frame must not retain its stale rows.
         if bottom > top {
