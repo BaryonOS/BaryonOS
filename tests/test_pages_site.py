@@ -211,7 +211,7 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn('<noscript>', search)
         self.assertIn('href="/docs/#topics"', search)
         self.assertIn("script-src 'self'", search)
-        self.assertIn('<script src="/assets/search.js?v=site-search-2" defer></script>', search)
+        self.assertIn('<script src="/assets/search.js?v=site-search-3" defer></script>', search)
         self.assertNotIn("search.js", status + overview)
         self.assertNotIn("fetch(", script)
 
@@ -221,6 +221,23 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertIn(f'"route":"{self.builder.topic_route(slug)}"', script)
                 self.assertIn(f'"title":"{title}"', script)
+
+    def test_search_uses_only_pages_in_the_selected_language(self):
+        assets = self.builder.render_assets()
+        for language in self.builder.active_languages():
+            with self.subTest(locale=language.code):
+                folder = SITE / language.prefix.strip("/")
+                page = self.pages[folder / "search/index.html"]
+                self.assertIn(f'href="{language.prefix}/search/"', self.pages[folder / "docs/index.html"])
+                self.assertIn(f'href="{language.prefix}/docs/#topics"', page)
+                self.assertNotIn('name="q"', page)
+                suffix = "" if language.english else "-" + language.code
+                script = assets[SITE / "assets" / f"search{suffix}.js"]
+                self.assertNotIn("fetch(", script)
+                routes = set(re.findall(r'"route":"([^"]+)"', script))
+                self.assertEqual(routes, {language.prefix + route for route in [*language.bodies, "/docs/"]})
+                for slug in self.builder.TOPICS:
+                    self.assertIn(language.text(f"topic.{slug}.title"), script)
 
     def test_faq_uses_native_disclosures(self):
         faq = self.pages[SITE / "docs" / "faq" / "index.html"]
@@ -285,9 +302,11 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                if path != SITE / "search" / "index.html":
-                    self.assertEqual([s["src"] for s in executable],
-                                     ["/assets/site-4.js?v=2", "/assets/language.js?v=2"])
+                expected = ["/assets/site-4.js?v=2", "/assets/language.js?v=2"]
+                if path.parent.name == "search":
+                    suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
+                    expected.append(f"/assets/search{suffix}.js?v=site-search-3")
+                self.assertEqual([s["src"] for s in executable], expected)
 
     def test_sitemap_lists_each_page_except_the_moved_one(self):
         assets = self.builder.render_assets()
@@ -688,7 +707,9 @@ class LanguageTests(unittest.TestCase):
         self.use_temporary_site()
         self.assertEqual(self.run_main()[0], 0)
         (self.locales / "nl" / "topics" / "privacy.html").unlink()
+        (self.builder.SITE / "assets/search-nl.js").write_text("obsolete", encoding="utf-8")
         code, output = self.run_main("--check")
+        self.assertIn("Stale or unexpected visitor page: assets/search-nl.js", output)
         self.assertEqual(code, 1)
         self.assertIn("Stale or unexpected visitor page: nl/docs/privacy/index.html", output)
 

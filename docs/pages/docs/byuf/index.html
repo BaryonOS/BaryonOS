@@ -87,31 +87,9 @@
 <section id="why" class="chap wide" data-p aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Fast to change, slow to recover</h2>
-<p>.byuf wins when you change something, and loses when it has to recover. Everything here takes less than a quarter of a second.</p></header>
-<div class="measures">
-<div>
-<h3>Changing one table</h3>
-<ul>
-<li class="own"><span>.byuf</span><i><b class="w6"></b></i><em>6 ms</em></li>
-<li><span>Ordinary folder</span><i><b class="w10"></b></i><em>10 ms</em></li>
-<li><span>Compressed folder</span><i><b class="w107"></b></i><em>107 ms</em></li></ul></div>
-<div>
-<h3>Recovering after an interrupted save</h3>
-<ul>
-<li class="own"><span>.byuf</span><i><b class="w211"></b></i><em>211 ms</em></li>
-<li><span>Ordinary folder</span><i><b class="w5"></b></i><em>5 ms</em></li>
-<li><span>Compressed folder</span><i><b class="w8"></b></i><em>8 ms</em></li></ul></div></div>
-<div class="under">
-<details class="fold">
-<summary>Why a file format of our own?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
+<h2 id="h-why">Why a file format of our own?</h2>
 <p>One file for one thing. Its parts travel with it, and so do its locks. The system keeps earlier versions beside it.</p>
-<p>Other systems do not know a new file format, so exporting to an ordinary format is part of it. An ordinary file is better for a text that everybody must be able to open, or a photo for another program.</p></div></details>
-<details class="fold">
-<summary>How was this measured?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>One test project of about 48 MB on a development computer, with a research version of .byuf. A folder is also faster to read, and both a folder and an archive are faster to search. Neither of them was encrypted.</p></div></details></div></div></section>
+<p>Other systems do not know a new file format, so exporting to an ordinary format is part of it. An ordinary file is better for a text that everybody must be able to open, or a photo for another program.</p></header></div></section>
 <section id="old" class="chap wide" data-p aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">

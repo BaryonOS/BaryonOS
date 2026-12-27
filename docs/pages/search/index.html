@@ -6,6 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Find a project page by question, capability, evidence level or technical term.">
   <link rel="canonical" href="https://baryonos.org/search/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/search/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/search/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/search/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/search/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/search/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/search/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
@@ -46,17 +52,17 @@
 <form class="site-search js-only" role="search">
 <label for="site-search-input">Search the Baryon OS site</label>
 <div class="search-control">
-<input id="site-search-input" name="q" type="search" autocomplete="off" spellcheck="true" aria-describedby="search-help">
+<input id="site-search-input" type="search" autocomplete="off" spellcheck="false" aria-describedby="search-help">
 <button class="btn" type="submit"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg>Search</button>
 </div>
 <p class="quiet" id="search-help">Use an everyday question or a technical term, such as <em>Can I install it?</em>, <em>app permissions</em> or <em>NAS</em>. Your browser does the searching itself, in a small list that comes with this page. What you type is not sent.</p>
 </form>
 <noscript>
-<p class="res">Searching needs a small script. Without scripts, <a href="/docs/#topics">all subjects</a> are listed on one page.</p>
+<p class="res">Searching needs a small script. Without scripts, <a href="/docs/#topics">All subjects</a></p>
 </noscript>
 <section class="found" aria-labelledby="search-results-title">
 <h2 id="search-results-title">Results</h2>
-<p id="search-result-status" aria-live="polite">Type a word or a question to search every page.</p>
+<p id="search-result-status" aria-live="polite" data-count="Pages shown: #" data-none="No page matches. This is the whole list.">Type a word or a question to search every page.</p>
 <ol id="search-result-list" class="subjects"></ol>
 </section>
 </div>
@@ -96,14 +102,14 @@
 </nav>
 <nav id="langs" popover aria-label="Language"><div class="pagelist"><ul>
 <li><a href="/search/" lang="en" hreflang="en" aria-current="true">English</a></li>
-<li><a href="/nl/" lang="nl" hreflang="nl">Nederlands</a></li>
-<li><a href="/de/" lang="de" hreflang="de">Deutsch</a></li>
-<li><a href="/fr/" lang="fr" hreflang="fr">Français</a></li>
-<li><a href="/es/" lang="es" hreflang="es">Español</a></li>
+<li><a href="/nl/search/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/search/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/search/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/search/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=2" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/search.js?v=site-search-2" defer></script>
+<script src="/assets/search.js?v=site-search-3" defer></script>
 </body>
 </html>

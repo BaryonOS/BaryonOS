@@ -306,6 +306,114 @@ fn usb_and_ps2_devices_work_side_by_side() {
     assert_eq!(m.next().unwrap().payload()[42..44], [0, 1]);
 }
 
+fn change_a(m: &mut Model, usb: bool, down: bool) {
+    if usb {
+        m.change([1, KEY_A, u8::from(down), 0]).unwrap();
+    } else {
+        m.key(if down { 0x1e } else { 0x9e });
+    }
+}
+
+#[test]
+fn shared_key_is_released_only_by_the_last_keyboard() {
+    let a = ui_core::PhysicalKey::A as u8;
+    for usb_first in [false, true] {
+        for usb_up_first in [false, true] {
+            let mut m = Model::new();
+            m.start();
+            change_a(&mut m, usb_first, true);
+            assert_eq!(m.typed(), Some((1, a, 0)));
+            change_a(&mut m, !usb_first, true);
+            assert_eq!(m.typed(), None);
+            change_a(&mut m, usb_up_first, false);
+            assert_eq!(m.typed(), None, "the other keyboard still holds A");
+            change_a(&mut m, !usb_up_first, false);
+            assert_eq!(m.typed(), Some((3, a, 0)));
+            assert_eq!(m.typed(), None);
+            change_a(&mut m, usb_first, true);
+            assert_eq!(m.typed(), Some((1, a, 0)));
+        }
+    }
+}
+
+#[test]
+fn shared_key_cannot_transfer_to_a_new_focus_on_partial_release() {
+    for usb_first in [false, true] {
+        let mut m = Model::new();
+        m.start();
+        change_a(&mut m, usb_first, true);
+        change_a(&mut m, !usb_first, true);
+        m.focus(202).unwrap();
+        // Re-press on one keyboard while the other still holds the old focus's key.
+        change_a(&mut m, usb_first, false);
+        change_a(&mut m, usb_first, true);
+        assert_eq!(number(m.peek(1).payload(), 24), 1);
+        change_a(&mut m, usb_first, false);
+        change_a(&mut m, !usb_first, false);
+        assert_eq!(number(m.peek(1).payload(), 24), 1);
+        change_a(&mut m, !usb_first, true);
+        assert_eq!(
+            m.peek(1).payload()[40..43],
+            [1, 1, ui_core::PhysicalKey::A as u8]
+        );
+    }
+}
+
+#[test]
+fn lost_ps2_break_allows_usb_but_never_transfers_a_repeat() {
+    let a = ui_core::PhysicalKey::A as u8;
+    for usb_held in [false, true] {
+        let mut m = Model::new();
+        m.start();
+        change_a(&mut m, false, true);
+        if usb_held {
+            change_a(&mut m, true, true);
+        }
+        m.sync().unwrap();
+        m.next().unwrap(); // cancellation
+        if usb_held {
+            change_a(&mut m, true, false);
+        }
+        for _ in 0..2 {
+            change_a(&mut m, true, true);
+            assert_eq!(m.typed(), Some((1, a, 0)));
+            change_a(&mut m, false, true); // no old PS/2 make or repeat
+            assert_eq!(m.typed(), None);
+            change_a(&mut m, true, false);
+            assert_eq!(m.typed(), Some((3, a, 0)));
+        }
+        change_a(&mut m, true, true);
+        change_a(&mut m, false, false); // delayed break cannot release USB
+        assert_eq!(m.typed(), Some((1, a, 0)));
+        assert_eq!(m.typed(), None);
+        change_a(&mut m, true, false);
+        assert_eq!(m.typed(), Some((3, a, 0)));
+        change_a(&mut m, false, true);
+        assert_eq!(m.typed(), Some((1, a, 0)));
+    }
+}
+
+#[test]
+fn shared_key_stays_suppressed_across_decoder_reset() {
+    let mut m = Model::new();
+    m.start();
+    change_a(&mut m, false, true);
+    change_a(&mut m, true, true);
+    m.focus(202).unwrap();
+    m.sync().unwrap();
+    let cancel = m.peek(1);
+    m.ack(1, &cancel);
+    change_a(&mut m, true, false);
+    change_a(&mut m, false, true); // PS/2 typematic after reset
+    assert_eq!(number(m.peek(1).payload(), 24), 1);
+    change_a(&mut m, false, false);
+    change_a(&mut m, true, true);
+    assert_eq!(
+        m.peek(1).payload()[40..43],
+        [1, 1, ui_core::PhysicalKey::A as u8]
+    );
+}
+
 #[test]
 fn a_held_key_does_not_follow_the_focus_or_a_new_start() {
     for restart in [false, true] {
@@ -420,6 +528,29 @@ fn a_full_queue_does_not_leave_a_key_down() {
     m.change([1, KEY_A, 1, 0]).unwrap();
     m.next().unwrap(); // the cancellation
     assert_eq!(m.typed(), Some((1, ui_core::PhysicalKey::A as u8, 0)));
+}
+
+#[test]
+fn usb_backslash_stays_down_until_both_usages_are_released() {
+    let key = ui_core::PhysicalKey::Backslash as u8;
+    for (first, second) in [(0x31, 0x32), (0x32, 0x31)] {
+        for (up, last) in [(first, second), (second, first)] {
+            let mut m = Model::new();
+            m.start();
+            m.change([1, first, 1, 0]).unwrap();
+            assert_eq!(m.typed(), Some((1, key, 0)));
+            for (usage, down) in [(first, 1), (second, 1), (second, 1), (up, 0), (up, 0)] {
+                m.change([1, usage, down, 0]).unwrap();
+                assert_eq!(m.typed(), None);
+            }
+            m.change([1, last, 0, 0]).unwrap();
+            assert_eq!(m.typed(), Some((3, key, 0)));
+            m.change([1, last, 0, 0]).unwrap();
+            assert_eq!(m.typed(), None);
+            m.change([1, first, 1, 0]).unwrap();
+            assert_eq!(m.typed(), Some((1, key, 0)));
+        }
+    }
 }
 
 #[test]

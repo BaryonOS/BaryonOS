@@ -38,6 +38,7 @@ enum Ask {
     Verify(AuthRequest),
     Activate(AuthRequest),
     Enrol,
+    Extend,
     Confirm,
     List,
     Lock,
@@ -68,7 +69,7 @@ struct Desk<C> {
     /// The person asked for the list while something else ran.
     list: bool,
     /// The service has a password or a recovery key of a new account.
-    enrolling: bool,
+    enrolling: Option<u64>,
     stopped: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
@@ -78,6 +79,7 @@ struct Desk<C> {
 enum Answer {
     Broker(BrokerReply),
     Key(Bytes, usize),
+    Extension(Option<(u8, u64)>),
     Created(AccountId),
     Failed(EnrolFailure),
     Accounts(Option<RetryPolicy>),
@@ -95,7 +97,7 @@ impl<C: Channel> Broker<C> {
             pending: None,
             message: [0; SIZE],
             list: false,
-            enrolling: false,
+            enrolling: None,
             stopped: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
@@ -121,6 +123,7 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
                     core::str::from_utf8(&text[..length]).unwrap_or(""),
                 )),
+                Some(Answer::Extension(answer)) => shell.extension_reply(answer),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
                 Some(Answer::Unread) => shell.accounts_reply(None),
@@ -164,7 +167,7 @@ impl<C: Channel> Desk<C> {
     /// Whatever ran is over for the screen; the service must end it as well.
     fn withdraw(&mut self) {
         self.list |= matches!(&self.pending, Some(Pending { ask: Ask::List, .. }));
-        self.enrolling = false;
+        self.enrolling = None;
         self.ask(Ask::Lock, |id| {
             wire::request(wire::LOCK, id, &(Reason::User as u64).to_le_bytes())
         });
@@ -200,7 +203,7 @@ impl<C: Channel> Desk<C> {
                     )))
                 }
                 Some(Ask::List) => self.list = true,
-                _ if enrolling => return Some(Answer::Failed(EnrolFailure::Rejected)),
+                _ if enrolling.is_some() => return Some(Answer::Failed(EnrolFailure::Rejected)),
                 _ => {}
             }
         }
@@ -256,7 +259,7 @@ impl<C: Channel> Desk<C> {
             _ => AuthFailure::ServiceFailure,
         };
         match (pending.ask, status) {
-            (Ask::Verify(_) | Ask::Enrol | Ask::Confirm | Ask::List, wire::BUSY) => {
+            (Ask::Verify(_) | Ask::Enrol | Ask::Extend | Ask::Confirm | Ask::List, wire::BUSY) => {
                 self.again(pending)
             }
             (Ask::Verify(request), wire::GRANTED) => {
@@ -276,18 +279,35 @@ impl<C: Channel> Desk<C> {
                 Some(Answer::Key(text, extra.len()))
             }
             (Ask::Enrol, _) => {
-                self.enrolling = false;
+                self.enrolling = None;
                 Some(Answer::Failed(if status == wire::UNAVAILABLE {
                     EnrolFailure::Unavailable
                 } else {
                     EnrolFailure::Rejected
                 }))
             }
+            (Ask::Extend, wire::GRANTED) if !self.stopped => {
+                let [count @ 1..=10, ticks @ ..] = extra else {
+                    return Some(Answer::Failed(EnrolFailure::Rejected));
+                };
+                let until = ticks
+                    .try_into()
+                    .ok()
+                    .map(u64::from_le_bytes)
+                    .and_then(|ticks| ticks.checked_mul(10));
+                Some(match until {
+                    Some(ms) if ms > self.now => Answer::Extension(Some((*count, ms))),
+                    _ => Answer::Failed(EnrolFailure::Rejected),
+                })
+            }
+            // ENROL can reach the service a few ticks after the screen started its clock.
+            (Ask::Extend, wire::INVALID) if !self.stopped => Some(Answer::Extension(None)),
+            (Ask::Extend, _) => Some(Answer::Failed(EnrolFailure::Rejected)),
             (Ask::Confirm, wire::INVALID) if matches!(extra, [1..=8]) => {
                 Some(Answer::Failed(EnrolFailure::Group(extra[0])))
             }
             (Ask::Confirm, _) => {
-                self.enrolling = false;
+                self.enrolling = None;
                 let account = extra.try_into().ok().map(u64::from_le_bytes);
                 Some(match account.and_then(AccountId::new) {
                     Some(id) if status == wire::GRANTED => Answer::Created(id),
@@ -400,18 +420,32 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
         let mut desk = self.0.borrow_mut();
         let sent =
             desk.free() && desk.ask(Ask::Enrol, |id| wire::enrol(id, name.as_bytes(), secret));
-        desk.enrolling |= sent;
+        if sent {
+            desk.enrolling = Some(desk.last);
+        }
         asked(sent, EnrolFailure::Unavailable)
+    }
+    fn extend(&mut self) -> Result<(), EnrolFailure> {
+        let mut desk = self.0.borrow_mut();
+        let enrol = desk.enrolling.ok_or(EnrolFailure::Rejected)?;
+        asked(
+            desk.free()
+                && desk.ask(Ask::Extend, |id| {
+                    wire::request(wire::EXTEND, id, &enrol.to_le_bytes())
+                }),
+            EnrolFailure::Rejected,
+        )
     }
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
         let mut desk = self.0.borrow_mut();
-        let sent =
-            desk.enrolling && desk.free() && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
+        let sent = desk.enrolling.is_some()
+            && desk.free()
+            && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
         asked(sent, EnrolFailure::Rejected)
     }
     fn abandon(&mut self) {
         let mut desk = self.0.borrow_mut();
-        if desk.enrolling {
+        if desk.enrolling.is_some() {
             desk.withdraw();
         }
     }
@@ -451,10 +485,11 @@ pub mod native {
             if pid == 0 || message.sender() != pid {
                 return message.tag() == AUTH_TAG;
             }
-            if message.tag() == AUTH_TAG && message.cap_count() == 0 {
-                if message.payload().len() == SIZE {
-                    self.answer.borrow_mut().copy_from_slice(message.payload());
-                }
+            if message.tag() == AUTH_TAG
+                && message.cap_count() == 0
+                && message.payload().len() == SIZE
+            {
+                self.answer.borrow_mut().copy_from_slice(message.payload());
             }
             true
         }
@@ -509,7 +544,7 @@ mod tests {
         let mut desk = broker.0.borrow_mut();
         assert!(desk.turn(0).is_none());
         assert!(desk.ask(Ask::Enrol, |id| wire::enrol(id, b"name", b"a password")));
-        desk.enrolling = true;
+        desk.enrolling = Some(desk.last);
         assert!(desk.turn(1).is_none() && desk.channel.sent == 1);
         drop(desk);
         broker
@@ -530,6 +565,58 @@ mod tests {
             &[],
         )));
         desk.turn(2)
+    }
+
+    #[test]
+    fn extra_time_is_bound_to_the_original_enrolment_and_the_latest_request() {
+        let broker = asked();
+        let reply = |id, extra: &[u8]| {
+            Zeroizing::new(wire::reply(
+                wire::EXTEND,
+                id,
+                wire::GRANTED,
+                wire::Snapshot {
+                    state: auth_core::State::Locked as u8,
+                    flags: 0,
+                    failures: 0,
+                    retry_after_ms: 0,
+                },
+                extra,
+            ))
+        };
+        let original = {
+            let mut desk = broker.0.borrow_mut();
+            assert!(matches!(
+                answered(&mut desk, wire::GRANTED),
+                Some(Answer::Key(..))
+            ));
+            desk.last
+        };
+        for count in 1..=2 {
+            (&broker).extend().unwrap();
+            let mut desk = broker.0.borrow_mut();
+            assert!(
+                matches!(wire::parse(&desk.message), Some(wire::Request::Extend {enrol}) if enrol == original)
+            );
+            assert!(desk.turn(3).is_none());
+            let mut extra = [count; 9];
+            extra[1..].copy_from_slice(&120_000u64.to_le_bytes());
+            let id = desk.last;
+            desk.channel.answer = Some(reply(id - 1, &extra));
+            assert!(desk.turn(4).is_none());
+            desk.channel.answer = Some(reply(id, &extra));
+            assert!(
+                matches!(desk.turn(5), Some(Answer::Extension(Some((n, 1_200_000)))) if n == count)
+            );
+        }
+        (&broker).extend().unwrap();
+        let mut desk = broker.0.borrow_mut();
+        assert!(desk.turn(6).is_none());
+        desk.channel.answer = Some(reply(desk.last, &[3; 8]));
+        assert!(matches!(
+            desk.turn(7),
+            Some(Answer::Failed(EnrolFailure::Rejected))
+        ));
     }
 
     #[test]

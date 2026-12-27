@@ -3,7 +3,7 @@
 use super::{Damage, Scene};
 use crate::input::Queue;
 use nieuw_os_graphics::Rect;
-use ui_core::PhysicalKey;
+use ui_core::{KeyboardModifiers, PhysicalKey};
 
 impl Scene {
     pub(super) fn app_board(&self) -> Option<Rect> {
@@ -39,18 +39,23 @@ impl Scene {
         }
     }
     /// A whole key for the app that the board was open for, or nothing.
-    pub fn type_into_front(&self, key: PhysicalKey, shift: bool, queues: &mut [Queue]) {
+    pub fn type_into_front(
+        &self,
+        key: PhysicalKey,
+        modifiers: KeyboardModifiers,
+        queues: &mut [Queue],
+    ) {
         if !self.shell.blocks_apps()
             && self.focused_visible()
             && self.shell.front() == Some(self.focused)
         {
-            queues[self.focused].push_tap(key, shift);
+            queues[self.focused].push_tap(key, modifiers);
         }
     }
     /// A held key waits for the app, or it would go on after the finger is gone.
     pub fn repeat_into_front(&self, key: PhysicalKey, queues: &mut [Queue]) {
         if !queues[self.focused].has_pending() {
-            self.type_into_front(key, false, queues);
+            self.type_into_front(key, KeyboardModifiers::default(), queues);
         }
     }
 }
