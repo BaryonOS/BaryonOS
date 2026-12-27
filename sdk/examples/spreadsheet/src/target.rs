@@ -44,7 +44,7 @@ fn inverse(op: char, right: bool, want: i128, other: i128, step: Step) -> Option
         ('/', true) => (other.checked_mul(SCALE)?, want),
         _ => return None,
     };
-    if d == 0 || (n != 0 && (n < 0) != (d < 0)) {
+    if d == 0 {
         return None;
     }
     let unit = match step {
@@ -52,7 +52,16 @@ fn inverse(op: char, right: bool, want: i128, other: i128, step: Step) -> Option
         Step::Cents => SCALE / 100,
     };
     let divisor = d.checked_abs()?.checked_mul(unit)?;
-    let count = n.checked_abs()?.checked_add(divisor / 2)? / divisor;
+    let magnitude = n.checked_abs()?;
+    // The limit applies to the proposed input. A tie at half a step below
+    // zero rounds to zero, which still has to improve the actual result.
+    let count = if (n < 0) == (d < 0) {
+        magnitude.checked_add(divisor / 2)? / divisor
+    } else if magnitude <= divisor / 2 {
+        0
+    } else {
+        return None;
+    };
     Value::from_raw(count.checked_mul(unit)?)
 }
 

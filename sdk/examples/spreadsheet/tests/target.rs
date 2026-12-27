@@ -95,3 +95,29 @@ fn unavailable_without_a_numeric_result() {
         );
     }
 }
+
+#[test]
+fn nonnegative_limit_applies_after_rounding_the_input() {
+    for (column, goal) in [(0, "1.5"), (1, "1.995")] {
+        let options = choices(["2", "2", "=A2+B2"], goal);
+        let change = options
+            .iter()
+            .flatten()
+            .find(|p| p.cell == at(column))
+            .unwrap();
+        assert_eq!((change.to, change.gives.value), (n("0"), n("2")));
+    }
+    assert_eq!(choices(["2", "2", "=A2+B2"], "1.499"), [None; 2]);
+    assert!(choices(["2", "2", "=A2+B2"], "1.994")
+        .iter()
+        .flatten()
+        .all(|p| p.cell != at(1)));
+    // A negative divisor can also give an inverse of exactly half a step below zero.
+    let [Some(change), Some(_)] = choices(["2", "-2", "=A2*B2"], "1") else {
+        panic!()
+    };
+    assert_eq!(
+        (change.cell, change.to, change.gives.value),
+        (at(0), n("0"), n("0"))
+    );
+}
