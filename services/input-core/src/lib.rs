@@ -15,6 +15,10 @@ use ui_core::{
 };
 use wire::{Change, Operation, Request};
 
+const PS2_KEY: u8 = 1;
+const USB_KEY: u8 = 2;
+const PS2_SUPPRESSED: u8 = 4;
+
 pub const MAX_CLIENTS: usize = 8;
 pub const QUEUE_CAPACITY: usize = 16;
 
@@ -136,6 +140,8 @@ pub struct Service {
     keyboard: Set1Keyboard,
     mouse: Ps2Mouse,
     usb_keyboard: hid::Keyboard,
+    // Source bits for each PhysicalKey (repr u8). Ownership outlives decoder resets.
+    key_sources: [u8; 256],
     usb_buttons: u8,
     ps2_buttons: u8,
     /// Held PS/2 buttons that no longer count, until that mouse reports them up.
@@ -204,6 +210,7 @@ impl Service {
             keyboard: Set1Keyboard::new(),
             mouse: Ps2Mouse::new(),
             usb_keyboard: hid::Keyboard::new(),
+            key_sources: [0; 256],
             usb_buttons: 0,
             ps2_buttons: 0,
             ps2_ignored: 0,
@@ -411,6 +418,13 @@ impl Service {
             return Err(Error::CounterExhausted);
         }
         if reset_decoder {
+            // The break may be lost. Ignore PS/2 repeats until a real break,
+            // without making the USB keyboard wait for a disconnected device.
+            for held in &mut self.key_sources {
+                if *held & PS2_KEY != 0 {
+                    *held = (*held & !PS2_KEY) | PS2_SUPPRESSED;
+                }
+            }
             self.keyboard.reset();
             self.mouse.reset();
         }
@@ -462,7 +476,7 @@ impl Service {
         }
         if status & 0x20 == 0 {
             match self.keyboard.feed(byte) {
-                Ok(Some(input)) => self.route_key(input)?,
+                Ok(Some(input)) => self.route_key(PS2_KEY, input)?,
                 Ok(None) => {}
                 Err(_) => return self.source_fault(Error::DecodeFault),
             }
@@ -480,7 +494,33 @@ impl Service {
         Ok(())
     }
 
-    fn route_key(&mut self, input: KeyboardEvent) -> Result<(), Error> {
+    fn route_key(&mut self, source: u8, input: KeyboardEvent) -> Result<(), Error> {
+        use ui_core::KeyAction;
+        let held = &mut self.key_sources[input.key as usize];
+        if *held & PS2_SUPPRESSED != 0 {
+            if source == PS2_KEY {
+                if input.action != KeyAction::Release {
+                    return Ok(());
+                }
+                *held &= !PS2_SUPPRESSED;
+            } else if *held == PS2_SUPPRESSED && input.action == KeyAction::Press {
+                // Retire only the cancelled router token. No release goes to a client.
+                self.router.route_key(KeyboardEvent {
+                    action: KeyAction::Release,
+                    ..input
+                });
+            }
+        }
+        match input.action {
+            KeyAction::Press | KeyAction::Repeat => *held |= source,
+            KeyAction::Release => {
+                *held &= !source;
+                if *held & (PS2_KEY | USB_KEY) != 0 {
+                    return Ok(());
+                }
+            }
+            KeyAction::Pulse => {}
+        }
         if let Some(routed) = self.router.route_key(input) {
             self.enqueue(routed.token(), Event::Key(routed.into_event()))?;
         }
@@ -517,7 +557,7 @@ impl Service {
         };
         match change {
             Change::Key(usage, down) => match self.usb_keyboard.change(usage, down) {
-                Some(input) => self.route_key(input),
+                Some(input) => self.route_key(USB_KEY, input),
                 None => Ok(()),
             },
             Change::Button(button, down) => {
@@ -538,7 +578,7 @@ impl Service {
                 self.reset_input(CancelReason::SourceLost, false)?;
                 for usage in 0..=u8::MAX {
                     if let Some(input) = self.usb_keyboard.change(usage, false) {
-                        self.route_key(input)?;
+                        self.route_key(USB_KEY, input)?;
                     }
                 }
                 self.usb_buttons = 0;

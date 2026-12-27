@@ -16,6 +16,10 @@ pub enum Key {
     Backspace,
     Left,
     Right,
+    Up,
+    Down,
+    Tab,
+    Escape,
     Hide,
     Device,
     Search,
@@ -124,6 +128,10 @@ impl Key {
             Self::Backspace => return Some((Backspace, false)),
             Self::Left => return Some((Left, false)),
             Self::Right => return Some((Right, false)),
+            Self::Up => return Some((Up, false)),
+            Self::Down => return Some((Down, false)),
+            Self::Tab => return Some((Tab, false)),
+            Self::Escape => return Some((Escape, false)),
             Self::Search => return Some((Enter, false)),
             Self::Text(ch) => u8::try_from(ch).ok(),
             _ => None,
@@ -312,7 +320,8 @@ impl Keyboard {
         // into three one-shot modifiers, keeping the digit strip and arrows.
         let shortcuts = self.app && !self.private && count > 0;
         let extra = if shortcuts { 2 } else { 0 };
-        (0..count + extra)
+        let navigation = if shortcuts { 4 } else { 0 };
+        (0..count + extra + navigation)
             .filter(move |index| !(first_arrow..tools).contains(index))
             .map(move |index| {
                 if shortcuts && (1..=3).contains(&index) {
@@ -369,6 +378,23 @@ impl Keyboard {
                 Abc
             };
             let i = col as usize;
+            if self.app && !self.private {
+                // Divide just the old space key. Each navigation key gets at
+                // least 46 logical pixels and the surrounding keys stay put.
+                let keys = [
+                    mode,
+                    Text(','),
+                    Escape,
+                    Tab,
+                    Text(' '),
+                    Up,
+                    Down,
+                    Text('.'),
+                    Search,
+                ];
+                let edges = [0, 165, 265, 335, 405, 565, 635, 705, 805, 1000];
+                return (keys[i], cell(area, edges[i], edges[i + 1], 1000));
+            }
             let key = match i {
                 0 => mode,
                 4 => Search,
@@ -520,6 +546,8 @@ impl Keyboard {
                     if digit { Size::Body } else { Size::Title },
                     Weight::Regular,
                 ),
+                Key::Tab => ("Tab", Size::Small, Weight::Semibold),
+                Key::Escape => ("Esc", Size::Small, Weight::Semibold),
                 Key::Abc => ("ABC", Size::Body, Weight::Semibold),
                 Key::Numbers => ("123", Size::Body, Weight::Semibold),
                 Key::Symbols => ("#+=", Size::Body, Weight::Semibold),
@@ -577,6 +605,8 @@ fn draw_icon(c: &mut Canvas<'_>, key: Key, rect: Rect, scale: u32, ink: u32) {
             &[(18, 9), (12, 15)],
         ],
         Key::Hide => &[&[(5, 8), (12, 15), (19, 8)]],
+        Key::Up => &[&[(12, 20), (12, 4), (6, 10)], &[(12, 4), (18, 10)]],
+        Key::Down => &[&[(12, 4), (12, 20), (6, 14)], &[(12, 20), (18, 14)]],
         Key::Left => &[&[(20, 12), (4, 12), (10, 6)], &[(4, 12), (10, 18)]],
         Key::Right => &[&[(4, 12), (20, 12), (14, 6)], &[(20, 12), (14, 18)]],
         _ => return,
