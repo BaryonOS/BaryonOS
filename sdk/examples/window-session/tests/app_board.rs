@@ -14,8 +14,9 @@ use nieuw_os_window_session::{
     shell::{Command, Page},
 };
 use ui_core::{
-    semantics::Node, us_character, KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons,
-    MouseEvent, PhysicalKey,
+    semantics::{Node, States},
+    us_character, KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent,
+    PhysicalKey,
 };
 
 const SIZES: [(u32, u32, u32); 4] = [
@@ -99,8 +100,8 @@ impl Desk {
             }
             _ => panic!(),
         };
-        if let Command::Type(key, shift) = effect.command {
-            self.scene.type_into_front(key, shift, &mut self.queues);
+        if let Command::Type(key, modifiers) = effect.command {
+            self.scene.type_into_front(key, modifiers, &mut self.queues);
         }
         self.settle();
         effect.command
@@ -272,6 +273,73 @@ fn every_cap_types_what_it_shows_into_the_app_in_front() {
 }
 
 #[test]
+fn app_modifiers_combine_once_and_can_be_deselected() {
+    for size in SIZES {
+        let mut desk = Desk::new(size);
+        desk.open();
+        let front = desk.scene.focused;
+        for key in [Key::Control, Key::Alt, Key::Super, Key::Shift] {
+            desk.click(key);
+            assert!(desk.board().unwrap().active(key));
+        }
+        assert!(desk.keys(front).is_empty());
+        desk.click(Key::Text('A'));
+        // Both press and release carry left Shift, Ctrl, Alt and Super.
+        assert_eq!(
+            desk.keys(front),
+            [1, 3].map(|action| [1, action, PhysicalKey::A as u8, 0, 0x55, 0])
+        );
+        desk.click(Key::Text('a'));
+        assert_eq!(desk.keys(front), whole(PhysicalKey::A, false));
+        desk.click(Key::Control);
+        desk.click(Key::Shift);
+        desk.click(Key::Left);
+        assert_eq!(
+            desk.keys(front),
+            [1, 3].map(|action| [1, action, PhysicalKey::Left as u8, 0, 5, 0])
+        );
+        desk.click(Key::Control);
+        desk.click(Key::Control);
+        desk.click(Key::Left);
+        assert_eq!(desk.keys(front), whole(PhysicalKey::Left, false));
+        assert!(desk.keys(1 - front).is_empty());
+    }
+}
+
+#[test]
+fn a_modified_backspace_never_repeats_as_plain_backspace() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    desk.click(Key::Control);
+    let at = desk.cap(Key::Backspace);
+    desk.pointer(at, true);
+    for now in [1, 5000] {
+        assert!(!desk.scene.shell.repeat_backspace(now));
+    }
+    desk.pointer(at, false);
+    assert_eq!(
+        desk.keys(desk.scene.focused),
+        [1, 3].map(|action| [1, action, PhysicalKey::Backspace as u8, 0, 4, 0])
+    );
+}
+
+#[test]
+fn app_modifiers_end_with_the_board_or_a_focus_change() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    desk.click(Key::Super);
+    desk.click(Key::Hide);
+    desk.open();
+    assert!(!desk.board().unwrap().active(Key::Super));
+    desk.click(Key::Alt);
+    let next = 1 - desk.scene.focused;
+    desk.scene.select(next).unwrap();
+    desk.settle();
+    desk.click(Key::Text('a'));
+    assert_eq!(desk.keys(next), whole(PhysicalKey::A, false));
+}
+
+#[test]
 fn a_key_is_whole_or_does_not_exist() {
     let mut desk = Desk::new(SIZES[1]);
     desk.open();
@@ -426,6 +494,20 @@ fn the_semantics_name_the_board_and_not_the_dock_under_it() {
         assert!(ids.contains(&sem1::KEYBOARD_TRAY) && !ids.contains(&sem1::POWER));
         let enter = nodes[..count].iter().find(|n| n.id == sem1::KEY + 9);
         assert_eq!(enter.unwrap().label, "Enter");
+        desk.click(Key::Control);
+        for selected in [true, false] {
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+            let ctrl = nodes[..count]
+                .iter()
+                .find(|n| n.id == sem1::KEY + 10)
+                .unwrap();
+            assert_eq!(ctrl.label, "Ctrl");
+            assert_eq!(ctrl.states.contains(States::SELECTED), selected);
+            if selected {
+                desk.click(Key::Left);
+            }
+        }
     }
 }
 

@@ -4,12 +4,15 @@ use crate::settings::Theme;
 use nieuw_os_graphics::{
     text::labels::UI, theme::rgb, tokens, Canvas, Font, Icon, Rect, Size, Weight,
 };
-use ui_core::{us_character, PhysicalKey};
+use ui_core::{us_character, KeyboardModifiers, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Key {
     Text(char),
     Shift,
+    Control,
+    Alt,
+    Super,
     Backspace,
     Left,
     Right,
@@ -54,8 +57,17 @@ impl Key {
             .find_map(|row| row.find(ch).map(|pos| &row[pos..pos + ch.len_utf8()]))
     }
 
-    /// The key of a physical US keyboard that does the same in an app, and whether
-    /// Shift is down. No system key and no other modifier is among them.
+    pub fn modifier_label(self) -> Option<&'static str> {
+        match self {
+            Self::Control => Some("Ctrl"),
+            Self::Alt => Some("Alt"),
+            Self::Super => Some("Super"),
+            _ => None,
+        }
+    }
+
+    /// The physical US key and Shift state needed for the displayed character.
+    /// The shell adds any modifiers selected for this tap.
     pub fn physical(self) -> Option<(PhysicalKey, bool)> {
         use PhysicalKey::*;
         const TYPES: [PhysicalKey; 48] = [
@@ -132,6 +144,7 @@ pub struct Keyboard {
     scale: u32,
     layout: Layout,
     upper: bool,
+    modifiers: KeyboardModifiers,
     private: bool,
     /// The last key goes to the next step instead of signing in.
     step: bool,
@@ -173,6 +186,7 @@ impl Keyboard {
             scale,
             layout,
             upper,
+            modifiers: KeyboardModifiers::default(),
             private: false,
             step: false,
             app: false,
@@ -205,6 +219,20 @@ impl Keyboard {
     /// The board for the app in front: the characters of a physical US keyboard.
     pub fn for_app(self, app: bool) -> Self {
         Self { app, ..self }
+    }
+
+    pub fn with_modifiers(self, modifiers: KeyboardModifiers) -> Self {
+        Self { modifiers, ..self }
+    }
+
+    pub fn active(&self, key: Key) -> bool {
+        match key {
+            Key::Shift => self.upper,
+            Key::Control => self.modifiers.control(),
+            Key::Alt => self.modifiers.alt(),
+            Key::Super => self.modifiers.super_key(),
+            _ => false,
+        }
     }
 
     /// Whether nothing may tell which character was pressed: no log, and no app.
@@ -280,9 +308,19 @@ impl Keyboard {
         };
         // The insertion point of a secret is always at its end.
         let first_arrow = if self.private { tools - 2 } else { count };
-        (0..count)
+        // Hide already closes the app board. Split its duplicate Device target
+        // into three one-shot modifiers, keeping the digit strip and arrows.
+        let shortcuts = self.app && !self.private && count > 0;
+        let extra = if shortcuts { 2 } else { 0 };
+        (0..count + extra)
             .filter(move |index| !(first_arrow..tools).contains(index))
             .map(move |index| {
+                if shortcuts && (1..=3).contains(&index) {
+                    let keys = [Key::Control, Key::Alt, Key::Super];
+                    let area = Rect::new(x + device_start as i32, y, device, bar.height);
+                    return (keys[index as usize - 1], cell(area, index - 1, index, 3));
+                }
+                let index = index.saturating_sub(extra);
                 if index < tools {
                     let (key, start, w) = match index {
                         0 => (Key::Hide, 5 * scale, arrow),
@@ -440,7 +478,7 @@ impl Keyboard {
             let shown = !(self.private && matches!(key, Key::Text(_) | Key::Device));
             let active = shown && Some(key) == pressed
                 || (key == Key::Search && self.sends && !self.app)
-                || (key == Key::Shift && self.upper);
+                || self.active(key);
             let label = if active { p.on_focus } else { p.label };
             let (dx, top, bottom) = if digit {
                 (2, 1, 3)
@@ -485,10 +523,13 @@ impl Keyboard {
                 Key::Abc => ("ABC", Size::Body, Weight::Semibold),
                 Key::Numbers => ("123", Size::Body, Weight::Semibold),
                 Key::Symbols => ("#+=", Size::Body, Weight::Semibold),
-                _ => {
-                    draw_icon(c, key, rect, s, label);
-                    continue;
-                }
+                _ => match key.modifier_label() {
+                    Some(name) => (name, Size::Small, Weight::Semibold),
+                    None => {
+                        draw_icon(c, key, rect, s, label);
+                        continue;
+                    }
+                },
             };
             let font = Font::new(size, weight, s == 2);
             let left = rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32;
@@ -578,6 +619,31 @@ mod tests {
                     };
                     assert_eq!(key.character(), expected);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn only_app_boards_offer_modifiers_and_the_labels_fit() {
+        for (w, h, s) in [
+            (800, 500, 1),
+            (1280, 720, 1),
+            (1600, 1000, 2),
+            (1920, 1080, 2),
+        ] {
+            let board = Keyboard::new(w, h, s, Layout::Abc, false);
+            for field in [board, board.private(true)] {
+                assert!(field.keys().all(|(key, _)| key.modifier_label().is_none()));
+            }
+            let app = board.for_app(true);
+            let font = Font::new(Size::Small, Weight::Semibold, s == 2);
+            for key in [Key::Control, Key::Alt, Key::Super] {
+                let (_, r) = app.keys().find(|&(k, _)| k == key).unwrap();
+                assert!(
+                    r.width >= 44 * s
+                        && r.width >= font.measure(key.modifier_label().unwrap()) + 6 * s
+                );
+                assert!(r.height >= font.height() + 6 * s);
             }
         }
     }

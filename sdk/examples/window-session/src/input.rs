@@ -309,15 +309,11 @@ impl Queue {
     }
     /// The press and the release of one key from the on-screen keyboard. Without room for
     /// both the app gets neither, so no key can stay down.
-    pub fn push_tap(&mut self, key: PhysicalKey, shift: bool) {
+    pub fn push_tap(&mut self, key: PhysicalKey, modifiers: KeyboardModifiers) {
         if self.retired || self.length + 2 > CAPACITY || self.next.checked_add(2).is_none() {
             return;
         }
         for action in [KeyAction::Press, KeyAction::Release] {
-            let modifiers = KeyboardModifiers {
-                left_shift: shift,
-                ..Default::default()
-            };
             let event = Event::Key(KeyboardEvent {
                 key,
                 action,
