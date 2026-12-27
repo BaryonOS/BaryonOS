@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "f2f8ff1b72a74d56f46f20643e8f07cd669bf547",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr-list",
+  "task": "Verify the installer drive list and Escape at both VM-FR resolutions",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. KVM small target and TCG drive inspection with disposable keys only. No full 32 GiB installation or physical acceptance."
+}
