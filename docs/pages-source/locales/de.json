@@ -1187,6 +1187,191 @@
       "source": "f2374f9e",
       "status": "ai-verified"
     },
+    "adaptive.label": {
+      "text": "Entwurf",
+      "source": "29e39e3f",
+      "status": "machine-translated"
+    },
+    "adaptive.title": {
+      "text": "Teste eine Einstellung auf einem fiktiven Laptop",
+      "source": "7987a974",
+      "status": "machine-translated"
+    },
+    "adaptive.intro": {
+      "text": "Beim ersten Start würde der Pilot für automatische Einstellungen den Laptop einer unterstützten Hardwareklasse zuordnen. Wechsle hier die Aufgabe oder den Treiber. Dieses Beispiel untersucht dein Gerät nie und ändert daran nichts.",
+      "source": "c86e0da8",
+      "status": "machine-translated"
+    },
+    "adaptive.workload": {
+      "text": "Aktuelle Aufgabe",
+      "source": "4584870a",
+      "status": "machine-translated"
+    },
+    "adaptive.call": {
+      "text": "Videoanruf",
+      "source": "7b79b4f6",
+      "status": "machine-translated"
+    },
+    "adaptive.export": {
+      "text": "Fotoexport",
+      "source": "be931ace",
+      "status": "machine-translated"
+    },
+    "adaptive.driver": {
+      "text": "Prüfung von Hardware und Treiber",
+      "source": "bd287cae",
+      "status": "machine-translated"
+    },
+    "adaptive.ready": {
+      "text": "Unterstützter Laptop, Treiber 1",
+      "source": "7e6203ab",
+      "status": "machine-translated"
+    },
+    "adaptive.failed": {
+      "text": "Treiber 1 lehnt die Änderung ab",
+      "source": "20f6370b",
+      "status": "machine-translated"
+    },
+    "adaptive.updated": {
+      "text": "Treiber auf Version 2 aktualisiert",
+      "source": "e3ca96b5",
+      "status": "machine-translated"
+    },
+    "adaptive.unknown": {
+      "text": "Unbekannter Laptop",
+      "source": "cc79b710",
+      "status": "machine-translated"
+    },
+    "adaptive.access": {
+      "text": "Deine Einstellungen zur Barrierefreiheit",
+      "source": "e336794b",
+      "status": "machine-translated"
+    },
+    "adaptive.large": {
+      "text": "Größerer Text",
+      "source": "13b39463",
+      "status": "machine-translated"
+    },
+    "adaptive.motion": {
+      "text": "Weniger Bewegung",
+      "source": "1fd516a5",
+      "status": "machine-translated"
+    },
+    "adaptive.current": {
+      "text": "Aktive Einstellung",
+      "source": "a856c738",
+      "status": "machine-translated"
+    },
+    "adaptive.candidate": {
+      "text": "Vorgeschlagene Einstellung",
+      "source": "4f6b9f8c",
+      "status": "machine-translated"
+    },
+    "adaptive.baseline": {
+      "text": "Standardverteilung der Prozessorzeit",
+      "source": "1bfe9776",
+      "status": "machine-translated"
+    },
+    "adaptive.responsive": {
+      "text": "Prozessorzeit für den Anruf reservieren",
+      "source": "36171a3a",
+      "status": "machine-translated"
+    },
+    "adaptive.batch": {
+      "text": "Mehr Hintergrundarbeit zulassen",
+      "source": "8807a781",
+      "status": "machine-translated"
+    },
+    "adaptive.none": {
+      "text": "Kein passender Vorschlag",
+      "source": "0e7b1c2c",
+      "status": "machine-translated"
+    },
+    "adaptive.callReason": {
+      "text": "Ein Anruf erfordert kurze Reaktionszeiten. Der Pilot würde Hintergrundaufgaben verschieben, während du sprichst.",
+      "source": "328e5d30",
+      "status": "machine-translated"
+    },
+    "adaptive.exportReason": {
+      "text": "Viele Fotos zu exportieren braucht Zeit. Der Pilot würde dem Export mehr der verfügbaren Prozessorzeit zuweisen.",
+      "source": "8ca31aed",
+      "status": "machine-translated"
+    },
+    "adaptive.allow": {
+      "text": "Nur diesen einen Test im Beispiel erlauben",
+      "source": "81640146",
+      "status": "machine-translated"
+    },
+    "adaptive.try": {
+      "text": "Einstellung testen",
+      "source": "e1aba2e9",
+      "status": "machine-translated"
+    },
+    "adaptive.decline": {
+      "text": "Standardeinstellung beibehalten",
+      "source": "82dbeac1",
+      "status": "machine-translated"
+    },
+    "adaptive.keep": {
+      "text": "Für diese Aufgabe beibehalten",
+      "source": "acfcb90e",
+      "status": "machine-translated"
+    },
+    "adaptive.undo": {
+      "text": "Änderung rückgängig machen",
+      "source": "23df86f6",
+      "status": "machine-translated"
+    },
+    "adaptive.reset": {
+      "text": "Beispiel neu starten",
+      "source": "ed2a2256",
+      "status": "machine-translated"
+    },
+    "adaptive.proposal": {
+      "text": "Die Standardeinstellung bleibt aktiv, bis du einem Test zustimmst.",
+      "source": "7738c4e6",
+      "status": "machine-translated"
+    },
+    "adaptive.trial": {
+      "text": "Der Test läuft. Deine Einstellungen zur Barrierefreiheit gelten weiterhin. Behalte die Änderung bei oder mache sie rückgängig.",
+      "source": "c5800e78",
+      "status": "machine-translated"
+    },
+    "adaptive.fallback": {
+      "text": "Der Treiber hat den Test abgelehnt. Die Standardeinstellung ist wieder aktiv.",
+      "source": "0b7c6efc",
+      "status": "machine-translated"
+    },
+    "adaptive.stale": {
+      "text": "Die Empfehlung für Treiber 1 gilt nicht mehr. Behalte die Standardeinstellung bei, bis eine neue Kombination überprüft wurde.",
+      "source": "2e623e72",
+      "status": "machine-translated"
+    },
+    "adaptive.unsupported": {
+      "text": "Der Pilot hat für diesen Laptop keine geprüfte Zuordnung. Die Standardeinstellung bleibt aktiv.",
+      "source": "1e4273a7",
+      "status": "machine-translated"
+    },
+    "adaptive.kept": {
+      "text": "Die Einstellung gilt nur für diese Aufgabe und diesen Treiber. Du kannst die Änderung weiterhin rückgängig machen.",
+      "source": "a5201827",
+      "status": "machine-translated"
+    },
+    "adaptive.declined": {
+      "text": "Test abgelehnt. Nichts hat sich geändert.",
+      "source": "5645b6a1",
+      "status": "machine-translated"
+    },
+    "adaptive.undone": {
+      "text": "Standardeinstellung wiederhergestellt. Deine Einstellungen zur Barrierefreiheit sind unverändert.",
+      "source": "cd2814d7",
+      "status": "machine-translated"
+    },
+    "adaptive.limits": {
+      "text": "Wenn du die Aufgabe oder den Treiber wechselst, endet dieser Test. Der Pilot muss deine Einstellungen zur Barrierefreiheit beachten und den Systemschutz aufrechterhalten.",
+      "source": "dcabc564",
+      "status": "machine-translated"
+    },
     "org.label": {
       "text": "Entwurf",
       "source": "29e39e3f",

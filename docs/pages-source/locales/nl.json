@@ -1187,6 +1187,191 @@
       "source": "f2374f9e",
       "status": "ai-verified"
     },
+    "adaptive.label": {
+      "text": "Ontwerpvoorstel",
+      "source": "29e39e3f",
+      "status": "machine-translated"
+    },
+    "adaptive.title": {
+      "text": "Probeer een instelling op een fictieve laptop",
+      "source": "7987a974",
+      "status": "machine-translated"
+    },
+    "adaptive.intro": {
+      "text": "Bij de eerste start zou de automatische piloot de laptop indelen in een ondersteunde hardwarecategorie. Verander hier de taak of het stuurprogramma. Dit voorbeeld onderzoekt je apparaat niet en verandert er niets aan.",
+      "source": "c86e0da8",
+      "status": "machine-translated"
+    },
+    "adaptive.workload": {
+      "text": "Huidige taak",
+      "source": "4584870a",
+      "status": "machine-translated"
+    },
+    "adaptive.call": {
+      "text": "Videogesprek",
+      "source": "7b79b4f6",
+      "status": "machine-translated"
+    },
+    "adaptive.export": {
+      "text": "Foto’s exporteren",
+      "source": "be931ace",
+      "status": "machine-translated"
+    },
+    "adaptive.driver": {
+      "text": "Controle van hardware en stuurprogramma",
+      "source": "bd287cae",
+      "status": "machine-translated"
+    },
+    "adaptive.ready": {
+      "text": "Ondersteunde laptop, stuurprogramma 1",
+      "source": "7e6203ab",
+      "status": "machine-translated"
+    },
+    "adaptive.failed": {
+      "text": "Stuurprogramma 1 weigert de wijziging",
+      "source": "20f6370b",
+      "status": "machine-translated"
+    },
+    "adaptive.updated": {
+      "text": "Stuurprogramma bijgewerkt naar versie 2",
+      "source": "e3ca96b5",
+      "status": "machine-translated"
+    },
+    "adaptive.unknown": {
+      "text": "Onbekende laptop",
+      "source": "cc79b710",
+      "status": "machine-translated"
+    },
+    "adaptive.access": {
+      "text": "Je toegankelijkheidskeuzes",
+      "source": "e336794b",
+      "status": "machine-translated"
+    },
+    "adaptive.large": {
+      "text": "Grotere tekst",
+      "source": "13b39463",
+      "status": "machine-translated"
+    },
+    "adaptive.motion": {
+      "text": "Minder beweging",
+      "source": "1fd516a5",
+      "status": "machine-translated"
+    },
+    "adaptive.current": {
+      "text": "Actieve instelling",
+      "source": "a856c738",
+      "status": "machine-translated"
+    },
+    "adaptive.candidate": {
+      "text": "Voorgestelde instelling",
+      "source": "4f6b9f8c",
+      "status": "machine-translated"
+    },
+    "adaptive.baseline": {
+      "text": "Standaardverdeling van processortijd",
+      "source": "1bfe9776",
+      "status": "machine-translated"
+    },
+    "adaptive.responsive": {
+      "text": "Processortijd reserveren voor het gesprek",
+      "source": "36171a3a",
+      "status": "machine-translated"
+    },
+    "adaptive.batch": {
+      "text": "Meer achtergrondwerk toestaan",
+      "source": "8807a781",
+      "status": "machine-translated"
+    },
+    "adaptive.none": {
+      "text": "Geen passend voorstel",
+      "source": "0e7b1c2c",
+      "status": "machine-translated"
+    },
+    "adaptive.callReason": {
+      "text": "Een gesprek vereist een snelle reactie. De automatische piloot zou achtergrondwerk uitstellen terwijl je praat.",
+      "source": "328e5d30",
+      "status": "machine-translated"
+    },
+    "adaptive.exportReason": {
+      "text": "Veel foto’s exporteren kost tijd. De automatische piloot zou de export meer van de beschikbare processortijd laten gebruiken.",
+      "source": "8ca31aed",
+      "status": "machine-translated"
+    },
+    "adaptive.allow": {
+      "text": "Alleen deze ene proef in het voorbeeld toestaan",
+      "source": "81640146",
+      "status": "machine-translated"
+    },
+    "adaptive.try": {
+      "text": "Instelling uitproberen",
+      "source": "e1aba2e9",
+      "status": "machine-translated"
+    },
+    "adaptive.decline": {
+      "text": "Standaardinstelling behouden",
+      "source": "82dbeac1",
+      "status": "machine-translated"
+    },
+    "adaptive.keep": {
+      "text": "Voor deze taak behouden",
+      "source": "acfcb90e",
+      "status": "machine-translated"
+    },
+    "adaptive.undo": {
+      "text": "Wijziging ongedaan maken",
+      "source": "23df86f6",
+      "status": "machine-translated"
+    },
+    "adaptive.reset": {
+      "text": "Voorbeeld opnieuw starten",
+      "source": "ed2a2256",
+      "status": "machine-translated"
+    },
+    "adaptive.proposal": {
+      "text": "De standaardinstelling blijft actief totdat je instemt met een proef.",
+      "source": "7738c4e6",
+      "status": "machine-translated"
+    },
+    "adaptive.trial": {
+      "text": "De proef loopt. Je toegankelijkheidskeuzes blijven gelden. Behoud de wijziging of maak die ongedaan.",
+      "source": "c5800e78",
+      "status": "machine-translated"
+    },
+    "adaptive.fallback": {
+      "text": "Het stuurprogramma heeft de proef geweigerd. De standaardinstelling is weer actief.",
+      "source": "0b7c6efc",
+      "status": "machine-translated"
+    },
+    "adaptive.stale": {
+      "text": "De aanbeveling voor stuurprogramma 1 geldt niet meer. Behoud de standaardinstelling totdat een nieuwe combinatie is geverifieerd.",
+      "source": "2e623e72",
+      "status": "machine-translated"
+    },
+    "adaptive.unsupported": {
+      "text": "De automatische piloot heeft voor deze laptop geen geverifieerde match. De standaardinstelling blijft actief.",
+      "source": "1e4273a7",
+      "status": "machine-translated"
+    },
+    "adaptive.kept": {
+      "text": "De instelling blijft alleen behouden voor deze taak en dit stuurprogramma. Je kunt de wijziging nog ongedaan maken.",
+      "source": "a5201827",
+      "status": "machine-translated"
+    },
+    "adaptive.declined": {
+      "text": "Proef geweigerd. Er is niets veranderd.",
+      "source": "5645b6a1",
+      "status": "machine-translated"
+    },
+    "adaptive.undone": {
+      "text": "Standaardinstelling hersteld. Je toegankelijkheidskeuzes zijn ongewijzigd.",
+      "source": "cd2814d7",
+      "status": "machine-translated"
+    },
+    "adaptive.limits": {
+      "text": "Als je de taak of het stuurprogramma verandert, eindigt deze proef. De automatische piloot moet je toegankelijkheidskeuzes respecteren en de systeembeveiliging in stand houden.",
+      "source": "dcabc564",
+      "status": "machine-translated"
+    },
     "org.label": {
       "text": "Ontwerpvoorstel",
       "source": "29e39e3f",
