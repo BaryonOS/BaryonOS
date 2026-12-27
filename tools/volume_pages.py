@@ -54,9 +54,8 @@ def _seal(page: bytes, number: int, kind: int, seed: int) -> tuple[int, int]:
     return generation, checksum
 
 
-def pages(read, sectors: int, generation: int, header: bytes,
-          root: list[bytes]) -> tuple[list[bytes], set[int], int, int]:
-    """Read both places of each active page using volume-relative sectors."""
+def root_layout(sectors: int, generation: int, header: bytes, root: list[bytes]):
+    """Validate either root without following the older copy into reused pages."""
     if len(header) != 36 or len(root) != 16 or any(len(s) != disk.SECTOR for s in root):
         raise ValueError("invalid v7 root size")
     volume, size, records, free, repairing = struct.unpack("<16sQIII", header)
@@ -72,7 +71,14 @@ def pages(read, sectors: int, generation: int, header: bytes,
     if places & ~sum(1 << number for number in used):
         raise ValueError("v7 place bit set for an unused page")
     listed = _listed(root[-1], used)
-    seed = disk.fnv(volume)
+    return first_map, content, blocks, used, places, listed
+
+
+def pages(read, sectors: int, generation: int, header: bytes,
+          root: list[bytes]) -> tuple[list[bytes], set[int], int, int]:
+    """Read both places of each active page using volume-relative sectors."""
+    first_map, content, blocks, used, places, listed = root_layout(sectors, generation, header, root)
+    seed = disk.fnv(header[:16])
     active = []
     versions = {}
     for number in sorted(used):

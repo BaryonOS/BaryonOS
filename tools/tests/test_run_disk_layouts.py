@@ -217,6 +217,11 @@ class VerdictTests(unittest.TestCase):
             # An unchanged disk cannot stand in for an acknowledged save.
             with self.assertRaisesRegex(ValueError, "table sectors"):
                 layouts.stored(path, data, before, None, b"note")
+            with path.open("r+b") as file:
+                file.seek((first + 4 + layouts.volume_disk.TABLE_SECTORS) * 512)
+                file.write(b"NOSVOL02")
+            with self.assertRaisesRegex(ValueError, "former second table"):
+                layouts.stored(path, data, before, None, b"note")
 
     def test_only_the_volume_may_change(self):
         first, used = 2048, (4 + layouts.SCOPE) * 512

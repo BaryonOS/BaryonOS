@@ -305,6 +305,8 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) 
 
     # The private domains, their content and both extensions retain the v5 layout.
     fixed = read(0, v.VOLUME_SECTORS_V5)
+    if any(fixed[v.TABLE_SECTORS * SECTOR:v.DATA_START * SECTOR]):
+        raise ValueError("the former second table is not empty")
     copies = []
     for slot in range(2):
         base = 0 if slot == 0 else v.DATA_START + 512 * v.CHUNK_SECTORS
@@ -315,10 +317,11 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) 
             table.append(fixed[at:at + SECTOR])
         header = table[0][v.PROJECT_CLOCK_END:v.PROJECT_CLOCK_END + 36]
         copies.append((v.decode_table(slot, table, paged=True), header, table[2:18]))
-    (older, old_header, _), (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
+    (older, old_header, old_root), (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
     if (older["generation"] + 1 != current["generation"] or header[:24] != old_header[:24]
             or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
         raise ValueError("inconsistent partition roots")
+    volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
     pages, allocated, content, blocks = volume_pages.pages(read, sectors, current["generation"], header, root)
     objects = v.decode_contents(fixed, current, range(v.V5_OBJECTS))
     objects[:v.PER_DOMAIN] = volume_records.records(
@@ -329,9 +332,12 @@ def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) 
         raise ValueError("unexpected installed note or revision")
     state = check_commits(dict(generation=current["generation"], objects=objects), previous,
                           [dict(object=0, length=len(text), content_sum=v.fnv(text))])
-    if previous is not None and (header[:16].hex() != previous["volume"] or
-                                 state["objects"][0]["versions"][1:] != previous["objects"][0]["versions"][:v.HISTORY]):
-        raise ValueError("the installed volume or its retained history changed")
+    if previous is not None:
+        old = previous["objects"][0]
+        if (header[:16].hex() != previous["volume"] or state["generation"] <= previous["generation"]
+                or note["created"] != old["created"] or note["modified"] <= old["modified"]
+                or state["objects"][0]["versions"][1:] != old["versions"][:v.HISTORY]):
+            raise ValueError("the installed volume, commit or retained history is inconsistent")
     state["volume"] = header[:16].hex()
     return state
 
