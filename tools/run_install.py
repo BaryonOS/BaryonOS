@@ -228,6 +228,25 @@ def stores(env: dict, blank: bytes, image: bytes) -> tuple[bytes, bytes]:
     return bytes(medium), bytes(installed)
 
 
+def prepare_medium(machine: layouts.Machine) -> None:
+    """F8 authorises preparation, not a write to the installation target."""
+    medium = service.medium
+
+    def markers():
+        lines = machine.lines()
+        if b"BOOT:FAIL:" in lines or b"BOOT:EBS_OK" in lines and medium.CONTINUE not in lines:
+            raise ValueError("the loader did not allow installation preparation")
+        return [line for line in lines.splitlines() if line.startswith(b"BOOT:INSTALLER_PREVIEW:")]
+
+    machine.until(markers)
+    if markers() != [medium.READY]:
+        raise ValueError("expected a single installation preview")
+    machine.keys(medium.Prepare.key)
+    machine.until(lambda: len(markers()) > 1)
+    if markers() != [medium.READY, medium.CONTINUE]:
+        raise ValueError("the installation preview did not continue")
+
+
 def choose_target(machine: layouts.Machine, offered: bool) -> None:
     """Open the drive list, select the first drive and confirm the plan."""
     def screen(name: str) -> str:
@@ -276,6 +295,7 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
     with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
             directory, 0, (), one.qemu, one.timeout, devices=devices, memory=service.medium.MEMORY,
             base_env=one.env) as machine:
+        prepare_medium(machine)
         machine.until(lambda: b"INSTALLER:START" in machine.kernel() or b"BOOT:FAIL:" in machine.lines())
         if b"BOOT:FAIL:" in machine.lines():
             raise ValueError("the loader refused the installation medium")

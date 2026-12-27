@@ -242,6 +242,25 @@ class MarkTests(unittest.TestCase):
     START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
     RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
 
+    def test_prepare_requires_one_explicit_preview(self):
+        medium = ri.service.medium
+        for first in (b"", medium.READY + b" later", medium.CANCELLED, medium.CONTINUE,
+                      medium.READY + b"\n" + medium.READY, medium.READY + b"\nBOOT:FAIL:DISK", medium.READY):
+            with self.subTest(first=first):
+                machine = unittest.mock.Mock()
+                machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+                machine.pause.side_effect = TimeoutError
+                machine.lines.return_value = first + b"\n"
+                if first == medium.READY:
+                    machine.keys.side_effect = lambda key: setattr(machine.lines, "return_value",
+                                                                   first + b"\n" + medium.CONTINUE + b"\n")
+                    ri.prepare_medium(machine)
+                    machine.keys.assert_called_once_with("f8")
+                else:
+                    with self.assertRaises((ValueError, TimeoutError)):
+                        ri.prepare_medium(machine)
+                    machine.keys.assert_not_called()
+
     def test_confirmation_waits_for_a_changed_screen_or_a_fresh_list(self):
         machine = unittest.mock.Mock()
         target = b"INSTALLER:TARGET:00000000000000524288\n"
