@@ -360,6 +360,27 @@ fn shared_lock_keys_toggle_once_across_both_keyboards() {
 }
 
 #[test]
+fn shared_lock_keys_survive_decoder_sync() {
+    for (usage, scan, flag) in LOCK_KEYS {
+        for usb in [false, true] {
+            let mut m = Model::new();
+            m.start();
+            for down in [true, false] {
+                if usb {
+                    m.change([1, usage, u8::from(down), 0]).unwrap();
+                } else {
+                    m.key(if down { scan } else { scan | 0x80 });
+                }
+                assert_eq!(m.next().unwrap().payload()[45], flag);
+            }
+            m.sync().unwrap();
+            assert_eq!(m.next().unwrap().payload()[40], 3);
+            check_a_locks(&mut m, !usb, flag);
+        }
+    }
+}
+
+#[test]
 fn shared_lock_keys_ignore_old_ps2_makes_after_sync_until_break() {
     for (_, scan, flag) in LOCK_KEYS {
         let mut m = Model::new();
