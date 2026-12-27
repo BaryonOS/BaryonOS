@@ -96,6 +96,9 @@ struct Draft {
     name: Name,
     secret: Secret,
     key: Option<RecoveryKey>,
+    enrol: u64,
+    last_extension: u64,
+    extensions: u8,
     until: u64,
 }
 
@@ -541,7 +544,13 @@ impl Service {
         };
         let holds = match op {
             _ if status != GRANTED => true,
-            ENROL => self.offers(),
+            ENROL => self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.key.is_some() && draft.enrol == id && now < draft.until),
+            EXTEND => self.draft.as_ref().is_some_and(|draft| {
+                draft.key.is_some() && draft.last_extension == id && now < draft.until
+            }),
             VERIFY => self.state == State::Authenticated,
             ACTIVATE => self.state == State::Unlocked,
             _ => true,
@@ -707,7 +716,10 @@ impl Service {
                             name,
                             secret: Secret::copy(secret),
                             key: None,
-                            until: now.saturating_add(OFFER_SECS * self.hz),
+                            enrol: id,
+                            last_extension: id,
+                            extensions: 0,
+                            until: now.saturating_add(OFFER_SECS.saturating_mul(self.hz)),
                         });
                         // A late notice of an earlier lock does not end this one.
                         self.lock_epoch = epoch;
@@ -718,6 +730,33 @@ impl Service {
                         self.fail(now);
                         INVALID
                     }
+                }
+            }
+            Request::Extend { enrol } => {
+                let Some(draft) = self.draft.as_mut().filter(|draft| {
+                    draft.enrol == enrol && draft.key.is_some() && self.lock_epoch == epoch
+                }) else {
+                    return Step::Reply(self.reply(op, id, LOCKED, now, &[]));
+                };
+                // The broker numbers requests in order. A replay in a later
+                // warning period must not keep the same key alive again.
+                if id <= draft.last_extension
+                    || draft.extensions >= 10
+                    || draft.until - now > 60u64.saturating_mul(self.hz)
+                {
+                    INVALID
+                } else {
+                    let Some(until) = draft.until.checked_add(OFFER_SECS.saturating_mul(self.hz))
+                    else {
+                        return Step::Reply(self.reply(op, id, INVALID, now, &[]));
+                    };
+                    draft.until = until;
+                    draft.last_extension = id;
+                    draft.extensions += 1;
+                    let mut extra = [0; 9];
+                    extra[0] = draft.extensions;
+                    extra[1..].copy_from_slice(&until.to_le_bytes());
+                    return Step::Reply(self.reply(op, id, GRANTED, now, &extra));
                 }
             }
             // One task of the TPM at a time.
