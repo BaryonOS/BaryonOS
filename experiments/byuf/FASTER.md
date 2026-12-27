@@ -69,6 +69,18 @@ its file is already open for "Read 1000 parts" and for both rows after an interr
 as in the recovery table above. The save times were measured with one flush per save, before
 the extra flush of #1903.
 
+The historical plain-file saves and the folder text save rewrote unchanged bytes.
+The plain-file part read also assumed a fixed 5,123 bytes. Exclude these cells
+from comparisons of equivalent edits or reads.
+
+For a new host run, use `bash measure.sh everyday-small everyday-large` with
+the prepared fixtures. The plain file now reads the actual table length and
+alternates between two distinct tables of that length. The plain file and
+folder alternate the same middle text byte as BYUF. Both rewrites patch a
+temporary copy before flushing and renaming it. The harness checks the affected
+range before each timed rewrite and after the last one. This can warm the cache.
+The checks cover the rewritten range only. Discard all rows if the run fails.
+
 | Situation | Plain file | Folder | Packed archive | BYUF | BYUF, large reads |
 |---|---:|---:|---:|---:|---:|
 | Read one part of 5 KB | 0.001 | 0.003 | 14.1 | 0.21 | 0.18 |
