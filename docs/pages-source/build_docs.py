@@ -291,6 +291,12 @@ WORDS = ("found", "shown", "over", "yours", "time", "until", "none", "nothing", 
 def render_page(template, language, languages, *, route, title, heading, description, body,
                 scripts=(), structured=""):
     language_button, language_menu, translation_note = language_chooser(language, route, languages)
+    page_scripts = []
+    if route != "/404.html":
+        words = json_text({name: language.text(f"words.{name}") for name in WORDS})
+        page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
+        for name in ("site-4.js?v=4", *(["language.js?v=2"] if language_menu else []), *scripts):
+            page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
         site_url=SITE_URL,
@@ -306,17 +312,13 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         pages_header=panel_header(language, "pages", language.html("nav.pages")),
         pagelist=page_list(language, route),
         more_pages=more_pages(language, route),
-        words=json_text({name: language.text(f"words.{name}") for name in WORDS}),
         title=title,
         heading=heading,
         description=description,
         canonical=SITE_URL + language.url(route),
         structured=structured,
         body=body,
-        scripts="\n".join(
-            f'<script src="/assets/{name}" defer></script>'
-            for name in ("site-4.js?v=4", *(["language.js?v=2"] if language_menu else []), *scripts)
-        ),
+        scripts="\n".join(page_scripts),
         **{f"{name}_url": language.url(address) for name, address in MAIN_PAGES.items()},
         **{f"at_{name}": current_page(route, address) for name, address in MAIN_PAGES.items()},
     ))
@@ -507,7 +509,6 @@ def not_found_page(languages):
             f'<a class="btn" href="{language.url("/docs/")}">{html("not_found.link")}[[i-fwd]]</a></div></section>'
         )
     layout = (SOURCE / "layout-4.html").read_text(encoding="utf-8")
-    layout = layout.replace('<script type="application/json" id="words">$words</script>\n$scripts', "")
     page = render_page(
         LayoutTemplate(layout), english, languages,
         route="/404.html",
