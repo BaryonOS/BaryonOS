@@ -526,6 +526,7 @@ impl Controller {
             && now.checked_add(SELF_TEST_TICKS + RESET_TICKS).is_some();
         if due {
             self.again = true;
+            self.last_now = now;
             self.start(now + SELF_TEST_TICKS);
         }
         due
