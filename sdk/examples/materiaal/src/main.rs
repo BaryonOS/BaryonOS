@@ -3,8 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Real CPL3 adapter. Only IPC endpoints are owned here; the compositor owns
 //! display, the isolated source owns raw PS/2, the volume service owns disk.
-#[path = "../../window-session/src/app_stop.rs"]
-mod app_stop;
+use nieuw_os_sdk_runtime::app_control as app_stop;
 #[path = "../../system/src/support.rs"]
 mod support;
 #[path = "../../window-session/src/probe.rs"]

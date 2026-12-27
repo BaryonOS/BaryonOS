@@ -56,16 +56,7 @@ pub const OPEN_ANSWER: u8 = 23;
 /// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
 /// as a document from Files or a question before the end of the session.
 pub const SHOW_APP: u8 = 24;
-#[path = "app_stop.rs"]
-pub mod stop;
-pub use stop::CONTROL_TICKS;
-
-/// Window init to app only. The compositor retains its one-byte stop.
-pub fn stop_request(sent: u64) -> [u8; 9] {
-    let mut request = [5; 9];
-    request[1..].copy_from_slice(&sent.to_le_bytes());
-    request
-}
+pub use nieuw_os_sdk_runtime::app_control::{stop_request, CONTROL_TICKS};
 
 /// Decode only the current compositor's bounded request in an ordinary session.
 /// The caller rejects transferred capabilities before dispatching any control.

@@ -8,8 +8,7 @@
 //! The NET1 destination grant (B review) and S's save step are separate,
 //! reviewed steps; the library already maps their outcomes.
 
-#[path = "../../window-session/src/app_control.rs"]
-mod app_control;
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
@@ -62,7 +61,14 @@ fn send(to: SendEndpoint, op: u8) {
 }
 /// Only init may steer this app; any cap, other sender or shape is refused.
 fn control(config: &Bootstrap) -> Option<app_control::Command> {
-    app_control::receive(config.control, config.init_pid, None)
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 fn done(config: &Bootstrap) -> ! {
     send(config.registry, 3);

@@ -6,6 +6,7 @@
 //! check representation; only the kernel checks authority and object lifetime.
 //! Message policy and automatic retries are deliberately left to the caller.
 
+pub mod app_control;
 pub mod block;
 mod message;
 pub mod process;

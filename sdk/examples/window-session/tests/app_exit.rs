@@ -311,7 +311,7 @@ fn an_old_answer_to_a_stop_never_reaches_a_later_one() {
 
 #[test]
 fn a_delayed_app_ignores_only_the_stop_that_init_refused() {
-    use nieuw_os_window_session::app_exit::{stop, stop_request, CONTROL_TICKS};
+    use nieuw_os_sdk_runtime::app_control::{self as stop, stop_request, CONTROL_TICKS};
 
     let sent = 0x0102_0304_0506_0708;
     let request = stop_request(sent);

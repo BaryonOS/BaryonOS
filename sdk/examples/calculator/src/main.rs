@@ -3,8 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Actual CPL3 executable. Only six endpoint grants, no document/Key/network/
 //! raw-input/display grant, host backend, heap allocator or prepared results.
-#[path = "../../window-session/src/app_control.rs"]
-mod app_control;
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 #[path = "../../window-session/src/probe.rs"]
@@ -50,7 +49,14 @@ fn send(to: SendEndpoint, op: u8) {
     fail(92)
 }
 fn control(config: &Bootstrap) -> Option<app_control::Command> {
-    app_control::receive(config.control, config.init_pid, None)
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 /// The grants of a replaced display. Everything else stays as it was.
 #[inline(never)]
