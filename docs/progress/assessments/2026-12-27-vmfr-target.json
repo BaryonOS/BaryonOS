@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "8191b90007cf65c23f0b3027ef66f7738f217cc1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr-discovery",
+  "task": "Verify signed USB target discovery on VM-FR after explicit preparation.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Discovery stops before disk selection and does not prove installation or hardware readiness."
+}
