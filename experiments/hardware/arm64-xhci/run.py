@@ -1,0 +1,91 @@
+"""Exercise a bare AArch64 xHCI guest under QEMU TCG."""
+import argparse
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from common import BUILD, save_json
+from run_graphics import QmpPipe
+
+
+MARKERS = (b"OWNED", b"PREPARED", b"READY", b"PRESS", b"RELEASE", b"DETACH", b"STOP")
+
+
+def exercise(process, control, uart, deadline):
+    seen = 0
+    while time.monotonic() < deadline:
+        # Poll before reading so that the final check includes any output after STOP.
+        status = process.poll()
+        with uart.open("rb") as stream:
+            data = stream.read(128)
+        if len(data) == 128:
+            raise ValueError("Oversized UART trace")
+        *lines, partial = data.split(b"\n")
+        complete = tuple(line.removesuffix(b"\r") for line in lines)
+        if complete != MARKERS[:len(complete)] or len(complete) < seen:
+            raise ValueError("Unexpected UART sequence")
+        for marker in complete[seen:]:
+            seen += 1
+            if marker in (b"READY", b"PRESS", b"RELEASE"):
+                if seen != len(complete) or partial:
+                    raise ValueError("Guest advanced before the corresponding QMP command")
+                if marker == b"RELEASE":
+                    control.command("device_del", {"id": "keyboard"})
+                else:
+                    key = {"down": marker == b"READY", "key": {"type": "qcode", "data": "a"}}
+                    control.command("input-send-event", {"events": [{"type": "key", "data": key}]})
+        if status is not None:
+            if status != 0:
+                raise RuntimeError(f"QEMU exited with status {status}")
+            if partial or complete != MARKERS:
+                raise ValueError("Incomplete UART trace or trailing data")
+            return
+        time.sleep(0.005)
+    raise TimeoutError("ARM64 xHCI trial timed out")
+
+
+def run(binary):
+    info = binary.lstat()
+    if not stat.S_ISREG(info.st_mode) or not info.st_size:
+        raise ValueError("Expected a nonempty regular guest binary")
+    root = BUILD / "run"
+    root.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix="arm64-xhci-", dir=root))
+    print(directory, flush=True)
+    args = [
+        "qemu-system-aarch64", "-no-user-config", "-nodefaults",
+        "-machine", "virt-10.2", "-accel", "tcg", "-cpu", "cortex-a57",
+        "-m", "128M", "-smp", "1", "-nic", "none", "-display", "none",
+        "-monitor", "none", "-serial", "file:serial.txt", "-kernel", str(binary.resolve()),
+        "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=03.0,p2=4,p3=4",
+        "-device", "usb-kbd,id=keyboard,bus=xhci.0", "-qmp", "stdio",
+    ]
+    uart = directory / "serial.txt"
+    uart.touch()
+    deadline = time.monotonic() + 15
+    with (directory / "stderr.txt").open("wb") as err, subprocess.Popen(
+        args, cwd=directory, env=dict(os.environ, TMPDIR=str(directory)), bufsize=0,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
+    ) as process:
+        control = None
+        try:
+            control = QmpPipe(process, deadline)
+            exercise(process, control, uart, deadline)
+        finally:
+            if process.poll() is None:
+                process.kill()
+            if control is not None:
+                control.close()
+                save_json(directory / "qmp-trace.json", control.trace)
+    print(f"qemu_exit={process.returncode}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    run(parser.parse_args().binary)

@@ -1,0 +1,31 @@
+# AArch64 xHCI keyboard experiment
+
+This freestanding guest runs the PCI inventory, xHCI controller and input queue
+in QEMU TCG. It uses no operating system, drives, network or passthrough.
+Use only the supplied virtual machine and the trusted guest built below.
+The fixed machine map and lack of an IOMMU make this unsuitable for hardware.
+
+From the repository root with Rust 1.100.0, its aarch64-unknown-none target,
+Python and qemu-system-aarch64 (tested with 10.2.1), run:
+
+```sh
+d=experiments/hardware/arm64-xhci
+export CARGO_TARGET_DIR="$PWD/build/arm64-xhci"
+cargo +1.100.0 rustc --manifest-path "$d/Cargo.toml" --locked --offline --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
+python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/arm64-xhci"
+python3 -B -m unittest discover -s "$d" -p test_run.py
+```
+
+The standalone lockfile records only local path dependencies. Build in a
+fresh target directory after changing the linker script. The virtual machine
+starts with zeroed RAM at 0x40000000, a raw image at 0x40080000, a descending
+stack below 0x41000000 and private DMA pages starting at 0x42000000.
+
+The runner prints the evidence directory under the build tree. Expect
+`OWNED PREPARED READY PRESS RELEASE DETACH STOP` on separate serial lines,
+a successful QMP trace and QEMU exit 0. The host waits for each edge before
+the next action so removal cannot supply the expected release. STOP requires
+a halted controller and verified PCI bus mastering disabled. A failure during
+DMA requests bus mastering off before reporting FAIL. The entire guest is
+discarded on timeout. No kernel boot, platform isolation or physical device
+acceptance is inferred.
