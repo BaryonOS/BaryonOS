@@ -1753,16 +1753,10 @@ impl<'a> Frame<'a> {
                 );
                 // Pagination sits on the title row, so it is read first.
                 if self.view.list_scroll > 0 || self.view.objects.len() > l.list_rows() {
-                    out.button(
-                        &(SemanticId::PreviousPage, Focus::Previous),
+                    out.page_buttons(
                         ui.fs_previous,
-                        l.list_previous,
-                        self.view.list_scroll > 0,
-                    );
-                    out.button(
-                        &(SemanticId::NextPage, Focus::Next),
                         ui.fs_next,
-                        l.list_next,
+                        self.view.list_scroll > 0,
                         self.view.list_scroll + l.list_rows() < self.view.objects.len(),
                     );
                 }
@@ -2049,16 +2043,10 @@ impl<'a> Frame<'a> {
                 if matches!(self.view.screen, Screen::History | Screen::Conflict) {
                     let page = workspace.comparison();
                     if page.top > 0 || page.more() {
-                        out.button(
-                            &(SemanticId::PreviousPage, Focus::Previous),
+                        out.page_buttons(
                             ui.compare_previous,
-                            l.list_previous,
-                            page.top > 0,
-                        );
-                        out.button(
-                            &(SemanticId::NextPage, Focus::Next),
                             ui.compare_next,
-                            l.list_next,
+                            page.top > 0,
                             page.more(),
                         );
                     }
@@ -2234,16 +2222,10 @@ impl<'a> Frame<'a> {
                     let rows = l.deleted_rows();
                     if workspace.deleted().len() > rows {
                         let top = workspace.deleted_scroll();
-                        out.button(
-                            &(SemanticId::PreviousPage, Focus::Previous),
+                        out.page_buttons(
                             ui.fs_previous,
-                            l.list_previous,
-                            top > 0,
-                        );
-                        out.button(
-                            &(SemanticId::NextPage, Focus::Next),
                             ui.fs_next,
-                            l.list_next,
+                            top > 0,
                             top + rows < workspace.deleted().len(),
                         );
                     }
@@ -2360,6 +2342,27 @@ struct Outline<'f, 'a> {
     visit: &'f mut dyn FnMut(SemanticNode<'a>),
 }
 impl<'a> Outline<'_, 'a> {
+    #[inline(never)]
+    fn page_buttons(
+        &mut self,
+        previous: &'a str,
+        next: &'a str,
+        can_previous: bool,
+        can_next: bool,
+    ) {
+        self.button(
+            &(SemanticId::PreviousPage, Focus::Previous),
+            previous,
+            self.frame.layout.list_previous,
+            can_previous,
+        );
+        self.button(
+            &(SemanticId::NextPage, Focus::Next),
+            next,
+            self.frame.layout.list_next,
+            can_next,
+        );
+    }
     #[inline(never)]
     fn button(
         &mut self,

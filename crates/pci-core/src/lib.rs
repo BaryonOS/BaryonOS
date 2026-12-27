@@ -280,10 +280,12 @@ pub fn display_at<A: PciConfigAccess>(
 /// The object does not serialize access against other CF8/CFC users. Construct
 /// it only during single-core kernel initialization with interrupts disabled,
 /// while no other code can access PCI configuration ports.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub struct Mechanism1 {
     _private: (),
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Mechanism1 {
     /// Creates the privileged port-I/O adapter.
     ///
@@ -316,6 +318,7 @@ impl Mechanism1 {
     }
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl PciConfigAccess for Mechanism1 {
     fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
         Self::validate(address, offset)?;

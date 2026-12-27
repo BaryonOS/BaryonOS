@@ -244,8 +244,17 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
 /// The session is unlocked, so the ended Calculator starts again, once.
 fn app_again(s: &mut State, t: &Test) {
     let old = runtime().app_process[CALCULATOR];
+    let request = [runtime().group_launch, old, 4, 0, 0, 0];
+    let resources = held(s);
+    require(
+        restart(s, COMP, request) == (-5, 0)
+            && dead(s, APPS[CALCULATOR])
+            && runtime().app_process[CALCULATOR] == old
+            && held(s) == resources,
+        b"GATES_APP_CALLER",
+    );
     let before = clock();
-    let code = start_app(s, CALCULATOR);
+    let code = restart(s, INIT, request).0;
     if code != 0 {
         print_number(b"WINDOW:GATES:APP_CODE:", code.unsigned_abs());
     }

@@ -412,47 +412,66 @@ pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
     Ok(FIRST_SCRATCHPAD + scratchpads(access)?)
 }
 
-/// Calls `visit` with the offset and the first value of each extended capability (7),
-/// until it returns something. A list that does not end in the registers is an error.
-fn extended<A: Access, T>(
+/// Check the complete list before allowing the caller to write any register.
+/// Only the fixed fields used by the driver are inspected (7.1 and 7.2).
+fn extended<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-    mut visit: impl FnMut(u64, u32) -> Option<T>,
-) -> Result<Option<T>, Error> {
+    mut visit: impl FnMut(u64, u32) -> Result<(), Error>,
+) -> Result<(), Error> {
     let Some(mut offset) = caps.extended_capability_offset else {
-        return Ok(None);
+        return Ok(());
     };
+    let bytes = access.register_bytes();
     for _ in 0..MAX_EXTENDED {
-        // The longest part that the driver reads has 16 bytes.
-        if offset + 16 > access.register_bytes() {
+        caps.validate_extended(bytes, offset, 4)
+            .map_err(|_| Error::Unsupported)?;
+        let value = access.read32(offset);
+        let next = u64::from(value >> 8 & 0xff) * 4;
+        let size = match value & 0xff {
+            1 => 8,  // Legacy Support and Control/Status
+            2 => 16, // Supported Protocol
+            _ => 4,
+        };
+        if next != 0 && next < size {
             return Err(Error::Unsupported);
         }
-        let value = access.read32(offset);
-        if let Some(found) = visit(offset, value) {
-            return Ok(Some(found));
+        if size > 4 {
+            caps.validate_extended(bytes, offset, size)
+                .map_err(|_| Error::Unsupported)?;
         }
-        let next = u64::from(value >> 8 & 0xff) * 4;
+        visit(offset, value)?;
         if next == 0 {
-            return Ok(None);
+            return Ok(());
         }
         offset += next;
     }
     Err(Error::Unsupported)
 }
 
-/// Slot type of a USB 2 port (7.2), or nothing for another port.
-fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8) -> Option<u8> {
+/// Read the USB 2 slot types once (7.2). A later entry may invalidate the map.
+fn usb2_slot_types<A: Access>(
+    access: &A,
+    caps: &ControllerCapabilities,
+    slots: &mut [Option<u8>; 256],
+) -> Result<(), Error> {
     extended(access, caps, |offset, value| {
         if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
-            return None;
+            return Ok(());
         }
         let ports = access.read32(offset + 8);
-        let (first, count) = (ports & 0xff, ports >> 8 & 0xff);
-        (first..first + count)
-            .contains(&u32::from(port))
-            .then(|| (access.read32(offset + 12) & 31) as u8)
+        let first = usize::from(ports as u8);
+        let count = usize::from((ports >> 8) as u8);
+        if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
+            return Err(Error::Unsupported);
+        }
+        let range = &mut slots[first..first + count];
+        if range.iter().any(Option::is_some) {
+            return Err(Error::Unsupported);
+        }
+        range.fill(Some((access.read32(offset + 12) & 31) as u8));
+        Ok(())
     })
-    .ok()?
 }
 
 impl<A: Access> Controller<A> {
@@ -468,10 +487,9 @@ impl<A: Access> Controller<A> {
             .map_err(Error::Layout)?;
         let parameters = access.read32(0x10);
         let scratchpads = scratchpads(&access)?;
+        // Fill in place so the kernel stack never needs a second port table.
         let mut slot_types = [None; 256];
-        for port in 1..=caps.max_ports {
-            slot_types[usize::from(port)] = usb2_slot_type(&access, &caps, port);
-        }
+        usb2_slot_types(&access, &caps, &mut slot_types)?;
         if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
             || slot_types.iter().all(Option::is_none)
         {
