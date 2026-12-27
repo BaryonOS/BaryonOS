@@ -338,12 +338,16 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
         return Err(Failure::Disk);
     }
     let (mut ids, mut done, mut complete) = (None, 0, false);
-    let (mut have, mut want) = ([0; CHUNK * SECTOR], [0; CHUNK * SECTOR]);
+    // The block broker validates and maps each user page touched by a read.
+    #[repr(C, align(4096))]
+    struct ReadPage([u8; CHUNK * SECTOR]);
+    let mut have = ReadPage([0; CHUNK * SECTOR]);
+    let mut want = [0; CHUNK * SECTOR];
     for range in ranges {
         for first in range.clone().step_by(CHUNK) {
             let count = (range.end - first).min(CHUNK as u64);
             let (have, want) = (
-                &mut have[..count as usize * SECTOR],
+                &mut have.0[..count as usize * SECTOR],
                 &mut want[..count as usize * SECTOR],
             );
             // The consent is for a new copy, so the old one may be of any version.
@@ -351,6 +355,8 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
             if !copy {
                 // A byte that the read does not fill must not pass for zero.
                 have.fill(0xff);
+                #[cfg(test)]
+                assert!(have.as_ptr().addr().is_multiple_of(4096));
                 exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
             }
             if !copy && (complete || has_nonzero_byte(have)) {
