@@ -2883,6 +2883,16 @@
    "source": "2077d47c",
    "status": "ai-verified"
   },
+  "sheet_use": {
+   "text": "Gebruik",
+   "source": "c36d819e",
+   "status": "machine-translated"
+  },
+  "sheet_leave": {
+   "text": "Behoud",
+   "source": "77096d02",
+   "status": "machine-translated"
+  },
   "sheets_text_limit": {
    "text": "tabel heeft te veel tekst",
    "source": "7519be56",

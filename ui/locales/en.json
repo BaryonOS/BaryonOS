@@ -1949,6 +1949,12 @@
   "sheets_cell_too_long": {
    "text": "cell text too long"
   },
+  "sheet_use": {
+   "text": "Use"
+  },
+  "sheet_leave": {
+   "text": "Leave it"
+  },
   "sheets_text_limit": {
    "text": "table text limit reached"
   },

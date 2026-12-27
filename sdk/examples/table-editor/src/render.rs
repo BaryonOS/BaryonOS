@@ -1,6 +1,6 @@
 //! The table of an [`Editor`] in the shared font and colours of `ui/graphics`. Pure
 //! and deterministic, so the native shell and the host oracle draw the same bytes.
-use crate::editor::{parse_number, Editor, Kind, Refusal};
+use crate::editor::{parse_number, Editor, FormulaGap, Kind, Refusal};
 use crate::Error;
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -570,6 +570,16 @@ impl<'a> Status<'a> {
     }
 }
 
+/// A complete proposal in physical grid coordinates. It adds no rows and
+/// shares its hit rectangles with the visible controls.
+pub(crate) struct Gap {
+    cell: Rect,
+    x: u32,
+    result: Line<64>,
+    labels: [Line<48>; 2],
+    pub buttons: [Rect; 2],
+}
+
 /// One rendered state. Every length and place is in physical pixels, from the top
 /// left of the line above the grid.
 pub struct Frame<'a> {
@@ -696,6 +706,117 @@ impl<'a> Frame<'a> {
             columns_visible,
             first_row,
             first_column,
+        }
+    }
+
+    /// Reserve the original address and number first. Never shorten either
+    /// value, the formula or a warning to make room for a suggestion.
+    pub(crate) fn gap(&self, proposal: &FormulaGap) -> Option<Gap> {
+        let status = &self.status;
+        if !self.editor.gap_is_current(proposal)
+            || status.warning
+            || !status.reason.as_str().is_empty()
+            || status.caret.is_some()
+        {
+            return None;
+        }
+        let (_, cell) = self.cells().find(|(at, _)| *at == self.editor.cursor())?;
+        let mut pad = tokens::SPACE_2 * self.scale;
+        let inset = field::INSET * self.scale;
+        let font = self.font;
+        let x = 3 * inset + font.measure(status.address.as_str()) + font.measure(status.text);
+        let mut result = Line::new();
+        let value = proposal.proposed();
+        let arrow = if font.supports('→') {
+            "→"
+        } else if font.supports('›') {
+            "›"
+        } else {
+            "->"
+        };
+        let mark = if value.rounded { "~" } else { "" };
+        write!(
+            result,
+            "{arrow} {mark}{}  ({})",
+            value.value.format().as_str(),
+            proposal.formula()
+        )
+        .ok()?;
+
+        let mut labels = [Line::new(); 2];
+        let available = self
+            .width
+            .checked_sub(inset + x + font.measure(result.as_str()))?;
+        for (label, text) in labels.iter_mut().zip([UI.sheet_use, UI.sheet_leave]) {
+            label.write_str(text).ok()?;
+        }
+        let mut hints = labels;
+        if hints[0].write_str("  Ctrl+Enter").is_ok()
+            && hints[1].write_str("  Esc").is_ok()
+            && font.measure(hints[0].as_str()) + font.measure(hints[1].as_str()) + 6 * pad
+                <= available
+        {
+            labels = hints;
+        } else {
+            pad = tokens::SPACE_1 * self.scale;
+        }
+        let mut right = self.width.checked_sub(inset)?;
+        let mut buttons = [Rect::new(0, 0, 0, 0); 2];
+        let edge = 2 * self.scale;
+        if font.height() + 4 * edge > self.line {
+            return None;
+        }
+        for (bounds, label) in buttons.iter_mut().zip(labels.iter()).rev() {
+            let width = font.measure(label.as_str()) + 2 * pad;
+            let left = right.checked_sub(width)?;
+            *bounds = Rect::new(left as i32, edge as i32, width, self.line - 2 * edge);
+            right = left.checked_sub(pad)?;
+        }
+        if x + font.measure(result.as_str()) > right {
+            return None;
+        }
+        Some(Gap {
+            cell,
+            x,
+            result,
+            labels,
+            buttons,
+        })
+    }
+
+    pub(crate) fn draw_gap(&self, canvas: &mut Canvas<'_>, top: u32, look: &Look, gap: &Gap) {
+        let cell = gap.cell;
+        // An L on the selected cell's own border keeps the number clear.
+        let ink = look.reference();
+        let edge = 3 * self.scale.display();
+        let y = cell.y + top as i32;
+        for (w, h) in [(edge * 4, edge), (edge, edge * 4)] {
+            canvas.fill_rect(Rect::new(cell.x, y, w, h), ink);
+        }
+        if !canvas
+            .bounds()
+            .intersects(Rect::new(0, top as i32, self.width, self.line))
+        {
+            return;
+        }
+        let y = (top + (self.line - self.font.height()) / 2) as i32;
+        let color = look.palette.text;
+        canvas.text(gap.x as i32, y, gap.result.as_str(), self.font, color);
+        for (mut bounds, label) in gap.buttons.into_iter().zip(&gap.labels) {
+            bounds.y += top as i32;
+            canvas.stroke_rounded_rect(
+                bounds,
+                tokens::RADIUS_KEYCAP * self.scale,
+                1 * self.scale,
+                look.line_strong,
+            );
+            canvas.text(
+                bounds.x + ((bounds.width - self.font.measure(label.as_str())) / 2) as i32,
+                y,
+                label.as_str(),
+                self.font,
+                color,
+            );
         }
     }
 
@@ -944,6 +1065,41 @@ impl<'a> Frame<'a> {
 mod tests {
     use super::*;
     use crate::{editor::NATIVE_LIMITS, Table};
+
+    #[test]
+    fn gap_offers_fit_without_clipping_the_original_and_expire_on_edits() {
+        let csv = b"N,M,Total\n1,2,=A2+B2\n3,4,8\n5,6,=A4+B4\n7,8,=A5+B5\n";
+        let mut editor = Editor::document(Table::import(csv, NATIVE_LIMITS).unwrap()).unwrap();
+        editor.select((2, 2), (0, 0));
+        let proposal = editor.formula_gap().unwrap().unwrap();
+        for scale in [1, 2] {
+            let frame = Frame::new(&editor, 640 * scale, 360 * scale, scale);
+            let gap = frame.gap(&proposal).unwrap();
+            let [use_it, leave] = gap.buttons;
+            assert_eq!(frame.status.text, "8");
+            assert!(gap.result.as_str().ends_with("7  (=A3+B3)"));
+            assert!(gap.x + frame.font.measure(gap.result.as_str()) < use_it.x as u32);
+            assert!(use_it.x + (use_it.width as i32) < leave.x);
+            assert!(leave.x as u32 + leave.width < frame.width);
+            assert!(gap.labels[0].as_str().ends_with("Ctrl+Enter"));
+            let grid = Frame::new(
+                &editor,
+                320 * scale,
+                (262 - tokens::component::window::BAR_HEIGHT) * scale,
+                scale,
+            );
+            let short = grid.gap(&proposal).unwrap();
+            assert_eq!(short.labels[0].as_str(), UI.sheet_use);
+            assert_eq!(short.labels[1].as_str(), UI.sheet_leave);
+            assert_eq!(short.result.as_str(), gap.result.as_str());
+            assert!(short.x + grid.font.measure(short.result.as_str()) < short.buttons[0].x as u32);
+            assert!(Frame::new(&editor, 180 * scale, 262 * scale, scale)
+                .gap(&proposal)
+                .is_none());
+        }
+        editor.set(2, 0, "9").unwrap();
+        assert!(Frame::new(&editor, 640, 360, 1).gap(&proposal).is_none());
+    }
 
     #[test]
     fn the_results_of_the_largest_view_take_what_the_memory_plan_says() {

@@ -2441,3 +2441,46 @@ fn page_keys_keep_the_column_and_skip_the_pinned_header() {
         }
     }
 }
+
+#[test]
+fn formula_gap_requires_a_writable_document_and_an_explicit_current_choice() {
+    let csv = b"N,M,Total\n1,2,=A2+B2\n3,4,8\n5,6,=A4+B4\n7,8,=A5+B5\n";
+    let at = Some(Target::Cell((2, 2), (0, 0)));
+    let (host, mut sheets) = opened(csv);
+    sheets.click(at, false);
+    let shown = sheets.formula_gap().unwrap();
+    for (width, height) in [(320, 262), (960, 600)] {
+        let view = View::new(&sheets, width, height, 1);
+        assert!(view.gap_visible(), "{width}");
+        for target in [Target::UseGap, Target::LeaveGap] {
+            assert!((0..height).step_by(5).any(|y| (0..width)
+                .step_by(5)
+                .any(|x| view.hit(x, y) == Some(target))));
+        }
+    }
+    let (reader, mut readonly) = granted(csv, false);
+    readonly.open(FILE, 1, false);
+    readonly.click(at, false);
+    assert!(readonly.formula_gap().is_none());
+    readonly.answer_gap(&shown, Target::UseGap);
+    assert!(!readonly.is_unsaved());
+    assert_eq!(reader.borrow().sent(wire::BEGIN), 0);
+    sheets.click(Some(Target::Cell((1, 2), (0, 0))), false);
+    sheets.answer_gap(&shown, Target::UseGap);
+    assert!(!sheets.is_unsaved());
+    sheets.click(at, false);
+    let current = sheets.formula_gap().unwrap();
+    let mut event = KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    };
+    assert!(!sheets.gap_key(&current, event));
+    event.modifiers.left_control = true;
+    assert!(sheets.gap_key(&current, event));
+    assert!(sheets.is_unsaved());
+    assert_eq!(sheets.cells().table().cell(2, 2), Some("=A3+B3"));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    press(&mut sheets, PhysicalKey::Z, event.modifiers);
+    assert_eq!(sheets.cells().table().cell(2, 2), Some("8"));
+}
