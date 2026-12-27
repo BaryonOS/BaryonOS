@@ -94,3 +94,23 @@
   white-space: normal;
   justify-self: start;
 }
+.project-measures dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  margin-block: 1.5rem;
+}
+.project-measures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (max-width: 40rem) {
+  .project-measures dl {
+    grid-template-columns: 1fr;
+    gap: .25rem;
+  }
+  .project-measures dd {
+    margin-bottom: .75rem;
+  }
+}

@@ -2631,6 +2631,81 @@
       "text": "Réinitialiser l’exemple",
       "source": "a51b4989",
       "status": "ai-verified"
+    },
+    "measure.title": {
+      "text": "Que pouvez-vous faire si l’enregistrement est interrompu ?",
+      "source": "932f67f2",
+      "status": "ai-verified"
+    },
+    "measure.scope": {
+      "text": "Nous avons testé un projet synthétique d’environ 60 Mo avec un prototype sur le système hôte, en dehors de Baryon OS. Nous avons effectué 15 mesures après la phase de chauffe.",
+      "source": "cd53405d",
+      "status": "ai-verified"
+    },
+    "measure.read": {
+      "text": "Ouvrez le projet en lecture. Son contenu reste à vérifier.",
+      "source": "20eb13db",
+      "status": "ai-verified"
+    },
+    "measure.check": {
+      "text": "Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.",
+      "source": "bf4cb7f5",
+      "status": "ai-verified"
+    },
+    "measure.full": {
+      "text": "Lire tous les éléments",
+      "source": "595b98c6",
+      "status": "ai-verified"
+    },
+    "measure.folder": {
+      "text": "Dossier",
+      "source": "74ccd433",
+      "status": "ai-verified"
+    },
+    "measure.archive": {
+      "text": "Archive compressée",
+      "source": "b20f95d0",
+      "status": "ai-verified"
+    },
+    "measure.plain": {
+      "text": "Fichier ordinaire",
+      "source": "49fa7ab1",
+      "status": "ai-verified"
+    },
+    "measure.note": {
+      "text": "Il ne s’agit pas d’un classement. Les fichiers ordinaires et les dossiers ne vérifient pas le contenu comme le fait BYUF. La lecture de l’archive implique une décompression. Un temps plus court peut donc correspondre à moins de travail.",
+      "source": "20817eaf",
+      "status": "ai-verified"
+    },
+    "measure.stats": {
+      "text": "Temps médian et temps le plus long en millisecondes. Sur 15 mesures, le temps le plus long est aussi le 95e centile selon la méthode du rang le plus proche.",
+      "source": "2008cd91",
+      "status": "ai-verified"
+    },
+    "measure.source": {
+      "text": "Méthode de mesure et limites",
+      "source": "a7ac3ade",
+      "status": "ai-verified"
+    },
+    "measure.bulk": {
+      "text": "Les deux tests de récupération lisent les données BYUF par grands blocs.",
+      "source": "c352845f",
+      "status": "ai-verified"
+    },
+    "measure.standard": {
+      "text": "La comparaison distincte utilise des opérations de lecture standard pour lire tous les éléments.",
+      "source": "10eadbc9",
+      "status": "ai-verified"
+    },
+    "measure.conditions": {
+      "text": "Le fichier était déjà ouvert, la trace de confiance de la dernière sauvegarde était intacte et le cache n’avait pas été vidé. Le deuxième test supprime aussi les données partiellement écrites. Les deux durées sont distinctes et ne sont pas cumulées.",
+      "source": "2ff3be04",
+      "status": "ai-verified"
+    },
+    "measure.unpack": {
+      "text": "L’archive a été décompressée sans écrire de fichiers.",
+      "source": "e2a4928c",
+      "status": "ai-verified"
     }
   }
 }

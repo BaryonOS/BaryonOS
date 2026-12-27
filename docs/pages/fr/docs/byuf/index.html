@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
-  <link rel="stylesheet" href="/assets/project.css?v=9ba11381">
+  <link rel="stylesheet" href="/assets/project.css?v=53ecbcc9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Fichiers et .byuf","item":"https://baryonos.org/fr/docs/byuf/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-byuf">
@@ -95,6 +95,29 @@
 </header>
 <div class="project-panel">
 <p>Dans une image de test distincte de Baryon OS, l’application Fichiers peut enregistrer du texte protégé et restaurer une version antérieure avec autorisation. L’éditeur intégré ci-dessous est un exemple proposé sur le site. Les réunir sur le bureau du quotidien reste un objectif.</p>
+<details class="fold project-measures">
+<summary>Que pouvez-vous faire si l’enregistrement est interrompu ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><time datetime="2026-12-27">2026-12-27</time> · Nous avons testé un projet synthétique d’environ 60 Mo avec un prototype sur le système hôte, en dehors de Baryon OS. Nous avons effectué 15 mesures après la phase de chauffe.</p>
+<p>Les deux tests de récupération lisent les données BYUF par grands blocs. Le fichier était déjà ouvert, la trace de confiance de la dernière sauvegarde était intacte et le cache n’avait pas été vidé. Le deuxième test supprime aussi les données partiellement écrites. Les deux durées sont distinctes et ne sont pas cumulées.</p>
+<p><strong>Temps médian et temps le plus long en millisecondes. Sur 15 mesures, le temps le plus long est aussi le 95e centile selon la méthode du rang le plus proche.</strong></p>
+<dl>
+<dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,176 / 0,197</dd>
+<dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>24,853 / 28,606</dd>
+</dl>
+<h3>Lire tous les éléments</h3>
+<p>La comparaison distincte utilise des opérations de lecture standard pour lire tous les éléments. L’archive a été décompressée sans écrire de fichiers.</p>
+<dl>
+<dt>Fichier ordinaire</dt><dd>2,863 / 3,316</dd>
+<dt>Dossier</dt><dd>2,141 / 5,781</dd>
+<dt>Archive compressée</dt><dd>14,546 / 15,811</dd>
+<dt>.byuf</dt><dd>91,809 / 93,212</dd>
+</dl>
+<p>Il ne s’agit pas d’un classement. Les fichiers ordinaires et les dossiers ne vérifient pas le contenu comme le fait BYUF. La lecture de l’archive implique une décompression. Un temps plus court peut donc correspondre à moins de travail.</p>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Méthode de mesure et limites</a>
+</div>
+</details>
+
 <div id="project-controls" hidden>
 <label>Choisissez un outil
 <select id="project-tool" autocomplete="off">

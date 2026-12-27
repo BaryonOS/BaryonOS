@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
-  <link rel="stylesheet" href="/assets/project.css?v=9ba11381">
+  <link rel="stylesheet" href="/assets/project.css?v=53ecbcc9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Files and .byuf","item":"https://baryonos.org/docs/byuf/"}]}</script>
 </head>
 <body data-page="docs-byuf">
@@ -95,6 +95,29 @@
 </header>
 <div class="project-panel">
 <p>In a separate Baryon OS test image, Files can save protected text and restore an earlier version with permission. The combined editor below is a website example. Bringing these tools together in the everyday desktop is still a goal.</p>
+<details class="fold project-measures">
+<summary>What can you do after a save is interrupted?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><time datetime="2026-12-27">2026-12-27</time> · We tested a synthetic project of about 60 MB in a host prototype outside Baryon OS. We recorded 15 runs after warm-up.</p>
+<p>Both recovery tests read BYUF data in large blocks. The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.</p>
+<p><strong>Median and slowest time in milliseconds. In 15 runs, the slowest is also the 95th percentile by nearest rank.</strong></p>
+<dl>
+<dt>Open the project for reading. Its content still needs checking.</dt><dd>0.176 / 0.197</dd>
+<dt>Check all stored content before saving again. This test does not save anything.</dt><dd>24.853 / 28.606</dd>
+</dl>
+<h3>Read every part</h3>
+<p>The separate comparison reads all parts using standard reads. The archive was decompressed without writing files.</p>
+<dl>
+<dt>Plain file</dt><dd>2.863 / 3.316</dd>
+<dt>Folder</dt><dd>2.141 / 5.781</dd>
+<dt>Compressed archive</dt><dd>14.546 / 15.811</dd>
+<dt>.byuf</dt><dd>91.809 / 93.212</dd>
+</dl>
+<p>This is not a ranking. Plain files and folders do not check content the way BYUF does. Reading the archive involves decompression. A faster time can mean less work.</p>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Measurement method and limitations</a>
+</div>
+</details>
+
 <div id="project-controls" hidden>
 <label>Choose a tool
 <select id="project-tool" autocomplete="off">

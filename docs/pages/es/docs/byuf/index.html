@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=7">
-  <link rel="stylesheet" href="/assets/project.css?v=9ba11381">
+  <link rel="stylesheet" href="/assets/project.css?v=53ecbcc9">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Archivos y .byuf","item":"https://baryonos.org/es/docs/byuf/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-byuf">
@@ -95,6 +95,29 @@
 </header>
 <div class="project-panel">
 <p>En otra imagen de Baryon OS destinada a pruebas, la aplicación Archivos puede guardar texto protegido y restaurar una versión anterior con permiso. El editor combinado que aparece a continuación es una demostración en esta web. Integrarlas en el escritorio de uso diario sigue siendo un objetivo.</p>
+<details class="fold project-measures">
+<summary>¿Qué puedes hacer si se interrumpe el guardado?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><time datetime="2026-12-27">2026-12-27</time> · Probamos un proyecto sintético de unos 60 MB con un prototipo en el sistema anfitrión, fuera de Baryon OS. Tras la fase de calentamiento, registramos 15 ejecuciones.</p>
+<p>Ambas pruebas de recuperación leen los datos BYUF en bloques grandes. El archivo ya estaba abierto, el registro de confianza del último guardado estaba intacto y no se había vaciado la caché. La segunda prueba también elimina los datos escritos parcialmente. Los dos tiempos son independientes y no se acumulan.</p>
+<p><strong>Mediana y tiempo más largo en milisegundos. En 15 ejecuciones, el tiempo más largo es también el percentil 95 según el método del rango más próximo.</strong></p>
+<dl>
+<dt>Abre el proyecto para leerlo. Aún hay que comprobar su contenido.</dt><dd>0,176 / 0,197</dd>
+<dt>Comprueba todo el contenido guardado antes de volver a guardar. Esta prueba no guarda nada.</dt><dd>24,853 / 28,606</dd>
+</dl>
+<h3>Leer todas las partes</h3>
+<p>La comparación por separado lee todas las partes mediante operaciones de lectura estándar. Se descomprimió el archivo sin escribir archivos.</p>
+<dl>
+<dt>Archivo normal</dt><dd>2,863 / 3,316</dd>
+<dt>Carpeta</dt><dd>2,141 / 5,781</dd>
+<dt>Archivo comprimido</dt><dd>14,546 / 15,811</dd>
+<dt>.byuf</dt><dd>91,809 / 93,212</dd>
+</dl>
+<p>Esto no es una clasificación. Los archivos normales y las carpetas no comprueban el contenido como lo hace BYUF. Leer el archivo comprimido implica descomprimirlo. Un tiempo menor puede indicar que se ha hecho menos trabajo.</p>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Método de medición y limitaciones</a>
+</div>
+</details>
+
 <div id="project-controls" hidden>
 <label>Elige una herramienta
 <select id="project-tool" autocomplete="off">

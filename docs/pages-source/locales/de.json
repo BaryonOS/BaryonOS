@@ -2631,6 +2631,81 @@
       "text": "Beispiel zurücksetzen",
       "source": "a51b4989",
       "status": "ai-verified"
+    },
+    "measure.title": {
+      "text": "Was kannst du tun, wenn das Speichern unterbrochen wird?",
+      "source": "932f67f2",
+      "status": "ai-verified"
+    },
+    "measure.scope": {
+      "text": "Wir haben ein synthetisches Projekt von etwa 60 MB mit einem Prototyp auf dem Hostsystem außerhalb von Baryon OS getestet. Nach der Aufwärmphase haben wir 15 Durchläufe gemessen.",
+      "source": "cd53405d",
+      "status": "ai-verified"
+    },
+    "measure.read": {
+      "text": "Öffne das Projekt zum Lesen. Der Inhalt muss noch geprüft werden.",
+      "source": "20eb13db",
+      "status": "ai-verified"
+    },
+    "measure.check": {
+      "text": "Prüfe vor dem erneuten Speichern alle gespeicherten Inhalte. Der Test selbst speichert nichts.",
+      "source": "bf4cb7f5",
+      "status": "ai-verified"
+    },
+    "measure.full": {
+      "text": "Alle Teile lesen",
+      "source": "595b98c6",
+      "status": "ai-verified"
+    },
+    "measure.folder": {
+      "text": "Ordner",
+      "source": "74ccd433",
+      "status": "ai-verified"
+    },
+    "measure.archive": {
+      "text": "Komprimiertes Archiv",
+      "source": "b20f95d0",
+      "status": "ai-verified"
+    },
+    "measure.plain": {
+      "text": "Einfache Datei",
+      "source": "49fa7ab1",
+      "status": "ai-verified"
+    },
+    "measure.note": {
+      "text": "Das ist keine Rangliste. Einfache Dateien und Ordner prüfen den Inhalt nicht so wie BYUF. Beim Lesen wird das Archiv entpackt. Eine kürzere Zeit kann also weniger Arbeit bedeuten.",
+      "source": "20817eaf",
+      "status": "ai-verified"
+    },
+    "measure.stats": {
+      "text": "Median und längste Zeit in Millisekunden. Bei 15 Durchläufen ist die längste Zeit nach der Nearest-Rank-Methode auch das 95. Perzentil.",
+      "source": "2008cd91",
+      "status": "ai-verified"
+    },
+    "measure.source": {
+      "text": "Messmethode und Einschränkungen",
+      "source": "a7ac3ade",
+      "status": "ai-verified"
+    },
+    "measure.bulk": {
+      "text": "Beide Wiederherstellungstests lesen BYUF-Daten in großen Blöcken.",
+      "source": "c352845f",
+      "status": "ai-verified"
+    },
+    "measure.standard": {
+      "text": "Der separate Vergleich liest alle Teile mit Standardlesevorgängen.",
+      "source": "10eadbc9",
+      "status": "ai-verified"
+    },
+    "measure.conditions": {
+      "text": "Die Datei war bereits geöffnet, der vertrauenswürdige Eintrag zum letzten Speichervorgang war intakt und der Cache war nicht geleert worden. Der zweite Test entfernt auch die unvollständig geschriebenen Daten. Die beiden Zeiten sind getrennt angegeben und nicht addiert.",
+      "source": "2ff3be04",
+      "status": "ai-verified"
+    },
+    "measure.unpack": {
+      "text": "Das Archiv wurde entpackt, ohne Dateien zu schreiben.",
+      "source": "e2a4928c",
+      "status": "ai-verified"
     }
   }
 }

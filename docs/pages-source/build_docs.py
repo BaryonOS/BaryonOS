@@ -442,6 +442,27 @@ def search_page(language):
     )
 
 
+def byuf_measurement(language):
+    """Show one dated host run in every reviewed translation, independent of the demo."""
+    template = LayoutTemplate((SOURCE / "byuf-measures.html").read_text(encoding="utf-8"))
+    labels = {key for key in template.get_identifiers() if key.startswith("measure.")}
+    if not labels <= language.translated.keys():
+        return ""
+    data = json.loads((SOURCE / "byuf-measures.json").read_text(encoding="utf-8"))
+    if (data["unit"], data["trials"], data["project_bytes"]) != ("ns", 15, 59604529):
+        raise ValueError("BYUF evidence no longer matches the explanation")
+    values = {key: language.html(key) for key in labels}
+    values["times.date"] = escape(data["date"])
+    for suite, rows in (("recovery", ("read", "check")), ("everyday", ("plain", "folder", "archive", "byuf"))):
+        for row in rows:
+            sample = data[suite][row]
+            if not 0 < sample["min"] <= sample["median"] <= sample["p95"]:
+                raise ValueError(f"invalid BYUF series: {row}")
+            times = " / ".join(f"{sample[field] / 1_000_000:.3f}" for field in ("median", "p95"))
+            values[f"times.{row}"] = times if language.english else times.replace(".", ",")
+    return template.substitute(values)
+
+
 def localized_examples(language):
     """Use the same availability and linking rules for pages and local search."""
     examples = {}
@@ -449,9 +470,10 @@ def localized_examples(language):
         if topic_route(topic) not in language.routes:
             continue
         demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
-        keys = demo.get_identifiers()
-        if language.translated.keys() >= set(keys):
-            examples[name] = demo.substitute({key: language.html(key) for key in keys})
+        extra = {"measurement": byuf_measurement(language)} if name == "project" else {}
+        keys = set(demo.get_identifiers()) - extra.keys()
+        if language.translated.keys() >= keys:
+            examples[name] = demo.substitute({key: language.html(key) for key in keys}, **extra)
     if "day" in examples:
         # Never offer a shortcut to a missing local example.
         targets = {"adaptive", "resume", "assistant", "gravity", "project", "organisation", "xray"}
@@ -493,10 +515,12 @@ def search_entries(language):
     ]
     # Index the static introduction, never a simulated outcome or control state.
     introductions = {}
-    for name in localized_examples(language):
+    for name, example in localized_examples(language).items():
         slug, _ = INTERACTIVE_TOPICS[name]
         key = "org" if name == "organisation" else name
         introductions.setdefault(slug, []).extend((language.text(f"{key}.title"), language.text(f"{key}.intro")))
+        if name == "project" and "project-measures" in example:
+            introductions[slug].extend((language.text("measure.title"), language.text("measure.scope")))
     entries.extend({
         "title": language.text(f"topic.{slug}.title"),
         "route": topic_route(slug),

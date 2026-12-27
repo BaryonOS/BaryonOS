@@ -2613,6 +2613,81 @@
       "text": "Read the eleven patterns behind the design",
       "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
       "critical": false
+    },
+    "measure.title": {
+      "text": "What can you do after a save is interrupted?",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.scope": {
+      "text": "We tested a synthetic project of about 60 MB in a host prototype outside Baryon OS. We recorded 15 runs after warm-up.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.read": {
+      "text": "Open the project for reading. Its content still needs checking.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.check": {
+      "text": "Check all stored content before saving again. This test does not save anything.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.full": {
+      "text": "Read every part",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.folder": {
+      "text": "Folder",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.archive": {
+      "text": "Compressed archive",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.plain": {
+      "text": "Plain file",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.note": {
+      "text": "This is not a ranking. Plain files and folders do not check content the way BYUF does. Reading the archive involves decompression. A faster time can mean less work.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.stats": {
+      "text": "Median and slowest time in milliseconds. In 15 runs, the slowest is also the 95th percentile by nearest rank.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.source": {
+      "text": "Measurement method and limitations",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.bulk": {
+      "text": "Both recovery tests read BYUF data in large blocks.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.standard": {
+      "text": "The separate comparison reads all parts using standard reads.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.conditions": {
+      "text": "The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.unpack": {
+      "text": "The archive was decompressed without writing files.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
     }
   }
 }

@@ -387,6 +387,31 @@ class PagesSiteTests(unittest.TestCase):
             self.assertEqual(len(labels), 4, path)
             self.assertEqual([n for n, text in notes if text.strip()], ["1", "2", "3", "4"], path)
 
+    def test_byuf_times_distinguish_recovery_from_full_reads(self):
+        evidence = json.loads(BUILDER.with_name("byuf-measures.json").read_text())
+        rows = [evidence["recovery"][name] for name in ("read", "check")]
+        rows += [evidence["everyday"][name] for name in ("plain", "folder", "archive", "byuf")]
+        for language in self.builder.active_languages():
+            with self.subTest(lang=language.code):
+                route = language.url("/docs/byuf/")
+                page = self.pages[SITE / route.strip("/") / "index.html"]
+                panel = page.split('class="fold project-measures">', 1)[1].split("</details>", 1)[0]
+                self.assertIn(language.html("measure.conditions"), panel)
+                self.assertIn(language.html("measure.note"), panel)
+                self.assertIn(evidence["date"], panel)
+                pairs = re.findall(r"<dd>([0-9.,]+) / ([0-9.,]+)</dd>", panel)
+                self.assertEqual(len(pairs), len(rows))
+                for pair, row in zip(pairs, rows, strict=True):
+                    for value, key in zip(pair, ("median", "p95"), strict=True):
+                        self.assertIn("." if language.english else ",", value)
+                        self.assertAlmostEqual(float(value.replace(",", ".")) * 1e6, row[key], delta=501)
+                index = {entry["route"]: entry["text"] for entry in self.builder.search_entries(language)}
+                self.assertIn(language.text("measure.title"), index[route])
+                del language.translated["measure.conditions"]
+                examples = self.builder.localized_examples(language)
+                self.assertNotIn("project-measures", examples["project"])
+                self.assertIn("day", examples)
+
     def test_local_search_includes_only_available_example_introductions(self):
         for language in self.builder.active_languages():
             index = {entry["route"]: entry["text"] for entry in self.builder.search_entries(language)}

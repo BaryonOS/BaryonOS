@@ -2631,6 +2631,81 @@
       "text": "Voorbeeld herstellen",
       "source": "a51b4989",
       "status": "ai-verified"
+    },
+    "measure.title": {
+      "text": "Wat kun je doen als het opslaan wordt onderbroken?",
+      "source": "932f67f2",
+      "status": "ai-verified"
+    },
+    "measure.scope": {
+      "text": "We testten een synthetisch project van ongeveer 60 MB met een prototype op het hostsysteem buiten Baryon OS. Na het opwarmen deden we 15 metingen.",
+      "source": "cd53405d",
+      "status": "ai-verified"
+    },
+    "measure.read": {
+      "text": "Open het project om het te lezen. De inhoud moet nog worden gecontroleerd.",
+      "source": "20eb13db",
+      "status": "ai-verified"
+    },
+    "measure.check": {
+      "text": "Controleer alle opgeslagen inhoud voordat je opnieuw opslaat. Deze test slaat zelf niets op.",
+      "source": "bf4cb7f5",
+      "status": "ai-verified"
+    },
+    "measure.full": {
+      "text": "Alle onderdelen lezen",
+      "source": "595b98c6",
+      "status": "ai-verified"
+    },
+    "measure.folder": {
+      "text": "Map",
+      "source": "74ccd433",
+      "status": "ai-verified"
+    },
+    "measure.archive": {
+      "text": "Gecomprimeerd archief",
+      "source": "b20f95d0",
+      "status": "ai-verified"
+    },
+    "measure.plain": {
+      "text": "Gewoon bestand",
+      "source": "49fa7ab1",
+      "status": "ai-verified"
+    },
+    "measure.note": {
+      "text": "Dit is geen ranglijst. Gewone bestanden en mappen controleren de inhoud niet zoals BYUF dat doet. Bij het lezen wordt het archief uitgepakt. Een kortere tijd kan dus betekenen dat er minder werk is gedaan.",
+      "source": "20817eaf",
+      "status": "ai-verified"
+    },
+    "measure.stats": {
+      "text": "Mediaan en langste tijd in milliseconden. Bij 15 metingen is de langste tijd volgens de nearest-rankmethode ook het 95e percentiel.",
+      "source": "2008cd91",
+      "status": "ai-verified"
+    },
+    "measure.source": {
+      "text": "Meetmethode en beperkingen",
+      "source": "a7ac3ade",
+      "status": "ai-verified"
+    },
+    "measure.bulk": {
+      "text": "Beide herstelproeven lezen BYUF-gegevens in grote blokken.",
+      "source": "c352845f",
+      "status": "ai-verified"
+    },
+    "measure.standard": {
+      "text": "De afzonderlijke vergelijking leest alle onderdelen met standaardleesbewerkingen.",
+      "source": "10eadbc9",
+      "status": "ai-verified"
+    },
+    "measure.conditions": {
+      "text": "Het bestand was al open, de vertrouwde registratie van de laatste opslag was intact en de cache was niet geleegd. De tweede test verwijdert ook de gedeeltelijk geschreven gegevens. De twee tijden staan los van elkaar en zijn niet bij elkaar opgeteld.",
+      "source": "2ff3be04",
+      "status": "ai-verified"
+    },
+    "measure.unpack": {
+      "text": "Het archief werd uitgepakt zonder bestanden te schrijven.",
+      "source": "e2a4928c",
+      "status": "ai-verified"
     }
   }
 }
