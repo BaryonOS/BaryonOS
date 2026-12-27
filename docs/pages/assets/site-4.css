@@ -6264,10 +6264,10 @@ html:not(.js) :is(.btn:not(a), .spark, .ring .btn, .screen video) {
 @media (max-width: 60em) {
   /* Keep keyboard focus clear of the dock and the optional language prompt. */
   html {
-    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
   html:has(.language-offer) {
-    scroll-padding-bottom: calc(156px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(9.75rem + env(safe-area-inset-bottom));
   }
   .menu,
   .top .all {
@@ -6621,4 +6621,52 @@ body[data-page="home"] .sky {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     column-gap: 5vw;
   }
+}
+
+footer .links a,
+.chap .say {
+  overflow-wrap: anywhere;
+}
+.choice-value {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.choice-value > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 6px 10px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+}
+.choice-value > span::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: translateY(-2px) rotate(45deg);
+}
+.choice-value > select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.choice-value > select:focus-visible + span {
+  outline: 3px solid var(--act);
+  outline-offset: 3px;
+}
+.choice-value > select:disabled + span {
+  border-style: dashed;
+  color: var(--muted);
 }

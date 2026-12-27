@@ -695,3 +695,24 @@ for (const light of all(".stage .spark")) {
 
 motion();
 paint();
+
+// Native selects truncate long names at large text sizes. Keep their labels,
+// keyboard handling and pickers, and let the visible value wrap underneath.
+for (const section of all("#org-demo, #assistant, #resume, #xray, #project")) {
+  const values = all("select", section).map((select) => {
+    const box = document.createElement("span");
+    const value = document.createElement("span");
+    box.className = "choice-value";
+    value.setAttribute("aria-hidden", "true");
+    select.before(box);
+    box.append(select, value);
+    return () => {
+      const text = select.selectedOptions[0]?.textContent || "";
+      if (value.textContent !== text) value.textContent = text;
+    };
+  });
+  const refresh = () => values.forEach((update) => update());
+  refresh();
+  // Reset, restore and calendar corrections can change more than one field.
+  for (const event of ["input", "change", "click"]) section.addEventListener(event, refresh);
+}

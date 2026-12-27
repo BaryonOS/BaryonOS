@@ -303,7 +303,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=4", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=5", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},

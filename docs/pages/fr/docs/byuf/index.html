@@ -29,7 +29,8 @@
   <title>Fichiers et .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/project.css?v=9ba11381">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Fichiers et .byuf","item":"https://baryonos.org/fr/docs/byuf/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-byuf">
@@ -84,6 +85,111 @@
 <p>Ce que vous demandez est vérifié avant d’être montré. Si quelqu’un l’a altéré, cela reste fermé.</p>
 <p>Le texte que vous copiez hors du fichier n’est plus sous clé. Quand vous supprimez un fichier, des restes chiffrés demeurent sur le disque jusqu’à ce que l’espace soit réutilisé.</p>
 <p>Un fichier .byuf n’est jamais un programme : ni macros, ni code.</p></div></details></div></div></section>
+<section id="project" class="chap" aria-labelledby="project-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Proposition de conception interactive</p>
+<h2 id="project-title">Un rapport, un projet</h2>
+<p>Rédigez un rapport, comptez les objets trouvés sur la plage et présentez les résultats. Pourquoi ouvrir une application différente à chaque étape ?</p>
+<p>Cet exemple utilise des données fictives. Rien n’est envoyé ni enregistré sur disque. Le rechargement de la page efface vos modifications.</p>
+</header>
+<div class="project-panel">
+<p>Dans une image de test distincte de Baryon OS, l’application Fichiers peut enregistrer du texte protégé et restaurer une version antérieure avec autorisation. L’éditeur intégré ci-dessous est un exemple proposé sur le site. Les réunir sur le bureau du quotidien reste un objectif.</p>
+<div id="project-controls" hidden>
+<label>Choisissez un outil
+<select id="project-tool" autocomplete="off">
+<option value="text">Rédaction</option>
+<option value="table">Tableau et graphique</option>
+<option value="image">Photo</option>
+<option value="audio">Son</option>
+<option value="slides">Présentation</option>
+<option value="history">Versions</option>
+<option value="share">Partage</option>
+</select></label>
+<div data-editor="text">
+<label>Première phrase
+<select id="project-opening" autocomplete="off">
+<option value="0">Nous avons nettoyé la plage près des dunes.</option>
+<option value="1">À marée basse, nous avons cherché des déchets sur le rivage.</option>
+</select></label>
+<label>Ajoutez une phrase en utilisant uniquement des détails inventés. Ne saisissez pas de données personnelles.
+<textarea id="project-sentence" rows="3" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no"></textarea></label>
+<label>Conclusion
+<select id="project-closing" autocomplete="off">
+<option value="0">Nous avons trouvé des déchets le long du chemin.</option>
+<option value="1">Il nous faut une poubelle de plus près des dunes.</option>
+</select></label>
+</div>
+<div data-editor="table" hidden>
+<label><input id="project-table" type="checkbox" autocomplete="off">Ajouter le décompte au rapport</label>
+<div class="project-pair">
+<label>Bouteilles<select id="project-bottles" autocomplete="off"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<label>Sacs en plastique<select id="project-bags" autocomplete="off"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+</div>
+<label><input id="project-chart" type="checkbox" autocomplete="off">Afficher un diagramme en barres</label>
+</div>
+<div data-editor="image" hidden>
+<label><input id="project-image" type="checkbox" autocomplete="off">Ajouter la photo de la dune</label>
+<label><input id="project-mono" type="checkbox" autocomplete="off">Noir et blanc</label>
+<label><input id="project-zoom" type="checkbox" autocomplete="off">Recadrer au centre</label>
+</div>
+<div data-editor="audio" hidden>
+<label><input id="project-audio" type="checkbox" autocomplete="off">Ajouter un bruit de vagues simulé</label>
+<label>Durée de l’extrait en secondes<select id="project-length" autocomplete="off"><option>1</option><option>2</option></select></label>
+<label>Volume (%)<input type="range" min="0" max="100" step="5" value="40" id="project-level" autocomplete="off"></label>
+</div>
+<div data-editor="slides" hidden>
+<label>Diapositive<select id="project-slide" autocomplete="off"><option>1</option><option>2</option></select></label>
+</div>
+<div data-editor="history" hidden>
+<label>Consulter une version enregistrée<select id="project-version" autocomplete="off"><option>1</option></select></label>
+<p id="project-warning">La restauration remplace les modifications non enregistrées. Les versions précédemment enregistrées restent disponibles. Les paramètres de partage ne changent pas.</p>
+<button type="button" class="btn" aria-describedby="project-warning" id="project-restore">Restaurer dans une nouvelle version</button>
+</div>
+<div data-editor="share" hidden>
+<p id="project-rights">Votre camarade peut lire chaque nouvelle version enregistrée. Les brouillons et les anciennes versions restent privés. Révoquer l’accès ne permet pas d’effacer les copies déjà faites.</p>
+<label><input type="checkbox" autocomplete="off" id="project-share" aria-describedby="project-rights">Permettre à un camarade de classe de consulter la dernière version enregistrée</label>
+</div>
+<p>Dernière version enregistrée <b id="project-revision">1</b></p>
+<p id="project-status" role="status" data-state="saved" data-edited="Le brouillon a changé." data-saved="Version enregistrée dans cet exemple."
+ data-restored="Le contenu antérieur a été rétabli dans une nouvelle version." data-interrupted="L’enregistrement s’est arrêté. Votre brouillon est en attente. La version précédente reste disponible.">Version enregistrée dans cet exemple.</p>
+<div class="row">
+<button type="button" class="btn" id="project-save">Enregistrer la version</button>
+<button type="button" class="btn soft" id="project-interrupt">Simuler une interruption de l’enregistrement</button>
+<button type="button" class="btn" id="project-resume" hidden>Reprendre l’enregistrement</button>
+</div>
+<p id="project-guest" hidden>Ce que voit votre camarade</p>
+<p id="project-private" hidden>L’accès est désactivé. Votre camarade ne peut pas ouvrir le rapport ici.</p>
+<p id="project-draft">Votre brouillon</p>
+</div>
+<noscript><p>Activez JavaScript pour essayer les outils. Le rapport ci-dessous reprend les chiffres de l’exemple.</p></noscript>
+<article id="project-preview" aria-labelledby="project-name">
+<h3 id="project-name" data-name="Nettoyage de la plage" data-results="Résultats">Nettoyage de la plage</h3>
+<p id="project-opening-text">Nous avons nettoyé la plage près des dunes.</p>
+<p id="project-sentence-text" translate="no" hidden></p>
+<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="Une dune en bord de mer" loading="lazy"></div>
+<table id="project-counts">
+<tbody>
+<tr><th scope="row">Bouteilles</th><td id="project-count-a">4</td></tr>
+<tr><th scope="row">Sacs en plastique</th><td id="project-count-b">3</td></tr>
+<tr><th scope="row">Nombre total d’objets</th><td id="project-total">7</td></tr>
+</tbody>
+</table>
+<div id="project-chart-view" aria-hidden="true" hidden>
+<span>Bouteilles</span><meter min="0" max="10" value="4"></meter>
+<span>Sacs en plastique</span><meter min="0" max="10" value="3"></meter>
+</div>
+<p id="project-empty" hidden>Pour illustrer les résultats, indiquez le nombre d’objets dans le tableau ou ajoutez une photo.</p>
+<p id="project-closing-text">Nous avons trouvé des déchets le long du chemin.</p>
+<div id="project-audio-view" hidden>
+<p>Durée de l’extrait en secondes · <span id="project-duration"></span></p>
+<p>Volume (%) · <span id="project-volume"></span></p>
+<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="Lire l’extrait" data-stop="Arrêter la lecture" data-unavailable="La lecture audio est indisponible ici.">Lire l’extrait</button>
+</div>
+</article>
+</div>
+</div>
+</section>
 <section id="why" class="chap wide" data-p aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
@@ -145,7 +251,8 @@
 <li><a href="/es/docs/byuf/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
-<script src="/assets/site-4.js?v=4" defer></script>
+<script src="/assets/site-4.js?v=5" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/project.js?v=491f0b51" defer></script>
 </body>
 </html>

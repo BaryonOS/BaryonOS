@@ -336,12 +336,13 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=4", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=5", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     scripts = [f"search{suffix}.js"]
                 else:
                     scripts = {
+                        "byuf": ["project.js"],
                         "organisations": ["organisation.js"],
                         "privacy": ["xray.js"],
                         "future": ["assistant.js", "resume.js", "gravity.js"],
@@ -354,6 +355,7 @@ class PagesSiteTests(unittest.TestCase):
     def test_scenarios_are_available_in_each_language_only_on_their_own_page(self):
         assets = self.builder.render_assets()
         for topic, name, section, keys in (
+            ("byuf", "project", "project", ("project.scope", "project.evidence")),
             ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
             ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
             ("future", "assistant", "assistant", ("assistant.consent", "assistant.missingHint")),
@@ -366,7 +368,7 @@ class PagesSiteTests(unittest.TestCase):
                      for language in self.builder.active_languages()}
             for path, content in self.pages.items():
                 with self.subTest(topic=topic, path=path):
-                    self.assertEqual(content.count(f'id="{section}"'), int(path in pages))
+                    self.assertEqual(content.count(f'<section id="{section}"'), int(path in pages))
                     self.assertEqual(content.count(stylesheet), int(path in pages))
                     if path in pages:
                         self.assertIn(f'{stylesheet}?v={version}', content)

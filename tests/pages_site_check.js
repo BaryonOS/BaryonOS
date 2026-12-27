@@ -9,6 +9,7 @@ const element = (extra = {}) => ({
   addEventListener(type, handler) { (this.handlers[type] ??= []).push(handler); },
   fire(type, event = {}) { for (const handler of this.handlers[type] ?? []) handler(event); },
   querySelector: () => null, querySelectorAll: () => [],
+  setAttribute(name, value) { this[name] = value; }, append(...children) { this.children = children; },
   ...extra,
 });
 
@@ -90,6 +91,19 @@ other.onclick();
 expect("opening moves focus into the choices", [row.hidden, focused], [false, "time"]);
 row.fire("keydown", { key: "Escape" });
 expect("Escape closes without sending", [row.hidden, focused], [true, "trigger"]);
+
+// A corrected choice can change a second field without firing another change event.
+const choices = ["Morning", "Work"].map(textContent => element({
+  selectedOptions: [{ textContent }], before(box) { this.box = box; },
+}));
+const panel = element({ querySelectorAll: () => choices });
+open({ lists: { "#org-demo, #assistant, #resume, #xray, #project": [panel] } });
+const visible = choices[1].box.children[1];
+expect("initial visible choice", visible.textContent, "Work");
+expect("the native select alone announces its value", visible["aria-hidden"], "true");
+choices[1].selectedOptions = [{ textContent: "Personal" }];
+panel.fire("click");
+expect("corrected calendar", visible.textContent, "Personal");
 
 // Only divergent edits should stop the simulated sync and require a choice.
 const office = {};

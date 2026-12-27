@@ -29,7 +29,7 @@
   height: 100%;
   border-radius: 14px;
   font: inherit;
-  font-size: clamp(.9rem, 2vw, 1rem);
+  font-size: 1rem;
   line-height: 1.25;
   white-space: normal;
   color: var(--text);

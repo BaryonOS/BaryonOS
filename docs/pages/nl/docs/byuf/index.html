@@ -29,7 +29,8 @@
   <title>Bestanden en .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/project.css?v=9ba11381">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Bestanden en .byuf","item":"https://baryonos.org/nl/docs/byuf/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-byuf">
@@ -84,6 +85,111 @@
 <p>Wat je opvraagt, wordt gecontroleerd voordat je het ziet. Is ermee geknoeid, dan blijft het dicht.</p>
 <p>Tekst die je uit het bestand kopieert, zit niet meer op slot. Verwijder je een bestand, dan blijven versleutelde resten op de schijf staan tot de ruimte opnieuw wordt gebruikt.</p>
 <p>Een .byuf-bestand is nooit een programma: geen macro’s en geen code.</p></div></details></div></div></section>
+<section id="project" class="chap" aria-labelledby="project-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Interactief ontwerpvoorstel</p>
+<h2 id="project-title">Eén verslag, één project</h2>
+<p>Schrijf een verslag, tel wat je op het strand hebt gevonden en presenteer de resultaten. Waarom zou je voor elke stap een andere app openen?</p>
+<p>Dit voorbeeld gebruikt verzonnen gegevens. Er wordt niets verstuurd of op schijf opgeslagen. Als je de pagina opnieuw laadt, verdwijnen je wijzigingen.</p>
+</header>
+<div class="project-panel">
+<p>In een aparte testversie van Baryon OS kan Bestanden beveiligde tekst opslaan en met toestemming een eerdere versie herstellen. De editor hieronder combineert die hulpmiddelen als voorbeeld op de website. We willen ze ook samenbrengen op het bureaublad voor dagelijks gebruik.</p>
+<div id="project-controls" hidden>
+<label>Kies een hulpmiddel
+<select id="project-tool" autocomplete="off">
+<option value="text">Schrijven</option>
+<option value="table">Tabel en grafiek</option>
+<option value="image">Foto</option>
+<option value="audio">Geluid</option>
+<option value="slides">Presentatie</option>
+<option value="history">Versies</option>
+<option value="share">Delen</option>
+</select></label>
+<div data-editor="text">
+<label>Openingszin
+<select id="project-opening" autocomplete="off">
+<option value="0">We hebben het strand naast de duinen opgeruimd.</option>
+<option value="1">Bij eb zochten we langs de kust naar zwerfafval.</option>
+</select></label>
+<label>Voeg een zin toe met alleen verzonnen details. Vul geen persoonsgegevens in.
+<textarea id="project-sentence" rows="3" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no"></textarea></label>
+<label>Conclusie
+<select id="project-closing" autocomplete="off">
+<option value="0">We vonden zwerfafval langs het pad.</option>
+<option value="1">Bij de duinen hebben we nog een afvalbak nodig.</option>
+</select></label>
+</div>
+<div data-editor="table" hidden>
+<label><input id="project-table" type="checkbox" autocomplete="off">Voeg de telling toe aan het verslag</label>
+<div class="project-pair">
+<label>Flessen<select id="project-bottles" autocomplete="off"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<label>Plastic zakken<select id="project-bags" autocomplete="off"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+</div>
+<label><input id="project-chart" type="checkbox" autocomplete="off">Toon een staafdiagram</label>
+</div>
+<div data-editor="image" hidden>
+<label><input id="project-image" type="checkbox" autocomplete="off">Voeg de duinfoto toe</label>
+<label><input id="project-mono" type="checkbox" autocomplete="off">Zwart-wit</label>
+<label><input id="project-zoom" type="checkbox" autocomplete="off">Bijsnijden tot het midden</label>
+</div>
+<div data-editor="audio" hidden>
+<label><input id="project-audio" type="checkbox" autocomplete="off">Voeg nagebootst golfgeluid toe</label>
+<label>Duur van het fragment in seconden<select id="project-length" autocomplete="off"><option>1</option><option>2</option></select></label>
+<label>Volume (%)<input type="range" min="0" max="100" step="5" value="40" id="project-level" autocomplete="off"></label>
+</div>
+<div data-editor="slides" hidden>
+<label>Dia<select id="project-slide" autocomplete="off"><option>1</option><option>2</option></select></label>
+</div>
+<div data-editor="history" hidden>
+<label>Bekijk een opgeslagen versie<select id="project-version" autocomplete="off"><option>1</option></select></label>
+<p id="project-warning">Bij herstel gaan niet-opgeslagen wijzigingen verloren. Eerder opgeslagen versies blijven beschikbaar. De instellingen voor delen blijven gelijk.</p>
+<button type="button" class="btn" aria-describedby="project-warning" id="project-restore">Herstel als nieuwe versie</button>
+</div>
+<div data-editor="share" hidden>
+<p id="project-rights">Je klasgenoot kan elke nieuw opgeslagen versie lezen. Conceptversies en oudere versies blijven privé. Als je de toegang intrekt, blijven al gemaakte kopieën bestaan.</p>
+<label><input type="checkbox" autocomplete="off" id="project-share" aria-describedby="project-rights">Laat een klasgenoot de laatst opgeslagen versie bekijken</label>
+</div>
+<p>Laatst opgeslagen versie <b id="project-revision">1</b></p>
+<p id="project-status" role="status" data-state="saved" data-edited="De conceptversie is gewijzigd." data-saved="Opgeslagen in dit voorbeeld."
+ data-restored="De eerdere inhoud staat nu in een nieuwe versie." data-interrupted="Het opslaan is gestopt. Je conceptversie staat klaar. De vorige versie is nog beschikbaar.">Opgeslagen in dit voorbeeld.</p>
+<div class="row">
+<button type="button" class="btn" id="project-save">Versie opslaan</button>
+<button type="button" class="btn soft" id="project-interrupt">Boots een onderbreking tijdens het opslaan na</button>
+<button type="button" class="btn" id="project-resume" hidden>Ga verder met opslaan</button>
+</div>
+<p id="project-guest" hidden>Wat je klasgenoot ziet</p>
+<p id="project-private" hidden>Toegang staat uit. Je klasgenoot kan het verslag hier niet openen.</p>
+<p id="project-draft">Je conceptversie</p>
+</div>
+<noscript><p>Schakel JavaScript in om de hulpmiddelen te proberen. Het verslag hieronder gebruikt de voorbeeldcijfers.</p></noscript>
+<article id="project-preview" aria-labelledby="project-name">
+<h3 id="project-name" data-name="Strand opruimen" data-results="Resultaten">Strand opruimen</h3>
+<p id="project-opening-text">We hebben het strand naast de duinen opgeruimd.</p>
+<p id="project-sentence-text" translate="no" hidden></p>
+<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="Een duin aan zee" loading="lazy"></div>
+<table id="project-counts">
+<tbody>
+<tr><th scope="row">Flessen</th><td id="project-count-a">4</td></tr>
+<tr><th scope="row">Plastic zakken</th><td id="project-count-b">3</td></tr>
+<tr><th scope="row">Totaal aantal</th><td id="project-total">7</td></tr>
+</tbody>
+</table>
+<div id="project-chart-view" aria-hidden="true" hidden>
+<span>Flessen</span><meter min="0" max="10" value="4"></meter>
+<span>Plastic zakken</span><meter min="0" max="10" value="3"></meter>
+</div>
+<p id="project-empty" hidden>Voeg een telling in de tabel of een foto toe om de resultaten te illustreren.</p>
+<p id="project-closing-text">We vonden zwerfafval langs het pad.</p>
+<div id="project-audio-view" hidden>
+<p>Duur van het fragment in seconden · <span id="project-duration"></span></p>
+<p>Volume (%) · <span id="project-volume"></span></p>
+<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="Speel het fragment af" data-stop="Stop het afspelen" data-unavailable="Je kunt hier geen geluid afspelen.">Speel het fragment af</button>
+</div>
+</article>
+</div>
+</div>
+</section>
 <section id="why" class="chap wide" data-p aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
@@ -145,7 +251,8 @@
 <li><a href="/es/docs/byuf/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Beste antwoord:","shown":"Al getoond:","over":"Vanzelf klaar. Er loopt niets meer.","yours":"Jij hebt het overgenomen.","time":"16.#","until":"tot 17.00","none":"Hier staat nog geen antwoord.","nothing":"niets","kept":"Alleen in deze browser bewaard.","language":"Dat je de vraag over de taal hebt beantwoord","count":"Getoonde pagina’s: #","still":"Dat je de beweging stilzette, tot je dit tabblad sluit","photo":"je foto","document":"je document","light":"één lichtpunt","lights":"# lichtpunten"}</script>
-<script src="/assets/site-4.js?v=4" defer></script>
+<script src="/assets/site-4.js?v=5" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/project.js?v=491f0b51" defer></script>
 </body>
 </html>

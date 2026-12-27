@@ -29,7 +29,8 @@
   <title>Files and .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/site-4.css?v=7">
+  <link rel="stylesheet" href="/assets/project.css?v=9ba11381">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Files and .byuf","item":"https://baryonos.org/docs/byuf/"}]}</script>
 </head>
 <body data-page="docs-byuf">
@@ -84,6 +85,111 @@
 <p>What you ask for is checked before it is shown. If it has been tampered with, it stays shut.</p>
 <p>Text that you copy out of the file is no longer locked. After you delete a file, encrypted remains stay on the disk until the space is used again.</p>
 <p>A .byuf file is never a program: no macros and no code.</p></div></details></div></div></section>
+<section id="project" class="chap" aria-labelledby="project-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Interactive design proposal</p>
+<h2 id="project-title">One report, one project</h2>
+<p>Write a report, count what you found on the beach and present the results. Why open a different app for each step?</p>
+<p>This example uses fictional data. Nothing is sent or saved to disk. Reloading clears your changes.</p>
+</header>
+<div class="project-panel">
+<p>In a separate Baryon OS test image, Files can save protected text and restore an earlier version with permission. The combined editor below is a website example. Bringing these tools together in the everyday desktop is still a goal.</p>
+<div id="project-controls" hidden>
+<label>Choose a tool
+<select id="project-tool" autocomplete="off">
+<option value="text">Write</option>
+<option value="table">Table and chart</option>
+<option value="image">Photo</option>
+<option value="audio">Sound</option>
+<option value="slides">Presentation</option>
+<option value="history">Versions</option>
+<option value="share">Sharing</option>
+</select></label>
+<div data-editor="text">
+<label>Opening sentence
+<select id="project-opening" autocomplete="off">
+<option value="0">We cleaned the beach beside the dunes.</option>
+<option value="1">At low tide we searched the shore for litter.</option>
+</select></label>
+<label>Add a sentence using made-up details only. Do not enter personal information.
+<textarea id="project-sentence" rows="3" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no"></textarea></label>
+<label>Conclusion
+<select id="project-closing" autocomplete="off">
+<option value="0">We found litter along the path.</option>
+<option value="1">We need another bin near the dunes.</option>
+</select></label>
+</div>
+<div data-editor="table" hidden>
+<label><input id="project-table" type="checkbox" autocomplete="off">Add the count to the report</label>
+<div class="project-pair">
+<label>Bottles<select id="project-bottles" autocomplete="off"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<label>Plastic bags<select id="project-bags" autocomplete="off"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+</div>
+<label><input id="project-chart" type="checkbox" autocomplete="off">Show a bar chart</label>
+</div>
+<div data-editor="image" hidden>
+<label><input id="project-image" type="checkbox" autocomplete="off">Add the dune photo</label>
+<label><input id="project-mono" type="checkbox" autocomplete="off">Black and white</label>
+<label><input id="project-zoom" type="checkbox" autocomplete="off">Crop to the centre</label>
+</div>
+<div data-editor="audio" hidden>
+<label><input id="project-audio" type="checkbox" autocomplete="off">Add a simulated wave sound</label>
+<label>Clip length in seconds<select id="project-length" autocomplete="off"><option>1</option><option>2</option></select></label>
+<label>Volume (%)<input type="range" min="0" max="100" step="5" value="40" id="project-level" autocomplete="off"></label>
+</div>
+<div data-editor="slides" hidden>
+<label>Slide<select id="project-slide" autocomplete="off"><option>1</option><option>2</option></select></label>
+</div>
+<div data-editor="history" hidden>
+<label>View a saved version<select id="project-version" autocomplete="off"><option>1</option></select></label>
+<p id="project-warning">Restoring replaces unsaved changes. Earlier saves stay available. Sharing settings do not change.</p>
+<button type="button" class="btn" aria-describedby="project-warning" id="project-restore">Restore as a new version</button>
+</div>
+<div data-editor="share" hidden>
+<p id="project-rights">The classmate can read each new save. Drafts and older versions stay private. Ending access cannot erase copies already made.</p>
+<label><input type="checkbox" autocomplete="off" id="project-share" aria-describedby="project-rights">Let a classmate view the latest saved version</label>
+</div>
+<p>Last saved version <b id="project-revision">1</b></p>
+<p id="project-status" role="status" data-state="saved" data-edited="The draft has changed." data-saved="Saved in this example."
+ data-restored="The earlier content is back in a new version." data-interrupted="Saving stopped. Your draft is waiting. The previous version is still available.">Saved in this example.</p>
+<div class="row">
+<button type="button" class="btn" id="project-save">Save version</button>
+<button type="button" class="btn soft" id="project-interrupt">Simulate an interrupted save</button>
+<button type="button" class="btn" id="project-resume" hidden>Resume saving</button>
+</div>
+<p id="project-guest" hidden>What your classmate sees</p>
+<p id="project-private" hidden>Access is off. Your classmate cannot open the report here.</p>
+<p id="project-draft">Your draft</p>
+</div>
+<noscript><p>Try the tools with JavaScript enabled. The report below uses the example figures.</p></noscript>
+<article id="project-preview" aria-labelledby="project-name">
+<h3 id="project-name" data-name="Beach clean-up" data-results="Results">Beach clean-up</h3>
+<p id="project-opening-text">We cleaned the beach beside the dunes.</p>
+<p id="project-sentence-text" translate="no" hidden></p>
+<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="A dune by the sea" loading="lazy"></div>
+<table id="project-counts">
+<tbody>
+<tr><th scope="row">Bottles</th><td id="project-count-a">4</td></tr>
+<tr><th scope="row">Plastic bags</th><td id="project-count-b">3</td></tr>
+<tr><th scope="row">Total items</th><td id="project-total">7</td></tr>
+</tbody>
+</table>
+<div id="project-chart-view" aria-hidden="true" hidden>
+<span>Bottles</span><meter min="0" max="10" value="4"></meter>
+<span>Plastic bags</span><meter min="0" max="10" value="3"></meter>
+</div>
+<p id="project-empty" hidden>Add a count in the table or a photo to illustrate the results.</p>
+<p id="project-closing-text">We found litter along the path.</p>
+<div id="project-audio-view" hidden>
+<p>Clip length in seconds · <span id="project-duration"></span></p>
+<p>Volume (%) · <span id="project-volume"></span></p>
+<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="Play the clip" data-stop="Stop playback" data-unavailable="Sound playback is unavailable here.">Play the clip</button>
+</div>
+</article>
+</div>
+</div>
+</section>
 <section id="why" class="chap wide" data-p aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
@@ -145,7 +251,8 @@
 <li><a href="/es/docs/byuf/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
-<script src="/assets/site-4.js?v=4" defer></script>
+<script src="/assets/site-4.js?v=5" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/project.js?v=491f0b51" defer></script>
 </body>
 </html>
