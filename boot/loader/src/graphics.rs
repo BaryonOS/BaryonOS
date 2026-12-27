@@ -62,10 +62,11 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         if copy.version != 0 || copy.pixel_format > 1 {
             continue;
         }
-        let rank = boot_protocol::graphics::mode_rank(
+        let rank = boot_protocol::display_modes::gop_mode_rank(
             preferences,
             copy.horizontal_resolution,
             copy.vertical_resolution,
+            copy.pixels_per_scan_line,
         );
         if let Some(rank) = rank {
             if selected.is_none_or(|(best, _)| rank < best) {

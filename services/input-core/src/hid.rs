@@ -24,6 +24,13 @@ impl Keyboard {
             return None;
         }
         *word ^= bit;
+        // Both Backslash usages share this word. Only the first press and last release count.
+        if key == PhysicalKey::Backslash {
+            let other = if usage == 0x31 { 0x32 } else { 0x31 };
+            if *word & (1 << (other % 32)) != 0 {
+                return None;
+            }
+        }
         if down {
             match key {
                 PhysicalKey::CapsLock => self.locks.caps_lock ^= true,

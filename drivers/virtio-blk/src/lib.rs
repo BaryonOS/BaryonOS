@@ -351,7 +351,7 @@ pub struct Device {
     common: u64,
     notify: u64,
     config: u64,
-    pub pool: DmaPool,
+    pool: DmaPool,
     pub capacity: u64,
     available: u16,
     used: u16,
@@ -717,9 +717,8 @@ impl Device {
             if outcome == Completion::Success && !self.operation.is_mutating() {
                 let length = self.operation.transfer() as usize;
                 let data = data.get_mut(..length).ok_or(Error::Range)?;
-                for (i, byte) in data.iter_mut().enumerate() {
-                    *byte = read8(self.pool.bounce + i as u64);
-                }
+                // DmaPool validated page alignment and transfer() fits one page.
+                read_bounce(self.pool.bounce, data);
             }
             self.used = next;
             self.pending = false;
@@ -743,6 +742,10 @@ impl Device {
     }
     pub fn pending(&self) -> bool {
         self.pending
+    }
+    /// Return a snapshot for the resume check. Only initialization may bind DMA pages.
+    pub fn pool(&self) -> DmaPool {
+        self.pool
     }
     /// The transport state recorded by `initialize_profile`; no device access.
     pub fn negotiated(&self) -> Negotiated {
@@ -776,6 +779,24 @@ impl Device {
         unsafe { read8(self.common + 20) }
     }
 }
+/// The caller supplies an aligned, pinned DMA page disjoint from the output
+/// and an output length bounded by the validated transfer.
+unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
+    let (words, tail) = data.as_chunks_mut::<8>();
+    // SAFETY: Each volatile load stays within that page. Only the source
+    // requires alignment. The 20-byte identity has a partial final word.
+    unsafe {
+        for word in words {
+            *word = read64(address).to_ne_bytes();
+            address += 8;
+        }
+        for byte in tail {
+            *byte = read8(address);
+            address += 1;
+        }
+    }
+}
+
 // Callers establish mappings, ownership, field bounds and alignment. These raw
 // scalar accesses never construct a reference to concurrently DMA-updated RAM.
 unsafe fn read8(a: u64) -> u8 {
@@ -813,6 +834,20 @@ unsafe fn write64(a: u64, v: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounce_copies_exactly_the_transfer_to_unaligned_output() {
+        #[repr(align(4096))]
+        struct Page([u8; 4096]);
+        let source = Page(core::array::from_fn(|i| (i % 251) as u8));
+        for len in [virtio_core::IDENTITY_BYTES, 512, 4096] {
+            let mut out = [0xff; 4098];
+            // SAFETY: Separate, live page aligned for all loads, len <= 4096.
+            unsafe { read_bounce(source.0.as_ptr() as u64, &mut out[1..=len]) };
+            assert_eq!(out[1..=len], source.0[..len]);
+            assert_eq!((out[0], out[len + 1]), (0xff, 0xff));
+        }
+    }
 
     #[test]
     fn geometry_reads_only_complete_offered_fields_in_one_generation() {
