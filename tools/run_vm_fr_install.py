@@ -2,7 +2,8 @@
 """Boot the signed USB installer on VM-FR and return from the drive list without selecting a disk.
 
 Run after run_install.py --case empty in the same build. F8 prepares the
-installer on fresh virtual TPM and firmware state. Never select a disk.
+installer on fresh virtual TPM and firmware state. --cancel sends only Esc
+at the firmware preview. Never select a disk.
 This checks the target and display, not installation or release acceptance.
 """
 import argparse
@@ -96,6 +97,29 @@ def check_serial(raw: bytes, *, full_hd: bool = False) -> None:
         raise ValueError("unexpected installer sequence, display or target")
 
 
+def check_cancelled(raw: bytes) -> None:
+    if (not raw.endswith(b"\n") or medium.preview_markers(raw) != [medium.READY, medium.CANCELLED]
+            or any(step in raw for step in (b":FAIL", b":PANIC", b"INSTALLER:", b"BOOT:EBS_OK", b"BOOT:SIGNED:"))):
+        raise ValueError("unexpected handover or preparation during cancellation")
+
+
+def cancel_preview(machine: layouts.Machine, directory: Path) -> None:
+    def observed(expected: list[bytes]) -> bool:
+        raw = machine.lines()
+        if not raw.endswith(b"\n"):
+            return False
+        found = medium.preview_markers(raw)
+        if found is None or found != expected[:len(found)]:
+            raise ValueError("unexpected installer preview during cancellation")
+        return found == expected
+
+    machine.until(lambda: observed([medium.READY]))
+    machine.control.command("screendump", {"filename": (directory / "preview.ppm").relative_to(ROOT).as_posix()})
+    machine.keys("esc")
+    machine.until(lambda: observed([medium.READY, medium.CANCELLED]))
+    machine.pause(install.service.PAUSE_S)
+
+
 def copy_medium(output: Path, destination: Path, frozen: str) -> str:
     evidence = json.loads((output / "install-empty.json").read_bytes())
     name = evidence["directory"]
@@ -113,7 +137,7 @@ def copy_medium(output: Path, destination: Path, frozen: str) -> str:
     return expected
 
 
-def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
+def probe(directory: Path, report: dict, *, full_hd: bool = False, cancel: bool = False) -> None:
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -129,6 +153,8 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
         shutil.copyfile(source, directory / name)
         report[name] = digest(directory / name)
 
+    if cancel:
+        before = medium.records(directory)
     serial_log = directory / "serial.txt"
     with fr.backend(report) as control, (directory / "stderr.txt").open("xb") as err:
         args = fr.qemu_args(qemu, directory.relative_to(ROOT).as_posix(), control.relative_to(ROOT).as_posix(),
@@ -139,24 +165,35 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
             try:
                 deadline = time.monotonic() + fr.TIMEOUT_S
                 machine = layouts.Machine(process, serial_log, preview.QmpPipe(process, deadline), deadline)
-                install.prepare_medium(machine)
-                machine.until(lambda: b"INSTALLER:TARGET:" in machine.kernel().rpartition(b"\n")[0]
-                              or b":FAIL" in machine.lines())
-                report.update(inspect_drives(machine, directory, full_hd=full_hd))
+                if cancel:
+                    cancel_preview(machine, directory)
+                else:
+                    install.prepare_medium(machine)
+                    machine.until(lambda: b"INSTALLER:TARGET:" in machine.kernel().rpartition(b"\n")[0]
+                                  or b":FAIL" in machine.lines())
+                    report.update(inspect_drives(machine, directory, full_hd=full_hd))
                 machine.control.command("stop")
                 if layouts.written(machine, [("medium",), ("system",)]):
                     raise ValueError("write during target discovery")
-                frame = directory / "target.ppm"
+                frame = directory / ("cancelled.ppm" if cancel else "target.ppm")
                 machine.control.command("screendump", {"filename": frame.relative_to(ROOT).as_posix()})
                 layouts.quit_now(machine)
             finally:
                 if process.poll() is None:
                     process.kill()
-    check_serial(serial_log.read_bytes(), full_hd=full_hd)
-    check_frame(frame.read_bytes(), full_hd=full_hd)
     report["frame_sha256"] = digest(frame)
-    if report["frame_sha256"] != report["plan_sha256"]:
-        raise ValueError("the stopped installer no longer shows the original plan")
+    if cancel:
+        check_cancelled(serial_log.read_bytes())
+        if medium.records(directory) != before or medium.probes(control.parent, env):
+            raise ValueError("cancellation changed firmware records or left trial TPM indices")
+        report["preview_sha256"] = digest(directory / "preview.ppm")
+        if report["preview_sha256"] == report["frame_sha256"]:
+            raise ValueError("no visible change after cancellation")
+    else:
+        check_serial(serial_log.read_bytes(), full_hd=full_hd)
+        check_frame(frame.read_bytes(), full_hd=full_hd)
+        if report["frame_sha256"] != report["plan_sha256"]:
+            raise ValueError("the stopped installer no longer shows the original plan")
     if system.stat().st_size != fr.SYSTEM_DISK_BYTES or system.stat().st_blocks:
         raise ValueError("system disk changed or not sparse")
     if digest(image) != report["medium_sha256"] or source_hash() != frozen:
@@ -167,19 +204,22 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full-hd", action="store_true", help="require 1920x1080 instead of 1280x720")
+    parser.add_argument("--cancel", action="store_true", help="cancel the firmware preview before preparation")
     options = parser.parse_args()
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("VM-FR requires a private build in this checkout")
     directory = Path(tempfile.mkdtemp(prefix="vm-fr-install-", dir=BUILD / "run"))
-    report = {"profile": "VM-FR installer target discovery", "passed": False}
+    profile = "VM-FR installer cancellation" if options.cancel else "VM-FR installer target discovery"
+    report = {"profile": profile, "passed": False}
     try:
-        report["display"] = dimensions(options.full_hd)
-        probe(directory, report, full_hd=options.full_hd)
+        if not options.cancel:
+            report["display"] = dimensions(options.full_hd)
+        probe(directory, report, full_hd=options.full_hd, cancel=options.cancel)
         report["passed"] = True
     except Exception as error:
         report["error"] = report_error(error)
     save_json(directory / "report.json", report)
-    print(f"VM-FR installer target: passed={report['passed']} report={directory.name}/report.json")
+    print(f"{profile}: passed={report['passed']} report={directory.name}/report.json")
     return 0 if report["passed"] else 1
 
 

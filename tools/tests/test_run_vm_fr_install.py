@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_vm_fr_install import check_frame, check_serial, copy_medium, panel_hash
+from run_vm_fr_install import check_cancelled, check_frame, check_serial, copy_medium, panel_hash
 
 STAGES = (
     b"BOOT:INSTALLER_PREVIEW:READY",
@@ -21,6 +21,30 @@ STAGES = (
     b"INSTALLER:TARGET:00000000000067108864",
 )
 SERIAL = b"\n".join(STAGES) + b"\n"
+
+
+class VmFrPreviewCancellation(unittest.TestCase):
+    ready = STAGES[0] + b"\n"
+    cancelled = b"BOOT:INSTALLER_PREVIEW:CANCELLED\n"
+
+    def test_complete_preview_then_cancellation(self):
+        for newline in (b"\n", b"\r\n"):
+            with self.subTest(newline=newline):
+                self.assertIsNone(check_cancelled((self.ready + self.cancelled).replace(b"\n", newline)))
+
+    def test_requires_exactly_one_complete_ordered_pair(self):
+        ready, cancelled = self.ready, self.cancelled
+        for trace in (b"", ready, cancelled, cancelled + ready, ready * 2 + cancelled,
+                      ready + cancelled * 2, ready + cancelled[:-1], ready + cancelled + b"partial"):
+            with self.subTest(trace=trace), self.assertRaises(ValueError):
+                check_cancelled(trace)
+
+    def test_cancellation_cannot_hide_handover_or_failure(self):
+        for marker in (*STAGES[1:6], b"BOOT:FAIL:FORMAT", b"WINDOW:FAIL:TIMEOUT", b"KERNEL:PANIC"):
+            line = marker + b"\n"
+            for trace in (self.ready + line + self.cancelled, self.ready + self.cancelled + line):
+                with self.subTest(trace=trace), self.assertRaises(ValueError):
+                    check_cancelled(trace)
 
 
 class VmFrInstallSerial(unittest.TestCase):
