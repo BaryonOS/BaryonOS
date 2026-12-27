@@ -57,9 +57,11 @@ services and group; see
 An ended app starts again through the same call with phase `a2=4` and its old process
 handle. Init asks; the image and the rights stay those of the fixed table. The kernel
 refuses a living app, another caller and a call while the display is replaced, and it
-answers "again" until the old process is cleaned up. Calculator, Photos and Diagnostics
-can start again. Files and Sheets cannot yet: the volume service knows only the process
-of the first start, so the shell must not offer to open them again.
+answers "again" until the old process is cleaned up. Calculator, Photos, Diagnostics,
+Sheets and Files can start again. Sheets and Files get new links with the volume service
+first (section 5.3 of [VOLUME-ENDPOINT-BINDINGS.md](VOLUME-ENDPOINT-BINDINGS.md)). In an
+image with the project service Files does not start again yet: its links with that
+service are made only at the start of the machine.
 
 - **The right to the display.** Init holds exactly `SEND | TRANSFER` on the ingress of the
   compositor, and nothing of the kind on the source or the policy. The new app gets `SEND`
@@ -167,9 +169,7 @@ picture. Issue #1758 tracks the parts that are not built yet.
 
 Init keeps at most one request for an app, for at most 5 seconds, and starts one app at
 most three times in 60 seconds. It starts one app at a time, and none without a request:
-after a crash nothing starts by itself. The desktop does not offer Files and Sheets again
-until the volume service accepts their new process. Init ends the right of the old process on its document
-first. A request that waits ends when the session stops. An app that was opened again but
+after a crash nothing starts by itself. For Files and Sheets, init waits for the volume service to confirm that the old process has lost its access before requesting a replacement. A request that waits ends when the session stops. An app that was opened again but
 draws nothing does not hold up a sign-in. The kernel starts no app while the session is locked or locks. A replaced
 display gets no answer to a question of the old one.
 
@@ -185,8 +185,10 @@ or input number may be in use, and the process and the lower half of both epochs
 differ from the earlier ones. Epochs are compared for equality only. A record that fails
 a check counts as a start that did not work.
 
-`tools/run_reopen_app.py` closes and opens Calculator, Photos and Diagnostics in the
-product image, and opens Calculator again before and after a replaced display.
+`tools/run_reopen_app.py` closes and opens Calculator, Photos, Diagnostics, Sheets and Files twice
+in the product image. The recovery case opens Calculator before and after display replacement.
+`tools/run_window_sheets.py --reopen` checks the saved versions on disk after opening
+Sheets and Files again. The default case retains the two-table handover check.
 
 ## System messages
 

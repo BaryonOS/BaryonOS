@@ -798,7 +798,7 @@ fn run() -> ! {
                     sizes.started(slot);
                     #[cfg(feature = "document-apps")]
                     if let Some(documents) = &mut documents {
-                        documents.started(bit);
+                        documents.started(bit, tick());
                     }
                 }
             }

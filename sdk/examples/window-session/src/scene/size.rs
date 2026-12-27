@@ -590,7 +590,7 @@ impl Scene {
             let Some((body, _)) = self.sizes.last[index] else {
                 continue;
             };
-            if crate::apps::opens_again(index) {
+            if crate::apps::opens_again(index, self.active_count) {
                 // Starting already counts the default body, but the first frame
                 // still has to give way to the remembered one.
                 let held = if self.holds_pixels(index) {
