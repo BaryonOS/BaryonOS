@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "f61f43db4ef3262f48f6a099a72a156b9780fb89",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr-nightly",
+  "task": "Run the signed USB preview and drive list on VM-FR in the nightly installation job",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local nightly shell, KVM empty and USB NVMe cold saves plus TCG cancellation and drive inspection, no hosted, physical or 32 GiB installation acceptance."
+}
