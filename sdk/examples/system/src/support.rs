@@ -128,23 +128,13 @@ pub unsafe extern "C" fn memset(
     n: usize,
 ) -> *mut core::ffi::c_void {
     #[cfg(target_arch = "x86_64")]
-    // SAFETY: The caller supplies n writable bytes. Repeat the low byte of value.
-    // x86-64 accepts unaligned words. Process only complete words and the exact
-    // tail. The inout registers cannot overlap the still-needed tail count.
+    // SAFETY: The caller supplies n writable bytes. STOSB repeats the low byte
+    // of value exactly n times, including no accesses for n = 0.
     unsafe {
         core::arch::asm!(
-            "cld",
-            // Small buffers need only one REP and no count reload.
-            "cmp rcx, 32",
-            "jb 2f",
-            "shr rcx, 3",
-            "rep stosq",
-            "mov rcx, {tail}",
-            "2:",
-            "rep stosb",
-            tail = in(reg) n % 8,
+            "cld", "rep stosb",
             inout("rdi") dst => _,
-            in("rax") u64::from_ne_bytes([value as u8; 8]),
+            in("al") value as u8,
             inout("rcx") n => _,
             options(nostack),
         );
