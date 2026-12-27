@@ -22,7 +22,9 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{boot_disk::BootDisk, install::Install, medium::Medium, session::image_name, trial::TrialHandoff};
+#[cfg(not(feature = "smp-handoff"))]
+use boot_protocol::medium::Medium;
+use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -512,6 +514,7 @@ pub struct Loaded {
     pub disk: Option<BootDisk>,
     /// Only from an installation medium.
     pub install: Option<Install>,
+    #[cfg(not(feature = "smp-handoff"))]
     pub medium: Option<Medium>,
 }
 
@@ -529,6 +532,7 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             image,
             disk: None,
             install: None,
+            #[cfg(not(feature = "smp-handoff"))]
             medium: None,
         });
     #[cfg(feature = "product-boot-test")]
