@@ -1446,3 +1446,57 @@ fn editor_counts_scalars_and_logical_lines_without_replacing_the_status() {
         }
     }
 }
+
+#[test]
+fn editor_position_yields_to_messages_and_save_progress() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let factor = scale.factor();
+        for height in [240, 400] {
+            let (w, h) = (320 * factor, height * factor);
+            let viewport = Viewport::new(w, h, scale, 1).unwrap();
+            let mut state = view(viewport, &[]);
+            state.screen = Screen::Editor;
+            state.focus = Focus::Document;
+            state.contents = Some("ab\né☕x");
+            state.caret = "ab\né".len();
+            state.anchor = 0;
+            state.draw_pointer = false;
+            let width = 320 - 2 * design::PAD;
+            let multiline = every_status()
+                .find(|status| wrapped_lines(status_label(*status), width, scale) > 1)
+                .unwrap();
+            state.status = multiline;
+            let lines = wrapped_lines(Frame::new(state).status_text(), width, scale);
+            assert!(lines > 1);
+            for status in [
+                multiline,
+                Status::Saving {
+                    completed: 1,
+                    total: 2,
+                },
+                Status::Dirty,
+            ] {
+                state.status = status;
+                for contrast in [false, true] {
+                    state.high_contrast = contrast;
+                    let original = Frame::new(state);
+                    let files = Frame::for_files(state);
+                    assert_eq!(files.status_area(), original.status_area());
+                    assert_eq!(files.status_text(), original.status_text());
+                    let before = image(&original, w, h);
+                    let after = image(&files, w, h);
+                    if height == 400 && status == Status::Dirty {
+                        let top = ((h - 19 * factor) * w) as usize;
+                        assert!(before[..top] == after[..top]);
+                        assert!(before[top..] != after[top..]);
+                    } else {
+                        assert!(
+                            before == after,
+                            "{status:?} {w}x{h} high contrast {contrast}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
