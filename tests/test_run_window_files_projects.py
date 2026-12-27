@@ -33,6 +33,28 @@ class WaitTests(unittest.TestCase):
 
 
 class ScreenTests(unittest.TestCase):
+    def test_lit_threshold_uses_all_channels_in_row_order_inside_the_box(self):
+        rows = (
+            ((120, 0, 0), (0, 121, 0), (0, 0, 120), (121, 0, 0)),
+            ((0, 0, 121), (0, 120, 0), (120, 120, 120), (0, 0, 0)),
+        )
+        x, y = 31, 17
+        frame = bytearray(screen((x - 1, y), (x + 4, y), (x, y - 1), (x, y + 2)))
+        pixels = memoryview(frame)[-1280 * 720 * 3:]
+        for i, row in enumerate(rows):
+            offset = ((y + i) * 1280 + x) * 3
+            pixels[offset:offset + 3 * len(row)] = b"".join(bytes(rgb) for rgb in row)
+        expected = bytes(max(rgb) > 120 for row in rows for rgb in row)
+        self.assertEqual(files.lit(bytes(frame), (x, y, x + 4, y + 2)), expected)
+
+    def test_lit_refuses_regions_that_would_wrap_to_the_next_row(self):
+        with self.assertRaises(ValueError):
+            files.lit(screen((0, 1)), (1279, 0, 1281, 1))
+
+    def test_lit_rejects_truncation_even_after_the_box(self):
+        with self.assertRaises(ValueError):
+            files.lit(screen()[:-1], (31, 17, 35, 19))
+
     def test_the_caret_is_not_text(self):
         x, y = files.TEXT[0] + 12, files.TEXT[1] + 3
         caret = [(x + 40, y + n) for n in range(22)]

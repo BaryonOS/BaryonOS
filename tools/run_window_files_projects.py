@@ -135,14 +135,23 @@ LIST = (110, 226, 440, 350)  # the first two names in the list
 FOUND = ("d9d704b7df7f830f", "261bb7d5375f7de8")  # "r p", and only the file with "winter plan" in the list
 
 
+LIT_CHANNEL = bytes(value > 120 for value in range(256))
+
+
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
     """One byte for each pixel in `box`: whether it is text rather than background."""
     width, height, pixels = preview.ppm(frame)
     if (width, height) != (1280, 720):
         raise ValueError(f"unexpected mode {width}x{height}")
     x0, y0, x1, y1 = box
-    return bytes(max(pixels[(y * width + x) * 3:(y * width + x) * 3 + 3]) > 120
-                 for y in range(y0, y1) for x in range(x0, x1))
+    if not (0 <= x0 <= x1 <= width and 0 <= y0 <= y1 <= height):
+        raise ValueError("screen region outside the frame")
+    rgb = b"".join(pixels[(y * width + x0) * 3:(y * width + x1) * 3] for y in range(y0, y1))
+    # Each channel is now 0 or 1. OR all pixels at once, keeping a byte per pixel
+    # (including trailing zeroes) for the existing screen fingerprints.
+    flags = rgb.translate(LIT_CHANNEL)
+    red, green, blue = (int.from_bytes(flags[i::3], "little") for i in range(3))
+    return (red | green | blue).to_bytes(len(rgb) // 3, "little")
 
 
 def fingerprint(frame: bytes, box) -> str:
