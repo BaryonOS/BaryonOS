@@ -703,6 +703,19 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         unsafe {
             ((info_address + DISK_OFFSET) as *mut [u8; BOOT_DISK_SIZE]).write(disk.to_bytes());
         }
+        #[cfg(feature = "product-boot-test")]
+        if matches!(disk, boot_protocol::boot_disk::BootDisk::Captured { .. }) {
+            use boot_protocol::boot_disk::VOLUME_ID_OFFSET;
+            let mut id = [0; 16];
+            // A failed firmware call may have filled only part of the buffer.
+            if tpm_probe::random(&fw, &mut id).is_ok() {
+                // SAFETY: The protocol bounds these 16 bytes in our retained page,
+                // after the medium record. The kernel has not received it yet.
+                unsafe {
+                    ((info_address + VOLUME_ID_OFFSET) as *mut [u8; 16]).write(id);
+                }
+            }
+        }
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(install) = install {

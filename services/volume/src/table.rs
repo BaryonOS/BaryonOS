@@ -1360,6 +1360,35 @@ impl Making {
     }
 }
 
+/// Choose the recovery geometry on a confirmed large partition. Slot zero is
+/// shared, but slot one may be the only surviving copy. This grants no right
+/// to format: recovery still checks the entire unclaimed range.
+pub fn select_v7(disk: &mut impl Disk, sectors: u64) -> Result<bool, Status> {
+    Layout::of(sectors).ok_or(Status::Range)?;
+    let (mut legacy, mut large, mut conflict) = (false, false, false);
+    for (slot, sector) in [(0, 0), (1, address(1, 0)), (1, address_v7(1, 0))] {
+        let mut header = [0; SECTOR];
+        disk.read(sector, &mut header)?;
+        if matches!(classify(slot, 0, &header), SectorState::Valid(..)) {
+            let version = get16(&header, 8);
+            if version > VERSION_V7 {
+                return Err(Status::Newer);
+            }
+            let v7 = version == VERSION_V7;
+            conflict |= slot == 1 && v7 != (sector == address_v7(1, 0));
+            large |= v7;
+            legacy |= !v7;
+        } else if slot == 0 {
+            legacy |= is_format_marker(&header);
+            large |= Making::of(&header).is_some() || Making::torn(&header);
+        }
+    }
+    if conflict || legacy && large {
+        return Err(Status::Corrupt);
+    }
+    Ok(!legacy)
+}
+
 /// `recover_with_state_scoped` that tells an unclaimed non-zero scope apart
 /// from a damaged volume of ours. Reads only. `buffer` holds what is read ahead; the
 /// stack of the service has no room for it.

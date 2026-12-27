@@ -2,6 +2,7 @@
 //! the settings service and the document apps. A replacement (window_services.rs) gets
 //! the same ranges and rights as the first service (SERVICE-STATE-CONTRACT.md, Volume).
 use super::*;
+use boot_protocol::disk::Range;
 
 // Volume table v4 adds the system-domain extension (#1198), v5 the project
 // domain.
@@ -14,8 +15,8 @@ pub(super) const SECTORS: u64 = if cfg!(feature = "test-window-session-projects"
 };
 
 struct Record {
-    /// First sector of the disk part that the first service got.
-    start: Option<u64>,
+    /// Confirmed data range, including the four read-only head sectors.
+    data: Option<Range>,
     /// Requests that the disk got before the service of now.
     before: [u64; 3],
     /// The disk held a volume when a service of this session mounted it.
@@ -27,7 +28,7 @@ struct Record {
 /// Files, init, the settings service and at most two document apps.
 const CLIENTS: usize = 5;
 static mut RECORD: Record = Record {
-    start: None,
+    data: None,
     epoch: 1,
     before: [0; 3],
     volume: false,
@@ -59,8 +60,8 @@ pub(super) fn serves(report: u64) {
 }
 
 /// The disk ranges and the link with Files.
-pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
-    record().start = start;
+pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
+    record().data = data;
     record().epoch = epoch;
     let [init, volume, app] = [INIT, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
     // Files can have ended before the service. Then nobody sends or listens there.
@@ -90,19 +91,23 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         feature = "test-window-session-readonly-mode"
     ));
     let mut grant = |first, sector_count, rights| {
-        start.map_or(0, |start| {
+        data.map_or(0, |range| {
             let scope = BlockScope {
                 device: 0,
-                first_sector: start + first,
+                first_sector: range.first + first,
                 sector_count,
             };
             e.create_block_device_with_rights(volume, scope, rights)
                 .unwrap()
         })
     };
+    // Only installed data ranges of at least 64 MiB use the large layout.
+    // The absolute-sector fallback covers exactly the original service scope.
+    let large = data.filter(|range| range.count >= 64 * 2048);
+    let sectors = large.map_or(SECTORS, |range| range.count - 4);
     let block = grant(
         4,
-        SECTORS,
+        sectors,
         if readonly {
             BLOCK_READ
         } else {
@@ -124,12 +129,14 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         b"READONLY_GRANT",
     );
     require(
-        start.is_none()
+        data.is_none()
             || e.check_block(volume, probe, BLOCK_READ).is_ok()
                 && e.check_block(volume, probe, BLOCK_WRITE).is_err()
                 && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
         b"FOREIGN_PROBE_GRANT",
     );
+    // A public identifier for creating a volume. Existing roots carry their own.
+    let id = large.map_or(0, |_| u128::from_le_bytes(crate::m2::volume_id()));
     for (at, value) in [
         (32, epoch),
         (48, block),
@@ -143,6 +150,9 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         (168, init),
         (176, volume),
         (216, probe),
+        (432, large.map_or(0, |_| sectors)),
+        (440, id as u64),
+        (448, (id >> 64) as u64),
     ] {
         put(s, VOLUME, at, value);
     }
@@ -265,7 +275,7 @@ pub(super) fn ready(s: &State) -> Result<(), i64> {
 pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     drop_links(s);
     record().before = m5::broker_summary().0;
-    link(s, record().start, epoch);
+    link(s, record().data, epoch);
     // It must not take a blank disk for a new one after a volume was there.
     // A write that did not finish may have left it blank.
     let volume = record().volume || m5::wrote();
