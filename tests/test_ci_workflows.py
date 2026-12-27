@@ -1295,6 +1295,11 @@ tar() { echo extracted; exit 99; }
         self.assertEqual(install["run"].splitlines(), [
             'python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
             'python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'product="$NOS_BUILD_DIR/run/product-boot"',
+            'scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")',
+            'cp -R "$product/esp-desktop/." "$scan/"',
+            'cp "$product/d1.elf" "$scan/kernel.elf"',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         for case in ("desktop-release", "install-empty", "install-usb-nvme"):
