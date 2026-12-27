@@ -97,6 +97,8 @@ fn real_ps2_edit_stream_commit_list_and_reopen_impl() {
     assert_eq!(ui.view().objects.len(), 1);
     ui.open(0).unwrap();
     assert_eq!(ui.view().contents, Some("hi\nCafé op dit apparaat."));
+    let end = "hi\nCafé op dit apparaat.".len();
+    assert_eq!((ui.view().caret, ui.view().anchor), (end, end));
     let mut h = host.borrow_mut();
     assert_eq!(h.bytes(0), "hi\nCafé op dit apparaat.".as_bytes());
     assert_eq!(h.recover().entries[0].revision, 1);
