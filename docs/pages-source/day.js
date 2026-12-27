@@ -1,5 +1,11 @@
 (() => {
   "use strict";
+  // With enlarged text, Tab can leave the end of a link below the viewport.
+  document.getElementById("day").addEventListener("focusin", event => {
+    if (event.target.matches("a:focus-visible")) {
+      event.target.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  });
   // Use the example's own change handler. A link never grants permission.
   for (const link of document.querySelectorAll("#day [data-activity], #day [data-source]")) {
     link.addEventListener("click", event => {
