@@ -878,6 +878,171 @@
       "text": "Or browse",
       "context": "Search page. Heading immediately before the link to all topics.",
       "critical": false
+    },
+    "org.title": {
+      "text": "What does your team need?",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.intro": {
+      "text": "Try a fictional design studio. Nothing here changes your devices or connection.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.label": {
+      "text": "Design proposal",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.lights": {
+      "text": "At the end of the day, turn off both lights in the building above.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.night": {
+      "text": "Workstations are off. The server stays on. Only authorised staff can open shared files. Private files stay private.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": true
+    },
+    "org.size": {
+      "text": "Team size",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.small": {
+      "text": "8 people",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.large": {
+      "text": "120 people",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.sites": {
+      "text": "Offices",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.kit": {
+      "text": "Equipment available",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.none": {
+      "text": "No spare equipment",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.mini": {
+      "text": "One mini PC",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.server": {
+      "text": "One server",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.plan": {
+      "text": "A possible setup",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.spare": {
+      "text": "Keep the mini PC for a local copy if it passes the same checks.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.reuse": {
+      "text": "For a small team, check whether you can reuse the mini PC for shared files.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.existing": {
+      "text": "Test the existing server under peak load before relying on it.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.central": {
+      "text": "Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.compact": {
+      "text": "Start by comparing a compact file server with suitable equipment you could reuse.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.branch": {
+      "text": "At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.checks": {
+      "text": "Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.disconnect": {
+      "text": "Simulate an internet outage",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.connect": {
+      "text": "Reconnect",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.edit": {
+      "text": "Edit the local draft",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.keep": {
+      "text": "Keep both versions",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.reset": {
+      "text": "Start again",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.online": {
+      "text": "Connected. The studio and the print shop share one draft.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.offline": {
+      "text": "Offline. The studio can open its local copy. The print shop cannot see new edits.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.edited": {
+      "text": "The studio changed the draft offline. The print shop also edited its copy. Both changes are waiting.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.synced": {
+      "text": "Connected again. The copies match. No changes were pending.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.conflict": {
+      "text": "Sync paused. Both copies changed. Keep both versions to compare them before merging.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.resolved": {
+      "text": "Sync complete. Both versions are available at both locations. Nothing was overwritten.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": false
+    },
+    "org.recovery": {
+      "text": "Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.",
+      "context": "Organisations page. Fictional design studio and print shop example.",
+      "critical": true
     }
   }
 }

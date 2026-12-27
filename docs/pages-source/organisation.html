@@ -1,0 +1,65 @@
+<section id="org-demo" class="chap" aria-labelledby="org-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">${org.label}</p>
+<h2 id="org-title">${org.title}</h2>
+<p>${org.intro}</p>
+<p id="org-lights" class="js-only" data-night="${org.night}" data-day="${org.lights}"><a href="#h1">${org.lights}</a></p>
+</header>
+<noscript>
+<article class="org-card">
+<h3>${org.plan}</h3>
+<p>${org.central}</p>
+<p>${org.branch}</p>
+<p>${org.checks}</p>
+<p>${org.online}</p>
+<p>${org.offline}</p>
+<p>${org.edited}</p>
+<p>${org.conflict}</p>
+</article>
+</noscript>
+<div id="org-controls" hidden>
+<div class="org-options">
+<label>${org.size}
+<select id="org-size" autocomplete="off">
+<option value="small">${org.small}</option>
+<option value="large">${org.large}</option>
+</select></label>
+<label>${org.sites}
+<select id="org-sites" autocomplete="off">
+<option>1</option><option>2</option><option>3</option>
+</select></label>
+<label>${org.kit}
+<select id="org-kit" autocomplete="off">
+<option value="none">${org.none}</option>
+<option value="mini">${org.mini}</option>
+<option value="server">${org.server}</option>
+</select></label>
+</div>
+<article class="org-card" aria-labelledby="org-plan-title">
+<h3 id="org-plan-title">${org.plan}</h3>
+<div id="org-plan" role="status" aria-atomic="true">
+<p data-plan="compact">${org.compact}</p>
+<p data-plan="central" hidden>${org.central}</p>
+<p data-plan="spare" hidden>${org.spare}</p>
+<p data-plan="reuse" hidden>${org.reuse}</p>
+<p data-plan="existing" hidden>${org.existing}</p>
+<p data-plan="branch" hidden>${org.branch}</p>
+</div>
+<p class="quiet">${org.checks}</p>
+</article>
+<div class="org-card">
+<p id="org-status" role="status" aria-atomic="true" data-state="online"
+ data-online="${org.online}" data-offline="${org.offline}" data-edited="${org.edited}"
+ data-synced="${org.synced}" data-conflict="${org.conflict}" data-resolved="${org.resolved}">${org.online}</p>
+<div class="row">
+<button type="button" class="btn" id="org-network" data-connect="${org.connect}" data-disconnect="${org.disconnect}">${org.disconnect}</button>
+<button type="button" class="btn soft" id="org-edit" hidden>${org.edit}</button>
+<button type="button" class="btn" id="org-keep" hidden>${org.keep}</button>
+<button type="button" class="btn soft" id="org-reset">${org.reset}</button>
+</div>
+</div>
+</div>
+<p class="org-backup">${org.recovery}</p>
+</div>
+</section>

@@ -533,6 +533,8 @@ def render_assets():
     }
     return {
         **searches,
+        **{SITE / "assets" / name: (SOURCE / name).read_text(encoding="utf-8")
+           for name in ("organisation.js", "organisation.css")},
         SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
@@ -617,17 +619,32 @@ def render_language(language, languages, assets):
         route, title = topic_route(slug), f"topic.{slug}.title"
         if route not in language.routes:
             continue
+        body = chapter(language, slug)
+        scripts, stylesheet = [], ""
+        if slug == "organisations":
+            demo = LayoutTemplate((SOURCE / "organisation.html").read_text(encoding="utf-8"))
+            keys = demo.get_identifiers()
+            if language.translated.keys() >= set(keys):
+                before, marker, after = body.partition('<section id="second"')
+                if not marker:
+                    raise ValueError(f"{language.code}: missing second office section")
+                body = before + demo.substitute({key: html(key) for key in keys}) + marker + after
+                script = source_hash(assets[SITE / "assets" / "organisation.js"].encode("utf-8"))
+                style = source_hash(assets[SITE / "assets" / "organisation.css"].encode("utf-8"))
+                scripts.append(f"organisation.js?v={script}")
+                stylesheet = f'  <link rel="stylesheet" href="/assets/organisation.css?v={style}">\n'
         pages[output / route.strip("/") / "index.html"] = render_page(
             template, language, languages,
             route=route,
-            structured=breadcrumb_data(
+            scripts=scripts,
+            structured=stylesheet + breadcrumb_data(
                 (text("nav.docs"), language.url("/docs/")), (text(title), language.url(route)),
                 **({} if language.english else {"inLanguage": language.code}),
             ),
             title=html("page.title", title=text(title)),
             heading=html(title),
             description=html(f"topic.{slug}.summary"),
-            body=chapter(language, slug),
+            body=body,
         )
     return pages
 
