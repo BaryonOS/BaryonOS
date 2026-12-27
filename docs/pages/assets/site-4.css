@@ -549,6 +549,10 @@ svg.i {
     block-size: auto;
     opacity: 1;
   }
+  /* Give Tab the final target geometry even on the first frame. */
+  details[open]:has(a[href])::details-content {
+    transition-property: opacity;
+  }
 }
 .fold {
   border-top: 1px solid var(--hair);
