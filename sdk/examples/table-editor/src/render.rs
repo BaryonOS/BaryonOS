@@ -28,7 +28,6 @@ pub struct Look {
     pub line_strong: u32,
     pub disabled: u32,
     pub danger: u32,
-    pub reference: u32,
     pub primary: u32,
     pub primary_text: u32,
     /// With its alpha.
@@ -42,7 +41,6 @@ macro_rules! look {
             line_strong: rgb(tokens::$theme::COLOR_LINE_STRONG),
             disabled: rgb(tokens::$theme::COLOR_TEXT_DISABLED),
             danger: rgb(tokens::$theme::COLOR_DANGER),
-            reference: rgb(tokens::$theme::HORIZON_ENTRY_SIGNAL),
             primary: rgb(tokens::$theme::COLOR_BUTTON_PRIMARY_BG_START),
             primary_text: rgb(tokens::$theme::COLOR_BUTTON_PRIMARY_TEXT),
             secondary: tokens::$theme::COLOR_BUTTON_SECONDARY_BG,
@@ -50,6 +48,16 @@ macro_rules! look {
     };
 }
 impl Look {
+    /// Keep custom palettes legible without requiring a new struct field.
+    pub fn reference(&self) -> u32 {
+        match self.palette {
+            ORBITAAL_DARK => rgb(tokens::dark::HORIZON_ENTRY_SIGNAL),
+            ORBITAAL_LIGHT => rgb(tokens::light::HORIZON_ENTRY_SIGNAL),
+            ORBITAAL_CONTRAST => rgb(tokens::contrast::HORIZON_ENTRY_SIGNAL),
+            _ => self.palette.text,
+        }
+    }
+
     pub const DARK: Self = look!(ORBITAAL_DARK, dark);
     pub const LIGHT: Self = look!(ORBITAAL_LIGHT, light);
     pub const CONTRAST: Self = look!(ORBITAAL_CONTRAST, contrast);
@@ -697,10 +705,11 @@ impl<'a> Frame<'a> {
                 // In the padding, a thin outline with a short second stroke.
                 // The selected cell has a solid double-width border instead.
                 let edge = self.scale.display();
-                canvas.stroke_rounded_rect(place, 0, edge, look.reference);
+                let reference = look.reference();
+                canvas.stroke_rounded_rect(place, 0, edge, reference);
                 canvas.fill_rect(
                     Rect::new(place.x + edge as i32, place.y + edge as i32, 8 * edge, edge),
-                    look.reference,
+                    reference,
                 );
             }
             let room = place.width - 2 * pad as u32;

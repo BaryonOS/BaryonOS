@@ -975,10 +975,14 @@ fn the_selected_formula_marks_only_direct_local_references_without_covering_valu
             for ((row, column), rect) in grid.cells() {
                 let marked = (1..=2).contains(&row) && column < 2 || (row, column) == (3, 0);
                 let (x, y) = (rect.x as u32, rect.y as u32);
-                assert_eq!(picture.at(x, y) == look.reference, marked, "{row},{column}");
+                assert_eq!(
+                    picture.at(x, y) == look.reference(),
+                    marked,
+                    "{row},{column}"
+                );
                 if marked {
-                    assert_eq!(picture.at(x + scale, y + scale), look.reference);
-                    assert_ne!(picture.at(x + 12 * scale, y + scale), look.reference);
+                    assert_eq!(picture.at(x + scale, y + scale), look.reference());
+                    assert_ne!(picture.at(x + 12 * scale, y + scale), look.reference());
                 }
             }
         }
@@ -990,7 +994,7 @@ fn the_selected_formula_marks_only_direct_local_references_without_covering_valu
         Picture::of(&grid, SIZE)
             .pixels
             .into_iter()
-            .filter(|&p| p == LOOK.reference)
+            .filter(|&p| p == LOOK.reference())
             .count()
     };
     keys(&mut editor, &[F2]);

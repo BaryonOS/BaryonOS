@@ -5,5 +5,5 @@
   "branch": "codex/product-sheets-inputs",
   "task": "Mark direct local references of the selected spreadsheet formula",
   "previous_score": 49,
-  "summary": "49/100 unchanged. In a native product VM the formula in B3 marked A2 and B2. Editing hid the outlines and cancelling restored them. Selecting a literal removed them. The CSV on disk remained unchanged. This covers direct references only."
+  "summary": "49/100 unchanged. In a native product VM the formula in B3 marked A2 and B2. Editing hid the outlines and cancelling restored them. Selecting a literal removed them. The CSV on disk remained unchanged. C2 displayed a formula above Units + Rate. Editing hid the explanation and cancellation restored it. This covers direct references and simple unambiguous same-row pairs only."
 }
