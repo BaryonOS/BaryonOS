@@ -1372,6 +1372,71 @@
       "source": "dcabc564",
       "status": "machine-translated"
     },
+    "day.label": {
+      "text": "Une journée avec Baryon OS",
+      "source": "907abfe8",
+      "status": "machine-translated"
+    },
+    "day.title": {
+      "text": "Par où commenceriez-vous ?",
+      "source": "2e6b66a4",
+      "status": "machine-translated"
+    },
+    "day.intro": {
+      "text": "Suivez quelques personnes au fil de leur journée ou choisissez un moment. Ces exemples illustrent des propositions de conception. Ils ne modifient pas votre appareil.",
+      "source": "2445a105",
+      "status": "machine-translated"
+    },
+    "day.access": {
+      "text": "Conserver le texte agrandi pendant l’essai d’un paramètre",
+      "source": "124bbeb1",
+      "status": "machine-translated"
+    },
+    "day.thesis": {
+      "text": "Reprendre votre mémoire là où vous en étiez",
+      "source": "a2014fed",
+      "status": "machine-translated"
+    },
+    "day.work": {
+      "text": "Consulter une invitation à une réunion envoyée par un collègue",
+      "source": "eb04f5f0",
+      "status": "machine-translated"
+    },
+    "day.budget": {
+      "text": "Comparer un devis de cuisine au budget familial",
+      "source": "4af7ec5b",
+      "status": "machine-translated"
+    },
+    "day.lunch": {
+      "text": "Proposer une heure pour déjeuner avec un ami",
+      "source": "c0774f3a",
+      "status": "machine-translated"
+    },
+    "day.school": {
+      "text": "Transformer un rapport scolaire en deux diapositives",
+      "source": "71b1736a",
+      "status": "machine-translated"
+    },
+    "day.studio": {
+      "text": "Préparer le studio pour demain malgré la panne de réseau",
+      "source": "cc3f1755",
+      "status": "machine-translated"
+    },
+    "day.photos": {
+      "text": "Vérifier qui peut voir une photo de vacances en famille",
+      "source": "f9777fc6",
+      "status": "machine-translated"
+    },
+    "day.music": {
+      "text": "Revenir au passage d’un enregistrement juste avant le deuxième couplet",
+      "source": "08ae1304",
+      "status": "machine-translated"
+    },
+    "day.memory": {
+      "text": "Décider de ce que l’Assistant peut retenir",
+      "source": "6f588586",
+      "status": "machine-translated"
+    },
     "org.label": {
       "text": "Proposition de conception",
       "source": "29e39e3f",

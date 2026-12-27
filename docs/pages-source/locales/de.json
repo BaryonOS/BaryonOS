@@ -1372,6 +1372,71 @@
       "source": "dcabc564",
       "status": "machine-translated"
     },
+    "day.label": {
+      "text": "Ein Tag mit Baryon OS",
+      "source": "907abfe8",
+      "status": "machine-translated"
+    },
+    "day.title": {
+      "text": "Wo würdest du anfangen?",
+      "source": "2e6b66a4",
+      "status": "machine-translated"
+    },
+    "day.intro": {
+      "text": "Begleite einige Menschen durch ihren Tag oder wähle selbst einen Moment aus. Diese Beispiele veranschaulichen Entwürfe. Sie ändern nichts an deinem Gerät.",
+      "source": "2445a105",
+      "status": "machine-translated"
+    },
+    "day.access": {
+      "text": "Größeren Text beim Testen einer Einstellung beibehalten",
+      "source": "124bbeb1",
+      "status": "machine-translated"
+    },
+    "day.thesis": {
+      "text": "An deiner Abschlussarbeit dort weiterschreiben, wo du aufgehört hast",
+      "source": "a2014fed",
+      "status": "machine-translated"
+    },
+    "day.work": {
+      "text": "Die Besprechungsanfrage einer Kollegin prüfen",
+      "source": "eb04f5f0",
+      "status": "machine-translated"
+    },
+    "day.budget": {
+      "text": "Ein Küchenangebot mit dem Familienbudget vergleichen",
+      "source": "4af7ec5b",
+      "status": "machine-translated"
+    },
+    "day.lunch": {
+      "text": "Eine Uhrzeit für ein Mittagessen mit einem Freund vorschlagen",
+      "source": "c0774f3a",
+      "status": "machine-translated"
+    },
+    "day.school": {
+      "text": "Aus einem Schulbericht zwei Folien erstellen",
+      "source": "71b1736a",
+      "status": "machine-translated"
+    },
+    "day.studio": {
+      "text": "Das Studio trotz Netzwerkausfall für morgen vorbereiten",
+      "source": "cc3f1755",
+      "status": "machine-translated"
+    },
+    "day.photos": {
+      "text": "Prüfen, wer ein Foto vom Familienurlaub sehen kann",
+      "source": "f9777fc6",
+      "status": "machine-translated"
+    },
+    "day.music": {
+      "text": "In einer Aufnahme zur Stelle vor der zweiten Strophe zurückkehren",
+      "source": "08ae1304",
+      "status": "machine-translated"
+    },
+    "day.memory": {
+      "text": "Entscheiden, was sich der Assistent merken darf",
+      "source": "6f588586",
+      "status": "machine-translated"
+    },
     "org.label": {
       "text": "Entwurf",
       "source": "29e39e3f",
