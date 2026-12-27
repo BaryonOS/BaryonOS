@@ -435,16 +435,111 @@ fn desktop_frames_dock_and_header_follow_window_state() {
 }
 
 #[test]
+fn the_window_filter_exposes_only_matching_hit_targets_and_keeps_field_focus() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        // Six surfaces exceed the backing budget at 2x.
+        let count = if s == 1 { 6 } else { 3 };
+        let mut scene = Scene::with_apps(w, h, s, &[1, 2, 3, 4, 5, 6][..count]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let mut open = press(PhysicalKey::K);
+        open.modifiers.left_control = true;
+        assert!(scene.palette_key(open, &mut damage).unwrap());
+        round_trip(&scene);
+        let id = sem1::PALETTE_ROW + 1;
+        let tree = nodes(&scene);
+        assert!(find(&tree, sem1::DOCK).is_none());
+        assert_eq!(find(&tree, id).unwrap().label, UI.calculator);
+        assert_eq!(
+            tree.iter()
+                .filter(|n| n.parent == sem1::PALETTE && n.role == Role::Button)
+                .count(),
+            count
+        );
+
+        for key in [PhysicalKey::R, PhysicalKey::E, PhysicalKey::K] {
+            scene.palette_key(press(key), &mut damage).unwrap();
+        }
+        round_trip(&scene);
+        let tree = nodes(&scene);
+        let field = find(&tree, sem1::PALETTE_FIELD).unwrap();
+        assert_eq!(field.role, Role::TextField);
+        assert!(field.states.contains(States::FOCUSED));
+        assert_eq!(field.value, Some("rek"));
+        assert_eq!(field.selection, Some((3, 3)));
+        assert!(find(&tree, sem1::PALETTE_ROW).is_none());
+        let row = find(&tree, id).unwrap();
+        assert!(row.states.contains(States::SELECTED));
+        assert_eq!(row.label, UI.calculator);
+        let bounds = row.bounds;
+        let x = bounds.x + bounds.width / 2;
+        let y = bounds.y + bounds.height / 2;
+        assert_eq!(scene.palette_hit(x, y), Some(1));
+        for down in [true, false] {
+            scene
+                .mouse_with_damage(x, y, down, down, &mut damage)
+                .unwrap();
+        }
+        assert_eq!(scene.focused, 1);
+        assert!(scene.palette_query().is_empty());
+        assert!(find(&nodes(&scene), sem1::PALETTE_FIELD).is_none());
+    }
+}
+
+#[test]
+fn an_empty_result_is_named_and_a_stale_query_never_crosses_lock() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    assert!(scene.palette_open());
+    for byte in b"zzz" {
+        assert!(scene.palette_insert(*byte));
+    }
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    let field = find(&tree, sem1::PALETTE_FIELD).unwrap();
+    assert_eq!(
+        field.description,
+        Some(nieuw_os_graphics::text::labels::UI.no_matching_window)
+    );
+    assert!(!tree
+        .iter()
+        .any(|n| n.parent == sem1::PALETTE && n.role == Role::Button));
+    // Exercise both halves of Scene::lock. Even before input revocation
+    // clears the query, the locked shell must refuse this stale tree.
+    scene.shell.lock();
+    assert_eq!(
+        scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+        Err(Error::Unsupported)
+    );
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene
+        .revoke_cover_input(
+            &mut damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut Default::default(),
+        )
+        .unwrap();
+    assert!(scene.palette_query().is_empty());
+    assert!(!scene.palette_is_open());
+    assert!(find(&nodes(&scene), sem1::PALETTE_FIELD).is_none());
+}
+
+#[test]
 fn unmodelled_overlays_refuse_the_tree() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     let mut out = [Node::default(); MAX_SHELL_NODES];
-    assert!(scene.palette_open());
+    let mut key = press(PhysicalKey::F7);
+    key.modifiers.left_alt = true;
+    scene
+        .palette_key(key, &mut Damage::new(1280, 720).unwrap())
+        .unwrap();
+    assert!(scene.keyboard_move_is_active());
     assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
     let mut body = vec![0; MAX_SNAPSHOT_BYTES];
     assert_eq!(scene.sem1_encode(&mut body), Err(Error::Unsupported));
+}
 
-    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
-    let mut damage = Damage::new(1280, 720).unwrap();
+fn open_notifications(scene: &mut Scene, damage: &mut Damage) {
     for action in [KeyAction::Press, KeyAction::Release] {
         scene
             .palette_key(
@@ -456,12 +551,67 @@ fn unmodelled_overlays_refuse_the_tree() {
                         ..Default::default()
                     },
                 },
-                &mut damage,
+                damage,
             )
             .unwrap();
     }
     assert!(scene.notifications_are_open());
-    assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
+}
+
+#[test]
+fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.set_clipboard_notice(Notice::Copied);
+        open_notifications(&mut scene, &mut damage);
+        let id = find(&nodes(&scene), sem1::DISMISS)
+            .unwrap()
+            .described_by
+            .unwrap();
+        scene.retire_leaf(1, &mut damage).unwrap();
+        round_trip(&scene);
+        let tree = nodes(&scene);
+        let selected = find(&tree, id).unwrap();
+        assert_eq!(selected.label, UI.clipboard_title);
+        assert_eq!(selected.description, Some(Notice::Copied.label()));
+        assert!(selected.states.contains(States::SELECTED));
+        assert_eq!(selected.bounds.y, scene.notification_row(1).y as u32);
+        let button = find(&tree, sem1::DISMISS).unwrap();
+        assert_eq!(button.described_by, Some(id));
+        assert!(button.states.contains(States::FOCUSED));
+        assert!(tree
+            .iter()
+            .any(|n| n.label == UI.calculator && n.role == Role::ListItem));
+        assert!(find(&tree, sem1::FRAME).is_none());
+        scene
+            .palette_key(press(PhysicalKey::Delete), &mut damage)
+            .unwrap();
+        assert!(find(&nodes(&scene), id).is_none());
+        scene.shell.lock();
+        assert_eq!(
+            scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+            Err(Error::Unsupported)
+        );
+    }
+}
+
+#[test]
+fn empty_notifications_offer_only_close() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    open_notifications(&mut scene, &mut Damage::new(1280, 720).unwrap());
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    assert_eq!(
+        find(&tree, sem1::NOTIFICATIONS).unwrap().value,
+        Some(nieuw_os_graphics::text::labels::UI.no_notifications)
+    );
+    assert!(find(&tree, sem1::CLOSE_NOTIFICATIONS)
+        .unwrap()
+        .states
+        .contains(States::FOCUSED));
+    assert!(find(&tree, sem1::DISMISS).is_none());
 }
 
 #[test]
@@ -585,4 +735,195 @@ fn search_keyboard_edits_only_its_field_and_never_crosses_the_lock() {
         assert_eq!(scene.shell.query(), "");
         assert!(nodes(&scene).len() < 20);
     }
+}
+
+#[test]
+fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.select(0).unwrap();
+        scene.minimize(1, &mut damage).unwrap();
+        let mut space = press(PhysicalKey::Space);
+        space.modifiers.left_alt = true;
+        scene.palette_key(space, &mut damage).unwrap();
+        let body = round_trip(&scene);
+        let menu = scene.window_menu_bounds();
+        let hints = nodes(&scene);
+        for (i, label) in [UI.move_window, UI.size_window].into_iter().enumerate() {
+            let hint = find(&hints, sem1::WINDOW_MENU_HINT + i as u32).unwrap();
+            assert_eq!(hint.label, label);
+            assert_eq!(hint.parent, sem1::WINDOW_MENU);
+            assert_eq!(hint.role, Role::Text);
+        }
+        let labels = [
+            UI.minimize_window,
+            UI.arrange_windows,
+            UI.windows_beside,
+            UI.focus_window,
+            UI.close_window,
+        ];
+        for (i, label) in labels.into_iter().enumerate() {
+            let tree = nodes(&scene);
+            let panel = find(&tree, sem1::WINDOW_MENU).unwrap();
+            assert!(panel.states.contains(States::MODAL));
+            assert_eq!(panel.description, Some(UI.files));
+            assert_eq!(panel.bounds.x, menu.x as u32);
+            assert_eq!(panel.bounds.y, menu.y as u32);
+            assert!(find(&tree, sem1::FRAME).is_none());
+            assert!(find(&tree, sem1::DOCK).is_none());
+            let item = find(&tree, sem1::WINDOW_MENU_ITEM + i as u32).unwrap();
+            assert_eq!(item.parent, panel.id);
+            assert_eq!(item.role, Role::MenuItem);
+            assert_eq!(item.label, label);
+            assert!(item.states.contains(States::FOCUSED));
+            assert_eq!(item.states.contains(States::ENABLED), i != 2);
+            assert_eq!(item.description, (i == 2).then_some(UI.windows_beside_none));
+            scene
+                .palette_key(press(PhysicalKey::Down), &mut damage)
+                .unwrap();
+        }
+        scene
+            .palette_key(press(PhysicalKey::Escape), &mut damage)
+            .unwrap();
+        assert!(find(&nodes(&scene), sem1::WINDOW_MENU).is_none());
+        let button = scene.window_menu_button(0);
+        let mut click = |scene: &mut Scene, x, y| {
+            for down in [true, false] {
+                scene
+                    .mouse_with_damage(x, y, down, down, &mut damage)
+                    .unwrap();
+            }
+        };
+        click(
+            &mut scene,
+            button.x as u32 + button.width / 2,
+            button.y as u32 + button.height / 2,
+        );
+        assert_eq!(round_trip(&scene), body);
+        let bounds = find(&nodes(&scene), sem1::WINDOW_MENU_ITEM).unwrap().bounds;
+        click(
+            &mut scene,
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2,
+        );
+        assert!(!scene.visible(0));
+    }
+}
+
+#[test]
+fn a_lock_never_exposes_a_stale_window_menu() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut space = press(PhysicalKey::Space);
+    space.modifiers.left_alt = true;
+    scene.palette_key(space, &mut damage).unwrap();
+    assert!(scene.window_menu_is_open());
+    scene.shell.lock();
+    assert_eq!(
+        scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+        Err(Error::Unsupported)
+    );
+}
+
+#[test]
+fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.select(0).unwrap();
+        scene.minimize(1, &mut damage).unwrap();
+        scene
+            .lock_if_idle(
+                100,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut Default::default(),
+            )
+            .unwrap();
+        let mut tab = press(PhysicalKey::Tab);
+        tab.modifiers.left_alt = true;
+        assert!(scene.switcher_key(tab, &mut damage).unwrap());
+        let mut out = [Node::default(); MAX_SHELL_NODES];
+        assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
+        scene.appear(120, &mut damage);
+        round_trip(&scene);
+        let tree = nodes(&scene);
+        let dialog = find(&tree, sem1::SWITCHER).unwrap();
+        assert_eq!(dialog.label, UI.switch_window);
+        assert_eq!(dialog.description, Some(UI.switch_hint));
+        assert!(find(&tree, sem1::DOCK).is_none());
+        assert!(find(&tree, sem1::FRAME).is_none());
+        let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
+        assert_eq!(card.parent, dialog.id);
+        assert_eq!(card.label, UI.calculator);
+        assert_eq!(card.description, Some(UI.switch_selected));
+        assert_eq!(card.value, None);
+        assert!(card.states.contains(States::FOCUSED));
+        assert!(card.states.contains(States::SELECTED));
+        assert_eq!(scene.focused, 0);
+        let x = card.bounds.x + card.bounds.width / 2;
+        let y = card.bounds.y + card.bounds.height / 2;
+        for down in [true, false] {
+            scene
+                .mouse_with_damage(x, y, down, down, &mut damage)
+                .unwrap();
+        }
+        assert_eq!(scene.focused, 1);
+        assert!(scene.visible(1));
+        assert!(find(&nodes(&scene), sem1::SWITCHER).is_none());
+    }
+}
+
+#[test]
+fn open_windows_keeps_slot_ids_for_stopped_apps_and_never_crosses_lock() {
+    use nieuw_os_graphics::text::labels::UI;
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.close_leaf(0, &mut damage).unwrap();
+    scene.retire_leaf(1, &mut damage).unwrap();
+    scene.shell.open(Page::Desktop);
+    let mut tab = press(PhysicalKey::Tab);
+    tab.modifiers.left_super = true;
+    assert!(scene.switcher_key(tab, &mut damage).unwrap());
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    let dialog = find(&tree, sem1::SWITCHER).unwrap();
+    assert_eq!(dialog.label, UI.resume_work);
+    assert_eq!(dialog.description, Some(UI.windows_hint));
+    assert!(find(&tree, sem1::SWITCHER_CARD).is_none());
+    let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
+    assert_eq!(card.description, Some(UI.switch_unavailable));
+    assert!(card.states.contains(States::FOCUSED));
+    assert!(find(&tree, sem1::OPEN_AGAIN + 1).is_none());
+    scene.shell.lock();
+    assert_eq!(
+        scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+        Err(Error::Unsupported)
+    );
+}
+
+#[test]
+fn the_empty_chooser_keeps_focus_without_offering_closed_windows() {
+    let mut scene = Scene::new(800, 500, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(800, 500).unwrap();
+    for index in 0..2 {
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    scene.shell.open(Page::Desktop);
+    let mut tab = press(PhysicalKey::Tab);
+    tab.modifiers.left_super = true;
+    assert!(scene.switcher_key(tab, &mut damage).unwrap());
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    let dialog = find(&tree, sem1::SWITCHER).unwrap();
+    assert!(dialog.states.contains(States::FOCUSED));
+    assert_eq!(
+        dialog.description,
+        Some(nieuw_os_graphics::text::labels::UI.no_windows)
+    );
+    assert!(!tree.iter().any(|n| n.parent == dialog.id));
 }

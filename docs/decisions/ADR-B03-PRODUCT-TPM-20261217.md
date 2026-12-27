@@ -531,9 +531,27 @@ capability for the copy. The firmware must support the medium, its GPT layout an
 **Limits.**
 - A second medium made from the same image has the same GUID, so it is refused as a target
   too.
-- Nothing checks the 64 MiB firmware partition that the installation copies: it holds the
-  loader, which only Secure Boot checks, at the first start of the new disk. A trial with
-  a changed byte there shows that the installation goes on. Issue #1874 proposes a check.
+- The trust chain to the loader still depends on the firmware. A check by a running
+  loader cannot authenticate the loader that the firmware already started.
 - The computer needs room for the copy beside the system; the trials use 512 MiB of memory.
 - A trial in QEMU does not show that a real USB stick, a real NVMe disk or the firmware
   of a physical computer works.
+
+## Amendment of 26 December 2026 — verify the installation copy (#1874)
+
+Before issuing an installation token the loader also checks a signed `BOSMAN01`
+manifest in the unused slot A manifest area of the installation medium. Target 4
+identifies the installation copy. Its payload is exactly 32 bytes, the SHA-256
+digest of every byte in `install_plan::PIECES` in order. This includes the full
+firmware partition with padding, the first store header, the complete release
+inbox with padding and the backup header. Neither slot A nor the temporary
+alignment space in memory enters the copy.
+
+The existing signature policy verifies this role separately from executable
+roles. The loader computes the payload from the reserved copy, checks it with
+the existing image verifier and requires the same version as the independently
+verified inbox release. The installer and release checks and version floors
+remain in force. Missing or invalid proof, including an older medium without
+this record, leaves the installer without a token (C6). Rebuild the installation
+medium. Installed disks and updates keep their formats. The virtual tests use
+only TEST signers. This adds no trust anchor to physical firmware.

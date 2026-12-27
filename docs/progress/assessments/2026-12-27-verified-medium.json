@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "40b7b2f2b3fd15dd9d89f09fb87f1cdd12618f3f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/verified-medium-ready-1874",
+  "task": "Authenticate the entire installation copy before granting a write token",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU with TEST signers, changing firmware, its padding or either store header, omitting the copy proof or substituting a release manifest produced C6 without a write grant or changed target. The signed desktop installed on virtio and from USB to NVMe. Both targets booted twice independently and retained two edits through shutdown. No physical firmware trust or hardware acceptance is established."
+}
