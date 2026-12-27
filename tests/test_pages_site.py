@@ -342,6 +342,8 @@ class PagesSiteTests(unittest.TestCase):
                     filename = f"search{suffix}.js"
                 elif path.parent.name == "organisations":
                     filename = "organisation.js"
+                elif path.parent.name == "privacy":
+                    filename = "xray.js"
                 else:
                     filename = None
                 if filename:
@@ -349,20 +351,24 @@ class PagesSiteTests(unittest.TestCase):
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
 
-    def test_organisation_scenario_is_available_in_each_language_only_on_its_page(self):
+    def test_scenarios_are_available_in_each_language_only_on_their_own_page(self):
         assets = self.builder.render_assets()
-        stylesheet = SITE / "assets/organisation.css"
-        pages = {SITE / language.prefix.strip("/") / "docs/organisations/index.html": language
-                 for language in self.builder.active_languages()}
-        for path, content in self.pages.items():
-            with self.subTest(path=path):
-                self.assertEqual(content.count('id="org-demo"'), int(path in pages))
-                self.assertEqual(content.count('/assets/organisation.css'), int(path in pages))
-                if path in pages:
-                    version = hashlib.sha256(assets[stylesheet].encode()).hexdigest()[:8]
-                    self.assertIn(f'/assets/organisation.css?v={version}', content)
-                    for key in ("org.label", "org.recovery"):
-                        self.assertIn(pages[path].html(key), content)
+        for topic, name, section, keys in (
+            ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
+            ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
+        ):
+            stylesheet = f"/assets/{name}.css"
+            version = hashlib.sha256(assets[SITE / stylesheet[1:]].encode()).hexdigest()[:8]
+            pages = {SITE / language.prefix.strip("/") / "docs" / topic / "index.html": language
+                     for language in self.builder.active_languages()}
+            for path, content in self.pages.items():
+                with self.subTest(topic=topic, path=path):
+                    self.assertEqual(content.count(f'id="{section}"'), int(path in pages))
+                    self.assertEqual(content.count(stylesheet), int(path in pages))
+                    if path in pages:
+                        self.assertIn(f'{stylesheet}?v={version}', content)
+                        for key in keys:
+                            self.assertIn(pages[path].html(key), content)
 
     def test_former_contribution_address_leads_to_each_local_destination(self):
         for language in self.builder.active_languages():

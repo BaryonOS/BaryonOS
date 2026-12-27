@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/xray.css?v=ea528e85">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Privacidad","item":"https://baryonos.org/es/docs/privacy/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-privacy">
@@ -85,6 +86,93 @@
 <p>GitHub entrega este sitio web e indica que registra las direcciones IP de los visitantes por seguridad.</p>
 <p>Durante esta visita, tu navegador recuerda la foto y el documento que elegiste y las luces que encontraste. Tu respuesta a la sugerencia de idioma se conserva hasta que borres los datos de tu navegador.</p>
 <p>El cifrado no lo oculta todo: en el almacenamiento compartido, el tamaño y la hora siguen siendo visibles. Quien administra el espacio puede eliminar la copia guardada allí.</p></div></details></div></div></section>
+<section id="xray" class="chap" aria-labelledby="xray-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Privacy X-Ray · Propuesta de diseño</p>
+<h2 id="xray-title">¿Quién puede seguir abriendo este archivo?</h2>
+<p class="js-only">Elige un archivo ficticio. Prueba a detener el envío de cambios o a poner fin al acceso. Este ejemplo se ejecuta en esta página y nunca abre tus archivos.</p>
+</header>
+<div class="xray-panel">
+<label id="xray-choice" hidden>Elegir un archivo
+<select id="xray-file" autocomplete="off">
+<option value="family">Foto de vacaciones</option>
+<option value="friends">Álbum de cumpleaños</option>
+<option value="agency">Solicitud de permiso</option>
+<option value="student">Proyecto de curso</option>
+<option value="colleague">Orden del día</option>
+<option value="guest">Pase temporal para visitantes</option>
+</select></label>
+<article data-file="family" aria-labelledby="xray-family">
+<h3 id="xray-family">Foto de vacaciones</h3>
+<dl>
+<dt>Permiso original</dt>
+<dd>Has invitado a tu familia a ver una sola foto de la playa hasta el domingo.</dd>
+<dt>Adónde va el archivo</dt>
+<dd>La aplicación Fotos de tu teléfono envía la imagen a tu servidor doméstico. Tus familiares la ven en sus tabletas.</dd>
+</dl>
+</article>
+<article data-file="friends" aria-labelledby="xray-friends">
+<h3 id="xray-friends">Álbum de cumpleaños</h3>
+<dl>
+<dt>Permiso original</dt>
+<dd>Has enviado a tus amigos un enlace al álbum. Cualquier persona que tenga el enlace puede ver las doce fotos durante una semana.</dd>
+<dt>Adónde va el archivo</dt>
+<dd>Tu portátil envía el álbum a un servicio de fotografía. El servicio procesa las imágenes en sus servidores.</dd>
+</dl>
+</article>
+<article data-file="agency" aria-labelledby="xray-agency">
+<h3 id="xray-agency">Solicitud de permiso</h3>
+<dl>
+<dt>Permiso original</dt>
+<dd>Has dado a la oficina de permisos acceso a un solo formulario firmado durante treinta días para que revise tu solicitud.</dd>
+<dt>Adónde va el archivo</dt>
+<dd>Tu ordenador envía el formulario a un buzón seguro. La oficina puede guardar una copia en sus propios archivos.</dd>
+</dl>
+</article>
+<article data-file="student" aria-labelledby="xray-student">
+<h3 id="xray-student">Proyecto de curso</h3>
+<dl>
+<dt>Permiso original</dt>
+<dd>Has invitado a un compañero de clase a editar el informe del proyecto hasta que termine el curso.</dd>
+<dt>Adónde va el archivo</dt>
+<dd>Un servicio local de sincronización de tu portátil envía los cambios al servidor de la universidad. Tu compañero edita una copia en otro portátil.</dd>
+</dl>
+</article>
+<article data-file="colleague" aria-labelledby="xray-colleague">
+<h3 id="xray-colleague">Orden del día</h3>
+<dl>
+<dt>Permiso original</dt>
+<dd>Permites que un colega lea el orden del día hasta que termine la reunión. Tus notas privadas se quedan en tu portátil.</dd>
+<dt>Adónde va el archivo</dt>
+<dd>La aplicación de calendario envía el orden del día al servidor de la oficina. Tu colega lo lee en un teléfono.</dd>
+</dl>
+</article>
+<article data-file="guest" aria-labelledby="xray-guest">
+<h3 id="xray-guest">Pase temporal para visitantes</h3>
+<dl>
+<dt>Permiso original</dt>
+<dd>Has dado a un visitante un enlace al plano de la planta por dos horas. Cualquier persona con ese enlace puede ver el plano hasta que caduque el enlace.</dd>
+<dt>Adónde va el archivo</dt>
+<dd>Un servicio local de tu ordenador envía el plano al servidor del edificio. El visitante abre el enlace en un navegador.</dd>
+</dl>
+</article>
+<div id="xray-actions" hidden>
+<div id="xray-status" role="status" aria-atomic="true">
+<p id="xray-access" data-open="El acceso compartido está activo." data-closed="Acceso finalizado. Ya no se puede abrir la copia compartida con este permiso."></p>
+<p id="xray-updates" data-open="Tu dispositivo envía los cambios al servidor." data-closed="Se ha detenido el envío de cambios. La última copia compartida permanece en el servidor."></p>
+</div>
+<div class="row">
+<button type="button" class="btn" id="xray-revoke">Finalizar el acceso</button>
+<button type="button" class="btn" id="xray-sync">Detener el envío de cambios</button>
+<button type="button" class="btn soft" id="xray-reset">Reiniciar este ejemplo</button>
+</div>
+</div>
+<p>Finalizar el acceso no altera el envío de cambios al servidor. Detener el envío de cambios no altera el acceso. Ninguna de estas acciones elimina las copias ya guardadas en otro lugar.</p>
+<p class="quiet">Esta vista muestra los permisos conocidos. No puede indicar quién ha reenviado un enlace o guardado una copia independiente.</p>
+</div>
+</div>
+</section>
 <section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
 <div class="wrap">
 <header class="say mid">
@@ -156,5 +244,6 @@
 <script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/xray.js?v=6c722d01" defer></script>
 </body>
 </html>

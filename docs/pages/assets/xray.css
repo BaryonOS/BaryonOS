@@ -1,0 +1,54 @@
+.xray-panel {
+  display: grid;
+  gap: 20px;
+  max-width: 46rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+#xray-choice,
+#xray-actions,
+#xray-status {
+  display: grid;
+  gap: 12px;
+}
+#xray-file {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  color: var(--text);
+  background: var(--solid);
+  font: inherit;
+  padding-inline: 8px;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+}
+.xray-panel article {
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: 22px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+.xray-panel dt {
+  margin-block: 16px 4px;
+  font-weight: 650;
+}
+.xray-panel dd {
+  margin: 0;
+}
+#xray-status p {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 14px;
+}
+#xray-status [data-state="closed"] {
+  border-color: var(--gold);
+}
+#xray .btn {
+  white-space: normal;
+}
+#xray .btn[aria-disabled="true"] {
+  color: var(--text);
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  cursor: default;
+  transform: none;
+}
