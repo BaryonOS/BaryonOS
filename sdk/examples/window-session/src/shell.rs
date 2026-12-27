@@ -251,8 +251,6 @@ pub enum EnrolFailure {
 pub enum EnrolReply<'a> {
     /// The recovery key: 8 groups of 4 with a hyphen between them.
     Key(&'a str),
-    /// Confirmed count and absolute boot time in milliseconds, or a refusal.
-    Extension(Option<(u8, u64)>),
     /// The profile is stored.
     Created(AccountId),
     Failed(EnrolFailure),
@@ -2400,6 +2398,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             UI.recovery_wrong_suffix
         );
     }
+    /// Deliver the trusted adapter's extension count and absolute deadline in
+    /// milliseconds, or a refusal. Ignore replies after leaving the request.
+    pub fn extension_reply(&mut self, answer: Option<(u8, u64)>) -> bool {
+        if self.recovery != Recovery::Extending {
+            return false;
+        }
+        if self.now_ms >= self.copy_until {
+            return self.enrolment_failed(EnrolFailure::Rejected);
+        }
+        if let Some((count, until)) = answer {
+            // Only the first deadline can differ by the time ENROL spent in transit.
+            let expected = self.copy_until.saturating_add(COPY_MS);
+            let latest = if count == 1 {
+                expected.saturating_add(ENROL_MS)
+            } else {
+                expected
+            };
+            if count != self.extensions + 1 || count > 10 || !(expected..=latest).contains(&until) {
+                return self.enrolment_failed(EnrolFailure::Rejected);
+            }
+            self.extensions = count;
+            self.copy_until = until;
+            self.recovery_until = until;
+        }
+        self.recovery = Recovery::Shown;
+        if let Some(group) = self.wrong_copy {
+            self.wrong_group(group);
+        } else {
+            self.notice.set(if answer.is_some() {
+                UI.recovery_extended
+            } else {
+                UI.recovery_retry
+            });
+        }
+        true
+    }
+
     /// Delivers an answer of the trusted enrolment adapter. Returns whether the
     /// shell changed; an answer that nobody waits for is ignored.
     pub fn enrolment_reply(&mut self, reply: EnrolReply<'_>) -> bool {
@@ -2422,41 +2457,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.clear();
                 true
             }
-            (Recovery::Extending, EnrolReply::Extension(answer)) => {
-                if self.now_ms >= self.copy_until {
-                    return self.enrolment_failed(EnrolFailure::Rejected);
-                }
-                if let Some((count, until)) = answer {
-                    // Only the first deadline can differ by the time ENROL spent in transit.
-                    let expected = self.copy_until.saturating_add(COPY_MS);
-                    let latest = if count == 1 {
-                        expected.saturating_add(ENROL_MS)
-                    } else {
-                        expected
-                    };
-                    if count != self.extensions + 1
-                        || count > 10
-                        || !(expected..=latest).contains(&until)
-                    {
-                        return self.enrolment_failed(EnrolFailure::Rejected);
-                    }
-                    self.extensions = count;
-                    self.copy_until = until;
-                    self.recovery_until = until;
-                }
-                self.recovery = Recovery::Shown;
-                if let Some(group) = self.wrong_copy {
-                    self.wrong_group(group);
-                } else {
-                    self.notice.set(if answer.is_some() {
-                        UI.recovery_extended
-                    } else {
-                        UI.recovery_retry
-                    });
-                }
-                true
-            }
-            (_, EnrolReply::Extension(_)) => false,
             (Recovery::Checking, EnrolReply::Created(id)) => {
                 self.recovery = Recovery::None;
                 // The list of the service names it from now on.
@@ -8164,9 +8164,9 @@ mod profile_input_tests {
             assert_eq!(shell.recovery, Recovery::Extending);
             assert_eq!(shell.recovery_until, old);
             let until = old + COPY_MS + if count == 1 { 100 } else { 0 };
-            assert!(shell.enrolment_reply(EnrolReply::Extension(Some((count, until)))));
+            assert!(shell.extension_reply(Some((count, until))));
             assert_eq!(shell.recovery_until, until);
-            assert!(!shell.enrolment_reply(EnrolReply::Extension(Some((count, until)))));
+            assert!(!shell.extension_reply(Some((count, until))));
         }
         let end = shell.copy_until;
         shell.advance_time(end - 1);
@@ -8185,11 +8185,11 @@ mod profile_input_tests {
         type_first_use(&mut shell, PhysicalKey::Enter);
         assert_eq!(shell.recovery, Recovery::Extending);
         assert_eq!(shell.focus(), 0);
-        shell.enrolment_reply(EnrolReply::Extension(None));
+        shell.extension_reply(None);
         assert_eq!(shell.notice(), UI.recovery_retry);
         assert_eq!(shell.copy_until, COPY_MS);
         type_first_use(&mut shell, PhysicalKey::F3);
-        shell.enrolment_reply(EnrolReply::Extension(Some((1, 2 * COPY_MS))));
+        shell.extension_reply(Some((1, 2 * COPY_MS)));
         assert_eq!(shell.notice(), UI.recovery_extended);
     }
 
@@ -8206,11 +8206,11 @@ mod profile_input_tests {
                     shell.advance_time(COPY_MS);
                 }
                 _ => {
-                    shell.enrolment_reply(EnrolReply::Extension(Some((2, COPY_MS * 2))));
+                    shell.extension_reply(Some((2, COPY_MS * 2)));
                 }
             }
             assert!(erased(&shell));
-            assert!(!shell.enrolment_reply(EnrolReply::Extension(Some((1, COPY_MS * 2)))));
+            assert!(!shell.extension_reply(Some((1, COPY_MS * 2))));
         }
     }
 
@@ -8289,7 +8289,7 @@ mod profile_input_tests {
                 shell.mouse(at, true, true, w, h, s);
                 shell.mouse(at, false, false, w, h, s);
                 assert_eq!(shell.recovery, Recovery::Extending);
-                shell.enrolment_reply(EnrolReply::Extension(Some((1, COPY_MS * 2))));
+                shell.extension_reply(Some((1, COPY_MS * 2)));
                 assert_eq!(shell.recovery_copy[0].as_str(), "A1");
                 assert!(shell.keyboard(w, h, s).is_some());
             }

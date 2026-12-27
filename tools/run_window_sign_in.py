@@ -223,7 +223,7 @@ class First(Person):
 
 
 class MoreTime(First):
-    """Run with --timeout 900 on KVM. Cross the original ten-minute deadline."""
+    """Cross the original ten-minute deadline."""
     def steps(self):
         yield from self.fill()
         yield from self.ask()
@@ -807,7 +807,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
-    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--timeout", type=int, help="seconds per boot (default 900 for extend, 300 otherwise)")
     parser.add_argument("--prepare", action="store_true", help="Only build and sign the images")
     parser.add_argument("--prepared", action="store_true", help="Use the images of an earlier --prepare")
     parser.add_argument("--case", nargs="+", choices=CASES, default=["goal"])
@@ -837,7 +837,8 @@ def main() -> int:
     for case in args.case:
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
         try:
-            play(case, report, state, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+            timeout = args.timeout if args.timeout is not None else (900 if case == "extend" else 300)
+            play(case, report, state, env, qemu, (args.bios_rom, args.vga_rom), timeout)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)

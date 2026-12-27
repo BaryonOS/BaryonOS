@@ -123,9 +123,7 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
                     core::str::from_utf8(&text[..length]).unwrap_or(""),
                 )),
-                Some(Answer::Extension(answer)) => {
-                    shell.enrolment_reply(EnrolReply::Extension(answer))
-                }
+                Some(Answer::Extension(answer)) => shell.extension_reply(answer),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
                 Some(Answer::Unread) => shell.accounts_reply(None),
