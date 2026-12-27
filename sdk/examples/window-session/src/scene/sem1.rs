@@ -7,7 +7,7 @@
 //! - Shell nodes advertise no action: there is no ACT path for trusted shell
 //!   nodes before S3, and advertising one would promise input nobody checks.
 //! - A workspace overlay this producer does not model (palette, switcher,
-//!   window menu, notifications panel, keyboard move) refuses the whole tree
+//!   keyboard move) refuses the whole tree
 //!   instead of describing a screen without the overlay that is on top.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
@@ -56,15 +56,25 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
-/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
-pub const STICKY: u32 = 70;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
-/// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
+/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
+pub const STICKY: u32 = 70;
+// Settings controls use 80 plus their action offset.
+pub const WINDOW_MENU: u32 = 800;
+/// Five rows in the order of the window menu.
+pub const WINDOW_MENU_ITEM: u32 = 801;
+pub const NOTIFICATIONS: u32 = 810;
+pub const CLOSE_NOTIFICATIONS: u32 = 811;
+pub const DISMISS: u32 = 812;
+/// Add the message source, not its changing position in the panel.
+pub const MESSAGE: u32 = 820;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
+/// Controls use offsets 0–9, with 10–12 for app modifiers.
+/// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes the Search panel, its results and up to 47 keyboard buttons,
+/// Includes up to 49 app keys or 47 keys alongside Search results,
 /// and four keys that stay down.
 pub const MAX_SHELL_NODES: usize = 68;
 
@@ -158,10 +168,11 @@ impl Scene {
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
         if self.palette_is_open()
             || self.switcher_is_open()
-            || self.window_menu_is_open()
+            || (self.window_menu_is_open()
+                && (self.shell.blocks_apps() || !self.visible(self.window_menu_target)))
             || self.keyboard_move_is_active()
             || self.keyboard_size_is_active()
-            || self.notifications_are_open()
+            || (self.notifications_are_open() && (self.shell.blocks_apps() || self.window_menu_is_open()))
             // `install::render::View::semantics` has its nodes; no broker reads them yet.
             || self.shell.page() == Page::Installer
         {
@@ -208,7 +219,103 @@ impl Scene {
             })?;
         }
         let shell = &self.shell;
-        if !shell.blocks_apps() {
+        if self.window_menu_is_open() {
+            // The menu owns focus even over the fallback of a stopped app.
+            out.push(Node {
+                id: WINDOW_MENU,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.menu,
+                description: Some(app_name(self.window_menu_target)),
+                bounds: rect(self.window_menu_bounds())?,
+                ..Node::default()
+            })?;
+            for (index, (label, description, enabled)) in
+                self.window_menu_labels().into_iter().enumerate()
+            {
+                let mut states = if enabled {
+                    States::ENABLED
+                } else {
+                    States::NONE
+                };
+                if index == self.window_menu_selected {
+                    states = states | States::FOCUSED;
+                }
+                out.push(Node {
+                    id: WINDOW_MENU_ITEM + index as u32,
+                    parent: WINDOW_MENU,
+                    role: Role::MenuItem,
+                    states,
+                    label,
+                    description,
+                    bounds: rect(self.window_menu_row(index))?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.notifications_are_open() {
+            let close = self.notification_close_has_focus();
+            out.push(Node {
+                id: NOTIFICATIONS,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.system_notifications,
+                description: Some(UI.notice_hint),
+                value: (!self.notification_is_present()).then_some(UI.no_notifications),
+                bounds: rect(self.notifications_bounds())?,
+                ..Node::default()
+            })?;
+            let button = |id, label, focused, bounds, described_by| Node {
+                id,
+                parent: NOTIFICATIONS,
+                role: Role::Button,
+                states: if focused {
+                    States::ENABLED | States::FOCUSED
+                } else {
+                    States::ENABLED
+                },
+                label,
+                bounds,
+                described_by,
+                ..Node::default()
+            };
+            out.push(button(
+                CLOSE_NOTIFICATIONS,
+                UI.close,
+                close,
+                rect(self.notification_close_button())?,
+                None,
+            ))?;
+            let mut selected = None;
+            for (area, notice) in self.visible_notices() {
+                let id = MESSAGE + notice.source;
+                let mut states = States::ENABLED;
+                if notice.selected {
+                    states = states | States::SELECTED;
+                    selected = Some(id);
+                }
+                out.push(Node {
+                    id,
+                    parent: NOTIFICATIONS,
+                    role: Role::ListItem,
+                    states,
+                    label: notice.from,
+                    description: Some(notice.text),
+                    bounds: rect(area)?,
+                    ..Node::default()
+                })?;
+            }
+            if self.notification_is_present() {
+                out.push(button(
+                    DISMISS,
+                    UI.dismiss_notice,
+                    !close,
+                    rect(self.notification_dismiss_button())?,
+                    selected,
+                ))?;
+            }
+        } else if !shell.blocks_apps() {
             out.push(Node {
                 id: HEADER_STATUS,
                 parent: ROOT,

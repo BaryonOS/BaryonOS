@@ -442,9 +442,9 @@ fn unmodelled_overlays_refuse_the_tree() {
     assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
     let mut body = vec![0; MAX_SNAPSHOT_BYTES];
     assert_eq!(scene.sem1_encode(&mut body), Err(Error::Unsupported));
+}
 
-    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
-    let mut damage = Damage::new(1280, 720).unwrap();
+fn open_notifications(scene: &mut Scene, damage: &mut Damage) {
     for action in [KeyAction::Press, KeyAction::Release] {
         scene
             .palette_key(
@@ -456,12 +456,67 @@ fn unmodelled_overlays_refuse_the_tree() {
                         ..Default::default()
                     },
                 },
-                &mut damage,
+                damage,
             )
             .unwrap();
     }
     assert!(scene.notifications_are_open());
-    assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
+}
+
+#[test]
+fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.set_clipboard_notice(Notice::Copied);
+        open_notifications(&mut scene, &mut damage);
+        let id = find(&nodes(&scene), sem1::DISMISS)
+            .unwrap()
+            .described_by
+            .unwrap();
+        scene.retire_leaf(1, &mut damage).unwrap();
+        round_trip(&scene);
+        let tree = nodes(&scene);
+        let selected = find(&tree, id).unwrap();
+        assert_eq!(selected.label, UI.clipboard_title);
+        assert_eq!(selected.description, Some(Notice::Copied.label()));
+        assert!(selected.states.contains(States::SELECTED));
+        assert_eq!(selected.bounds.y, scene.notification_row(1).y as u32);
+        let button = find(&tree, sem1::DISMISS).unwrap();
+        assert_eq!(button.described_by, Some(id));
+        assert!(button.states.contains(States::FOCUSED));
+        assert!(tree
+            .iter()
+            .any(|n| n.label == UI.calculator && n.role == Role::ListItem));
+        assert!(find(&tree, sem1::FRAME).is_none());
+        scene
+            .palette_key(press(PhysicalKey::Delete), &mut damage)
+            .unwrap();
+        assert!(find(&nodes(&scene), id).is_none());
+        scene.shell.lock();
+        assert_eq!(
+            scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+            Err(Error::Unsupported)
+        );
+    }
+}
+
+#[test]
+fn empty_notifications_offer_only_close() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    open_notifications(&mut scene, &mut Damage::new(1280, 720).unwrap());
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    assert_eq!(
+        find(&tree, sem1::NOTIFICATIONS).unwrap().value,
+        Some(nieuw_os_graphics::text::labels::UI.no_notifications)
+    );
+    assert!(find(&tree, sem1::CLOSE_NOTIFICATIONS)
+        .unwrap()
+        .states
+        .contains(States::FOCUSED));
+    assert!(find(&tree, sem1::DISMISS).is_none());
 }
 
 #[test]
@@ -585,4 +640,87 @@ fn search_keyboard_edits_only_its_field_and_never_crosses_the_lock() {
         assert_eq!(scene.shell.query(), "");
         assert!(nodes(&scene).len() < 20);
     }
+}
+
+#[test]
+fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.select(0).unwrap();
+        scene.minimize(1, &mut damage).unwrap();
+        let mut space = press(PhysicalKey::Space);
+        space.modifiers.left_alt = true;
+        scene.palette_key(space, &mut damage).unwrap();
+        let body = round_trip(&scene);
+        let menu = scene.window_menu_bounds();
+        let labels = [
+            UI.minimize_window,
+            UI.arrange_windows,
+            UI.windows_beside,
+            UI.focus_window,
+            UI.close_window,
+        ];
+        for (i, label) in labels.into_iter().enumerate() {
+            let tree = nodes(&scene);
+            let panel = find(&tree, sem1::WINDOW_MENU).unwrap();
+            assert!(panel.states.contains(States::MODAL));
+            assert_eq!(panel.description, Some(UI.files));
+            assert_eq!(panel.bounds.x, menu.x as u32);
+            assert_eq!(panel.bounds.y, menu.y as u32);
+            assert!(find(&tree, sem1::FRAME).is_none());
+            assert!(find(&tree, sem1::DOCK).is_none());
+            let item = find(&tree, sem1::WINDOW_MENU_ITEM + i as u32).unwrap();
+            assert_eq!(item.parent, panel.id);
+            assert_eq!(item.role, Role::MenuItem);
+            assert_eq!(item.label, label);
+            assert!(item.states.contains(States::FOCUSED));
+            assert_eq!(item.states.contains(States::ENABLED), i != 2);
+            assert_eq!(item.description, (i == 2).then_some(UI.windows_beside_none));
+            scene
+                .palette_key(press(PhysicalKey::Down), &mut damage)
+                .unwrap();
+        }
+        scene
+            .palette_key(press(PhysicalKey::Escape), &mut damage)
+            .unwrap();
+        assert!(find(&nodes(&scene), sem1::WINDOW_MENU).is_none());
+        let button = scene.window_menu_button(0);
+        let mut click = |scene: &mut Scene, x, y| {
+            for down in [true, false] {
+                scene
+                    .mouse_with_damage(x, y, down, down, &mut damage)
+                    .unwrap();
+            }
+        };
+        click(
+            &mut scene,
+            button.x as u32 + button.width / 2,
+            button.y as u32 + button.height / 2,
+        );
+        assert_eq!(round_trip(&scene), body);
+        let bounds = find(&nodes(&scene), sem1::WINDOW_MENU_ITEM).unwrap().bounds;
+        click(
+            &mut scene,
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2,
+        );
+        assert!(!scene.visible(0));
+    }
+}
+
+#[test]
+fn a_lock_never_exposes_a_stale_window_menu() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut space = press(PhysicalKey::Space);
+    space.modifiers.left_alt = true;
+    scene.palette_key(space, &mut damage).unwrap();
+    assert!(scene.window_menu_is_open());
+    scene.shell.lock();
+    assert_eq!(
+        scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+        Err(Error::Unsupported)
+    );
 }

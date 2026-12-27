@@ -1878,7 +1878,7 @@ impl Scene {
             UI.app_is_busy
         } else {
             self.notification(0)
-                .map_or(UI.notifications, |(_, text)| text)
+                .map_or(UI.notifications, |notice| notice.text)
         }
     }
 
@@ -3780,6 +3780,28 @@ impl Scene {
         );
         Ok(())
     }
+    /// Label, additional text and availability in both the menu and its SEM1 tree.
+    fn window_menu_labels(&self) -> [(&'static str, Option<&'static str>, bool); 5] {
+        let beside = self.beside(self.window_menu_target);
+        let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
+        let pair = if beside.is_ok_and(|(_, above)| above) {
+            UI.windows_above
+        } else {
+            UI.windows_beside
+        };
+        let focus = if self.mode == WorkspaceMode::Focus {
+            UI.show_windows
+        } else {
+            UI.focus_window
+        };
+        [
+            (UI.minimize_window, None, true),
+            (UI.arrange_windows, None, true),
+            (pair, Some(with), beside.is_ok()),
+            (focus, None, true),
+            (UI.close_window, None, true),
+        ]
+    }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
             return;
@@ -3802,25 +3824,7 @@ impl Scene {
         );
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let body = self.shell.font(Size::Body, Weight::Regular, s);
-        let beside = self.beside(self.window_menu_target);
-        for (index, label) in [
-            UI.minimize_window,
-            UI.arrange_windows,
-            if beside.is_ok_and(|(_, above)| above) {
-                UI.windows_above
-            } else {
-                UI.windows_beside
-            },
-            if self.mode == WorkspaceMode::Focus {
-                UI.show_windows
-            } else {
-                UI.focus_window
-            },
-            UI.close_window,
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (index, (label, detail, enabled)) in self.window_menu_labels().into_iter().enumerate() {
             let row = self.window_menu_row(index);
             if index == self.window_menu_selected {
                 c.fill_rect(row, p.accent_soft);
@@ -3831,15 +3835,9 @@ impl Scene {
                 (row.height as i32 - body.height() as i32) / 2 + row.y,
                 label,
                 body,
-                if index == 2 && beside.is_err() {
-                    p.muted
-                } else {
-                    p.text
-                },
+                if enabled { p.text } else { p.muted },
             );
-            if index == 2 {
-                // Which window comes beside it, or why none does.
-                let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
+            if let Some(with) = detail {
                 let right = row.x + row.width as i32 - 12 * s as i32;
                 c.text(
                     right - small.measure(with) as i32,
