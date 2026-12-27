@@ -71,6 +71,7 @@ pub(super) fn keys_ended(s: &State) {
 pub(super) mod silence;
 #[path = "window_volume.rs"]
 mod volume;
+pub(super) use volume::select_volume;
 
 const INIT: usize = 0;
 const KEY: usize = 1;

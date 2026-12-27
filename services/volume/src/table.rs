@@ -1370,22 +1370,25 @@ pub enum Selection {
 }
 
 /// Choose the recovery geometry on a confirmed large partition. Slot zero is
-/// shared, but slot one may be the only surviving copy. This grants no right
-/// to format: recovery still checks the entire unclaimed range.
-pub fn select_v7(disk: &mut impl Disk, sectors: u64) -> Result<Selection, Status> {
+/// shared, but slot one may be the only surviving copy. Read at most three
+/// headers relative to the volume start, before granting disk access.
+/// Recovery still checks the entire unclaimed range before formatting.
+pub fn select_v7(
+    sectors: u64,
+    mut read: impl FnMut(u64) -> Result<[u8; SECTOR], Status>,
+) -> Result<Selection, Status> {
     Layout::of(sectors).ok_or(Status::Range)?;
     let (mut legacy, mut large, mut conflict) = (false, false, false);
     let (mut unread, mut making) = (false, false);
     for (slot, sector) in [(0, 0), (1, address(1, 0)), (1, address_v7(1, 0))] {
-        let mut header = [0; SECTOR];
-        match disk.read(sector, &mut header) {
-            Ok(()) => {}
+        let header = match read(sector) {
+            Ok(header) => header,
             Err(Status::Io) => {
                 unread = true;
                 continue;
             }
             Err(status) => return Err(status),
-        }
+        };
         if matches!(classify(slot, 0, &header), SectorState::Valid(..)) {
             let version = get16(&header, 8);
             if version > VERSION_V7 {

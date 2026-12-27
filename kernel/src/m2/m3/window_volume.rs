@@ -17,6 +17,10 @@ pub(super) const SECTORS: u64 = if cfg!(feature = "test-window-session-projects"
 struct Record {
     /// Confirmed data range, including the four read-only head sectors.
     data: Option<Range>,
+    /// Only this instance can exchange its read grant. The chosen limit
+    /// survives service replacement and cannot grow or shrink on restart.
+    probe: Option<u64>,
+    selected: Option<u64>,
     /// Requests that the disk got before the service of now.
     before: [u64; 3],
     /// The disk held a volume when a service of this session mounted it.
@@ -29,6 +33,8 @@ struct Record {
 const CLIENTS: usize = 5;
 static mut RECORD: Record = Record {
     data: None,
+    probe: None,
+    selected: None,
     epoch: 1,
     before: [0; 3],
     volume: false,
@@ -59,6 +65,71 @@ pub(super) fn serves(report: u64) {
     m5::settle();
 }
 
+const READ_ONLY: bool = cfg!(any(
+    feature = "test-system-recover",
+    feature = "test-window-session-readonly",
+    feature = "test-window-session-readonly-mode"
+));
+
+fn rights() -> u64 {
+    if READ_ONLY {
+        BLOCK_READ
+    } else {
+        BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
+    }
+}
+
+/// Only the live service can exchange its initial range once. The service
+/// recognises the format. Neither the device nor the starting sector is input.
+pub(in crate::m2::m3) fn select_volume(s: &State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    let [handle, count, 0, 0, 0, 0] = a else {
+        return Err(-1);
+    };
+    if slot != VOLUME || !alive(s) || record().probe != Some(handle) {
+        return Err(-5);
+    }
+    let data = record().data.ok_or(-5i64)?;
+    let scope = BlockScope {
+        device: 0,
+        first_sector: data.first + 4,
+        sector_count: data.count - 4,
+    };
+    if (count != SECTORS && count != scope.sector_count)
+        || record().selected.is_some_and(|size| size != count)
+    {
+        return Err(-5);
+    }
+    let pid = s.processes[slot].pid;
+    let e = m4::engine();
+    if e.check_block(pid, handle, BLOCK_READ)
+        .map_err(|e| e.code())?
+        .scope()
+        != scope
+    {
+        return Err(-5);
+    }
+    let selected = e
+        .create_block_device_with_rights(
+            pid,
+            BlockScope {
+                sector_count: count,
+                ..scope
+            },
+            rights(),
+        )
+        .map_err(|e| e.code())?;
+    // The checked handle cannot change while the kernel holds the engine.
+    e.close(pid, handle).unwrap();
+    record().probe = None;
+    record().selected = Some(count);
+    // A replacement on the short scope no longer needs the larger read probe.
+    record().data = Some(Range {
+        first: data.first,
+        count: count + 4,
+    });
+    Ok(selected)
+}
+
 /// The disk ranges and the link with Files.
 pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
     record().data = data;
@@ -85,11 +156,6 @@ pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
     // Material stays EditMode::ReadWrite so a real save reaches the service.
     // The separate client read-only mode leaf keeps this same grant and also
     // starts Material in EditMode::ReadOnly (word 112 below).
-    let readonly = cfg!(any(
-        feature = "test-system-recover",
-        feature = "test-window-session-readonly",
-        feature = "test-window-session-readonly-mode"
-    ));
     let mut grant = |first, sector_count, rights| {
         data.map_or(0, |range| {
             let scope = BlockScope {
@@ -108,12 +174,13 @@ pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
     let block = grant(
         4,
         sectors,
-        if readonly {
+        if large.is_some() {
             BLOCK_READ
         } else {
-            BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
+            rights()
         },
     );
+    record().probe = large.map(|_| block);
     // #1209: sectors 0 to 3 of the device or partition lie outside the volume
     // scope. A separate read-only grant lets the service see a partition table
     // or file system there and refuse to format; it can never write them.
@@ -144,7 +211,7 @@ pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
         (80, other_doc),
         (88, volume_reply),
         (72, volume_reply),
-        (120, u64::from(readonly)),
+        (120, u64::from(READ_ONLY)),
         // The service takes no 0 for a client. No process has this number.
         (160, if app == files { app } else { u64::MAX }),
         (168, init),
@@ -153,6 +220,8 @@ pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
         (432, large.map_or(0, |_| sectors)),
         (440, id as u64),
         (448, (id >> 64) as u64),
+        // A missing Settings client does not change the partition layout.
+        (456, SECTORS),
     ] {
         put(s, VOLUME, at, value);
     }

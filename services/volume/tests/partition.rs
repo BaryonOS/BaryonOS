@@ -9,15 +9,41 @@ use volume_core::service::Service;
 use volume_core::store::Store;
 use volume_core::table::Selection::{self, ExistingLarge, Large, Legacy};
 use volume_core::table::{address, address_v7, select_v7, write_format_marker, Table, VERSION_V7};
-use volume_core::Status;
+use volume_core::{Disk, Status, SECTOR, VOLUME_SECTORS_V5};
 
 const SECTORS: u64 = 16 * 2048 - 4;
+// Volume-relative sectors of the shared, legacy and v7 headers.
+const HEADERS: [u64; 3] = [0, 34, 4164];
 
 fn check(disk: &mut Sparse, expected: Result<Selection, Status>) {
     let before = disk.changes;
-    let result = select_v7(disk, SECTORS);
+    let mut reads = Vec::new();
+    let result = select_v7(SECTORS, |sector| {
+        reads.push(sector);
+        let mut header = [0; SECTOR];
+        disk.read(sector, &mut header)?;
+        Ok(header)
+    });
+    // The newer-format fixture has its header in legacy slot one.
+    let count = if expected == Err(Status::Newer) { 2 } else { 3 };
+    assert_eq!(reads, HEADERS[..count]);
     assert_eq!(disk.changes, before, "selection wrote or flushed the disk");
     assert_eq!(result, expected);
+}
+
+#[test]
+fn a_short_range_needs_no_read_and_access_denial_stops_selection() {
+    assert_eq!(
+        select_v7(VOLUME_SECTORS_V5, |_| panic!("read on short range")),
+        Err(Status::Range)
+    );
+    let mut reads = Vec::new();
+    let result = select_v7(SECTORS, |sector| {
+        reads.push(sector);
+        Err(Status::Access)
+    });
+    assert_eq!(result, Err(Status::Access));
+    assert_eq!(reads, [0]);
 }
 
 fn large() -> Sparse {
