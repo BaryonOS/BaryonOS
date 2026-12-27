@@ -93,6 +93,7 @@ pub struct Layout {
     /// The row with the buttons of the history and the memory, which cover the whole
     /// window: the lowest row, or in a low window the first, in the place of the title.
     panel: Rect,
+    scale: Scale,
     /// Where the keys start, and how wide they are together.
     keys: (u32, u32),
     /// The height that the rows of the history and the memory share.
@@ -171,6 +172,7 @@ impl Layout {
             expression,
             history,
             panel,
+            scale: view.scale,
             keys,
             rows: h - if low { panel.height } else { 2 * panel.height },
             low,
@@ -261,16 +263,26 @@ impl Layout {
             ..row
         }
     }
+    /// Share the warning's line breaks between painting, hit testing and damage.
+    fn warning(self, text: &str, mut draw: impl FnMut(u32, &str)) -> Rect {
+        let font = self.scale.font(Size::Small, Weight::Regular);
+        let mut y = 44;
+        wrap(text, font, (self.width - 16) * self.scale, |line| {
+            draw(y, line);
+            y += 18;
+        });
+        // Stay clear of both the warning and a second click on the original button.
+        Rect {
+            y: 112.max(y + 4),
+            ..self.panel
+        }
+    }
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
         let count = model.panel_rows();
         if index >= model.history_actions() {
             Rect::default()
         } else if model.clearing_history() && index == 0 {
-            // Keep the destructive target away from the original button.
-            Rect {
-                y: 112,
-                ..self.panel
-            }
+            self.warning(UI.sheets_no_undo, |_, _| {})
         } else if !model.clearing_history() && index < count {
             let height = (self.rows / count as u32).min(70);
             Rect {
@@ -822,22 +834,14 @@ impl Paint<'_> {
             self.heading(layout.x, 1, title);
         }
         if model.clearing_history() {
-            let font = self.scale.font(Size::Small, Weight::Regular);
-            let mut y = 44;
-            wrap(
-                UI.sheets_no_undo,
-                font,
-                (layout.width - 16) * self.scale,
-                |line| {
-                    self.small(layout.x + 8, y, line, p.text);
-                    y += 18;
-                },
-            );
-            for (id, label) in [UI.calculator_history_clear, UI.close]
+            let clear = layout.warning(UI.sheets_no_undo, |y, line| {
+                self.small(layout.x + 8, y, line, p.text);
+            });
+            let close = layout.history_action(model, 1);
+            for (id, (r, label)) in [(clear, UI.calculator_history_clear), (close, UI.close)]
                 .into_iter()
                 .enumerate()
             {
-                let r = layout.history_action(model, id);
                 self.history_row(r, model, id);
                 self.small(r.x + 12, r.y + 3, label, p.text);
             }
@@ -1090,5 +1094,21 @@ mod tests {
         );
         assert_eq!(fitting_notice("Saved.", font, width - 1, height), "");
         assert_eq!(fitting_notice("Saved.", font, width, height - 1), "");
+    }
+
+    #[test]
+    fn four_line_warning_moves_clear_below_the_last_line() {
+        let layout = Layout::new(Viewport::new(320, LOW, 1).unwrap());
+        let mut lines = 0;
+        let clear = layout.warning(
+            concat!(
+                "This change cannot be undone. This change cannot be undone. ",
+                "This change cannot be undone. This change cannot be undone."
+            ),
+            |_, _| lines += 1,
+        );
+        assert_eq!(lines, 4);
+        assert!(clear.y >= 44 + 4 * 18);
+        assert!(clear.y + clear.height <= LOW);
     }
 }

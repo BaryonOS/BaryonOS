@@ -2,7 +2,7 @@
 use nieuw_os_calculator::{
     decimal,
     model::{Command, Model, Notice, LABELS},
-    render::{render_tile, Rect, Viewport},
+    render::{render_tile, Layout, Rect, Viewport},
 };
 use nieuw_os_graphics::probe;
 use std::collections::BTreeSet;
@@ -204,6 +204,19 @@ fn every_text_is_whole_and_readable() {
                     let mut model = model.clone();
                     for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
                         model.system_theme(*contrast, *light);
+                        if model.clearing_history() {
+                            let layout = Layout::new(view);
+                            let clear = layout.history_action(&model, 0);
+                            assert!(clear.y + clear.height <= *height);
+                            let mut history = model.clone();
+                            history.command(Command::Cancel);
+                            assert!(!history.clearing_history());
+                            let original = layout.history_action(&history, history.recent_count());
+                            assert!(
+                                clear.y >= original.y + original.height
+                                    || original.y >= clear.y + clear.height
+                            );
+                        }
                         let drawn = probe::record(|| draw(&model, view));
                         let mut faults = probe::faults(&drawn);
                         faults.extend(probe::overlaps(&drawn));
