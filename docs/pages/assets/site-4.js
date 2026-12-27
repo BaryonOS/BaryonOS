@@ -495,6 +495,44 @@ if (house) {
     };
 }
 
+// Keep the translated list intact without scripts. The existing scene drives
+// the lights until a visitor chooses a step, then resumes on further scrolling.
+const road = $("#road");
+if (road) {
+  const bridge = $(".bridge", road);
+  const buttons = all("li", bridge).map((item, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.append(...item.childNodes);
+    item.append(button);
+    button.onclick = () => {
+      bridge.style.setProperty("--p", index / (buttons.length - 1));
+      select(index);
+    };
+    return button;
+  });
+  const position = document.createElement("span");
+  position.className = "step-count";
+  position.setAttribute("aria-hidden", "true");
+  $("ol", bridge).after(position);
+  let current = -1;
+  function select(index) {
+    if (index === current) return;
+    if (current >= 0) buttons[current].removeAttribute("aria-current");
+    current = index;
+    buttons[index].setAttribute("aria-current", "step");
+    position.textContent = `${index + 1} / ${buttons.length}`;
+  }
+  function followScroll() {
+    const progress = road.style.getPropertyValue("--p");
+    if (progress) bridge.style.removeProperty("--p");
+    else bridge.style.setProperty("--p", 0);
+    select(Math.min(buttons.length - 1, Math.floor(Number(progress) * buttons.length)));
+  }
+  new MutationObserver(followScroll).observe(road, { attributes: true, attributeFilter: ["style"] });
+  followScroll();
+}
+
 // Storage: a copy elsewhere, and two versions side by side.
 const send = $("#send");
 if (send) {

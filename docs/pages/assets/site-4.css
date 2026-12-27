@@ -2176,6 +2176,69 @@ html:not(.js) .floor {
   color: var(--act);
 }
 
+.bridge:has(.step-count) {
+  position: relative;
+  margin-bottom: 56px;
+}
+.bridge:has(.step-count) ol {
+  container: migration / inline-size;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  position: relative;
+}
+.bridge:has(.step-count) ol::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -4px;
+  height: 4px;
+  background: var(--act);
+  transform-origin: left;
+  transform: scaleX(var(--p));
+}
+.bridge button {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--rim);
+  background: var(--solid);
+  overflow-wrap: anywhere;
+}
+.bridge button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.bridge button[aria-current] {
+  background: var(--act);
+  color: var(--on-act);
+  border-color: currentColor;
+}
+.bridge .step-count {
+  position: absolute;
+  top: calc(100% + 10px);
+  justify-self: center;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bridge ol:not(:has(li:last-child button[aria-current])) + .step-count::after {
+    content: " ↓";
+  }
+  .bridge i {
+    transition: opacity var(--fast) var(--ease);
+  }
+  .bridge:has(.step-count) ol::after {
+    transition: transform var(--fast) var(--ease);
+  }
+}
+@container migration (width < 27rem) {
+  .bridge li {
+    grid-column: span 2;
+  }
+}
+
 .house {
   grid-template-rows: 1fr 1fr 1fr;
 }
