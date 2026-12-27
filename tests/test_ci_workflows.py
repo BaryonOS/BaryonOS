@@ -1298,7 +1298,8 @@ tar() { echo extracted; exit 99; }
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         for case in ("desktop-release", "install-empty", "install-usb-nvme"):
-            self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"]["path"].splitlines())
+            for selection in ("path", "required-paths"):
+                self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"][selection].splitlines())
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]

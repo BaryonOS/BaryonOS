@@ -271,6 +271,10 @@ jobs:
           job-status: ${{ job.status }}
           name: installer-nightly-evidence
           full-evidence: 'false'
+          required-paths: |
+            build/p/run/product-boot/desktop-release.json
+            build/p/run/product-boot/install-empty.json
+            build/p/run/product-boot/install-usb-nvme.json
           path: |
             build/sign-in.txt
             build/sign-in-update.txt
