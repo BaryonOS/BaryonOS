@@ -66,6 +66,9 @@ def host_path(name: str) -> bool:
     # ZIP writers often strip the leading slash. Names can contain Unicode
     # account names outside the ASCII patterns used for arbitrary binary data.
     path = "/" + PurePosixPath(name.replace("\\", "/")).as_posix().lstrip("/")
+    # PurePosixPath drops the trailing separator of ZIP directory records.
+    if name.endswith(("/", "\\")) and not path.endswith("/"):
+        path += "/"
     return bool(re.search(r"/(?:home|users|workspace|tmp|\.git/worktrees|worktrees?/[^/]+/(?:src|tools|kernel))/",
                           path, re.IGNORECASE))
 

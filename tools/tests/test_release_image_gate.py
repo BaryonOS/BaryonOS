@@ -66,6 +66,15 @@ class Gate(unittest.TestCase):
             self.assertEqual(main(["--package", str(package)]), 0)  # report-only
             self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
 
+    def test_worktree_directory_record_retains_its_separator(self):
+        for leaf in ("src", "tools", "kernel"):
+            directory = "/".join(("worktrees", "fixture-user", leaf, ""))
+            with self.subTest(leaf=leaf):
+                package = self.package({directory: b"", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+                findings = check_package(package)
+                self.assertEqual([item["rule"] for item in findings], ["R-2"])
+                self.assertEqual(findings[0]["where"], "[redacted build path]")
+
     def test_host_paths_in_names_fail_even_with_clean_contents(self):
         for prefix, user in (("home", "fixture-user"), ("assets/Users", "fixture-user"), ("home", "équipe"),
                              ("profiles/uSeRs", "fixture-user"), ("worktrees", "équipe")):
