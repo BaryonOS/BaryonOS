@@ -40,7 +40,7 @@ FAULT = "test-window-session-net-recovery"
 # Process 5, the input source, faults once at tick 7000 (70 s).
 # Process 2 is the storage service.
 FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1",
-          "storage-save": "2 5 5000 1"}
+          "storage-save": "2 5 5000 1", "closed": "2 1 4000 1", "reopened": "2 1 7000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
@@ -250,6 +250,36 @@ def works(start, *, reopen: bool = False) -> None:
         d.stop()
 
 
+NEW_SERVICE = b"SERVICE:RESTART_EPOCH:%020d" % 2
+
+
+def next_service(d: Desktop) -> None:
+    if NEW_SERVICE in d.serial():
+        raise ValueError("the storage service failed before the expected change")
+    d.until("a new storage service", lambda: NEW_SERVICE in d.serial())
+
+
+def files_recovery(start, case: str) -> None:
+    with start(case, None) as d:
+        if case in ("closed", "reopened"):
+            d.up()
+            d.keys("alt+f4")
+            d.until("Files leaves the screen", lambda: files.fingerprint(d.frame(), files.HEADING) != files.DOCUMENTS)
+            if case == "closed":
+                next_service(d)
+            d.open("files", 1)
+        write(d)
+        d.keys("3")
+        d.says("unsaved")
+        if case != "closed":
+            next_service(d)
+        d.saved(FIRST)
+        d.keys("ctrl+s")
+        d.says("saved")
+        d.saved(FIRST + b"3", FIRST)
+        d.stop()
+
+
 def faults(start) -> None:
     with start("fault", None) as d:
         opened = make(d)
@@ -264,23 +294,7 @@ def faults(start) -> None:
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.stop()
-    new = b"SERVICE:RESTART_EPOCH:%020d" % 2
-
-    def next_service(d: Desktop) -> None:
-        if new in d.serial():
-            raise ValueError("the storage service failed before the change")
-        d.until("a new storage service", lambda: new in d.serial())
-
-    with start("storage-files", None) as d:
-        write(d)
-        d.keys("3")
-        d.says("unsaved")
-        next_service(d)
-        d.saved(FIRST)
-        d.keys("ctrl+s")
-        d.says("saved")
-        d.saved(FIRST + b"3", FIRST)
-        d.stop()
+    files_recovery(start, "storage-files")
     with start("storage-sheets", None) as d:
         opened = make(d)
         d.keys("down", "7", "ret")
@@ -297,10 +311,10 @@ def faults(start) -> None:
         d.keys("3")
         d.says("unsaved")
         d.until("the time of the failure", lambda: b"RES:5000:" in d.serial())
-        if new in d.serial():
+        if NEW_SERVICE in d.serial():
             raise ValueError("the storage service failed before the save")
         d.keys("ctrl+s")  # its first write to the disk ends the service
-        d.until("a new storage service", lambda: new in d.serial())
+        d.until("a new storage service", lambda: NEW_SERVICE in d.serial())
         draft = FIRST + b"3"
         old, whole = [(1, b"cijfers.csv", FIRST)], [(2, b"cijfers.csv", draft), (1, b"cijfers.csv", FIRST)]
 
@@ -327,14 +341,12 @@ def main() -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=120, help="seconds per start")
     parser.add_argument("--reopen", action="store_true",
-                        help="After closing Sheets, reopen Sheets and Files and save from each.")
+                        help="Check saves after restarting apps, or Files across storage replacement on the recovery image.")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
     if feature not in CASES or manifest.get("source_sha256") != source_hash():
         raise SystemExit(f"Build {', '.join(CASES)} from this source first")
-    if args.reopen and feature != FEATURE:
-        parser.error("--reopen requires the product desktop")
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
@@ -359,7 +371,11 @@ def main() -> int:
         return running
 
     try:
-        if args.reopen:
+        if args.reopen and feature == FAULT:
+            report["scope"] = "Replace storage while Files is closed and while its new process edits a table."
+            for case in ("closed", "reopened"):
+                files_recovery(start, case)
+        elif args.reopen:
             report["scope"] = "Cold reopen, then save from new Sheets and Files processes."
             works(start, reopen=True)
         else:
