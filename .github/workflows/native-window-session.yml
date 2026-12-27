@@ -1053,14 +1053,27 @@ jobs:
             # shellcheck disable=SC2086 # split on purpose
             { python3 -B -u $3 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:4}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
           }
+          # Installer media and window images have independent build trees.
+          # Limit each lane to two Cargo workers on the four-core host.
+          export CARGO_BUILD_JOBS=2
+          (
+            export NOS_TARGET_DIR="${NOS_TARGET_DIR}-installer"
+            export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-installer"
+            # One case of each kind; the nightly run has all of them and the installation itself.
+            run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
+              --case given --case other-identity --case changed --case write-error --case projects \
+              --case registered --case cut-1
+            exit "$code"
+          ) &
+          installer_pid=$!
           run run_window_key_gates run/key "tools/build.py --kernel-feature test-window-session-key-gates"
           run run_window_documents run/window_documents "tools/build.py --kernel-feature test-window-session-documents"
           # Its second start does most of the work: 120 s was too short on a slow machine.
           run run_window_sheets run/window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
-          # One case of each kind; the nightly run has all of them and the installation itself.
-          run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
-            --case given --case other-identity --case changed --case write-error --case projects \
-            --case registered --case cut-1
+          installer_status=0
+          wait "$installer_pid" || installer_status=$?
+          echo "Window checks exit $code, installer exit $installer_status"
+          if [ "$installer_status" -ne 0 ]; then exit "$installer_status"; fi
           exit "$code"
       - name: Preserve tracked source integrity
         run: |
