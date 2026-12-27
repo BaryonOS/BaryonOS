@@ -1,0 +1,10 @@
+[package]
+name = "nieuw-os-ahci"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+driver-core = { path = "../../crates/driver-core" }
