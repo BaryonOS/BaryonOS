@@ -1,6 +1,7 @@
 """Host checks of what tools/run_window_files_projects.py reads from a screen and a disk."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -12,6 +13,23 @@ def screen(*lit) -> bytes:
     for x, y in lit:
         pixels[(y * 1280 + x) * 3:(y * 1280 + x) * 3 + 3] = b"\xff\xff\xff"
     return b"P6\n1280 720\n255\n" + bytes(pixels)
+
+
+class WaitTests(unittest.TestCase):
+    def test_expired_wait_identifies_the_pending_step_without_claiming_it(self):
+        desktop = object.__new__(files.Desktop)
+        desktop.steps, desktop.deadline = ["opened"], 240.0
+        with mock.patch.object(files.time, "monotonic", side_effect=[202.5, 240.1]):
+            with self.assertRaisesRegex(TimeoutError, "before send.*cold cells.*37.6s.*37.5s"):
+                desktop.until("cold cells", mock.Mock(side_effect=TimeoutError("before send")))
+        self.assertEqual(desktop.steps, ["opened"])
+        self.assertEqual(desktop.deadline, 240.0)
+
+    def test_completed_wait_records_only_the_step(self):
+        desktop = object.__new__(files.Desktop)
+        desktop.steps, desktop.deadline = [], files.time.monotonic() + 10
+        self.assertEqual(desktop.until("ready", lambda: b"frame"), b"frame")
+        self.assertEqual(desktop.steps, ["ready"])
 
 
 class ScreenTests(unittest.TestCase):

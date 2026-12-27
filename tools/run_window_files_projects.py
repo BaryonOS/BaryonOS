@@ -186,9 +186,18 @@ class Desktop:
         return path.read_bytes() if path.exists() else b""
 
     def until(self, what: str, test):
-        while not (found := test()):
-            self.serial()
-            time.sleep(0.3)
+        started = time.monotonic()
+        try:
+            while not (found := test()):
+                self.serial()
+                time.sleep(0.3)
+        except (TimeoutError, ValueError) as error:
+            if type(error) not in (TimeoutError, ValueError):
+                raise  # Subclasses such as UnicodeDecodeError require their original arguments.
+            # Both runners serialize str(error). Keep incomplete waits out of the passed steps.
+            elapsed = time.monotonic() - started
+            detail = f"{error} while waiting for {what} ({elapsed:.1f}s waited, {self.deadline - started:.1f}s left at entry)"
+            raise type(error)(detail) from error
         self.steps.append(what)
         return found
 
