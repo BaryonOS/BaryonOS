@@ -29,6 +29,8 @@ const WRITES: usize = 24;
 const LONG_ENOUGH: u64 = 1600;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
+/// Sectors of the medium that the loader put in memory.
+const COPY: u64 = 163_849;
 /// In 100 Hz ticks, longer than init waits.
 const LIMIT: u64 = 1500;
 
@@ -92,11 +94,14 @@ pub extern "C" fn _start() -> ! {
     };
     read(medium, 0, &mut sectors[..512], 11);
     check(sectors[510..512] == [0x55, 0xaa], 13);
-    // The numbers from the record lead to both partitions.
-    read(medium, support::word(96), &mut sectors[..512], 14);
-    check(sectors[510..512] == [0x55, 0xaa], 16);
-    check(support::word(104) > support::word(96), 17);
-    describe(medium, 18);
+    // Its last sector is there, and nothing behind it.
+    read(medium, COPY - 1, &mut sectors[..512], 14);
+    refused(native::block_read(medium, COPY, 0, 512), 16);
+    refused(native::block_read(medium, COPY - 1, 0, 1024), 16);
+    refused(native::block_read(medium, u64::MAX, 0, 512), 16);
+    // The size of the whole medium, and the GUID of its partition table.
+    check(support::word(96) > COPY && support::word(288) != 0, 17);
+    refused(native::block_describe(medium, &mut [0; DRIVE_SIZE]), 18);
     // The token or one of the nine reasons, and never both. The token goes only to
     // the target, where the runner compares it with the hash in the firmware.
     let mut mark = [0u8; 512];

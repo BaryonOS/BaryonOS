@@ -13,8 +13,8 @@ pub mod wire;
 mod write;
 
 pub use layout::{
-    Ids, Medium, Part, FIRMWARE_SECTORS, INBOX, MIN_DATA_SECTORS, MIN_TARGET_SECTORS,
-    STORE_SECTORS, TOKEN_MAGIC,
+    packed, table_guid, Ids, Medium, Part, FIRMWARE_SECTORS, INBOX, MIN_DATA_SECTORS,
+    MIN_TARGET_SECTORS, PIECES, PIECES_SECTORS, STORE_SECTORS, TOKEN_MAGIC,
 };
 pub use write::{install, Failure, Left, Progress, Stage, Stopped, WritableTarget};
 

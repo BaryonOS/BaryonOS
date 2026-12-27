@@ -5,20 +5,33 @@
 //! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
 //! registration that this `PENDING` shows to be unfinished.
 use super::{
-    super::{serial, tpm_probe, Firmware, Result},
-    cut, fail, floor, image, manifest, report_recovery, Loaded, Store, FLOOR_ATTRIBUTES,
-    FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
+    super::{screen, serial, tpm_probe, Firmware, Result},
+    cut, fail, floor, image, loadable, manifest, media, report_recovery, Loaded, Store,
+    FLOOR_ATTRIBUTES, FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
 };
-use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name};
-use r_efi::efi;
+use boot_protocol::{
+    boot_disk::BootDisk,
+    install::Install,
+    medium::{Medium, MEDIUM_SECTORS},
+    session::image_name,
+    ALLOCATION_LIMIT, PAGE_SIZE,
+};
+use core::slice;
+use install_plan::{packed, Part, FIRMWARE_SECTORS, PIECES, PIECES_SECTORS};
+use r_efi::{efi, protocols::block_io};
 use update_core::{
     recovery_image_sector, recovery_manifest_sector,
     registration::{medium, Found, Pending, Refusal, Registered, Variable},
     sha256,
     test_policy::{verify_installer, verify_manifest},
     trial_tpm::{EVENT_INSTALL, P_INSTALL},
-    INBOX_IMAGE, INBOX_MANIFEST,
+    Reject, IMAGE_CAPACITY_SECTORS, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_SECTORS, SECTOR,
 };
+
+const _: () = assert!(PIECES_SECTORS == MEDIUM_SECTORS);
+/// Sectors of one read, so that the progress moves and no request is too long for a
+/// slow drive.
+const STEP: u64 = 2048;
 
 pub(super) const PENDING_NAME: [u16; 16] = super::utf16(b"BaryonOsPending\0");
 pub(super) const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\0");
@@ -26,21 +39,15 @@ pub(super) const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\
 pub fn start(
     fw: &Firmware,
     store: &Store,
+    boot: efi::Handle,
     disk: BootDisk,
     scratch: u64,
     file_address: u64,
 ) -> Result<Loaded> {
-    // The kernel reads the release only from a virtio medium, so another one stops here,
-    // before the first write to the TPM or the firmware (issue 1755).
-    if !matches!(disk, BootDisk::Installer { drive, .. } if drive.virtio_slot().is_some()) {
+    if !matches!(disk, BootDisk::Installer { .. }) {
         fail(b"MEDIUM_LAYOUT");
     }
     let uefi_floor = floor(fw, FLOOR_NAME)?;
-    // The file buffer holds one image: first the release that will be copied,
-    // and last the installer that starts.
-    let release = manifest(store, INBOX_MANIFEST, scratch, verify_manifest)
-        .and_then(|m| image(store, INBOX_IMAGE, &m, file_address).map(|_| m.version))
-        .ok();
     let least = uefi_floor.max(MIN_RECOVERY_VERSION);
     let mut printed = [false; 2];
     let installer = (0..2u8).find_map(|slot| {
@@ -56,6 +63,9 @@ pub fn start(
     let Some((installer, length)) = installer else {
         fail(b"NO_INSTALLER");
     };
+    // Before anything is written to this computer.
+    let medium = copy(fw, store, boot)?;
+    let release = release(&medium);
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
         Err(reason) => tpm_failed(reason),
@@ -98,7 +108,104 @@ pub fn start(
         image: image_name(&installer.image_sha256, true),
         disk: Some(disk),
         install: Some(Install(token.map_err(|reason| reason as u64))),
+        medium: Some(medium),
     })
+}
+
+/// Everything that an installation reads of the medium, in memory that the record
+/// for the kernel reserves. The medium itself is not read again after this.
+fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
+    let description = media(fw, boot)?;
+    if description
+        .last_block
+        .checked_add(1)
+        .is_none_or(|sectors| sectors < FIRMWARE_SECTORS)
+    {
+        fail(b"MEDIUM_LAYOUT");
+    }
+    let firmware = Store {
+        protocol: fw.protocol::<block_io::Protocol>(boot, block_io::PROTOCOL_GUID)?,
+        media_id: description.media_id,
+        handle: boot,
+        writable: false,
+    };
+    let mut start = 0;
+    // SAFETY: Live boot services and a valid output. The pages stay ours until the kernel
+    // takes over, and it reads the memory map, which names the loader as their owner.
+    let status = unsafe {
+        (fw.services().allocate_pages)(
+            efi::ALLOCATE_ANY_PAGES,
+            efi::LOADER_DATA,
+            Medium::PAGES as usize,
+            &mut start,
+        )
+    };
+    // Above everything that the kernel uses today, so that the copy takes nothing from it.
+    let usable = status == efi::Status::SUCCESS && start >= ALLOCATION_LIMIT;
+    let Some(medium) = Medium::new(start).filter(|_| usable) else {
+        fail(b"MEDIUM_MEMORY");
+    };
+    let (mut done, mut shown) = (0, None);
+    for (part, first, count) in PIECES {
+        let source = match part {
+            Part::Firmware => &firmware,
+            Part::Store => store,
+        };
+        for at in (first..first + count).step_by(STEP as usize) {
+            let step = STEP.min(first + count - at);
+            let percent = done * 100 / PIECES_SECTORS / 10 * 10;
+            if shown.replace(percent) != Some(percent) {
+                screen::reading(percent);
+            }
+            let Some((buffer, destination)) = medium.transfer(done, step) else {
+                fail(b"MEDIUM_LAYOUT");
+            };
+            if source.read(at as u32, step as u32, buffer).is_err() {
+                fail(b"MEDIUM_READ");
+            }
+            if buffer != destination {
+                // SAFETY: Both spans fit in our allocation. The aligned firmware
+                // read just filled the source. Shifting it down may overlap.
+                unsafe {
+                    core::ptr::copy(buffer as *const u8, destination as *mut u8, step as usize * SECTOR);
+                }
+            }
+            done += step;
+        }
+    }
+    screen::reading(100);
+    serial::write(b"BOOT:MEDIUM:");
+    serial::decimal(Medium::PAGES * PAGE_SIZE);
+    serial::write(b"\n");
+    Ok(medium)
+}
+
+/// The version of the release that will be installed, checked in the copy that the
+/// installer reads.
+fn release(medium: &Medium) -> Option<u64> {
+    let bytes = |sector: u32, sectors: u32| {
+        let at = packed(Part::Store, u64::from(sector), u64::from(sectors))?;
+        let (page, offset) = medium.sector(at)?;
+        // SAFETY: `packed` gives a whole range inside the copy, which `copy` filled. Nothing
+        // changes it any more, so it can be shared.
+        Some(unsafe {
+            slice::from_raw_parts(
+                (page + offset as u64) as *const u8,
+                sectors as usize * SECTOR,
+            )
+        })
+    };
+    let manifest = bytes(INBOX_MANIFEST, MANIFEST_SECTORS)?;
+    let image = bytes(INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)?;
+    let check = || -> core::result::Result<u64, Reject> {
+        let manifest = verify_manifest(manifest.first_chunk().ok_or(Reject::Format)?)?;
+        let image = image
+            .get(..manifest.image_length as usize)
+            .ok_or(Reject::Format)?;
+        loadable(&manifest, image)?;
+        Ok(manifest.version)
+    };
+    check().ok()
 }
 
 /// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "e7a55d42305cc49f1fd3723b72c2745904db8007",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installer-firmware-1824",
+  "task": "Install from a firmware-backed copy of a removable medium and keep the source outside the installer’s write authority (#1824).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Disposable QEMU systems installed from xHCI USB storage, virtio and NVMe media. Standalone cold boots and document edits passed on the supported virtual target routes. The partition-table checks, aligned reads, removal and low-memory refusals add VM evidence. Physical trust, wider device support and independent recovery remain open."
+}

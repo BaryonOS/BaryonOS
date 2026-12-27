@@ -41,6 +41,8 @@ mod xhci;
 use crate::serial;
 #[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
+#[cfg(feature = "native-window-session-installer")]
+use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
     boot_disk::{BootDisk, BOOT_DISK_SIZE},
@@ -60,6 +62,9 @@ static mut DISK: BootDisk = BootDisk::Rejected;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
+/// The copy of the installation medium in memory, which no frame of the kernel overlaps.
+#[cfg(feature = "native-window-session-installer")]
+static mut MEDIUM: Option<Medium> = None;
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];
 #[repr(align(4096))]
 struct Probe([u8; 4096]);
@@ -106,6 +111,11 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
 fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
+}
+#[cfg(feature = "native-window-session-installer")]
+fn medium() -> Option<Medium> {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { MEDIUM }
 }
 /// Erases the static with the token; `run` erased the record of the loader.
 /// The copies on the kernel stack and in registers are not erased.
@@ -182,6 +192,23 @@ extern "C" fn run() -> ! {
         start: r.start,
         end: r.end,
     });
+    #[cfg(feature = "native-window-session-installer")]
+    let retained = {
+        // SAFETY: As for DISK; this is the only write of MEDIUM.
+        let medium = unsafe {
+            let bytes = ((info.bootinfo_start + MEDIUM_OFFSET) as *const [u8; MEDIUM_SIZE]).read();
+            MEDIUM = Medium::decode(&bytes, &map, &info.retained_ranges().unwrap());
+            MEDIUM
+        };
+        // The record reserves the copy, wherever it lies, until the restart.
+        let copy = medium.map_or(Range { start: 0, end: 0 }, |medium| Range {
+            start: medium.pages().start,
+            end: medium.pages().end,
+        });
+        let mut all = [copy; 6];
+        all[..5].copy_from_slice(&retained);
+        all
+    };
     for i in 0..map.len() {
         let d = map.descriptor(i).unwrap();
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");
@@ -256,8 +283,11 @@ extern "C" fn run() -> ! {
     #[cfg(feature = "native-window-session-net")]
     let installed_pages = match disk() {
         BootDisk::Installer {
-            drive, last_bus, ..
-        } if choosing && drive.virtio_slot() == Some(9 << 3) && nvme::vm_slot(last_bus) => {
+            route, last_bus, ..
+        } if choosing
+            && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps()))
+            && nvme::vm_slot(last_bus) =>
+        {
             Some(nvme::reserve(frames, &mut paging, zero))
         }
         BootDisk::Captured { drive, .. }

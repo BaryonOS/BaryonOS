@@ -136,7 +136,7 @@ fn drives(path: Path, kind: Kind) -> bool {
 }
 
 /// The identifier of the disk in its partition table. It identifies a computer: it must never
-/// reach a log or the serial port, so its bytes leave this type only in the record.
+/// reach a log or the serial port, so its bytes stay in the boot and installer records.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Guid([u8; 16]);
 
@@ -264,12 +264,13 @@ pub enum BootDisk {
         drive: Drive,
         last_bus: u8,
     },
-    /// The system starts from an installation medium, `drive`, and has no volume.
-    /// `firmware` is the partition that the loader was read from.
+    /// The loader read this medium through the firmware. Keep the route when
+    /// known to exclude its controller before attempting target discovery.
     Installer {
         store: Range,
         firmware: Range,
-        drive: Drive,
+        identity: Identity,
+        route: Option<(Path, Kind)>,
         last_bus: u8,
     },
     /// The ranges, the disk or the absence of partitions cannot be trusted.
@@ -295,14 +296,52 @@ impl BootDisk {
     /// other disk to install to with `drive`.
     pub fn installer(store: Range, firmware: Range, drive: Drive, last_bus: u8) -> Self {
         let target = drive.kind == Kind::Virtio && drive.path.steps() == [KERNEL_SLOT];
-        if target || !drive.reachable(last_bus) || !drive.identity.fits(store, firmware, 1) {
+        if target || !drive.reachable(last_bus) {
+            return Self::Rejected;
+        }
+        Self::medium(
+            store,
+            firmware,
+            drive.identity,
+            Some((drive.path, drive.kind)),
+            last_bus,
+        )
+    }
+
+    /// The firmware can read a partition even without a native storage driver.
+    pub fn firmware_medium(
+        store: Range,
+        firmware: Range,
+        identity: Identity,
+        last_bus: u8,
+    ) -> Self {
+        Self::medium(store, firmware, identity, None, last_bus)
+    }
+
+    fn medium(
+        store: Range,
+        firmware: Range,
+        identity: Identity,
+        route: Option<(Path, Kind)>,
+        last_bus: u8,
+    ) -> Self {
+        if !identity.fits(store, firmware, 1) {
             return Self::Rejected;
         }
         Self::Installer {
             store,
             firmware,
-            drive,
+            identity,
+            route,
             last_bus,
+        }
+    }
+
+    /// Only the installer receives the source GUID, for comparison with the target.
+    pub fn medium_guid(self) -> Option<[u8; 16]> {
+        match self {
+            Self::Installer { identity, .. } => Some(identity.guid.0),
+            _ => None,
         }
     }
 
@@ -355,36 +394,48 @@ impl BootDisk {
                 data,
                 drive,
                 last_bus,
-            } => (1, Some((store, data, drive, last_bus))),
+            } => (
+                1,
+                Some((
+                    store,
+                    data,
+                    drive.identity,
+                    Some((drive.path, drive.kind)),
+                    last_bus,
+                )),
+            ),
             Self::Rejected => (2, None),
             Self::Installer {
                 store,
                 firmware,
-                drive,
+                identity,
+                route,
                 last_bus,
-            } => (3, Some((store, firmware, drive, last_bus))),
+            } => (3, Some((store, firmware, identity, route, last_bus))),
         };
         let mut b = [0; BOOT_DISK_SIZE];
         b[..8].copy_from_slice(&MAGIC);
         b[8..10].copy_from_slice(&VERSION.to_le_bytes());
         b[10..12].copy_from_slice(&(BOOT_DISK_SIZE as u16).to_le_bytes());
         b[12] = state;
-        let Some((store, other, drive, last_bus)) = content else {
+        let Some((store, other, identity, route, last_bus)) = content else {
             return b;
         };
-        let (kind, namespace) = match drive.kind {
-            Kind::Virtio => (1, 0),
-            Kind::Nvme { namespace } => (2, namespace),
-        };
-        b[13] = kind;
-        b[14] = drive.path.count;
         b[15] = last_bus;
-        b[16..24].copy_from_slice(&drive.path.steps);
-        b[24..28].copy_from_slice(&namespace.to_le_bytes());
-        b[28..32].copy_from_slice(&drive.identity.sector_bytes.to_le_bytes());
-        b[32..48].copy_from_slice(&drive.identity.guid.0);
+        if let Some((path, kind)) = route {
+            let (kind, namespace) = match kind {
+                Kind::Virtio => (1, 0),
+                Kind::Nvme { namespace } => (2, namespace),
+            };
+            b[13] = kind;
+            b[14] = path.count;
+            b[16..24].copy_from_slice(&path.steps);
+            b[24..28].copy_from_slice(&namespace.to_le_bytes());
+        }
+        b[28..32].copy_from_slice(&identity.sector_bytes.to_le_bytes());
+        b[32..48].copy_from_slice(&identity.guid.0);
         let words = [
-            drive.identity.sectors,
+            identity.sectors,
             store.first,
             store.count,
             other.first,
@@ -415,6 +466,14 @@ impl BootDisk {
             first: word(at),
             count: word(at + 8),
         };
+        let identity = Identity {
+            sector_bytes: half(28),
+            sectors: word(48),
+            guid: Guid::new(b[32..48].try_into().unwrap())?,
+        };
+        if b[12] == 3 && b[13] == 0 {
+            return Some(Self::firmware_medium(range(56), range(72), identity, b[15]));
+        }
         let drive = Drive {
             path: Path::new(b[16..24].get(..usize::from(b[14]))?)?,
             kind: match b[13] {
@@ -424,11 +483,7 @@ impl BootDisk {
                 },
                 _ => return None,
             },
-            identity: Identity {
-                sector_bytes: half(28),
-                sectors: word(48),
-                guid: Guid::new(b[32..48].try_into().unwrap())?,
-            },
+            identity,
         };
         let make = if b[12] == 3 {
             Self::installer
