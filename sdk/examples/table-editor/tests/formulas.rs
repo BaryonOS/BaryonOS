@@ -125,6 +125,9 @@ fn line(editor: &Editor) -> Picture {
 }
 /// The line above the grid with these parts, from left to right.
 fn said(address: &str, reason: &str, text: &str) -> Picture {
+    explained(address, reason, text, "")
+}
+fn explained(address: &str, reason: &str, text: &str, reading: &str) -> Picture {
     let font = font(1);
     Picture::new(SIZE.0, pixels::LINE, LOOK.palette.surface, |canvas| {
         let y = ((pixels::LINE - font.height()) / 2) as i32;
@@ -149,7 +152,12 @@ fn said(address: &str, reason: &str, text: &str) -> Picture {
                 let width = font.measure(&part) as i32;
                 canvas.text(x as i32 + width, y, "…", font, color);
             }
-            canvas.text(x as i32, y, &part, font, color);
+            if !reading.is_empty() && color == LOOK.palette.text {
+                canvas.text(x as i32, 0, &part, font, color);
+                canvas.text(x as i32, 18, reading, font, LOOK.palette.muted);
+            } else {
+                canvas.text(x as i32, y, &part, font, color);
+            }
             x += font.measure(&part) + 12;
         }
     })
@@ -997,4 +1005,37 @@ fn the_selected_formula_marks_only_direct_local_references_without_covering_valu
     nieuw_os_spreadsheet::reference_ranges("=\"A2\"+'Other'!A3+E1+1E5", |a, b| refs.push((a, b)));
     let e = Address::parse("E1").unwrap();
     assert_eq!(refs, [(e, e)]);
+}
+
+#[test]
+fn the_complete_formula_stands_above_unambiguous_names() {
+    for (head, formula, reading) in [
+        ("Units,Rate", "=A2*B2", "Units × Rate"),
+        ("Units,Rate", "=$b$2 - a2", "Rate - Units"),
+        ("Units,Rate", "=A3+B2", ""),
+        ("Units,units", "=A2+B2", ""),
+        ("A3,B4", "=A2+B2", ""),
+        ("Units,a3", "=A2+B2", ""),
+        ("Été,été", "=A2+B2", ""),
+        ("冰,水", "=A2+B2", ""),
+        ("Café,Rate", "=A2+B2", "Café + Rate"),
+        ("Units,B+C", "=A2+B2", ""),
+        ("Units,Rate", "=A2+B2+1", ""),
+        (
+            "Units,An exceptionally long column name that does not fit",
+            "=A2+B2",
+            "",
+        ),
+    ] {
+        let csv = format!("{head},Total\n2,3,{formula}\n4,5,6\n");
+        let mut editor = document(&csv);
+        select(&mut editor, 1, 2);
+        let expected = explained("C2", "", formula, reading);
+        assert!(line(&editor) == expected, "{head} {formula}");
+        keys(&mut editor, &[F2]);
+        assert_eq!(editor.draft(), Some(formula));
+        keys(&mut editor, &[Escape]);
+        assert!(line(&editor) == expected);
+        assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+    }
 }

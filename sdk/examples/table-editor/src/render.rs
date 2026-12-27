@@ -367,6 +367,55 @@ pub(crate) fn first(clicked: usize, cursor: usize, count: usize, visible: usize)
     clicked.min(high).max((cursor + 1).saturating_sub(visible))
 }
 
+/// A short reading of a direct calculation in this row. A column name
+/// alone would hide a change of row, or be ambiguous if repeated.
+fn named_pair(editor: &Editor, formula: &str, font: Font) -> Option<Line<128>> {
+    let expression = formula.trim_start().strip_prefix('=')?;
+    let (left, rest) = expression.split_at(expression.find(['+', '-', '*', '/'])?);
+    let operator = match rest.as_bytes()[0] {
+        b'*' => '×',
+        b'/' => '÷',
+        op => char::from(op),
+    };
+    let table = editor.table();
+    let address = |operand: &str| {
+        let mut name = Line::<4>::new();
+        for ch in operand.trim().chars().filter(|&ch| ch != '$') {
+            name.write_char(ch.to_ascii_uppercase()).ok()?;
+        }
+        Address::parse(name.as_str()).ok()
+    };
+    let header = |operand: &str| {
+        let at = address(operand)?;
+        if at.row() != editor.cursor().0 + 1 {
+            return None;
+        }
+        let label = table.cell(0, at.column())?.trim();
+        if address(label).is_some()
+            || !label.starts_with(char::is_alphabetic)
+            || !label.chars().all(|ch| ch == ' ' || ch.is_alphanumeric())
+            || (0..table.columns()).any(|col| {
+                col != at.column()
+                    && table.cell(0, col).is_some_and(|s| {
+                        s.trim()
+                            .chars()
+                            .flat_map(char::to_uppercase)
+                            .eq(label.chars().flat_map(char::to_uppercase))
+                    })
+            })
+        {
+            return None;
+        }
+        Some(label)
+    };
+    let mut line = Line::new();
+    write!(line, "{} {operator} {}", header(left)?, header(&rest[1..])?).ok()?;
+    line.as_str()
+        .chars()
+        .all(|ch| font.supports(ch))
+        .then_some(line)
+}
+
 /// The line above the grid: an address or a warning, a reason, and the text of the
 /// cell or the draft with its caret.
 struct Status<'a> {
@@ -374,17 +423,19 @@ struct Status<'a> {
     warning: bool,
     reason: Line<128>,
     text: &'a str,
+    reading: Option<Line<128>>,
     caret: Option<usize>,
 }
 
 impl<'a> Status<'a> {
-    fn new(editor: &'a Editor, results: &Option<Vec<Shown>>) -> Self {
+    fn new(editor: &'a Editor, results: &Option<Vec<Shown>>, font: Font) -> Self {
         let (row, column) = editor.cursor();
         let mut status = Self {
             address: Line::new(),
             warning: false,
             reason: Line::new(),
             text: "",
+            reading: None,
             caret: None,
         };
         let reason_line = &mut status.reason;
@@ -423,7 +474,12 @@ impl<'a> Status<'a> {
                     None if cell.is_some_and(|cell| cell.too_wide) => {
                         reason_line.write_str(UI.sheets_too_wide)
                     }
-                    None => Ok(()),
+                    None => {
+                        if cell.is_some_and(|cell| cell.number) {
+                            status.reading = named_pair(editor, status.text, font);
+                        }
+                        Ok(())
+                    }
                 }
             }
         };
@@ -516,7 +572,7 @@ impl<'a> Frame<'a> {
         }
         Self {
             references,
-            status: Status::new(editor, &results),
+            status: Status::new(editor, &results, font),
             editor,
             results,
             font,
@@ -688,6 +744,7 @@ impl<'a> Frame<'a> {
             warning,
             reason,
             text,
+            reading,
             caret,
         } = &self.status;
         let (palette, scale) = (&look.palette, self.scale);
@@ -715,7 +772,22 @@ impl<'a> Frame<'a> {
             // Not even room for the mark after a long reason.
             if room >= self.font.measure(MARK) {
                 let text = fit(text, self.font, room);
-                write(canvas, (x as i32, y), text, self.font, palette.text);
+                let height = self.font.height();
+                if let Some(label) = reading.as_ref().map(Line::as_str).filter(|label| {
+                    !text.1 && 2 * height <= self.line && self.font.measure(label) <= room
+                }) {
+                    let first = (top + (self.line - 2 * height) / 2) as i32;
+                    write(canvas, (x as i32, first), text, self.font, palette.text);
+                    canvas.text(
+                        x as i32,
+                        first + height as i32,
+                        label,
+                        self.font,
+                        palette.muted,
+                    );
+                } else {
+                    write(canvas, (x as i32, y), text, self.font, palette.text);
+                }
             }
             return;
         };
