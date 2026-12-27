@@ -1062,6 +1062,321 @@
       "source": "62a5f131",
       "status": "ai-verified"
     },
+    "resume.label": {
+      "text": "Lokaal leren · Ontwerpvoorstel",
+      "source": "23adf418",
+      "status": "ai-verified"
+    },
+    "resume.title": {
+      "text": "Waar was je gebleven?",
+      "source": "12461c44",
+      "status": "ai-verified"
+    },
+    "resume.intro": {
+      "text": "Probeer een fictieve ochtend met de assistent. Deze pagina volgt je werk niet en bewaart geen geschiedenis.",
+      "source": "990df9f5",
+      "status": "ai-verified"
+    },
+    "resume.scope": {
+      "text": "De toestemming geldt voor één activiteit. Privé- en werksuggesties blijven gescheiden. Er gaat geen activiteitenverslag naar een werkgever.",
+      "source": "2742b93b",
+      "status": "ai-verified"
+    },
+    "resume.activity": {
+      "text": "Activiteit",
+      "source": "38da1505",
+      "status": "ai-verified"
+    },
+    "resume.thesis": {
+      "text": "Scriptie",
+      "source": "c1e92e84",
+      "status": "ai-verified"
+    },
+    "resume.thesisNote": {
+      "text": "Hoofdstuk twee en drie staan open. In je aantekeningen vergelijk je de resultaten van twee wetenschappelijke artikelen.",
+      "source": "b36a4608",
+      "status": "ai-verified"
+    },
+    "resume.thesisNext": {
+      "text": "Waarom verschillen de steekproefgroottes? Open de website van het tijdschrift opnieuw en controleer de methoden in beide artikelen.",
+      "source": "a0c78994",
+      "status": "ai-verified"
+    },
+    "resume.school": {
+      "text": "Werkstuk",
+      "source": "43bf0408",
+      "status": "ai-verified"
+    },
+    "resume.schoolNote": {
+      "text": "Het werkstuk over rivieren eindigt met een schets van een delta.",
+      "source": "26473b2c",
+      "status": "ai-verified"
+    },
+    "resume.schoolNext": {
+      "text": "Waar splitst de rivier zich? Kijk in de atlas en zet de namen bij de schets.",
+      "source": "f4eb960d",
+      "status": "ai-verified"
+    },
+    "resume.work": {
+      "text": "Werkproject",
+      "source": "e69deef9",
+      "status": "ai-verified"
+    },
+    "resume.workNote": {
+      "text": "Het projectplan bevat een opleverdatum, maar nog geen inschatting van de testtijd.",
+      "source": "f910448a",
+      "status": "ai-verified"
+    },
+    "resume.workNext": {
+      "text": "Heeft het team genoeg tijd? Vergelijk het plan met de testplanning.",
+      "source": "f33572f4",
+      "status": "ai-verified"
+    },
+    "resume.trip": {
+      "text": "Vakantie plannen",
+      "source": "2438aeba",
+      "status": "ai-verified"
+    },
+    "resume.tripNote": {
+      "text": "De dienstregeling van de trein en een lijstje met mogelijke hotels staan open.",
+      "source": "1a4f4808",
+      "status": "ai-verified"
+    },
+    "resume.tripNext": {
+      "text": "Kun je aankomen voordat de receptie sluit? Kijk wanneer de laatste trein gaat.",
+      "source": "6212e8ef",
+      "status": "ai-verified"
+    },
+    "resume.home": {
+      "text": "Verbouwing",
+      "source": "33e28277",
+      "status": "ai-verified"
+    },
+    "resume.homeNote": {
+      "text": "Op de keukentekening staat de nieuwe deur. De maten staan in een notitieboekje.",
+      "source": "8049a980",
+      "status": "ai-verified"
+    },
+    "resume.homeNext": {
+      "text": "Past de koelkast erdoor? Vergelijk de breedte van de deuropening met de maten op het productblad.",
+      "source": "b6f13a83",
+      "status": "ai-verified"
+    },
+    "resume.music": {
+      "text": "Muziekproject",
+      "source": "42c7f32f",
+      "status": "ai-verified"
+    },
+    "resume.musicNote": {
+      "text": "De opname stopt vlak voor het tweede couplet.",
+      "source": "347a64e3",
+      "status": "ai-verified"
+    },
+    "resume.musicNext": {
+      "text": "Is de overgang te abrupt? Luister vanaf de laatste maat van het eerste couplet.",
+      "source": "4d78d9db",
+      "status": "ai-verified"
+    },
+    "resume.album": {
+      "text": "Fotoboek",
+      "source": "42df4f8f",
+      "status": "ai-verified"
+    },
+    "resume.albumNote": {
+      "text": "Op pagina acht is nog plek voor één foto.",
+      "source": "91583ccb",
+      "status": "ai-verified"
+    },
+    "resume.albumNext": {
+      "text": "Welk portret past erbij? Vergelijk je twee favorieten in het album.",
+      "source": "1519ab82",
+      "status": "ai-verified"
+    },
+    "resume.admin": {
+      "text": "Administratie",
+      "source": "820b6a32",
+      "status": "ai-verified"
+    },
+    "resume.adminNote": {
+      "text": "Bij het uitgavenoverzicht ontbreekt één bon.",
+      "source": "728b84f7",
+      "status": "ai-verified"
+    },
+    "resume.adminNext": {
+      "text": "Om welke aankoop ging het? Vergelijk het overzicht met de map met bonnen.",
+      "source": "ed758fdd",
+      "status": "ai-verified"
+    },
+    "resume.craft": {
+      "text": "Creatieve hobby",
+      "source": "cad3de88",
+      "status": "ai-verified"
+    },
+    "resume.craftNote": {
+      "text": "Op de keramiekschetsen staan twee oren voor hetzelfde kopje.",
+      "source": "8cf0800d",
+      "status": "ai-verified"
+    },
+    "resume.craftNext": {
+      "text": "Welk oor ligt beter in de hand? Open de foto’s van de kleimodellen.",
+      "source": "d807f506",
+      "status": "ai-verified"
+    },
+    "resume.group": {
+      "text": "Gezamenlijk project",
+      "source": "f74a83dd",
+      "status": "ai-verified"
+    },
+    "resume.groupNote": {
+      "text": "Op het gedeelde tuinplan staan twee nieuwe paden.",
+      "source": "76bda372",
+      "status": "ai-verified"
+    },
+    "resume.groupNext": {
+      "text": "Kan iedereen bij de tuinbedden? Lees de opmerkingen over de paden.",
+      "source": "c3dddcd5",
+      "status": "ai-verified"
+    },
+    "resume.permission": {
+      "text": "Mag de assistent in dit voorbeeld lokaal leren van de gekozen activiteit?",
+      "source": "3ae82ad7",
+      "status": "ai-verified"
+    },
+    "resume.allow": {
+      "text": "Toestaan voor deze activiteit",
+      "source": "27e82c05",
+      "status": "ai-verified"
+    },
+    "resume.disable": {
+      "text": "Leren uitgeschakeld houden",
+      "source": "9d919a60",
+      "status": "ai-verified"
+    },
+    "resume.disabled": {
+      "text": "Leren staat uit voor alle activiteiten. Het blijft uit tot je het zelf uitdrukkelijk inschakelt.",
+      "source": "c2fc0411",
+      "status": "ai-verified"
+    },
+    "resume.enable": {
+      "text": "Toestemmingsverzoeken inschakelen",
+      "source": "3f94f065",
+      "status": "ai-verified"
+    },
+    "resume.when": {
+      "text": "Terugkeer",
+      "source": "6b0143d0",
+      "status": "ai-verified"
+    },
+    "resume.morning": {
+      "text": "Morgenochtend",
+      "source": "ea64c9f1",
+      "status": "ai-verified"
+    },
+    "resume.weekend": {
+      "text": "Maandag na het weekend",
+      "source": "8566148d",
+      "status": "ai-verified"
+    },
+    "resume.device": {
+      "text": "Toegangscontrole",
+      "source": "f645c6f0",
+      "status": "ai-verified"
+    },
+    "resume.here": {
+      "text": "Dit apparaat",
+      "source": "d052579c",
+      "status": "ai-verified"
+    },
+    "resume.paired": {
+      "text": "Een ander goedgekeurd apparaat",
+      "source": "130819c1",
+      "status": "ai-verified"
+    },
+    "resume.expired": {
+      "text": "Toestemming verlopen",
+      "source": "7c115237",
+      "status": "ai-verified"
+    },
+    "resume.locked": {
+      "text": "Toegang geweigerd. Controleer de toestemming voordat je iets opnieuw opent.",
+      "source": "6babae38",
+      "status": "ai-verified"
+    },
+    "resume.allowed": {
+      "text": "Toegang tot het apparaat en de activiteit gecontroleerd.",
+      "source": "c2a8c89f",
+      "status": "ai-verified"
+    },
+    "resume.review": {
+      "text": "Wat de assistent onthoudt",
+      "source": "0b4726ad",
+      "status": "ai-verified"
+    },
+    "resume.prediction": {
+      "text": "Voorgestelde volgende stap",
+      "source": "78d74fd4",
+      "status": "ai-verified"
+    },
+    "resume.edit": {
+      "text": "Klopt een voorstel niet? Haal het vinkje weg. Als je de activiteit laat vergeten, verdwijnt die uit het voorbeeld.",
+      "source": "7a38ef49",
+      "status": "ai-verified"
+    },
+    "resume.resume": {
+      "text": "Verder met de gekozen onderdelen",
+      "source": "80922bec",
+      "status": "ai-verified"
+    },
+    "resume.decline": {
+      "text": "Voorstel afwijzen",
+      "source": "b225b78b",
+      "status": "ai-verified"
+    },
+    "resume.resumed": {
+      "text": "Opnieuw geopend in het voorbeeld",
+      "source": "ca057325",
+      "status": "ai-verified"
+    },
+    "resume.declined": {
+      "text": "Er is niets opnieuw geopend. De bewaarde context is niet gewijzigd.",
+      "source": "74575ba6",
+      "status": "ai-verified"
+    },
+    "resume.forget": {
+      "text": "Deze activiteit vergeten",
+      "source": "95d47ecc",
+      "status": "ai-verified"
+    },
+    "resume.forgotten": {
+      "text": "Deze activiteit is vergeten. Voor leren is opnieuw toestemming nodig.",
+      "source": "4d5820fc",
+      "status": "ai-verified"
+    },
+    "resume.pause": {
+      "text": "Leren pauzeren",
+      "source": "f78314e3",
+      "status": "ai-verified"
+    },
+    "resume.paused": {
+      "text": "Leren gepauzeerd. Er komt geen nieuwe activiteit bij. Je kunt de bewaarde context nog gebruiken.",
+      "source": "069d4870",
+      "status": "ai-verified"
+    },
+    "resume.continue": {
+      "text": "Verder leren",
+      "source": "26e5b147",
+      "status": "ai-verified"
+    },
+    "resume.limit": {
+      "text": "Alleen aantekeningen onthouden",
+      "source": "7bf578fe",
+      "status": "ai-verified"
+    },
+    "resume.limited": {
+      "text": "Alleen de aantekening blijft bewaard. De voorgestelde volgende stap is verwijderd.",
+      "source": "bd07286f",
+      "status": "ai-verified"
+    },
     "xray.label": {
       "text": "Privacy X-Ray · Ontwerpvoorstel",
       "source": "a4e055dc",

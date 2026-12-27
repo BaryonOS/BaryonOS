@@ -1062,6 +1062,321 @@
       "source": "62a5f131",
       "status": "ai-verified"
     },
+    "resume.label": {
+      "text": "Lokales Lernen · Entwurf",
+      "source": "23adf418",
+      "status": "ai-verified"
+    },
+    "resume.title": {
+      "text": "Wo bist du stehen geblieben?",
+      "source": "12461c44",
+      "status": "ai-verified"
+    },
+    "resume.intro": {
+      "text": "Probiere einen fiktiven Morgen mit dem Assistenten aus. Diese Seite beobachtet deine Arbeit nicht und speichert keinen Verlauf.",
+      "source": "990df9f5",
+      "status": "ai-verified"
+    },
+    "resume.scope": {
+      "text": "Die Erlaubnis gilt für eine Aktivität. Private und berufliche Vorschläge bleiben getrennt. Kein Arbeitgeber erhält einen Aktivitätsbericht.",
+      "source": "2742b93b",
+      "status": "ai-verified"
+    },
+    "resume.activity": {
+      "text": "Aktivität",
+      "source": "38da1505",
+      "status": "ai-verified"
+    },
+    "resume.thesis": {
+      "text": "Abschlussarbeit an der Universität",
+      "source": "c1e92e84",
+      "status": "ai-verified"
+    },
+    "resume.thesisNote": {
+      "text": "Kapitel zwei und drei sind geöffnet. Deine Notizen vergleichen die Ergebnisse zweier wissenschaftlicher Artikel.",
+      "source": "b36a4608",
+      "status": "ai-verified"
+    },
+    "resume.thesisNext": {
+      "text": "Warum unterscheiden sich die Stichprobengrößen? Öffne die Website der Fachzeitschrift erneut und prüfe die Methoden in beiden Artikeln.",
+      "source": "a0c78994",
+      "status": "ai-verified"
+    },
+    "resume.school": {
+      "text": "Schulreferat",
+      "source": "43bf0408",
+      "status": "ai-verified"
+    },
+    "resume.schoolNote": {
+      "text": "Das Referat über Flüsse endet mit einer Skizze eines Flussdeltas.",
+      "source": "26473b2c",
+      "status": "ai-verified"
+    },
+    "resume.schoolNext": {
+      "text": "Wo verzweigt sich der Fluss? Sieh im Atlas nach und beschrifte die Skizze.",
+      "source": "f4eb960d",
+      "status": "ai-verified"
+    },
+    "resume.work": {
+      "text": "Berufliches Projekt",
+      "source": "e69deef9",
+      "status": "ai-verified"
+    },
+    "resume.workNote": {
+      "text": "Der Projektplan enthält einen Liefertermin, aber noch keine Schätzung für den Testaufwand.",
+      "source": "f910448a",
+      "status": "ai-verified"
+    },
+    "resume.workNext": {
+      "text": "Hat das Team genug Zeit? Vergleiche den Plan mit dem Testzeitplan.",
+      "source": "f33572f4",
+      "status": "ai-verified"
+    },
+    "resume.trip": {
+      "text": "Urlaubsplanung",
+      "source": "2438aeba",
+      "status": "ai-verified"
+    },
+    "resume.tripNote": {
+      "text": "Der Zugfahrplan und eine Liste der Hotels in der engeren Wahl sind geöffnet.",
+      "source": "1a4f4808",
+      "status": "ai-verified"
+    },
+    "resume.tripNext": {
+      "text": "Schaffst du es, vor Schließung der Rezeption anzukommen? Prüfe die letzte Zugverbindung.",
+      "source": "6212e8ef",
+      "status": "ai-verified"
+    },
+    "resume.home": {
+      "text": "Umbau",
+      "source": "33e28277",
+      "status": "ai-verified"
+    },
+    "resume.homeNote": {
+      "text": "Der Küchenplan zeigt die neue Tür. Die Maße stehen in einem Notizbuch.",
+      "source": "8049a980",
+      "status": "ai-verified"
+    },
+    "resume.homeNext": {
+      "text": "Passt der Kühlschrank durch die Tür? Vergleiche die Breite der Türöffnung mit den Angaben im Produktblatt.",
+      "source": "b6f13a83",
+      "status": "ai-verified"
+    },
+    "resume.music": {
+      "text": "Musikprojekt",
+      "source": "42c7f32f",
+      "status": "ai-verified"
+    },
+    "resume.musicNote": {
+      "text": "Die Aufnahme endet kurz vor der zweiten Strophe.",
+      "source": "347a64e3",
+      "status": "ai-verified"
+    },
+    "resume.musicNext": {
+      "text": "Ist der Übergang zu abrupt? Hör ab dem letzten Takt der ersten Strophe hinein.",
+      "source": "4d78d9db",
+      "status": "ai-verified"
+    },
+    "resume.album": {
+      "text": "Fotobuch",
+      "source": "42df4f8f",
+      "status": "ai-verified"
+    },
+    "resume.albumNote": {
+      "text": "Auf Seite acht ist noch Platz für ein Foto.",
+      "source": "91583ccb",
+      "status": "ai-verified"
+    },
+    "resume.albumNext": {
+      "text": "Welches Porträt passt? Vergleiche deine beiden Favoriten im Album.",
+      "source": "1519ab82",
+      "status": "ai-verified"
+    },
+    "resume.admin": {
+      "text": "Papierkram",
+      "source": "820b6a32",
+      "status": "ai-verified"
+    },
+    "resume.adminNote": {
+      "text": "In der Ausgabenliste fehlt ein Beleg.",
+      "source": "728b84f7",
+      "status": "ai-verified"
+    },
+    "resume.adminNext": {
+      "text": "Um welchen Einkauf ging es? Vergleiche die Liste mit dem Belegordner.",
+      "source": "ed758fdd",
+      "status": "ai-verified"
+    },
+    "resume.craft": {
+      "text": "Kreatives Hobby",
+      "source": "cad3de88",
+      "status": "ai-verified"
+    },
+    "resume.craftNote": {
+      "text": "Die Töpferskizzen zeigen zwei Henkel für dieselbe Tasse.",
+      "source": "8cf0800d",
+      "status": "ai-verified"
+    },
+    "resume.craftNext": {
+      "text": "Welcher Henkel lässt sich besser greifen? Öffne die Fotos der Tonmodelle.",
+      "source": "d807f506",
+      "status": "ai-verified"
+    },
+    "resume.group": {
+      "text": "Gemeinsames Projekt",
+      "source": "f74a83dd",
+      "status": "ai-verified"
+    },
+    "resume.groupNote": {
+      "text": "Der gemeinsame Gartenplan enthält zwei neue Wege.",
+      "source": "76bda372",
+      "status": "ai-verified"
+    },
+    "resume.groupNext": {
+      "text": "Kommen alle an die Beete? Lies die Kommentare zu den Wegen.",
+      "source": "c3dddcd5",
+      "status": "ai-verified"
+    },
+    "resume.permission": {
+      "text": "Darf der Assistent in diesem Beispiel lokal aus der gewählten Aktivität lernen?",
+      "source": "3ae82ad7",
+      "status": "ai-verified"
+    },
+    "resume.allow": {
+      "text": "Für diese Aktivität erlauben",
+      "source": "27e82c05",
+      "status": "ai-verified"
+    },
+    "resume.disable": {
+      "text": "Lernen ausgeschaltet lassen",
+      "source": "9d919a60",
+      "status": "ai-verified"
+    },
+    "resume.disabled": {
+      "text": "Das Lernen ist für alle Aktivitäten ausgeschaltet. Es bleibt aus, bis du es ausdrücklich einschaltest.",
+      "source": "c2fc0411",
+      "status": "ai-verified"
+    },
+    "resume.enable": {
+      "text": "Berechtigungsanfragen aktivieren",
+      "source": "3f94f065",
+      "status": "ai-verified"
+    },
+    "resume.when": {
+      "text": "Rückkehr",
+      "source": "6b0143d0",
+      "status": "ai-verified"
+    },
+    "resume.morning": {
+      "text": "Morgen früh",
+      "source": "ea64c9f1",
+      "status": "ai-verified"
+    },
+    "resume.weekend": {
+      "text": "Montag nach dem Wochenende",
+      "source": "8566148d",
+      "status": "ai-verified"
+    },
+    "resume.device": {
+      "text": "Zugriffsprüfung",
+      "source": "f645c6f0",
+      "status": "ai-verified"
+    },
+    "resume.here": {
+      "text": "Dieses Gerät",
+      "source": "d052579c",
+      "status": "ai-verified"
+    },
+    "resume.paired": {
+      "text": "Ein anderes zugelassenes Gerät",
+      "source": "130819c1",
+      "status": "ai-verified"
+    },
+    "resume.expired": {
+      "text": "Berechtigung abgelaufen",
+      "source": "7c115237",
+      "status": "ai-verified"
+    },
+    "resume.locked": {
+      "text": "Zugriff verweigert. Prüfe die Berechtigung, bevor du etwas erneut öffnest.",
+      "source": "6babae38",
+      "status": "ai-verified"
+    },
+    "resume.allowed": {
+      "text": "Zugriff auf Gerät und Aktivität geprüft.",
+      "source": "c2a8c89f",
+      "status": "ai-verified"
+    },
+    "resume.review": {
+      "text": "Was sich der Assistent merkt",
+      "source": "0b4726ad",
+      "status": "ai-verified"
+    },
+    "resume.prediction": {
+      "text": "Vorgeschlagener nächster Schritt",
+      "source": "78d74fd4",
+      "status": "ai-verified"
+    },
+    "resume.edit": {
+      "text": "Falscher Vorschlag? Entferne das Häkchen. Wenn du die Aktivität vergessen lässt, verschwindet sie aus dem Beispiel.",
+      "source": "7a38ef49",
+      "status": "ai-verified"
+    },
+    "resume.resume": {
+      "text": "Ausgewählte Elemente wieder öffnen",
+      "source": "80922bec",
+      "status": "ai-verified"
+    },
+    "resume.decline": {
+      "text": "Vorschlag ablehnen",
+      "source": "b225b78b",
+      "status": "ai-verified"
+    },
+    "resume.resumed": {
+      "text": "Im Beispiel erneut geöffnet",
+      "source": "ca057325",
+      "status": "ai-verified"
+    },
+    "resume.declined": {
+      "text": "Nichts wurde erneut geöffnet. Der gespeicherte Kontext ist unverändert.",
+      "source": "74575ba6",
+      "status": "ai-verified"
+    },
+    "resume.forget": {
+      "text": "Diese Aktivität vergessen",
+      "source": "95d47ecc",
+      "status": "ai-verified"
+    },
+    "resume.forgotten": {
+      "text": "Diese Aktivität wurde vergessen. Zum Lernen ist eine neue Erlaubnis nötig.",
+      "source": "4d5820fc",
+      "status": "ai-verified"
+    },
+    "resume.pause": {
+      "text": "Lernen pausieren",
+      "source": "f78314e3",
+      "status": "ai-verified"
+    },
+    "resume.paused": {
+      "text": "Lernen pausiert. Es kommt keine neue Aktivität hinzu. Du kannst den gespeicherten Kontext weiter nutzen.",
+      "source": "069d4870",
+      "status": "ai-verified"
+    },
+    "resume.continue": {
+      "text": "Lernen fortsetzen",
+      "source": "26e5b147",
+      "status": "ai-verified"
+    },
+    "resume.limit": {
+      "text": "Nur Notizen behalten",
+      "source": "7bf578fe",
+      "status": "ai-verified"
+    },
+    "resume.limited": {
+      "text": "Nur die Notiz bleibt gespeichert. Der vorgeschlagene nächste Schritt wurde entfernt.",
+      "source": "bd07286f",
+      "status": "ai-verified"
+    },
     "xray.label": {
       "text": "Privacy X-Ray · Entwurf",
       "source": "a4e055dc",

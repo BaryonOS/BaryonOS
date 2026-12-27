@@ -1062,6 +1062,321 @@
       "source": "62a5f131",
       "status": "ai-verified"
     },
+    "resume.label": {
+      "text": "Aprendizaje local · Propuesta de diseño",
+      "source": "23adf418",
+      "status": "ai-verified"
+    },
+    "resume.title": {
+      "text": "¿Por dónde ibas?",
+      "source": "12461c44",
+      "status": "ai-verified"
+    },
+    "resume.intro": {
+      "text": "Prueba una mañana ficticia con el asistente. Esta página no observa tu trabajo ni guarda ningún historial.",
+      "source": "990df9f5",
+      "status": "ai-verified"
+    },
+    "resume.scope": {
+      "text": "El permiso cubre una sola actividad. Las sugerencias personales y laborales se mantienen separadas. No se envía ningún informe de actividad a ningún empleador.",
+      "source": "2742b93b",
+      "status": "ai-verified"
+    },
+    "resume.activity": {
+      "text": "Actividad",
+      "source": "38da1505",
+      "status": "ai-verified"
+    },
+    "resume.thesis": {
+      "text": "Tesis universitaria",
+      "source": "c1e92e84",
+      "status": "ai-verified"
+    },
+    "resume.thesisNote": {
+      "text": "Los capítulos dos y tres están abiertos. Tus notas comparan los resultados de dos artículos científicos.",
+      "source": "b36a4608",
+      "status": "ai-verified"
+    },
+    "resume.thesisNext": {
+      "text": "¿Por qué difieren los tamaños de las muestras? Vuelve a abrir la web de la revista y revisa los métodos de ambos artículos.",
+      "source": "a0c78994",
+      "status": "ai-verified"
+    },
+    "resume.school": {
+      "text": "Trabajo escolar",
+      "source": "43bf0408",
+      "status": "ai-verified"
+    },
+    "resume.schoolNote": {
+      "text": "El trabajo sobre los ríos termina con un dibujo de un delta.",
+      "source": "26473b2c",
+      "status": "ai-verified"
+    },
+    "resume.schoolNext": {
+      "text": "¿Dónde se divide el río? Consulta el atlas y añade las etiquetas al dibujo.",
+      "source": "f4eb960d",
+      "status": "ai-verified"
+    },
+    "resume.work": {
+      "text": "Proyecto de trabajo",
+      "source": "e69deef9",
+      "status": "ai-verified"
+    },
+    "resume.workNote": {
+      "text": "El plan del proyecto incluye una fecha de entrega, pero no una estimación del tiempo de las pruebas.",
+      "source": "f910448a",
+      "status": "ai-verified"
+    },
+    "resume.workNext": {
+      "text": "¿Tendrá tiempo el equipo? Compara el plan con el calendario de pruebas.",
+      "source": "f33572f4",
+      "status": "ai-verified"
+    },
+    "resume.trip": {
+      "text": "Planificación de vacaciones",
+      "source": "2438aeba",
+      "status": "ai-verified"
+    },
+    "resume.tripNote": {
+      "text": "Tienes abiertos los horarios de tren y una lista de hoteles preseleccionados.",
+      "source": "1a4f4808",
+      "status": "ai-verified"
+    },
+    "resume.tripNext": {
+      "text": "¿Puedes llegar antes de que cierre la recepción? Consulta el último tren.",
+      "source": "6212e8ef",
+      "status": "ai-verified"
+    },
+    "resume.home": {
+      "text": "Reforma",
+      "source": "33e28277",
+      "status": "ai-verified"
+    },
+    "resume.homeNote": {
+      "text": "El plano de la cocina muestra la puerta nueva. Las medidas están en una libreta.",
+      "source": "8049a980",
+      "status": "ai-verified"
+    },
+    "resume.homeNext": {
+      "text": "¿Cabrá el frigorífico? Compara el ancho del hueco de la puerta con la ficha del producto.",
+      "source": "b6f13a83",
+      "status": "ai-verified"
+    },
+    "resume.music": {
+      "text": "Proyecto musical",
+      "source": "42c7f32f",
+      "status": "ai-verified"
+    },
+    "resume.musicNote": {
+      "text": "La grabación termina justo antes de la segunda estrofa.",
+      "source": "347a64e3",
+      "status": "ai-verified"
+    },
+    "resume.musicNext": {
+      "text": "¿Es demasiado brusca la transición? Escucha desde el último compás de la primera estrofa.",
+      "source": "4d78d9db",
+      "status": "ai-verified"
+    },
+    "resume.album": {
+      "text": "Libro de fotos",
+      "source": "42df4f8f",
+      "status": "ai-verified"
+    },
+    "resume.albumNote": {
+      "text": "En la página ocho queda espacio para una foto más.",
+      "source": "91583ccb",
+      "status": "ai-verified"
+    },
+    "resume.albumNext": {
+      "text": "¿Qué retrato encaja? Compara tus dos favoritos del álbum.",
+      "source": "1519ab82",
+      "status": "ai-verified"
+    },
+    "resume.admin": {
+      "text": "Papeleo",
+      "source": "820b6a32",
+      "status": "ai-verified"
+    },
+    "resume.adminNote": {
+      "text": "Falta un recibo en la lista de gastos.",
+      "source": "728b84f7",
+      "status": "ai-verified"
+    },
+    "resume.adminNext": {
+      "text": "¿De qué compra se trataba? Compara la lista con la carpeta de recibos.",
+      "source": "ed758fdd",
+      "status": "ai-verified"
+    },
+    "resume.craft": {
+      "text": "Afición creativa",
+      "source": "cad3de88",
+      "status": "ai-verified"
+    },
+    "resume.craftNote": {
+      "text": "Los bocetos de cerámica muestran dos asas para la misma taza.",
+      "source": "8cf0800d",
+      "status": "ai-verified"
+    },
+    "resume.craftNext": {
+      "text": "¿Qué asa es más fácil de agarrar? Abre las fotos de los modelos de arcilla.",
+      "source": "d807f506",
+      "status": "ai-verified"
+    },
+    "resume.group": {
+      "text": "Proyecto compartido",
+      "source": "f74a83dd",
+      "status": "ai-verified"
+    },
+    "resume.groupNote": {
+      "text": "El plano compartido del jardín incluye dos caminos nuevos.",
+      "source": "76bda372",
+      "status": "ai-verified"
+    },
+    "resume.groupNext": {
+      "text": "¿Puede todo el mundo llegar a los parterres? Lee los comentarios sobre los caminos.",
+      "source": "c3dddcd5",
+      "status": "ai-verified"
+    },
+    "resume.permission": {
+      "text": "¿Permites que el asistente aprenda localmente de la actividad seleccionada en este ejemplo?",
+      "source": "3ae82ad7",
+      "status": "ai-verified"
+    },
+    "resume.allow": {
+      "text": "Permitir para esta actividad",
+      "source": "27e82c05",
+      "status": "ai-verified"
+    },
+    "resume.disable": {
+      "text": "Mantener desactivado el aprendizaje",
+      "source": "9d919a60",
+      "status": "ai-verified"
+    },
+    "resume.disabled": {
+      "text": "El aprendizaje está desactivado para todas las actividades. Seguirá desactivado hasta que lo actives expresamente.",
+      "source": "c2fc0411",
+      "status": "ai-verified"
+    },
+    "resume.enable": {
+      "text": "Activar las solicitudes de permiso",
+      "source": "3f94f065",
+      "status": "ai-verified"
+    },
+    "resume.when": {
+      "text": "Regreso",
+      "source": "6b0143d0",
+      "status": "ai-verified"
+    },
+    "resume.morning": {
+      "text": "Mañana por la mañana",
+      "source": "ea64c9f1",
+      "status": "ai-verified"
+    },
+    "resume.weekend": {
+      "text": "El lunes después del fin de semana",
+      "source": "8566148d",
+      "status": "ai-verified"
+    },
+    "resume.device": {
+      "text": "Comprobación de acceso",
+      "source": "f645c6f0",
+      "status": "ai-verified"
+    },
+    "resume.here": {
+      "text": "Este dispositivo",
+      "source": "d052579c",
+      "status": "ai-verified"
+    },
+    "resume.paired": {
+      "text": "Otro dispositivo autorizado",
+      "source": "130819c1",
+      "status": "ai-verified"
+    },
+    "resume.expired": {
+      "text": "Permiso caducado",
+      "source": "7c115237",
+      "status": "ai-verified"
+    },
+    "resume.locked": {
+      "text": "Acceso denegado. Revisa el permiso antes de volver a abrir nada.",
+      "source": "6babae38",
+      "status": "ai-verified"
+    },
+    "resume.allowed": {
+      "text": "Acceso al dispositivo y a la actividad comprobado.",
+      "source": "c2a8c89f",
+      "status": "ai-verified"
+    },
+    "resume.review": {
+      "text": "Lo que recuerda el asistente",
+      "source": "0b4726ad",
+      "status": "ai-verified"
+    },
+    "resume.prediction": {
+      "text": "Siguiente paso sugerido",
+      "source": "78d74fd4",
+      "status": "ai-verified"
+    },
+    "resume.edit": {
+      "text": "¿La sugerencia es incorrecta? Desmárcala. Si pides al asistente que olvide esta actividad, desaparecerá del ejemplo.",
+      "source": "7a38ef49",
+      "status": "ai-verified"
+    },
+    "resume.resume": {
+      "text": "Retomar los elementos seleccionados",
+      "source": "80922bec",
+      "status": "ai-verified"
+    },
+    "resume.decline": {
+      "text": "Rechazar la sugerencia",
+      "source": "b225b78b",
+      "status": "ai-verified"
+    },
+    "resume.resumed": {
+      "text": "Elementos reabiertos en el ejemplo",
+      "source": "ca057325",
+      "status": "ai-verified"
+    },
+    "resume.declined": {
+      "text": "No se ha vuelto a abrir nada. El contexto guardado no ha cambiado.",
+      "source": "74575ba6",
+      "status": "ai-verified"
+    },
+    "resume.forget": {
+      "text": "Olvidar esta actividad",
+      "source": "95d47ecc",
+      "status": "ai-verified"
+    },
+    "resume.forgotten": {
+      "text": "Se ha olvidado esta actividad. Para aprender se necesita un nuevo permiso.",
+      "source": "4d5820fc",
+      "status": "ai-verified"
+    },
+    "resume.pause": {
+      "text": "Pausar el aprendizaje",
+      "source": "f78314e3",
+      "status": "ai-verified"
+    },
+    "resume.paused": {
+      "text": "Aprendizaje en pausa. No se añade ninguna actividad nueva. Puedes seguir utilizando el contexto guardado.",
+      "source": "069d4870",
+      "status": "ai-verified"
+    },
+    "resume.continue": {
+      "text": "Reanudar el aprendizaje",
+      "source": "26e5b147",
+      "status": "ai-verified"
+    },
+    "resume.limit": {
+      "text": "Recordar solo las notas",
+      "source": "7bf578fe",
+      "status": "ai-verified"
+    },
+    "resume.limited": {
+      "text": "Solo se conserva la nota. Se ha eliminado el siguiente paso sugerido.",
+      "source": "bd07286f",
+      "status": "ai-verified"
+    },
     "xray.label": {
       "text": "Privacy X-Ray · Propuesta de diseño",
       "source": "a4e055dc",
