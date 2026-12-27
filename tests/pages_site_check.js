@@ -112,9 +112,27 @@ for (const id of ["lights", "kit", "sites", "size", "plan", "status", "network",
 }
 office.lights.firstElementChild = element();
 office.plan.children = [];
-new Function("document", require("fs").readFileSync(process.argv[3], "utf8"))({
-  getElementById: id => office[id.slice(4)], querySelectorAll: () => [],
+let currentStep = 0, updateGuide, guide;
+const steps = [0, 1, 2, 3].map(index => element({
+  hasAttribute(name) { return name === "aria-current" && index === currentStep; },
+}));
+const bridge = element({ querySelectorAll: () => steps, append(node) { guide = node; } });
+const notes = steps.map((_, index) => ({ parentElement: { textContent: "Explanation " + index } }));
+new Function("document", "MutationObserver", require("fs").readFileSync(process.argv[3], "utf8"))({
+  getElementById: id => office[id.slice(4)],
+  querySelector: selector => selector === "#road .bridge" ? bridge : null,
+  querySelectorAll: selector => selector.startsWith("#road details") ? notes : [],
+  createElement: () => element({ style: {}, children: [], append(node) { this.children.push(node); } }),
+}, class {
+  constructor(callback) { updateGuide = callback; }
+  observe() {}
 });
+const visibleNotes = () => guide.children.filter(p => p.style.visibility === "visible").map(p => p.textContent);
+expect("initial explanation", visibleNotes(), ["Explanation 0"]);
+currentStep = 3;
+updateGuide();
+expect("return deadline after step change", visibleNotes(), ["Explanation 3"]);
+expect("description for the final button", steps[3]["aria-describedby"], guide.children[3].id);
 office.network.onclick();
 office.network.onclick();
 expect("no pending change", [office.status.dataset.state, office.keep.hidden], ["synced", true]);

@@ -57,4 +57,25 @@
   };
   plan();
   get("controls").hidden = false;
+
+  const bridge = document.querySelector("#road .bridge");
+  const steps = [...bridge.querySelectorAll("ol button")];
+  const notes = document.querySelectorAll("#road details > div > p > b:first-child");
+  if (steps.length && steps.length === notes.length) {
+    const guide = document.createElement("span");
+    guide.className = "org-guide";
+    steps.forEach((step, index) => {
+      const note = document.createElement("span");
+      note.id = "org-step-" + index;
+      note.textContent = notes[index].parentElement.textContent;
+      step.setAttribute("aria-describedby", note.id);
+      guide.append(note);
+    });
+    bridge.append(guide);
+    const explain = () => steps.forEach((step, index) => {
+      guide.children[index].style.visibility = step.hasAttribute("aria-current") ? "visible" : "hidden";
+    });
+    new MutationObserver(explain).observe(bridge, { subtree: true, attributeFilter: ["aria-current"] });
+    explain();
+  }
 })();

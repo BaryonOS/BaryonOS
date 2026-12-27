@@ -378,6 +378,15 @@ class PagesSiteTests(unittest.TestCase):
                         for key in keys:
                             self.assertIn(pages[path].html(key), content)
 
+    def test_each_migration_step_has_a_local_explanation_without_scripts(self):
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/organisations/index.html"
+            road = self.pages[path].split('<section id="road"', 1)[1].split("</section>", 1)[0]
+            labels = re.findall(r"<li>.*?<b>([^<]+)</b></li>", road)
+            notes = re.findall(r"<p><b>([0-9]+)\. [^<]+</b> ([^<]+)</p>", road)
+            self.assertEqual(len(labels), 4, path)
+            self.assertEqual([n for n, text in notes if text.strip()], ["1", "2", "3", "4"], path)
+
     def test_day_links_reach_local_examples_and_require_a_complete_route(self):
         languages = self.builder.active_languages()
         for language in languages:

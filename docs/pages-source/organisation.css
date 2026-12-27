@@ -48,3 +48,23 @@
 .org-backup {
   margin-top: 20px;
 }
+
+/* Reserve the longest explanation so a new step cannot shift the scroll threshold. */
+.org-guide {
+  display: grid;
+  grid-column: 1 / -1;
+  max-width: 62ch;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.org-guide > span {
+  grid-area: 1 / 1;
+}
+.bridge:has(+ details[open]) .org-guide {
+  display: none;
+}
+@media (max-width: 47.5em) {
+  .org-guide {
+    order: -1;
+  }
+}
