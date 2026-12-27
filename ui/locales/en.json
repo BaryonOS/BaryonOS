@@ -1245,6 +1245,18 @@
    "text": "Nobody can show this key to you again.",
    "critical": true
   },
+  "recovery_extend": {
+   "text": "Time low. F3: +10 min",
+   "critical": true
+  },
+  "recovery_extended": {
+   "text": "10 minutes added.",
+   "critical": true
+  },
+  "recovery_retry": {
+   "text": "No extra time. Try again.",
+   "critical": true
+  },
   "recovery_making": {
    "text": "Making your recovery key"
   },
