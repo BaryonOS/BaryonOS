@@ -8,6 +8,7 @@
 //! tab truthfully reports that no diagnostics source was granted. A scoped
 //! journal-read grant is a separate, reviewed step.
 
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
@@ -21,7 +22,7 @@ use bootstrap::{
 };
 use nieuw_os_diagnostics_help::App;
 use nieuw_os_input_client::{AckOutcome, Peek};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::RESIZE_CONTROL;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -61,24 +62,15 @@ fn send(to: SendEndpoint, op: u8) {
     fail(92)
 }
 /// Only init may steer this app; any cap, other sender or shape is refused.
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control) {
-        Ok(message) => {
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                fail(93)
-            }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94)
-            }
-            Some(message)
-        }
-        Err(error) if error.is_again() => None,
-        Err(_) => fail(95),
-    }
+fn control(config: &Bootstrap) -> Option<app_control::Command> {
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 fn done(config: &Bootstrap, notify: bool) -> ! {
     if notify {
