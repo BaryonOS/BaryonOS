@@ -322,10 +322,11 @@ def loader_observations(stdout):
     return found
 
 
-def swtpm():
+def swtpm(base_env=None):
     """The swtpm binary (documented local prefix, else PATH) and its environment."""
     prefix = LOCAL / "swtpm-native"
-    env = environment()
+    # A matrix reuses the environment it checked before starting its workers.
+    env = environment() if base_env is None else base_env.copy()
     binary = prefix / "usr/bin/swtpm"
     if not binary.is_file():
         found = shutil.which("swtpm", path=env["PATH"])
@@ -381,10 +382,10 @@ def awake(directory, done):
 
 
 @contextmanager
-def backend(report, directory=None, tpm2=True):
+def backend(report, directory=None, tpm2=True, *, base_env=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
     tpm2=False starts a TPM 1.2 device, for the unsupported-family negative case."""
-    binary, env = swtpm()
+    binary, env = swtpm(base_env)
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("TPM state must be generated inside the checkout")
     if directory is None:

@@ -157,21 +157,6 @@ fn feature_negotiation_is_readonly_modern_without_platform_claim() {
     }
 }
 #[test]
-fn medium_negotiation_takes_a_writable_disk_and_never_its_flush() {
-    let all = u64::from(u32::MAX);
-    assert_eq!(
-        negotiate_medium_features(VERSION_1 | all & !READ_ONLY),
-        Ok(VERSION_1)
-    );
-    assert_eq!(
-        negotiate_medium_features(VERSION_1 | all),
-        Ok(VERSION_1 | READ_ONLY)
-    );
-    for f in [0, READ_ONLY, VERSION_1 | ACCESS_PLATFORM] {
-        assert_eq!(negotiate_medium_features(f), Err(Error::Unsupported));
-    }
-}
-#[test]
 fn descriptor_chain_is_fixed_and_confined_to_distinct_pinned_page_plan() {
     let p = pool();
     let d = descriptor_plan(p, 65536).unwrap();

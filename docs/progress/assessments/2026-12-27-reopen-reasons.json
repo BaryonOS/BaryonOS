@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "0c8cd1216ae272c92ce956559332f6186ac5642a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/reopen-reasons",
+  "task": "Keep restart refusal reasons visible at large text sizes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. At 200% text size the host test distinguishes two refusal messages and activates the reported button at both display scales. The recovery VM reopened Calculator after a crash. U04 remains open pending integrated accessibility acceptance."
+}

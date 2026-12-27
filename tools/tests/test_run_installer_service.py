@@ -21,6 +21,39 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
 
 
 class Target(unittest.TestCase):
+    def test_tpm_launch_keeps_the_checked_environment_private(self):
+        tpm = runner.run_tpm
+        base = {"PATH": "selected", "LD_LIBRARY_PATH": "original"}
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(tpm, "LOCAL", Path(folder)), \
+                unittest.mock.patch.object(tpm, "environment", side_effect=AssertionError):
+            binary = Path(folder) / "swtpm-native/usr/bin/swtpm"
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            (binary.parent.parent / "lib").mkdir()
+            selected, child = tpm.swtpm(base)
+            self.assertEqual(selected, binary)
+            self.assertEqual(child["PATH"], "selected")
+            self.assertNotEqual(child["LD_LIBRARY_PATH"], base["LD_LIBRARY_PATH"])
+            self.assertEqual(base["LD_LIBRARY_PATH"], "original")
+
+
+    def test_installer_memory_replaces_only_the_default_size(self):
+        layouts = runner.layouts
+        devices = ["-device", "qemu-xhci,id=usb,addr=0x9"]
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(layouts, "environment", return_value={}) as discover, \
+                unittest.mock.patch.object(layouts.subprocess, "Popen") as start, \
+                unittest.mock.patch.object(layouts.preview, "QmpPipe"):
+            for number, (options, size) in enumerate([({}, "256M"), ({"memory": "512M", "base_env": {"PATH": "selected"}}, "512M")]):
+                with layouts.started(Path(folder), number, (), "qemu", 1, devices=devices, **options):
+                    command = start.call_args.args[0]
+                    self.assertEqual(command.count("-m"), 1)
+                    self.assertEqual(command[command.index("-m") + 1], size)
+                    self.assertEqual(command[-2:], devices)
+                    self.assertEqual(start.call_args.kwargs["env"], options.get("base_env", {}))
+            discover.assert_called_once_with()
+
     def test_only_the_disk_alone_gets_boot_priority(self):
         for target in ("virtio", "nvme", "nvme-bridge"):
             install = runner.target_device(target, True)
@@ -75,6 +108,41 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_both_starts_check_the_whole_token_and_both_sides_of_the_data(self):
+        layout = dict(token=True, store=(1, 3), data=(5, 2))
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 1), \
+                unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):
+            path = Path(folder) / "target.img"
+            one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
+
+            def starts(change=None, on="disk", token=True):
+                path.write_bytes(bytes(1024) + bytes([token]) + bytes(8 * 512 - 1025))
+                seen = []
+
+                def boot(name, check, *, with_medium):
+                    self.assertFalse(with_medium)
+                    seen.append(check.keywords["erase"])
+                    with path.open("r+b") as disk:
+                        disk.seek(1024)
+                        disk.write(bytes(512))
+                        disk.seek(5 * 512)
+                        disk.write(b"data")
+                        if change is not None and name == on:
+                            disk.seek(change)
+                            disk.write(b"x")
+
+                one.start.side_effect = boot
+                runner.first_starts(one, layout)
+                self.assertEqual(seen, [token, False])
+
+            starts()
+            starts(token=False)
+            for name in ("disk", "disk-again"):
+                for position in (1023, 1535, 1536, 7 * 512):
+                    with self.subTest(name=name, position=position), self.assertRaises(ValueError):
+                        starts(position, name)
+
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))

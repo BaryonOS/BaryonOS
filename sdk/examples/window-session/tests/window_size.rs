@@ -1383,3 +1383,55 @@ fn text_growth_keeps_the_exchange_buffer_for_a_closed_calculator() {
     desk.scene.compact(&mut desk.backing);
     assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
 }
+
+#[test]
+fn large_text_distinguishes_restart_refusals_in_the_window() {
+    for scale in [1, 2] {
+        let mut desk = Desk::new(800 * scale, 500 * scale, scale);
+        confirmed_size(&mut desk, 200);
+        desk.scene.select(1).unwrap();
+        desk.scene.retire_leaf(1, &mut desk.damage).unwrap();
+        desk.scene.app_stopped(1);
+        let body = desk.scene.windows[1].body;
+        let mut refusal = |outcome| {
+            desk.scene.ask_open(1);
+            assert_eq!(
+                desk.scene.take_open_request(&mut desk.damage),
+                Some([25, 1])
+            );
+            desk.scene.open_refused(1, outcome, &mut desk.damage);
+            desk.repaint();
+            let start = body.y as usize + 20 * scale as usize;
+            desk.screen
+                .chunks_exact(desk.scene.width as usize)
+                .skip(start)
+                .take(32 * scale as usize)
+                .flat_map(|row| &row[body.x as usize..(body.x as usize + body.width as usize)])
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        assert!(refusal(1) != refusal(2));
+
+        use nieuw_os_window_session::scene::sem1;
+        let mut nodes = [ui_core::semantics::Node::default(); sem1::MAX_SHELL_NODES];
+        let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+        let button = nodes[..count]
+            .iter()
+            .find(|n| n.id == sem1::OPEN_AGAIN + 1)
+            .unwrap()
+            .bounds;
+        assert!(button.y + button.height <= body.y as u32 + body.height);
+        desk.scene
+            .mouse(
+                button.x + button.width / 2,
+                button.y + button.height / 2,
+                true,
+                true,
+            )
+            .unwrap();
+        assert_eq!(
+            desk.scene.take_open_request(&mut desk.damage),
+            Some([25, 1])
+        );
+    }
+}

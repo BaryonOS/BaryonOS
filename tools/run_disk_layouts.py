@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import shutil
 import struct
@@ -261,14 +262,49 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     return [f"{key}: {boot.get(key)}, expected {value}" for key, value in expected.items() if boot.get(key) != value]
 
 
-def stored(raw: bytes, data: tuple[int, int], before: bytes, previous: dict | None, text: bytes) -> dict:
-    """The note in the volume at `data`; every byte outside the volume is as before."""
-    start, used = data[0] * SECTOR, (4 + SCOPE) * SECTOR
-    if data[0]:  # A data partition: its first four sectors stay zero, and so does the rest.
-        if raw[:start + 4 * SECTOR] != before[:start + 4 * SECTOR] or raw[start + used:] != before[start + used:]:
-            raise ValueError("a byte outside the volume changed")
-        blank = volume_disk.empty_image_bytes(SCOPE)
-        raw = blank[:4 * SECTOR] + raw[start + 4 * SECTOR:start + used] + blank[used:]
+def outside(path: Path, *excluded: tuple[int, int]) -> str:
+    """Hash the disk except for ordered (first sector, sector count) ranges."""
+    result = hashlib.sha256()
+    with path.open("rb") as file:
+        total, partial = divmod(file.seek(0, 2), SECTOR)
+        if partial:
+            raise ValueError("the disk has a partial sector")
+        if any(count <= 0 for _, count in excluded):
+            raise ValueError("invalid excluded disk range")
+        cursor = 0
+        for first, count in (*excluded, (total, 0)):
+            if first < cursor or first + count > total:
+                raise ValueError("invalid excluded disk range")
+            while cursor < first:
+                sectors = min(2048, first - cursor)
+                result.update(install_disk._read(file, cursor, sectors))
+                cursor += sectors
+            cursor += count
+    return result.hexdigest()
+
+
+def volume_baseline(path: Path, data: tuple[int, int]) -> str:
+    """Only the granted sectors after the reserved header may change."""
+    first, count = data
+    if first < 0 or count < volume_disk.FIRST + SCOPE or (first + count) * SECTOR > path.stat().st_size:
+        raise ValueError("the volume does not fit the partition")
+    return outside(path, (first + volume_disk.FIRST, SCOPE))
+
+
+def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None, text: bytes) -> dict:
+    """Check the saved note and every byte outside the volume."""
+    if volume_baseline(path, data) != before:
+        raise ValueError("a byte outside the volume changed")
+    with path.open("rb") as file:
+        if data[0]:
+            start = volume_disk.FIRST
+            blank = volume_disk.empty_image_bytes(SCOPE)
+            volume = install_disk._read(file, data[0] + start, SCOPE)
+            raw = blank[:start * SECTOR] + volume + blank[(start + SCOPE) * SECTOR:]
+        else:
+            raw = install_disk._read(file, 0, volume_disk.image_sectors(SCOPE))
+            if file.read(1):
+                raise ValueError("unexpected bytes after the standalone volume")
     state = soak_check(raw, previous, [dict(object=0, length=len(text), content_sum=volume_disk.fnv(text))], SCOPE)
     if bytes.fromhex(state["objects"][0]["versions"][0]["content_hex"]) != text:
         raise ValueError("the stored text differs")
@@ -333,7 +369,8 @@ class Machine:
 
 
 @contextlib.contextmanager
-def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *, devices=()):
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *,
+            devices=(), memory: str | None = None, base_env=None):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
     `options` belong to the last drive. The installer supplies its own target and TPM in `devices`."""
     log = directory / f"serial-{number}.txt"
@@ -344,6 +381,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+    if memory is not None:
+        command[command.index("-m") + 1] = memory
     for name, slot, order, _ in drives:
         model, place = PLACES.get(slot) or ("virtio-blk-pci", f"addr={slot:#x}")
         if place == "bus=bridge":
@@ -355,7 +394,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
     command[-1] += options
     command.extend(devices)
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
-        process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
+        env = environment() if base_env is None else base_env
+        process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
             deadline = time.monotonic() + timeout
@@ -425,14 +465,16 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
     drives, _, _, target = CASES[case]
     prepare(directory, roms)
     data = {name: make(directory / f"{name}.img") for name, _, _, make in drives}
-    before = (directory / f"{target}.img").read_bytes() if target else b""
+    if target:
+        path = directory / f"{target}.img"
+        before = volume_baseline(path, data[target])
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
         result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:
-            state = stored((directory / f"{target}.img").read_bytes(), data[target], before, state, text)
+            state = stored(path, data[target], before, state, text)
 
 
 def main() -> int:

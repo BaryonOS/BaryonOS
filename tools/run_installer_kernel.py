@@ -35,6 +35,7 @@ PROJECTS_FEATURE = "test-window-session-key-gates"
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
+MEMORY = "512M"  # The loader keeps 80 MiB of the medium above the first 256 MiB.
 SECTOR = 2048
 MARK = b"INSTALLER-PROBE1"  # Then the 32 bytes of the token, and zeroes.
 PENDING, REGISTERED = (name.encode("utf-16-le") for name in ("BaryonOsPending\0", "BaryonOsRegistered\0"))
@@ -44,7 +45,7 @@ LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_(?!GRANT)|DISK:).*?)\r?$", r
 # The kernel stops here, or a check of init failed.
 FAILURE = re.compile(rb"^(?:WINDOW:FAIL|LANGUAGE_FILE:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SECTORS = SIZE // 512
-# The driver itself refuses to write the medium, which is attached writable.
+# The kernel itself refuses to write the copy of the medium.
 START = ["DISK:CAPTURED", "TEST:INSTALLER_MEDIUM_READ_ONLY", "INSTALLER:START"]
 SEEN = f"INSTALLER:TARGET:{SECTORS:020d}"
 REFUSED = [*START, SEEN, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]
@@ -74,7 +75,11 @@ REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, 
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
            "endorsement-password": 10}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
-         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "nvme-medium": b"BOOT:FAIL:MEDIUM_LAYOUT"}
+         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "medium-read-error": b"BOOT:FAIL:MEDIUM_READ",
+         "little-memory": b"BOOT:FAIL:MEDIUM_MEMORY"}
+# What the screen says.
+SAID = {"installer-on-disk": b"Reason: L5 (TPM_UNENROLLED)", "medium-read-error": b"Reason: L4 (MEDIUM_READ)",
+        "little-memory": b"Reason: L4 (MEDIUM_MEMORY)"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
           "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken",
           "endorsement-password": "foreign-endorsement"}
@@ -98,9 +103,19 @@ CASES = {
     "other-first": (KNOWN, "", "MEDIUM", sized(GIVEN, OTHER_FIRST)),
     "at-once": (KNOWN, "", "MEDIUM", sized(GIVEN, AT_ONCE)),
     "long-step": (KNOWN, "", "MEDIUM", sized(GIVEN, LONG_STEP)),
-    # The disk in the slot of the medium has another size than the loader saw.
-    "other-medium": (KNOWN, "", "MEDIUM", ["DISK:REJECTED:MISMATCH", "INSTALLER:START", "INSTALLER:REFUSED",
-                                           f"TEST:INSTALLER_EXIT:{100:020d}"]),
+    # The kernel needs no driver for the medium: only the firmware reads it.
+    "usb": (KNOWN, "", "MEDIUM", GIVEN),
+    "nvme": (KNOWN, "", "MEDIUM", GIVEN),
+    "usb-gone": (KNOWN, "", "MEDIUM", GIVEN),
+    # The target is a copy of the medium, or has one of its two partition tables.
+    "copy": (KNOWN, "", "MEDIUM", REFUSED),
+    "first-table": (KNOWN, "", "MEDIUM", REFUSED),
+    "last-table": (KNOWN, "", "MEDIUM", REFUSED),
+    # Neither checksum is right, so this is no table.
+    "broken-tables": (KNOWN, "", "MEDIUM", GIVEN),
+    "table-read-error": (KNOWN, "", "MEDIUM", REFUSED),
+    # A known limit: nothing signs the firmware partition of the medium.
+    "changed-firmware": (KNOWN, "", "MEDIUM", GIVEN),
     "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
                                           f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
     **{name: (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"])
@@ -142,37 +157,28 @@ class Screen(net.RelinkFault):
         self.actions.append(dict(key="f12"))
 
 
-class TooLate(RuntimeError):
-    """The kernel may have read the size before the change: this run shows nothing."""
-
-
-class Medium(net.RelinkFault):
-    """The medium gets another size after the loader read it and before the kernel starts its driver.
-    The machine waits for this connection, and stands still from the first line of the loader to the new size."""
-    late = False
+class Unplug(net.RelinkFault):
+    """The person takes the medium out as soon as the kernel starts."""
 
     def __call__(self, serial, process):
-        if self.actions:
+        if self.actions or b"BOOT:EBS_OK" not in serial:
             return
-        if self.qmp is None:
-            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
-            self.qmp.command("cont")
-        path = self.run_dir / "serial.txt"
-        while b"BOOT:" not in (serial := path.read_bytes()):
-            if process.poll() is not None or time.monotonic() > self.deadline:
-                return
-            time.sleep(0.001)
-        self.qmp.command("stop")
-        Medium.late = b"BOOT:EBS_OK" in path.read_bytes()
-        self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
-        self.qmp.command("cont")
-        self.actions.append(dict(resized=MEDIUM + (1 << 20)))
-        if Medium.late:
-            raise TooLate("the size of the medium changed after the loader had ended")
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        def attached():
+            devices = self.qmp.command("qom-list", {"path": "/machine/peripheral"})
+            return any(device["name"] == "stick" for device in devices)
+
+        if not attached():
+            raise ValueError("USB stick missing before removal")
+        self.qmp.command("device_del", {"id": "stick"})
+        while attached():
+            time.sleep(0.01)  # Each QMP command enforces the shared deadline.
+        if b"INSTALLER:DONE" in (self.run_dir / "serial.txt").read_bytes():
+            raise ValueError("USB removal came after installation")
+        self.actions.append(dict(removed="stick"))
 
 
-ATTEMPTS = 8  # Only for a run that shows nothing (TooLate); a wrong result is final.
-HOOKS = {"changed": Resize, "screen": Screen, "other-medium": Medium}
+HOOKS = {"changed": Resize, "screen": Screen, "usb-gone": Unplug}
 
 
 def lines(serial: bytes) -> list[str]:
@@ -236,9 +242,9 @@ def records(directory: Path) -> list:
     return [rpb.floor_records(variables, name) for name in (rpb.FLOOR_NAME, PENDING, REGISTERED)]
 
 
-def probes(tpm: Path) -> list[int]:
+def probes(tpm: Path, env: dict | None = None) -> list[int]:
     """Which of the five trial indices of the loader the TPM holds."""
-    with tpm_seed.server(*run_tpm.swtpm(), tpm) as server:
+    with tpm_seed.server(*run_tpm.swtpm(env), tpm) as server:
         return [n for n in range(5) if not isinstance(server.public(tpm_seed.PROBE + n), int)]
 
 
@@ -301,9 +307,32 @@ def require_build(frozen: str, feature: str) -> None:
         raise RuntimeError("run --build for this source and installer profile first")
 
 
+TABLES = {"first-table": [1], "last-table": [-1], "broken-tables": [1, -1]}
+
+
+def table_of(medium: Path, sector: int, broken: bool) -> bytes:
+    """The first or the last header of the partition table of the medium."""
+    with medium.open("rb") as file:
+        file.seek(sector * 512 % MEDIUM)
+        header = bytearray(file.read(512))
+    if header[:8] != b"EFI PART":
+        raise ValueError("no partition table there")
+    header[16] ^= broken
+    return bytes(header)
+
+
+def medium_device(bus: str, place: str, serial_number: str) -> list[str]:
+    if bus == "usb":
+        return ["-device", f"qemu-xhci,id=usb,addr={place}",
+                "-device", "usb-storage,id=stick,bus=usb.0,drive=medium,removable=on,bootindex=0"]
+    if bus == "nvme":
+        return ["-device", f"nvme,drive=medium,addr={place},serial={serial_number},bootindex=0"]
+    return ["-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={place},serial={serial_number},bootindex=0"]
+
+
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
     """A start that ends in the loader with this exit code; what it wrote to the serial port."""
-    with run_tpm.backend(report, tpm) if tpm else nullcontext():
+    with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
         code = subprocess.run(command, cwd=directory, env=env, timeout=120, stdout=subprocess.DEVNULL).returncode
     if code != expected:
         raise ValueError(f"the loader ended with {code}")
@@ -327,13 +356,26 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     known = records(directory)
     tpm = None if name == "no-tpm" else run_tpm.fresh_state()
     if name in SEEDED:
-        tpm_seed.seed(*run_tpm.swtpm(), tpm, SEEDED[name])
+        tpm_seed.seed(*run_tpm.swtpm(env), tpm, SEEDED[name])
+    if name == "changed-firmware":
+        with medium.open("r+b") as file:
+            file.seek((install_disk.MIB + install_disk.FIRMWARE - 1) * 512)
+            file.write(b"X")
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
+    elif name == "copy":
+        # On a larger disk, so its last sector is empty.
+        shutil.copyfile(medium, target)
+        with target.open("r+b") as file:
+            file.truncate(SIZE)
     else:
         with target.open("xb") as file:
-            file.truncate(SIZES.get(name, SIZE))
+            size = SIZES.get(name, SIZE)
+            file.truncate(size)
+            for table in TABLES.get(name, ()):
+                file.seek(table * 512 % size)
+                file.write(table_of(medium, table, name == "broken-tables"))
     before = digest(directory / "medium.img"), digest(target), digest(target, SECTOR)
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -342,11 +384,17 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img"
-                         + (",readonly=on" if name == "read-only-medium" else ""),
-               "-device", ("nvme,drive=medium,addr=0x9" if name == "nvme-medium" else
-                           f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'}")
-               + f",serial={serial_number},bootindex=0"]
+               ]
+    command[command.index("-m") + 1] = "256M" if name == "little-memory" else MEMORY
+    source = "format=raw,cache=writeback,file=medium.img" + (",readonly=on" if name == "read-only-medium" else "")
+    if name == "medium-read-error":
+        # In the release, which the loader reads last.
+        source = ("driver=blkdebug,image.driver=raw,image.file.driver=file,image.file.filename=medium.img,"
+                  "inject-error.0.event=none,inject-error.0.iotype=read,inject-error.0.errno=5,inject-error.0.sector="
+                  f"{install_disk.MIB + install_disk.FIRMWARE + install_disk.INBOX_MANIFEST + 9}")
+    place = "0x8" if name == "occupied" else "0x9"
+    command += ["-drive", f"if=none,id=medium,{source}"]
+    command += medium_device("usb" if name.startswith("usb") else name, place, serial_number)
     if name == "empty-bridge":
         command += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
     if identity is not None:
@@ -355,6 +403,10 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
                      "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=pwritev,"
                      f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
+        if name == "table-read-error":
+            drive = ("driver=blkdebug,if=none,id=target,rerror=report,cache.writeback=on,image.driver=raw,"
+                     "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=none,inject-error.0.iotype=read,"
+                     f"inject-error.0.sector={SECTORS - 1},inject-error.0.errno=5")
         if name == "long-step":
             drive += ",throttling.iops-write=1"
         command += ["-drive", drive, "-device",
@@ -364,8 +416,6 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         command += table_machine(directory)
     if tpm:
         command += tpm_args(tpm / "ctrl.sock", directory)
-    if name == "other-medium":
-        command.append("-S")
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
@@ -373,19 +423,15 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
 
     if name in HALTS:
         serial = loader_ends(command, directory, env, report, tpm, 35)
-        said = {
-            b"BOOT:FAIL:NO_INSTALLER": b"Reason: L4 (NO_INSTALLER)",
-            b"BOOT:FAIL:MEDIUM_LAYOUT": b"Reason: L4 (MEDIUM_LAYOUT)",
-            b"BOOT:RECOVERY:REQUIRED": b"Reason: L5 (TPM_UNENROLLED)",
-        }[HALTS[name]]
+        said = SAID.get(name, b"Reason: L4 (NO_INSTALLER)")
         if serial.count(b"Baryon OS did not start.") != 1 or said not in serial:
             raise ValueError("the message on the screen is wrong")
         if HALTS[name] not in serial or b"BOOT:EBS_OK" in serial or records(directory) != known:
             raise ValueError("the loader did not stop, or it wrote the firmware")
         if (digest(medium), digest(target)) != before[:2]:
             raise ValueError("a disk was written")
-        if b"BOOT:DISK:REJECTED" in serial and name == "nvme-medium" or probes(tpm):
-            raise ValueError("another reason came first, or the loader wrote the TPM")
+        if probes(tpm, env):
+            raise ValueError("the loader wrote the TPM")
         return
     if name.startswith("cut-"):
         # A new start goes on from there.
@@ -393,12 +439,21 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         floor, pendings, registrations = live(records(directory))
         kept = pendings == [pending()]
         good = records(directory) == known if name == "cut-probe" else not registrations and kept == (name == "cut-1")
-        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm) != ([0, 1, 2, 3, 4] if name == "cut-probe" else []):
+        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm, env) != ([0, 1, 2, 3, 4] if name == "cut-probe" else []):
             raise ValueError("the cut left something else")
         shutil.copyfile(OUT / "medium.img", medium)
         before = digest(medium), *before[1:]
 
+    first_progress = None
+
     def check(_case, serial, _evidence):
+        nonlocal first_progress
+        if name in ("usb", "usb-gone", "nvme", "given"):
+            # Host observations at the runner's polling interval, including console I/O.
+            if first_progress is None and b"Reading the installation drive: 0 %" in serial:
+                first_progress = time.monotonic()
+            if first_progress is not None and b"BOOT:MEDIUM:" in serial and "read_observed_s" not in report:
+                report["read_observed_s"] = round(time.monotonic() - first_progress, 3)
         found = lines(serial)
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
@@ -414,22 +469,25 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         if name == "long-step":
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
-    with run_tpm.backend(report, tpm) if tpm else nullcontext():
+    with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
-    if name == "other-medium" and Medium.late:
-        raise TooLate(result["control_error"])
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
         raise ValueError(result["control_error"] or error)
+    if name == "usb-gone":
+        if result["evidence"]["actions"] != [dict(removed="stick")]:
+            raise ValueError("USB removal was not confirmed")
+        report["removed"] = True
+    if name in ("usb", "usb-gone", "nvme", "given"):
+        progress = re.findall(rb"Reading the installation drive: (\d+) %", result["serial"])
+        if [int(n) for n in progress] != list(range(0, 101, 10)) or "read_observed_s" not in report:
+            raise ValueError("missing installation drive progress")
     if name != "projects" and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
-    if name == "other-medium":
-        with (directory / "medium.img").open("r+b") as file:
-            file.truncate(MEDIUM)
     if digest(directory / "medium.img") != before[0]:
         raise ValueError("the medium was written")
-    if tpm and probes(tpm) != ([2] if name == "taken-probe" else []):
+    if tpm and probes(tpm, env) != ([2] if name == "taken-probe" else []):
         raise ValueError("the loader left an index in the TPM, or it removed one of somebody else")
     after = records(directory)
     if name in REASONS:
@@ -477,15 +535,7 @@ def main() -> int:
     for name in args.case or CASES:
         report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
         try:
-            for attempt in range(1, ATTEMPTS + 1):
-                report["attempt"] = attempt
-                Medium.late = False
-                try:
-                    run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
-                    break
-                except TooLate:
-                    if attempt == ATTEMPTS:
-                        raise
+            run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)

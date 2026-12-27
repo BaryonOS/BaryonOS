@@ -207,7 +207,14 @@ impl Scene {
         let view = self.notices.core.newest(row, self.shell.blocks_apps())?;
         Some(match view.message.get() {
             CLIPBOARD => (UI.clipboard_title, self.clipboard_notice.label()),
-            app => (app_name((app - APP) as usize), UI.not_responding),
+            app => {
+                let index = (app - APP) as usize;
+                let text = match self.shell.run.get(index)? {
+                    crate::shell::Run::Running => UI.not_responding,
+                    _ => UI.app_stopped,
+                };
+                (app_name(index), text)
+            }
         })
     }
     /// Older messages come into view when a newer one goes.

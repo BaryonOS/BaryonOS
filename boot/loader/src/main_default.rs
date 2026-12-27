@@ -620,6 +620,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         image: image_id,
         disk,
         install,
+        medium,
     } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
@@ -708,6 +709,16 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 568, clear of every other one (checked there).
         unsafe {
             ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
+        }
+    }
+
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(medium) = medium {
+        use boot_protocol::medium::{MEDIUM_OFFSET, MEDIUM_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 24-byte
+        // extension at offset 616, clear of every other one (checked there).
+        unsafe {
+            ((info_address + MEDIUM_OFFSET) as *mut [u8; MEDIUM_SIZE]).write(medium.to_bytes());
         }
     }
 

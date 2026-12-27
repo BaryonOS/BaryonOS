@@ -3481,22 +3481,7 @@ impl Scene {
                 }
             }
             if self.retired[index] {
-                let status_font = self.shell.font(Size::Body, Weight::Semibold, s);
-                let full = self.shell.run_status(index).unwrap_or(UI.not_responding);
-                let short = UI.window_unavailable;
-                let label = if status_font.measure(full) + 32 * s <= body.width {
-                    full
-                } else {
-                    short
-                };
-                c.text(
-                    body.x + 16 * s as i32,
-                    body.y + 20 * s as i32,
-                    label,
-                    status_font,
-                    palette.text,
-                );
-                self.render_open_button(&mut c, index);
+                self.render_stopped(&mut c, index);
             }
         }
         // Main's trusted header and dock are painted after every app pixel.

@@ -1475,6 +1475,12 @@ fn run() -> ! {
                                 scene,
                                 &mut damage,
                             );
+                        } else {
+                            // Init confirmed an exit after the surface was already retired.
+                            // Refresh the existing notice without posting a dismissed one again.
+                            damage.mark(scene.paint_bounds(index));
+                            damage.mark(scene.clipboard_notice_bounds());
+                            damage.mark(scene.notifications_paint_bounds());
                         }
                         if kind != 0 {
                             scene.app_stopped(index);

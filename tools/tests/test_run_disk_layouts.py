@@ -1,5 +1,6 @@
 """Host-only checks of the disk layout cases: what each disk holds, and that every deviation of a start is found."""
 from pathlib import Path
+import hashlib
 import struct
 import sys
 import tempfile
@@ -85,21 +86,51 @@ class VerdictTests(unittest.TestCase):
                     with self.subTest(case=case, key=key):
                         self.assertEqual(len(layouts.verdict(case, good | {key: value}, b"baryon")), 1)
 
+    def test_hash_skips_only_the_specified_sectors(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "disk.img"
+            raw = b"".join(bytes([n % 251]) * 512 for n in range(4100))
+            path.write_bytes(raw)
+            expected = raw[:512] + raw[1024:2051 * 512] + raw[2053 * 512:]
+            self.assertEqual(layouts.outside(path, (1, 1), (2051, 2)), hashlib.sha256(expected).hexdigest())
+            for ranges in (((1, 2), (2, 1)), ((2, 1), (1, 1)), ((4099, 2),), ((-1, 1),), ((4100, 0),)):
+                with self.subTest(ranges=ranges), self.assertRaises(ValueError):
+                    layouts.outside(path, *ranges)
+
+    def test_standalone_volume_keeps_its_canaries(self):
+        with tempfile.TemporaryDirectory() as scratch, unittest.mock.patch.object(layouts, "soak_check") as check:
+            path = Path(scratch) / "volume.img"
+            data = layouts.volume(path)
+            before = layouts.volume_baseline(path, data)
+            check.return_value = dict(objects=[dict(versions=[dict(content_hex=b"note".hex())])])
+            layouts.stored(path, data, before, None, b"note")
+            self.assertEqual(check.call_args.args[0], path.read_bytes())
+            with path.open("ab") as file:
+                file.write(bytes(512))
+            with self.assertRaisesRegex(ValueError, "outside the volume"):
+                layouts.stored(path, data, before, None, b"note")
+
     def test_only_the_volume_may_change(self):
         first, used = 2048, (4 + layouts.SCOPE) * 512
         before = bytes(first * 512 + used + 512)
-        with unittest.mock.patch.object(layouts, "soak_check") as check:
+        with tempfile.TemporaryDirectory() as scratch, unittest.mock.patch.object(layouts, "soak_check") as check:
+            path = Path(scratch) / "disk.img"
+            path.write_bytes(before)
+            data = (first, 4 + layouts.SCOPE + 1)
+            baseline = layouts.volume_baseline(path, data)
             check.return_value = dict(objects=[dict(versions=[dict(content_hex=b"note".hex())])])
             for at in (0, first * 512 - 1, first * 512, first * 512 + 4 * 512 - 1, first * 512 + used, len(before) - 1):
                 raw = bytearray(before)
                 raw[at] = 1
+                path.write_bytes(raw)
                 with self.assertRaisesRegex(ValueError, "outside the volume"):
-                    layouts.stored(bytes(raw), (first, 9999), before, None, b"note")
+                    layouts.stored(path, data, baseline, None, b"note")
             raw = bytearray(before)
             raw[first * 512 + 4 * 512] = raw[first * 512 + used - 1] = 1
-            layouts.stored(bytes(raw), (first, 9999), before, None, b"note")
+            path.write_bytes(raw)
+            layouts.stored(path, data, baseline, None, b"note")
             with self.assertRaisesRegex(ValueError, "text differs"):
-                layouts.stored(before, (first, 9999), before, None, b"other")
+                layouts.stored(path, data, baseline, None, b"other")
 
 
 if __name__ == "__main__":
