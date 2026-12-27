@@ -251,6 +251,19 @@ class MarkTests(unittest.TestCase):
             ri.prepare_medium(machine)
         machine.keys.assert_not_called()
 
+    def test_complete_preview_is_checked_on_the_observed_lines(self):
+        machine = unittest.mock.Mock()
+        machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        continued = ready + medium.CONTINUE + b"\n"
+        machine.lines.return_value = ready
+        # The next boot message starts just after the complete CONTINUE line.
+        machine.keys.side_effect = lambda key: setattr(machine.lines, "side_effect",
+                                                      [continued, continued + b"BOOT:"])
+        ri.prepare_medium(machine)
+        machine.keys.assert_called_once_with("f8")
+
     def test_prepare_requires_one_explicit_preview(self):
         medium = ri.service.medium
         for first in (b"", medium.READY + b" later", medium.CANCELLED, medium.CONTINUE,

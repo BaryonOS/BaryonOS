@@ -232,21 +232,21 @@ def prepare_medium(machine: layouts.Machine) -> None:
     """F8 authorises preparation, not a write to the installation target."""
     medium = service.medium
 
-    def markers():
+    def observed(expected: list[bytes]) -> bool:
+        # Validate the same complete snapshot that satisfied the wait.
         lines = machine.lines()
         if not lines.endswith(b"\n"):
-            return []
+            return False
         if b"BOOT:FAIL:" in lines or b"BOOT:EBS_OK" in lines and medium.CONTINUE not in lines:
             raise ValueError("the loader did not allow installation preparation")
-        return [line for line in lines.splitlines() if line.startswith(b"BOOT:INSTALLER_PREVIEW:")]
+        found = [line for line in lines.splitlines() if line.startswith(b"BOOT:INSTALLER_PREVIEW:")]
+        if found != expected[:len(found)]:
+            raise ValueError("unexpected installation preview sequence")
+        return found == expected
 
-    machine.until(markers)
-    if markers() != [medium.READY]:
-        raise ValueError("expected a single installation preview")
+    machine.until(lambda: observed([medium.READY]))
     machine.keys(medium.Prepare.key)
-    machine.until(lambda: len(markers()) > 1)
-    if markers() != [medium.READY, medium.CONTINUE]:
-        raise ValueError("the installation preview did not continue")
+    machine.until(lambda: observed([medium.READY, medium.CONTINUE]))
 
 
 def choose_target(machine: layouts.Machine, offered: bool) -> None:
