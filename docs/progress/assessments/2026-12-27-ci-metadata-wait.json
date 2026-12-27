@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "211ea3370bff44e30516e15d96247eaedd4dd7c3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-metadata-wait-27",
+  "task": "Avoid a fixed wait when pull request metadata is complete",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Ten shell cases checked both timing paths, missing metadata and duplicate closures. Live validation is retained. No product acceptance or end-to-end throughput gain is claimed."
+}
