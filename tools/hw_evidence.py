@@ -90,6 +90,8 @@ KERNEL_DMAR_STATES = {"ACPI:UNAVAILABLE:NO_DMAR": ("absent", 0, 0),
 CONTAINED_SUFFIX = ":BUS_MASTER:CONTAINED"
 # PCI (class, subclass, prog_if) the bound inventory must list for a protocol device.
 DEVICE_PCI_CLASS = {"xhci": ("0c", "03", "30")}
+# Bind the selected installation transport to the controller reported by the inventory.
+INSTALL_PCI_CLASS = {"NVME": ("01", "08", "02"), "AHCI": ("01", "06", "01")}
 MAX_DRHD = 64
 BASELINE_FORBIDDEN = ("no-firmware-flash", "no-firmware-settings-save", "no-bootorder-change",
                       "removable-media-only", "no-internal-disk-access", "no-secure-boot-key-change",
@@ -1033,7 +1035,19 @@ def _log_consistency(protocol: dict, inventory: dict, lines: list[str], *, raw: 
         _require(HDA_START.fullmatch(line) is not None,
                  "malformed HDA:PLAYBACK:START marker; expected HDA:PLAYBACK:START:MS=<n>")
     # One install target per run: a later target line (for example during recovery) cannot rebind the claim.
-    _require(sum(INSTALL_TARGET in line for line in lines) <= 1, "serial log repeats INSTALL:TARGET")
+    target = None
+    for line in lines:
+        if INSTALL_TARGET in line:
+            _require(target is None, "serial log repeats INSTALL:TARGET")
+            target = line
+    if target is not None and LINE_GRAMMARS["INSTALL:TARGET:*"].fullmatch(target):
+        transport, address = target.removeprefix(INSTALL_TARGET).split(":", 1)
+        wanted = INSTALL_PCI_CLASS.get(transport)
+        if wanted is not None:
+            # Sanitisation drops PCI addresses. Bind the exact function before that step.
+            _require(any((not raw or f["address"] == address)
+                         and (f["class"], f["subclass"], f["prog_if"]) == wanted for f in inventory["pci"]),
+                     f"inventory has no matching {transport} PCI controller for INSTALL:TARGET")
     dmar_lines = [line for line in lines if line.startswith("HWINV:ACPI:DMAR=")]
     _require(len(dmar_lines) <= 1, "serial log repeats the HWINV:ACPI:DMAR observation")
     for line in dmar_lines:
