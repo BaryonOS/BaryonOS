@@ -620,7 +620,7 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
     let codes = [
         "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C0",
     ];
-    for (reason, code) in codes.into_iter().enumerate() {
+    for (reason, code) in codes.into_iter().enumerate().chain([(128, "D2")]) {
         let mut installer = Installer::new();
         installer.receive(false, TAG, &Message::Cannot(reason as u8).encode());
         let Screen::Cannot(why) = installer.screen() else {
@@ -639,6 +639,9 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
         assert_eq!(installer.focus(), Some(Control::Shutdown));
         let shown = texts(&installer).join(" ");
         assert!(shown.contains(&format!("Code for help: {code}")), "{shown}");
+        if code == "D2" {
+            assert!(shown.contains("4096") && shown.contains("512"), "{shown}");
+        }
         // Nobody asked a drive anything, so no drive is said not to answer.
         assert!(!shown.contains("does not answer"), "{shown}");
         // Three reasons concern a chip that can hold the key of somebody's files.

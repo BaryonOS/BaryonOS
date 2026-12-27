@@ -3268,6 +3268,16 @@
    "source": "f97b38d0",
    "status": "machine-translated"
   },
+  "ins_d2_do": {
+   "text": "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.",
+   "source": "d7bc9c1c",
+   "status": "machine-translated"
+  },
+  "ins_d2_why": {
+   "text": "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.",
+   "source": "acd31334",
+   "status": "machine-translated"
+  },
   "ins_part_scan": {
    "text": "De hele schijf lezen",
    "source": "42fc4ebb",

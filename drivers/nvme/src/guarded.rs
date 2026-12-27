@@ -45,6 +45,7 @@ pub struct Guarded<H: Host> {
     since: u64,
     limit_ms: u64,
     revoked: bool,
+    rejected_sector_bytes: Option<u32>,
     /// Names from the first start.
     names: Option<Identity>,
 }
@@ -60,6 +61,7 @@ impl<H: Host> Guarded<H> {
             since: now_ms,
             limit_ms,
             revoked: false,
+            rejected_sector_bytes: None,
             names: None,
         }
     }
@@ -116,6 +118,11 @@ impl<H: Host> Guarded<H> {
         self.revoked
     }
 
+    /// Geometry for a refusal message only. A failed close must still stop the boot.
+    pub fn rejected_sector_bytes(&self) -> Option<u32> {
+        self.rejected_sector_bytes.filter(|_| self.revoked)
+    }
+
     fn step(&mut self, now_ms: u64) -> Result<bool, Error> {
         match self.phase {
             Phase::Ready => return Ok(true),
@@ -163,9 +170,11 @@ impl<H: Host> Guarded<H> {
                         let disk = device.disk().ok_or(Error::Offline)?;
                         let names = *device.identity().ok_or(Error::Offline)?;
                         let header = &header[..disk.sector_bytes as usize];
-                        if *self.names.get_or_insert(names) != names
-                            || !self.host.expected(&disk, device.namespace(), header)
-                        {
+                        if *self.names.get_or_insert(names) != names {
+                            return Err(Error::Invalid);
+                        }
+                        if !self.host.expected(&disk, device.namespace(), header) {
+                            self.rejected_sector_bytes = Some(disk.sector_bytes);
                             return Err(Error::Invalid);
                         }
                         self.phase = Phase::Ready;

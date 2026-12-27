@@ -182,7 +182,14 @@ mod start {
         put(s, INIT, TEST_SECTORS, install::sectors().unwrap_or(0));
         // Without a token no question of init reaches a disk, so nothing ever gets
         // a right to write one. The token itself is never printed.
-        match crate::m2::take_install().0 {
+        let token = crate::m2::take_install().0.and_then(|token| {
+            if install::target_sector_mismatch() {
+                Err(u64::from(install_plan::wire::SECTOR_SIZE))
+            } else {
+                Ok(token)
+            }
+        });
+        match token {
             Ok(token) => {
                 for (at, word) in (TOKEN..).step_by(8).zip(token.as_chunks::<8>().0) {
                     put(s, VOLUME, at, u64::from_le_bytes(*word));

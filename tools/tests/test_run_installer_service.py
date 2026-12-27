@@ -79,7 +79,7 @@ class Target(unittest.TestCase):
 
 class HelpCode(unittest.TestCase):
     def test_the_public_code_matches_the_refusal_before_scanning_any_disk(self):
-        for reason, code in ((1, "C1"), (2, "C5")):
+        for reason, code in ((1, "C1"), (2, "C5"), (128, "D2")):
             check = runner.no_token(reason)
             lines = [runner.START[0], f"INSTALLER:NO_TOKEN:{reason:020d}",
                      f"INSTALLER:SUPPORT:{code}", runner.START[1]]
