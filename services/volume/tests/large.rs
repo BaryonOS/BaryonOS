@@ -589,6 +589,8 @@ fn no_domain_writes_a_root_on_a_volume_that_needs_a_repair() {
     for second in [false, true] {
         disk.broken.insert(store.layout().sector(0, second));
     }
+    store.open(&mut disk.clone(), SMALL, true).unwrap();
+    assert_eq!(store.allocation(), None);
     let mut service = mount(&mut disk);
     for domain in 0..4 {
         let mut client = client(&mut service, &mut disk, domain, 20);
@@ -608,6 +610,128 @@ fn no_domain_writes_a_root_on_a_volume_that_needs_a_repair() {
     let mut client = client(&mut service, &mut disk, 0, 60);
     assert_eq!(read(&mut client, 0, 1, 700).unwrap().len(), 700);
     save(&mut client, 0, 1, 10).unwrap();
+}
+
+#[test]
+fn personal_space_reports_only_the_personal_pool_without_disk_access() {
+    for quota in [false, true] {
+        let open = |disk: &mut Sparse| {
+            if !quota {
+                return mount(disk);
+            }
+            let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+            service.mount_scoped(disk, VOLUME_SECTORS_V5).unwrap();
+            service
+        };
+        let capacity = if quota {
+            volume_core::quota(0) as u64
+        } else {
+            u64::from(volume_core::page::Layout::of(SMALL).unwrap().blocks)
+        };
+        let check = |service: &mut Service, disk: &mut Sparse, used: u64| {
+            disk.last_read = None;
+            let changes = disk.changes;
+            let space = client(service, disk, 0, 10).personal_space().unwrap();
+            assert_eq!(space.quota, quota);
+            assert_eq!(space.capacity_bytes, capacity * CHUNK as u64);
+            assert_eq!(space.used_bytes, used * CHUNK as u64);
+            assert_eq!((disk.last_read, disk.changes), (None, changes));
+        };
+        let mut disk = Sparse::default();
+        let mut service = open(&mut disk);
+        check(&mut service, &mut disk, 0);
+        save(&mut client(&mut service, &mut disk, 1, 1), 8, 0, 1).unwrap();
+        save(&mut client(&mut service, &mut disk, 0, 20), 0, 0, CHUNK + 1).unwrap();
+        let used = if quota { 2 } else { 3 };
+        check(&mut service, &mut disk, used);
+        let mut disk = Sparse::of(disk.durable);
+        check(&mut open(&mut disk), &mut disk, used);
+    }
+}
+
+#[test]
+fn personal_space_requires_full_access_and_bounded_counts() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 1).unwrap();
+    service.grant(0, 0, 1, true).unwrap();
+    let create = Binding::CreateOnly(service.open_create_only(0).unwrap());
+    let mut h = Header::new(wire::SPACE, 20, EPOCH, 0);
+    let req = wire::encode(&h, &[]);
+    for binding in [Binding::Object(0), Binding::ReadOnly, create] {
+        let reply = service.handle_bound(0, binding, &req, &mut disk);
+        assert_eq!(reply, wire::error_reply(&h, EPOCH, Status::Access, 0));
+    }
+    let other = client(&mut service, &mut disk, 1, 1).personal_space();
+    assert_eq!(other.err(), Some(Status::Access));
+    let good = wire::header(&service.handle(0, &req, &mut disk));
+    for (count, used, capacity) in [
+        (1, good.aux + 1, good.aux),
+        (1, 0, 0),
+        (1, 0, u64::MAX),
+        (0, 0, good.aux),
+        (2, 0, good.aux),
+    ] {
+        let bad = Header {
+            count,
+            revision: used,
+            aux: capacity,
+            ..good
+        };
+        let reply = wire::encode(&bad, &[]);
+        let result = volume_core::client::validate_reply(&h, &reply, EPOCH);
+        assert_eq!(result, Err(Status::Protocol));
+        assert_eq!(
+            volume_core::client::Space::from_reply(&bad),
+            Err(Status::Protocol)
+        );
+    }
+    h.count = 1;
+    let request = wire::encode(&h, &[]);
+    let result = wire::validate_request(&request, EPOCH, 0);
+    assert_eq!(result, Err(Status::Invalid));
+    h = Header::new(wire::SPACE, 21, EPOCH, 8);
+    assert!(wire::validate_request(&wire::encode(&h, &[]), EPOCH, 1).is_err());
+}
+
+#[test]
+fn allocation_counts_only_committed_content_and_maps_including_history() {
+    use volume_core::page::ENTRIES;
+    use volume_core::store::{Edit, Store};
+
+    let mut disk = Sparse::default();
+    let mut store = Box::new(Store::EMPTY);
+    assert_eq!(store.allocation(), None);
+    store.create(&mut disk, SMALL, VOLUME).unwrap();
+    let total = store.layout().blocks;
+
+    // One byte beyond a full map needs another content block, a second map and a parent.
+    let large = ENTRIES * CHUNK + 1;
+    let blocks = ENTRIES as u32 + 1 + 3;
+    for (revision, length, used) in [(0, large, 0), (1, 1, blocks)] {
+        assert_eq!(store.allocation(), Some((used, total)));
+        let mut upload = store
+            .begin(&mut disk, &[], 32, revision, b"x", length as u64)
+            .unwrap();
+        store
+            .append(&mut disk, &mut upload, &vec![1; length])
+            .unwrap();
+        assert_eq!(store.allocation(), Some((used, total)));
+        assert_eq!(
+            store.commit(&mut disk, &upload, revision + 1),
+            Ok(revision + 1)
+        );
+    }
+    assert_eq!(store.allocation(), Some((blocks + 2, total)));
+    store.open(&mut disk, SMALL, false).unwrap();
+    assert_eq!(store.allocation(), Some((blocks + 2, total)));
+    assert_eq!(
+        store.change(&mut disk, &[(32, 1, Edit::Purge)], 3),
+        Err(Status::Stale)
+    );
+    assert_eq!(store.allocation(), Some((blocks + 2, total)));
+    assert_eq!(store.change(&mut disk, &[(32, 2, Edit::Purge)], 4), Ok(3));
+    assert_eq!(store.allocation(), Some((2, total)));
 }
 
 #[test]
