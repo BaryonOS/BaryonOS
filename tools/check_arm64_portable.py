@@ -23,7 +23,6 @@ ROOTS = ("crates", "drivers", "services", "sdk", "ui")
 X86_ONLY = frozenset({
     "drivers/virtio-blk",
     "drivers/virtio-net",
-    "drivers/virtio-rng",
 })
 # The portable software backends that the x86_64 freestanding builds use too.
 RUSTFLAGS = " ".join(f'--cfg {name}_backend="soft"' for name in ("chacha20", "poly1305", "sha2"))
