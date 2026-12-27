@@ -1326,3 +1326,32 @@ fn maximizing_before_the_text_resize_binds_retains_the_original_size() {
     settle(&mut desk);
     assert_eq!(desk.scene.windows[1].body, original);
 }
+
+#[test]
+fn automatic_text_growth_leaves_room_to_reopen_calculator() {
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65, 77]);
+    let initial = desk.scene.windows[1].body;
+    confirmed_size(&mut desk, 200);
+    let apply = |desk: &mut Desk| {
+        for _ in 0..3 {
+            desk.scene.settle_board(false, &mut desk.damage);
+            settle(desk);
+        }
+    };
+    apply(&mut desk);
+    let large = desk.scene.windows[1].body;
+    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+    apply(&mut desk);
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    apply(&mut desk);
+    desk.scene
+        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+    apply(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, large);
+    confirmed_size(&mut desk, 100);
+    apply(&mut desk);
+    assert_eq!(desk.scene.windows[1].body, initial);
+}

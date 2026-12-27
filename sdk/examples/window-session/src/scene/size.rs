@@ -582,6 +582,25 @@ impl Scene {
             return;
         }
         let mut needed = self.backing_needed(&[], false) - reclaimed;
+        // Automatic growth must not take the room needed to reopen an app.
+        // Explicit resizes can still use the pixels of a closed window.
+        for index in 0..self.active_count {
+            let Some((body, _)) = self.sizes.last[index] else {
+                continue;
+            };
+            if crate::apps::opens_again(index) {
+                // Starting already counts the default body, but the first frame
+                // still has to give way to the remembered one.
+                let held = if self.holds_pixels(index) {
+                    area(self.windows[index].body)
+                } else {
+                    0
+                };
+                needed += area(body)
+                    .max(area(self.default_body(index)))
+                    .saturating_sub(held);
+            }
+        }
         for (index, origin) in origins.into_iter().enumerate() {
             let Some(from) = origin else { continue };
             let now = self.windows[index].body;
