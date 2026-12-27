@@ -470,3 +470,23 @@ fn populated_window_search_keeps_the_end_visible() {
     assert!(inside(shown.ink, scene.palette_bounds()));
     assert_eq!(shown.lost, 0);
 }
+
+#[test]
+fn header_distinguishes_an_unresponsive_window_from_a_confirmed_exit() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(scene.width, scene.height).unwrap();
+    scene.retire_leaf(1, &mut damage).unwrap();
+    let header = scene.clipboard_notice_bounds();
+    let check = |scene: &Scene, expected: &str, stale: &str| {
+        let texts = drawn(scene);
+        assert!(texts
+            .iter()
+            .any(|t| t.text == expected && inside(t.ink, header)));
+        assert!(!texts
+            .iter()
+            .any(|t| t.text == stale && t.ink.intersects(header)));
+    };
+    check(&scene, UI.not_responding, UI.app_stopped);
+    scene.app_stopped(1);
+    check(&scene, UI.app_stopped, UI.not_responding);
+}
