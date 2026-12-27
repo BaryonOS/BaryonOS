@@ -1190,187 +1190,187 @@
     "adaptive.label": {
       "text": "Proposition de conception",
       "source": "29e39e3f",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.title": {
       "text": "Essayez un paramètre sur un ordinateur portable fictif",
       "source": "7987a974",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.intro": {
-      "text": "Au premier démarrage, le pilote automatique associerait le portable à une catégorie de matériel prise en charge. Changez ici de tâche ou de pilote. Cet exemple n’analyse ni ne modifie jamais votre appareil.",
+      "text": "Au premier démarrage, le pilote automatique associerait l’ordinateur portable à une catégorie de matériel prise en charge. Changez ici de tâche ou de pilote. Cet exemple n’analyse ni ne modifie jamais votre appareil.",
       "source": "c86e0da8",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.workload": {
       "text": "Tâche en cours",
       "source": "4584870a",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.call": {
       "text": "Appel vidéo",
       "source": "7b79b4f6",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.export": {
       "text": "Exportation de photos",
       "source": "be931ace",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.driver": {
       "text": "Vérification du matériel et du pilote",
       "source": "bd287cae",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.ready": {
-      "text": "Portable pris en charge, pilote 1",
+      "text": "Ordinateur portable pris en charge, pilote 1",
       "source": "7e6203ab",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.failed": {
       "text": "Le pilote 1 refuse la modification",
       "source": "20f6370b",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.updated": {
       "text": "Pilote mis à jour vers la version 2",
       "source": "e3ca96b5",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.unknown": {
-      "text": "Portable non reconnu",
+      "text": "Ordinateur portable non reconnu",
       "source": "cc79b710",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.access": {
       "text": "Vos choix d’accessibilité",
       "source": "e336794b",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.large": {
       "text": "Texte agrandi",
       "source": "13b39463",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.motion": {
       "text": "Réduction des animations",
       "source": "1fd516a5",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.current": {
       "text": "Paramètre actif",
       "source": "a856c738",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.candidate": {
       "text": "Paramètre proposé",
       "source": "4f6b9f8c",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.baseline": {
       "text": "Répartition standard du temps processeur",
       "source": "1bfe9776",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.responsive": {
       "text": "Réserver du temps processeur à l’appel",
       "source": "36171a3a",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.batch": {
       "text": "Autoriser davantage de tâches en arrière-plan",
       "source": "8807a781",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.none": {
       "text": "Aucune proposition compatible",
       "source": "0e7b1c2c",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.callReason": {
       "text": "Un appel exige une réponse rapide. Le pilote automatique différerait les tâches en arrière-plan pendant que vous parlez.",
       "source": "328e5d30",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.exportReason": {
       "text": "Exporter de nombreuses photos prend du temps. Le pilote automatique accorderait à l’exportation une plus grande part du temps processeur disponible.",
       "source": "8ca31aed",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.allow": {
       "text": "Autoriser uniquement cet essai dans l’exemple",
       "source": "81640146",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.try": {
       "text": "Essayer le paramètre",
       "source": "e1aba2e9",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.decline": {
       "text": "Conserver le paramètre standard",
       "source": "82dbeac1",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.keep": {
       "text": "Conserver pour cette tâche",
       "source": "acfcb90e",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.undo": {
       "text": "Annuler la modification",
       "source": "23df86f6",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.reset": {
       "text": "Relancer l’exemple",
       "source": "ed2a2256",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.proposal": {
       "text": "Le paramètre standard reste actif tant que vous n’acceptez pas de faire un essai.",
       "source": "7738c4e6",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.trial": {
       "text": "Essai en cours. Vos choix d’accessibilité restent en vigueur. Conservez la modification ou annulez-la.",
       "source": "c5800e78",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.fallback": {
       "text": "Le pilote a refusé l’essai. Le paramètre standard est de nouveau actif.",
       "source": "0b7c6efc",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.stale": {
       "text": "La recommandation pour le pilote 1 ne s’applique plus. Conservez le paramètre standard en attendant la vérification d’une nouvelle correspondance.",
       "source": "2e623e72",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.unsupported": {
-      "text": "Le pilote automatique ne dispose d’aucune correspondance vérifiée pour ce portable. Le paramètre standard reste actif.",
+      "text": "Le pilote automatique n’a trouvé aucune configuration vérifiée pour cet ordinateur portable. Le paramètre standard reste actif.",
       "source": "1e4273a7",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.kept": {
       "text": "Paramètre conservé uniquement pour cette tâche et ce pilote. Vous pouvez encore annuler la modification.",
       "source": "a5201827",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.declined": {
       "text": "Essai refusé. Rien n’a changé.",
       "source": "5645b6a1",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.undone": {
       "text": "Paramètre standard rétabli. Vos choix d’accessibilité restent inchangés.",
       "source": "cd2814d7",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "adaptive.limits": {
       "text": "Changer de tâche ou de pilote met fin à cet essai. Le pilote automatique doit respecter vos choix d’accessibilité et maintenir les protections du système.",
       "source": "dcabc564",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "day.label": {
       "text": "Une journée avec Baryon OS",
