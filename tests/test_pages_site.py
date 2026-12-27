@@ -263,7 +263,7 @@ class PagesSiteTests(unittest.TestCase):
         for path, content in self.pages.items():
             route = "/" + path.parent.relative_to(SITE).as_posix().strip(".") + "/"
             route = route.replace("//", "/")
-            expected = "/contribute/" if route == "/docs/contribute/" else route
+            expected = route.replace("/docs/contribute/", "/contribute/")
             with self.subTest(route=route):
                 self.assertEqual(content.count('<link rel="canonical"'), 1)
                 self.assertIn(f'<link rel="canonical" href="{site}{expected}">', content)
@@ -316,6 +316,18 @@ class PagesSiteTests(unittest.TestCase):
                     expected.append(f"/assets/search{suffix}.js?v=site-search-3")
                 self.assertEqual([s["src"] for s in executable], expected)
 
+    def test_former_contribution_address_leads_to_each_local_destination(self):
+        for language in self.builder.active_languages():
+            with self.subTest(language=language.code):
+                prefix = SITE / language.prefix.strip("/")
+                page = self.pages[prefix / "docs/contribute/index.html"]
+                self.assertIn(f'<html lang="{language.code}"', page)
+                self.assertRegex(page, f'<a class="btn" href="{language.prefix}/contribute/">[^<]+<svg')
+                self.assertIn(prefix / "contribute/index.html", self.pages)
+                if not language.english:
+                    self.assertNotIn(self.builder.read_messages("en")["moved.description"]["text"], page)
+                    self.assertNotIn("Contribute has moved", page)
+
     def test_sitemap_lists_each_page_except_the_moved_one(self):
         assets = self.builder.render_assets()
         sitemap = assets[SITE / "sitemap.xml"]
@@ -324,7 +336,8 @@ class PagesSiteTests(unittest.TestCase):
         for path in self.pages:
             route = "/" + path.parent.relative_to(SITE).as_posix().strip(".") + "/"
             routes.add(route.replace("//", "/"))
-        routes.discard("/docs/contribute/")
+        for language in self.builder.active_languages():
+            routes.discard(language.url("/docs/contribute/"))
         listed = {line.split("<loc>")[1].split("</loc>")[0] for line in sitemap.splitlines() if "<loc>" in line}
         self.assertEqual(listed, {site + route for route in routes})
         self.assertIn(f"Sitemap: {site}/sitemap.xml", assets[SITE / "robots.txt"])
@@ -523,7 +536,15 @@ class LanguageTests(unittest.TestCase):
 
     def use_temporary_site(self):
         self.builder.SITE = self.root / "site"
-        self.builder.DOCS_OUTPUT = self.builder.SITE / "docs"
+
+    def test_old_address_requires_a_local_destination_and_verified_copy(self):
+        messages = {"nav.contribute": "Meedoen", "contribute.description": "Deel ervaringen."}
+        self.messages("nl", messages)
+        self.assertIsNone(self.page("/nl/docs/contribute/"))
+        self.fragment("nl", "contribute.html")
+        self.assertIn('href="/nl/contribute/">Meedoen', self.page("/nl/docs/contribute/"))
+        self.messages("nl", {"nav.contribute": "Meedoen"})
+        self.assertIsNone(self.page("/nl/docs/contribute/"))
 
     def test_translated_pages_use_the_language_prefix_and_metadata(self):
         routes = {

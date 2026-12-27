@@ -11,7 +11,6 @@ from string import Template
 
 SOURCE = Path(__file__).resolve().parent
 SITE = SOURCE.parent / "pages"
-DOCS_OUTPUT = SITE / "docs"
 LOCALES = SOURCE / "locales"
 # The published host name is the one GitHub Pages serves, kept in one place.
 SITE_URL = "https://" + (SITE / "CNAME").read_text(encoding="utf-8").strip()
@@ -156,7 +155,7 @@ class Language:
                 text = text[header.end():]
             self.bodies[route] = icons(text)
         self.routes = {*self.bodies, "/docs/"}
-        if self.english:
+        if "/contribute/" in self.bodies and {"nav.contribute", "contribute.description"} <= self.translated.keys():
             self.routes.add("/docs/contribute/")
         if self.bodies.keys() == FRAGMENTS.keys() and SEARCH_MESSAGES <= self.translated.keys():
             self.routes.add("/search/")
@@ -585,17 +584,21 @@ def render_language(language, languages):
             scripts=[search_script(language) + "?v=site-search-3"] if name == "search" else [],
             body=body.strip(),
         )
-    if language.english:
-        pages[DOCS_OUTPUT / "contribute" / "index.html"] = render_page(
+    if "/docs/contribute/" in language.routes:
+        destination = language.url("/contribute/")
+        title = text("moved.title" if "moved.title" in language.translated else "nav.contribute")
+        description = html("moved.description" if "moved.description" in language.translated else "contribute.description")
+        link = html("moved.link" if "moved.link" in language.translated else "nav.contribute")
+        pages[output / "docs" / "contribute" / "index.html"] = render_page(
             template, language, languages,
             route="/docs/contribute/",
-            canonical="/contribute/",
-            title=html("page.title", title=text("moved.title")),
-            heading=html("moved.title"),
-            description=html("moved.description"),
+            canonical=destination,
+            title=html("page.title", title=title),
+            heading=escape(title),
+            description=description,
             body=simple_page(
-                html("moved.title"), html("moved.text"),
-                f'<p><a class="btn" href="/contribute/">{html("moved.link")}[[i-fwd]]</a></p>',
+                escape(title), html("moved.text") if "moved.text" in language.translated else description,
+                f'<p><a class="btn" href="{destination}">{link}[[i-fwd]]</a></p>',
             ),
         )
     for slug in TOPICS:
