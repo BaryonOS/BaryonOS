@@ -1918,6 +1918,286 @@
       "text": "Restore the example",
       "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
       "critical": false
+    },
+    "project.label": {
+      "text": "Interactive design proposal",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.title": {
+      "text": "One report, one project",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.intro": {
+      "text": "Write a report, count what you found on the beach and present the results. Why open a different app for each step?",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.scope": {
+      "text": "This example uses fictional data. Nothing is sent or saved to disk. Reloading clears your changes.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
+    },
+    "project.evidence": {
+      "text": "In a separate Baryon OS test image, Files can save protected text and restore an earlier version with permission. The combined editor below is a website example. Bringing these tools together in the everyday desktop is still a goal.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
+    },
+    "project.name": {
+      "text": "Beach clean-up",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.tool": {
+      "text": "Choose a tool",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.text": {
+      "text": "Write",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.table": {
+      "text": "Table and chart",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.image": {
+      "text": "Photo",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.audio": {
+      "text": "Sound",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.slides": {
+      "text": "Presentation",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.history": {
+      "text": "Versions",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.share": {
+      "text": "Sharing",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.opening": {
+      "text": "Opening sentence",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.first": {
+      "text": "We cleaned the beach beside the dunes.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.second": {
+      "text": "At low tide we searched the shore for litter.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.closing": {
+      "text": "Conclusion",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.third": {
+      "text": "We found litter along the path.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.fourth": {
+      "text": "We need another bin near the dunes.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.addTable": {
+      "text": "Add the count to the report",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.bottles": {
+      "text": "Bottles",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.bags": {
+      "text": "Plastic bags",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.total": {
+      "text": "Total items",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.chart": {
+      "text": "Show a bar chart",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.addImage": {
+      "text": "Add the dune photo",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.alt": {
+      "text": "A dune by the sea",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.mono": {
+      "text": "Black and white",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.zoom": {
+      "text": "Crop to the centre",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.addAudio": {
+      "text": "Add a simulated wave sound",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.length": {
+      "text": "Clip length in seconds",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.level": {
+      "text": "Volume (%)",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.play": {
+      "text": "Play the clip",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.stop": {
+      "text": "Stop playback",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.unavailable": {
+      "text": "Sound playback is unavailable here.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.slide": {
+      "text": "Slide",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.results": {
+      "text": "Results",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.empty": {
+      "text": "Add a count in the table or a photo to illustrate the results.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.revision": {
+      "text": "Last saved version",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.version": {
+      "text": "View a saved version",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.restore": {
+      "text": "Restore as a new version",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.warning": {
+      "text": "Restoring replaces unsaved changes. Earlier saves stay available. Sharing settings do not change.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
+    },
+    "project.grant": {
+      "text": "Let a classmate view the latest saved version",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
+    },
+    "project.guest": {
+      "text": "What your classmate sees",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.private": {
+      "text": "Access is off. Your classmate cannot open the report here.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.rights": {
+      "text": "The classmate can read each new save. Drafts and older versions stay private. Ending access cannot erase copies already made.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
+    },
+    "project.save": {
+      "text": "Save version",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.interrupt": {
+      "text": "Simulate an interrupted save",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.resume": {
+      "text": "Resume saving",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.saved": {
+      "text": "Saved in this example.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.edited": {
+      "text": "The draft has changed.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.interrupted": {
+      "text": "Saving stopped. Your draft is waiting. The previous version is still available.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.restored": {
+      "text": "The earlier content is back in a new version.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.draft": {
+      "text": "Your draft",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.tools": {
+      "text": "Try the tools with JavaScript enabled. The report below uses the example figures.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": false
+    },
+    "project.sentence": {
+      "text": "Add a sentence using made-up details only. Do not enter personal information.",
+      "context": "A fictional beach report in the BYUF website example.",
+      "critical": true
     }
   }
 }

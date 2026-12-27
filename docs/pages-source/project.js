@@ -1,0 +1,155 @@
+(() => {
+  "use strict";
+  const get = name => document.getElementById("project-" + name);
+  const tool = get("tool"), status = get("status"), version = get("version");
+  const editors = [...get("controls").querySelectorAll("[data-editor]")];
+  const fields = editors.slice(0, 4).flatMap(panel => [...panel.querySelectorAll("input, select, textarea")]);
+
+  function snapshot() {
+    return Object.fromEntries(fields.map(field => [
+      field.id.slice("project-".length), field.type === "checkbox" ? field.checked : field.value,
+    ]));
+  }
+  get("sentence").value = "";
+  const versions = [snapshot()];
+  let pending = null;
+
+  function report(state) {
+    status.dataset.state = state;
+    status.textContent = status.dataset[state];
+  }
+
+  function content() {
+    if (tool.value === "history") return versions[version.selectedIndex];
+    if (tool.value === "share") return get("share").checked ? versions.at(-1) : null;
+    return pending || snapshot();
+  }
+
+  // A short swell of generated noise, created only after a playback gesture.
+  const play = get("play");
+  let audio, sound;
+  function stop() {
+    if (!sound) return;
+    sound.onended = null;
+    sound.stop();
+    sound.disconnect();
+    sound = null;
+    play.setAttribute("aria-pressed", "false");
+    play.textContent = play.dataset.play;
+  }
+  play.onclick = () => {
+    if (sound) return stop();
+    const data = content();
+    if (!data?.audio) return;
+    try {
+      audio ??= new AudioContext();
+      const clip = audio.createBuffer(1, audio.sampleRate * Number(data.length), audio.sampleRate);
+      const samples = clip.getChannelData(0);
+      let noise = 0;
+      for (let i = 0; i < samples.length; i++) {
+        noise = 0.96 * noise + 0.04 * (Math.random() * 2 - 1);
+        samples[i] = noise * Math.sin(Math.PI * i / samples.length) * Number(data.level) / 100;
+      }
+      sound = audio.createBufferSource();
+      sound.buffer = clip;
+      sound.connect(audio.destination);
+      sound.onended = stop;
+      sound.start();
+      play.setAttribute("aria-pressed", "true");
+      play.textContent = play.dataset.stop;
+    } catch {
+      sound = null;
+      play.textContent = play.dataset.unavailable;
+    }
+  };
+
+  function render() {
+    stop();
+    for (const editor of editors) editor.hidden = editor.dataset.editor !== tool.value;
+    for (const field of fields) {
+      const kind = field.closest("[data-editor]").dataset.editor;
+      field.disabled = !!pending || (kind !== "text" && field !== get(kind) && !get(kind).checked);
+    }
+    const editing = ["text", "table", "image", "audio"].includes(tool.value);
+    get("save").hidden = get("interrupt").hidden = !editing || !!pending;
+    get("resume").hidden = !pending;
+    get("restore").disabled = !!pending;
+    get("draft").hidden = !editing;
+    get("guest").hidden = tool.value !== "share";
+
+    const data = content();
+    get("preview").hidden = !data;
+    get("private").hidden = !!data;
+    if (!data) {
+      get("sentence-text").textContent = "";
+      return;
+    }
+    const slide = tool.value === "slides" && get("slide").value;
+    const title = get("name");
+    title.textContent = slide === "2" ? title.dataset.results : title.dataset.name;
+    for (const key of ["opening", "closing"]) {
+      const line = get(key + "-text");
+      line.textContent = get(key).options[data[key]].text;
+      line.hidden = slide === "2";
+    }
+    get("sentence-text").textContent = data.sentence;
+    get("sentence-text").hidden = !data.sentence || slide === "2";
+    get("empty").hidden = slide !== "2" || data.table || data.image;
+    get("photo").hidden = !data.image;
+    get("picture").dataset.mono = data.mono;
+    get("picture").dataset.zoom = data.zoom;
+    get("counts").hidden = !data.table || slide === "1";
+    get("count-a").textContent = data.bottles;
+    get("count-b").textContent = data.bags;
+    get("total").textContent = Number(data.bottles) + Number(data.bags);
+    const chart = get("chart-view");
+    chart.hidden = get("counts").hidden || !data.chart;
+    const [a, b] = chart.querySelectorAll("meter");
+    a.value = data.bottles;
+    b.value = data.bags;
+    get("audio-view").hidden = !data.audio;
+    get("duration").textContent = data.length;
+    get("volume").textContent = data.level;
+  }
+
+  function save(data, state) {
+    versions.push(data);
+    version.add(new Option(String(versions.length)));
+    get("revision").textContent = versions.length;
+    pending = null;
+    report(state);
+    render();
+  }
+
+  for (const field of fields) field.oninput = () => {
+    report("edited");
+    render();
+  };
+  for (const field of [tool, version, get("slide"), get("share")]) field.onchange = render;
+  get("save").onclick = () => save(snapshot(), "saved");
+  get("interrupt").onclick = () => {
+    pending = snapshot();
+    report("interrupted");
+    render();
+    get("resume").focus();
+  };
+  get("resume").onclick = () => {
+    if (pending) save(pending, "saved");
+    tool.focus();
+  };
+  get("restore").onclick = () => {
+    if (pending) return;
+    const prior = versions[version.selectedIndex];
+    for (const field of fields) {
+      const key = field.id.slice("project-".length);
+      if (field.type === "checkbox") field.checked = prior[key];
+      else field.value = prior[key];
+    }
+    tool.value = "text";
+    save(snapshot(), "restored");
+    tool.focus();
+  };
+  get("share").checked = false;
+  render();
+  get("controls").hidden = false;
+})();
