@@ -1355,3 +1355,31 @@ fn automatic_text_growth_leaves_room_to_reopen_calculator() {
     apply(&mut desk);
     assert_eq!(desk.scene.windows[1].body, initial);
 }
+
+#[test]
+fn text_growth_keeps_the_exchange_buffer_for_a_closed_calculator() {
+    let mut desk = Desk::with_epochs(1920, 1080, 1, &[17, 29, 41, 53, 65]);
+    for index in [0, 1] {
+        desk.scene.close_leaf(index, &mut desk.damage).unwrap();
+    }
+    desk.scene.select(3).unwrap();
+    let frame = desk.scene.frame(3);
+    let body = desk.scene.windows[3].body;
+    let (x, y) = (
+        frame.x + frame.width as i32 - 1,
+        frame.y + frame.height as i32 - 1,
+    );
+    desk.pointer(x, y, true, true);
+    let at = (x + 750 - body.width as i32, y + 400 - body.height as i32);
+    desk.pointer(at.0, at.1, false, true);
+    desk.pointer(at.0, at.1, false, false);
+    settle(&mut desk);
+    let sized = desk.scene.windows[3].body;
+    assert_eq!((sized.width, sized.height), (750, 400));
+    confirmed_size(&mut desk, 200);
+    desk.scene.settle_board(false, &mut desk.damage);
+    settle(&mut desk);
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+}

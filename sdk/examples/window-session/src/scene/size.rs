@@ -222,9 +222,10 @@ impl Scene {
     /// Whether every window can still go back to its own size after these have
     /// grown. The old picture stays in the store until the new one is whole.
     pub(super) fn can_go_back(&self, grown: &[(usize, Rect)], placed: bool) -> bool {
-        self.backing_needed(grown, placed) <= MAX_PIXELS
+        let (pixels, exchange) = self.backing_needed(grown, placed);
+        pixels + exchange <= MAX_PIXELS
     }
-    fn backing_needed(&self, grown: &[(usize, Rect)], placed: bool) -> usize {
+    fn backing_needed(&self, grown: &[(usize, Rect)], placed: bool) -> (usize, usize) {
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
         for i in (0..self.active_count).filter(|&i| {
             // A window that is about to open again has no pixels yet.
@@ -246,7 +247,7 @@ impl Scene {
                 }
             }
         }
-        total + back
+        (total, back)
     }
     /// Asks for another size. `false` when the window stays as it is: it cannot
     /// change, there is no room, or the app has not answered the last question.
@@ -581,7 +582,8 @@ impl Scene {
         if origins.iter().all(Option::is_none) {
             return;
         }
-        let mut needed = self.backing_needed(&[], false) - reclaimed;
+        let (pixels, mut exchange) = self.backing_needed(&[], false);
+        let mut needed = pixels - reclaimed;
         // Automatic growth must not take the room needed to reopen an app.
         // Explicit resizes can still use the pixels of a closed window.
         for index in 0..self.active_count {
@@ -596,11 +598,16 @@ impl Scene {
                 } else {
                     0
                 };
-                needed += area(body)
-                    .max(area(self.default_body(index)))
-                    .saturating_sub(held);
+                let start = area(self.default_body(index));
+                needed += area(body).max(start).saturating_sub(held);
+                // Reopening may raise the shared exchange buffer above the
+                // largest one needed by windows that are still open.
+                if resizable(index) {
+                    exchange = exchange.max(start);
+                }
             }
         }
+        needed += exchange;
         for (index, origin) in origins.into_iter().enumerate() {
             let Some(from) = origin else { continue };
             let now = self.windows[index].body;
