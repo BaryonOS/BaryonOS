@@ -235,6 +235,8 @@ const NO_LANE: Lane = Lane {
 
 struct Runtime {
     lanes: [Lane; 2],
+    #[cfg(feature = "native-window-session-installer")]
+    target_sector_mismatch: bool,
     // Only token::erase can confirm an installed disk for the initial grants.
     #[cfg(feature = "native-window-session")]
     confirmed: Option<boot_protocol::boot_disk::Drive>,
@@ -282,6 +284,8 @@ struct Runtime {
 }
 static mut RUNTIME: Runtime = Runtime {
     lanes: [NO_LANE, NO_LANE],
+    #[cfg(feature = "native-window-session-installer")]
+    target_sector_mismatch: false,
     #[cfg(feature = "native-window-session")]
     confirmed: None,
     target_writes: false,
@@ -2959,6 +2963,10 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     #[cfg(feature = "native-window-session-installer")]
     if installing() {
         install::prepare_copy(&mut runtime().lanes[1]);
+        // Never substitute a different disk for the refused NVMe target.
+        if runtime().target_sector_mismatch {
+            return;
+        }
     }
     #[cfg(feature = "native-window-session-net")]
     if runtime().lanes[0].nvme.is_some() {

@@ -75,6 +75,10 @@ mod check {
             object_key: u64::MAX,
         }
     }
+    pub(in super::super::super) fn target_sector_mismatch() -> bool {
+        runtime().target_sector_mismatch
+    }
+
     /// Sectors of the target, when that disk works.
     pub(in super::super::super) fn sectors() -> Option<u64> {
         let lane = &runtime().lanes[0];

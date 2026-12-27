@@ -582,7 +582,7 @@ fn every_screen() -> Vec<Installer> {
     hear(&mut many, Message::TooMany(1));
     all.push(many);
     // Every reason, also with a line about a restart that did not begin.
-    for reason in 0..=10 {
+    for reason in (0..=10).chain([128]) {
         for refused in [false, true] {
             let mut cannot = Installer::new();
             hear(&mut cannot, Message::Cannot(reason));
@@ -600,6 +600,11 @@ fn every_screen() -> Vec<Installer> {
     let mut none = Installer::new();
     hear(&mut none, Message::NoDrives(1));
     all.push(none);
+    let both = matching_media();
+    all.push(installer(&both));
+    let mut code = installer(&both);
+    act(&mut code, Control::Code);
+    all.push(code);
     let mut complete = working();
     hear(&mut complete, Message::Complete);
     complete.restart_refused();
@@ -620,7 +625,7 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
     let codes = [
         "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C0",
     ];
-    for (reason, code) in codes.into_iter().enumerate() {
+    for (reason, code) in codes.into_iter().enumerate().chain([(128, "D2")]) {
         let mut installer = Installer::new();
         installer.receive(false, TAG, &Message::Cannot(reason as u8).encode());
         let Screen::Cannot(why) = installer.screen() else {
@@ -639,6 +644,9 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
         assert_eq!(installer.focus(), Some(Control::Shutdown));
         let shown = texts(&installer).join(" ");
         assert!(shown.contains(&format!("Code for help: {code}")), "{shown}");
+        if code == "D2" {
+            assert!(shown.contains("4096") && shown.contains("512"), "{shown}");
+        }
         // Nobody asked a drive anything, so no drive is said not to answer.
         assert!(!shown.contains("does not answer"), "{shown}");
         // Three reasons concern a chip that can hold the key of somebody's files.
@@ -684,6 +692,28 @@ fn the_first_power_request_owns_the_screen_until_init_answers() {
         assert!(act(&mut installer, other).is_some());
         assert_eq!(installer.unrestarted(), None);
     }
+}
+
+#[test]
+fn matching_installation_drives_are_explained_and_neither_can_be_chosen() {
+    let mut page = installer(&matching_media());
+    assert_eq!(page.focus(), Some(Control::Shutdown));
+    let Screen::Cannot(reason) = page.screen() else {
+        panic!()
+    };
+    assert_eq!(reason.code(), "D3");
+    page.controls(|control| assert!(!matches!(control, Control::Drive(_) | Control::Install)));
+    act(&mut page, Control::Code);
+    assert_eq!(page.screen(), Screen::Code(reason));
+}
+
+fn matching_media() -> [Drive; 2] {
+    let mut drives = [mixed()[0], blank()];
+    for drive in &mut drives {
+        drive.medium = true;
+        drive.entry = None;
+    }
+    drives
 }
 
 #[test]
