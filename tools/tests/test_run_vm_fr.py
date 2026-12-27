@@ -36,6 +36,23 @@ class VmFrProfile(unittest.TestCase):
         self.assertEqual(option_values(self.args, "-accel"), ["tcg,thread=single"])
         self.assertEqual(option_values(self.args, "-m"), ["8192M"])
 
+    def test_installer_replaces_only_boot_media_and_console(self):
+        for memory in run_vm_fr.MEMORY_CHOICES:
+            with self.subTest(memory=memory):
+                default = run_vm_fr.qemu_args("qemu-system-x86_64", RUN_REL, SOCKET_REL, memory)
+                actual = run_vm_fr.qemu_args("qemu-system-x86_64", RUN_REL, SOCKET_REL, memory, installer=True)
+                serial = default.index("-serial")
+                self.assertEqual(default[serial + 1], "stdio")
+                default[serial + 1:serial + 2] = [f"file:{RUN_REL}/serial.txt", "-qmp", "stdio"]
+                boot = default.index(f"if=virtio,index=0,format=raw,readonly=on,file=fat:{RUN_REL}/esp")
+                default[boot:boot + 1] = [
+                    f"if=none,id=medium,format=raw,file={RUN_REL}/medium.img",
+                    "-device", "qemu-xhci,id=usb,addr=0x9",
+                    "-device", "usb-storage,id=stick,bus=usb.0,drive=medium,removable=on,bootindex=0",
+                ]
+                self.assertEqual(actual, default)
+                self.assertIn("virtio-blk-pci,drive=system,addr=0x5,disable-legacy=on,serial=NOS-VMFR-SYSTEM", actual)
+
     def test_memory_option_is_pinned(self):
         args = run_vm_fr.qemu_args("qemu-system-x86_64", RUN_REL, SOCKET_REL, 2048)
         self.assertEqual(option_values(args, "-m"), ["2048M"])
