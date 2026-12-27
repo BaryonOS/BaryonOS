@@ -454,7 +454,7 @@ def search_entries(language):
         {
             "title": language.text("nav.contribute"),
             "route": "/contribute/",
-            "summary": language.text("search.contribute.summary" if language.english else "contribute.description"),
+            "summary": language.text("contribute.description"),
             "text": source_text(language.bodies["/contribute/"]),
         },
     ]
@@ -585,7 +585,7 @@ def render_language(language, languages, assets):
         destination = language.url("/contribute/")
         title = text("moved.title" if "moved.title" in language.translated else "nav.contribute")
         description = html("moved.description" if "moved.description" in language.translated else "contribute.description")
-        link = html("moved.link" if "moved.link" in language.translated else "nav.contribute")
+        link = html("nav.contribute")
         pages[output / "docs" / "contribute" / "index.html"] = render_page(
             template, language, languages,
             route="/contribute/",

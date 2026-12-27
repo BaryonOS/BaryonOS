@@ -881,6 +881,21 @@
       "text": "Recherchez des fonctionnalités, des résultats de tests et des informations techniques sur le site de Baryon OS.",
       "source": "98d737e0",
       "status": "ai-verified"
+    },
+    "moved.title": {
+      "text": "Une nouvelle adresse pour la page « Participer »",
+      "source": "16cd58ab",
+      "status": "ai-verified"
+    },
+    "moved.description": {
+      "text": "Les différentes façons de participer sont désormais présentées sur une page dédiée, en dehors de la documentation.",
+      "source": "ad799638",
+      "status": "ai-verified"
+    },
+    "moved.text": {
+      "text": "Il existe désormais une seule page pour toutes les personnes qui souhaitent participer.",
+      "source": "7c10756f",
+      "status": "ai-verified"
     }
   }
 }

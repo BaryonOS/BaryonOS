@@ -881,6 +881,21 @@
       "text": "Durchsuche die Website von Baryon OS nach Funktionen, Testergebnissen und technischen Informationen.",
       "source": "98d737e0",
       "status": "ai-verified"
+    },
+    "moved.title": {
+      "text": "Die Seite „Mitwirken“ ist umgezogen",
+      "source": "16cd58ab",
+      "status": "ai-verified"
+    },
+    "moved.description": {
+      "text": "Wie du mitwirken kannst, erfährst du jetzt auf einer eigenen Seite außerhalb der Dokumentation.",
+      "source": "ad799638",
+      "status": "ai-verified"
+    },
+    "moved.text": {
+      "text": "Für alle, die mitmachen möchten, gibt es jetzt eine gemeinsame Seite.",
+      "source": "7c10756f",
+      "status": "ai-verified"
     }
   }
 }

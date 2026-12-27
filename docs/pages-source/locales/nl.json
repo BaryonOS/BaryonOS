@@ -122,11 +122,6 @@
       "source": "7c10756f",
       "status": "ai-verified"
     },
-    "moved.link": {
-      "text": "Meehelpen",
-      "source": "2cba40c2",
-      "status": "ai-verified"
-    },
     "not_found.title": {
       "text": "Pagina niet gevonden",
       "source": "a469ab4c",
@@ -890,6 +885,16 @@
     "search.description": {
       "text": "Zoek op de website van Baryon OS naar functies, testresultaten en technische informatie.",
       "source": "98d737e0",
+      "status": "ai-verified"
+    },
+    "moved.title": {
+      "text": "Meehelpen is verhuisd",
+      "source": "16cd58ab",
+      "status": "ai-verified"
+    },
+    "moved.description": {
+      "text": "Je vindt de mogelijkheden om mee te helpen nu op een eigen pagina buiten de documentatie.",
+      "source": "ad799638",
       "status": "ai-verified"
     }
   }

@@ -349,6 +349,9 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(language=language.code):
                 prefix = SITE / language.prefix.strip("/")
                 page = self.pages[prefix / "docs/contribute/index.html"]
+                for key in ("moved.title", "moved.description", "moved.text"):
+                    self.assertIn(key, language.translated)
+                    self.assertIn(language.html(key), page)
                 self.assertIn(f'<html lang="{language.code}"', page)
                 self.assertRegex(page, f'<a class="btn" href="{language.prefix}/contribute/">[^<]+<svg')
                 destination = self.pages[prefix / "contribute/index.html"]
