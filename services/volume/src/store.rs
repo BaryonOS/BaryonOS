@@ -242,6 +242,21 @@ impl Store {
         self.epoch = next_epoch();
     }
 
+    fn initial_record_pages() -> u32 {
+        record_at(FIRST_NEW).0 + 1
+    }
+
+    /// Only the page after the last used one can be new. Check before creating
+    /// the first root as well as when staging on an existing volume.
+    pub(crate) fn can_stage(&self, document: u32, formatted: bool) -> bool {
+        let pages = if formatted {
+            self.table.root.records
+        } else {
+            Self::initial_record_pages()
+        };
+        record_at(document).0 <= pages
+    }
+
     /// Make an empty volume. The caller knows that the range may be overwritten.
     pub fn create(
         &mut self,
@@ -274,7 +289,7 @@ impl Store {
         Making::Writing.write(disk)?;
         // The records up to the first new document, and one free map page.
         let mut change = Change::new(&self.table.root);
-        for page in 0..=record_at(FIRST_NEW).0 {
+        for page in 0..Self::initial_record_pages() {
             self.page = [0; CHUNK];
             self.write_page(disk, &mut change, page, false)?;
         }
@@ -458,10 +473,51 @@ impl Store {
             Ok(_) => Status::Io,
             Err(status) => status,
         };
+        Err(self.record_error(status))
+    }
+
+    fn record_error(&mut self, status: Status) -> Status {
         if self.health != Health::Uncertain {
             self.health = Health::Damaged;
         }
-        Err(status)
+        status
+    }
+
+    /// A collection can be removed only after checking the current personal records.
+    pub(crate) fn collection_in_use(
+        &mut self,
+        disk: &mut impl Disk,
+        index: usize,
+    ) -> Result<bool, Status> {
+        if !(1..=COLLECTIONS).contains(&index) {
+            return Err(Status::Range);
+        }
+        match self.health {
+            Health::Uncertain => return Err(Status::Unknown),
+            Health::Damaged => return Err(Status::Corrupt),
+            Health::Good | Health::Unclean => {}
+        }
+        for page in 0..self.table.root.records {
+            match self.load(disk, page) {
+                Ok(Found::Current) => {}
+                Ok(Found::CurrentUnclean) => self.health = Health::Unclean,
+                Ok(Found::Recovered | Found::Unread) => return Err(self.record_error(Status::Io)),
+                Err(status) => return Err(self.record_error(status)),
+            }
+            let first = page * RECORDS_PER_PAGE;
+            for document in first..(first + RECORDS_PER_PAGE).min(self.layout.documents) {
+                if (PER_DOMAIN as u32..FIRST_NEW).contains(&document) {
+                    continue;
+                }
+                let bytes = &self.page[record_at(document).1];
+                let record = Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
+                    .map_err(|status| self.record_error(status))?;
+                if usize::from(record.collection) == index {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// `true`: from the place that the root does not name.
@@ -604,8 +660,7 @@ impl Store {
             return Err(Status::Range);
         }
         self.ready(disk)?;
-        // Only the page after the last used one can be new.
-        if record_at(document).0 > self.table.root.records {
+        if !self.can_stage(document, true) {
             return Err(Status::Range);
         }
         let record = self.record_to_change(disk, document)?;

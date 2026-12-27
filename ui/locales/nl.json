@@ -1843,6 +1843,21 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_extend": {
+   "text": "Tijd bijna om. F3: +10 min",
+   "source": "2b3f36e0",
+   "status": "machine-translated"
+  },
+  "recovery_extended": {
+   "text": "10 minuten extra.",
+   "source": "f5b20265",
+   "status": "machine-translated"
+  },
+  "recovery_retry": {
+   "text": "Geen extra tijd. Probeer opnieuw.",
+   "source": "826d6ff9",
+   "status": "machine-translated"
+  },
   "recovery_making": {
    "text": "Je herstelsleutel wordt gemaakt",
    "source": "9acfdeb9",
@@ -2899,9 +2914,9 @@
    "status": "ai-verified"
   },
   "sheets_gone_reference": {
-   "text": "verwijzing naar een verwijderde cel",
+   "text": "verwijzing naar verwijderde cel",
    "source": "0cab132f",
-   "status": "ai-verified"
+   "status": "machine-translated"
   },
   "sheets_unclear_comma": {
    "text": "onduidelijke komma; gebruik ;",

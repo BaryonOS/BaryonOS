@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "6d854b3952de3cfd70d7df5a904b6e0002536305",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-live-display",
+  "task": "Check a reopened app across display replacement",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a recovery VM the reopened Calculator responded to input after display replacement without another start. The same run exercised closure, reopening and a crash. This is fault injection on virtual hardware."
+}

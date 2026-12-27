@@ -3144,6 +3144,42 @@ impl<'a, T: Transport> Controller<'a, T> {
             _ => Ok(()),
         }
     }
+    /// Reuse only the explicit selection, never a query from another document.
+    fn find_selection(&mut self, reverse: bool) -> Result<(), Error> {
+        let Some(term) = self.clipboard_selection() else {
+            return Ok(());
+        };
+        // Match the Files query bound without ever taking a prefix. This
+        // limits each search to QUERY byte comparisons per input byte.
+        let len = term.len();
+        if len > crate::workspace::QUERY {
+            return Ok(());
+        }
+        let text = self.contents().ok_or(Error::InvalidUtf8)?.as_bytes();
+        let selection = text::selection(self.anchor, self.caret);
+        let mut matches = text.windows(len).enumerate();
+        let mut wrap = None;
+        while let Some((at, candidate)) = if reverse {
+            matches.next_back()
+        } else {
+            matches.next()
+        } {
+            if candidate != term.as_bytes() || (at < selection.end && at + len > selection.start) {
+                continue;
+            }
+            if (at < selection.start) == reverse {
+                wrap = Some(at);
+                break;
+            }
+            wrap.get_or_insert(at);
+        }
+        if let Some(at) = wrap {
+            self.caret_trailing = false;
+            self.anchor = at;
+            return self.move_caret(at + len, true);
+        }
+        Ok(())
+    }
     fn select_all(&mut self) {
         self.anchor = 0;
         self.caret = self.contents().map_or(0, str::len);
@@ -3746,6 +3782,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 } else {
                     Ok(())
                 };
+            }
+            if event.key == PhysicalKey::F && !alt && !logo {
+                return self.find_selection(shift);
             }
             if event.key == PhysicalKey::A && matches!(self.focus, Focus::Document) {
                 self.select_all();

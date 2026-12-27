@@ -897,8 +897,8 @@ fn run() -> ! {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
                     ShellCommand::Open(index) => scene.ask_open(index),
-                    ShellCommand::Type(key, shift) => {
-                        scene.type_into_front(key, shift, queues);
+                    ShellCommand::Type(key, modifiers) => {
+                        scene.type_into_front(key, modifiers, queues);
                     }
                     ShellCommand::RunQuantum => {
                         if Outgoing::new(CONTROL, &[quantum::RUN])

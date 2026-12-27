@@ -41,16 +41,39 @@ fn all_keyboard_usages_and_slots_are_classified_without_a_legacy_cutoff() {
         for usage in 0..=u8::MAX {
             let mut keys = [0; 6];
             keys[slot] = usage;
-            let parsed = KeyboardReport::parse(&report(0xa5, keys)).unwrap();
+            let parsed = KeyboardReport::parse(&report(0xa5, keys));
+            if (0xe0..=0xe7).contains(&usage) {
+                assert_eq!(parsed, Err(Error::DuplicateKey(usage)));
+                continue;
+            }
             let expected = match usage {
                 1 => Err(KeyboardStatus::Rollover),
                 2 => Err(KeyboardStatus::PostFail),
                 3 => Err(KeyboardStatus::Undefined),
                 _ => Ok(keys),
             };
-            assert_eq!(parsed.keys(), expected);
+            assert_eq!(parsed.unwrap().keys(), expected);
         }
     }
+}
+
+#[test]
+fn array_modifiers_cannot_change_held_shift_or_keys() {
+    let mut state = KeyboardState::new();
+    let held = report(2, [4, 0, 0, 0, 0, 0]);
+    state.update(&held).unwrap();
+    let before = state;
+    for modifiers in [2, 0] {
+        for key in [0, 1, 2, 3] {
+            let malformed = report(modifiers, [key, 0, 0, 0, 0, 0xe1]);
+            assert_eq!(state.update(&malformed), Err(Error::DuplicateKey(0xe1)));
+            assert_eq!(state, before);
+        }
+    }
+    assert_eq!(state.update(&held).unwrap(), KeyboardChanges::default());
+    let released = state.update(&[0; 8]).unwrap();
+    assert_eq!(released.modifiers_released, 2);
+    assert_eq!(released.released(), &[4]);
 }
 
 #[test]
