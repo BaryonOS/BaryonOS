@@ -160,7 +160,11 @@ fn selected_blocks_require_the_entire_current_project() {
     k.wrong = false;
     let last = s.0.len() - 1;
     s.0[last] ^= 1;
-    assert!(p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]).is_err());
+    // The footer no longer matches the trusted head.
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]),
+        Err(Error::Rollback)
+    );
     s.0[last] ^= 1;
     k.head = None;
     assert_eq!(
