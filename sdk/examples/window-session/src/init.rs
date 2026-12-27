@@ -142,9 +142,12 @@ fn tick() -> u64 {
 /// that is fatal.
 fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
     let m = Outgoing::new(CONTROL, payload).unwrap_or_else(|_| fail(5));
+    retry_send(|| native::send(to, &m))
+}
+fn retry_send(mut send: impl FnMut() -> Result<(), nieuw_os_sdk_runtime::Error>) -> bool {
     let start = tick();
     loop {
-        match native::send(to, &m) {
+        match send() {
             Ok(()) => return true,
             Err(e) if e.is_again() && tick() - start < app_exit::CONTROL_TICKS => {
                 let _ = native::yield_now();
@@ -824,9 +827,15 @@ fn run() -> ! {
             let elapsed = seen.saturating_sub(asked_at);
             let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
             if let Stop::Ask(i) = action {
-                if try_send(boot.apps[i], &[5]) {
+                let mut sent = 0;
+                if retry_send(|| {
+                    sent = tick();
+                    let m = Outgoing::new(CONTROL, &app_exit::stop_request(sent))
+                        .unwrap_or_else(|_| fail(5));
+                    native::send(boot.apps[i], &m)
+                }) {
                     asked |= 1 << i;
-                    asked_at = tick();
+                    asked_at = sent;
                 } else if ended(&boot, i).is_none() {
                     action = Stop::Refuse;
                 }

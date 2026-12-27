@@ -10,6 +10,8 @@
 //! profile has a built-in table.
 extern crate alloc;
 
+#[path = "../../window-session/src/app_control.rs"]
+mod app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
@@ -25,8 +27,7 @@ use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{
-    native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received,
-    SendEndpoint,
+    native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_surface_protocol::RESIZE_CONTROL;
 use nieuw_os_table_editor::{document::Document, document_view::View};
@@ -86,24 +87,8 @@ fn send(to: SendEndpoint, op: u8) {
     fail(92)
 }
 /// Only init may steer this app; any cap, other sender or shape is refused.
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control) {
-        Ok(message) => {
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                fail(93)
-            }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || !matches!(message.payload().len(), 1 | Notice::SIZE)
-            {
-                fail(94)
-            }
-            Some(message)
-        }
-        Err(error) if error.is_again() => None,
-        Err(_) => fail(95),
-    }
+fn control(config: &Bootstrap) -> Option<app_control::Command> {
+    app_control::receive(config.control, config.init_pid, Some(Notice::SIZE))
 }
 /// The link to the volume service, or none in an image without document apps. It gives
 /// no right to a document.

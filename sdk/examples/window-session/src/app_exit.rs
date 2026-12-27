@@ -56,7 +56,16 @@ pub const OPEN_ANSWER: u8 = 23;
 /// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
 /// as a document from Files or a question before the end of the session.
 pub const SHOW_APP: u8 = 24;
-pub const CONTROL_TICKS: u64 = 200;
+#[path = "app_stop.rs"]
+pub mod stop;
+pub use stop::CONTROL_TICKS;
+
+/// Window init to app only. The compositor retains its one-byte stop.
+pub fn stop_request(sent: u64) -> [u8; 9] {
+    let mut request = [5; 9];
+    request[1..].copy_from_slice(&sent.to_le_bytes());
+    request
+}
 
 /// Decode only the current compositor's bounded request in an ordinary session.
 /// The caller rejects transferred capabilities before dispatching any control.
@@ -167,7 +176,7 @@ pub fn kind(status: ProcessStatus) -> Option<u8> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// Send stop request `[5]` to this app.
+    /// Send a timed stop request to this app.
     Ask(usize),
     /// The requested app is still running within the response budget.
     Wait,
@@ -178,7 +187,7 @@ pub enum Stop {
 }
 
 /// A late [3] cannot be distinguished from a fresh acknowledgement.
-/// Only observed exits advance a stop. Each sent [5] has its own deadline.
+/// Only observed exits advance a stop. Each stop request has its own deadline.
 /// The apps in `first` go before the others: such an app can refuse for unsaved
 /// work and may still need Files, the first of the others, which can refuse too.
 pub fn next_stop(gone: u8, asked: u8, apps: usize, first: u8, elapsed: u64) -> Stop {
