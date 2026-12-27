@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "80ce70caf10fa52f01d8688d0852ef266d409bae",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/activation-deadline-1741",
+  "task": "Stop session activation at the existing deadline when init has no room for an earlier request (#1741).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a host test a full session queue first accepts a request at expiry. The service now skips the bind, completes the lock, advances the epoch and permits a fresh sign-in. This covers one activation boundary and does not establish key access or physical TPM support."
+}
