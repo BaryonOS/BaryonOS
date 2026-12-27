@@ -6285,7 +6285,7 @@ html:not(.js) :is(.btn:not(a), .spark, .ring .btn, .screen video) {
   }
   .dock {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: 3fr 4fr 5fr 4fr;
     position: fixed;
     z-index: 20;
     left: 12px;
