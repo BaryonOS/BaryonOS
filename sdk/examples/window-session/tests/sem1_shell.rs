@@ -731,3 +731,104 @@ fn a_lock_never_exposes_a_stale_window_menu() {
         Err(Error::Unsupported)
     );
 }
+
+#[test]
+fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.select(0).unwrap();
+        scene.minimize(1, &mut damage).unwrap();
+        scene
+            .lock_if_idle(
+                100,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut Default::default(),
+            )
+            .unwrap();
+        let mut tab = press(PhysicalKey::Tab);
+        tab.modifiers.left_alt = true;
+        assert!(scene.switcher_key(tab, &mut damage).unwrap());
+        let mut out = [Node::default(); MAX_SHELL_NODES];
+        assert_eq!(scene.sem1_nodes(&mut out), Err(Error::Unsupported));
+        scene.appear(120, &mut damage);
+        round_trip(&scene);
+        let tree = nodes(&scene);
+        let dialog = find(&tree, sem1::SWITCHER).unwrap();
+        assert_eq!(dialog.label, UI.switch_window);
+        assert_eq!(dialog.description, Some(UI.switch_hint));
+        assert!(find(&tree, sem1::DOCK).is_none());
+        assert!(find(&tree, sem1::FRAME).is_none());
+        let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
+        assert_eq!(card.parent, dialog.id);
+        assert_eq!(card.label, UI.calculator);
+        assert_eq!(card.description, Some(UI.switch_selected));
+        assert_eq!(card.value, None);
+        assert!(card.states.contains(States::FOCUSED));
+        assert!(card.states.contains(States::SELECTED));
+        assert_eq!(scene.focused, 0);
+        let x = card.bounds.x + card.bounds.width / 2;
+        let y = card.bounds.y + card.bounds.height / 2;
+        for down in [true, false] {
+            scene
+                .mouse_with_damage(x, y, down, down, &mut damage)
+                .unwrap();
+        }
+        assert_eq!(scene.focused, 1);
+        assert!(scene.visible(1));
+        assert!(find(&nodes(&scene), sem1::SWITCHER).is_none());
+    }
+}
+
+#[test]
+fn open_windows_keeps_slot_ids_for_stopped_apps_and_never_crosses_lock() {
+    use nieuw_os_graphics::text::labels::UI;
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.close_leaf(0, &mut damage).unwrap();
+    scene.retire_leaf(1, &mut damage).unwrap();
+    scene.shell.open(Page::Desktop);
+    let mut tab = press(PhysicalKey::Tab);
+    tab.modifiers.left_super = true;
+    assert!(scene.switcher_key(tab, &mut damage).unwrap());
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    let dialog = find(&tree, sem1::SWITCHER).unwrap();
+    assert_eq!(dialog.label, UI.resume_work);
+    assert_eq!(dialog.description, Some(UI.windows_hint));
+    assert!(find(&tree, sem1::SWITCHER_CARD).is_none());
+    let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
+    assert_eq!(card.description, Some(UI.switch_unavailable));
+    assert!(card.states.contains(States::FOCUSED));
+    assert!(find(&tree, sem1::OPEN_AGAIN + 1).is_none());
+    scene.shell.lock();
+    assert_eq!(
+        scene.sem1_encode(&mut [0; MAX_SNAPSHOT_BYTES]),
+        Err(Error::Unsupported)
+    );
+}
+
+#[test]
+fn the_empty_chooser_keeps_focus_without_offering_closed_windows() {
+    let mut scene = Scene::new(800, 500, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(800, 500).unwrap();
+    for index in 0..2 {
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    scene.shell.open(Page::Desktop);
+    let mut tab = press(PhysicalKey::Tab);
+    tab.modifiers.left_super = true;
+    assert!(scene.switcher_key(tab, &mut damage).unwrap());
+    round_trip(&scene);
+    let tree = nodes(&scene);
+    let dialog = find(&tree, sem1::SWITCHER).unwrap();
+    assert!(dialog.states.contains(States::FOCUSED));
+    assert_eq!(
+        dialog.description,
+        Some(nieuw_os_graphics::text::labels::UI.no_windows)
+    );
+    assert!(!tree.iter().any(|n| n.parent == dialog.id));
+}

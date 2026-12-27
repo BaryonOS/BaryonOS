@@ -6,8 +6,8 @@
 //! - Ids are fixed per shell element, so one element keeps its id.
 //! - Shell nodes advertise no action: there is no ACT path for trusted shell
 //!   nodes before S3, and advertising one would promise input nobody checks.
-//! - A workspace overlay this producer does not model (palette, switcher,
-//!   keyboard move) refuses the whole tree
+//! - A workspace overlay this producer does not model (palette, keyboard move
+//!   or resize) refuses the whole tree
 //!   instead of describing a screen without the overlay that is on top.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
@@ -70,6 +70,9 @@ pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
 /// Add the message source, not its changing position in the panel.
 pub const MESSAGE: u32 = 820;
+pub const SWITCHER: u32 = 830;
+/// Add the app slot, even when a closed window leaves a gap.
+pub const SWITCHER_CARD: u32 = 831;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
 /// Controls use offsets 0–9, with 10–12 for app modifiers.
@@ -168,7 +171,9 @@ impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
         if self.palette_is_open()
-            || self.switcher_is_open()
+            || self.switcher.is_some_and(|chooser| {
+                chooser.pending_since.is_some() || self.shell.blocks_apps() || self.overlay_is_open()
+            })
             || (self.window_menu_is_open()
                 && (self.shell.blocks_apps() || !self.visible(self.window_menu_target)))
             || self.keyboard_move_is_active()
@@ -220,7 +225,43 @@ impl Scene {
             })?;
         }
         let shell = &self.shell;
-        if self.window_menu_is_open() {
+        if let Some(chooser) = self.switcher {
+            out.push(Node {
+                id: SWITCHER,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: if chooser.selected.is_none() {
+                    States::ENABLED | States::MODAL | States::FOCUSED
+                } else {
+                    States::ENABLED | States::MODAL
+                },
+                label: chooser.heading(),
+                description: Some(chooser.hint()),
+                bounds: rect(self.switcher_bounds())?,
+                ..Node::default()
+            })?;
+            // Only shell-owned labels. No preview pixels or document titles.
+            for index in 0..self.active_count {
+                let card = self.switcher_card(index);
+                if card.width == 0 {
+                    continue;
+                }
+                out.push(Node {
+                    id: SWITCHER_CARD + index as u32,
+                    parent: SWITCHER,
+                    role: Role::Button,
+                    states: if chooser.selected == Some(index) {
+                        States::ENABLED | States::SELECTED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
+                    label: app_name(index),
+                    description: Some(chooser.status(index, self.retired[index])),
+                    bounds: rect(card)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.window_menu_is_open() {
             // The menu owns focus even over the fallback of a stopped app.
             out.push(Node {
                 id: WINDOW_MENU,

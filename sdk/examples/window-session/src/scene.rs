@@ -182,6 +182,34 @@ struct Switcher {
     commit_on_alt_release: bool,
     pending_since: Option<u64>,
 }
+impl Switcher {
+    fn heading(self) -> &'static str {
+        if self.commit_on_alt_release {
+            UI.switch_window
+        } else {
+            UI.resume_work
+        }
+    }
+    fn hint(self) -> &'static str {
+        if self.selected.is_none() {
+            UI.no_windows
+        } else if self.commit_on_alt_release {
+            UI.switch_hint
+        } else {
+            UI.windows_hint
+        }
+    }
+    fn status(self, index: usize, retired: bool) -> &'static str {
+        if retired {
+            UI.switch_unavailable
+        } else if self.selected == Some(index) {
+            UI.switch_selected
+        } else {
+            UI.switch_open
+        }
+    }
+}
+
 const QUERY_BYTES: usize = 32;
 struct ProgramPalette {
     open: bool,
@@ -3679,11 +3707,7 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + 20 * s as i32,
-            if switcher.commit_on_alt_release {
-                UI.switch_window
-            } else {
-                UI.resume_work
-            },
+            switcher.heading(),
             small,
             p.text,
         );
@@ -3754,13 +3778,7 @@ impl Scene {
             c.text(
                 card.x + 16 * s as i32,
                 card.y + card.height as i32 - ((22 + small_more) * s) as i32,
-                if self.retired[index] {
-                    UI.switch_unavailable
-                } else if selected {
-                    UI.switch_selected
-                } else {
-                    UI.switch_open
-                },
+                switcher.status(index, self.retired[index]),
                 small,
                 p.muted,
             );
@@ -3768,13 +3786,7 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + r.height as i32 - ((42 + small_more) * s) as i32,
-            if switcher.selected.is_none() {
-                UI.no_windows
-            } else if switcher.commit_on_alt_release {
-                UI.switch_hint
-            } else {
-                UI.windows_hint
-            },
+            switcher.hint(),
             small,
             p.text,
         );
