@@ -444,8 +444,8 @@ fn extended<A: Access, T>(
 fn usb2_slot_types<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-) -> Result<[Option<u8>; 256], Error> {
-    let mut slots = [None; 256];
+    slots: &mut [Option<u8>; 256],
+) -> Result<(), Error> {
     let invalid = extended(access, caps, |offset, value| {
         if value & 0xff != 2 || value >> 24 != 2 {
             return None;
@@ -473,7 +473,7 @@ fn usb2_slot_types<A: Access>(
     if let Some(error) = invalid {
         return Err(error);
     }
-    Ok(slots)
+    Ok(())
 }
 
 impl<A: Access> Controller<A> {
@@ -489,7 +489,9 @@ impl<A: Access> Controller<A> {
             .map_err(Error::Layout)?;
         let parameters = access.read32(0x10);
         let scratchpads = scratchpads(&access)?;
-        let slot_types = usb2_slot_types(&access, &caps)?;
+        // Fill in place so the kernel stack never needs a second port table.
+        let mut slot_types = [None; 256];
+        usb2_slot_types(&access, &caps, &mut slot_types)?;
         if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
             || slot_types.iter().all(Option::is_none)
         {
