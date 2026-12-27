@@ -4561,19 +4561,14 @@ impl Paint<'_> {
             return;
         }
         let hovered = enabled && self.cursor.is_some_and(|(x, y)| r.contains(x, y));
-        let (background, border, foreground) = if !enabled {
-            if self.high_contrast {
-                (p.surface, p.muted, p.muted)
-            } else {
-                (self.divider(), self.divider(), p.muted)
-            }
+        let create = matches!(style, ButtonStyle::Create);
+        let foreground = if create && enabled {
+            self.key_face(r, radius, hovered);
+            self.colors.key_ink
         } else {
-            match style {
-                ButtonStyle::Create => (
-                    self.colors.key_base,
-                    if hovered { p.text } else { p.border },
-                    self.colors.key_ink,
-                ),
+            let (background, border, ink) = match style {
+                _ if !enabled && self.high_contrast => (p.surface, p.muted, p.muted),
+                _ if !enabled => (self.divider(), self.divider(), p.muted),
                 ButtonStyle::Primary => (
                     p.accent,
                     if hovered && !self.high_contrast {
@@ -4593,43 +4588,14 @@ impl Paint<'_> {
                     },
                     self.selected(hovered, p.text),
                 ),
-            }
-        };
-        let create = matches!(style, ButtonStyle::Create);
-        if create && enabled {
-            self.key_face(r, radius, hovered);
-        } else {
+            };
             self.outlined(r, background, border, radius);
-        }
-        if self.high_contrast && !enabled {
-            // A dashed boundary distinguishes unavailable controls without color.
-            for x in (r.x + radius..r.x + r.width - radius).step_by(8) {
-                for y in [r.y, r.y + r.height - 1] {
-                    self.fill(
-                        Rect {
-                            x,
-                            y,
-                            width: 4,
-                            height: 1,
-                        },
-                        background,
-                    );
-                }
+            if self.high_contrast && !enabled {
+                // A dashed boundary distinguishes unavailable controls without color.
+                self.dashed_edges(r, radius, background);
             }
-            for y in (r.y + radius..r.y + r.height - radius).step_by(8) {
-                for x in [r.x, r.x + r.width - 1] {
-                    self.fill(
-                        Rect {
-                            x,
-                            y,
-                            width: 1,
-                            height: 4,
-                        },
-                        background,
-                    );
-                }
-            }
-        }
+            ink
+        };
         if focused {
             match style {
                 ButtonStyle::MenuItem => self.focus(r),
@@ -4663,6 +4629,35 @@ impl Paint<'_> {
             (Size::Body, Weight::Semibold),
             foreground,
         );
+    }
+    fn dashed_edges(&mut self, r: Rect, radius: u32, color: u32) {
+        for vertical in [false, true] {
+            let (start, length, near, span) = if vertical {
+                (r.y, r.height, r.x, r.width)
+            } else {
+                (r.x, r.width, r.y, r.height)
+            };
+            for at in (start + radius..start + length - radius).step_by(8) {
+                for edge in [near, near + span - 1] {
+                    let dash = if vertical {
+                        Rect {
+                            x: edge,
+                            y: at,
+                            width: 1,
+                            height: 4,
+                        }
+                    } else {
+                        Rect {
+                            x: at,
+                            y: edge,
+                            width: 4,
+                            height: 1,
+                        }
+                    };
+                    self.fill(dash, color);
+                }
+            }
+        }
     }
     fn key_face(&mut self, r: Rect, radius: u32, hovered: bool) {
         use nieuw_os_graphics::{blend, rounded_coverage};
