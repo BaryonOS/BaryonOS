@@ -202,6 +202,7 @@ pub extern "C" fn table_main() -> ! {
     let mut confirmed = None;
     let mut gap = None;
     let mut gap_visible = false;
+    let mut target_visible = false;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     // Turns that the last step of a save waited for the picture.
     let mut save_wait_turns = 0;
@@ -352,7 +353,10 @@ pub extern "C" fn table_main() -> ! {
                                 && presented == editor.generation()
                                 && gap.as_ref().is_some_and(|shown| editor.gap_key(shown, key)))
                             {
-                                editor.key(key);
+                                editor.window_key(
+                                    key,
+                                    target_visible && presented == editor.generation(),
+                                );
                             }
                         }
                         Event::Mouse { input, x, y } => {
@@ -463,6 +467,7 @@ pub extern "C" fn table_main() -> ! {
                 next_tile += 1;
                 if next_tile == tiles_per_frame {
                     frames += 1;
+                    target_visible = view.target_visible();
                     gap_visible = view.gap_visible();
                     presented = frame;
                     break;

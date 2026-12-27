@@ -74,18 +74,18 @@ const CARET: u32 = 2;
 
 /// Display-only text; a character that does not fit ends it.
 #[derive(Clone, Copy)]
-struct Line<const N: usize> {
+pub(crate) struct Line<const N: usize> {
     bytes: [u8; N],
     length: u8,
 }
 impl<const N: usize> Line<N> {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             bytes: [0; N],
             length: 0,
         }
     }
-    fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.length.into()]).unwrap_or("")
     }
 }

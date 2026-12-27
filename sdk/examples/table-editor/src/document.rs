@@ -2,7 +2,7 @@
 //! cells live in [`Editor`]; [`DocumentSession`] holds the bytes as they were
 //! read or last sent. Every refusal keeps the cells.
 use crate::{
-    editor::{Editor, FormulaGap, Refusal, NATIVE_LIMITS},
+    editor::{Editor, FormulaGap, Refusal, TargetChange, NATIVE_LIMITS},
     render::Look,
     Error as TableError, Table,
 };
@@ -46,6 +46,7 @@ pub enum Notice {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
+    Target,
     Close,
     Conflict,
     /// No question, but the same panel: what can be done with the selected cell.
@@ -54,6 +55,9 @@ pub enum Ask {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Target,
+    NextTarget,
+    UseTarget,
     Save,
     /// Changes nothing.
     Keep,
@@ -86,7 +90,14 @@ struct Given {
     write: bool,
 }
 
+#[derive(Default)]
+struct Goal {
+    text: alloc::string::String,
+    options: [Option<TargetChange>; 2],
+}
+
 pub struct Document<'a, T> {
+    goal: Goal,
     cells: Editor,
     session: Option<DocumentSession<'a, T>>,
     /// Until the first `connect`.
@@ -133,6 +144,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Nothing is open. `app` is the number of this app in the volume service.
     pub fn new(app: usize, buffers: Buffers<'a>) -> Self {
         Self {
+            goal: Goal::default(),
             cells: read(b"").unwrap_or_else(|_| unreachable!("an empty table is valid")),
             session: None,
             buffers: Some(buffers),
@@ -258,6 +270,19 @@ impl<'a, T: Transport> Document<'a, T> {
             Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
             Some(Ask::Close) => &[Keep, Discard],
             Some(Ask::Conflict) => &[Keep, ReadNew],
+            Some(Ask::Target) if self.target_proposal().is_none() => &[Keep],
+            Some(Ask::Target) if self.goal.options[1].is_some() => &[UseTarget, NextTarget, Keep],
+            Some(Ask::Target) => &[UseTarget, Keep],
+            Some(Ask::Menu) if self.can_offer() && self.cells.can_target() => &[
+                InsertRow,
+                InsertColumn,
+                DeleteRow,
+                DeleteColumn,
+                Undo,
+                Redo,
+                Target,
+                Keep,
+            ],
             Some(Ask::Menu) if !self.write => &[Keep],
             Some(Ask::Menu) => &[
                 InsertRow,
@@ -299,6 +324,11 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        if self.ask == Some(Ask::Target) {
+            self.ask = None;
+            self.goal = Goal::default();
+            self.changes += 1;
+        }
         self.retry_read = 0;
         // A close waits only for the save that ends here.
         self.closing = false;
@@ -324,6 +354,11 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Files opened `object` here as it is at `revision`, or gave the right to
     /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
+        if self.ask == Some(Ask::Target) {
+            self.ask = None;
+            self.goal = Goal::default();
+            self.changes += 1;
+        }
         let given = Given {
             object,
             revision,
@@ -496,9 +531,12 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     pub fn allows_gap(&self) -> bool {
+        self.ask.is_none() && self.can_offer()
+    }
+
+    fn can_offer(&self) -> bool {
         self.is_open()
             && self.write
-            && self.ask.is_none()
             && matches!(self.notice(), None | Some(Notice::Unsaved | Notice::Saved))
             && self
                 .session
@@ -543,11 +581,90 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
-    pub fn key(&mut self, event: KeyboardEvent) {
+    pub fn target_text(&self) -> &str {
+        &self.goal.text
+    }
+
+    pub fn target_proposal(&self) -> Option<&nieuw_os_spreadsheet::target::Proposal> {
+        (self.ask == Some(Ask::Target) && self.can_offer())
+            .then(|| self.goal.options[0].as_ref().map(TargetChange::proposal))
+            .flatten()
+    }
+
+    fn edit_goal(&mut self, key: PhysicalKey) -> bool {
         use PhysicalKey::*;
+        let text = &mut self.goal.text;
+        if key == Backspace {
+            text.pop();
+        } else {
+            let digit = match key {
+                Keypad0 => b'0',
+                Keypad1 => b'1',
+                Keypad2 => b'2',
+                Keypad3 => b'3',
+                Keypad4 => b'4',
+                Keypad5 => b'5',
+                Keypad6 => b'6',
+                Keypad7 => b'7',
+                Keypad8 => b'8',
+                Keypad9 => b'9',
+                KeypadDecimal => b'.',
+                KeypadSubtract => b'-',
+                _ => ui_core::us_character(key, false, false).unwrap_or(0),
+            };
+            if !matches!(digit, b'0'..=b'9' | b'.' | b',' | b'-') {
+                return false;
+            }
+            if text.len() >= 20 || text.try_reserve(1).is_err() {
+                self.goal.options = [None, None];
+                self.focus = Action::Keep;
+                self.changes += 1;
+                return true;
+            }
+            text.push(char::from(digit));
+        }
+        self.focus = Action::Keep;
+        self.changes += 1;
+        self.goal.options = [None, None];
+        if let Some(Ok(want)) = nieuw_os_spreadsheet::typed_number(text) {
+            if !want.rounded {
+                match self.cells.target(want.value) {
+                    Ok(options) => self.goal.options = options,
+                    Err(reason) => {
+                        self.ask = None;
+                        self.goal = Goal::default();
+                        self.cells.report_refusal(reason);
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    pub fn key(&mut self, event: KeyboardEvent) {
+        self.window_key(event, true);
+    }
+
+    /// Only a complete preview in the presented frame can authorize Use.
+    pub fn window_key(&mut self, event: KeyboardEvent, target_visible: bool) {
+        use PhysicalKey::*;
+        if self.ask == Some(Ask::Target)
+            && self.focus == Action::UseTarget
+            && matches!(event.key, Enter | KeypadEnter | Space)
+            && !target_visible
+        {
+            return;
+        }
         let press = event.action == KeyAction::Press;
         let m = event.modifiers;
         if self.ask.is_some() {
+            if self.ask == Some(Ask::Target)
+                && press
+                && !(m.shift() || m.control() || m.alt() || m.super_key())
+                && self.edit_goal(event.key)
+            {
+                return;
+            }
             let actions = self.actions();
             let at = actions.iter().position(|a| *a == self.focus).unwrap_or(0);
             let menu = self.ask == Some(Ask::Menu);
@@ -559,7 +676,9 @@ impl<'a, T: Transport> Document<'a, T> {
                     let back = matches!(event.key, Up | Left) || event.key == Tab && m.shift();
                     let step = if back { actions.len() - 1 } else { 1 };
                     let mut next = at + step;
-                    while !self.is_available(actions[next % actions.len()]) {
+                    while !self.is_available(actions[next % actions.len()])
+                        || (!target_visible && actions[next % actions.len()] == Action::UseTarget)
+                    {
                         next += step;
                     }
                     next
@@ -652,7 +771,23 @@ impl<'a, T: Transport> Document<'a, T> {
         self.changes += 1;
         let ask = self.ask.take();
         match action {
-            Action::Keep => {}
+            Action::Target => {
+                self.goal = Goal::default();
+                self.question(Ask::Target);
+            }
+            Action::NextTarget => {
+                self.goal.options.swap(0, 1);
+                self.question(Ask::Target);
+            }
+            Action::UseTarget => {
+                if let Some(shown) = self.goal.options[0].take() {
+                    if let Err(reason) = self.cells.apply_target(&shown) {
+                        self.cells.report_refusal(reason);
+                    }
+                }
+                self.goal = Goal::default();
+            }
+            Action::Keep => self.goal = Goal::default(),
             Action::Menu => self.menu(),
             Action::InsertRow => self.press(PhysicalKey::Insert, false, false),
             Action::InsertColumn => self.press(PhysicalKey::Insert, true, false),
@@ -764,6 +899,9 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Only for something the person just did. A question that comes up while
     /// they type could take a key as the choice that loses the cells.
     fn question(&mut self, ask: Ask) {
+        if ask != Ask::Target {
+            self.goal = Goal::default();
+        }
         self.cells.drop_accent();
         self.ask = Some(ask);
         self.focus = Action::Keep;
@@ -805,6 +943,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// End the right on the open file and keep nothing of it. Files can have given
     /// another right already, so the request names this one.
     fn empty(&mut self, notice: Option<Notice>) {
+        self.goal = Goal::default();
         self.retry_read = 0;
         let given = self.given.take();
         if let Some(session) = self.session.as_mut() {
