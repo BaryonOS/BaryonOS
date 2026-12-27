@@ -1,8 +1,8 @@
 {
   "date": "2026-12-27",
-  "source_commit": "6d0ab29524d282eb977e896c20f65e73f2cd3eca",
+  "source_commit": "555cfe16f803be194894d368fc04658ac970b75e",
   "assessment_basis": "parent_commit",
-  "branch": "codex/product-sheet-target",
+  "branch": "codex/sheets-preview-search",
   "task": "Preview a single input change for a desired result in Sheets",
   "previous_score": 49,
   "summary": "49/100 unchanged. In a native VM a user tried two options, cancelled, then chose one input change. The formula stayed intact and the edited CSV reopened after a cold start. This covers simple two-input arithmetic on one row. Formula chains and formatted percentages remain outside this check."
