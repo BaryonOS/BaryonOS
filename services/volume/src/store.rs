@@ -242,6 +242,21 @@ impl Store {
         self.epoch = next_epoch();
     }
 
+    fn initial_record_pages() -> u32 {
+        record_at(FIRST_NEW).0 + 1
+    }
+
+    /// Only the page after the last used one can be new. Check before creating
+    /// the first root as well as when staging on an existing volume.
+    pub(crate) fn can_stage(&self, document: u32, formatted: bool) -> bool {
+        let pages = if formatted {
+            self.table.root.records
+        } else {
+            Self::initial_record_pages()
+        };
+        record_at(document).0 <= pages
+    }
+
     /// Make an empty volume. The caller knows that the range may be overwritten.
     pub fn create(
         &mut self,
@@ -274,7 +289,7 @@ impl Store {
         Making::Writing.write(disk)?;
         // The records up to the first new document, and one free map page.
         let mut change = Change::new(&self.table.root);
-        for page in 0..=record_at(FIRST_NEW).0 {
+        for page in 0..Self::initial_record_pages() {
             self.page = [0; CHUNK];
             self.write_page(disk, &mut change, page, false)?;
         }
@@ -604,8 +619,7 @@ impl Store {
             return Err(Status::Range);
         }
         self.ready(disk)?;
-        // Only the page after the last used one can be new.
-        if record_at(document).0 > self.table.root.records {
+        if !self.can_stage(document, true) {
             return Err(Status::Range);
         }
         let record = self.record_to_change(disk, document)?;

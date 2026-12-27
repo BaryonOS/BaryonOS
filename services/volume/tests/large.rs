@@ -6,6 +6,7 @@ use sparse::Sparse;
 use volume_core::client::{Client, Transport};
 use volume_core::service::{Binding, Service};
 use volume_core::table::{self, Table};
+use volume_core::upload;
 use volume_core::wire::{self, Header};
 use volume_core::{Status, CHUNK, DOMAINS, MAX_LENGTH, PER_DOMAIN, SECTOR, VOLUME_SECTORS_V5};
 
@@ -177,14 +178,156 @@ fn a_large_volume_answers_like_a_small_one() {
     assert!(done.iter().all(|count| *count > 9), "{done:?}");
 }
 
+#[test]
+fn a_ninth_personal_document_survives_a_restart() {
+    const LENGTH: usize = 3 * 1024;
+    let mut disk = Sparse::default();
+    {
+        let mut service = mount(&mut disk);
+        let mut person = client(&mut service, &mut disk, 0, 1);
+        for object in (0..8).chain([32]) {
+            assert_eq!(save(&mut person, object, 0, LENGTH), Ok(1));
+        }
+        // Objects 8 to 31 still belong to apps, the system and projects.
+        for object in 8..32 {
+            assert_eq!(person.stat(object), Err((Status::Access, 0)));
+        }
+        assert_eq!(save(&mut person, 32, 1, LENGTH), Ok(2));
+        assert_eq!(save(&mut person, 32, 1, 1), Err(Status::Stale));
+    }
+
+    let mut disk = Sparse::of(disk.durable);
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    for object in (0..8).chain([32]) {
+        let revision = if object == 32 { 2 } else { 1 };
+        let stat = person.stat(object).unwrap();
+        assert_eq!((stat.revision, stat.length), (revision, LENGTH));
+        let data = read(&mut person, object, revision, LENGTH).unwrap();
+        assert_eq!(data.len(), LENGTH);
+        for (at, byte) in data.into_iter().enumerate() {
+            assert_eq!(
+                byte,
+                (at / 7 + object as usize + revision as usize - 1) as u8
+            );
+        }
+    }
+    let stat = person.stat(32).unwrap();
+    assert_eq!((stat.history_count, stat.history[0].revision), (1, 1));
+    assert_eq!(read(&mut person, 32, 1, LENGTH), Err(Status::Stale));
+    let mut previous = Vec::new();
+    person
+        .read_version(32, 2, 1, LENGTH, |_, part| previous.extend_from_slice(part))
+        .unwrap();
+    assert_eq!(
+        previous,
+        (0..LENGTH)
+            .map(|at| (at / 7 + 32) as u8)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(person.delete(32, 2), Ok(3));
+    assert_eq!(person.stat(32), Err((Status::NotFound, 3)));
+    assert_eq!(person.restore(32, 3, 1), Ok(4));
+    assert_eq!(read(&mut person, 32, 4, LENGTH).unwrap()[0], 33);
+    assert_eq!(person.purge(32, 4), Ok(5));
+    assert_eq!(person.stat(32).unwrap().history_count, 0);
+    assert_eq!(read(&mut person, 32, 5, LENGTH).unwrap()[0], 33);
+}
+
+#[test]
+fn extended_objects_require_a_full_personal_binding_and_fit_the_layout() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let end = u64::from(volume_core::page::Layout::of(SMALL).unwrap().documents);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    assert_eq!(save(&mut person, 32, 0, 1), Ok(1));
+    for outside in [end, (1 << 32) + 32, u64::MAX] {
+        assert_eq!(person.stat(outside), Err((Status::Range, 0)));
+        assert_eq!(save(&mut person, outside, 0, 1), Err(Status::Range));
+    }
+    for domain in 1..DOMAINS {
+        let mut other = client(&mut service, &mut disk, domain, 1);
+        assert_eq!(other.stat(32), Err((Status::Range, 0)));
+    }
+    let mut grant = Header::new(wire::GRANT, 1, EPOCH, 32);
+    grant.revision = 1;
+    let reply = service.handle(0, &wire::encode(&grant, &[]), &mut disk);
+    assert_eq!(wire::header(&reply).status, Status::Range as i32);
+    let create = service.open_create_only(0).unwrap();
+    let stat = wire::encode(&Header::new(wire::STAT, 1, EPOCH, 32), &[]);
+    for binding in [
+        Binding::Object(0),
+        Binding::CreateOnly(create),
+        Binding::ReadOnly,
+    ] {
+        let reply = service.handle_bound(0, binding, &stat, &mut disk);
+        assert_eq!(wire::header(&reply).status, Status::Range as i32);
+        let reply = service.handle_for_bound(0, 7, binding, &upload::wrap(stat, 0), &mut disk);
+        assert_eq!(wire::header(&reply).status, Status::Range as i32);
+    }
+    assert_eq!(
+        read(&mut client(&mut service, &mut disk, 0, 1), 32, 1, 1),
+        Ok(vec![32])
+    );
+}
+
+#[test]
+fn a_token_upload_to_the_last_personal_object_remains_bound_to_its_sender() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let last = u64::from(volume_core::page::Layout::of(SMALL).unwrap().documents) - 1;
+    let mut begin = Header::new(wire::BEGIN, 1, EPOCH, last);
+    (begin.length, begin.name_length, begin.aux) = (4, 4, 3);
+    let before = disk.changes;
+    let early = service.handle_for(0, 7, &upload::encode(&begin, b"name", 0), &mut disk);
+    let refused = upload::validate_reply(&begin, 0, &early, EPOCH).unwrap();
+    assert_eq!(refused.status, Status::Range as i32);
+    assert!(!service.holds_volume());
+    assert_eq!(disk.changes, before);
+    assert!(disk.pending.is_empty() && disk.durable.is_empty());
+
+    // Formatting covers FIRST_NEW. Each save can add only the next record page.
+    let per_page = u64::from(volume_core::page::RECORDS_PER_PAGE);
+    let first = u64::from(volume_core::store::FIRST_NEW) / per_page + 1;
+    let mut person = client(&mut service, &mut disk, 0, 2);
+    for page in first..last / per_page {
+        assert_eq!(save(&mut person, page * per_page, 0, 1), Ok(1));
+    }
+
+    let mut call = |sender, request: Header, data: &[u8], token| {
+        let body = upload::encode(&request, data, token);
+        let answer = service.handle_for(0, sender, &body, &mut disk);
+        let reply = upload::validate_reply(&request, token, &answer, EPOCH).unwrap();
+        (
+            Status::from_code(i64::from(reply.status)),
+            upload::token(&answer),
+        )
+    };
+    let (status, token) = call(7, begin, b"name", 0);
+    assert_eq!(status, Status::Ok);
+    assert_ne!(token, 0);
+    let mut append = Header::new(wire::APPEND, 1, EPOCH, last);
+    append.length = 3;
+    assert_eq!(call(8, append, b"bad", token).0, Status::Access);
+    assert_eq!(call(7, append, b"end", token).0, Status::Ok);
+    let mut commit = Header::new(wire::COMMIT, 1, EPOCH, last);
+    commit.aux = 3;
+    assert_eq!(call(7, commit, &[], token).0, Status::Ok);
+
+    let mut disk = Sparse::of(disk.durable);
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    assert_eq!(read(&mut person, last, 1, 3).unwrap(), b"end");
+}
+
 /// Every write and flush is a place where the power can go; the volume then opens with the
 /// state before or after, in the documents and in the domains of the root.
 #[test]
 fn a_power_cut_keeps_every_domain_whole() {
     let mut first = Sparse::default();
     let mut service = mount(&mut first);
-    for domain in 0..4 {
-        let object = domain as u64 * 8;
+    let documents = [(0, 0), (1, 8), (2, 16), (3, 24), (0, 32)];
+    for (domain, object) in documents {
         save(
             &mut client(&mut service, &mut first, domain, 1),
             object,
@@ -193,8 +336,7 @@ fn a_power_cut_keeps_every_domain_whole() {
         )
         .unwrap();
     }
-    for domain in 0..4 {
-        let object = domain as u64 * 8;
+    for (domain, object) in documents {
         for cut in 0.. {
             let mut disk = Sparse {
                 cut: Some(cut),
@@ -214,17 +356,20 @@ fn a_power_cut_keeps_every_domain_whole() {
                 let image = disk.after(|index| index % 3 < keep, None);
                 let mut disk = Sparse::of(image);
                 let mut service = mount(&mut disk);
-                for other in 0..4 {
-                    let id = other as u64 * 8;
+                for (other, id) in documents {
                     let mut client = client(&mut service, &mut disk, other, 90);
                     let stat = client.stat(id).unwrap();
-                    assert!(!saved || other != domain || stat.revision == 2);
-                    assert!(stat.revision == 1 || other == domain && stat.revision == 2);
+                    assert!(!saved || id != object || stat.revision == 2);
+                    assert!(stat.revision == 1 || id == object && stat.revision == 2);
                     let length = [900, 1200][stat.revision as usize - 1];
-                    assert_eq!(
-                        read(&mut client, id, stat.revision, length).unwrap().len(),
-                        length
-                    );
+                    let data = read(&mut client, id, stat.revision, length).unwrap();
+                    assert_eq!(data.len(), length);
+                    for (at, byte) in data.into_iter().enumerate() {
+                        assert_eq!(
+                            byte,
+                            (at / 7 + id as usize + stat.revision as usize - 1) as u8
+                        );
+                    }
                     save(&mut client, id, stat.revision, 30).unwrap();
                 }
             }
