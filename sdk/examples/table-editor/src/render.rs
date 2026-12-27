@@ -445,16 +445,10 @@ pub(crate) fn first(clicked: usize, cursor: usize, count: usize, visible: usize)
     clicked.min(high).max((cursor + 1).saturating_sub(visible))
 }
 
-/// A short reading of a direct calculation in this row. A column name
-/// alone would hide a change of row, or be ambiguous if repeated.
-fn named_pair(editor: &Editor, formula: &str, font: Font) -> Option<Line<128>> {
-    let expression = formula.trim_start().strip_prefix('=')?;
-    let (left, rest) = expression.split_at(expression.find(['+', '-', '*', '/'])?);
-    let operator = match rest.as_bytes()[0] {
-        b'*' => '×',
-        b'/' => '÷',
-        op => char::from(op),
-    };
+/// Explain a successful calculation without evaluating it again. A column
+/// name alone would hide a change of row, or be ambiguous if repeated.
+fn named_expression(editor: &Editor, formula: &str, font: Font) -> Option<Line<128>> {
+    let mut expression = formula.trim_start().strip_prefix('=')?;
     let table = editor.table();
     let address = |operand: &str| {
         let mut name = Line::<4>::new();
@@ -487,7 +481,43 @@ fn named_pair(editor: &Editor, formula: &str, font: Font) -> Option<Line<128>> {
         Some(label)
     };
     let mut line = Line::new();
-    write!(line, "{} {operator} {}", header(left)?, header(&rest[1..])?).ok()?;
+    // Copy grouping as written. Between two operators, only a single
+    // reference with surrounding parentheses is eligible. A unary sign
+    // leaves that reference missing, so the entire reading is omitted.
+    let mut calculation = false;
+    loop {
+        let end = expression
+            .find(['+', '-', '*', '/'])
+            .unwrap_or(expression.len());
+        let (term, tail) = expression.split_at(end);
+        let mut term = term.trim();
+        while let Some(rest) = term.strip_prefix('(') {
+            line.write_char('(').ok()?;
+            term = rest.trim_start();
+        }
+        let (operand, mut closing) = term.split_at(term.find(')').unwrap_or(term.len()));
+        line.write_str(header(operand)?).ok()?;
+        while !closing.is_empty() {
+            closing = closing.strip_prefix(')')?.trim_start();
+            line.write_char(')').ok()?;
+        }
+        let Some(&operator) = tail.as_bytes().first() else {
+            break;
+        };
+        line.write_str(match operator {
+            b'+' => " + ",
+            b'-' => " - ",
+            b'*' => " × ",
+            b'/' => " ÷ ",
+            _ => return None,
+        })
+        .ok()?;
+        calculation = true;
+        expression = &tail[1..];
+    }
+    if !calculation {
+        return None;
+    }
     line.as_str()
         .chars()
         .all(|ch| font.supports(ch))
@@ -554,7 +584,7 @@ impl<'a> Status<'a> {
                     }
                     None => {
                         if cell.is_some_and(|cell| cell.number) {
-                            status.reading = named_pair(editor, status.text, font);
+                            status.reading = named_expression(editor, status.text, font);
                         }
                         Ok(())
                     }
