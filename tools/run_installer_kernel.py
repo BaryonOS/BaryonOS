@@ -25,6 +25,7 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash,
 from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
+import install_order
 import run_product_boot as rpb
 import run_tpm
 from run_signed_desktop import TABLE_USED, table_machine
@@ -112,6 +113,9 @@ CASES = {
     "long-step": (KNOWN, "", "MEDIUM", sized(GIVEN, LONG_STEP)),
     # The kernel needs no driver for the medium: only the firmware reads it.
     "usb": (KNOWN, "", "MEDIUM", GIVEN),
+    "usb-preview": (KNOWN, "", "MEDIUM", []),
+    "usb-storage": (KNOWN, "", "MEDIUM", []),
+    "usb-cancel": (KNOWN, "", "MEDIUM", []),
     "nvme": (KNOWN, "", "MEDIUM", GIVEN),
     "usb-gone": (KNOWN, "", "MEDIUM", GIVEN),
     # The target is a copy of the medium, or has one of its two partition tables.
@@ -181,6 +185,66 @@ class Unplug(net.RelinkFault):
         if b"INSTALLER:DONE" in (self.run_dir / "serial.txt").read_bytes():
             raise ValueError("USB removal came after installation")
         self.actions.append(dict(removed="stick"))
+
+
+READY = b"BOOT:INSTALLER_PREVIEW:READY"
+CONTINUE = b"BOOT:INSTALLER_PREVIEW:CONTINUE"
+CANCELLED = b"BOOT:INSTALLER_PREVIEW:CANCELLED"
+
+
+def preview_markers(output: bytes) -> list[bytes]:
+    """The last read may end in the middle of a firmware message."""
+    return [line for line in output.rpartition(b"\n")[0].splitlines()
+            if line.startswith(b"BOOT:INSTALLER_PREVIEW:")]
+
+
+class Prepare(net.RelinkFault):
+    """Choose preparation once. The existing disk choice is a separate action."""
+
+    key = "f8"
+
+    def __call__(self, serial, process):
+        if self.actions or preview_markers(serial) != [READY]:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        try:
+            if self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": self.key}], "hold-time": 50}) != {}:
+                raise ValueError("could not select the firmware action")
+            self.actions.append(dict(key=self.key))
+        finally:
+            net.RelinkFault.close(self)
+            self.qmp = None
+
+    def evidence(self):
+        return dict(actions=self.actions)
+
+
+class Cancel(Prepare):
+    key = "esc"
+
+
+def preparing(hook):
+    if hook is None:
+        return Prepare
+
+    class WithPreview(Prepare):
+        def __init__(self, directory, deadline):
+            super().__init__(directory, deadline)
+            self.after = hook(directory, deadline)
+
+        def __call__(self, serial, process):
+            super().__call__(serial, process)
+            if self.actions and preview_markers(serial) == [READY, CONTINUE]:
+                self.after(serial, process)
+
+        def close(self):
+            super().close()
+            self.after.close()
+
+        def evidence(self):
+            return self.after.evidence()
+
+    return WithPreview
 
 
 HOOKS = {"changed": Resize, "screen": Screen, "usb-gone": Unplug}
@@ -394,7 +458,17 @@ def medium_device(bus: str, place: str, serial_number: str) -> list[str]:
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
     """A start that ends in the loader with this exit code; what it wrote to the serial port."""
     with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
-        code = subprocess.run(command, cwd=directory, env=env, timeout=120, stdout=subprocess.DEVNULL).returncode
+        deadline = time.monotonic() + 120
+        choose = Prepare(directory, deadline)
+        with subprocess.Popen(command, cwd=directory, env=env, stdout=subprocess.DEVNULL) as process:
+            try:
+                while process.poll() is None and not choose.actions and time.monotonic() < deadline:
+                    choose(net.serial_head(directory / "serial.txt"), process)
+                    time.sleep(0.05)
+                code = process.wait(timeout=max(0, deadline - time.monotonic()))
+            finally:
+                if process.poll() is None:
+                    process.kill()
     if code != expected:
         raise ValueError(f"the loader ended with {code}")
     return (directory / "serial.txt").read_bytes()
@@ -457,11 +531,27 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                   "inject-error.0.event=none,inject-error.0.iotype=read,inject-error.0.errno=5,inject-error.0.sector="
                   f"{install_disk.MIB + install_disk.FIRMWARE + install_disk.INBOX_MANIFEST + 9}")
     place = "0x8" if name == "occupied" else "0x9"
-    command += ["-drive", f"if=none,id=medium,{source}"]
+    if name == "usb-storage":
+        logs = [directory / f"{disk}.log" for disk in ("medium", "target", "sata")]
+        for log in logs:
+            log.touch(exist_ok=False)
+        command += ["-drive", install_order.drive("medium")]
+    else:
+        command += ["-drive", f"if=none,id=medium,{source}"]
     command += medium_device("usb" if name.startswith("usb") else name, place, serial_number)
     if name == "empty-bridge":
         command += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
-    if identity is not None:
+    if name == "usb-storage":
+        # Use the built-in AHCI controller of the Q35 machine alongside a 512e NVMe disk.
+        sata = directory / "sata.img"
+        with sata.open("xb") as file:
+            file.truncate(SIZE)
+        untouched = digest(sata)
+        command += ["-drive", install_order.drive("target"),
+                    "-device", "nvme,drive=target,serial=synthetic,addr=0x5,logical_block_size=512,physical_block_size=4096",
+                    "-drive", install_order.drive("sata"),
+                    "-device", "ide-hd,drive=sata,bus=ide.0"]
+    elif identity is not None:
         drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
         if name == "write-error":
             drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
@@ -485,6 +575,32 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
     report.update(expected=expected, command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
 
+    if name in ("usb-preview", "usb-cancel", "usb-storage"):
+        markers = [READY, CANCELLED] if name == "usb-cancel" else [READY]
+
+        def paused(_case, serial, _evidence):
+            return preview_markers(serial) == markers, "installation preview missing"
+
+        with run_tpm.backend(report, tpm, base_env=env):
+            result = net.stopped_boot("no-nic", command, directory, env, timeout, paused,
+                                      lambda data: b"BOOT:INSTALLER_PREVIEW:UNAVAILABLE" in data
+                                      or CONTINUE in data or FAILURE.search(data),
+                                      hook=Cancel if name == "usb-cancel" else None)
+        output = result["serial"]
+        report.update(duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+        if not result["alive"] or not result["settle_completed"] or result["control_error"]:
+            raise ValueError(result["control_error"] or "the preview did not remain stopped")
+        if (preview_markers(output) != markers
+                or any(step in output for step in (CONTINUE, b"BOOT:INSTALLER:", b"BOOT:EBS_OK", b"BOOT:FAIL:"))):
+            raise ValueError("unexpected handover or preparation during inspection")
+        if records(directory) != known or probes(tpm, env) or (digest(medium), digest(target)) != before[:2]:
+            raise ValueError("inspection changed the firmware, TPM indices or a disk")
+        if name == "usb-storage" and (digest(sata) != untouched or any(log.stat().st_size for log in logs)):
+            raise ValueError("storage inspection wrote to a disk")
+        expected = [b"BOOT:STORAGE:NVMe and SATA"] if name == "usb-storage" else []
+        if [line for line in output.splitlines() if line.startswith(b"BOOT:STORAGE:")] != expected:
+            raise ValueError("incorrect firmware storage report")
+        return
     if name in HALTS:
         serial = loader_ends(command, directory, env, report, tpm, 35)
         said = SAID.get(name, b"Reason: L4 (NO_INSTALLER)")
@@ -534,7 +650,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
-        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
+                                  hook=preparing(HOOKS.get(name)))
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:

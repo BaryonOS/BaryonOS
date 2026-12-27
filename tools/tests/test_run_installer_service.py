@@ -21,6 +21,34 @@ def log(requests, magic=0x6A736677736872, flags=0) -> bytes:
 
 
 class Target(unittest.TestCase):
+    def test_preview_waits_for_the_prompt_and_never_repeats_a_key(self):
+        qmp = unittest.mock.Mock()
+        qmp.command.return_value = {}
+        preview = runner.medium.Prepare(Path("."), 60, lambda *_: (qmp, None))
+        preview(b"BOOT:MEDIUM:READY\n", None)
+        ready = b"BOOT:INSTALLER_PREVIEW:READY\n"
+        preview(ready[:-1], None)
+        preview(ready + ready, None)
+        preview(ready + b"BOOT:INSTALLER_PREVIEW:CANCELLED\n", None)
+        qmp.command.assert_not_called()
+        preview(ready, None)
+        preview(ready + b"BOOT:INSTALLER_PREVIEW:CONTINUE\n", None)
+        qmp.command.assert_called_once_with("send-key", {"keys": [{"type": "qcode", "data": "f8"}],
+                                                       "hold-time": 50})
+
+    def test_disk_interaction_waits_for_a_complete_continuation(self):
+        qmp, after = unittest.mock.Mock(), unittest.mock.Mock()
+        qmp.command.return_value = {}
+        preview = runner.medium.preparing(lambda *_: after)(Path("."), 60)
+        preview.connect = lambda *_: (qmp, None)
+        ready = runner.medium.READY + b"\n"
+        preview(ready, None)
+        preview(ready + runner.medium.CONTINUE, None)
+        after.assert_not_called()
+        complete = ready + runner.medium.CONTINUE + b"\nINSTALLER:ST"
+        preview(complete, None)
+        after.assert_called_once_with(complete, None)
+
     def test_tpm_launch_keeps_the_checked_environment_private(self):
         tpm = runner.run_tpm
         base = {"PATH": "selected", "LD_LIBRARY_PATH": "original"}
