@@ -33,6 +33,8 @@ struct Io {
     parity_device: bool,
     no_second_port: bool,
     silent_mouse: bool,
+    aux_at_keyboard_enable: Option<(usize, bool)>,
+    keyboard_prefix_after_ack: bool,
     /// A device needs time after its reset; `held` has the bytes that it gives then.
     slow: bool,
     held: VecDeque<(u8, u8)>,
@@ -128,6 +130,27 @@ impl Ports for Io {
         if self.opposite && mouse {
             self.opposite = false;
             self.byte(false, 0x1e);
+        }
+        if !mouse && v == 0xf4 {
+            if let Some((prefix, complete)) = self.aux_at_keyboard_enable.take() {
+                let packet = [0x08, 0x09, 0x00];
+                for &byte in &packet[..prefix] {
+                    self.byte(true, byte);
+                }
+                self.byte(false, 0xfa);
+                if self.keyboard_prefix_after_ack {
+                    self.byte(false, 0xe0);
+                }
+                if complete {
+                    for &byte in &packet[prefix..] {
+                        self.byte(true, byte);
+                    }
+                    for byte in FRESH_PACKET {
+                        self.byte(true, byte);
+                    }
+                }
+                return;
+            }
         }
         self.byte(mouse, if self.wrong_reply { 0xfc } else { 0xfa });
         if self.parity_device {
@@ -370,6 +393,58 @@ fn real_command_shape_requires_both_bat_id_scanmode_and_irq_disable_before_ready
         Ok(Progress::Ready(report))
     );
     assert_eq!(io.operations, before);
+}
+
+const FRESH_PACKET: [u8; 3] = [0x0a, 0x03, 0x01];
+
+fn aux_at_ack(prefix: usize, complete: bool) {
+    let mut c = Controller::new();
+    let mut io = Io {
+        aux_at_keyboard_enable: Some((prefix, complete)),
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+    assert_eq!(report.operations as usize, io.operations);
+    assert_eq!(report.mouse, complete);
+    if !complete {
+        assert_eq!(report.discarded, prefix as u32);
+        keyboard_alone(&mut c, &mut io, report);
+        return;
+    }
+    assert_eq!(report.discarded, 3);
+    for (index, byte) in FRESH_PACKET.into_iter().enumerate() {
+        assert_eq!(
+            c.read_sample(&mut io),
+            Ok(Some(Sample {
+                epoch: report.epoch,
+                sequence: index as u64 + 1,
+                status: 0x21,
+                byte,
+            }))
+        );
+    }
+    assert_eq!(c.read_sample(&mut io), Ok(None));
+}
+
+#[test]
+fn aux_at_ack_one_byte_prefix() {
+    aux_at_ack(1, true);
+}
+
+#[test]
+fn aux_at_ack_two_byte_prefix() {
+    aux_at_ack(2, true);
+}
+
+#[test]
+fn aux_at_ack_whole_packet_preserves_the_next_one() {
+    aux_at_ack(3, true);
+}
+
+#[test]
+fn aux_at_ack_missing_tail_keeps_the_keyboard() {
+    aux_at_ack(1, false);
 }
 
 #[test]
@@ -947,4 +1022,19 @@ fn a_clock_that_ran_back_stays_a_failure() {
     assert_eq!(c.poll_reset(ticket, 99, &mut io), Err(Fault::ClockRollback));
     assert!(!c.try_again(ticket, 101));
     assert_eq!(c.go_without(ticket), Err(Fault::ClockRollback));
+}
+
+#[test]
+fn aux_at_ack_must_not_split_an_extended_keyboard_code() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        aux_at_keyboard_enable: Some((1, true)),
+        keyboard_prefix_after_ack: true,
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    assert_eq!(finish(&mut c, &mut io, ticket, 0), Err(Fault::Response));
+    assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+    assert!(c.try_again(ticket, 100));
+    assert!(finish(&mut c, &mut io, ticket, 100).unwrap().mouse);
 }
