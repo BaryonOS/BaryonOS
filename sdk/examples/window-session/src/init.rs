@@ -36,6 +36,7 @@ use nieuw_os_window_session::{
     starts::{self, Starts},
     window_size::{self, APP_RESIZE},
 };
+use system_journal::ServiceIdentity;
 #[derive(Clone, Copy)]
 struct Boot {
     generation: u64,
@@ -300,15 +301,12 @@ fn run() -> ! {
         .ok()
         .map(ChildProcess::from_handle);
     let mut consent = Consent::default();
-    // The network and the storage service, or none in a build without one
-    // (window_services.rs). With protected projects word 680 names the key service,
-    // which only an unlock starts.
-    // Sign-in owns the authentication handle at 680 and restarts it only after locking.
-    let volume_at = if cfg!(feature = "sign-in") { 688 } else { 680 };
-    let mut services = [672, volume_at].map(|at| {
-        Handle::from_raw(support::word(at))
+    // An absent service leaves its own word zero. AUTH and the Key Service
+    // have separate lifecycles and never enter this restart loop.
+    let mut services = [ServiceIdentity::Network, ServiceIdentity::ObjectStore].map(|service| {
+        Handle::from_raw(support::word(service.init_process_word().unwrap()))
             .ok()
-            .filter(|_| at == 672 || !cfg!(feature = "project-keys"))
+            .filter(|_| service == ServiceIdentity::Network || !cfg!(feature = "project-keys"))
             .map(ChildProcess::from_handle)
     });
     let mut rejected = 0u64;

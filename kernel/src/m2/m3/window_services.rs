@@ -45,8 +45,7 @@ const SERVICES: &[Service] = &[
         ready: sign_in::ready,
         start: sign_in::start,
     },
-    // Init reads storage at 688 with sign-in and 680 otherwise. Protected projects
-    // still hold links that nothing renews.
+    // Protected projects still hold links that nothing renews.
     #[cfg(all(
         feature = "native-window-session-net",
         not(any(
@@ -66,9 +65,19 @@ const SERVICES: &[Service] = &[
 // so the frames of the ended process are still there for the next one.
 const _: () = assert!(SERVICES.is_empty() || !cfg!(feature = "process-memory"));
 
-/// Process handles for init, one word per table entry; zero without an entry.
-/// Words 592 to 664 belong to the protected projects (window_projects.rs).
-const INIT_SERVICE: u64 = 672;
+// Every enabled service must have its own word, regardless of table order.
+const _: () = {
+    let mut used = 0u64;
+    let mut i = 0;
+    while i < SERVICES.len() {
+        let at = SERVICES[i].identity.init_process_word().unwrap();
+        assert!(at >= 672 && at < 704 && at % 8 == 0);
+        let bit = 1 << (at - 672);
+        assert!(used & bit == 0);
+        used |= bit;
+        i += 1;
+    }
+};
 
 #[derive(Clone, Copy)]
 struct Life {
@@ -152,7 +161,12 @@ pub(super) fn manifest(s: &mut State) {
             .unwrap();
         let life = &mut record().lives[index];
         (life.process, life.pid) = (process, pid);
-        put(s, INIT, INIT_SERVICE + index as u64 * 8, process);
+        put(
+            s,
+            INIT,
+            service.identity.init_process_word().unwrap(),
+            process,
+        );
     }
 }
 
