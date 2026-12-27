@@ -17,6 +17,10 @@
 //!   the gates.
 use super::*;
 use capability_core::Message;
+use system_journal::ServiceIdentity;
+
+const KEY_PROCESS: u64 = ServiceIdentity::Keyring.init_process_word().unwrap();
+const NET_PROCESS: u64 = ServiceIdentity::Network.init_process_word().unwrap();
 
 const LAST_CYCLE: u64 = 20;
 const LIMIT_RUN: u64 = 25;
@@ -165,11 +169,11 @@ fn number(m: &Message, at: usize) -> u64 {
 }
 /// System call 0x53 as init, which keeps the process handle that a start returns.
 fn gate(s: &mut State, phase: u64, epoch: u64) -> i64 {
-    let process = word(s, INIT, 680);
+    let process = word(s, INIT, KEY_PROCESS);
     let launch = runtime().group_launch;
     let (code, started) = restart(s, INIT, [launch, process, phase, epoch, 0, 0]);
     if (code, phase) == (0, 2) {
-        put(s, INIT, 680, started);
+        put(s, INIT, KEY_PROCESS, started);
     }
     code
 }
@@ -421,7 +425,7 @@ fn advance(s: &mut State, t: &mut Test) {
             require(gate(s, 3, t.epoch) == -28, b"GATES_OPEN_EARLY");
             // No app starts either, although this Key Service lives and no LOCK is asked.
             require(start_app(s, CALCULATOR) == -28, b"GATES_APP_EARLY");
-            let (init, process) = (s.processes[INIT].pid, word(s, INIT, 680));
+            let (init, process) = (s.processes[INIT].pid, word(s, INIT, KEY_PROCESS));
             require(
                 m4::engine().check_process(init, process, KILL).is_err(),
                 b"GATES_KILL",
@@ -840,7 +844,7 @@ fn locked(s: &mut State, t: &mut Test) {
     }
     require(signal(s, AUTH_SLOT, 1, t.epoch) == 0, b"GATES_SIGNAL");
     if t.run == 1 {
-        let [launch, process] = [runtime().group_launch, word(s, INIT, 680)];
+        let [launch, process] = [runtime().group_launch, word(s, INIT, KEY_PROCESS)];
         for bad in [
             [launch, process, 0, t.epoch, 0, 0],
             [launch, process, 1, t.epoch, 0, 0],
@@ -849,7 +853,7 @@ fn locked(s: &mut State, t: &mut Test) {
             [launch, process, 2, t.epoch, 1, 0],
             [launch, process, 3, t.epoch, 0, 1],
             // Another service has no gates.
-            [launch, word(s, INIT, 672), 3, t.epoch, 0, 0],
+            [launch, word(s, INIT, NET_PROCESS), 3, t.epoch, 0, 0],
         ] {
             require(restart(s, INIT, bad).0 == -1, b"GATES_ARGUMENT");
         }

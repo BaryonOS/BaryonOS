@@ -12,8 +12,9 @@ use nieuw_os_window_session::{
     sign_in::{self, TAG},
 };
 
-/// The process handle of the service: its place in the kernel's table of services.
-const PROCESS: u64 = 680;
+const PROCESS: u64 = system_journal::ServiceIdentity::Authentication
+    .init_process_word()
+    .unwrap();
 /// The place of the service: change number, process and send handle.
 const SERVICE: u64 = 776;
 const RECEIVE: u64 = 800;
