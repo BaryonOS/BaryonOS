@@ -1437,6 +1437,171 @@
       "source": "6f588586",
       "status": "ai-verified"
     },
+    "history.label": {
+      "text": "Breve historia de la interacción",
+      "source": "66f37005",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Cinco formas de colgar una foto",
+      "source": "ed2b8465",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Coloca la foto de la duna en una pequeña pared de exposición. Prueba otro método para empezar de nuevo. Estos bocetos ilustran ideas de distintas épocas. No son réplicas ni funciones operativas de Baryon OS.",
+      "source": "0bb189b1",
+      "status": "ai-verified"
+    },
+    "history.method": {
+      "text": "¿Cómo lo harías?",
+      "source": "f03ae9b0",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Línea de comandos",
+      "source": "c925a118",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "En un terminal quizá tengas que recordar un comando y un nombre de archivo. Aquí tienes un ejemplo ficticio.",
+      "source": "a710be14",
+      "status": "ai-verified"
+    },
+    "history.run": {
+      "text": "Ejecutar el ejemplo",
+      "source": "6a94edd8",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Ventanas del escritorio",
+      "source": "632624c8",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Los escritorios gráficos mostraron objetos familiares en ventanas. Selecciona la foto enmarcada y luego elige dónde colocarla.",
+      "source": "c3268e74",
+      "status": "ai-verified"
+    },
+    "history.select": {
+      "text": "Seleccionar la foto de la duna",
+      "source": "879a7319",
+      "status": "ai-verified"
+    },
+    "history.place": {
+      "text": "Colocar en la pared",
+      "source": "5dd0bb89",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Pantalla táctil",
+      "source": "160d81e0",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "Un diseño plano puede dejar más espacio para la imagen. ¿Ves dónde tocar? Aquí basta un toque para añadir la foto.",
+      "source": "fea0729a",
+      "status": "ai-verified"
+    },
+    "history.tap": {
+      "text": "Añadir la foto de la duna",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "history.spatial": {
+      "text": "Capas y profundidad",
+      "source": "6eb67e82",
+      "status": "ai-verified"
+    },
+    "history.spatialHint": {
+      "text": "Los objetos superpuestos sugieren profundidad, pero pueden ocultar lo que necesitas. Trae la foto al frente antes de fijarla.",
+      "source": "8acf164b",
+      "status": "ai-verified"
+    },
+    "history.front": {
+      "text": "Traer al frente",
+      "source": "520cdb7e",
+      "status": "ai-verified"
+    },
+    "history.pin": {
+      "text": "Fijar a la pared",
+      "source": "38ea6930",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Sugerencia local",
+      "source": "8d12eecc",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Imagina que das permiso a un asistente local para usar esta exposición. Te sugiere la foto de la duna porque acabas de enmarcarla. Solo tú puedes aprobar el cambio.",
+      "source": "d179d1df",
+      "status": "ai-verified"
+    },
+    "history.accept": {
+      "text": "Aceptar la sugerencia",
+      "source": "a2122886",
+      "status": "ai-verified"
+    },
+    "history.reject": {
+      "text": "Rechazar",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "history.ready": {
+      "text": "La pared está vacía.",
+      "source": "a7019515",
+      "status": "ai-verified"
+    },
+    "history.selected": {
+      "text": "Foto seleccionada. La pared sigue vacía.",
+      "source": "8841043b",
+      "status": "ai-verified"
+    },
+    "history.placed": {
+      "text": "La foto de la duna está en la pared.",
+      "source": "030de5bc",
+      "status": "ai-verified"
+    },
+    "history.rejected": {
+      "text": "Sugerencia rechazada. La pared sigue vacía.",
+      "source": "fc650e9e",
+      "status": "ai-verified"
+    },
+    "history.undo": {
+      "text": "Deshacer",
+      "source": "a8283ade",
+      "status": "ai-verified"
+    },
+    "history.lesson": {
+      "text": "Los métodos nuevos suelen convivir con los antiguos. Sigue siendo importante que puedas ver qué hacer, prever el resultado y volver atrás. Los estudios que aparecen a continuación ayudaron a definir tres posibles rumbos para Baryon OS.",
+      "source": "1b87182e",
+      "status": "ai-verified"
+    },
+    "history.horizons": {
+      "text": "Estos años señalan horizontes de investigación, no fechas de lanzamiento.",
+      "source": "d978108d",
+      "status": "ai-verified"
+    },
+    "history.first": {
+      "text": "Ver una vista previa del cambio",
+      "source": "e29a4343",
+      "status": "ai-verified"
+    },
+    "history.second": {
+      "text": "Agrupar todo lo relacionado con una actividad",
+      "source": "cde4a71d",
+      "status": "ai-verified"
+    },
+    "history.third": {
+      "text": "Elegir cuánta ayuda quieres",
+      "source": "330c4274",
+      "status": "ai-verified"
+    },
+    "history.source": {
+      "text": "Leer sobre los once patrones en los que se basa el diseño",
+      "source": "b87b1b63",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Propuesta de diseño",
       "source": "29e39e3f",

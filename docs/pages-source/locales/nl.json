@@ -1437,6 +1437,171 @@
       "source": "6f588586",
       "status": "ai-verified"
     },
+    "history.label": {
+      "text": "Een korte geschiedenis van interactie",
+      "source": "66f37005",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Vijf manieren om één foto op te hangen",
+      "source": "ed2b8465",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Hang de duinfoto aan een kleine tentoonstellingswand. Kies een andere methode om opnieuw te beginnen. Deze schetsen laten ideeën uit verschillende tijden zien. Het zijn geen replica’s of werkende functies van Baryon OS.",
+      "source": "0bb189b1",
+      "status": "ai-verified"
+    },
+    "history.method": {
+      "text": "Hoe zou je het doen?",
+      "source": "f03ae9b0",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Opdrachtregel",
+      "source": "c925a118",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "In een terminal moet je soms een opdracht en een bestandsnaam uit je hoofd kennen. Hier zie je een verzonnen voorbeeld.",
+      "source": "a710be14",
+      "status": "ai-verified"
+    },
+    "history.run": {
+      "text": "Voorbeeld uitvoeren",
+      "source": "6a94edd8",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Vensters op het bureaublad",
+      "source": "632624c8",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Grafische bureaubladen maakten vertrouwde voorwerpen zichtbaar in vensters. Selecteer de ingelijste foto en kies daarna waar die moet komen.",
+      "source": "c3268e74",
+      "status": "ai-verified"
+    },
+    "history.select": {
+      "text": "Duinfoto selecteren",
+      "source": "879a7319",
+      "status": "ai-verified"
+    },
+    "history.place": {
+      "text": "Aan de wand hangen",
+      "source": "5dd0bb89",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Aanraakscherm",
+      "source": "160d81e0",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "Een vlak ontwerp kan meer ruimte laten voor de afbeelding. Zie je waar je moet tikken? Hier voeg je de foto met één tik toe.",
+      "source": "fea0729a",
+      "status": "ai-verified"
+    },
+    "history.tap": {
+      "text": "Duinfoto toevoegen",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "history.spatial": {
+      "text": "Lagen en diepte",
+      "source": "6eb67e82",
+      "status": "ai-verified"
+    },
+    "history.spatialHint": {
+      "text": "Overlappende voorwerpen suggereren diepte, maar kunnen verbergen wat je nodig hebt. Haal de foto naar voren voordat je die vastprikt.",
+      "source": "8acf164b",
+      "status": "ai-verified"
+    },
+    "history.front": {
+      "text": "Helemaal naar voren halen",
+      "source": "520cdb7e",
+      "status": "ai-verified"
+    },
+    "history.pin": {
+      "text": "Aan de wand prikken",
+      "source": "38ea6930",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Lokaal voorstel",
+      "source": "8d12eecc",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Stel dat je een lokale assistent toestemming geeft om met deze tentoonstelling te werken. Die stelt de duinfoto voor omdat je die net hebt ingelijst. Alleen jij kunt de wijziging goedkeuren.",
+      "source": "d179d1df",
+      "status": "ai-verified"
+    },
+    "history.accept": {
+      "text": "Voorstel accepteren",
+      "source": "a2122886",
+      "status": "ai-verified"
+    },
+    "history.reject": {
+      "text": "Weigeren",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "history.ready": {
+      "text": "De wand is leeg.",
+      "source": "a7019515",
+      "status": "ai-verified"
+    },
+    "history.selected": {
+      "text": "Foto geselecteerd. De wand is nog leeg.",
+      "source": "8841043b",
+      "status": "ai-verified"
+    },
+    "history.placed": {
+      "text": "De duinfoto hangt aan de wand.",
+      "source": "030de5bc",
+      "status": "ai-verified"
+    },
+    "history.rejected": {
+      "text": "Voorstel geweigerd. De wand is nog leeg.",
+      "source": "fc650e9e",
+      "status": "ai-verified"
+    },
+    "history.undo": {
+      "text": "Ongedaan maken",
+      "source": "a8283ade",
+      "status": "ai-verified"
+    },
+    "history.lesson": {
+      "text": "Nieuwe methoden bestaan vaak naast oudere. Het blijft belangrijk dat je ziet wat je kunt doen, het resultaat kunt voorspellen en terug kunt. De onderzoeken hieronder droegen bij aan drie mogelijke richtingen voor Baryon OS.",
+      "source": "1b87182e",
+      "status": "ai-verified"
+    },
+    "history.horizons": {
+      "text": "Deze jaartallen geven aan hoe ver het onderzoek vooruitkijkt. Het zijn geen releasedatums.",
+      "source": "d978108d",
+      "status": "ai-verified"
+    },
+    "history.first": {
+      "text": "De wijziging vooraf bekijken",
+      "source": "e29a4343",
+      "status": "ai-verified"
+    },
+    "history.second": {
+      "text": "Alles voor één activiteit bij elkaar houden",
+      "source": "cde4a71d",
+      "status": "ai-verified"
+    },
+    "history.third": {
+      "text": "Kiezen hoeveel hulp je wilt",
+      "source": "330c4274",
+      "status": "ai-verified"
+    },
+    "history.source": {
+      "text": "Lees over de elf patronen achter het ontwerp",
+      "source": "b87b1b63",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Ontwerpvoorstel",
       "source": "29e39e3f",

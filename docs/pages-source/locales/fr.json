@@ -1437,6 +1437,171 @@
       "source": "6f588586",
       "status": "ai-verified"
     },
+    "history.label": {
+      "text": "Petite histoire de l’interaction",
+      "source": "66f37005",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Cinq façons d’accrocher une photo",
+      "source": "ed2b8465",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Accrochez la photo de la dune sur un petit mur d’exposition. Choisissez une autre méthode pour recommencer. Ces esquisses illustrent des idées de différentes époques. Ce ne sont ni des reproductions ni des fonctions opérationnelles de Baryon OS.",
+      "source": "0bb189b1",
+      "status": "ai-verified"
+    },
+    "history.method": {
+      "text": "Comment feriez-vous ?",
+      "source": "f03ae9b0",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Ligne de commande",
+      "source": "c925a118",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "Dans un terminal, il faut parfois se souvenir d’une commande et d’un nom de fichier. Voici un exemple fictif.",
+      "source": "a710be14",
+      "status": "ai-verified"
+    },
+    "history.run": {
+      "text": "Exécuter l’exemple",
+      "source": "6a94edd8",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Fenêtres du bureau",
+      "source": "632624c8",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Les bureaux graphiques ont rendu visibles des objets familiers dans des fenêtres. Sélectionnez la photo encadrée, puis choisissez son emplacement.",
+      "source": "c3268e74",
+      "status": "ai-verified"
+    },
+    "history.select": {
+      "text": "Sélectionner la photo de la dune",
+      "source": "879a7319",
+      "status": "ai-verified"
+    },
+    "history.place": {
+      "text": "Accrocher au mur",
+      "source": "5dd0bb89",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Écran tactile",
+      "source": "160d81e0",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "Un design plat peut laisser plus de place à l’image. Voyez-vous où appuyer ? Ici, une seule pression suffit pour ajouter la photo.",
+      "source": "fea0729a",
+      "status": "ai-verified"
+    },
+    "history.tap": {
+      "text": "Ajouter la photo de la dune",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "history.spatial": {
+      "text": "Plans et profondeur",
+      "source": "6eb67e82",
+      "status": "ai-verified"
+    },
+    "history.spatialHint": {
+      "text": "Les objets qui se chevauchent suggèrent la profondeur, mais peuvent cacher ce dont vous avez besoin. Passez la photo au premier plan avant de l’épingler.",
+      "source": "8acf164b",
+      "status": "ai-verified"
+    },
+    "history.front": {
+      "text": "Mettre au premier plan",
+      "source": "520cdb7e",
+      "status": "ai-verified"
+    },
+    "history.pin": {
+      "text": "Épingler au mur",
+      "source": "38ea6930",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Suggestion locale",
+      "source": "8d12eecc",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Imaginez que vous autorisez un assistant local à utiliser cette exposition. Il vous suggère la photo de la dune parce que vous venez de l’encadrer. Vous seul pouvez approuver la modification.",
+      "source": "d179d1df",
+      "status": "ai-verified"
+    },
+    "history.accept": {
+      "text": "Accepter la suggestion",
+      "source": "a2122886",
+      "status": "ai-verified"
+    },
+    "history.reject": {
+      "text": "Refuser",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "history.ready": {
+      "text": "Le mur est vide.",
+      "source": "a7019515",
+      "status": "ai-verified"
+    },
+    "history.selected": {
+      "text": "Photo sélectionnée. Le mur est encore vide.",
+      "source": "8841043b",
+      "status": "ai-verified"
+    },
+    "history.placed": {
+      "text": "La photo de la dune est accrochée au mur.",
+      "source": "030de5bc",
+      "status": "ai-verified"
+    },
+    "history.rejected": {
+      "text": "Suggestion refusée. Le mur est encore vide.",
+      "source": "fc650e9e",
+      "status": "ai-verified"
+    },
+    "history.undo": {
+      "text": "Annuler",
+      "source": "a8283ade",
+      "status": "ai-verified"
+    },
+    "history.lesson": {
+      "text": "Les nouvelles méthodes coexistent souvent avec les anciennes. Il reste important de voir les actions possibles, de pouvoir prévoir le résultat et de revenir en arrière. Les études ci-dessous ont contribué à définir trois orientations possibles pour Baryon OS.",
+      "source": "1b87182e",
+      "status": "ai-verified"
+    },
+    "history.horizons": {
+      "text": "Ces années indiquent des horizons de recherche et non des dates de sortie.",
+      "source": "d978108d",
+      "status": "ai-verified"
+    },
+    "history.first": {
+      "text": "Prévisualiser la modification",
+      "source": "e29a4343",
+      "status": "ai-verified"
+    },
+    "history.second": {
+      "text": "Regrouper tout ce qui concerne une activité",
+      "source": "cde4a71d",
+      "status": "ai-verified"
+    },
+    "history.third": {
+      "text": "Choisir le niveau d’aide souhaité",
+      "source": "330c4274",
+      "status": "ai-verified"
+    },
+    "history.source": {
+      "text": "Découvrir les onze principes récurrents à l’origine de la conception",
+      "source": "b87b1b63",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Proposition de conception",
       "source": "29e39e3f",

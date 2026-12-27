@@ -1437,6 +1437,171 @@
       "source": "6f588586",
       "status": "ai-verified"
     },
+    "history.label": {
+      "text": "Eine kurze Geschichte der Interaktion",
+      "source": "66f37005",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Fünf Möglichkeiten, ein Foto aufzuhängen",
+      "source": "ed2b8465",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Hänge das Dünenfoto an eine kleine Ausstellungswand. Wähle eine andere Methode, um neu anzufangen. Diese Skizzen zeigen Ideen aus verschiedenen Zeiten. Sie sind weder Nachbildungen noch funktionierende Bestandteile von Baryon OS.",
+      "source": "0bb189b1",
+      "status": "ai-verified"
+    },
+    "history.method": {
+      "text": "Wie würdest du es machen?",
+      "source": "f03ae9b0",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Befehlszeile",
+      "source": "c925a118",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "Im Terminal musst du dich vielleicht an einen Befehl und einen Dateinamen erinnern. Hier siehst du ein erfundenes Beispiel.",
+      "source": "a710be14",
+      "status": "ai-verified"
+    },
+    "history.run": {
+      "text": "Beispiel ausführen",
+      "source": "6a94edd8",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Fenster auf dem Desktop",
+      "source": "632624c8",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Grafische Desktops machten vertraute Gegenstände in Fenstern sichtbar. Wähle das gerahmte Foto aus und bestimme dann, wo es hin soll.",
+      "source": "c3268e74",
+      "status": "ai-verified"
+    },
+    "history.select": {
+      "text": "Dünenfoto auswählen",
+      "source": "879a7319",
+      "status": "ai-verified"
+    },
+    "history.place": {
+      "text": "An die Wand hängen",
+      "source": "5dd0bb89",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Touchscreen",
+      "source": "160d81e0",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "Ein flaches Design kann mehr Platz für das Bild lassen. Erkennst du, wo du tippen musst? Hier fügst du das Foto mit einem Fingertipp hinzu.",
+      "source": "fea0729a",
+      "status": "ai-verified"
+    },
+    "history.tap": {
+      "text": "Dünenfoto hinzufügen",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "history.spatial": {
+      "text": "Ebenen und Tiefe",
+      "source": "6eb67e82",
+      "status": "ai-verified"
+    },
+    "history.spatialHint": {
+      "text": "Überlappende Objekte vermitteln Tiefe, können aber verdecken, was du brauchst. Hole das Foto nach vorne, bevor du es anheftest.",
+      "source": "8acf164b",
+      "status": "ai-verified"
+    },
+    "history.front": {
+      "text": "In den Vordergrund holen",
+      "source": "520cdb7e",
+      "status": "ai-verified"
+    },
+    "history.pin": {
+      "text": "An die Wand heften",
+      "source": "38ea6930",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Lokaler Vorschlag",
+      "source": "8d12eecc",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Stell dir vor, du erlaubst einem lokalen Assistenten, diese Ausstellung zu verwenden. Er schlägt das Dünenfoto vor, weil du es gerade gerahmt hast. Nur du kannst die Änderung genehmigen.",
+      "source": "d179d1df",
+      "status": "ai-verified"
+    },
+    "history.accept": {
+      "text": "Vorschlag annehmen",
+      "source": "a2122886",
+      "status": "ai-verified"
+    },
+    "history.reject": {
+      "text": "Ablehnen",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "history.ready": {
+      "text": "Die Wand ist leer.",
+      "source": "a7019515",
+      "status": "ai-verified"
+    },
+    "history.selected": {
+      "text": "Foto ausgewählt. Die Wand ist noch leer.",
+      "source": "8841043b",
+      "status": "ai-verified"
+    },
+    "history.placed": {
+      "text": "Das Dünenfoto hängt an der Wand.",
+      "source": "030de5bc",
+      "status": "ai-verified"
+    },
+    "history.rejected": {
+      "text": "Vorschlag abgelehnt. Die Wand ist noch leer.",
+      "source": "fc650e9e",
+      "status": "ai-verified"
+    },
+    "history.undo": {
+      "text": "Rückgängig",
+      "source": "a8283ade",
+      "status": "ai-verified"
+    },
+    "history.lesson": {
+      "text": "Neue Methoden bestehen oft neben älteren. Wichtig bleibt, dass du siehst, was du tun kannst. Das Ergebnis sollte vorhersehbar sein und es sollte einen Weg zurück geben. Die folgenden Studien haben drei mögliche Richtungen für Baryon OS mitgeprägt.",
+      "source": "1b87182e",
+      "status": "ai-verified"
+    },
+    "history.horizons": {
+      "text": "Diese Jahreszahlen markieren Forschungshorizonte und keine Veröffentlichungstermine.",
+      "source": "d978108d",
+      "status": "ai-verified"
+    },
+    "history.first": {
+      "text": "Änderung vorab ansehen",
+      "source": "e29a4343",
+      "status": "ai-verified"
+    },
+    "history.second": {
+      "text": "Alles für eine Aktivität zusammenhalten",
+      "source": "cde4a71d",
+      "status": "ai-verified"
+    },
+    "history.third": {
+      "text": "Wählen, wie viel Hilfe du möchtest",
+      "source": "330c4274",
+      "status": "ai-verified"
+    },
+    "history.source": {
+      "text": "Mehr über die elf Muster hinter dem Entwurf erfahren",
+      "source": "b87b1b63",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Entwurf",
       "source": "29e39e3f",
