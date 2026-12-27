@@ -119,6 +119,7 @@ fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3
 }
 
 pub struct View<'a> {
+    find: Option<Rect>,
     search: Option<(&'a str, Option<Action>)>,
     target: Option<[Line<96>; 3]>,
     cells: Option<Frame<'a>>,
@@ -181,7 +182,8 @@ impl<'a> View<'a> {
         let gap = gap
             .filter(|_| document.ask().is_none() && document.allows_gap())
             .and_then(|proposal| cells.as_ref()?.gap(proposal));
-        Self {
+        let mut view = Self {
+            find: None,
             search: (document.ask() == Some(Ask::Find))
                 .then(|| (document.menu_query(), document.menu_result())),
             target: if document.ask() == Some(Ask::Target) {
@@ -206,7 +208,11 @@ impl<'a> View<'a> {
             width: width / scale,
             height: height / scale,
             scale,
+        };
+        if document.can_find() {
+            view.find = view.find_button();
         }
+        view
     }
 
     fn font(&self, size: Size, weight: Weight) -> Font {
@@ -357,6 +363,12 @@ impl<'a> View<'a> {
 
     /// The choice or the cell at a physical position.
     pub fn hit(&self, x: u32, y: u32) -> Option<Target> {
+        if self
+            .find
+            .is_some_and(|rect| rect.contains(x as i32, y as i32))
+        {
+            return Some(Target::Find);
+        }
         let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32));
         if let Some(at) = at {
             let action = self.actions[at];
@@ -419,6 +431,26 @@ impl<'a> View<'a> {
         (self.button(0).x as u32 / self.scale).saturating_sub(tokens::SPACE_2)
     }
 
+    // Use only empty space. Never move a control or shorten either title line.
+    fn find_button(&self) -> Option<Rect> {
+        let start = window::BAR_INSET_START + TITLE_SYMBOL + window::BAR_GAP;
+        let x = self.title_end().checked_sub(button::HEIGHT)?;
+        let room = x.checked_sub(start + tokens::SPACE_2)? * self.scale;
+        let name = self.font(Size::Body, Weight::Semibold).measure(self.name);
+        let status = self.notice.map_or(0, |notice| {
+            self.font(Size::Small, Weight::Regular)
+                .measure(words(notice, &UI))
+        });
+        (name.max(status) <= room).then(|| {
+            self.physical(
+                x,
+                (window::BAR_HEIGHT - button::HEIGHT) / 2,
+                button::HEIGHT,
+                button::HEIGHT,
+            )
+        })
+    }
+
     fn bar(&self, canvas: &mut Canvas<'_>) {
         canvas.fill_rect(
             self.physical(0, 0, self.width + 1, window::BAR_HEIGHT),
@@ -428,6 +460,13 @@ impl<'a> View<'a> {
             self.physical(0, window::BAR_HEIGHT - 1, self.width + 1, 1),
             self.look.palette.border,
         );
+        if let Some(rect) = self.find.filter(|r| r.intersects(canvas.bounds())) {
+            let ink = self.secondary(canvas, rect, true);
+            let size = button::ICON * self.scale;
+            let x = rect.x + ((rect.width - size) / 2) as i32;
+            let y = rect.y + ((rect.height - size) / 2) as i32;
+            canvas.symbol(Rect::new(x, y, size, size), Symbol::Search, ink);
+        }
         let status = match self.notice {
             Some(notice) => Some(words(notice, &UI)),
             None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
@@ -566,6 +605,19 @@ impl<'a> View<'a> {
         }
     }
 
+    fn secondary(&self, canvas: &mut Canvas<'_>, rect: Rect, enabled: bool) -> u32 {
+        let radius = button::RADIUS * self.scale;
+        let fill = self.look.secondary;
+        canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
+        // Without an outline as well: the colours of the text can be alike.
+        if !enabled {
+            self.look.disabled
+        } else {
+            canvas.stroke_rounded_rect(rect, radius, 1 * self.scale, self.look.line_strong);
+            self.look.palette.text
+        }
+    }
+
     fn choice(&self, canvas: &mut Canvas<'_>, rect: Rect, action: Action) {
         let scale = self.scale;
         let (symbol, label) = choice(action, self.ask, &UI);
@@ -574,15 +626,7 @@ impl<'a> View<'a> {
             canvas.rounded_rect(rect, radius, self.look.primary);
             self.look.primary_text
         } else {
-            let fill = self.look.secondary;
-            canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
-            // Without an outline as well: the colours of the text can be alike.
-            if self.unavailable.contains(&Some(action)) {
-                self.look.disabled
-            } else {
-                canvas.stroke_rounded_rect(rect, radius, 1 * scale, self.look.line_strong);
-                self.look.palette.text
-            }
+            self.secondary(canvas, rect, !self.unavailable.contains(&Some(action)))
         };
         let focus = if self.focus == Action::UseTarget && !self.target_visible() {
             Action::Keep
@@ -697,6 +741,7 @@ mod tests {
         height: u32,
     ) -> View<'static> {
         View {
+            find: None,
             search: None,
             target: None,
             cells: None,

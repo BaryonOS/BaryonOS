@@ -2636,3 +2636,44 @@ fn menu_search_keeps_no_query_after_cancellation_or_a_new_grant() {
     assert_eq!(sheets.ask(), None);
     assert!(!sheets.is_unsaved());
 }
+
+#[test]
+fn title_search_respects_space_drafts_and_write_access() {
+    use PhysicalKey::*;
+    for scale in [1, 2] {
+        let (_, mut sheets) = opened(TABLE);
+        let size = (320 * scale, 183 * scale);
+        let button = place(&sheets, size, scale, Target::Find).unwrap();
+        let hit = |s: &Sheets| View::new(s, size.0, size.1, scale).hit(button.0, button.1);
+        let menu = place(&sheets, size, scale, Target::Action(Action::Menu)).unwrap();
+        assert!(menu.0 > button.0 + 36 * scale);
+        sheets.click(hit(&sheets), false);
+        assert_eq!(sheets.ask(), Some(Ask::Find));
+        assert_eq!(sheets.menu_result(), Some(Action::InsertRow));
+        assert_ne!(hit(&sheets), Some(Target::Find));
+        keys(&mut sheets, &[Escape]);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(hit(&sheets), Some(Target::Find));
+        assert!(!sheets.is_unsaved());
+
+        keys(&mut sheets, &[X]);
+        assert_ne!(hit(&sheets), Some(Target::Find));
+        sheets.click(Some(Target::Find), false);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(sheets.cells().draft(), Some("x"));
+        keys(&mut sheets, &[Enter]);
+        assert_eq!(place(&sheets, size, scale, Target::Find), None);
+        assert_eq!(
+            place(&sheets, size, scale, Target::Action(Action::Menu)),
+            Some(menu)
+        );
+        assert!(place(&sheets, size, scale, Target::Action(Action::Save)).is_some());
+        assert!(place(&sheets, (640 * scale, 240 * scale), scale, Target::Find).is_some());
+
+        let (_, mut read) = granted(TABLE, false);
+        read.open(FILE, 1, false);
+        assert_eq!(place(&read, size, scale, Target::Find), None);
+        read.click(Some(Target::Find), false);
+        assert_eq!(read.ask(), None);
+    }
+}

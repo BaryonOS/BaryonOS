@@ -77,6 +77,7 @@ pub enum Action {
 /// What is at a place of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
+    Find,
     UseGap,
     LeaveGap,
     Action(Action),
@@ -369,6 +370,11 @@ impl<'a, T: Transport> Document<'a, T> {
             }
             self.query.push(char::from(ch));
         }
+        self.show_matches();
+        true
+    }
+
+    fn show_matches(&mut self) {
         self.ask = Some(Ask::Find);
         self.result = 0;
         // A single stray character followed by Enter still closes the menu.
@@ -378,7 +384,11 @@ impl<'a, T: Transport> Document<'a, T> {
             self.focus_match();
         }
         self.changes += 1;
-        true
+    }
+
+    // Searching must never commit a draft as a side effect.
+    pub(crate) fn can_find(&self) -> bool {
+        self.ask.is_none() && self.cells.draft().is_none() && self.actions().contains(&Action::Menu)
     }
 
     fn cancel_search(&mut self) {
@@ -846,6 +856,10 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn click(&mut self, target: Option<Target>, right: bool) {
         self.cells.drop_accent();
         match target {
+            Some(Target::Find) if !right && self.can_find() => {
+                self.query.clear();
+                self.show_matches();
+            }
             Some(Target::Action(action)) if !right => return self.choose(action),
             // Text that was typed while the right to write ended stays open.
             Some(Target::Cell(at, view)) if self.ask.is_none() => {
