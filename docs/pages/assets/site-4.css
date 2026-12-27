@@ -538,10 +538,11 @@ svg.i {
     interpolate-size: allow-keywords;
     block-size: 0;
     overflow: clip;
+    overflow-clip-margin: 6px;
     opacity: 0;
     transition:
       block-size calc(2 * var(--fast)) var(--ease),
-      opacity var(--fast) var(--ease),
+      opacity calc(2 * var(--fast)) var(--ease),
       content-visibility calc(2 * var(--fast)) allow-discrete;
   }
   details[open]::details-content {
@@ -564,14 +565,29 @@ svg.i {
   list-style: none;
   font-weight: 560;
 }
-.fold summary::-webkit-details-marker {
+summary::-webkit-details-marker {
   display: none;
 }
 .fold summary > svg:last-child {
-  transition: rotate var(--fast);
+  clip-path: inset(0);
+  transition: clip-path var(--fast) var(--ease);
 }
 .fold[open] > summary > svg:last-child {
-  rotate: 45deg;
+  clip-path: inset(46% 0);
+}
+.doors4 summary::after,
+.examples > summary::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
+  transition: background-size var(--fast) var(--ease);
+}
+.doors4 [open] > summary::after,
+.examples[open] > summary::after {
+  background-size: 100% 2px, 2px 0;
 }
 .fold > div {
   padding-bottom: 20px;
@@ -4330,57 +4346,47 @@ main {
     inset 0 0 0 2.5px var(--gold),
     0 0 44px color-mix(in srgb, var(--glow) 24%, transparent);
 }
+/* Keep each summary in reading order. Moving an open card into a wider
+   grid track changed its text wrapping again as it closed. */
 .doors4 {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
+  max-width: 48rem;
+  margin-inline: auto;
 }
 .doors4 details {
   border-radius: 22px;
   background: var(--glass);
   box-shadow: inset 0 0 0 1.5px var(--rim);
+  transition: box-shadow var(--fast) var(--ease);
 }
 .doors4 summary {
   list-style: none;
   cursor: pointer;
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 14px;
-  justify-items: center;
-  align-content: center;
-  text-align: center;
-  min-height: 230px;
+  align-items: center;
+  overflow-wrap: anywhere;
   padding: 18px;
   border-radius: 22px;
-  font-size: 1.25rem;
-}
-.doors4 summary::-webkit-details-marker {
-  display: none;
+  font-size: 1.125rem;
 }
 .doors4 summary .i {
-  width: 52px;
-  height: 52px;
+  width: 32px;
+  height: 32px;
   color: var(--gold);
 }
-.doors4 .closed summary {
-  background: linear-gradient(150deg, var(--lock-2), var(--lock));
-  color: #fff;
-}
 .doors4 .closed summary .i {
-  color: #fff;
+  color: var(--act);
 }
 .doors4 [open] {
-  grid-column: 1/-1;
-  order: -1;
-  box-shadow:
-    inset 0 0 0 3px var(--gold),
-    0 0 70px color-mix(in srgb, var(--glow) 26%, transparent);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  box-shadow: inset 0 0 0 2px var(--gold);
 }
 .doors4 details > div {
-  padding: 26px;
-  font-size: 1.125rem;
+  padding: 0 18px 22px;
+  font-size: 1.0625rem;
 }
 .doors4 details ul {
   margin: 0;
@@ -4471,22 +4477,17 @@ main {
     font-size: 0.875rem;
     line-height: 1.2;
   }
-  .doors4 {
-    grid-template-columns: 1fr 1fr;
-  }
-  .doors4 summary {
-    min-height: 150px;
-    font-size: 1.0625rem;
-  }
-  .doors4 [open] {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .pebbles i {
     width: 21px;
     height: 21px;
   }
 }
 @media (forced-colors: active) {
+  .doors4 summary::after,
+  .examples > summary::after {
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
   :is(
       .choose:has([name="claim"][value="1"]:checked) .chambers li:nth-child(-n + 1),
       .choose:has([name="claim"][value="2"]:checked) .chambers li:nth-child(-n + 2),
@@ -4591,11 +4592,7 @@ main {
   .lamp5 li {
     font-size: 0.75rem !important;
   }
-  .doors4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-  .paste button b,
-  .doors4 summary b {
+  .paste button b {
     font-size: 0.9375rem;
   }
 }
@@ -4606,13 +4603,6 @@ main {
   html {
     scroll-padding-bottom: 92px;
   }
-}
-.doors4 .closed summary {
-  background: none;
-  color: inherit;
-}
-.doors4 .closed summary .i {
-  color: var(--act);
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -4745,7 +4735,7 @@ main {
 }
 
 @media (max-aspect-ratio: 1/1) {
-  .o-organisations .fold[open] {
+  .o-organisations .fold {
     background: var(--solid);
     border: 0;
     border-radius: 18px;
@@ -6402,9 +6392,6 @@ html:not(.js) :is(.lock, .floor, .ver, .paste button, .hall .art) {
   .lamp5 ol {
     display: none;
   }
-  .doors4 {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
 }
 /* on a phone the question in the opening lies over the picture */
 @media (max-width: 47.5em) {
@@ -6537,6 +6524,11 @@ body[data-page="home"] .sky {
   max-width: 62ch;
 }
 .examples > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  list-style: none;
   border-block: 1px solid var(--hair);
   padding-block: 1.5rem;
   cursor: pointer;
