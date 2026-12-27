@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "91c82098dc26cf4747663bb22f91c039cf1d032a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-site-motion",
+  "task": "Keep the visitor site's disclosures and coloured lights usable across screen sizes and input methods.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website interactions and browser emulation provide no native operating system acceptance evidence."
+}
