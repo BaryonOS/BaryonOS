@@ -1591,7 +1591,7 @@ fn refused<T>(s: Status) -> Result<T, u8> {
 }
 
 #[test]
-fn listing_reads_the_footer_once_per_request() {
+fn listing_reads_each_footer_byte_once_per_request() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::projects(&host, &mut mem);
@@ -1606,12 +1606,12 @@ fn listing_reads_the_footer_once_per_request() {
         assert_eq!(h.part, state::STORED);
         assert_eq!(Listed::decode(body).unwrap().1, b"Orchard.byuf");
         let footer = u64::from(h.total) - 512;
-        let bytes: u64 = reads
+        // A footer spans several volume messages. Check every offset, not just the sum.
+        let requested = reads
             .iter()
-            .map(|&(at, n)| (at + u64::from(n)).saturating_sub(at.max(footer)))
-            .sum();
-        eprintln!("{} volume reads, {bytes} footer bytes", reads.len());
-        assert_eq!(bytes, 512);
+            .flat_map(|&(at, n)| at.max(footer)..at + u64::from(n));
+        eprintln!("{} volume reads", reads.len());
+        assert!(requested.eq(footer..u64::from(h.total)));
     }
 }
 
