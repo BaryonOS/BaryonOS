@@ -897,12 +897,17 @@ fn a_free_map_that_disagrees_is_counted_again() {
             disk.durable.insert(at, *bytes);
         }
     }
+    let before = disk.changes;
     let mut store = open(&mut disk);
-    assert_eq!(store.health(), Health::Good, "nobody can see it");
     let changes = disk.changes;
+    assert_eq!(changes, before + 1, "only the flush on writable open");
+    assert!(disk.pending.is_empty());
+    assert_eq!(store.health(), Health::Damaged);
+    assert_eq!(store.allocation(), None);
     let refused = save(&mut store, &mut disk, 0, 3, b"new");
     assert_eq!((refused, disk.changes), (Err(Status::Corrupt), changes));
     repair(&mut store, &mut disk).unwrap();
+    assert_eq!(store.allocation(), Some((6, store.layout().blocks)));
     assert_free_map(&mut store, &mut disk);
     save(&mut store, &mut disk, 0, 3, b"new").unwrap();
     assert_eq!(versions(&mut store, &mut disk, 0)[1], b"text");

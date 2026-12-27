@@ -552,14 +552,39 @@ fn a_free_map_that_disagrees_is_repaired_at_once() {
         )
         .unwrap();
     }
-    // The last root does not name the page, so nobody can see it at the start.
+    // The latest root no longer names this page in its list of changes.
     save(&mut client(&mut service, &mut disk, 0, 30), 7, 1, 0).unwrap();
     for at in places {
         for (sector, bytes) in (at..).zip(&old) {
             disk.durable.insert(sector, *bytes);
         }
     }
-    let mut service = mount(&mut disk);
+    // Both old copies still pass the page checksum. A read-only open cannot
+    // repair the map and must not advertise those twelve blocks as free.
+    let mut reader = Box::new(Service::new(EPOCH, Table::EMPTY, true));
+    let changes = disk.changes;
+    assert_eq!(reader.mount_large(&mut disk, SMALL, VOLUME), Ok(false));
+    assert_eq!(
+        client(&mut reader, &mut disk, 0, 35).personal_space(),
+        Err(Status::Io)
+    );
+    assert_eq!(disk.changes, changes);
+    // A writable remount must repair the deficit before another allocation.
+    let mut reopened = disk.clone();
+    let mut repaired = mount(&mut reopened);
+    let mut person = client(&mut repaired, &mut reopened, 0, 36);
+    assert_eq!(
+        person.personal_space().unwrap().used_bytes,
+        12 * CHUNK as u64
+    );
+    assert_eq!(save(&mut person, 1, 0, 9000), Ok(1));
+    for selector in 0..3 {
+        person
+            .read_version(0, 3, selector, 9000, |_, _| {})
+            .unwrap();
+    }
+
+    // The original mount has not rescanned and must still refuse this save.
     let refused = save(&mut client(&mut service, &mut disk, 0, 40), 0, 3, 5000);
     assert_eq!(refused, Err(Status::Corrupt));
     for _ in 0..2 {

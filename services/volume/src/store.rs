@@ -422,6 +422,7 @@ impl Store {
     fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<bool, Status> {
         let (mut unclean, mut damaged) = (false, false);
         let mut allocated = 0;
+        let mut required = 0u64;
         let repair = self.needs_repair();
         let free = self.layout.record_pages();
         let root = &self.table.root;
@@ -444,7 +445,17 @@ impl Store {
             if !damaged && number < self.table.root.records {
                 damaged = (0..RECORDS_PER_PAGE).any(|slot| {
                     let bytes = &self.page[record_at(slot).1];
-                    Record::decode(bytes, self.table.clocks[0], self.layout.blocks).is_err()
+                    let Ok(record) =
+                        Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
+                    else {
+                        return true;
+                    };
+                    for version in record.versions() {
+                        if !version.damaged && version.remaining == version.length {
+                            required += needed(version.length) as u64;
+                        }
+                    }
+                    false
                 });
             } else if !damaged && number >= free {
                 // The disjoint ranges together cover at most layout.blocks.
@@ -459,6 +470,12 @@ impl Store {
         }
         if unclean && clean {
             self.flush(disk)?;
+        }
+        // Two lost writes can leave a valid but older free map. Unreadable
+        // dropped versions may retain blocks, so only a deficit proves a mismatch.
+        if !damaged && required > u64::from(allocated) {
+            self.recount = true;
+            damaged = true;
         }
         self.allocated = allocated;
         self.health = if damaged || repair {
