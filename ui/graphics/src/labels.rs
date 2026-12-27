@@ -862,6 +862,9 @@ catalog! {
     text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
     text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
     text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
+    recovery_extend: "Time low. F3: +10 min", "Time low. F3: +10 min";
+    recovery_extended: "10 minutes added.", "10 minutes added.";
+    recovery_retry: "No extra time. Try again.", "No extra time. Try again.";
     ins_d2_do: "Use another drive with 512-byte logical sectors. Do not format this drive.", "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.";
     ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
     ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";

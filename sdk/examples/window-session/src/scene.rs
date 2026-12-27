@@ -2257,7 +2257,7 @@ impl Scene {
     ) -> Result<bool, Invalid> {
         self.last_activity.get_or_insert(now);
         // Writing the key down takes longer than some timers. The shell itself
-        // ends this page after ten minutes and the wait for one answer.
+        // enforces the confirmed copy deadline and the wait for an answer.
         if self.shell.copies_recovery_key() {
             self.last_activity = Some(now);
         }
