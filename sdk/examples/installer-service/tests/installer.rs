@@ -37,6 +37,7 @@ impl ReadOnlyTarget for Handle {
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         let disk = self.0.borrow();
+        assert!(!disk.identity.is_empty(), "sector read without a binding");
         for (at, out) in (first..).zip(out.as_chunks_mut::<SECTOR>().0) {
             if disk.gone || disk.broken_read == Some(at) {
                 return None;

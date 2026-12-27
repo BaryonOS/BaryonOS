@@ -110,19 +110,20 @@ impl<T: Target, M: Medium> Installer<T, M> {
         let target = self.target.as_mut().and_then(|target| {
             let (name, capacity) = target.name()?;
             let entry = scan(target, &mut self.medium);
-            // The size of a disk that was replaced meanwhile says nothing.
-            if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
-                return None;
-            }
-            // A read error leaves the target unidentified. The kernel repeats both
-            // checks immediately before granting writes.
+            // No binding can mean the disk rejects 512-byte reads. Show it as
+            // unavailable without probing either partition table.
             let mut medium = false;
-            for at in [1, capacity.checked_sub(1)?] {
-                let mut header = [0; SECTOR];
-                if target.read(at, &mut header) != Some(SECTOR) {
+            if let Some(found) = entry {
+                if found.capacity_sectors != capacity {
                     return None;
                 }
-                medium |= table_guid(&header) == Some(self.medium_guid);
+                for at in [1, capacity.checked_sub(1)?] {
+                    let mut header = [0; SECTOR];
+                    if target.read(at, &mut header) != Some(SECTOR) {
+                        return None;
+                    }
+                    medium |= table_guid(&header) == Some(self.medium_guid);
+                }
             }
             let entry = entry.filter(|_| !medium);
             self.shown = entry;
