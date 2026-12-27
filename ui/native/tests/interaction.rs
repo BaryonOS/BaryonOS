@@ -1430,7 +1430,7 @@ fn editor_damage_covers_wrapping_selection_and_superseded_rows_impl() {
         }
         ui.presented(ui.view().generation, 2);
         fn snapshot(view: nieuw_os_materiaal::controller::View<'_>) -> Vec<[u32; TILE_PIXELS]> {
-            let frame = Frame::new(view);
+            let frame = Frame::for_files(view);
             let mut pixels = Vec::new();
             for y in (0..view.viewport.height()).step_by(8) {
                 for x in (0..view.viewport.width()).step_by(32) {
@@ -1457,6 +1457,9 @@ fn editor_damage_covers_wrapping_selection_and_superseded_rows_impl() {
                 );
             }
             assert!(!ui.presented(old, 2));
+            if value.is_none() && height == 600 && scale == Scale::Percent100 {
+                assert!(!ui.paint_damage().intersects(0, 450, width, 8));
+            }
             let after = snapshot(ui.view());
             for (index, (a, b)) in before.iter().zip(&after).enumerate() {
                 if a != b {

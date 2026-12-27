@@ -406,6 +406,12 @@
   "new_document": {
    "text": "New document"
   },
+  "editor_column": {
+   "text": "Column"
+  },
+  "editor_characters": {
+   "text": "Characters"
+  },
   "editor_back": {
    "text": "Back"
   },

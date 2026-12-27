@@ -1396,3 +1396,53 @@ fn the_details_show_the_size_whole_in_every_window_that_has_them() {
         }
     }
 }
+
+#[test]
+fn editor_counts_scalars_and_logical_lines_without_replacing_the_status() {
+    use nieuw_os_graphics::{Canvas, Rect};
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let factor = scale.factor();
+        let (w, h) = (640 * factor, 400 * factor);
+        let viewport = Viewport::new(w, h, scale, 1).unwrap();
+        let mut state = view(viewport, &[]);
+        state.screen = Screen::Editor;
+        state.focus = Focus::Document;
+        state.status = Status::Dirty;
+        state.draw_pointer = false;
+        state.contents = Some("ab\né☕x");
+        state.caret = "ab\né".len();
+        let labels = if cfg!(feature = "locale-nl") {
+            [
+                "Regel 2 · Kolom 2 · Tekens 6",
+                "Regel 2 · Kolom 2 · Geselecteerd 1 · Tekens 6",
+                "Regel 2 · Kolom 2 · Geselecteerd 2 · Tekens 6",
+            ]
+        } else {
+            [
+                "Line 2 · Column 2 · Characters 6",
+                "Line 2 · Column 2 · Selected 1 · Characters 6",
+                "Line 2 · Column 2 · Selected 2 · Characters 6",
+            ]
+        };
+        for (anchor, expected) in [state.caret, 3, state.contents.unwrap().len()]
+            .into_iter()
+            .zip(labels)
+        {
+            state.anchor = anchor;
+            let frame = Frame::for_files(state);
+            assert_eq!(frame.status_text(), status_label(Status::Dirty));
+            let pixels = image(&frame, w, h);
+            let strip = &pixels[((h - 19 * factor) * w) as usize..];
+            let mut reference = vec![strip[0]; strip.len()];
+            let mut canvas = Canvas::new(Rect::new(0, 0, w, 19 * factor), &mut reference).unwrap();
+            canvas.text(
+                (24 * factor) as i32,
+                0,
+                expected,
+                Font::new(Size::Small, Weight::Regular, factor == 2),
+                ORBITAAL_DARK.muted,
+            );
+            assert!(strip == reference, "{expected} {factor}x");
+        }
+    }
+}
