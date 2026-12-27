@@ -306,6 +306,59 @@ fn usb_and_ps2_devices_work_side_by_side() {
     assert_eq!(m.next().unwrap().payload()[42..44], [0, 1]);
 }
 
+fn change_a(m: &mut Model, usb: bool, down: bool) {
+    if usb {
+        m.change([1, KEY_A, u8::from(down), 0]).unwrap();
+    } else {
+        m.key(if down { 0x1e } else { 0x9e });
+    }
+}
+
+#[test]
+fn shared_key_is_released_only_by_the_last_keyboard() {
+    let a = ui_core::PhysicalKey::A as u8;
+    for usb_first in [false, true] {
+        for usb_up_first in [false, true] {
+            let mut m = Model::new();
+            m.start();
+            change_a(&mut m, usb_first, true);
+            assert_eq!(m.typed(), Some((1, a, 0)));
+            change_a(&mut m, !usb_first, true);
+            assert_eq!(m.typed(), None);
+            change_a(&mut m, usb_up_first, false);
+            assert_eq!(m.typed(), None, "the other keyboard still holds A");
+            change_a(&mut m, !usb_up_first, false);
+            assert_eq!(m.typed(), Some((3, a, 0)));
+            assert_eq!(m.typed(), None);
+            change_a(&mut m, usb_first, true);
+            assert_eq!(m.typed(), Some((1, a, 0)));
+        }
+    }
+}
+
+#[test]
+fn shared_key_cannot_transfer_to_a_new_focus_on_partial_release() {
+    for usb_first in [false, true] {
+        let mut m = Model::new();
+        m.start();
+        change_a(&mut m, usb_first, true);
+        change_a(&mut m, !usb_first, true);
+        m.focus(202).unwrap();
+        // Re-press on one keyboard while the other still holds the old focus's key.
+        change_a(&mut m, usb_first, false);
+        change_a(&mut m, usb_first, true);
+        assert_eq!(number(m.peek(1).payload(), 24), 1);
+        change_a(&mut m, usb_first, false);
+        change_a(&mut m, !usb_first, false);
+        assert_eq!(number(m.peek(1).payload(), 24), 1);
+        change_a(&mut m, !usb_first, true);
+        assert_eq!(
+            m.peek(1).payload()[40..43],
+            [1, 1, ui_core::PhysicalKey::A as u8]
+        );
+    }
+}
+
 #[test]
 fn a_held_key_does_not_follow_the_focus_or_a_new_start() {
     for restart in [false, true] {

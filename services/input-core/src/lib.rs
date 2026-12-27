@@ -481,6 +481,12 @@ impl Service {
     }
 
     fn route_key(&mut self, input: KeyboardEvent) -> Result<(), Error> {
+        // Each decoder has applied this change. Only the last release ends ownership.
+        if input.action == ui_core::KeyAction::Release
+            && (self.keyboard.is_down(input.key) || self.usb_keyboard.is_down(input.key))
+        {
+            return Ok(());
+        }
         if let Some(routed) = self.router.route_key(input) {
             self.enqueue(routed.token(), Event::Key(routed.into_event()))?;
         }
