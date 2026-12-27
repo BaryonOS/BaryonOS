@@ -923,6 +923,7 @@ class ProductBundleTests(unittest.TestCase):
 
         def control_for(process, deadline):
             number = len(controls) + 1
+            ready_at = tick[0] + (settings.get("paint_delay", 0) if number == 3 else 0)
             control = Mock()
             control.trace = [{"request": {"execute": "qmp_capabilities", "id": 1},
                               "response": {"return": {}, "id": 1}}]
@@ -937,6 +938,9 @@ class ProductBundleTests(unittest.TestCase):
                     self.assertFalse(path.exists(), "raw screenshot must not be overwritten")
                     system = settings is not None and (number == 3 or path.name.startswith("desktop-contrast-"))
                     dark = settings["dark"][1] if system and settings["dark"] and settings["dark"][0] == number else None
+                    if path.name.startswith("ready-") and tick[0] < ready_at:
+                        path.write_bytes(frame)  # previous theme, before the contrast repaint
+                        return {}
                     if system and not path.name.startswith("settings-"):
                         search = (path.name.startswith("search-match-") if path.name.startswith("search-")
                                   else None)
@@ -1070,6 +1074,23 @@ class ProductBundleTests(unittest.TestCase):
                        if item["request"].get("execute") == "send-key"
                        and [k["data"] for k in item["request"]["arguments"]["keys"]] == ["ret"])
         self.assertLess(observed[2]["qmp_index"], open_at + 1)
+
+    def test_first_paint_delay_still_requires_the_complete_contrast_desktop(self):
+        report, failure, _, _, _ = self.product_lifecycle(settings={"paint_delay": 65})
+        self.assertIsNone(failure)
+        self.assertTrue(report["passed"])
+        frames = [f for f in report["boots"][2]["stages"] if f["stage"] == "ready"]
+        self.assertIn("unready", frames[0])
+        self.assertNotIn("unready", frames[-1])
+        self.assertLessEqual(len(frames), 80)
+
+    def test_persistent_paint_delay_never_allows_input(self):
+        report, failure, _, controls, _ = self.product_lifecycle(settings={"paint_delay": 300})
+        self.assertFalse(report["passed"])
+        self.assertIsNotNone(failure)
+        requests = [item["request"]["execute"] for item in controls[2].trace]
+        self.assertNotIn("send-key", requests)
+        self.assertEqual(requests.count("screendump"), 80)
 
     def test_settings_profile_restores_motion_light_and_contrast_through_the_ui_across_cold_boots(self):
         report, failure, oracle, controls, processes = self.product_lifecycle(settings={})

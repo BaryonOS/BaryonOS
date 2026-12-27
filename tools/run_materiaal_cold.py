@@ -739,7 +739,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     attempt += 1
                     if attempt >= 80:
                         raise ValueError("Product did not paint a visible desktop")
-                    pause(0.5)
+                    # A slow first paint can consume all 80 captures while the
+                    # shared deadline still has room. Sample less often after 16.
+                    pause(1.0 if stage == "ready" and attempt >= 16 else 0.5)
 
             try:
                 with (boot / "stderr.txt").open("xb") as stderr:
