@@ -21,7 +21,6 @@ TARGET = "aarch64-unknown-none"
 ROOTS = ("crates", "drivers", "services", "sdk", "ui")
 # x86 port access to the PCI configuration space.
 X86_ONLY = frozenset({
-    "drivers/virtio-blk",
     "drivers/virtio-net",
     "drivers/virtio-rng",
 })
