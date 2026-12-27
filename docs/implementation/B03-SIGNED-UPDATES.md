@@ -199,12 +199,28 @@ recovery role: the restricted recovery environment does not exist.
 
 ### Test disks for the installer
 
-The installer of #1209 does not exist yet. `tools/run_install.py` prepares its test: the
-signed desktop starts beside an empty disk, an identical twin, a partitioned disk, a disk
-with unknown data and a disk with a Baryon OS volume. No disk may be written. Each one is
-compared byte for byte afterwards, and the write counter of QEMU is read during the run,
-which also shows a write that was undone. A later installer run names its one target; the
-other disks keep this check.
+The installation journey in [#1209](https://github.com/BaryonOS/BaryonOS/issues/1209)
+starts with the ordinary product kernel. Run `tools/run_signed_desktop.py --case release`
+first. Use the same source, build directory and BIOS and VGA ROM arguments for both
+checks below. Only disposable QEMU files and the repository's TEST keys are used.
+
+- Without a case, `tools/run_install.py` starts the signed desktop beside an empty disk,
+  an identical twin, a partitioned disk, a disk with unknown data and a disk with a
+  Baryon OS volume. No disk may be written. The check compares all five disks byte
+  for byte and reads QEMU write counters to detect even a write that was undone.
+- With `--case empty`, the medium carries the release in its inbox and the same
+  kernel signed separately for the installer role in a recovery slot. The installed
+  disk must receive the release in slot A. Check write order, the installation token,
+  and the contents of the resulting disk. Remove the medium and retain the same
+  target, firmware variables and virtual TPM across independent starts. Save a
+  document, shut down, reopen it by name after a cold start, append one character
+  and check both saved versions on disk. The installation itself ends with an
+  immediate VM stop to test durability before any orderly shutdown.
+
+Keep the candidate, last verified image and recovery inputs distinct. The
+[release matrix](../FULL-TEST-RELEASE.md) still requires first use, account
+authentication, cold document recovery, physical installation and independent
+recovery. A QEMU test signature alone cannot establish firmware trust on a PC.
 
 `tools/run_disk_layouts.py` starts the signed desktop from one partitioned disk (#1623): alone, beside
 an empty disk or a copy, on another place, and with a wrong partition table. Each start from a usable

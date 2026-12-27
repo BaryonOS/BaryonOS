@@ -1,4 +1,5 @@
 """Host-only checks of the installer test disks: a write that is not allowed never passes."""
+import json
 import os
 from pathlib import Path
 import struct
@@ -162,14 +163,78 @@ class InstallCasesTests(unittest.TestCase):
             ri.judge("too-small", disk, log, before, self.store)
 
 
+class MediumTests(unittest.TestCase):
+    def test_reject_a_different_kernel_before_signing(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(ri.rpb, "OUT", Path(d)):
+            (Path(d) / "d1.elf").write_bytes(b"tested")
+            (Path(d) / "d3.elf").write_bytes(b"changed")
+            released = dict(passed=True, source_sha256="source")
+            for case in ("desktop-release", "install-empty", "install-untouched"):
+                (Path(d) / f"{case}.json").write_text(json.dumps(released))
+            args = ["run_install.py", "--case", "empty", "--bios-rom", "bios", "--vga-rom", "vga"]
+            with unittest.mock.patch.object(sys, "argv", args), \
+                    unittest.mock.patch.object(ri, "source_hash", return_value="source"), \
+                    unittest.mock.patch.object(ri, "environment", return_value={"PATH": ""}), \
+                    unittest.mock.patch.object(ri.shutil, "which", return_value="qemu"):
+                self.assertEqual(ri.main(), 1)
+            self.assertEqual(json.loads((Path(d) / "install-untouched.json").read_text()), released)
+            failed = json.loads((Path(d) / "install-empty.json").read_text())
+            self.assertFalse(failed["passed"])
+            self.assertIn("differs from the tested release", failed["error"])
+            self.assertFalse((Path(d) / "s3.elf").exists())
+
+    def test_matching_copies_still_need_the_product_build(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(ri.rpb, "OUT", Path(d)), \
+                unittest.mock.patch.object(ri.desktop, "BUILD", Path(d)):
+            root = Path(d)
+            loader = root / "esp-desktop/EFI/BOOT/BOOTX64.EFI"
+            loader.parent.mkdir(parents=True)
+            loader.write_bytes(b"loader")
+            for name in ("d1.elf", "d3.elf"):
+                (root / name).write_bytes(b"release")
+            manifest = dict(source_sha256="source", kernel_feature=ri.desktop.FEATURE,
+                            kernel=dict(sha256=ri.digest(root / "d1.elf")),
+                            loader=dict(sha256=ri.digest(loader)))
+            path = root / "logs/build-signed-desktop-manifest.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(manifest))
+            ri.require_release("source")
+            with self.assertRaises(ValueError):
+                ri.require_release("old")
+            loader.write_bytes(b"other loader")
+            with self.assertRaises(ValueError):
+                ri.require_release("source")
+            loader.write_bytes(b"loader")
+            for name in ("d1.elf", "d3.elf"):
+                (root / name).write_bytes(b"other kernel")
+            with self.assertRaises(ValueError):
+                ri.require_release("source")
+
+    def test_only_the_release_moves_from_inbox_to_slot_a(self):
+        slots = {"A": 0, "inbox": 1, "recovery-0": 2}
+
+        def place(store, region, name):
+            store[slots[region]] = {"d3": 1, "s3": 2}[name]
+
+        with unittest.mock.patch.object(ri.rpb, "place", side_effect=place):
+            medium, installed = ri.stores(bytes(3))
+        self.assertEqual(medium, bytes([0, 1, 2]))
+        self.assertEqual(installed, bytes([1, 0, 0]))
+
+
 class MarkTests(unittest.TestCase):
     START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
     RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
 
     def test_each_outcome_has_its_own_end(self):
-        for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, "INSTALLER:STOPPED:NOT_BLANK"],
-                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "installed": self.START}.items():
+        for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, f"INSTALLER:STOPPED:{5:020d}"],
+                            "flush-fails": [*self.RIGHT, f"INSTALLER:STOPPED:{3:020d}"], "installed": self.START}.items():
             self.assertEqual(ri.said(case, ["M2:PASS", *lines]), lines)
+
+    def test_the_wrong_refusal_does_not_prove_the_requested_fault(self):
+        for case in ("foreign-byte", "flush-fails"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                ri.said(case, [*self.RIGHT, f"INSTALLER:STOPPED:{2:020d}"])
 
     def test_a_wrong_report_fails(self):
         done = [*self.RIGHT, "INSTALLER:DONE"]

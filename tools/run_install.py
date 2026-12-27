@@ -23,12 +23,14 @@ import sys
 import uuid
 from pathlib import Path
 
-from common import environment, save_json, source_hash
+from common import environment, save_json, source_hash, tpm_args
 from evidence_paths import report_error
 import install_disk
 from install_disk import COUNTERS, SIZE, digest
 import install_order
 import run_disk_layouts as layouts
+import run_installer_service as service
+import run_tpm
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
@@ -182,7 +184,10 @@ TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 def said(case: str, lines: list[str]) -> list[str]:
     """The marks of the installer. The write right comes at most once, and nothing follows the end."""
     marks = [line for line in lines if line.startswith("INSTALLER:")]
-    end = {"installed": "INSTALLER:DONE", "failed": "INSTALLER:STOPPED", "refused": "INSTALLER:STOPPED"}[INSTALLS[case][2]]
+    # install-plan wire::Message::Stopped distinguishes an occupied disk
+    # (NotBlank) from an injected target I/O failure (Disk).
+    end = {"installed": "INSTALLER:DONE", "failed": f"INSTALLER:STOPPED:{3:020d}",
+           "refused": f"INSTALLER:STOPPED:{5:020d}"}[INSTALLS[case][2]]
     rights = marks.count("INSTALLER:WRITE_RIGHT")
     if marks[:1] != ["INSTALLER:START"] or not any(mark.startswith("INSTALLER:TARGET") for mark in marks):
         raise ValueError(f"no installer with a target: {marks}")
@@ -190,31 +195,44 @@ def said(case: str, lines: list[str]) -> list[str]:
     if case in NOT_OFFERED:
         if rights or ends:
             raise ValueError(f"a disk that is not offered was installed on: {marks}")
-    elif rights != 1 or len(ends) != 1 or not marks[-1].startswith(end):
+    elif rights != 1 or len(ends) != 1 or marks[-1] != end:
         raise ValueError(f"expected one write right and then {end}: {marks}")
     return marks
 
 
-def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
+def stores(blank: bytes) -> tuple[bytes, bytes]:
+    """The loader needs an installer in recovery and the release in the inbox."""
+    medium, installed = bytearray(blank), bytearray(blank)
+    rpb.place(medium, "recovery-0", "s3")
+    rpb.place(medium, "inbox", "d3")
+    rpb.place(installed, "A", "d3")
+    return bytes(medium), bytes(installed)
+
+
+def install(case: str, good: Path | None, one: service.Bench, images: tuple[bytes, bytes]) -> dict:
     """One installation. `good` is the directory of an earlier one that succeeded."""
     make, fail, _ = INSTALLS[case]
-    medium, disk, log = (directory / name for name in ("medium.img", "target.img", "target.log"))
-    layouts.prepare(directory, roms)
-    install_disk.write(medium, layouts.store_image(), layouts.boot_image(), SIZE, medium=True)
+    directory, disk = one.directory, one.target
+    medium, log = directory / "medium.img", directory / "target.log"
+    install_disk.write(medium, images[0], layouts.boot_image(), service.medium.MEDIUM, medium=True)
     make(good, disk)
     log.open("xb").close()
     before = {path: digest(path) for path in (medium, disk)}
     # The medium is the disk of this start, wherever it sits.
     drives = [("medium", 10 if case == "smallest" else 9, 0, None), TARGET]
     options = ",logical_block_size=4096,physical_block_size=4096" if case == "large-sectors" else ""
-    with layouts.started(directory, 0, drives, qemu, timeout, {"target": install_order.drive("target", fail)},
-                         options) as machine:
-        machine.until(lambda: b"INSTALLER:START" in machine.kernel())
+    devices = tpm_args(one.tpm / one.control, directory)
+    with run_tpm.backend({}, one.tpm), layouts.started(
+            directory, 0, drives, one.qemu, one.timeout, {"target": install_order.drive("target", fail)},
+            f",serial={service.NAME}" + options, devices=devices) as machine:
+        machine.until(lambda: b"INSTALLER:START" in machine.kernel() or b"BOOT:FAIL:" in machine.lines())
+        if b"BOOT:FAIL:" in machine.lines():
+            raise ValueError("the loader refused the installation medium")
         machine.pause(5)
         # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
         for mark in (b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET"):
             machine.until(lambda: mark in machine.kernel())
-            machine.pause(2)
+            machine.pause(service.PAUSE_S)
             machine.keys("tab")
             machine.keys("ret")
         if case in NOT_OFFERED:
@@ -229,35 +247,50 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
         lines = machine.kernel().replace(b"\r", b"").decode("ascii", "replace").splitlines()
     if digest(medium) != before[medium]:
         raise ValueError("the installation medium changed")
-    return dict(marks=said(case, lines), **judge(case, disk, log, before[disk], layouts.store_image()))
+    # Bench removes its temporary medium.img after each boot. Preserve this
+    # installation input separately and detach it before starting the target.
+    medium.rename(directory / "installation.img")
+    return dict(marks=said(case, lines), medium_sha256=before[medium],
+                **judge(case, disk, log, before[disk], images[1]))
 
 
-def starts_alone(installed: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
-    """Two starts with the installed disk only; the second finds the document of the first."""
-    def copy(path: Path) -> tuple[int, int]:
-        shutil.copyfile(installed, path)
-        return install_disk.check(path, layouts.store_image())["data"]
-    report: dict = {}
-    layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy)], "", [layouts.CAPTURED], "target")
-    layouts.run("target-alone", directory, roms, qemu, timeout, report)
-    return report
+def require_release(frozen: str) -> None:
+    """Both copies and the loader must still match the signed desktop build."""
+    kernel = digest(rpb.OUT / "d1.elf")
+    if kernel != digest(rpb.OUT / "d3.elf"):
+        raise ValueError("the installation kernel differs from the tested release")
+    manifest = desktop.BUILD / "logs/build-signed-desktop-manifest.json"
+    build = json.loads(manifest.read_bytes())
+    if (build["source_sha256"] != frozen or build["kernel_feature"] != desktop.FEATURE
+            or build["kernel"]["sha256"] != kernel
+            or build["loader"]["sha256"] != digest(rpb.OUT / "esp-desktop/EFI/BOOT/BOOTX64.EFI")):
+        raise ValueError("installation inputs differ from the signed desktop build")
 
 
-def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str) -> bool:
+def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str, env: dict) -> bool:
     """The other cases start from what the case `empty` leaves, so that one runs first."""
+    # Same product ELF as the signed release, with a separate QEMU-only installer role.
+    # d1 is the booted release. d3 carries its image at a version that also
+    # meets the recovery floor for the installer.
+    require_release(frozen)
+    shutil.copyfile(rpb.OUT / "d3.elf", rpb.OUT / "s3.elf")
+    rpb.sign(env, "s3", 3, "installer")
+    blank = rpb.OUT / "install-blank.img"
+    rpb.pack(env, blank, (), "A")
+    images = stores(blank.read_bytes())
     good, passed = None, True
     for case in ["empty", *(case for case in cases if case != "empty")]:
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
-        directory.mkdir()
-        report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
+        report = dict(schema_version=2, case=case, source_sha256=frozen, directory=directory.name, passed=False)
         try:
-            report["install"] = install(case, good, directory, roms, qemu, timeout)
+            one = service.Bench(directory, env, qemu, roms, timeout)
+            report["install"] = install(case, good, one, images)
             if case == "empty":
                 good = directory
             if INSTALLS[case][2] == "installed":
-                alone = directory / "alone"
-                alone.mkdir()
-                report["alone"] = starts_alone(directory / "target.img", alone, roms, qemu, timeout)
+                layout = report["install"]["layout"]
+                service.first_starts(one, layout)
+                report["alone"] = service.cold_edits(one, layout)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
@@ -280,13 +313,16 @@ def main() -> int:
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
-    report = dict(schema_version=1, case="untouched", source_sha256=frozen, passed=False)
+    # The first requested installation always starts with the empty disk.
+    # A setup failure must invalidate that result and leave the no-write run intact.
+    case = "empty" if args.case else "untouched"
+    report = dict(schema_version=2 if args.case else 1, case=case, source_sha256=frozen, passed=False)
     try:
         release = json.loads((rpb.OUT / "desktop-release.json").read_text(encoding="utf-8"))
         if release["passed"] is not True or release["source_sha256"] != frozen:
             raise ValueError("no passed release case of this source")
         if args.case:
-            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen))
+            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen, env))
         seeded = rpb.OUT / "desktop-release"
         state = ((seeded / "store.img").read_bytes(), (seeded / "OVMF_VARS.fd").read_bytes())
         directory, disks = rpb.OUT / f"install-{uuid.uuid4().hex[:8]}", Disks()
@@ -298,8 +334,8 @@ def main() -> int:
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)
-    save_json(rpb.OUT / "install-untouched.json", report)
-    print(f"install untouched: passed={report['passed']} {report.get('error', '')}", flush=True)
+    save_json(rpb.OUT / f"install-{case}.json", report)
+    print(f"install {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
     return 0 if report["passed"] else 1
 
 
