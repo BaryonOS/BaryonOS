@@ -1378,6 +1378,22 @@ fn a_lock_during_a_silent_disk_is_answered_at_once() {
 }
 
 #[test]
+fn a_full_init_queue_cannot_bind_at_the_activation_deadline() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+    {
+        let mut world = computer.world.borrow_mut();
+        // ACTIVATE arrives on the next turn. Init first has room exactly at expiry.
+        world.init_full = world.now + 1 + WAIT;
+    }
+    assert_eq!(computer.activate(&ticket).status, wire::LOCKED);
+    assert!(computer.world.borrow().opened.is_empty());
+    assert_eq!(computer.world.borrow().epoch, 2);
+    computer.sign_in(account, Method::Password, PASSWORD);
+}
+
+#[test]
 fn only_a_session_that_init_bound_is_open() {
     for mood in [InitMood::Refuses, InitMood::OpensNothing] {
         let mut computer = new(Model::default());
