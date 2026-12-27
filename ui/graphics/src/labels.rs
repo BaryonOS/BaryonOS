@@ -866,6 +866,10 @@ catalog! {
     ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
     ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";
     ins_d3_why: "Another drive has the same ID as the installation drive. Copies share this ID.", "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.";
+    move_up: "Move up", "Naar boven";
+    move_down: "Move down", "Naar beneden";
+    tab_key: "Tab", "Tab";
+    escape_key: "Escape", "Escape";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -64,9 +64,10 @@ pub const REQUEST: u32 = 60;
 pub const OPEN_AGAIN: u32 = 900;
 /// Controls occupy 0–16 for apps, 0–9 elsewhere. Printable keys use their code point.
 pub const KEY: u32 = 1000;
-/// Includes up to 53 app keys or the Search panel with results and up to 47 keys,
-/// and four keys that stay down.
-pub const MAX_SHELL_NODES: usize = 68;
+/// The desktop can show root, clock and status, four sticky indicators,
+/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// Search and private panels replace the desktop and have fewer keys.
+pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -111,10 +112,10 @@ impl<'a> Out<'_, 'a> {
                 Key::Device => (1, UI.system_keyboard),
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
-                Key::Up => (13, "Up"),
-                Key::Down => (14, "Down"),
-                Key::Tab => (15, "Tab"),
-                Key::Escape => (16, "Escape"),
+                Key::Up => (13, UI.move_up),
+                Key::Down => (14, UI.move_down),
+                Key::Tab => (15, UI.tab_key),
+                Key::Escape => (16, UI.escape_key),
                 Key::Shift => (4, UI.shift),
                 Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),

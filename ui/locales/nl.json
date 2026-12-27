@@ -2658,6 +2658,26 @@
    "source": "f6b0718e",
    "status": "ai-verified"
   },
+  "move_up": {
+   "text": "Naar boven",
+   "source": "c66feb5e",
+   "status": "machine-translated"
+  },
+  "move_down": {
+   "text": "Naar beneden",
+   "source": "40bb50da",
+   "status": "machine-translated"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "machine-translated"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
+   "status": "machine-translated"
+  },
   "move_left": {
    "text": "Naar links",
    "source": "6c94221e",

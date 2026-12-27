@@ -1764,6 +1764,18 @@
   "hide_keyboard": {
    "text": "Hide keyboard"
   },
+  "move_up": {
+   "text": "Move up"
+  },
+  "move_down": {
+   "text": "Move down"
+  },
+  "tab_key": {
+   "text": "Tab"
+  },
+  "escape_key": {
+   "text": "Escape"
+  },
   "move_left": {
    "text": "Move left"
   },
