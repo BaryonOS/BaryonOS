@@ -1742,28 +1742,27 @@ impl<'a> Frame<'a> {
             }
             return;
         }
+        let mut out = Outline { frame: self, visit };
+        let l = &self.layout;
+        out.push(
+            &(SemanticId::Window, Role::Window, None),
+            ui.files,
+            None,
+            self.view.viewport.bounds(),
+            true,
+        );
         if let Some(menu) = self
             .view
             .document_menu
             .filter(|_| self.view.screen == Screen::Editor && !self.view.saving)
         {
-            visit(SemanticNode {
-                id: SemanticId::Window,
-                role: Role::Window,
-                label: ui.files,
-                bounds: self.view.viewport.bounds(),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            visit(SemanticNode {
-                id: SemanticId::DocumentMenuDialog,
-                parent: Some(SemanticId::Window),
-                role: Role::Dialog,
-                label: ui.editor_actions,
-                bounds: menu.bounds.physical(self.view.viewport.scale()),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
+            out.push(
+                &(SemanticId::DocumentMenuDialog, Role::Dialog, None),
+                ui.editor_actions,
+                None,
+                menu.bounds,
+                true,
+            );
             // Reading order; Verwijderen sits left of Annuleren on the last row.
             for (index, id) in [
                 (0, SemanticId::SelectAll),
@@ -1781,7 +1780,7 @@ impl<'a> Frame<'a> {
                 (3, SemanticId::CancelDocumentMenu),
             ] {
                 let enabled = self.view.menu_enabled(index);
-                visit(SemanticNode {
+                (out.visit)(SemanticNode {
                     id,
                     parent: Some(SemanticId::DocumentMenuDialog),
                     role: Role::Button,
@@ -1796,7 +1795,7 @@ impl<'a> Frame<'a> {
                     ..SemanticNode::EMPTY
                 });
             }
-            visit(SemanticNode {
+            (out.visit)(SemanticNode {
                 id: SemanticId::Status,
                 parent: Some(SemanticId::Window),
                 role: Role::Status,
@@ -1807,15 +1806,6 @@ impl<'a> Frame<'a> {
             });
             return;
         }
-        let mut out = Outline { frame: self, visit };
-        let l = &self.layout;
-        out.push(
-            &(SemanticId::Window, Role::Window, None),
-            ui.files,
-            None,
-            self.view.viewport.bounds(),
-            true,
-        );
         match self.view.screen {
             Screen::Material => {
                 out.push(
