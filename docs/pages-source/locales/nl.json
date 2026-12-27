@@ -1061,6 +1061,171 @@
       "text": "Gebruik de mini-pc voor een lokale kopie als hij dezelfde controles doorstaat.",
       "source": "62a5f131",
       "status": "ai-verified"
+    },
+    "xray.label": {
+      "text": "Privacy X-Ray · Ontwerpvoorstel",
+      "source": "a4e055dc",
+      "status": "ai-verified"
+    },
+    "xray.title": {
+      "text": "Wie kan dit bestand nog openen?",
+      "source": "29d8457e",
+      "status": "ai-verified"
+    },
+    "xray.intro": {
+      "text": "Kies een fictief bestand. Probeer het doorgeven van wijzigingen te stoppen of de toegang te beëindigen. Dit voorbeeld werkt op deze pagina en opent nooit je eigen bestanden.",
+      "source": "5f62bb03",
+      "status": "ai-verified"
+    },
+    "xray.choose": {
+      "text": "Kies een bestand",
+      "source": "3e10c3cd",
+      "status": "ai-verified"
+    },
+    "xray.family": {
+      "text": "Vakantiefoto",
+      "source": "e9696075",
+      "status": "ai-verified"
+    },
+    "xray.familyShare": {
+      "text": "Je hebt je familie uitgenodigd om tot zondag één strandfoto te bekijken.",
+      "source": "317455e0",
+      "status": "ai-verified"
+    },
+    "xray.familyRoute": {
+      "text": "De app Foto’s op je telefoon stuurt de foto naar je thuisserver. Je familieleden bekijken de foto op hun tablet.",
+      "source": "3cffbb85",
+      "status": "ai-verified"
+    },
+    "xray.friends": {
+      "text": "Verjaardagsalbum",
+      "source": "99dfb988",
+      "status": "ai-verified"
+    },
+    "xray.friendsShare": {
+      "text": "Je hebt vrienden een link naar het album gestuurd. Iedereen met de link kan alle twaalf foto’s een week lang bekijken.",
+      "source": "b19f80b4",
+      "status": "ai-verified"
+    },
+    "xray.friendsRoute": {
+      "text": "Je laptop stuurt het album naar een fotodienst. Die verwerkt de foto’s op zijn servers.",
+      "source": "9c9456c2",
+      "status": "ai-verified"
+    },
+    "xray.agency": {
+      "text": "Vergunningaanvraag",
+      "source": "30f3dc4a",
+      "status": "ai-verified"
+    },
+    "xray.agencyShare": {
+      "text": "Je hebt het vergunningenloket dertig dagen toegang gegeven tot één ondertekend formulier om je aanvraag te beoordelen.",
+      "source": "50e0b640",
+      "status": "ai-verified"
+    },
+    "xray.agencyRoute": {
+      "text": "Je computer stuurt het formulier naar een beveiligde berichtenbox. Het loket kan een kopie in het eigen dossier bewaren.",
+      "source": "6d34ae30",
+      "status": "ai-verified"
+    },
+    "xray.student": {
+      "text": "Studieproject",
+      "source": "b89819bd",
+      "status": "ai-verified"
+    },
+    "xray.studentShare": {
+      "text": "Je hebt een medestudent uitgenodigd om het projectverslag te bewerken tot het einde van het vak.",
+      "source": "3686bc74",
+      "status": "ai-verified"
+    },
+    "xray.studentRoute": {
+      "text": "Een lokale synchronisatiedienst op je laptop stuurt wijzigingen naar de universiteitsserver. Je medestudent bewerkt een kopie op een andere laptop.",
+      "source": "e5f9a243",
+      "status": "ai-verified"
+    },
+    "xray.colleague": {
+      "text": "Vergaderagenda",
+      "source": "07d60ca4",
+      "status": "ai-verified"
+    },
+    "xray.colleagueShare": {
+      "text": "Je laat een collega de agenda lezen tot het einde van de vergadering. Je privénotities blijven op je laptop.",
+      "source": "685c8c21",
+      "status": "ai-verified"
+    },
+    "xray.colleagueRoute": {
+      "text": "De agenda-app stuurt de agenda naar de kantoorserver. Je collega leest de agenda op een telefoon.",
+      "source": "921659b3",
+      "status": "ai-verified"
+    },
+    "xray.guest": {
+      "text": "Tijdelijke gastenpas",
+      "source": "71a0aa1c",
+      "status": "ai-verified"
+    },
+    "xray.guestShare": {
+      "text": "Je hebt een bezoeker voor twee uur een link naar de plattegrond gegeven. Iedereen met die link kan de plattegrond bekijken tot de link verloopt.",
+      "source": "4257170c",
+      "status": "ai-verified"
+    },
+    "xray.guestRoute": {
+      "text": "Een lokale dienst op je computer stuurt de plattegrond naar de server van het gebouw. De bezoeker opent de link in een browser.",
+      "source": "01a04ebf",
+      "status": "ai-verified"
+    },
+    "xray.grant": {
+      "text": "Oorspronkelijke toestemming",
+      "source": "9ad9b06d",
+      "status": "ai-verified"
+    },
+    "xray.route": {
+      "text": "Waar het bestand naartoe gaat",
+      "source": "7a4ddb98",
+      "status": "ai-verified"
+    },
+    "xray.access": {
+      "text": "De gedeelde toegang is actief.",
+      "source": "787c4782",
+      "status": "ai-verified"
+    },
+    "xray.revoked": {
+      "text": "Toegang beëindigd. Met deze toestemming kan de gedeelde kopie niet meer worden geopend.",
+      "source": "90b82090",
+      "status": "ai-verified"
+    },
+    "xray.sync": {
+      "text": "Je apparaat stuurt wijzigingen naar de server.",
+      "source": "147bcde6",
+      "status": "ai-verified"
+    },
+    "xray.stopped": {
+      "text": "Het doorgeven van wijzigingen is gestopt. De laatste gedeelde kopie blijft op de server staan.",
+      "source": "c7ad2896",
+      "status": "ai-verified"
+    },
+    "xray.stop": {
+      "text": "Wijzigingen niet meer doorgeven",
+      "source": "50d3c191",
+      "status": "ai-verified"
+    },
+    "xray.end": {
+      "text": "Toegang beëindigen",
+      "source": "ad0982c2",
+      "status": "ai-verified"
+    },
+    "xray.reset": {
+      "text": "Voorbeeld opnieuw instellen",
+      "source": "9f8dfd07",
+      "status": "ai-verified"
+    },
+    "xray.copies": {
+      "text": "Als je de toegang beëindigt, verandert er niets aan het doorgeven van wijzigingen aan de server. Als je het doorgeven stopt, blijft de toegang ongewijzigd. Geen van beide acties verwijdert kopieën die al ergens anders zijn opgeslagen.",
+      "source": "6becf433",
+      "status": "ai-verified"
+    },
+    "xray.limits": {
+      "text": "Dit overzicht toont bekende toestemmingen. Je kunt niet zien wie een link heeft doorgestuurd of een aparte kopie heeft opgeslagen.",
+      "source": "6f6f770a",
+      "status": "ai-verified"
     }
   }
 }

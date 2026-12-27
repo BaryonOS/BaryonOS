@@ -1061,6 +1061,171 @@
       "text": "Gardez le mini-PC pour une copie locale s’il réussit les mêmes contrôles.",
       "source": "62a5f131",
       "status": "ai-verified"
+    },
+    "xray.label": {
+      "text": "Privacy X-Ray · Proposition de conception",
+      "source": "a4e055dc",
+      "status": "ai-verified"
+    },
+    "xray.title": {
+      "text": "Qui peut encore ouvrir ce fichier ?",
+      "source": "29d8457e",
+      "status": "ai-verified"
+    },
+    "xray.intro": {
+      "text": "Choisissez un fichier fictif. Essayez d’arrêter l’envoi des modifications ou de mettre fin à l’accès. Cet exemple fonctionne sur cette page et n’ouvre jamais vos fichiers.",
+      "source": "5f62bb03",
+      "status": "ai-verified"
+    },
+    "xray.choose": {
+      "text": "Choisir un fichier",
+      "source": "3e10c3cd",
+      "status": "ai-verified"
+    },
+    "xray.family": {
+      "text": "Photo de vacances",
+      "source": "e9696075",
+      "status": "ai-verified"
+    },
+    "xray.familyShare": {
+      "text": "Vous avez invité votre famille à regarder une seule photo de plage jusqu’à dimanche.",
+      "source": "317455e0",
+      "status": "ai-verified"
+    },
+    "xray.familyRoute": {
+      "text": "L’application Photos de votre téléphone envoie l’image à votre serveur domestique. Les membres de votre famille la regardent sur leur tablette.",
+      "source": "3cffbb85",
+      "status": "ai-verified"
+    },
+    "xray.friends": {
+      "text": "Album d’anniversaire",
+      "source": "99dfb988",
+      "status": "ai-verified"
+    },
+    "xray.friendsShare": {
+      "text": "Vous avez envoyé à vos amis un lien vers l’album. Toute personne disposant du lien peut consulter les douze photos pendant une semaine.",
+      "source": "b19f80b4",
+      "status": "ai-verified"
+    },
+    "xray.friendsRoute": {
+      "text": "Votre ordinateur portable envoie l’album à un service photo. Celui-ci traite les images sur ses serveurs.",
+      "source": "9c9456c2",
+      "status": "ai-verified"
+    },
+    "xray.agency": {
+      "text": "Demande de permis",
+      "source": "30f3dc4a",
+      "status": "ai-verified"
+    },
+    "xray.agencyShare": {
+      "text": "Vous avez donné au service des permis accès à un seul formulaire signé pendant trente jours pour qu’il examine votre demande.",
+      "source": "50e0b640",
+      "status": "ai-verified"
+    },
+    "xray.agencyRoute": {
+      "text": "Votre ordinateur envoie le formulaire à une boîte de réception sécurisée. Le service peut en conserver une copie dans ses propres dossiers.",
+      "source": "6d34ae30",
+      "status": "ai-verified"
+    },
+    "xray.student": {
+      "text": "Projet d’études",
+      "source": "b89819bd",
+      "status": "ai-verified"
+    },
+    "xray.studentShare": {
+      "text": "Vous avez invité un camarade de cours à modifier le rapport du projet jusqu’à la fin du cours.",
+      "source": "3686bc74",
+      "status": "ai-verified"
+    },
+    "xray.studentRoute": {
+      "text": "Un service local de synchronisation sur votre ordinateur portable envoie les modifications au serveur de l’université. Votre camarade modifie une copie sur un autre ordinateur portable.",
+      "source": "e5f9a243",
+      "status": "ai-verified"
+    },
+    "xray.colleague": {
+      "text": "Ordre du jour",
+      "source": "07d60ca4",
+      "status": "ai-verified"
+    },
+    "xray.colleagueShare": {
+      "text": "Vous autorisez un collègue à lire l’ordre du jour jusqu’à la fin de la réunion. Vos notes privées restent sur votre ordinateur portable.",
+      "source": "685c8c21",
+      "status": "ai-verified"
+    },
+    "xray.colleagueRoute": {
+      "text": "L’application de calendrier envoie l’ordre du jour au serveur du bureau. Votre collègue le lit sur un téléphone.",
+      "source": "921659b3",
+      "status": "ai-verified"
+    },
+    "xray.guest": {
+      "text": "Accès temporaire pour un visiteur",
+      "source": "71a0aa1c",
+      "status": "ai-verified"
+    },
+    "xray.guestShare": {
+      "text": "Vous avez donné à un visiteur un lien vers le plan de l’étage pour deux heures. Toute personne disposant de ce lien peut consulter le plan jusqu’à son expiration.",
+      "source": "4257170c",
+      "status": "ai-verified"
+    },
+    "xray.guestRoute": {
+      "text": "Un service local sur votre ordinateur envoie le plan au serveur du bâtiment. Le visiteur ouvre le lien dans un navigateur.",
+      "source": "01a04ebf",
+      "status": "ai-verified"
+    },
+    "xray.grant": {
+      "text": "Autorisation initiale",
+      "source": "9ad9b06d",
+      "status": "ai-verified"
+    },
+    "xray.route": {
+      "text": "Où va le fichier",
+      "source": "7a4ddb98",
+      "status": "ai-verified"
+    },
+    "xray.access": {
+      "text": "L’accès partagé est actif.",
+      "source": "787c4782",
+      "status": "ai-verified"
+    },
+    "xray.revoked": {
+      "text": "Accès terminé. Cette autorisation ne permet plus d’ouvrir la copie partagée.",
+      "source": "90b82090",
+      "status": "ai-verified"
+    },
+    "xray.sync": {
+      "text": "Votre appareil envoie les modifications au serveur.",
+      "source": "147bcde6",
+      "status": "ai-verified"
+    },
+    "xray.stopped": {
+      "text": "L’envoi des modifications est arrêté. La dernière copie partagée reste sur le serveur.",
+      "source": "c7ad2896",
+      "status": "ai-verified"
+    },
+    "xray.stop": {
+      "text": "Arrêter l’envoi des modifications",
+      "source": "50d3c191",
+      "status": "ai-verified"
+    },
+    "xray.end": {
+      "text": "Mettre fin à l’accès",
+      "source": "ad0982c2",
+      "status": "ai-verified"
+    },
+    "xray.reset": {
+      "text": "Réinitialiser cet exemple",
+      "source": "9f8dfd07",
+      "status": "ai-verified"
+    },
+    "xray.copies": {
+      "text": "Mettre fin à l’accès ne change rien à l’envoi des modifications au serveur. Arrêter cet envoi ne change rien à l’accès. Aucune de ces actions ne supprime les copies déjà enregistrées ailleurs.",
+      "source": "6becf433",
+      "status": "ai-verified"
+    },
+    "xray.limits": {
+      "text": "Cette vue affiche les autorisations connues. Elle ne permet pas de savoir qui a transmis un lien ou enregistré une copie distincte.",
+      "source": "6f6f770a",
+      "status": "ai-verified"
     }
   }
 }

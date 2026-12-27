@@ -1061,6 +1061,171 @@
       "text": "Conserva el mini-PC para una copia local si supera las mismas comprobaciones.",
       "source": "62a5f131",
       "status": "ai-verified"
+    },
+    "xray.label": {
+      "text": "Privacy X-Ray · Propuesta de diseño",
+      "source": "a4e055dc",
+      "status": "ai-verified"
+    },
+    "xray.title": {
+      "text": "¿Quién puede seguir abriendo este archivo?",
+      "source": "29d8457e",
+      "status": "ai-verified"
+    },
+    "xray.intro": {
+      "text": "Elige un archivo ficticio. Prueba a detener el envío de cambios o a poner fin al acceso. Este ejemplo se ejecuta en esta página y nunca abre tus archivos.",
+      "source": "5f62bb03",
+      "status": "ai-verified"
+    },
+    "xray.choose": {
+      "text": "Elegir un archivo",
+      "source": "3e10c3cd",
+      "status": "ai-verified"
+    },
+    "xray.family": {
+      "text": "Foto de vacaciones",
+      "source": "e9696075",
+      "status": "ai-verified"
+    },
+    "xray.familyShare": {
+      "text": "Has invitado a tu familia a ver una sola foto de la playa hasta el domingo.",
+      "source": "317455e0",
+      "status": "ai-verified"
+    },
+    "xray.familyRoute": {
+      "text": "La aplicación Fotos de tu teléfono envía la imagen a tu servidor doméstico. Tus familiares la ven en sus tabletas.",
+      "source": "3cffbb85",
+      "status": "ai-verified"
+    },
+    "xray.friends": {
+      "text": "Álbum de cumpleaños",
+      "source": "99dfb988",
+      "status": "ai-verified"
+    },
+    "xray.friendsShare": {
+      "text": "Has enviado a tus amigos un enlace al álbum. Cualquier persona que tenga el enlace puede ver las doce fotos durante una semana.",
+      "source": "b19f80b4",
+      "status": "ai-verified"
+    },
+    "xray.friendsRoute": {
+      "text": "Tu portátil envía el álbum a un servicio de fotografía. El servicio procesa las imágenes en sus servidores.",
+      "source": "9c9456c2",
+      "status": "ai-verified"
+    },
+    "xray.agency": {
+      "text": "Solicitud de permiso",
+      "source": "30f3dc4a",
+      "status": "ai-verified"
+    },
+    "xray.agencyShare": {
+      "text": "Has dado a la oficina de permisos acceso a un solo formulario firmado durante treinta días para que revise tu solicitud.",
+      "source": "50e0b640",
+      "status": "ai-verified"
+    },
+    "xray.agencyRoute": {
+      "text": "Tu ordenador envía el formulario a un buzón seguro. La oficina puede guardar una copia en sus propios archivos.",
+      "source": "6d34ae30",
+      "status": "ai-verified"
+    },
+    "xray.student": {
+      "text": "Proyecto de curso",
+      "source": "b89819bd",
+      "status": "ai-verified"
+    },
+    "xray.studentShare": {
+      "text": "Has invitado a un compañero de clase a editar el informe del proyecto hasta que termine el curso.",
+      "source": "3686bc74",
+      "status": "ai-verified"
+    },
+    "xray.studentRoute": {
+      "text": "Un servicio local de sincronización de tu portátil envía los cambios al servidor de la universidad. Tu compañero edita una copia en otro portátil.",
+      "source": "e5f9a243",
+      "status": "ai-verified"
+    },
+    "xray.colleague": {
+      "text": "Orden del día",
+      "source": "07d60ca4",
+      "status": "ai-verified"
+    },
+    "xray.colleagueShare": {
+      "text": "Permites que un colega lea el orden del día hasta que termine la reunión. Tus notas privadas se quedan en tu portátil.",
+      "source": "685c8c21",
+      "status": "ai-verified"
+    },
+    "xray.colleagueRoute": {
+      "text": "La aplicación de calendario envía el orden del día al servidor de la oficina. Tu colega lo lee en un teléfono.",
+      "source": "921659b3",
+      "status": "ai-verified"
+    },
+    "xray.guest": {
+      "text": "Pase temporal para visitantes",
+      "source": "71a0aa1c",
+      "status": "ai-verified"
+    },
+    "xray.guestShare": {
+      "text": "Has dado a un visitante un enlace al plano de la planta por dos horas. Cualquier persona con ese enlace puede ver el plano hasta que caduque el enlace.",
+      "source": "4257170c",
+      "status": "ai-verified"
+    },
+    "xray.guestRoute": {
+      "text": "Un servicio local de tu ordenador envía el plano al servidor del edificio. El visitante abre el enlace en un navegador.",
+      "source": "01a04ebf",
+      "status": "ai-verified"
+    },
+    "xray.grant": {
+      "text": "Permiso original",
+      "source": "9ad9b06d",
+      "status": "ai-verified"
+    },
+    "xray.route": {
+      "text": "Adónde va el archivo",
+      "source": "7a4ddb98",
+      "status": "ai-verified"
+    },
+    "xray.access": {
+      "text": "El acceso compartido está activo.",
+      "source": "787c4782",
+      "status": "ai-verified"
+    },
+    "xray.revoked": {
+      "text": "Acceso finalizado. Ya no se puede abrir la copia compartida con este permiso.",
+      "source": "90b82090",
+      "status": "ai-verified"
+    },
+    "xray.sync": {
+      "text": "Tu dispositivo envía los cambios al servidor.",
+      "source": "147bcde6",
+      "status": "ai-verified"
+    },
+    "xray.stopped": {
+      "text": "Se ha detenido el envío de cambios. La última copia compartida permanece en el servidor.",
+      "source": "c7ad2896",
+      "status": "ai-verified"
+    },
+    "xray.stop": {
+      "text": "Detener el envío de cambios",
+      "source": "50d3c191",
+      "status": "ai-verified"
+    },
+    "xray.end": {
+      "text": "Finalizar el acceso",
+      "source": "ad0982c2",
+      "status": "ai-verified"
+    },
+    "xray.reset": {
+      "text": "Reiniciar este ejemplo",
+      "source": "9f8dfd07",
+      "status": "ai-verified"
+    },
+    "xray.copies": {
+      "text": "Finalizar el acceso no altera el envío de cambios al servidor. Detener el envío de cambios no altera el acceso. Ninguna de estas acciones elimina las copias ya guardadas en otro lugar.",
+      "source": "6becf433",
+      "status": "ai-verified"
+    },
+    "xray.limits": {
+      "text": "Esta vista muestra los permisos conocidos. No puede indicar quién ha reenviado un enlace o guardado una copia independiente.",
+      "source": "6f6f770a",
+      "status": "ai-verified"
     }
   }
 }
