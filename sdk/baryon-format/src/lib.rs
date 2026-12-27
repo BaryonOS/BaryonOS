@@ -611,6 +611,9 @@ impl Project {
     ) -> Result<Bytes> {
         self.live(k)?;
         let r = self.find(kind, seq)?;
+        self.read_row(s, k, r)
+    }
+    fn read_row(&self, s: &mut impl Storage, k: &mut impl Keyring, r: &Row) -> Result<Bytes> {
         let mut d = Zeroizing::new(vec![0; span(r.stored(), self.rs)]);
         s.read(r.at(), &mut d)?;
         if hash(&d) != r.digest() {
@@ -679,13 +682,33 @@ impl Project {
     }
     /// Verify every historical byte plus every active AEAD tag. No plaintext leaves this call.
     pub fn verify(&self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<()> {
+        self.verify_and_read(s, k, []).map(|_| ())
+    }
+    /// Verify the entire project and retain a small selection of blocks from this pass.
+    /// Coordinates must be distinct. Missing blocks return None in request order.
+    /// No selected bytes leave the call if any check fails, even on an unselected block.
+    pub fn verify_and_read<const N: usize>(
+        &self,
+        s: &mut impl Storage,
+        k: &mut impl Keyring,
+        wanted: [(u16, u32); N],
+    ) -> Result<[Option<Bytes>; N]> {
         self.live(k)?;
+        for (i, key) in wanted.iter().enumerate() {
+            check(!wanted[..i].contains(key))?;
+        }
         check(s.extent()? == self.head.end)?;
         Check::new(self).run(s, usize::MAX)?;
+        let mut selected = core::array::from_fn(|_| None);
         for r in &self.rows {
-            self.read(s, k, r.kind(), r.seq())?;
+            self.live(k)?;
+            let bytes = self.read_row(s, k, r)?;
+            if let Some(i) = wanted.iter().position(|&key| key == (r.kind(), r.seq())) {
+                selected[i] = Some(bytes);
+            }
         }
-        Ok(())
+        self.live(k)?;
+        Ok(selected)
     }
     /// Call on a private copy. Repair only after the trusted directory, digest and AEAD agree.
     pub fn repair_copy(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {

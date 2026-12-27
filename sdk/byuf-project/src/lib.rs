@@ -107,7 +107,9 @@ fn neutral_name(object: u64) -> String {
 }
 /// The authenticated name of an open project.
 fn name_of<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<String> {
-    let bytes = p.read(s, k, NAME, 0)?;
+    decode_name(&p.read(s, k, NAME, 0)?)
+}
+fn decode_name(bytes: &[u8]) -> Core<String> {
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
     let name = core::str::from_utf8(&bytes[..end]).map_err(|_| Format::Integrity)?;
     if bytes.len() != NAME_BYTES
@@ -183,15 +185,13 @@ impl Everything {
     }
 }
 fn everything<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<Everything> {
-    p.verify(s, k)?;
+    let [name, markdown, png, index] =
+        p.verify_and_read(s, k, [(NAME, 0), (TEXT, 0), (IMAGE, 0), (INDEX, 0)])?;
     Ok(Everything {
-        name: name_of(p, s, k)?,
-        markdown: p.read(s, k, TEXT, 0)?,
-        png: match p.blocks(IMAGE) {
-            0 => Bytes::default(),
-            _ => p.read(s, k, IMAGE, 0)?,
-        },
-        index: p.read(s, k, INDEX, 0)?,
+        name: decode_name(&name.ok_or(Format::Missing)?)?,
+        markdown: markdown.ok_or(Format::Missing)?,
+        png: png.unwrap_or_default(),
+        index: index.ok_or(Format::Missing)?,
         parity: p.has_parity(),
     })
 }
@@ -475,8 +475,8 @@ impl<T: Transport> Broker<T> {
             if p.blocks(IMAGE) != 0 && parts.png.is_empty() {
                 return Err(Format::Missing);
             }
-            p.verify(s, k)?;
-            Ok((name_of(p, s, k)?, p.has_parity()))
+            let [name] = p.verify_and_read(s, k, [(NAME, 0)])?;
+            Ok((decode_name(&name.ok_or(Format::Missing)?)?, p.has_parity()))
         })?;
         self.commit(doc, &title.unwrap_or(name), parts, parity, false, rng)
     }
@@ -594,8 +594,15 @@ impl<T: Transport> Broker<T> {
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
         let all = self.authenticated(old, version, |p, s, k| everything(p, s, k))?;
-        let name = title.map_or(Ok(all.name.clone()), file_name)?;
-        self.commit(doc, &name, all.parts(), all.parity, false, rng)
+        let name = title.map(file_name).transpose()?;
+        self.commit(
+            doc,
+            name.as_deref().unwrap_or(&all.name),
+            all.parts(),
+            all.parity,
+            false,
+            rng,
+        )
     }
 
     fn commit<V: Volume>(

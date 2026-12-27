@@ -21,7 +21,7 @@ fn project(markdown: &[u8]) -> Parts<'_> {
 }
 const PNG: &[u8] = include_bytes!("pixel.png");
 
-fn roundtrip() {
+fn fixture() -> common::Shared {
     let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize], None);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
@@ -29,7 +29,7 @@ fn roundtrip() {
     for i in 0..4 {
         assert_eq!(keys.generate(0, &mut Noise), Ok(i));
     }
-    let host = Rc::new(RefCell::new(Host {
+    Rc::new(RefCell::new(Host {
         keys,
         volume: Service::new(17, Table::EMPTY, false),
         disk,
@@ -40,7 +40,11 @@ fn roundtrip() {
         stop: None,
         ticks: 0,
         tick: 2,
-    }));
+    }))
+}
+
+fn roundtrip() {
+    let host = fixture();
     let buffers = || std::array::from_fn(|_| vec![0; MAX_LENGTH]);
     let text = b"# Orchard report\n";
     {
@@ -333,6 +337,47 @@ fn key1_v7_lock_recovery_search_export_and_token_rejection() {
     std::thread::Builder::new()
         .stack_size(32 * 1024 * 1024)
         .spawn(roundtrip)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn checked_parts_are_reused() {
+    std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| {
+            let host = fixture();
+            let mut mem = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
+            let mut doc = document(&host, &mut mem);
+            let mut user = broker(&host, Some(0), Some(2));
+            let mut rng = random(&host, 1);
+            let text = vec![b'a'; 48000];
+            user.create(&mut doc, "Orchard", project(&text), &mut rng)
+                .unwrap();
+            host.borrow_mut().unsealed.clear();
+            user.save(&mut doc, None, project(b"Newer"), &mut rng)
+                .unwrap();
+            let saved = std::mem::take(&mut host.borrow_mut().unsealed);
+            user.restore(
+                &mut doc,
+                RecoveryGrant {
+                    object: 0,
+                    current: 2,
+                    version: 1,
+                },
+                None,
+                &mut rng,
+            )
+            .unwrap();
+            let restored = std::mem::take(&mut host.borrow_mut().unsealed);
+            // Each revision has one directory and four parts. Authenticate the
+            // old revision once and seal the new revision once in either case.
+            assert_eq!(saved.len(), 10);
+            user.with_part(&mut doc, Part::Markdown, |x| assert_eq!(x, text))
+                .unwrap();
+            assert_eq!(saved, restored);
+        })
         .unwrap()
         .join()
         .unwrap();

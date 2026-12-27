@@ -135,6 +135,40 @@ fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
     q.verify(&mut s, &mut k).unwrap();
 }
 #[test]
+fn selected_blocks_require_the_entire_current_project() {
+    let (mut s, mut k, p) = sample();
+    let [table, missing, index] = p
+        .verify_and_read(&mut s, &mut k, [(TABLE, 0), (TABLE, 1), (INDEX, 0)])
+        .unwrap();
+    assert_eq!(table.unwrap().as_slice(), b"a");
+    assert!(missing.is_none());
+    assert_eq!(index.unwrap().as_slice(), b"dune\tfield notes\n");
+    assert_eq!(
+        k.domains,
+        [Domain::Search, Domain::Content, Domain::Content]
+    );
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0); 2]),
+        Err(Error::Bounds)
+    );
+    // The requested first block authenticates, but a later content key is wrong.
+    k.wrong = true;
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]),
+        Err(Error::Integrity)
+    );
+    k.wrong = false;
+    let last = s.0.len() - 1;
+    s.0[last] ^= 1;
+    assert!(p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]).is_err());
+    s.0[last] ^= 1;
+    k.head = None;
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]),
+        Err(Error::Stale)
+    );
+}
+#[test]
 fn search_excludes_content_and_wrong_domain_fails() {
     let (mut s, mut k, _) = sample();
     let q = Project::open(&mut s, &mut k).unwrap();
