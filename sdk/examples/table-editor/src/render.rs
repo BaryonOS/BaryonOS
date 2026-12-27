@@ -17,7 +17,7 @@ use nieuw_os_graphics::{
 };
 use nieuw_os_spreadsheet::{
     decimal::{self, Evaluation},
-    Address, Calculation, Error as CalculationError, Value,
+    reference_ranges, Address, Calculation, Error as CalculationError, Value, MAX_ROWS,
 };
 
 /// The colours of one theme: the shared palette and the tokens that it lacks.
@@ -28,6 +28,7 @@ pub struct Look {
     pub line_strong: u32,
     pub disabled: u32,
     pub danger: u32,
+    pub reference: u32,
     pub primary: u32,
     pub primary_text: u32,
     /// With its alpha.
@@ -41,6 +42,7 @@ macro_rules! look {
             line_strong: rgb(tokens::$theme::COLOR_LINE_STRONG),
             disabled: rgb(tokens::$theme::COLOR_TEXT_DISABLED),
             danger: rgb(tokens::$theme::COLOR_DANGER),
+            reference: rgb(tokens::$theme::HORIZON_ENTRY_SIGNAL),
             primary: rgb(tokens::$theme::COLOR_BUTTON_PRIMARY_BG_START),
             primary_text: rgb(tokens::$theme::COLOR_BUTTON_PRIMARY_TEXT),
             secondary: tokens::$theme::COLOR_BUTTON_SECONDARY_BG,
@@ -440,6 +442,8 @@ pub struct Frame<'a> {
     editor: &'a Editor,
     /// None if memory ran out: every cell then shows its own text.
     results: Option<Vec<Shown>>,
+    /// A bit per column, computed once per frame, never per repaint tile.
+    references: [u16; MAX_ROWS],
     status: Status<'a>,
     font: Font,
     scale: Scale,
@@ -495,7 +499,23 @@ impl<'a> Frame<'a> {
             font,
             room,
         );
+        const _: () = assert!(nieuw_os_spreadsheet::MAX_COLUMNS == u16::BITS as usize);
+        let mut references = [0u16; MAX_ROWS];
+        if editor.draft().is_none()
+            && Address::new(cursor.1, cursor.0 + 1).is_some_and(|at| editor.has_formula(at))
+        {
+            let formula = table.cell(cursor.0, cursor.1).unwrap_or("");
+            reference_ranges(formula, |a, b| {
+                let left = a.column().min(b.column());
+                let right = a.column().max(b.column());
+                let mask = (u16::MAX << left) & (u16::MAX >> (15 - right));
+                for row in &mut references[a.row().min(b.row()) - 1..a.row().max(b.row())] {
+                    *row |= mask;
+                }
+            });
+        }
         Self {
+            references,
             status: Status::new(editor, &results),
             editor,
             results,
@@ -612,6 +632,20 @@ impl<'a> Frame<'a> {
             canvas.fill_rect(hairline(place), palette.border);
             if selected {
                 canvas.stroke_rounded_rect(place, 0, 2 * self.scale, palette.accent);
+            } else if at.1 < u16::BITS as usize
+                && self
+                    .references
+                    .get(at.0)
+                    .is_some_and(|row| row & (1 << at.1) != 0)
+            {
+                // In the padding, a thin outline with a short second stroke.
+                // The selected cell has a solid double-width border instead.
+                let edge = self.scale.display();
+                canvas.stroke_rounded_rect(place, 0, edge, look.reference);
+                canvas.fill_rect(
+                    Rect::new(place.x + edge as i32, place.y + edge as i32, 8 * edge, edge),
+                    look.reference,
+                );
             }
             let room = place.width - 2 * pad as u32;
             let result = result(&self.results, at);

@@ -947,3 +947,54 @@ fn formula_results_follow_the_fitted_font_even_with_the_same_grid() {
         assert!(draw(&editor) == draw(&document(csv)), "{percent}%");
     }
 }
+
+#[test]
+fn the_selected_formula_marks_only_direct_local_references_without_covering_values() {
+    let csv = "N,M,Total\n2,=A2*3,=SUM($B$3:A2)+A4\n4,5,6\n7,8,9\n";
+    let mut editor = document(csv);
+    select(&mut editor, 1, 2);
+    for scale in [1, 2] {
+        let (w, h) = size(4, 3, scale);
+        let grid = Frame::new(&editor, w, h, scale);
+        for look in [
+            render::Look::DARK,
+            render::Look::LIGHT,
+            render::Look::CONTRAST,
+        ] {
+            let picture = Picture::new(w, h, look.palette.surface, |canvas| {
+                grid.draw(canvas, 0, &look)
+            });
+            for ((row, column), rect) in grid.cells() {
+                let marked = (1..=2).contains(&row) && column < 2 || (row, column) == (3, 0);
+                let (x, y) = (rect.x as u32, rect.y as u32);
+                assert_eq!(picture.at(x, y) == look.reference, marked, "{row},{column}");
+                if marked {
+                    assert_eq!(picture.at(x + scale, y + scale), look.reference);
+                    assert_ne!(picture.at(x + 12 * scale, y + scale), look.reference);
+                }
+            }
+        }
+        assert_eq!(place(&grid, (w, h), scale, 1, 1), number("6"));
+        assert_eq!(place(&grid, (w, h), scale, 1, 2), number("24"));
+    }
+    let marks = |editor: &Editor| {
+        let grid = frame(editor);
+        Picture::of(&grid, SIZE)
+            .pixels
+            .into_iter()
+            .filter(|&p| p == LOOK.reference)
+            .count()
+    };
+    keys(&mut editor, &[F2]);
+    assert_eq!(marks(&editor), 0);
+    keys(&mut editor, &[Escape]);
+    assert!(marks(&editor) > 0);
+    assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+    assert_eq!(editor.edits(), 0);
+    select(&mut editor, 1, 0);
+    assert_eq!(marks(&editor), 0);
+    let mut refs = vec![];
+    nieuw_os_spreadsheet::reference_ranges("=\"A2\"+'Other'!A3+E1+1E5", |a, b| refs.push((a, b)));
+    let e = Address::parse("E1").unwrap();
+    assert_eq!(refs, [(e, e)]);
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "2096144c792bfeb12cce8e1aa5c5cb2f0e8e43ff",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-sheets-inputs",
+  "task": "Mark direct local references of the selected spreadsheet formula",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native product VM the formula in B3 marked A2 and B2. Editing hid the outlines and cancelling restored them. Selecting a literal removed them. The CSV on disk remained unchanged. This covers direct references only."
+}
