@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/organisation.css?v=36ca66b6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Organisations","item":"https://baryonos.org/fr/docs/organisations/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -68,6 +69,71 @@
 <div>
 <p>De quelqu’un pour s’en occuper, de courant et d’une connexion pour ceux qui travaillent ailleurs. Se passer entièrement des autres n’est donc pas possible.</p></div></details></div></div></section>
 
+<section id="org-demo" class="chap" aria-labelledby="org-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Proposition de conception</p>
+<h2 id="org-title">De quoi votre équipe a-t-elle besoin ?</h2>
+<p>Faites un essai avec un studio de design fictif. Rien ici ne modifie vos appareils ni votre connexion.</p>
+<p id="org-lights" class="js-only" data-night="Les postes de travail sont éteints. Le serveur reste allumé. Seuls les membres du personnel autorisés peuvent ouvrir les fichiers partagés. Les fichiers privés restent privés." data-day="En fin de journée, éteignez les deux lumières du bâtiment ci-dessus."><a href="#h1">En fin de journée, éteignez les deux lumières du bâtiment ci-dessus.</a></p>
+</header>
+<noscript>
+<article class="org-card">
+<h3>Une configuration possible</h3>
+<p>Envisagez un serveur dédié pour la grande équipe. Testez les modifications simultanées et la hausse des besoins de stockage.</p>
+<p>Pour chaque site supplémentaire, vérifiez si une copie locale est nécessaire en cas de panne. Un mini-PC adapté pourrait la mettre à disposition.</p>
+<p>Évaluez les besoins en stockage, en puissance de calcul et en disponibilité ainsi que la consommation d’énergie. Désignez une personne pour gérer les accès, les mises à jour et la restauration.</p>
+<p>En ligne. Le studio et l’imprimerie partagent une même maquette.</p>
+<p>Hors ligne. Le studio peut ouvrir sa copie locale. L’imprimerie ne voit pas les nouvelles modifications.</p>
+<p>Le studio a modifié la maquette hors ligne. L’imprimerie a aussi modifié sa copie. Les deux modifications sont en attente.</p>
+<p>Synchronisation en pause. Les deux copies ont changé. Conservez les deux versions pour les comparer avant de les fusionner.</p>
+</article>
+</noscript>
+<div id="org-controls" hidden>
+<div class="org-options">
+<label>Taille de l’équipe
+<select id="org-size" autocomplete="off">
+<option value="small">8 personnes</option>
+<option value="large">120 personnes</option>
+</select></label>
+<label>Sites
+<select id="org-sites" autocomplete="off">
+<option>1</option><option>2</option><option>3</option>
+</select></label>
+<label>Matériel disponible
+<select id="org-kit" autocomplete="off">
+<option value="none">Aucun matériel en réserve</option>
+<option value="mini">Un mini-PC</option>
+<option value="server">Un serveur</option>
+</select></label>
+</div>
+<article class="org-card" aria-labelledby="org-plan-title">
+<h3 id="org-plan-title">Une configuration possible</h3>
+<div id="org-plan" role="status" aria-atomic="true">
+<p data-plan="compact">Comparez d’abord un serveur de fichiers compact avec le matériel adéquat que vous pourriez réutiliser.</p>
+<p data-plan="central" hidden>Envisagez un serveur dédié pour la grande équipe. Testez les modifications simultanées et la hausse des besoins de stockage.</p>
+<p data-plan="spare" hidden>Gardez le mini-PC pour une copie locale s’il réussit les mêmes contrôles.</p>
+<p data-plan="reuse" hidden>Pour une petite équipe, voyez si vous pouvez réutiliser le mini-PC pour les fichiers partagés.</p>
+<p data-plan="existing" hidden>Testez le serveur existant en période de pointe avant de compter sur lui.</p>
+<p data-plan="branch" hidden>Pour chaque site supplémentaire, vérifiez si une copie locale est nécessaire en cas de panne. Un mini-PC adapté pourrait la mettre à disposition.</p>
+</div>
+<p class="quiet">Évaluez les besoins en stockage, en puissance de calcul et en disponibilité ainsi que la consommation d’énergie. Désignez une personne pour gérer les accès, les mises à jour et la restauration.</p>
+</article>
+<div class="org-card">
+<p id="org-status" role="status" aria-atomic="true" data-state="online"
+ data-online="En ligne. Le studio et l’imprimerie partagent une même maquette." data-offline="Hors ligne. Le studio peut ouvrir sa copie locale. L’imprimerie ne voit pas les nouvelles modifications." data-edited="Le studio a modifié la maquette hors ligne. L’imprimerie a aussi modifié sa copie. Les deux modifications sont en attente."
+ data-synced="Connexion rétablie. Les copies sont identiques. Aucune modification n’était en attente." data-conflict="Synchronisation en pause. Les deux copies ont changé. Conservez les deux versions pour les comparer avant de les fusionner." data-resolved="Synchronisation terminée. Les deux versions sont disponibles sur les deux sites. Rien n’a été écrasé.">En ligne. Le studio et l’imprimerie partagent une même maquette.</p>
+<div class="row">
+<button type="button" class="btn" id="org-network" data-connect="Se reconnecter" data-disconnect="Simuler une panne d’Internet">Simuler une panne d’Internet</button>
+<button type="button" class="btn soft" id="org-edit" hidden>Modifier la maquette locale</button>
+<button type="button" class="btn" id="org-keep" hidden>Conserver les deux versions</button>
+<button type="button" class="btn soft" id="org-reset">Recommencer</button>
+</div>
+</div>
+</div>
+<p class="org-backup">La synchronisation propage les modifications, y compris les suppressions. Une deuxième copie active peut aider en cas de panne. Une sauvegarde distincte conserve les versions antérieures. Testez la restauration et vérifiez les fichiers avant de vous fier à la sauvegarde.</p>
+</div>
+</section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
 <div class="wrap">
 <header class="say mid">
@@ -253,5 +319,6 @@
 <script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/organisation.js?v=b37be488" defer></script>
 </body>
 </html>

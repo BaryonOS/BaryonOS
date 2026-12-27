@@ -1,0 +1,50 @@
+#org-demo {
+  overflow-wrap: anywhere;
+}
+#org-controls,
+.org-backup {
+  max-width: 52rem;
+  margin-inline: auto;
+}
+.org-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.org-options label,
+.org-card {
+  display: grid;
+  gap: 12px;
+}
+.org-options select {
+  min-height: 48px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+  padding-inline: 8px;
+  color: var(--text);
+  background: var(--solid);
+  font: inherit;
+}
+.org-card {
+  margin-top: 20px;
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: 22px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#org-status {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 14px;
+}
+#org-status:is([data-state="offline"], [data-state="edited"], [data-state="conflict"]) {
+  border-color: var(--gold);
+}
+#org-demo .btn {
+  white-space: normal;
+}
+.org-backup {
+  margin-top: 20px;
+}

@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/organisation.css?v=36ca66b6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Organisationen","item":"https://baryonos.org/de/docs/organisations/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -68,6 +69,71 @@
 <div>
 <p>Jemanden, der sich darum kümmert, Strom und eine Verbindung für alle, die anderswo arbeiten. Ganz ohne andere geht es also nicht.</p></div></details></div></div></section>
 
+<section id="org-demo" class="chap" aria-labelledby="org-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Entwurf</p>
+<h2 id="org-title">Was braucht dein Team?</h2>
+<p>Probier es mit einem fiktiven Designstudio aus. Hier ändert sich nichts an deinen Geräten oder deiner Verbindung.</p>
+<p id="org-lights" class="js-only" data-night="Die Arbeitsplatzrechner sind aus. Der Server bleibt an. Nur berechtigte Mitarbeitende können freigegebene Dateien öffnen. Private Dateien bleiben privat." data-day="Schalte am Ende des Tages beide Lichter im Gebäude oben aus."><a href="#h1">Schalte am Ende des Tages beide Lichter im Gebäude oben aus.</a></p>
+</header>
+<noscript>
+<article class="org-card">
+<h3>Eine mögliche Konfiguration</h3>
+<p>Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.</p>
+<p>Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.</p>
+<p>Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.</p>
+<p>Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf.</p>
+<p>Offline. Das Studio kann seine lokale Kopie öffnen. Die Druckerei sieht neue Änderungen nicht.</p>
+<p>Das Studio hat den Entwurf offline geändert. Auch die Druckerei hat ihre Kopie bearbeitet. Beide Änderungen stehen aus.</p>
+<p>Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.</p>
+</article>
+</noscript>
+<div id="org-controls" hidden>
+<div class="org-options">
+<label>Teamgröße
+<select id="org-size" autocomplete="off">
+<option value="small">8 Personen</option>
+<option value="large">120 Personen</option>
+</select></label>
+<label>Standorte
+<select id="org-sites" autocomplete="off">
+<option>1</option><option>2</option><option>3</option>
+</select></label>
+<label>Verfügbare Geräte
+<select id="org-kit" autocomplete="off">
+<option value="none">Keine Geräte übrig</option>
+<option value="mini">Ein Mini-PC</option>
+<option value="server">Ein Server</option>
+</select></label>
+</div>
+<article class="org-card" aria-labelledby="org-plan-title">
+<h3 id="org-plan-title">Eine mögliche Konfiguration</h3>
+<div id="org-plan" role="status" aria-atomic="true">
+<p data-plan="compact">Vergleiche zuerst einen kompakten Dateiserver mit geeigneten Geräten, die du weiterverwenden könntest.</p>
+<p data-plan="central" hidden>Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.</p>
+<p data-plan="spare" hidden>Nutze den Mini-PC weiter für eine lokale Kopie, wenn er dieselben Prüfungen besteht.</p>
+<p data-plan="reuse" hidden>Prüfe bei einem kleinen Team, ob du den Mini-PC für gemeinsame Dateien weiterverwenden kannst.</p>
+<p data-plan="existing" hidden>Teste den vorhandenen Server unter Spitzenlast, bevor du dich auf ihn verlässt.</p>
+<p data-plan="branch" hidden>Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.</p>
+</div>
+<p class="quiet">Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.</p>
+</article>
+<div class="org-card">
+<p id="org-status" role="status" aria-atomic="true" data-state="online"
+ data-online="Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf." data-offline="Offline. Das Studio kann seine lokale Kopie öffnen. Die Druckerei sieht neue Änderungen nicht." data-edited="Das Studio hat den Entwurf offline geändert. Auch die Druckerei hat ihre Kopie bearbeitet. Beide Änderungen stehen aus."
+ data-synced="Wieder verbunden. Die Kopien stimmen überein. Es standen keine Änderungen aus." data-conflict="Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen." data-resolved="Synchronisierung abgeschlossen. Beide Versionen sind an beiden Standorten verfügbar. Nichts wurde überschrieben.">Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf.</p>
+<div class="row">
+<button type="button" class="btn" id="org-network" data-connect="Erneut verbinden" data-disconnect="Internetausfall simulieren">Internetausfall simulieren</button>
+<button type="button" class="btn soft" id="org-edit" hidden>Lokalen Entwurf bearbeiten</button>
+<button type="button" class="btn" id="org-keep" hidden>Beide Versionen behalten</button>
+<button type="button" class="btn soft" id="org-reset">Neu beginnen</button>
+</div>
+</div>
+</div>
+<p class="org-backup">Die Synchronisierung überträgt Änderungen, auch Löschungen. Eine zweite aktive Kopie kann bei einem Ausfall helfen. Eine separate Sicherung bewahrt frühere Versionen. Teste die Wiederherstellung und prüfe die Dateien, bevor du dich auf die Sicherung verlässt.</p>
+</div>
+</section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
 <div class="wrap">
 <header class="say mid">
@@ -253,5 +319,6 @@
 <script type="application/json" id="words">{"found":"Beste Antwort:","shown":"Schon gezeigt:","over":"Von selbst beendet. Es läuft nichts mehr.","yours":"Du hast übernommen.","time":"16:#","until":"bis 17:00","none":"Hier noch keine Antwort.","nothing":"nichts","kept":"Nur in diesem Browser gespeichert.","language":"Dass du die Frage zur Sprache beantwortet hast","count":"Angezeigte Seiten: #","still":"Dass du die Bewegung angehalten hast, bis du diesen Tab schließt","photo":"dein Foto","document":"dein Dokument","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/organisation.js?v=b37be488" defer></script>
 </body>
 </html>

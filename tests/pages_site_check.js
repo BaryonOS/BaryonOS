@@ -91,4 +91,25 @@ expect("opening moves focus into the choices", [row.hidden, focused], [false, "t
 row.fire("keydown", { key: "Escape" });
 expect("Escape closes without sending", [row.hidden, focused], [true, "trigger"]);
 
+// Only divergent edits should stop the simulated sync and require a choice.
+const office = {};
+for (const id of ["lights", "kit", "sites", "size", "plan", "status", "network", "edit", "keep", "reset", "controls"]) {
+  office[id] = element({ focus() { focused = id; } });
+}
+office.lights.firstElementChild = element();
+office.plan.children = [];
+new Function("document", require("fs").readFileSync(process.argv[3], "utf8"))({
+  getElementById: id => office[id.slice(4)], querySelectorAll: () => [],
+});
+office.network.onclick();
+office.network.onclick();
+expect("no pending change", [office.status.dataset.state, office.keep.hidden], ["synced", true]);
+office.network.onclick();
+office.edit.onclick();
+office.network.onclick();
+expect("conflict needs a choice", [office.status.dataset.state, office.network.hidden, office.keep.hidden, focused],
+  ["conflict", true, false, "keep"]);
+office.keep.onclick();
+expect("both copies kept", [office.status.dataset.state, office.network.hidden, focused], ["resolved", false, "network"]);
+
 process.exitCode = failures ? 1 : 0;

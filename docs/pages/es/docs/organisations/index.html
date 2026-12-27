@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/organisation.css?v=36ca66b6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Organizaciones","item":"https://baryonos.org/es/docs/organisations/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -68,6 +69,71 @@
 <div>
 <p>Alguien que lo cuide, electricidad y una conexión para quienes trabajan en otro sitio. Así que prescindir por completo de otros no es posible.</p></div></details></div></div></section>
 
+<section id="org-demo" class="chap" aria-labelledby="org-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Propuesta de diseño</p>
+<h2 id="org-title">¿Qué necesita tu equipo?</h2>
+<p>Haz una prueba con un estudio de diseño ficticio. Nada de lo que hagas aquí modifica tus dispositivos ni tu conexión.</p>
+<p id="org-lights" class="js-only" data-night="Los equipos de trabajo están apagados. El servidor sigue encendido. Solo el personal autorizado puede abrir los archivos compartidos. Los archivos privados siguen siendo privados." data-day="Al terminar la jornada, apaga las dos luces del edificio de arriba."><a href="#h1">Al terminar la jornada, apaga las dos luces del edificio de arriba.</a></p>
+</header>
+<noscript>
+<article class="org-card">
+<h3>Una posible configuración</h3>
+<p>Para el equipo más grande, considera un servidor dedicado. Prueba las ediciones simultáneas y el aumento de las necesidades de almacenamiento.</p>
+<p>Comprueba si cada sede adicional necesita una copia local en caso de avería. Un mini-PC adecuado podría ofrecer acceso a esa copia.</p>
+<p>Evalúa las necesidades de almacenamiento, potencia de cálculo y disponibilidad, y el consumo de energía. Designa a alguien para gestionar el acceso, las actualizaciones y la recuperación.</p>
+<p>Conectado. El estudio y la imprenta comparten un borrador.</p>
+<p>Sin conexión. El estudio puede abrir su copia local. La imprenta no ve los nuevos cambios.</p>
+<p>El estudio ha modificado el borrador sin conexión. La imprenta también ha editado su copia. Ambos cambios están pendientes.</p>
+<p>Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas.</p>
+</article>
+</noscript>
+<div id="org-controls" hidden>
+<div class="org-options">
+<label>Tamaño del equipo
+<select id="org-size" autocomplete="off">
+<option value="small">8 personas</option>
+<option value="large">120 personas</option>
+</select></label>
+<label>Sedes
+<select id="org-sites" autocomplete="off">
+<option>1</option><option>2</option><option>3</option>
+</select></label>
+<label>Equipos disponibles
+<select id="org-kit" autocomplete="off">
+<option value="none">Ningún equipo de sobra</option>
+<option value="mini">Un mini-PC</option>
+<option value="server">Un servidor</option>
+</select></label>
+</div>
+<article class="org-card" aria-labelledby="org-plan-title">
+<h3 id="org-plan-title">Una posible configuración</h3>
+<div id="org-plan" role="status" aria-atomic="true">
+<p data-plan="compact">Compara primero un servidor de archivos compacto con los equipos adecuados que podrías reutilizar.</p>
+<p data-plan="central" hidden>Para el equipo más grande, considera un servidor dedicado. Prueba las ediciones simultáneas y el aumento de las necesidades de almacenamiento.</p>
+<p data-plan="spare" hidden>Conserva el mini-PC para una copia local si supera las mismas comprobaciones.</p>
+<p data-plan="reuse" hidden>Para un equipo pequeño, comprueba si puedes reutilizar el mini-PC para los archivos compartidos.</p>
+<p data-plan="existing" hidden>Prueba el servidor existente en momentos de máxima carga antes de confiar en él.</p>
+<p data-plan="branch" hidden>Comprueba si cada sede adicional necesita una copia local en caso de avería. Un mini-PC adecuado podría ofrecer acceso a esa copia.</p>
+</div>
+<p class="quiet">Evalúa las necesidades de almacenamiento, potencia de cálculo y disponibilidad, y el consumo de energía. Designa a alguien para gestionar el acceso, las actualizaciones y la recuperación.</p>
+</article>
+<div class="org-card">
+<p id="org-status" role="status" aria-atomic="true" data-state="online"
+ data-online="Conectado. El estudio y la imprenta comparten un borrador." data-offline="Sin conexión. El estudio puede abrir su copia local. La imprenta no ve los nuevos cambios." data-edited="El estudio ha modificado el borrador sin conexión. La imprenta también ha editado su copia. Ambos cambios están pendientes."
+ data-synced="Conexión restablecida. Las copias coinciden. No había cambios pendientes." data-conflict="Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas." data-resolved="Sincronización completada. Ambas versiones están disponibles en las dos sedes. No se ha sobrescrito nada.">Conectado. El estudio y la imprenta comparten un borrador.</p>
+<div class="row">
+<button type="button" class="btn" id="org-network" data-connect="Volver a conectar" data-disconnect="Simular un corte de Internet">Simular un corte de Internet</button>
+<button type="button" class="btn soft" id="org-edit" hidden>Editar el borrador local</button>
+<button type="button" class="btn" id="org-keep" hidden>Conservar ambas versiones</button>
+<button type="button" class="btn soft" id="org-reset">Volver a empezar</button>
+</div>
+</div>
+</div>
+<p class="org-backup">La sincronización propaga los cambios, incluidas las eliminaciones. Una segunda copia activa puede ayudar en caso de avería. Una copia de seguridad independiente conserva las versiones anteriores. Prueba la restauración y comprueba los archivos antes de confiar en la copia de seguridad.</p>
+</div>
+</section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
 <div class="wrap">
 <header class="say mid">
@@ -253,5 +319,6 @@
 <script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/organisation.js?v=b37be488" defer></script>
 </body>
 </html>

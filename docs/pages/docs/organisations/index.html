@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/organisation.css?v=36ca66b6">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Organisations","item":"https://baryonos.org/docs/organisations/"}]}</script>
 </head>
 <body data-page="docs-organisations">
@@ -68,6 +69,71 @@
 <div>
 <p>Someone to look after it, power, and a connection for people who work elsewhere. So doing entirely without others is not possible.</p></div></details></div></div></section>
 
+<section id="org-demo" class="chap" aria-labelledby="org-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Design proposal</p>
+<h2 id="org-title">What does your team need?</h2>
+<p>Try a fictional design studio. Nothing here changes your devices or connection.</p>
+<p id="org-lights" class="js-only" data-night="Workstations are off. The server stays on. Only authorised staff can open shared files. Private files stay private." data-day="At the end of the day, turn off both lights in the building above."><a href="#h1">At the end of the day, turn off both lights in the building above.</a></p>
+</header>
+<noscript>
+<article class="org-card">
+<h3>A possible setup</h3>
+<p>Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.</p>
+<p>At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.</p>
+<p>Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.</p>
+<p>Connected. The studio and the print shop share one draft.</p>
+<p>Offline. The studio can open its local copy. The print shop cannot see new edits.</p>
+<p>The studio changed the draft offline. The print shop also edited its copy. Both changes are waiting.</p>
+<p>Sync paused. Both copies changed. Keep both versions to compare them before merging.</p>
+</article>
+</noscript>
+<div id="org-controls" hidden>
+<div class="org-options">
+<label>Team size
+<select id="org-size" autocomplete="off">
+<option value="small">8 people</option>
+<option value="large">120 people</option>
+</select></label>
+<label>Offices
+<select id="org-sites" autocomplete="off">
+<option>1</option><option>2</option><option>3</option>
+</select></label>
+<label>Equipment available
+<select id="org-kit" autocomplete="off">
+<option value="none">No spare equipment</option>
+<option value="mini">One mini PC</option>
+<option value="server">One server</option>
+</select></label>
+</div>
+<article class="org-card" aria-labelledby="org-plan-title">
+<h3 id="org-plan-title">A possible setup</h3>
+<div id="org-plan" role="status" aria-atomic="true">
+<p data-plan="compact">Start by comparing a compact file server with suitable equipment you could reuse.</p>
+<p data-plan="central" hidden>Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.</p>
+<p data-plan="spare" hidden>Keep the mini PC for a local copy if it passes the same checks.</p>
+<p data-plan="reuse" hidden>For a small team, check whether you can reuse the mini PC for shared files.</p>
+<p data-plan="existing" hidden>Test the existing server under peak load before relying on it.</p>
+<p data-plan="branch" hidden>At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.</p>
+</div>
+<p class="quiet">Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.</p>
+</article>
+<div class="org-card">
+<p id="org-status" role="status" aria-atomic="true" data-state="online"
+ data-online="Connected. The studio and the print shop share one draft." data-offline="Offline. The studio can open its local copy. The print shop cannot see new edits." data-edited="The studio changed the draft offline. The print shop also edited its copy. Both changes are waiting."
+ data-synced="Connected again. The copies match. No changes were pending." data-conflict="Sync paused. Both copies changed. Keep both versions to compare them before merging." data-resolved="Sync complete. Both versions are available at both locations. Nothing was overwritten.">Connected. The studio and the print shop share one draft.</p>
+<div class="row">
+<button type="button" class="btn" id="org-network" data-connect="Reconnect" data-disconnect="Simulate an internet outage">Simulate an internet outage</button>
+<button type="button" class="btn soft" id="org-edit" hidden>Edit the local draft</button>
+<button type="button" class="btn" id="org-keep" hidden>Keep both versions</button>
+<button type="button" class="btn soft" id="org-reset">Start again</button>
+</div>
+</div>
+</div>
+<p class="org-backup">Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.</p>
+</div>
+</section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
 <div class="wrap">
 <header class="say mid">
@@ -253,5 +319,6 @@
 <script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/organisation.js?v=b37be488" defer></script>
 </body>
 </html>

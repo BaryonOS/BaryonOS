@@ -340,9 +340,29 @@ class PagesSiteTests(unittest.TestCase):
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     filename = f"search{suffix}.js"
+                elif path.parent.name == "organisations":
+                    filename = "organisation.js"
+                else:
+                    filename = None
+                if filename:
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
+
+    def test_organisation_scenario_is_available_in_each_language_only_on_its_page(self):
+        assets = self.builder.render_assets()
+        stylesheet = SITE / "assets/organisation.css"
+        pages = {SITE / language.prefix.strip("/") / "docs/organisations/index.html": language
+                 for language in self.builder.active_languages()}
+        for path, content in self.pages.items():
+            with self.subTest(path=path):
+                self.assertEqual(content.count('id="org-demo"'), int(path in pages))
+                self.assertEqual(content.count('/assets/organisation.css'), int(path in pages))
+                if path in pages:
+                    version = hashlib.sha256(assets[stylesheet].encode()).hexdigest()[:8]
+                    self.assertIn(f'/assets/organisation.css?v={version}', content)
+                    for key in ("org.label", "org.recovery"):
+                        self.assertIn(pages[path].html(key), content)
 
     def test_former_contribution_address_leads_to_each_local_destination(self):
         for language in self.builder.active_languages():
@@ -447,7 +467,8 @@ class PagesSiteTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs Node.js")
     def test_page_filter_and_visit_memory_behaviour(self):
         result = subprocess.run(
-            ["node", ROOT / "tests" / "pages_site_check.js", SITE / "assets" / "site-4.js"],
+            ["node", ROOT / "tests" / "pages_site_check.js", SITE / "assets" / "site-4.js",
+             SITE / "assets" / "organisation.js"],
             capture_output=True, text=True, timeout=60,
         )
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
