@@ -322,6 +322,34 @@ impl TabStops {
         }
     }
 }
+/// New lines follow the most frequent ending. Ties prefer LF, then CRLF.
+#[inline(never)]
+fn line_ending(contents: &str, range: Range<usize>) -> &'static str {
+    let (mut lf, mut crlf, mut cr) = (0, 0, 0);
+    let mut after_cr = false;
+    for byte in contents.bytes() {
+        match byte {
+            b'\r' => cr += 1,
+            b'\n' if after_cr => {
+                cr -= 1;
+                crlf += 1;
+            }
+            b'\n' => lf += 1,
+            _ => {}
+        }
+        after_cr = byte == b'\r';
+    }
+    // A new CR beside an existing LF (or vice versa) would add no line.
+    let bytes = contents.as_bytes();
+    if cr > crlf && cr > lf && bytes.get(range.end) != Some(&b'\n') {
+        "\r"
+    } else if lf >= cr && lf >= crlf && bytes.get(range.start.wrapping_sub(1)) != Some(&b'\r') {
+        "\n"
+    } else {
+        "\r\n"
+    }
+}
+
 /// The disk holds data that is not ours (#1209); the service refuses everything.
 const FOREIGN: Error = Error::Storage(StorageError::Service(volume_core::Status::Foreign));
 /// A list refused for these reasons means that there is no usable volume.
@@ -3964,7 +3992,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 self.insert("")
             }
-            PhysicalKey::Enter | PhysicalKey::KeypadEnter => self.insert("\n"),
+            PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
+                self.insert(line_ending(contents, selected))
+            }
             key => {
                 let Some(byte) = us_character(key, shift, mods.caps_lock) else {
                     return Ok(());

@@ -897,6 +897,8 @@ impl<'a> Frame<'a> {
     }
     /// One-based logical lines and columns, counting Unicode scalars, not
     /// bytes or soft wraps. Collect once before the frame's tiles are drawn.
+    // Keep this out of the tiled frame constructor to fit the Files code segment.
+    #[inline(never)]
     fn prepare_position(&mut self) {
         let Some(contents) = self.view.contents else {
             return;
@@ -910,7 +912,7 @@ impl<'a> Frame<'a> {
                 selected += 1;
             }
             if at < caret {
-                if ch == '\n' {
+                if ch == '\n' || ch == '\r' && contents.as_bytes().get(at + 1) != Some(&b'\n') {
                     line += 1;
                     column = 1;
                 } else {

@@ -3135,3 +3135,77 @@ fn scaled_click_after_resize_impl() {
     assert_eq!(ui.view().caret, 4);
     assert_eq!(ui.view().contents, Some("one\nCafé\nthree"));
 }
+
+scenario!(
+    mixed_endings_are_atomic_and_undo_restores_the_original_bytes,
+    mixed_endings_impl
+);
+
+fn mixed_endings_impl() {
+    use PhysicalKey::*;
+    let original = "café\r\nwerk\nnaïef\r\n";
+    for (input, events, expected) in [
+        (
+            original,
+            &[key(End), key(Right), key(X)][..],
+            "café\r\nxwerk\nnaïef\r\n",
+        ),
+        (
+            original,
+            &[key(End), key(Right), key(Backspace)],
+            "caféwerk\nnaïef\r\n",
+        ),
+        (
+            original,
+            &[key(End), key(Right), key(Left), key(Delete)],
+            "caféwerk\nnaïef\r\n",
+        ),
+        (original, &[key(Enter)], "\r\ncafé\r\nwerk\nnaïef\r\n"),
+        ("a\rb\rc\nd", &[key(KeypadEnter)], "\ra\rb\rc\nd"),
+        ("a\rb\r\nc\nd", &[key(Enter)], "\na\rb\r\nc\nd"),
+        ("a\rb\r\nc", &[key(Enter)], "\r\na\rb\r\nc"),
+        (
+            "a\rb\nc\nd",
+            &[key(End), key(Right), key(Enter)],
+            "a\r\r\nb\nc\nd",
+        ),
+        ("a\nb\rc\rd", &[key(End), key(Enter)], "a\r\n\nb\rc\rd"),
+    ] {
+        let host = Host::new();
+        host.borrow_mut().seed(0, input.as_bytes());
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.deliver(envelope(1, 1, control(Home))).unwrap();
+        for (i, event) in events.iter().enumerate() {
+            ui.deliver(envelope(i as u64 + 2, 1, *event)).unwrap();
+            let at = ui.view().caret;
+            let bytes = ui.view().contents.unwrap().as_bytes();
+            assert!(
+                at == 0 || bytes.get(at - 1..=at) != Some(b"\r\n"),
+                "{event:?} split a line ending"
+            );
+        }
+        assert_eq!(ui.view().contents, Some(expected));
+        ui.deliver(envelope(events.len() as u64 + 2, 1, control(Z)))
+            .unwrap();
+        assert_eq!(ui.view().contents, Some(input));
+        ui.deliver(envelope(events.len() as u64 + 3, 1, control(Y)))
+            .unwrap();
+        assert_eq!(ui.view().contents, Some(expected));
+        ui.deliver(envelope(events.len() as u64 + 4, 1, control(S)))
+            .unwrap();
+        while !ui.advance_save().unwrap() {}
+        ui.request_back().unwrap();
+        ui.open(0).unwrap();
+        assert_eq!(ui.view().contents, Some(expected));
+    }
+}
