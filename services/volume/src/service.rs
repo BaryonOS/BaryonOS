@@ -1495,3 +1495,1832 @@ impl Service {
                 wire::COLLECTION => self.collection(domain, &request, body, disk),
                 wire::SHUTDOWN => self.shutdown(&request, disk),
                 wire::DOMAIN_STAT => Ok(self.domain_stat(domain, &request)),
+                wire::SPACE => self.personal_space(&request),
+                wire::VERSION_STAT => self.version_stat(&request, disk),
+                #[cfg(feature = "l2-install")]
+                wire::INSTALL_BEGIN => self.install_begin(domain, &request, body, disk),
+                #[cfg(feature = "l2-install")]
+                wire::INSTALL_APPEND => self.install_append(domain, &request, body, disk),
+                #[cfg(feature = "l2-install")]
+                wire::INSTALL_COMMIT => self.install_commit(domain, &request, disk),
+                #[cfg(feature = "l2-install")]
+                wire::INSTALL_COLLECTION => self.install_collection(domain, &request, body, disk),
+                #[cfg(feature = "l2-install")]
+                wire::PROVENANCE_STAT => self.provenance_stat(domain, &request),
+                _ => self.object_operation(domain, &request, body, disk),
+            }
+        };
+        match result {
+            Ok(body) => {
+                match binding {
+                    Binding::CreateOnly(id) => self.record(domain, id, &request),
+                    Binding::Object(app) => {
+                        if let Some(grant) = self.granted(app, request.object) {
+                            self.record(domain, grant.id, &request);
+                        }
+                    }
+                    Binding::Full | Binding::ReadOnly => {}
+                }
+                if mutating {
+                    self.end_grants_of_deleted();
+                }
+                body
+            }
+            Err((status, revision)) => {
+                if status == Status::Unknown {
+                    self.counters.unknown += 1;
+                } else {
+                    self.counters.rejected += 1;
+                }
+                wire::error_reply(&request, self.epoch, status, revision)
+            }
+        }
+    }
+
+    fn stat(&mut self, binding: Binding, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let epoch = self.epoch;
+        let entry = self.document(request.object as usize, disk)?;
+        if !entry.present {
+            return Err((Status::NotFound, entry.revision));
+        }
+        let mut data = [0; wire::STAT_LENGTH as usize];
+        data[..NAME].copy_from_slice(&entry.current.name);
+        data[32..40].copy_from_slice(&entry.current.content_sum.to_le_bytes());
+        data[48..56].copy_from_slice(&entry.created.to_le_bytes());
+        // A grant covers the opened document, not its older versions, how the
+        // person orders it or what else happened in the domain (4.4).
+        let history = if matches!(binding, Binding::Object(_)) {
+            0
+        } else {
+            data[40..48].copy_from_slice(&entry.request_id.to_le_bytes());
+            data[56..64].copy_from_slice(&entry.modified.to_le_bytes());
+            data[64..68].copy_from_slice(&entry.tags.to_le_bytes());
+            data[68..70].copy_from_slice(&entry.kind.to_le_bytes());
+            data[70] = entry.collection;
+            entry.history_count
+        };
+        data[71] = history as u8;
+        data[72..80].copy_from_slice(&entry.current.revision.to_le_bytes());
+        for (index, version) in entry.history[..history].iter().enumerate() {
+            let at = 80 + index * wire::STAT_HISTORY;
+            data[at..at + 8].copy_from_slice(&version.revision.to_le_bytes());
+            data[at + 8..at + 12].copy_from_slice(&(version.length as u32).to_le_bytes());
+            data[at + 12..at + 20].copy_from_slice(&version.content_sum.to_le_bytes());
+        }
+        let mut body = reply(
+            request,
+            epoch,
+            entry.revision,
+            entry.current.length as u64,
+            0,
+            &data,
+        );
+        body[48..52].copy_from_slice(&(entry.current.name_length as u32).to_le_bytes());
+        Ok(body)
+    }
+
+    fn reserved(&self, chunk: u16) -> bool {
+        self.sessions
+            .iter()
+            .flatten()
+            .any(|session| session.chunks().contains(&chunk))
+    }
+
+    fn begin(
+        &mut self,
+        domain: usize,
+        binding: Binding,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        // One upload per domain. A new BEGIN from the same kernel-bound domain
+        // replaces an abandoned one (e.g. after an app restart); no other
+        // domain can influence this session. A staged install is never
+        // replaced: the kind is checked before anything is taken (4.1).
+        if self.installing(domain) {
+            return Err((Status::Busy, 0));
+        }
+        let object = request.object as usize;
+        let large = self.is_large(domain);
+        if large && !self.store.can_stage(object as u32, self.format_initialized) {
+            return Err((Status::Range, 0));
+        }
+        if self.sessions[domain].take().is_some() {
+            self.counters.aborted_sessions += 1;
+        }
+        if self.document(object, disk)?.revision != request.revision {
+            return Err((Status::Stale, 0));
+        }
+        let length = request.aux as usize;
+        let needed = chunks_for(length);
+        // An app leaves room for the largest document that Files can save, so
+        // no app can stop Files from saving.
+        // shortcut: domain 0 holds 40 chunks, so an app saves only while at
+        // most 24 are in use after it. Raise the quota of domain 0 when
+        // people meet this limit.
+        let spare = match binding {
+            Binding::Object(_) => MAX_CHUNKS,
+            _ => 0,
+        };
+        // Conservative: the replaced version stays in history, so committed
+        // usage plus the new chunks bounds the usage after commit.
+        if !large && self.store.table.domain_chunks(domain) + needed + spare > quota(domain) {
+            return Err((Status::Quota, 0));
+        }
+        let mut session = Session {
+            principal: 0,
+            upload_token: 0,
+            binding: 0,
+            object,
+            expected: request.revision,
+            request_id: request.request_id,
+            length,
+            received: 0,
+            name: [0; NAME],
+            name_length: request.name_length as usize,
+            chunks: [NO_CHUNK; MAX_CHUNKS],
+            chunk_count: 0,
+            sums: [0; MAX_CHUNKS],
+            content_sum: FNV_OFFSET,
+            sector: [0; SECTOR],
+        };
+        session.name[..session.name_length].copy_from_slice(wire::data(body, session.name_length));
+        // Lowest free index first keeps allocation deterministic, so tests and
+        // the disk oracle can observe real reuse of released chunks. Only the
+        // domain's own pool.
+        for chunk in pool(domain) {
+            if large || session.chunk_count == needed {
+                break;
+            }
+            if !self.store.table.references(chunk) && !self.reserved(chunk) {
+                session.chunks[session.chunk_count] = chunk;
+                session.sums[session.chunk_count] = FNV_OFFSET;
+                session.chunk_count += 1;
+            }
+        }
+        if !large && session.chunk_count != needed {
+            return Err((Status::Full, 0));
+        }
+        self.ensure_format_initialized(disk)?;
+        if large {
+            let name = &session.name[..session.name_length];
+            let target = (object as u32, session.expected);
+            let room = (spare * CHUNK) as u64;
+            self.store
+                .begin_in(
+                    disk,
+                    &mut self.upload,
+                    &[],
+                    target,
+                    name,
+                    length as u64,
+                    room,
+                )
+                .map_err(|status| match status {
+                    Status::Full if spare != 0 => (Status::Quota, 0),
+                    _ => self.store_failed(status, disk),
+                })?;
+        }
+        self.counters.chunk_allocations += needed as u64;
+        self.sessions[domain] = Some(Staged::Upload(session));
+        self.begun[domain] = self.store.epoch();
+        Ok(reply(
+            request,
+            self.epoch,
+            request.revision,
+            length as u64,
+            needed as u32,
+            &[],
+        ))
+    }
+
+    /// Is an install staged in `domain` (session matrix, 4.1)?
+    fn installing(&self, domain: usize) -> bool {
+        #[cfg(feature = "l2-install")]
+        return matches!(self.sessions[domain], Some(Staged::Install(_)));
+        #[cfg(not(feature = "l2-install"))]
+        {
+            let _ = domain;
+            false
+        }
+    }
+
+    fn matching(&self, domain: usize, request: &Header) -> Result<Session, (Status, u64)> {
+        match self.sessions[domain] {
+            Some(Staged::Upload(session))
+                if session.object == request.object as usize
+                    && session.request_id == request.request_id
+                    && session.expected == request.revision =>
+            {
+                Ok(session)
+            }
+            _ => Err((Status::Invalid, 0)),
+        }
+    }
+
+    fn data_sector(session: &Session, index: usize) -> u64 {
+        let chunk = u64::from(session.chunks[index / CHUNK_SECTORS as usize]);
+        DATA_START + chunk * CHUNK_SECTORS + (index as u64 % CHUNK_SECTORS)
+    }
+
+    fn append(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let mut session = self.matching(domain, request)?;
+        let bytes = wire::data(body, request.length as usize);
+        if request.aux as usize != session.received
+            || session.received + bytes.len() > session.length
+        {
+            return Err((Status::Range, 0));
+        }
+        if self.is_large(domain) {
+            if let Err(status) = self.store.append(disk, &mut self.upload, bytes) {
+                self.sessions[domain] = None;
+                self.counters.aborted_sessions += 1;
+                return Err(self.store_failed(status, disk));
+            }
+            session.received += bytes.len();
+            self.sessions[domain] = Some(Staged::Upload(session));
+            let received = session.received as u64;
+            return Ok(reply(
+                request,
+                self.epoch,
+                request.revision,
+                received,
+                0,
+                &[],
+            ));
+        }
+        for byte in bytes {
+            let offset = session.received;
+            session.sector[offset % SECTOR] = *byte;
+            let chunk = offset / CHUNK;
+            session.sums[chunk] = checksum_update(session.sums[chunk], &[*byte]);
+            session.content_sum = checksum_update(session.content_sum, &[*byte]);
+            session.received += 1;
+            if session.received % SECTOR == 0 {
+                let sector = Self::data_sector(&session, offset / SECTOR);
+                if let Err(status) = disk.write(sector, &session.sector) {
+                    // Only unreferenced chunks were touched: durable state is
+                    // unchanged, so this is a certain abort, not Unknown.
+                    self.sessions[domain] = None;
+                    self.counters.aborted_sessions += 1;
+                    return Err((device(status), 0));
+                }
+                self.counters.data_sectors += 1;
+                session.sector = [0; SECTOR];
+            }
+        }
+        let received = session.received as u64;
+        self.sessions[domain] = Some(Staged::Upload(session));
+        Ok(reply(
+            request,
+            self.epoch,
+            request.revision,
+            received,
+            0,
+            &[],
+        ))
+    }
+
+    fn abort(&mut self, domain: usize, request: &Header) -> Outcome {
+        #[cfg(feature = "l2-install")]
+        if self.installing(domain) {
+            self.matching_install(domain, request)?;
+        } else {
+            self.matching(domain, request)?;
+        }
+        #[cfg(not(feature = "l2-install"))]
+        self.matching(domain, request)?;
+        self.sessions[domain] = None;
+        self.counters.aborted_sessions += 1;
+        Ok(reply(request, self.epoch, request.revision, 0, 0, &[]))
+    }
+
+    /// Staged uploads were never ACKed, so dropping them loses nothing durable.
+    fn shutdown(&mut self, request: &Header, disk: &mut impl Disk) -> Outcome {
+        for staged in &mut self.sessions {
+            // Uploads and installs alike: never ACKed, nothing durable lost.
+            if staged.take().is_some() {
+                self.counters.aborted_sessions += 1;
+            }
+        }
+        // The uploads that a reset may have hit have just ended. A flush that failed is
+        // something else: the next one can succeed all the same.
+        let settled = disk.settle();
+        if settled.is_err_and(|status| status != Status::Stale) || self.flush(disk).is_err() {
+            // The barrier's outcome is unknowable; never claim durability.
+            self.uncertain = true;
+            return Err((Status::Unknown, 0));
+        }
+        self.read_only = true;
+        Ok(reply(request, self.epoch, 0, 0, 0, &[]))
+    }
+
+    fn commit(&mut self, domain: usize, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let session = self.matching(domain, request)?;
+        if request.aux as usize != session.length || session.received != session.length {
+            return Err((Status::Range, 0));
+        }
+        let replace = request.count == wire::REPLACE;
+        if replace && domain != PROJECT_DOMAIN {
+            return Err((Status::Access, 0));
+        }
+        let current = *self.document(session.object, disk)?;
+        self.sessions[domain] = None;
+        if current.revision != session.expected {
+            self.counters.aborted_sessions += 1;
+            return Err((Status::Stale, 0));
+        }
+        if self.is_large(domain) {
+            let revision = self
+                .store
+                .commit(disk, &self.upload, request.request_id)
+                .map_err(|status| self.store_failed(status, disk))?;
+            self.refresh(session.object, disk);
+            self.counters.commits += 1;
+            let length = session.length as u64;
+            return Ok(reply(request, self.epoch, revision, length, 0, &[]));
+        }
+        let staged = (|| {
+            if session.received % SECTOR != 0 {
+                let sector = Self::data_sector(&session, session.received / SECTOR);
+                disk.write(sector, &session.sector)?;
+                self.counters.data_sectors += 1;
+            }
+            // A chunk can still hold what an upload that never completed or
+            // a failed wipe left. The record takes the whole chunk, so the
+            // part behind a short record is cleared with it.
+            let used = session.length.div_ceil(SECTOR);
+            let rest = (used as u64) % CHUNK_SECTORS;
+            if domain == SYSTEM_DOMAIN && rest != 0 {
+                let next = Self::data_sector(&session, used - 1) + 1;
+                self.zero(next..next + CHUNK_SECTORS - rest, disk)?;
+            }
+            self.flush(disk)?;
+            Ok::<(), Status>(())
+        })();
+        if let Err(status) = staged {
+            self.counters.aborted_sessions += 1;
+            return Err((device(status), 0));
+        }
+        let clock = self.next_clock(domain)?;
+        let mut entry = current;
+        if !entry.present {
+            // A re-created object never inherits the old incarnation's origin.
+            entry.end_incarnation();
+        }
+        if !replace {
+            entry.push_history();
+        }
+        entry.current = Version {
+            // Rule R admits revision u64::MAX on a crafted image: fail closed.
+            revision: current.revision.checked_add(1).ok_or((Status::Full, 0))?,
+            length: session.length,
+            chunk_count: session.chunk_count,
+            name_length: session.name_length,
+            name: session.name,
+            content_sum: session.content_sum,
+            chunks: session.chunks,
+            sums: session.sums,
+            origin: 0,
+        };
+        entry.current.chunks[session.chunk_count..].fill(NO_CHUNK);
+        entry.current.sums[session.chunk_count..].fill(0);
+        entry.present = true;
+        self.touch(domain, &mut entry, request.request_id, clock)?;
+        self.publish(
+            domain,
+            &Patch::one(session.object, entry),
+            request.request_id,
+            disk,
+        )?;
+        Ok(reply(
+            request,
+            self.epoch,
+            entry.revision,
+            session.length as u64,
+            0,
+            &[],
+        ))
+    }
+
+    fn next_generation(&self) -> Result<u64, (Status, u64)> {
+        self.store
+            .table
+            .generation
+            .checked_add(1)
+            .ok_or((Status::Full, 0))
+    }
+
+    /// The committing domain's clock after this commit. Object stamps use it
+    /// instead of the global generation, so a domain cannot observe how many
+    /// commits another domain makes. Clocks never exceed the generation.
+    fn next_clock(&self, domain: usize) -> Result<u64, (Status, u64)> {
+        self.next_generation()?;
+        Ok(self.store.table.clocks[domain] + 1)
+    }
+
+    /// Common bookkeeping of any object mutation. Recovery bounds a deleted
+    /// object's history by `revision + 1`, so a tombstone can never take
+    /// revision `u64::MAX`: refused as exhausted, like the generation, before
+    /// anything is published.
+    /// The system domain keeps no earlier version: its records have their own
+    /// second slot, and a revoked record must not stay readable.
+    fn touch(
+        &self,
+        domain: usize,
+        entry: &mut Entry,
+        request_id: u64,
+        clock: u64,
+    ) -> Result<(), (Status, u64)> {
+        if domain == SYSTEM_DOMAIN {
+            Self::purge(entry);
+        }
+        let limit = if entry.present {
+            u64::MAX
+        } else {
+            u64::MAX - 1
+        };
+        if entry.revision >= limit {
+            return Err((Status::Full, 0));
+        }
+        entry.revision += 1;
+        entry.request_id = request_id;
+        if entry.created == 0 {
+            entry.created = clock;
+        }
+        entry.modified = clock;
+        Ok(())
+    }
+
+    /// DELETE, RENAME, RESTORE, PURGE and META on one object of `domain`.
+    fn object_operation(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let object = request.object as usize;
+        let current = *self.document(object, disk)?;
+        let needs_present = matches!(request.operation, wire::DELETE | wire::RENAME | wire::META);
+        if needs_present && !current.present
+            || request.operation == wire::PURGE && current.revision == 0
+        {
+            return Err((Status::NotFound, current.revision));
+        }
+        if current.revision != request.revision {
+            return Err((Status::Stale, 0));
+        }
+        if request.operation == wire::RESTORE && request.aux as usize > current.history_count {
+            return Err((Status::NotFound, current.revision));
+        }
+        if self.is_large(domain) {
+            let edit = match request.operation {
+                wire::DELETE => Edit::Delete,
+                wire::PURGE => Edit::Purge,
+                wire::RENAME => Edit::Rename(wire::data(body, request.name_length as usize)),
+                wire::RESTORE => Edit::Restore(request.aux as usize - 1),
+                wire::META => {
+                    let (tags, kind, collection, _) = wire::unmeta(request.aux);
+                    Edit::Meta {
+                        tags,
+                        kind,
+                        collection,
+                    }
+                }
+                _ => return Err((Status::NoSys, 0)),
+            };
+            let edits = [(object as u32, request.revision, edit)];
+            let revision = self.change(&edits, request.request_id, disk)?;
+            self.counters.restores += u64::from(request.operation == wire::RESTORE);
+            return Ok(reply(request, self.epoch, revision, 0, 0, &[]));
+        }
+        let clock = self.next_clock(domain)?;
+        let mut entry = current;
+        match request.operation {
+            wire::DELETE => Self::delete(&mut entry),
+            wire::PURGE => Self::purge(&mut entry),
+            wire::RENAME => {
+                let length = request.name_length as usize;
+                entry.current.name = [0; NAME];
+                entry.current.name[..length].copy_from_slice(wire::data(body, length));
+                entry.current.name_length = length;
+            }
+            wire::RESTORE => {
+                let slot = request.aux as usize - 1;
+                // The restored version leaves the history and becomes the
+                // current one; the replaced current version takes its place,
+                // so no other history version is dropped.
+                let restored = entry.take_history(slot);
+                entry.push_history();
+                entry.current = Version {
+                    revision: current.revision.checked_add(1).ok_or((Status::Full, 0))?,
+                    ..restored
+                };
+                entry.present = true;
+            }
+            wire::META => {
+                let (tags, kind, collection, _) = wire::unmeta(request.aux);
+                self.apply_meta(domain, &mut entry, tags, kind, collection)?;
+            }
+            _ => return Err((Status::NoSys, 0)),
+        }
+        self.touch(domain, &mut entry, request.request_id, clock)?;
+        self.publish(domain, &Patch::one(object, entry), request.request_id, disk)?;
+        // Count only durable restores, like transactions.
+        if request.operation == wire::RESTORE {
+            self.counters.restores += 1;
+        }
+        Ok(reply(request, self.epoch, entry.revision, 0, 0, &[]))
+    }
+
+    /// Deletion keeps the content as the newest history version, so it is
+    /// undoable with RESTORE until PURGE releases the space.
+    fn delete(entry: &mut Entry) {
+        entry.push_history();
+        entry.present = false;
+        entry.current = Version::EMPTY;
+        entry.collection = 0;
+        entry.tags = 0;
+        entry.kind = 0;
+    }
+
+    fn purge(entry: &mut Entry) {
+        entry.history = [Version::EMPTY; HISTORY];
+        entry.history_count = 0;
+        if !entry.present {
+            // Nothing of the installed incarnation is left (2.2).
+            entry.end_incarnation();
+        }
+    }
+
+    fn apply_meta(
+        &self,
+        domain: usize,
+        entry: &mut Entry,
+        tags: u32,
+        kind: u16,
+        collection: u8,
+    ) -> Result<(), (Status, u64)> {
+        if collection != 0
+            && !self
+                .store
+                .table
+                .collection(domain, usize::from(collection))
+                .present
+        {
+            return Err((Status::Range, 0));
+        }
+        entry.tags = tags;
+        entry.kind = kind;
+        entry.collection = collection;
+        Ok(())
+    }
+
+    /// Read-only state of one collection of `domain`: revision (the CAS
+    /// token), presence, name and the request that produced the revision, so
+    /// a client can show its collections and resolve an Unknown COLLECTION
+    /// commit by reading state. Never reveals another domain's collections.
+    fn collection_stat(&self, domain: usize, request: &Header) -> [u8; SIZE] {
+        let collection = self.store.table.collection(domain, request.aux as usize);
+        let mut body = reply(
+            request,
+            self.epoch,
+            collection.revision,
+            collection.request_id,
+            u32::from(collection.present),
+            collection.name(),
+        );
+        body[48..52].copy_from_slice(&(collection.name_length as u32).to_le_bytes());
+        body
+    }
+
+    /// The caller's own clock and generation only: never `table.generation`,
+    /// the global sum of all clocks, which would reveal other domains' commits.
+    /// `count` 1: this mount may show an older state than the last saved one.
+    /// The damaged copy does not tell whose change it was, so every domain
+    /// gets the same answer.
+    fn personal_space(&self, request: &Header) -> Outcome {
+        if !self.is_large(0) {
+            // The physical legacy pool is shared. Never disclose another domain's use.
+            let used = self.store.table.domain_chunks(0);
+            return Ok(reply(
+                request,
+                self.epoch,
+                used as u64,
+                quota(0) as u64,
+                0,
+                &[],
+            ));
+        }
+        let (used, capacity) = if self.format_initialized {
+            self.store.allocation().ok_or((Status::Io, 0))?
+        } else {
+            // A blank range stays unformatted until the first change.
+            (0, self.store.layout().blocks)
+        };
+        Ok(reply(
+            request,
+            self.epoch,
+            used.into(),
+            capacity.into(),
+            1,
+            &[],
+        ))
+    }
+
+    fn domain_stat(&self, domain: usize, request: &Header) -> [u8; SIZE] {
+        let generation = self.store.table.domain_generation(domain);
+        reply(
+            request,
+            self.epoch,
+            generation,
+            self.store.table.clocks[domain],
+            u32::from(self.store.change_lost),
+            &[],
+        )
+    }
+
+    /// Selector 0: the stamps of any own slot (present or not). Selector
+    /// `s >= 1`: the name of history version `s` of a present object, only if
+    /// current, history[0], .., history[s - 1] have consecutive revisions. A
+    /// gap may hide a DELETE (S09-ARCHIVE-V2 section 3), so versions behind it
+    /// stay unnamed (R2). An absent slot names only `s == 1`, the version its
+    /// DELETE pushed (FR-O03 "Recently deleted"); its older versions stay
+    /// unnamed. Archives ask absent slots for selector 0 only.
+    fn version_stat(&mut self, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let epoch = self.epoch;
+        let entry = self.document(request.object as usize, disk)?;
+        if entry.revision != request.revision {
+            return if entry.revision == 0 {
+                Err((Status::NotFound, 0))
+            } else {
+                Err((Status::Stale, 0))
+            };
+        }
+        let selector = request.name_length as usize;
+        if selector == 0 {
+            let mut data = [0; 16];
+            data[..8].copy_from_slice(&entry.created.to_le_bytes());
+            data[8..].copy_from_slice(&entry.modified.to_le_bytes());
+            let present = u32::from(entry.present);
+            return Ok(reply(request, epoch, entry.revision, 0, present, &data));
+        }
+        let deleted = !entry.present && selector == 1 && entry.history_count > 0;
+        if !deleted && (!entry.present || selector > Self::prefix(entry)) {
+            return Err((Status::NotFound, entry.revision));
+        }
+        let version = &entry.history[selector - 1];
+        let mut body = reply(
+            request,
+            epoch,
+            entry.revision,
+            version.revision,
+            0,
+            version.name(),
+        );
+        body[48..52].copy_from_slice(&(version.name_length as u32).to_le_bytes());
+        Ok(body)
+    }
+
+    /// History versions of a present `entry` that follow the current version
+    /// with consecutive revisions (VERSION_STAT's R2 rule).
+    fn prefix(entry: &Entry) -> usize {
+        let mut newer = entry.current.revision;
+        entry.history[..entry.history_count]
+            .iter()
+            .take_while(|version| {
+                let step = version.revision.checked_add(1) == Some(newer);
+                newer = version.revision;
+                step
+            })
+            .count()
+    }
+
+    /// Create, rename or delete (empty name) one collection of `domain`.
+    fn collection(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let index = request.aux as usize;
+        let slot = domain * COLLECTIONS + index - 1;
+        let current = self.store.table.collections[slot];
+        if current.revision != request.revision {
+            return Err((Status::Stale, 0));
+        }
+        let length = request.name_length as usize;
+        let mut next = current;
+        if length == 0 {
+            if !current.present {
+                return Err((Status::NotFound, current.revision));
+            }
+            let in_use = if self.is_large(domain) {
+                self.store
+                    .collection_in_use(disk, index)
+                    .map_err(|status| (status, 0))?
+            } else {
+                self.store.table.entries[domain * PER_DOMAIN..(domain + 1) * PER_DOMAIN]
+                    .iter()
+                    .any(|entry| usize::from(entry.collection) == index)
+            };
+            if in_use {
+                return Err((Status::Busy, 0));
+            }
+            next.present = false;
+            next.name = [0; NAME];
+            next.name_length = 0;
+            next.origin_revision = 0;
+        } else {
+            next.present = true;
+            next.name = [0; NAME];
+            next.name[..length].copy_from_slice(wire::data(body, length));
+            next.name_length = length;
+        }
+        // A crafted image may hold revision u64::MAX (clock = generation).
+        next.revision = next.revision.checked_add(1).ok_or((Status::Full, 0))?;
+        next.request_id = request.request_id;
+        let mut collections = self.store.table.collections;
+        collections[slot] = next;
+        let mut patch = Patch::new();
+        patch.collections = Some(collections);
+        self.publish(domain, &patch, request.request_id, disk)?;
+        Ok(reply(
+            request,
+            self.epoch,
+            next.revision,
+            index as u64,
+            0,
+            &[],
+        ))
+    }
+
+    /// All-or-nothing META/DELETE/PURGE over up to four distinct objects of
+    /// one domain: every precondition is checked before a single table write.
+    fn transact(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let clock = self.next_clock(domain)?;
+        let mut patch = Patch::new();
+        let mut edits = [(0, 0, Edit::Purge); EDITS];
+        for index in 0..request.count as usize {
+            let bytes = &body[64 + index * wire::SUBOP..64 + (index + 1) * wire::SUBOP];
+            let sub = wire::decode_subop(bytes).ok_or((Status::Invalid, 0))?;
+            let object = domain * PER_DOMAIN + usize::from(sub.index);
+            let mut entry = *self.entry(object)?;
+            match sub.op {
+                wire::SUB_META | wire::SUB_DELETE if !entry.present => {
+                    return Err((Status::NotFound, 0));
+                }
+                wire::SUB_PURGE if entry.revision == 0 => return Err((Status::NotFound, 0)),
+                _ => {}
+            }
+            if entry.revision != sub.expected {
+                return Err((Status::Stale, 0));
+            }
+            if self.is_large(domain) {
+                let edit = match sub.op {
+                    wire::SUB_META => Edit::Meta {
+                        tags: sub.tags,
+                        kind: sub.kind,
+                        collection: sub.collection,
+                    },
+                    wire::SUB_DELETE => Edit::Delete,
+                    _ => Edit::Purge,
+                };
+                edits[index] = (object as u32, sub.expected, edit);
+                continue;
+            }
+            match sub.op {
+                wire::SUB_META => {
+                    self.apply_meta(domain, &mut entry, sub.tags, sub.kind, sub.collection)?
+                }
+                wire::SUB_DELETE => Self::delete(&mut entry),
+                _ => Self::purge(&mut entry),
+            }
+            self.touch(domain, &mut entry, request.request_id, clock)?;
+            patch.push(object, entry);
+        }
+        if self.is_large(domain) {
+            self.change(&edits[..request.count as usize], request.request_id, disk)?;
+        } else {
+            self.publish(domain, &patch, request.request_id, disk)?;
+        }
+        self.counters.transactions += 1;
+        Ok(reply(
+            request,
+            self.epoch,
+            self.store.table.domain_generation(domain),
+            0,
+            request.count,
+            &[],
+        ))
+    }
+
+    /// Write the next table copy, a commit of `domain`, into the older slot.
+    /// Never touches the slot holding the current durable generation.
+    fn publish(
+        &mut self,
+        domain: usize,
+        patch: &Patch,
+        request_id: u64,
+        disk: &mut impl Disk,
+    ) -> Result<(), (Status, u64)> {
+        self.ensure_format_initialized(disk)?;
+        self.settle(disk)?;
+        let generation = self.next_generation()?;
+        let collections = patch.collections.unwrap_or(self.store.table.collections);
+        let mut clocks = self.store.table.clocks;
+        clocks[domain] += 1;
+        // Its content can be gone by now. A cut among the writes below could make
+        // it whole again.
+        if self.retire_first {
+            table::retire(disk, Table::slot(generation))
+                .and_then(|()| self.flush(disk))
+                .map_err(|status| (device(status), 0))?;
+            self.retire_first = false;
+        }
+        // Every commit of domain 2 or 3 changes an own object (they have no
+        // collections), so the first one upgrades the volume.
+        let format = self
+            .store
+            .table
+            .format
+            .max(patch.format)
+            .max(table::version_for(domain));
+        let next = Next {
+            format,
+            generation,
+            request_id,
+            clocks,
+            objects: &patch.objects[..patch.count],
+            collections: &collections,
+            change: None,
+        };
+        if self.large.is_some() {
+            let (objects, collections) = (next.objects, Some(&collections));
+            let written = self.store.ready(disk).and_then(|()| {
+                self.store
+                    .write_root(disk, domain, objects, collections, None, request_id)
+            });
+            written.map_err(|status| self.store_failed(status, disk))?;
+        } else {
+            self.store
+                .table
+                .write_next(disk, &next)
+                .map_err(|status| match status {
+                    // Certain: the other domains keep being served.
+                    Some(status) => (device(status), 0),
+                    // Close this instance; recovery on disk decides, never an automatic retry.
+                    None => {
+                        self.uncertain = true;
+                        (Status::Unknown, 0)
+                    }
+                })?;
+        }
+        self.counters.table_writes += 1;
+        self.counters.flushes += 1;
+        self.store.table.format = format;
+        self.store.table.generation = generation;
+        self.store.table.request_id = request_id;
+        self.store.table.clocks = clocks;
+        self.store.table.collections = collections;
+        for (object, entry) in next.objects {
+            let old = core::mem::replace(&mut self.store.table.entries[*object], *entry);
+            if domain == SYSTEM_DOMAIN {
+                for chunk in old.versions().flat_map(Version::chunks) {
+                    if !entry.references(*chunk) {
+                        // The change is durable, and `Io` would tell the client
+                        // that it is not. The next writable mount wipes again.
+                        let _ = self.wipe(*chunk, disk);
+                    }
+                }
+            }
+        }
+        self.counters.commits += 1;
+        Ok(())
+    }
+
+    /// What the previous session freed but did not wipe, or uploaded
+    /// but did not commit. An error must not close the documents:
+    /// the next writable mount tries again.
+    fn wipe_unused(&mut self, disk: &mut impl Disk) {
+        if !self.read_only && self.store.table.format >= table::version_for(SYSTEM_DOMAIN) {
+            for chunk in pool(SYSTEM_DOMAIN) {
+                if !self.store.table.references(chunk) {
+                    let _ = self.wipe(chunk, disk);
+                }
+            }
+        }
+    }
+
+    /// The flush for every use while uploads can run: a failed one ends those of
+    /// every domain, not only the one that asked for it (`Store::epoch`).
+    fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        self.store.flush(disk)?;
+        self.counters.flushes += 1;
+        Ok(())
+    }
+
+    /// `Disk::settle`: a failure is a certain abort of this commit, and ends the uploads.
+    fn settle(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        self.store
+            .settle(disk)
+            .map_err(|status| (device(status), 0))
+    }
+
+    /// Zero one free chunk.
+    fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
+        let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
+        if self.zero(first..first + CHUNK_SECTORS, disk)? {
+            self.flush(disk)?;
+        }
+        Ok(())
+    }
+
+    /// Zero the sectors that still hold content, and tell whether one did.
+    fn zero(
+        &mut self,
+        sectors: core::ops::Range<u64>,
+        disk: &mut impl Disk,
+    ) -> Result<bool, Status> {
+        // Most chunks are clean. An error decides nothing here: the loop below
+        // still wipes up to the sector that fails.
+        self.cache.valid = false;
+        let count = sectors.end - sectors.start;
+        let bytes = &mut self.cache.bytes[..count as usize * SECTOR];
+        if disk.read_run(sectors.start, bytes).is_ok() && bytes.iter().all(|byte| *byte == 0) {
+            self.counters.read_sectors += count;
+            return Ok(false);
+        }
+        let mut wiped = false;
+        for sector in sectors {
+            let mut bytes = [0; SECTOR];
+            disk.read(sector, &mut bytes)?;
+            self.counters.read_sectors += 1;
+            if bytes != [0; SECTOR] {
+                disk.write(sector, &[0; SECTOR])?;
+                self.counters.data_sectors += 1;
+                wiped = true;
+            }
+        }
+        Ok(wiped)
+    }
+
+    fn ensure_format_initialized(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        if !self.admission_checked {
+            self.check_admission(disk)?;
+        }
+        if self.format_initialized {
+            return Ok(());
+        }
+        if let Some(status) = self.refused {
+            return Err((status, 0));
+        }
+        if let Some(large) = self.large {
+            self.store
+                .create(disk, large.sectors, large.volume)
+                .map_err(|status| {
+                    // What was written so far is marked as unfinished; the next mount may begin again.
+                    self.uncertain = true;
+                    (
+                        if status == Status::Invalid {
+                            status
+                        } else {
+                            Status::Unknown
+                        },
+                        0,
+                    )
+                })?;
+            self.format_initialized = true;
+            return Ok(());
+        }
+        self.settle(disk)?;
+        if table::write_format_marker(disk).is_err() {
+            self.uncertain = true;
+            return Err((Status::Unknown, 0));
+        }
+        self.format_initialized = true;
+        self.counters.flushes += 1;
+        Ok(())
+    }
+
+    // Out of line: its table copy then costs stack only on the first commit of
+    // an instance made with `new`, not under every request of a mounted one.
+    #[inline(never)]
+    fn check_admission(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        let mut recovered = table::EMPTY_TABLE;
+        self.format_initialized =
+            table::recover_with_state(disk, &mut recovered).map_err(|status| (status, 0))?;
+        if recovered != self.store.table {
+            self.uncertain = true;
+            return Err((Status::Corrupt, 0));
+        }
+        self.admission_checked = true;
+        Ok(())
+    }
+
+    fn read(&mut self, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let object = request.object as usize;
+        let entry = *self.document(object, disk)?;
+        if entry.revision != request.revision {
+            // Freshness first: the selector refers to this exact object state.
+            return if entry.revision == 0 {
+                Err((Status::NotFound, 0))
+            } else {
+                Err((Status::Stale, 0))
+            };
+        }
+        let version = match request.name_length as usize {
+            0 if entry.present => entry.current,
+            0 => return Err((Status::NotFound, entry.revision)),
+            slot if slot <= entry.history_count => entry.history[slot - 1],
+            _ => return Err((Status::NotFound, entry.revision)),
+        };
+        let offset = request.aux as usize;
+        if offset > version.length {
+            return Err((Status::Range, 0));
+        }
+        if offset == version.length {
+            return Ok(reply(
+                request,
+                self.epoch,
+                entry.revision,
+                offset as u64,
+                0,
+                &[],
+            ));
+        }
+        let chunk = offset / CHUNK;
+        if !(self.cache.valid
+            && self.cache.object == object
+            && self.cache.version == version.revision
+            && self.cache.chunk == chunk)
+        {
+            self.load(&version, object, chunk, disk)?;
+        }
+        let end = core::cmp::min(
+            core::cmp::min(version.length, (chunk + 1) * CHUNK),
+            offset + request.count as usize,
+        );
+        let start = offset % CHUNK;
+        let data = &self.cache.bytes[start..start + (end - offset)];
+        Ok(reply(
+            request,
+            self.epoch,
+            entry.revision,
+            offset as u64,
+            0,
+            data,
+        ))
+    }
+
+    /// Load and verify one content chunk. Bytes after the content inside the
+    /// last written sector must be the canonical zero padding. Versions of one
+    /// object have distinct version revisions, so the cache key is exact.
+    fn load(
+        &mut self,
+        version: &Version,
+        object: usize,
+        chunk: usize,
+        disk: &mut impl Disk,
+    ) -> Result<(), (Status, u64)> {
+        self.cache.valid = false;
+        let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
+        let sectors = used.div_ceil(SECTOR);
+        if self.is_large(object / PER_DOMAIN) || object >= crate::OBJECTS {
+            self.load_large(version, object, chunk, disk)
+                .map_err(|status| {
+                    (
+                        if status == Status::Corrupt {
+                            status
+                        } else {
+                            device(status)
+                        },
+                        0,
+                    )
+                })?;
+            self.counters.read_sectors += sectors as u64;
+            self.cache.valid = true;
+            self.cache.object = object;
+            self.cache.version = version.revision;
+            self.cache.chunk = chunk;
+            return Ok(());
+        }
+        let base = DATA_START + u64::from(version.chunks[chunk]) * CHUNK_SECTORS;
+        disk.read_run(base, &mut self.cache.bytes[..sectors * SECTOR])
+            .map_err(|status| (device(status), 0))?;
+        self.counters.read_sectors += sectors as u64;
+        if checksum_update(FNV_OFFSET, &self.cache.bytes[..used]) != version.sums[chunk]
+            || self.cache.bytes[used..sectors * SECTOR]
+                .iter()
+                .any(|byte| *byte != 0)
+        {
+            return Err((Status::Corrupt, 0));
+        }
+        self.cache.valid = true;
+        self.cache.object = object;
+        self.cache.version = version.revision;
+        self.cache.chunk = chunk;
+        Ok(())
+    }
+
+    /// Read a content block of a large volume; its checksum is checked on the way.
+    fn load_large(
+        &mut self,
+        version: &Version,
+        object: usize,
+        chunk: usize,
+        disk: &mut impl Disk,
+    ) -> Result<(), Status> {
+        let (record, _) = self.store.record(disk, object as u32)?;
+        let stored = core::iter::once(&record.current)
+            .chain(&record.history[..record.history_count])
+            .find(|stored| stored.revision == version.revision)
+            .ok_or(Status::Corrupt)?;
+        self.store
+            .read(disk, stored, chunk as u64, &mut self.cache.bytes)
+            .map(|_| ())
+    }
+
+    /// Paged listing of present objects; `count` filters by collection
+    /// (0 = all, `c + 1` = collection `c`, where 0 means "no collection").
+    fn list(&self, domain: usize, request: &Header) -> [u8; SIZE] {
+        let filter = request.count as usize;
+        let mut data = [0; wire::LIST_ENTRY * wire::LIST_MAX];
+        let mut count = 0;
+        let mut next = PER_DOMAIN as u64;
+        for index in request.aux as usize..PER_DOMAIN {
+            let object = domain * PER_DOMAIN + index;
+            let entry = &self.store.table.entries[object];
+            if !entry.present || filter != 0 && usize::from(entry.collection) + 1 != filter {
+                continue;
+            }
+            if count == wire::LIST_MAX {
+                next = index as u64;
+                break;
+            }
+            wire::encode_list_entry(
+                &wire::ListEntry {
+                    object: object as u64,
+                    revision: entry.revision,
+                    length: entry.current.length,
+                    name_length: entry.current.name_length,
+                    name: entry.current.name,
+                    collection: entry.collection,
+                    history_count: entry.history_count as u8,
+                },
+                &mut data[count * wire::LIST_ENTRY..(count + 1) * wire::LIST_ENTRY],
+            );
+            count += 1;
+        }
+        let mut body = reply(
+            request,
+            self.epoch,
+            self.store.table.domain_generation(domain),
+            next,
+            count as u32,
+            &data[..count * wire::LIST_ENTRY],
+        );
+        // Echo the filter so the client can bind pages to one query.
+        body[48..52].copy_from_slice(&(filter as u32).to_le_bytes());
+        body
+    }
+}
+
+/// ASCII case-insensitive substring matcher fed in pieces (KMP), so a match
+/// may span content chunks without a second buffer.
+#[cfg(feature = "content-search")]
+struct Finder {
+    query: [u8; NAME],
+    length: usize,
+    fail: [u8; NAME],
+    state: usize,
+}
+
+#[cfg(feature = "content-search")]
+impl Finder {
+    /// `query` is 1..=NAME bytes (validated with the request).
+    fn new(query: &[u8]) -> Self {
+        let mut finder = Self {
+            query: [0; NAME],
+            length: query.len(),
+            fail: [0; NAME],
+            state: 0,
+        };
+        for (to, from) in finder.query.iter_mut().zip(query) {
+            *to = from.to_ascii_lowercase();
+        }
+        let mut k = 0;
+        for i in 1..finder.length {
+            while k > 0 && finder.query[i] != finder.query[k] {
+                k = usize::from(finder.fail[k - 1]);
+            }
+            if finder.query[i] == finder.query[k] {
+                k += 1;
+            }
+            finder.fail[i] = k as u8;
+        }
+        finder
+    }
+
+    /// Feed the next bytes of one text; true once the query occurred.
+    fn feed(&mut self, bytes: &[u8]) -> bool {
+        for byte in bytes {
+            let byte = byte.to_ascii_lowercase();
+            while self.state > 0 && self.query[self.state] != byte {
+                self.state = usize::from(self.fail[self.state - 1]);
+            }
+            if self.query[self.state] == byte {
+                self.state += 1;
+                if self.state == self.length {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+/// SEARCH (VOLUME-CONTENT-SEARCH.md section 3): no index, no side copy; each
+/// page reads at most the current versions of the domain through `load`.
+#[cfg(feature = "content-search")]
+impl Service {
+    fn search(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let filter = request.count as usize;
+        let query = wire::data(body, request.length as usize);
+        let mut data = [0; wire::LIST_ENTRY * wire::LIST_MAX];
+        let mut count = 0;
+        let mut next = PER_DOMAIN as u64;
+        for index in request.aux as usize..PER_DOMAIN {
+            let object = domain * PER_DOMAIN + index;
+            let entry = self.store.table.entries[object];
+            if !entry.present || filter != 0 && usize::from(entry.collection) + 1 != filter {
+                continue;
+            }
+            if count == wire::LIST_MAX {
+                // A page may end before the next hit; the cursor resumes there.
+                next = index as u64;
+                break;
+            }
+            let version = entry.current;
+            let mut finder = Finder::new(query);
+            let mut found = finder.feed(&version.name[..version.name_length]);
+            // Name and content are separate fields; only content chunks join.
+            finder.state = 0;
+            let mut chunk = 0;
+            while !found && chunk * CHUNK < version.length {
+                // Fail closed: an unreadable or corrupt chunk is Io, never "no match".
+                self.load(&version, object, chunk, disk)
+                    .map_err(|(status, _)| (device(status), 0))?;
+                let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
+                found = finder.feed(&self.cache.bytes[..used]);
+                chunk += 1;
+            }
+            if !found {
+                continue;
+            }
+            wire::encode_list_entry(
+                &wire::ListEntry {
+                    object: object as u64,
+                    revision: entry.revision,
+                    length: version.length,
+                    name_length: version.name_length,
+                    name: version.name,
+                    collection: entry.collection,
+                    history_count: entry.history_count as u8,
+                },
+                &mut data[count * wire::LIST_ENTRY..(count + 1) * wire::LIST_ENTRY],
+            );
+            count += 1;
+        }
+        let mut reply = reply(
+            request,
+            self.epoch,
+            self.store.table.domain_generation(domain),
+            next,
+            count as u32,
+            &data[..count * wire::LIST_ENTRY],
+        );
+        // Echo the filter so the client binds pages to one query, as LIST.
+        reply[48..52].copy_from_slice(&(filter as u32).to_le_bytes());
+        Ok(reply)
+    }
+}
+
+/// L2 install and provenance reads (S09-L2-PROVENANCE section 4). Without
+/// the `l2-install` feature the operations stay NoSys (`wire::LAST`); the
+/// native volume-docs service is built that way until its text budget and
+/// an integration request allow the native stage.
+#[cfg(feature = "l2-install")]
+impl Service {
+    fn matching_install(
+        &self,
+        domain: usize,
+        request: &Header,
+    ) -> Result<InstallSession, (Status, u64)> {
+        match self.sessions[domain] {
+            Some(Staged::Install(session))
+                if session.object == request.object as usize
+                    && session.request_id == request.request_id
+                    && request.revision == 0 =>
+            {
+                Ok(session)
+            }
+            _ => Err((Status::Invalid, 0)),
+        }
+    }
+
+    fn collection_ok(&self, domain: usize, collection: u8) -> bool {
+        collection == 0
+            || self
+                .store
+                .table
+                .collection(domain, usize::from(collection))
+                .present
+    }
+
+    /// INSTALL_BEGIN (4.3): stage fresh chunks for every manifest version of
+    /// a never-used own slot. Provenance is stored as asserted; it feeds no
+    /// check below except its own shape (validated in `wire`).
+    fn install_begin(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        // shortcut: an archive goes into a large volume with archive v3.
+        if self.is_large(domain) {
+            return Err((Status::NoSys, 0));
+        }
+        if self.sessions[domain].is_some() {
+            return Err((Status::Busy, 0));
+        }
+        // This domain keeps one version of a record and no leftovers.
+        if domain == SYSTEM_DOMAIN {
+            return Err((Status::Access, 0));
+        }
+        let manifest = Manifest::decode(
+            wire::data(body, request.length as usize),
+            request.count as usize,
+        )
+        .ok_or((Status::Invalid, 0))?;
+        let object = request.object as usize;
+        if self.store.table.entries[object].revision != 0 {
+            return Err((Status::Stale, 0));
+        }
+        let (tags, kind, collection, _) = wire::unmeta(request.aux);
+        if !self.collection_ok(domain, collection) {
+            return Err((Status::Range, 0));
+        }
+        let needed = manifest.chunks();
+        if self.store.table.domain_chunks(domain) + needed > quota(domain) {
+            return Err((Status::Quota, 0));
+        }
+        let mut session = InstallSession {
+            principal: 0,
+            upload_token: 0,
+            binding: 0,
+            object,
+            request_id: request.request_id,
+            n: manifest.count,
+            tags,
+            kind,
+            collection,
+            origin_revision: manifest.origin_revision,
+            origin_created: manifest.origin_created,
+            origin_modified: manifest.origin_modified,
+            versions: [InstallVersion {
+                origin: 0,
+                length: 0,
+                received: 0,
+                name: [0; NAME],
+                name_length: 0,
+                content_sum: FNV_OFFSET,
+                chunk_start: 0,
+                chunk_count: 0,
+            }; INSTALL_MAX],
+            chunks: [NO_CHUNK; INSTALL_MAX * MAX_CHUNKS],
+            sums: [0; INSTALL_MAX * MAX_CHUNKS],
+            chunk_count: 0,
+            sector: [0; SECTOR],
+        };
+        let mut start = 0;
+        for (staged, source) in session
+            .versions
+            .iter_mut()
+            .zip(&manifest.versions[..manifest.count])
+        {
+            staged.origin = source.origin;
+            staged.length = source.length;
+            staged.name = source.name;
+            staged.name_length = source.name_length;
+            staged.chunk_start = start;
+            staged.chunk_count = chunks_for(source.length);
+            start += staged.chunk_count;
+        }
+        // Fresh chunks only (never deduplicated), lowest index first; staged
+        // chunks of any domain are never handed out twice. Own pool only.
+        for chunk in pool(domain) {
+            if session.chunk_count == needed {
+                break;
+            }
+            if !self.store.table.references(chunk) && !self.reserved(chunk) {
+                session.chunks[session.chunk_count] = chunk;
+                session.sums[session.chunk_count] = FNV_OFFSET;
+                session.chunk_count += 1;
+            }
+        }
+        if session.chunk_count != needed {
+            return Err((Status::Full, 0));
+        }
+        self.ensure_format_initialized(disk)?;
+        self.counters.chunk_allocations += needed as u64;
+        let total = session.total() as u64;
+        self.sessions[domain] = Some(Staged::Install(session));
+        self.begun[domain] = self.store.epoch();
+        Ok(reply(request, self.epoch, 0, total, needed as u32, &[]))
+    }
+
+    fn install_append(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let mut session = self.matching_install(domain, request)?;
+        let index = request.count as usize;
+        let bytes = wire::data(body, request.length as usize);
+        let Some(target) = session.target() else {
+            return Err((Status::Range, 0));
+        };
+        let version = session.versions[target];
+        if index != target
+            || request.aux as usize != version.received
+            || version.received + bytes.len() > version.length
+        {
+            return Err((Status::Range, 0));
+        }
+        let sector_of = |s: &InstallSession, offset: usize| {
+            let chunk = u64::from(s.chunks[version.chunk_start + offset / CHUNK]);
+            DATA_START + chunk * CHUNK_SECTORS + (offset / SECTOR) as u64 % CHUNK_SECTORS
+        };
+        for byte in bytes {
+            let offset = session.versions[target].received;
+            session.sector[offset % SECTOR] = *byte;
+            let chunk = version.chunk_start + offset / CHUNK;
+            session.sums[chunk] = checksum_update(session.sums[chunk], &[*byte]);
+            let v = &mut session.versions[target];
+            v.content_sum = checksum_update(v.content_sum, &[*byte]);
+            v.received += 1;
+            let (received, complete) = (v.received, v.received == v.length);
+            // Full sectors as they fill; the last partial one when this APPEND
+            // completes the version (zero padded), so one buffer suffices.
+            if received % SECTOR == 0 || complete {
+                let sector = sector_of(&session, offset);
+                if let Err(status) = disk.write(sector, &session.sector) {
+                    // Only unreferenced reserved chunks: a certain abort.
+                    self.sessions[domain] = None;
+                    self.counters.aborted_sessions += 1;
+                    return Err((device(status), 0));
+                }
+                self.counters.data_sectors += 1;
+                session.sector = [0; SECTOR];
+            }
+        }
+        let received = session.versions[target].received as u64;
+        self.sessions[domain] = Some(Staged::Install(session));
+        Ok(reply(request, self.epoch, 0, received, request.count, &[]))
+    }
+
+    /// One commit for the whole object (rule R): revision `n`, versions
+    /// `n..1`, the clock raised by exactly one, `installed = n`. No `touch`.
+    fn install_commit(&mut self, domain: usize, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let session = self.matching_install(domain, request)?;
+        if request.count as usize != session.n || request.aux as usize != session.total() {
+            return Err((Status::Invalid, 0));
+        }
+        if session.target().is_some() {
+            return Err((Status::Range, 0));
+        }
+        self.sessions[domain] = None;
+        if self.store.table.entries[session.object].revision != 0 {
+            self.counters.aborted_sessions += 1;
+            return Err((Status::Stale, 0));
+        }
+        if !self.collection_ok(domain, session.collection) {
+            self.counters.aborted_sessions += 1;
+            return Err((Status::Range, 0));
+        }
+        if let Err(status) = self.flush(disk) {
+            self.counters.aborted_sessions += 1;
+            return Err((device(status), 0));
+        }
+        let clock = self.next_clock(domain)?;
+        let n = session.n;
+        let mut versions = [Version::EMPTY; INSTALL_MAX];
+        for (index, (version, staged)) in
+            versions.iter_mut().zip(&session.versions[..n]).enumerate()
+        {
+            let chunks = staged.chunk_start..staged.chunk_start + staged.chunk_count;
+            *version = Version {
+                revision: (n - index) as u64,
+                length: staged.length,
+                chunk_count: staged.chunk_count,
+                name_length: staged.name_length,
+                name: staged.name,
+                content_sum: staged.content_sum,
+                origin: staged.origin,
+                ..Version::EMPTY
+            };
+            version.chunks[..staged.chunk_count].copy_from_slice(&session.chunks[chunks.clone()]);
+            version.sums[..staged.chunk_count].copy_from_slice(&session.sums[chunks]);
+        }
+        let mut entry = Entry {
+            revision: n as u64,
+            request_id: request.request_id,
+            created: clock,
+            modified: clock,
+            tags: session.tags,
+            kind: session.kind,
+            present: true,
+            collection: session.collection,
+            history_count: n - 1,
+            current: versions[0],
+            installed: n as u8,
+            origin_revision: session.origin_revision,
+            origin_created: session.origin_created,
+            origin_modified: session.origin_modified,
+            ..Entry::EMPTY
+        };
+        entry.history[..n - 1].copy_from_slice(&versions[1..n]);
+        let mut patch = Patch::one(session.object, entry);
+        patch.format = table::VERSION_V3;
+        self.publish(domain, &patch, request.request_id, disk)?;
+        Ok(reply(request, self.epoch, n as u64, request.aux, 0, &[]))
+    }
+
+    /// Create never-used collection `aux` with a recorded source revision.
+    fn install_collection(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        body: &[u8; SIZE],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        // L2 installs collections before starting any object. Refuse the
+        // same staged-session conflict as INSTALL_BEGIN before publishing
+        // a collection that would make the destination permanently used.
+        if self.sessions[domain].is_some() {
+            return Err((Status::Busy, 0));
+        }
+        let index = request.aux as usize;
+        let slot = domain * COLLECTIONS + index - 1;
+        if self.store.table.collections[slot].revision != 0 {
+            return Err((Status::Stale, 0));
+        }
+        let length = request.name_length as usize;
+        let mut next = Collection {
+            revision: 1,
+            request_id: request.request_id,
+            present: true,
+            name_length: length,
+            origin_revision: crate::get64(body, 64 + length),
+            ..Collection::EMPTY
+        };
+        next.name[..length].copy_from_slice(wire::data(body, length));
+        let mut collections = self.store.table.collections;
+        collections[slot] = next;
+        let mut patch = Patch::new();
+        patch.collections = Some(collections);
+        patch.format = table::VERSION_V3;
+        self.publish(domain, &patch, request.request_id, disk)?;
+        Ok(reply(request, self.epoch, 1, index as u64, 0, &[]))
+    }
+
+    /// Provenance the own domain installed (4.4), under VERSION_STAT's
+    /// presence and prefix rule: an absent slot reveals no version origin.
+    fn provenance_stat(&self, domain: usize, request: &Header) -> Outcome {
+        let stale = |revision: u64| {
+            if revision == 0 {
+                (Status::NotFound, 0)
+            } else {
+                (Status::Stale, 0)
+            }
+        };
+        if request.count == 1 {
+            let collection = self.store.table.collection(domain, request.aux as usize);
+            if collection.revision != request.revision {
+                return Err(stale(collection.revision));
+            }
+            let origin = collection.origin_revision;
+            return Ok(reply(
+                request,
+                self.epoch,
+                collection.revision,
+                origin,
+                u32::from(origin != 0),
+                &[],
+            ));
+        }
+        let entry = self.entry(request.object as usize)?;
+        if entry.revision != request.revision {
+            return Err(stale(entry.revision));
+        }
+        let mut data = [0u8; 24 + 8 * INSTALL_MAX];
+        let mut length = 0;
+        let mut versions = 0;
+        if entry.installed != 0 {
+            crate::put64(&mut data, 0, entry.origin_revision);
+            crate::put64(&mut data, 8, entry.origin_created);
+            crate::put64(&mut data, 16, entry.origin_modified);
+            length = 24;
+            if entry.present {
+                versions = 1 + Self::prefix(entry);
+                let origins = core::iter::once(&entry.current).chain(&entry.history);
+                for (index, version) in origins.take(versions).enumerate() {
+                    crate::put64(&mut data, 24 + 8 * index, version.origin);
+                }
+                length += 8 * versions;
+            }
+        }
+        let mut body = reply(
+            request,
+            self.epoch,
+            entry.revision,
+            0,
+            u32::from(entry.installed),
+            &data[..length],
+        );
+        body[48..52].copy_from_slice(&(versions as u32).to_le_bytes());
+        Ok(body)
+    }
+}
+
+#[cfg(test)]
+mod upload_token_tests {
+    use super::*;
+    struct NoDisk;
+    impl Disk for NoDisk {
+        fn read(&mut self, _: u64, _: &mut [u8; SECTOR]) -> Result<(), Status> {
+            panic!("no I/O before token allocation")
+        }
+        fn write(&mut self, _: u64, _: &[u8; SECTOR]) -> Result<(), Status> {
+            panic!("no I/O before token allocation")
+        }
+        fn flush(&mut self) -> Result<(), Status> {
+            panic!("no I/O before token allocation")
+        }
+    }
+
+    #[test]
+    fn exhausted_token_counter_never_wraps_or_stages_a_new_upload() {
+        let mut service = Service::new(7, Table::EMPTY, false);
+        service.next_upload_token[0] = u32::MAX;
+        let mut h = Header::new(wire::BEGIN, 1, 7, 0);
+        h.length = 4;
+        h.name_length = 4;
+        let request = crate::upload::encode(&h, b"Name", 0);
+        for _ in 0..2 {
+            let response = service.handle_for(0, 10, &request, &mut NoDisk);
+            let reply = crate::upload::validate_reply(&h, 0, &response, 7).unwrap();
+            assert_eq!(reply.status, Status::Quota as i32);
+            assert!(service.session(0).is_none());
+            assert_eq!(service.next_upload_token[0], u32::MAX);
+        }
+    }
+
+    #[test]
+    fn an_app_cannot_use_up_the_tokens_of_files() {
+        let mut table = Table::EMPTY;
+        let entry = &mut table.entries[0];
+        (entry.present, entry.revision) = (true, 1);
+        (entry.current.name[0], entry.current.name_length) = (b'N', 1);
+        let mut service = Service::new(7, table, false);
+        (service.format_initialized, service.admission_checked) = (true, true);
+        service.grant(0, 0, 1, true).unwrap();
+        let mut begin = |binding, token| {
+            service.next_upload_token[0] = token;
+            service.sessions[0] = None;
+            let mut h = Header::new(wire::BEGIN, 1, 7, 0);
+            (h.revision, h.length, h.name_length) = (1, 1, 1);
+            let request = crate::upload::encode(&h, b"N", 0);
+            let reply = service.handle_for_bound(0, 21, binding, &request, &mut NoDisk);
+            (wire::header(&reply).status, service.next_upload_token[0])
+        };
+        let (ok, quota) = (Status::Ok as i32, Status::Quota as i32);
+        let half = u32::MAX / 2;
+        assert_eq!(begin(Binding::Object(0), half), (ok, half + 1));
+        assert_eq!(begin(Binding::Object(0), half + 1), (quota, half + 1));
+        assert_eq!(begin(Binding::Full, half + 1), (ok, half + 2));
+        assert_eq!(begin(Binding::Full, u32::MAX - 1), (ok, u32::MAX));
+    }
+}
+
+#[cfg(all(test, feature = "l2-install"))]
+mod install_commit_tests {
+    use super::*;
+    /// Accepts every write and reads zeros; nothing here reaches a table write.
+    struct Sink;
+    impl Disk for Sink {
+        fn read(&mut self, _: u64, sector: &mut [u8; SECTOR]) -> Result<(), Status> {
+            *sector = [0; SECTOR];
+            Ok(())
+        }
+        fn write(&mut self, _: u64, _: &[u8; SECTOR]) -> Result<(), Status> {
+            Ok(())
+        }
+        fn flush(&mut self) -> Result<(), Status> {
+            Ok(())
+        }
+    }
+
+    /// Defence in depth: no wire operation can make the slot used while an
+    /// install is staged, so the INSTALL_COMMIT re-check is driven directly.
+    #[test]
+    fn commit_rechecks_that_the_slot_is_still_never_used() {
+        let mut service = Service::new(7, Table::EMPTY, false);
+        let mut manifest = Manifest {
+            origin_revision: 5,
+            origin_created: 1,
+            origin_modified: 2,
+            count: 1,
+            ..Manifest::default()
+        };
+        manifest.versions[0].origin = 4;
+        manifest.versions[0].name_length = 1;
+        manifest.versions[0].name[0] = b'v';
+        let mut data = [0; wire::DATA];
+        manifest.encode(&mut data);
+        let mut h = Header::new(wire::INSTALL_BEGIN, 3, 7, 1);
+        h.count = 1;
+        h.length = manifest.bytes() as u32;
+        let begin = wire::encode(&h, &data[..manifest.bytes()]);
+        let reply = wire::header(&service.handle(0, &begin, &mut Sink));
+        assert_eq!(reply.status, Status::Ok as i32);
+        service.store.table.entries[1].revision = 1;
+        let mut commit = Header::new(wire::INSTALL_COMMIT, 3, 7, 1);
+        commit.count = 1;
+        let reply = wire::header(&service.handle(0, &wire::encode(&commit, &[]), &mut Sink));
+        assert_eq!(reply.status, Status::Stale as i32);
+        assert!(service.sessions[0].is_none());
+        assert_eq!(service.counters.table_writes, 0);
+    }
+}
+
+#[cfg(test)]
+mod binding_counter_tests {
+    use super::*;
+
+    /// N20e (counter part): an exhausted identifier counter never wraps to
+    /// an identifier issued before; nothing is issued.
+    #[test]
+    fn exhausted_binding_counter_never_wraps() {
+        let mut service = Service::new(7, Table::EMPTY, false);
+        service.next_binding = u32::MAX;
+        for _ in 0..2 {
+            assert_eq!(service.open_create_only(0), Err(Status::Busy));
+            assert_eq!(service.bindings, [None; CREATE_ONLY_BINDINGS]);
+            assert_eq!(service.next_binding, u32::MAX);
+        }
+        service.next_binding = u32::MAX - 1;
+        assert_eq!(service.open_create_only(1), Ok(u32::MAX - 1));
+        assert_eq!(service.open_create_only(1), Err(Status::Busy));
+        assert_eq!(service.next_binding, u32::MAX);
+    }
+
+    /// The same counter serves the grants; the app keeps its old one.
+    #[test]
+    fn exhausted_counter_gives_no_grant() {
+        let mut table = Table::EMPTY;
+        table.entries[0].present = true;
+        table.entries[0].revision = 1;
+        let mut service = Service::new(7, table, false);
+        service.grant(0, 0, 1, false).unwrap();
+        let old = service.grants;
+        service.next_binding = u32::MAX;
+        assert_eq!(service.grant(0, 0, 1, true), Err(Status::Busy));
+        assert_eq!(service.grants, old);
+    }
+}
