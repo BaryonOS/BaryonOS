@@ -444,8 +444,8 @@ pub enum Command {
     RunQuantum,
     Shutdown,
     Restart,
-    /// A key of the on-screen keyboard for the app in front, with Shift or without.
-    Type(PhysicalKey, bool),
+    /// An app key with the modifiers selected for this tap.
+    Type(PhysicalKey, ui_core::KeyboardModifiers),
 }
 /// Whether an app runs, and if not, why it cannot be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -539,6 +539,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The app that the on-screen keyboard can type into.
     front: Option<usize>,
     upper: bool,
+    app_modifiers: ui_core::KeyboardModifiers,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
     /// The held Backspace has erased already, so its release erases nothing.
@@ -666,6 +667,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             on_board: false,
             front: None,
             upper: false,
+            app_modifiers: Default::default(),
             pressed_key: None,
             repeat_at: None,
             repeated: false,
@@ -1956,6 +1958,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.cancel_pointer();
         self.keyboard = None;
+        self.app_modifiers = Default::default();
         self.upper = false;
         self.revealed = false;
         if self.ended() {
@@ -4042,6 +4045,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Search);
                     }
                     self.upper = false;
+                    self.app_modifiers = Default::default();
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
                     self.toggle_desktop();
@@ -4169,8 +4173,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        let empty = match self.page {
-            Page::Desktop => false,
+        let cannot_repeat = match self.page {
+            Page::Desktop => self.upper || self.app_modifiers != Default::default(),
             Page::Search => self.caret == 0,
             page if setup_field_page(page) => match self.field(self.focus) {
                 Some(Field::Text(text)) => text.is_empty(),
@@ -4179,7 +4183,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             },
             _ => self.flow.password_len() == 0,
         };
-        if self.pressed_key != Some(Key::Backspace) || empty {
+        if self.pressed_key != Some(Key::Backspace) || cannot_repeat {
             return false;
         }
         let next = self
@@ -4216,7 +4220,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let board = |layout| Keyboard::new(width, height, scale, layout, self.upper);
         if self.page == Page::Desktop {
             let layout = self.keyboard.filter(|_| self.front.is_some())?;
-            return Some(board(layout).for_app(true));
+            return Some(
+                board(layout)
+                    .for_app(true)
+                    .with_modifiers(self.app_modifiers),
+            );
         }
         if setup_field_page(self.page) {
             let on = self.enabled(self.focus);
@@ -4236,6 +4244,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// gets the key that is still pressed; without an app the board goes away.
     pub(crate) fn set_front(&mut self, front: Option<usize>) {
         if self.page == Page::Desktop && self.front != front {
+            self.app_modifiers = Default::default();
+            self.upper = false;
             self.pressed_key = None;
             self.repeat_at = None;
             self.repeated = false;
@@ -4273,8 +4283,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Desktop {
             if let Some((physical, shift)) = key.physical() {
-                self.upper &= !matches!(key, Key::Text(_));
-                return Command::Type(physical, shift);
+                let mut modifiers = core::mem::take(&mut self.app_modifiers);
+                let upper = core::mem::take(&mut self.upper);
+                modifiers.left_shift = shift || (upper && !matches!(key, Key::Text(_)));
+                return Command::Type(physical, modifiers);
             }
         }
         match key {
@@ -4282,6 +4294,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Key::Device if self.sign_in_form() || setup_field_page(self.page) => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
+            Key::Control => self.app_modifiers.left_control ^= true,
+            Key::Alt => self.app_modifiers.left_alt ^= true,
+            Key::Super => self.app_modifiers.left_super ^= true,
             Key::Abc | Key::Numbers | Key::Symbols => {
                 self.upper = false;
                 self.keyboard = Some(match key {

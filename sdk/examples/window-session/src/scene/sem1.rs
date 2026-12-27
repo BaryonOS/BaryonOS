@@ -104,9 +104,6 @@ impl<'a> Out<'_, 'a> {
             bounds: rect(board.bounds())?,
             ..Node::default()
         })?;
-        let upper = board
-            .keys()
-            .any(|(key, _)| matches!(key, Key::Text('A'..='Z')));
         for (key, bounds) in board.keys() {
             let (offset, label) = match key {
                 Key::Hide => (0, UI.hide_keyboard),
@@ -115,6 +112,9 @@ impl<'a> Out<'_, 'a> {
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
                 Key::Shift => (4, UI.shift),
+                Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
+                Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
+                Key::Super => (12, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Backspace => (5, UI.backspace),
                 Key::Abc => (6, UI.keyboard_letters),
                 Key::Numbers => (7, UI.keyboard_numbers),
@@ -139,7 +139,7 @@ impl<'a> Out<'_, 'a> {
                 },
                 states: if !board.works(key) {
                     States::default()
-                } else if key == Key::Shift && upper {
+                } else if board.active(key) {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED
