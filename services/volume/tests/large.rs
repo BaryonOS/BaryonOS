@@ -179,6 +179,34 @@ fn a_large_volume_answers_like_a_small_one() {
 }
 
 #[test]
+fn a_replacement_never_starts_over_when_a_large_volume_disappears() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 0, 1), 32, 0, 1).unwrap();
+    let mut present = Sparse::of(disk.durable);
+    let mut replacement = Box::new(Service::new(EPOCH + 1, Table::EMPTY, false));
+    replacement.expect_volume();
+    assert_eq!(
+        replacement.mount_large(&mut present, SMALL, VOLUME),
+        Ok(false)
+    );
+    assert!(replacement.holds_volume());
+
+    let mut blank = Sparse::default();
+    let mut missing = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+    missing.expect_volume();
+    assert_eq!(
+        missing.mount_large(&mut blank, SMALL, VOLUME),
+        Err(Status::Corrupt)
+    );
+    assert_eq!(
+        save(&mut client(&mut missing, &mut blank, 0, 1), 32, 0, 1),
+        Err(Status::Unknown)
+    );
+    assert_eq!(blank.changes, 0);
+}
+
+#[test]
 fn a_ninth_personal_document_survives_a_restart() {
     const LENGTH: usize = 3 * 1024;
     let mut disk = Sparse::default();

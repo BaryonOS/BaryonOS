@@ -716,6 +716,12 @@ impl Service {
                 }
                 Ok(false)
             }
+            // A blank range or an interrupted first format cannot replace
+            // a volume mounted earlier in this boot.
+            Err(Status::NotFound) if self.expected => {
+                self.uncertain = true;
+                Err(Status::Corrupt)
+            }
             Err(Status::NotFound) => Ok(false),
             Err(Status::Foreign) => {
                 self.refused = Some(Status::Foreign);
