@@ -209,6 +209,32 @@ def stores(blank: bytes) -> tuple[bytes, bytes]:
     return bytes(medium), bytes(installed)
 
 
+def choose_target(machine: layouts.Machine, offered: bool) -> None:
+    """Open the drive list, select the first drive and confirm the plan."""
+    def screen(name: str) -> str:
+        machine.control.command("screendump", {"filename": name})
+        return digest(machine.serial.with_name(name))
+
+    target = b"INSTALLER:TARGET:"
+    for step in range(3):
+        machine.pause(service.PAUSE_S)
+        machine.keys("tab")
+        if step == 1:
+            # Let the focus change settle before comparing the list with the plan.
+            machine.pause(service.PAUSE_S)
+            before = screen("list.ppm") if offered else machine.kernel().count(target)
+        machine.keys("ret")
+        if step == 0:
+            machine.until(lambda: target in machine.kernel())
+        elif step == 1:
+            # Selecting a drive changes pages without another disk query. When
+            # no drive is offered, the same keys instead ask for a fresh list.
+            if offered:
+                machine.until(lambda: screen("plan.ppm") != before)
+            else:
+                machine.until(lambda: machine.kernel().count(target) > before)
+
+
 def install(case: str, good: Path | None, one: service.Bench, images: tuple[bytes, bytes]) -> dict:
     """One installation. `good` is the directory of an earlier one that succeeded."""
     make, fail, _ = INSTALLS[case]
@@ -229,12 +255,7 @@ def install(case: str, good: Path | None, one: service.Bench, images: tuple[byte
         if b"BOOT:FAIL:" in machine.lines():
             raise ValueError("the loader refused the installation medium")
         machine.pause(5)
-        # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
-        for mark in (b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET"):
-            machine.until(lambda: mark in machine.kernel())
-            machine.pause(service.PAUSE_S)
-            machine.keys("tab")
-            machine.keys("ret")
+        choose_target(machine, case not in NOT_OFFERED)
         if case in NOT_OFFERED:
             machine.pause(10)
         else:

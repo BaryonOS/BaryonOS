@@ -226,6 +226,23 @@ class MarkTests(unittest.TestCase):
     START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
     RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
 
+    def test_confirmation_waits_for_a_changed_screen_or_a_fresh_list(self):
+        machine = unittest.mock.Mock()
+        target = b"INSTALLER:TARGET:00000000000000524288\n"
+        machine.kernel.return_value = b"INSTALLER:START\n" + target * 2
+
+        def wait(ready):
+            if not ready():
+                raise TimeoutError("no new reply")
+
+        machine.until.side_effect = wait
+        for offered in (True, False):
+            machine.keys.reset_mock()
+            with self.subTest(offered=offered), unittest.mock.patch.object(ri, "digest", return_value="unchanged"):
+                with self.assertRaisesRegex(TimeoutError, "no new reply"):
+                    ri.choose_target(machine, offered)
+                self.assertEqual([call.args[0] for call in machine.keys.call_args_list], ["tab", "ret"] * 2)
+
     def test_each_outcome_has_its_own_end(self):
         for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, f"INSTALLER:STOPPED:{5:020d}"],
                             "flush-fails": [*self.RIGHT, f"INSTALLER:STOPPED:{3:020d}"], "installed": self.START}.items():
