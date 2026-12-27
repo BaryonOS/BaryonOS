@@ -119,7 +119,9 @@ def icons(text):
 PAGE_LINK = re.compile(r'(<a\b[^>]*?\shref=")(/[^"#?]*)')
 
 
+SEARCH_COPY = ("heading", "label", "help", "results", "prompt", "fallback", "browse")
 SEARCH_MESSAGES = {
+    "search.description", *(f"search.{key}" for key in SEARCH_COPY),
     "nav.search", "nav.start", "nav.docs", "nav.status", "nav.contribute",
     "filter.label", "filter.none", "words.count", "docs.description", "contribute.description",
     "search.overview.summary", "search.docs.summary", "search.status.summary",
@@ -420,21 +422,9 @@ def search_page(language):
     template = Template((SOURCE / "search.html").read_text(encoding="utf-8"))
     html = language.html
     return template.substitute(
-        heading="What do you want to know?" if language.english else html("nav.search"),
-        label="Search the Baryon OS site" if language.english else html("filter.label"),
+        {key: html(f"search.{key}") for key in SEARCH_COPY},
         search=html("nav.search"), docs=language.url("/docs/"), topics=html("nav.docs"),
         description=html("docs.description"),
-        prompt="Type a word or a question to search every page." if language.english else html("words.count").replace("#", "0"),
-        results_heading='<h2 id="search-results-title">Results</h2>' if language.english else "",
-        status_tag="p" if language.english else "h2",
-        labelled_by="search-results-title" if language.english else "search-result-status",
-        help=(
-            "Use an everyday question or a technical term, such as <em>Can I install it?</em>, "
-            "<em>app permissions</em> or <em>NAS</em>. Your browser does the searching itself, "
-            "in a small list that comes with this page. What you type is not sent."
-        ) if language.english else html("docs.description"),
-        fallback="Searching needs a small script. Without scripts, " if language.english else "",
-        browse='<p class="year">Or browse</p>' if language.english else "",
         count=html("words.count"), none=html("filter.none"),
     )
 
@@ -587,7 +577,7 @@ def render_language(language, languages, assets):
             route=route,
             title=html("page.title", title=text(f"nav.{name}")),
             heading=html(f"nav.{name}"),
-            description=html("filter.label") if name == "search" and not language.english else html(f"{name}.description"),
+            description=html(f"{name}.description"),
             scripts=scripts,
             body=body.strip(),
         )

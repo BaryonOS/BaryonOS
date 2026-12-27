@@ -841,6 +841,46 @@
       "text": "# points lumineux",
       "source": "386c84ab",
       "status": "ai-verified"
+    },
+    "search.heading": {
+      "text": "Que souhaitez-vous savoir ?",
+      "source": "66ddb373",
+      "status": "ai-verified"
+    },
+    "search.label": {
+      "text": "Rechercher sur le site de Baryon OS",
+      "source": "c2311fa9",
+      "status": "ai-verified"
+    },
+    "search.help": {
+      "text": "Essayez « confidentialité », « USB » ou « NAS ». Votre navigateur parcourt une liste chargée avec cette page. Ce que vous saisissez n’est pas envoyé.",
+      "source": "de34b138",
+      "status": "ai-verified"
+    },
+    "search.results": {
+      "text": "Résultats",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "search.prompt": {
+      "text": "Saisissez un mot ou une question pour effectuer une recherche sur le site.",
+      "source": "8d2f926f",
+      "status": "ai-verified"
+    },
+    "search.fallback": {
+      "text": "La recherche nécessite JavaScript. Vous pouvez parcourir les sujets sans JavaScript.",
+      "source": "cde5df47",
+      "status": "ai-verified"
+    },
+    "search.browse": {
+      "text": "Ou parcourez",
+      "source": "a5ea537a",
+      "status": "ai-verified"
+    },
+    "search.description": {
+      "text": "Recherchez des fonctionnalités, des résultats de tests et des informations techniques sur le site de Baryon OS.",
+      "source": "98d737e0",
+      "status": "ai-verified"
     }
   }
 }

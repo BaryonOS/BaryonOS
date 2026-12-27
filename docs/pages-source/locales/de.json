@@ -841,6 +841,46 @@
       "text": "# Lichtpunkte",
       "source": "386c84ab",
       "status": "ai-verified"
+    },
+    "search.heading": {
+      "text": "Was möchtest du wissen?",
+      "source": "66ddb373",
+      "status": "ai-verified"
+    },
+    "search.label": {
+      "text": "Auf der Website von Baryon OS suchen",
+      "source": "c2311fa9",
+      "status": "ai-verified"
+    },
+    "search.help": {
+      "text": "Versuche es mit „Datenschutz“, „USB“ oder „NAS“. Dein Browser durchsucht eine Liste, die mit dieser Seite geladen wird. Deine Eingabe wird nicht übertragen.",
+      "source": "de34b138",
+      "status": "ai-verified"
+    },
+    "search.results": {
+      "text": "Ergebnisse",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "search.prompt": {
+      "text": "Gib ein Wort oder eine Frage ein, um die Website zu durchsuchen.",
+      "source": "8d2f926f",
+      "status": "ai-verified"
+    },
+    "search.fallback": {
+      "text": "Für die Suche brauchst du JavaScript. Auch ohne JavaScript kannst du dir die Themen ansehen.",
+      "source": "cde5df47",
+      "status": "ai-verified"
+    },
+    "search.browse": {
+      "text": "Oder blättere weiter",
+      "source": "a5ea537a",
+      "status": "ai-verified"
+    },
+    "search.description": {
+      "text": "Durchsuche die Website von Baryon OS nach Funktionen, Testergebnissen und technischen Informationen.",
+      "source": "98d737e0",
+      "status": "ai-verified"
     }
   }
 }

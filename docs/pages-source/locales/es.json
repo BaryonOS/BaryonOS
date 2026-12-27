@@ -841,6 +841,46 @@
       "text": "# puntos de luz",
       "source": "386c84ab",
       "status": "ai-verified"
+    },
+    "search.heading": {
+      "text": "¿Qué quieres saber?",
+      "source": "66ddb373",
+      "status": "ai-verified"
+    },
+    "search.label": {
+      "text": "Buscar en el sitio web de Baryon OS",
+      "source": "c2311fa9",
+      "status": "ai-verified"
+    },
+    "search.help": {
+      "text": "Prueba con «privacidad», «USB» o «NAS». Tu navegador busca en una lista que se carga con esta página. Lo que escribes no se envía.",
+      "source": "de34b138",
+      "status": "ai-verified"
+    },
+    "search.results": {
+      "text": "Resultados",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "search.prompt": {
+      "text": "Escribe una palabra o una pregunta para buscar en el sitio.",
+      "source": "8d2f926f",
+      "status": "ai-verified"
+    },
+    "search.fallback": {
+      "text": "La búsqueda requiere JavaScript. Puedes consultar los temas sin JavaScript.",
+      "source": "cde5df47",
+      "status": "ai-verified"
+    },
+    "search.browse": {
+      "text": "O explora",
+      "source": "a5ea537a",
+      "status": "ai-verified"
+    },
+    "search.description": {
+      "text": "Busca funciones, resultados de pruebas e información técnica en el sitio web de Baryon OS.",
+      "source": "98d737e0",
+      "status": "ai-verified"
     }
   }
 }

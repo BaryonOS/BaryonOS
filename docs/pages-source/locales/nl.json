@@ -851,6 +851,46 @@
       "text": "# lichtpunten",
       "source": "386c84ab",
       "status": "ai-verified"
+    },
+    "search.heading": {
+      "text": "Wat wil je weten?",
+      "source": "66ddb373",
+      "status": "ai-verified"
+    },
+    "search.label": {
+      "text": "Zoeken op de website van Baryon OS",
+      "source": "c2311fa9",
+      "status": "ai-verified"
+    },
+    "search.help": {
+      "text": "Probeer bijvoorbeeld ‘privacy’, ‘USB’ of ‘NAS’. Je browser doorzoekt een lijst die met deze pagina wordt geladen. Wat je typt wordt niet verstuurd.",
+      "source": "de34b138",
+      "status": "ai-verified"
+    },
+    "search.results": {
+      "text": "Resultaten",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "search.prompt": {
+      "text": "Typ een woord of een vraag om de site te doorzoeken.",
+      "source": "8d2f926f",
+      "status": "ai-verified"
+    },
+    "search.fallback": {
+      "text": "Voor zoeken is JavaScript nodig. Zonder JavaScript kun je de onderwerpen bekijken.",
+      "source": "cde5df47",
+      "status": "ai-verified"
+    },
+    "search.browse": {
+      "text": "Of blader verder",
+      "source": "a5ea537a",
+      "status": "ai-verified"
+    },
+    "search.description": {
+      "text": "Zoek op de website van Baryon OS naar functies, testresultaten en technische informatie.",
+      "source": "98d737e0",
+      "status": "ai-verified"
     }
   }
 }

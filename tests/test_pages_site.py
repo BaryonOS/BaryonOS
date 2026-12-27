@@ -236,6 +236,26 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn(f'"route":"{self.builder.topic_route(slug)}"', script)
                 self.assertIn(f'"title":"{title}"', script)
 
+    def test_search_guidance_is_complete_in_every_language(self):
+        for language in self.builder.active_languages():
+            with self.subTest(locale=language.code):
+                page = self.pages[SITE / language.prefix.strip("/") / "search/index.html"]
+                for key in ("heading", "label", "help", "results", "prompt", "fallback", "browse", "description"):
+                    name = f"search.{key}"
+                    self.assertIn(name, language.translated)
+                    self.assertIn(language.html(name), page)
+                self.assertIn('<h2 id="search-results-title">', page)
+                self.assertIn('<p id="search-result-status" aria-live="polite"', page)
+                self.assertIn(language.html("search.fallback"), page.split("<noscript>", 1)[1].split("</noscript>", 1)[0])
+
+    def test_local_search_requires_current_verified_privacy_guidance(self):
+        read = self.builder.read_messages
+        translated = read("nl")
+        self.assertIn("/search/", self.builder.Language("nl", "Nederlands", "nl_NL").routes)
+        translated["search.help"]["source"] = "outdated"
+        with mock.patch.object(self.builder, "read_messages", side_effect=lambda code: translated if code == "nl" else read(code)):
+            self.assertNotIn("/search/", self.builder.Language("nl", "Nederlands", "nl_NL").routes)
+
     def test_search_uses_only_pages_in_the_selected_language(self):
         assets = self.builder.render_assets()
         for language in self.builder.active_languages():

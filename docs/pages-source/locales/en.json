@@ -103,8 +103,8 @@
       "critical": true
     },
     "search.description": {
-      "text": "Find a project page by question, capability, evidence level or technical term.",
-      "context": "Introduction of the Search page, which exists in English only.",
+      "text": "Search the Baryon OS site for features, test results and technical information.",
+      "context": "Search page. Page description for search engines.",
       "critical": false
     },
     "search.group": {
@@ -858,6 +858,41 @@
     },
     "words.lights": {
       "text": "# points of light"
+    },
+    "search.heading": {
+      "text": "What do you want to know?",
+      "context": "Search page. Main heading.",
+      "critical": false
+    },
+    "search.label": {
+      "text": "Search the Baryon OS site",
+      "context": "Search page. Search input label.",
+      "critical": false
+    },
+    "search.help": {
+      "text": "Try “privacy”, “USB” or “NAS”. Your browser searches a list that loads with this page. What you type is not sent.",
+      "context": "Search page. Input examples and scope of local query handling.",
+      "critical": true
+    },
+    "search.results": {
+      "text": "Results",
+      "context": "Search page. Results heading.",
+      "critical": false
+    },
+    "search.prompt": {
+      "text": "Type a word or a question to search the site.",
+      "context": "Search page. Initial text below the results heading.",
+      "critical": false
+    },
+    "search.fallback": {
+      "text": "Search requires JavaScript. You can browse the topics without it.",
+      "context": "Search page. Text before the list of topics when scripts are disabled.",
+      "critical": false
+    },
+    "search.browse": {
+      "text": "Or browse",
+      "context": "Search page. Heading immediately before the link to all topics.",
+      "critical": false
     }
   }
 }
