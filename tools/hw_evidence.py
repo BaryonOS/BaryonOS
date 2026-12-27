@@ -901,6 +901,7 @@ def _inventory(data: bytes, sanitised: bool = False) -> dict:
                  and all(isinstance(function[k], str) and HEX2.fullmatch(function[k])
                          for k in fields if k not in ("address", "vendor", "device")), "invalid inventory PCI function")
         vendor = function["vendor"]
+        _require(vendor != "ffff", "inventory lists an absent PCI function")
         _require(vendor not in HYPERVISOR_PCI_VENDORS,
                  f"virtual capture: PCI vendor {vendor} ({HYPERVISOR_PCI_VENDORS.get(vendor)}) is not physical")
     if sanitised:

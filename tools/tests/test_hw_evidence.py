@@ -700,6 +700,15 @@ class RepositoryStateTests(unittest.TestCase):
                 trailing = [line + " x" if line == "BOOT:EBS_OK" else line for line in lines]
                 self.assertRegex(hw_evidence.outcome(protocol, trailing, steps), "'BOOT:EBS_OK' missing")
 
+    def test_inventory_rejects_absent_pci_function(self):
+        inventory = storage_inventory("08", "02")
+        inventory["pci"][-1]["vendor"] = "ffff"
+        for sanitised in (False, True):
+            data = hw_evidence.sanitise_inventory(inventory) if sanitised else inventory
+            with self.subTest(sanitised=sanitised), self.assertRaisesRegex(
+                    hw_evidence.EvidenceError, "absent PCI function"):
+                hw_evidence._inventory(json.dumps(data).encode(), sanitised=sanitised)
+
     def test_inventory_requires_acpi_dmar_observation(self):
         hw_evidence._inventory(json.dumps(physical_inventory()).encode())
         no_acpi = physical_inventory()
