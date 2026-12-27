@@ -265,7 +265,13 @@ impl Layout {
         let count = model.panel_rows();
         if index >= model.history_actions() {
             Rect::default()
-        } else if index < count {
+        } else if model.clearing_history() && index == 0 {
+            // Keep the destructive target away from the original button.
+            Rect {
+                y: 112,
+                ..self.panel
+            }
+        } else if !model.clearing_history() && index < count {
             let height = (self.rows / count as u32).min(70);
             Rect {
                 y: self.panel.height + index as u32 * height,
@@ -274,7 +280,8 @@ impl Layout {
             }
         } else if model.memory_open() && index + 1 < model.history_actions() {
             self.memory_action(index - count)
-        } else if index == count && count != 0 && !model.memory_open() {
+        } else if index == count && count != 0 && !model.memory_open() && !model.clearing_history()
+        {
             self.actions()
         } else {
             Rect {
@@ -813,6 +820,28 @@ impl Paint<'_> {
         // In a low window the buttons need this row, and name what is shown.
         if !layout.low || model.history_actions() == 1 {
             self.heading(layout.x, 1, title);
+        }
+        if model.clearing_history() {
+            let font = self.scale.font(Size::Small, Weight::Regular);
+            let mut y = 44;
+            wrap(
+                UI.sheets_no_undo,
+                font,
+                (layout.width - 16) * self.scale,
+                |line| {
+                    self.small(layout.x + 8, y, line, p.text);
+                    y += 18;
+                },
+            );
+            for (id, label) in [UI.calculator_history_clear, UI.close]
+                .into_iter()
+                .enumerate()
+            {
+                let r = layout.history_action(model, id);
+                self.history_row(r, model, id);
+                self.small(r.x + 12, r.y + 3, label, p.text);
+            }
+            return;
         }
         if count == 0 {
             self.heading(layout.x + 8, 44, empty);

@@ -131,6 +131,7 @@ pub struct Model {
     space_activated: bool,
     recent: Recent,
     history_focus: Option<usize>,
+    clearing_history: bool,
     /// The open panel shows Memory instead of History.
     memory_open: bool,
     /// Oldest first; only the first `memory_length` count. Never written to disk.
@@ -362,6 +363,7 @@ impl Model {
             space_activated: false,
             recent: Recent::new(),
             history_focus: None,
+            clearing_history: false,
             memory_open: false,
             memory: [None; MEMORY_CAPACITY],
             memory_length: 0,
@@ -555,6 +557,9 @@ impl Model {
     pub const fn history_focus(&self) -> Option<usize> {
         self.history_focus
     }
+    pub const fn clearing_history(&self) -> bool {
+        self.clearing_history
+    }
     pub const fn memory_open(&self) -> bool {
         self.memory_open
     }
@@ -580,6 +585,9 @@ impl Model {
     // Newest result first, then Clear history (if nonempty), then Close.
     // Memory: newest value first, Store, M+, M-, MC (if nonempty), Close.
     pub(crate) fn history_actions(&self) -> usize {
+        if self.clearing_history {
+            return 2;
+        }
         if self.memory_open {
             return self.memory_length + 3 + usize::from(self.memory_length != 0) + 1;
         }
@@ -845,6 +853,7 @@ impl Model {
     }
     /// Opens History or Memory, or closes it when it is the open one.
     fn toggle_panel(&mut self, memory: bool) {
+        self.clearing_history = false;
         self.history_focus = if self.history_focus.is_none() || self.memory_open != memory {
             Some(0)
         } else {
@@ -947,6 +956,15 @@ impl Model {
         let step = match command {
             Command::Tab(true) | Command::RecallOlder => actions - 1,
             Command::Tab(false) | Command::RecallNewer => 1,
+            Command::Activate if self.clearing_history => {
+                self.toggle_panel(false);
+                if row == 0 {
+                    self.leave_recall();
+                    self.recent = Recent::new();
+                    self.changed();
+                }
+                return;
+            }
             Command::Activate if self.memory_open => return self.memory_activate(row),
             Command::Delete | Command::Backspace
                 if self.memory_open && row < self.memory_length =>
@@ -959,15 +977,20 @@ impl Model {
                 return self.changed();
             }
             Command::Activate => {
+                if count != 0 && row == count {
+                    // Start on Close. A second Enter cannot erase the list.
+                    self.clearing_history = true;
+                    self.history_focus = Some(1);
+                    self.pressed = None;
+                    self.hover = None;
+                    self.damage.full = true;
+                    return self.changed();
+                }
                 self.toggle_panel(false);
                 if let Some((_, answer)) = self.calculation(row) {
                     let formatted = answer.value.format();
                     self.focus = 0;
                     self.replace(0..self.length, formatted.as_str());
-                } else if count != 0 && row == count {
-                    self.leave_recall();
-                    self.recent = Recent::new();
-                    self.changed();
                 }
                 return;
             }
@@ -984,6 +1007,9 @@ impl Model {
             return;
         }
         self.focus_gained();
+        if self.clearing_history {
+            return self.history_command(self.history_focus.unwrap_or(1), command);
+        }
         if matches!(
             command,
             Command::MemoryStore
@@ -1303,6 +1329,9 @@ impl Model {
     }
     pub fn cancel_focus(&mut self) {
         self.cancel_pointer();
+        if self.clearing_history {
+            self.toggle_panel(false);
+        }
         if self.result_selected {
             self.result_selected = false;
             self.changed();

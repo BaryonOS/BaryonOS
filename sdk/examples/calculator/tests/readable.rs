@@ -134,6 +134,11 @@ fn states() -> Vec<(String, Model)> {
         states.push((format!("history row {row}"), model.clone()));
         model.command(Command::Tab(false));
     }
+    let mut warning = model.clone();
+    warning.pointer(Some(warning.recent_count()), true, false);
+    warning.pointer(Some(warning.recent_count()), false, true);
+    assert!(warning.clearing_history());
+    states.push(("clear warning".into(), warning));
     // The memory: empty, one value, and full with the keyboard on every row and button.
     for count in [0, 1, 8] {
         let mut model = Model::new();
