@@ -907,6 +907,286 @@
       "source": "d6238cba",
       "status": "ai-verified"
     },
+    "project.label": {
+      "text": "Proposition de conception interactive",
+      "source": "d11dc335",
+      "status": "ai-verified"
+    },
+    "project.title": {
+      "text": "Un rapport, un projet",
+      "source": "3aed2fd0",
+      "status": "ai-verified"
+    },
+    "project.intro": {
+      "text": "Rédigez un rapport, comptez les objets trouvés sur la plage et présentez les résultats. Pourquoi ouvrir une application différente à chaque étape ?",
+      "source": "ee3590ff",
+      "status": "ai-verified"
+    },
+    "project.scope": {
+      "text": "Cet exemple utilise des données fictives. Rien n’est envoyé ni enregistré sur disque. Le rechargement de la page efface vos modifications.",
+      "source": "49f067c0",
+      "status": "ai-verified"
+    },
+    "project.evidence": {
+      "text": "Dans une image de test distincte de Baryon OS, l’application Fichiers peut enregistrer du texte protégé et restaurer une version antérieure avec autorisation. L’éditeur intégré ci-dessous est un exemple proposé sur le site. Les réunir sur le bureau du quotidien reste un objectif.",
+      "source": "d738c333",
+      "status": "ai-verified"
+    },
+    "project.name": {
+      "text": "Nettoyage de la plage",
+      "source": "26a51480",
+      "status": "ai-verified"
+    },
+    "project.tool": {
+      "text": "Choisissez un outil",
+      "source": "ced6bf7b",
+      "status": "ai-verified"
+    },
+    "project.text": {
+      "text": "Rédaction",
+      "source": "3f00927a",
+      "status": "ai-verified"
+    },
+    "project.table": {
+      "text": "Tableau et graphique",
+      "source": "cc517aa8",
+      "status": "ai-verified"
+    },
+    "project.image": {
+      "text": "Photo",
+      "source": "d84eebad",
+      "status": "ai-verified"
+    },
+    "project.audio": {
+      "text": "Son",
+      "source": "46124e02",
+      "status": "ai-verified"
+    },
+    "project.slides": {
+      "text": "Présentation",
+      "source": "5d5ee157",
+      "status": "ai-verified"
+    },
+    "project.history": {
+      "text": "Versions",
+      "source": "f89ea270",
+      "status": "ai-verified"
+    },
+    "project.share": {
+      "text": "Partage",
+      "source": "bbedc70e",
+      "status": "ai-verified"
+    },
+    "project.opening": {
+      "text": "Première phrase",
+      "source": "ab804877",
+      "status": "ai-verified"
+    },
+    "project.first": {
+      "text": "Nous avons nettoyé la plage près des dunes.",
+      "source": "c93606df",
+      "status": "ai-verified"
+    },
+    "project.second": {
+      "text": "À marée basse, nous avons cherché des déchets sur le rivage.",
+      "source": "1434d28b",
+      "status": "ai-verified"
+    },
+    "project.closing": {
+      "text": "Conclusion",
+      "source": "89db2ad8",
+      "status": "ai-verified"
+    },
+    "project.third": {
+      "text": "Nous avons trouvé des déchets le long du chemin.",
+      "source": "4e4ccfcf",
+      "status": "ai-verified"
+    },
+    "project.fourth": {
+      "text": "Il nous faut une poubelle de plus près des dunes.",
+      "source": "991d8513",
+      "status": "ai-verified"
+    },
+    "project.addTable": {
+      "text": "Ajouter le décompte au rapport",
+      "source": "eb444978",
+      "status": "ai-verified"
+    },
+    "project.bottles": {
+      "text": "Bouteilles",
+      "source": "0acb0c16",
+      "status": "ai-verified"
+    },
+    "project.bags": {
+      "text": "Sacs en plastique",
+      "source": "e76d82ec",
+      "status": "ai-verified"
+    },
+    "project.total": {
+      "text": "Nombre total d’objets",
+      "source": "8329046b",
+      "status": "ai-verified"
+    },
+    "project.chart": {
+      "text": "Afficher un diagramme en barres",
+      "source": "dc8c8a09",
+      "status": "ai-verified"
+    },
+    "project.addImage": {
+      "text": "Ajouter la photo de la dune",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "project.alt": {
+      "text": "Une dune en bord de mer",
+      "source": "3f08c4fd",
+      "status": "ai-verified"
+    },
+    "project.mono": {
+      "text": "Noir et blanc",
+      "source": "2944c285",
+      "status": "ai-verified"
+    },
+    "project.zoom": {
+      "text": "Recadrer au centre",
+      "source": "badcd08b",
+      "status": "ai-verified"
+    },
+    "project.addAudio": {
+      "text": "Ajouter un bruit de vagues simulé",
+      "source": "a7b019c5",
+      "status": "ai-verified"
+    },
+    "project.length": {
+      "text": "Durée de l’extrait en secondes",
+      "source": "8bba5f0a",
+      "status": "ai-verified"
+    },
+    "project.level": {
+      "text": "Volume (%)",
+      "source": "ead4fe15",
+      "status": "ai-verified"
+    },
+    "project.play": {
+      "text": "Lire l’extrait",
+      "source": "7892731c",
+      "status": "ai-verified"
+    },
+    "project.stop": {
+      "text": "Arrêter la lecture",
+      "source": "19b81a94",
+      "status": "ai-verified"
+    },
+    "project.unavailable": {
+      "text": "La lecture audio est indisponible ici.",
+      "source": "b121da54",
+      "status": "ai-verified"
+    },
+    "project.slide": {
+      "text": "Diapositive",
+      "source": "6bb4c117",
+      "status": "ai-verified"
+    },
+    "project.results": {
+      "text": "Résultats",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "project.empty": {
+      "text": "Pour illustrer les résultats, indiquez le nombre d’objets dans le tableau ou ajoutez une photo.",
+      "source": "0bf37e83",
+      "status": "ai-verified"
+    },
+    "project.revision": {
+      "text": "Dernière version enregistrée",
+      "source": "1291fa55",
+      "status": "ai-verified"
+    },
+    "project.version": {
+      "text": "Consulter une version enregistrée",
+      "source": "924797a6",
+      "status": "ai-verified"
+    },
+    "project.restore": {
+      "text": "Restaurer dans une nouvelle version",
+      "source": "5fa2e413",
+      "status": "ai-verified"
+    },
+    "project.warning": {
+      "text": "La restauration remplace les modifications non enregistrées. Les versions précédemment enregistrées restent disponibles. Les paramètres de partage ne changent pas.",
+      "source": "47888d73",
+      "status": "ai-verified"
+    },
+    "project.grant": {
+      "text": "Permettre à un camarade de classe de consulter la dernière version enregistrée",
+      "source": "d6c551b1",
+      "status": "ai-verified"
+    },
+    "project.guest": {
+      "text": "Ce que voit votre camarade",
+      "source": "abf8637d",
+      "status": "ai-verified"
+    },
+    "project.private": {
+      "text": "L’accès est désactivé. Votre camarade ne peut pas ouvrir le rapport ici.",
+      "source": "906ae697",
+      "status": "ai-verified"
+    },
+    "project.rights": {
+      "text": "Votre camarade peut lire chaque nouvelle version enregistrée. Les brouillons et les anciennes versions restent privés. Révoquer l’accès ne permet pas d’effacer les copies déjà faites.",
+      "source": "675d9390",
+      "status": "ai-verified"
+    },
+    "project.save": {
+      "text": "Enregistrer la version",
+      "source": "9256c289",
+      "status": "ai-verified"
+    },
+    "project.interrupt": {
+      "text": "Simuler une interruption de l’enregistrement",
+      "source": "fe84ac82",
+      "status": "ai-verified"
+    },
+    "project.resume": {
+      "text": "Reprendre l’enregistrement",
+      "source": "16a029bb",
+      "status": "ai-verified"
+    },
+    "project.saved": {
+      "text": "Version enregistrée dans cet exemple.",
+      "source": "b01ee34d",
+      "status": "ai-verified"
+    },
+    "project.edited": {
+      "text": "Le brouillon a changé.",
+      "source": "7b081e91",
+      "status": "ai-verified"
+    },
+    "project.interrupted": {
+      "text": "L’enregistrement s’est arrêté. Votre brouillon est en attente. La version précédente reste disponible.",
+      "source": "e3ec6449",
+      "status": "ai-verified"
+    },
+    "project.restored": {
+      "text": "Le contenu antérieur a été rétabli dans une nouvelle version.",
+      "source": "9d8d8b01",
+      "status": "ai-verified"
+    },
+    "project.draft": {
+      "text": "Votre brouillon",
+      "source": "931ad336",
+      "status": "ai-verified"
+    },
+    "project.tools": {
+      "text": "Activez JavaScript pour essayer les outils. Le rapport ci-dessous reprend les chiffres de l’exemple.",
+      "source": "5db91652",
+      "status": "ai-verified"
+    },
+    "project.sentence": {
+      "text": "Ajoutez une phrase en utilisant uniquement des détails inventés. Ne saisissez pas de données personnelles.",
+      "source": "f2374f9e",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Proposition de conception",
       "source": "29e39e3f",

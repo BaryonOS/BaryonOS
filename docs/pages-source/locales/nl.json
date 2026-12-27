@@ -907,6 +907,286 @@
       "source": "d6238cba",
       "status": "ai-verified"
     },
+    "project.label": {
+      "text": "Interactief ontwerpvoorstel",
+      "source": "d11dc335",
+      "status": "ai-verified"
+    },
+    "project.title": {
+      "text": "Eén verslag, één project",
+      "source": "3aed2fd0",
+      "status": "ai-verified"
+    },
+    "project.intro": {
+      "text": "Schrijf een verslag, tel wat je op het strand hebt gevonden en presenteer de resultaten. Waarom zou je voor elke stap een andere app openen?",
+      "source": "ee3590ff",
+      "status": "ai-verified"
+    },
+    "project.scope": {
+      "text": "Dit voorbeeld gebruikt verzonnen gegevens. Er wordt niets verstuurd of op schijf opgeslagen. Als je de pagina opnieuw laadt, verdwijnen je wijzigingen.",
+      "source": "49f067c0",
+      "status": "ai-verified"
+    },
+    "project.evidence": {
+      "text": "In een aparte testversie van Baryon OS kan Bestanden beveiligde tekst opslaan en met toestemming een eerdere versie herstellen. De editor hieronder combineert die hulpmiddelen als voorbeeld op de website. We willen ze ook samenbrengen op het bureaublad voor dagelijks gebruik.",
+      "source": "d738c333",
+      "status": "ai-verified"
+    },
+    "project.name": {
+      "text": "Strand opruimen",
+      "source": "26a51480",
+      "status": "ai-verified"
+    },
+    "project.tool": {
+      "text": "Kies een hulpmiddel",
+      "source": "ced6bf7b",
+      "status": "ai-verified"
+    },
+    "project.text": {
+      "text": "Schrijven",
+      "source": "3f00927a",
+      "status": "ai-verified"
+    },
+    "project.table": {
+      "text": "Tabel en grafiek",
+      "source": "cc517aa8",
+      "status": "ai-verified"
+    },
+    "project.image": {
+      "text": "Foto",
+      "source": "d84eebad",
+      "status": "ai-verified"
+    },
+    "project.audio": {
+      "text": "Geluid",
+      "source": "46124e02",
+      "status": "ai-verified"
+    },
+    "project.slides": {
+      "text": "Presentatie",
+      "source": "5d5ee157",
+      "status": "ai-verified"
+    },
+    "project.history": {
+      "text": "Versies",
+      "source": "f89ea270",
+      "status": "ai-verified"
+    },
+    "project.share": {
+      "text": "Delen",
+      "source": "bbedc70e",
+      "status": "ai-verified"
+    },
+    "project.opening": {
+      "text": "Openingszin",
+      "source": "ab804877",
+      "status": "ai-verified"
+    },
+    "project.first": {
+      "text": "We hebben het strand naast de duinen opgeruimd.",
+      "source": "c93606df",
+      "status": "ai-verified"
+    },
+    "project.second": {
+      "text": "Bij eb zochten we langs de kust naar zwerfafval.",
+      "source": "1434d28b",
+      "status": "ai-verified"
+    },
+    "project.closing": {
+      "text": "Conclusie",
+      "source": "89db2ad8",
+      "status": "ai-verified"
+    },
+    "project.third": {
+      "text": "We vonden zwerfafval langs het pad.",
+      "source": "4e4ccfcf",
+      "status": "ai-verified"
+    },
+    "project.fourth": {
+      "text": "Bij de duinen hebben we nog een afvalbak nodig.",
+      "source": "991d8513",
+      "status": "ai-verified"
+    },
+    "project.addTable": {
+      "text": "Voeg de telling toe aan het verslag",
+      "source": "eb444978",
+      "status": "ai-verified"
+    },
+    "project.bottles": {
+      "text": "Flessen",
+      "source": "0acb0c16",
+      "status": "ai-verified"
+    },
+    "project.bags": {
+      "text": "Plastic zakken",
+      "source": "e76d82ec",
+      "status": "ai-verified"
+    },
+    "project.total": {
+      "text": "Totaal aantal",
+      "source": "8329046b",
+      "status": "ai-verified"
+    },
+    "project.chart": {
+      "text": "Toon een staafdiagram",
+      "source": "dc8c8a09",
+      "status": "ai-verified"
+    },
+    "project.addImage": {
+      "text": "Voeg de duinfoto toe",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "project.alt": {
+      "text": "Een duin aan zee",
+      "source": "3f08c4fd",
+      "status": "ai-verified"
+    },
+    "project.mono": {
+      "text": "Zwart-wit",
+      "source": "2944c285",
+      "status": "ai-verified"
+    },
+    "project.zoom": {
+      "text": "Bijsnijden tot het midden",
+      "source": "badcd08b",
+      "status": "ai-verified"
+    },
+    "project.addAudio": {
+      "text": "Voeg nagebootst golfgeluid toe",
+      "source": "a7b019c5",
+      "status": "ai-verified"
+    },
+    "project.length": {
+      "text": "Duur van het fragment in seconden",
+      "source": "8bba5f0a",
+      "status": "ai-verified"
+    },
+    "project.level": {
+      "text": "Volume (%)",
+      "source": "ead4fe15",
+      "status": "ai-verified"
+    },
+    "project.play": {
+      "text": "Speel het fragment af",
+      "source": "7892731c",
+      "status": "ai-verified"
+    },
+    "project.stop": {
+      "text": "Stop het afspelen",
+      "source": "19b81a94",
+      "status": "ai-verified"
+    },
+    "project.unavailable": {
+      "text": "Je kunt hier geen geluid afspelen.",
+      "source": "b121da54",
+      "status": "ai-verified"
+    },
+    "project.slide": {
+      "text": "Dia",
+      "source": "6bb4c117",
+      "status": "ai-verified"
+    },
+    "project.results": {
+      "text": "Resultaten",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "project.empty": {
+      "text": "Voeg een telling in de tabel of een foto toe om de resultaten te illustreren.",
+      "source": "0bf37e83",
+      "status": "ai-verified"
+    },
+    "project.revision": {
+      "text": "Laatst opgeslagen versie",
+      "source": "1291fa55",
+      "status": "ai-verified"
+    },
+    "project.version": {
+      "text": "Bekijk een opgeslagen versie",
+      "source": "924797a6",
+      "status": "ai-verified"
+    },
+    "project.restore": {
+      "text": "Herstel als nieuwe versie",
+      "source": "5fa2e413",
+      "status": "ai-verified"
+    },
+    "project.warning": {
+      "text": "Bij herstel gaan niet-opgeslagen wijzigingen verloren. Eerder opgeslagen versies blijven beschikbaar. De instellingen voor delen blijven gelijk.",
+      "source": "47888d73",
+      "status": "ai-verified"
+    },
+    "project.grant": {
+      "text": "Laat een klasgenoot de laatst opgeslagen versie bekijken",
+      "source": "d6c551b1",
+      "status": "ai-verified"
+    },
+    "project.guest": {
+      "text": "Wat je klasgenoot ziet",
+      "source": "abf8637d",
+      "status": "ai-verified"
+    },
+    "project.private": {
+      "text": "Toegang staat uit. Je klasgenoot kan het verslag hier niet openen.",
+      "source": "906ae697",
+      "status": "ai-verified"
+    },
+    "project.rights": {
+      "text": "Je klasgenoot kan elke nieuw opgeslagen versie lezen. Conceptversies en oudere versies blijven privé. Als je de toegang intrekt, blijven al gemaakte kopieën bestaan.",
+      "source": "675d9390",
+      "status": "ai-verified"
+    },
+    "project.save": {
+      "text": "Versie opslaan",
+      "source": "9256c289",
+      "status": "ai-verified"
+    },
+    "project.interrupt": {
+      "text": "Boots een onderbreking tijdens het opslaan na",
+      "source": "fe84ac82",
+      "status": "ai-verified"
+    },
+    "project.resume": {
+      "text": "Ga verder met opslaan",
+      "source": "16a029bb",
+      "status": "ai-verified"
+    },
+    "project.saved": {
+      "text": "Opgeslagen in dit voorbeeld.",
+      "source": "b01ee34d",
+      "status": "ai-verified"
+    },
+    "project.edited": {
+      "text": "De conceptversie is gewijzigd.",
+      "source": "7b081e91",
+      "status": "ai-verified"
+    },
+    "project.interrupted": {
+      "text": "Het opslaan is gestopt. Je conceptversie staat klaar. De vorige versie is nog beschikbaar.",
+      "source": "e3ec6449",
+      "status": "ai-verified"
+    },
+    "project.restored": {
+      "text": "De eerdere inhoud staat nu in een nieuwe versie.",
+      "source": "9d8d8b01",
+      "status": "ai-verified"
+    },
+    "project.draft": {
+      "text": "Je conceptversie",
+      "source": "931ad336",
+      "status": "ai-verified"
+    },
+    "project.tools": {
+      "text": "Schakel JavaScript in om de hulpmiddelen te proberen. Het verslag hieronder gebruikt de voorbeeldcijfers.",
+      "source": "5db91652",
+      "status": "ai-verified"
+    },
+    "project.sentence": {
+      "text": "Voeg een zin toe met alleen verzonnen details. Vul geen persoonsgegevens in.",
+      "source": "f2374f9e",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Ontwerpvoorstel",
       "source": "29e39e3f",

@@ -907,6 +907,286 @@
       "source": "d6238cba",
       "status": "ai-verified"
     },
+    "project.label": {
+      "text": "Propuesta de diseño interactiva",
+      "source": "d11dc335",
+      "status": "ai-verified"
+    },
+    "project.title": {
+      "text": "Un informe, un proyecto",
+      "source": "3aed2fd0",
+      "status": "ai-verified"
+    },
+    "project.intro": {
+      "text": "Escribe un informe, cuenta lo que encontraste en la playa y presenta los resultados. ¿Por qué abrir una aplicación distinta en cada paso?",
+      "source": "ee3590ff",
+      "status": "ai-verified"
+    },
+    "project.scope": {
+      "text": "Este ejemplo usa datos ficticios. No se envía nada ni se guarda nada en el disco. Al recargar la página se borran tus cambios.",
+      "source": "49f067c0",
+      "status": "ai-verified"
+    },
+    "project.evidence": {
+      "text": "En otra imagen de Baryon OS destinada a pruebas, la aplicación Archivos puede guardar texto protegido y restaurar una versión anterior con permiso. El editor combinado que aparece a continuación es una demostración en esta web. Integrarlas en el escritorio de uso diario sigue siendo un objetivo.",
+      "source": "d738c333",
+      "status": "ai-verified"
+    },
+    "project.name": {
+      "text": "Limpieza de la playa",
+      "source": "26a51480",
+      "status": "ai-verified"
+    },
+    "project.tool": {
+      "text": "Elige una herramienta",
+      "source": "ced6bf7b",
+      "status": "ai-verified"
+    },
+    "project.text": {
+      "text": "Escribir",
+      "source": "3f00927a",
+      "status": "ai-verified"
+    },
+    "project.table": {
+      "text": "Tabla y gráfico",
+      "source": "cc517aa8",
+      "status": "ai-verified"
+    },
+    "project.image": {
+      "text": "Foto",
+      "source": "d84eebad",
+      "status": "ai-verified"
+    },
+    "project.audio": {
+      "text": "Sonido",
+      "source": "46124e02",
+      "status": "ai-verified"
+    },
+    "project.slides": {
+      "text": "Presentación",
+      "source": "5d5ee157",
+      "status": "ai-verified"
+    },
+    "project.history": {
+      "text": "Versiones",
+      "source": "f89ea270",
+      "status": "ai-verified"
+    },
+    "project.share": {
+      "text": "Compartir",
+      "source": "bbedc70e",
+      "status": "ai-verified"
+    },
+    "project.opening": {
+      "text": "Primera frase",
+      "source": "ab804877",
+      "status": "ai-verified"
+    },
+    "project.first": {
+      "text": "Limpiamos la playa junto a las dunas.",
+      "source": "c93606df",
+      "status": "ai-verified"
+    },
+    "project.second": {
+      "text": "Con la marea baja buscamos basura en la orilla.",
+      "source": "1434d28b",
+      "status": "ai-verified"
+    },
+    "project.closing": {
+      "text": "Conclusión",
+      "source": "89db2ad8",
+      "status": "ai-verified"
+    },
+    "project.third": {
+      "text": "Encontramos basura a lo largo del camino.",
+      "source": "4e4ccfcf",
+      "status": "ai-verified"
+    },
+    "project.fourth": {
+      "text": "Necesitamos otra papelera cerca de las dunas.",
+      "source": "991d8513",
+      "status": "ai-verified"
+    },
+    "project.addTable": {
+      "text": "Añadir el recuento al informe",
+      "source": "eb444978",
+      "status": "ai-verified"
+    },
+    "project.bottles": {
+      "text": "Botellas",
+      "source": "0acb0c16",
+      "status": "ai-verified"
+    },
+    "project.bags": {
+      "text": "Bolsas de plástico",
+      "source": "e76d82ec",
+      "status": "ai-verified"
+    },
+    "project.total": {
+      "text": "Total de objetos",
+      "source": "8329046b",
+      "status": "ai-verified"
+    },
+    "project.chart": {
+      "text": "Mostrar un gráfico de barras",
+      "source": "dc8c8a09",
+      "status": "ai-verified"
+    },
+    "project.addImage": {
+      "text": "Añadir la foto de la duna",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "project.alt": {
+      "text": "Una duna junto al mar",
+      "source": "3f08c4fd",
+      "status": "ai-verified"
+    },
+    "project.mono": {
+      "text": "Blanco y negro",
+      "source": "2944c285",
+      "status": "ai-verified"
+    },
+    "project.zoom": {
+      "text": "Recortar la parte central",
+      "source": "badcd08b",
+      "status": "ai-verified"
+    },
+    "project.addAudio": {
+      "text": "Añadir un sonido simulado de olas",
+      "source": "a7b019c5",
+      "status": "ai-verified"
+    },
+    "project.length": {
+      "text": "Duración del fragmento en segundos",
+      "source": "8bba5f0a",
+      "status": "ai-verified"
+    },
+    "project.level": {
+      "text": "Volumen (%)",
+      "source": "ead4fe15",
+      "status": "ai-verified"
+    },
+    "project.play": {
+      "text": "Reproducir el fragmento",
+      "source": "7892731c",
+      "status": "ai-verified"
+    },
+    "project.stop": {
+      "text": "Detener la reproducción",
+      "source": "19b81a94",
+      "status": "ai-verified"
+    },
+    "project.unavailable": {
+      "text": "Aquí no se puede reproducir sonido.",
+      "source": "b121da54",
+      "status": "ai-verified"
+    },
+    "project.slide": {
+      "text": "Diapositiva",
+      "source": "6bb4c117",
+      "status": "ai-verified"
+    },
+    "project.results": {
+      "text": "Resultados",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "project.empty": {
+      "text": "Para ilustrar los resultados, añade un recuento en la tabla o una foto.",
+      "source": "0bf37e83",
+      "status": "ai-verified"
+    },
+    "project.revision": {
+      "text": "Última versión guardada",
+      "source": "1291fa55",
+      "status": "ai-verified"
+    },
+    "project.version": {
+      "text": "Ver una versión guardada",
+      "source": "924797a6",
+      "status": "ai-verified"
+    },
+    "project.restore": {
+      "text": "Restaurar como versión nueva",
+      "source": "5fa2e413",
+      "status": "ai-verified"
+    },
+    "project.warning": {
+      "text": "La restauración sustituye los cambios sin guardar. Las versiones guardadas anteriormente siguen disponibles. La configuración de uso compartido no cambia.",
+      "source": "47888d73",
+      "status": "ai-verified"
+    },
+    "project.grant": {
+      "text": "Permitir que un compañero de clase vea la última versión guardada",
+      "source": "d6c551b1",
+      "status": "ai-verified"
+    },
+    "project.guest": {
+      "text": "Lo que ve tu compañero",
+      "source": "abf8637d",
+      "status": "ai-verified"
+    },
+    "project.private": {
+      "text": "El acceso está desactivado. Tu compañero no puede abrir el informe aquí.",
+      "source": "906ae697",
+      "status": "ai-verified"
+    },
+    "project.rights": {
+      "text": "Tu compañero puede leer cada nueva versión que guardes. Los borradores y las versiones anteriores siguen siendo privados. Revocar el acceso no borra las copias ya hechas.",
+      "source": "675d9390",
+      "status": "ai-verified"
+    },
+    "project.save": {
+      "text": "Guardar versión",
+      "source": "9256c289",
+      "status": "ai-verified"
+    },
+    "project.interrupt": {
+      "text": "Simular una interrupción al guardar",
+      "source": "fe84ac82",
+      "status": "ai-verified"
+    },
+    "project.resume": {
+      "text": "Reanudar el guardado",
+      "source": "16a029bb",
+      "status": "ai-verified"
+    },
+    "project.saved": {
+      "text": "Versión guardada en este ejemplo.",
+      "source": "b01ee34d",
+      "status": "ai-verified"
+    },
+    "project.edited": {
+      "text": "El borrador ha cambiado.",
+      "source": "7b081e91",
+      "status": "ai-verified"
+    },
+    "project.interrupted": {
+      "text": "Se ha interrumpido el guardado. Tu borrador está en espera. La versión anterior sigue disponible.",
+      "source": "e3ec6449",
+      "status": "ai-verified"
+    },
+    "project.restored": {
+      "text": "Se ha recuperado el contenido anterior en una versión nueva.",
+      "source": "9d8d8b01",
+      "status": "ai-verified"
+    },
+    "project.draft": {
+      "text": "Tu borrador",
+      "source": "931ad336",
+      "status": "ai-verified"
+    },
+    "project.tools": {
+      "text": "Activa JavaScript para probar las herramientas. El informe de abajo usa las cifras del ejemplo.",
+      "source": "5db91652",
+      "status": "ai-verified"
+    },
+    "project.sentence": {
+      "text": "Añade una frase solo con detalles inventados. No introduzcas datos personales.",
+      "source": "f2374f9e",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Propuesta de diseño",
       "source": "29e39e3f",

@@ -907,6 +907,286 @@
       "source": "d6238cba",
       "status": "ai-verified"
     },
+    "project.label": {
+      "text": "Interaktiver Entwurf",
+      "source": "d11dc335",
+      "status": "ai-verified"
+    },
+    "project.title": {
+      "text": "Ein Bericht, ein Projekt",
+      "source": "3aed2fd0",
+      "status": "ai-verified"
+    },
+    "project.intro": {
+      "text": "Schreibe einen Bericht, zähle deine Funde am Strand und stelle die Ergebnisse vor. Warum für jeden Schritt eine andere App öffnen?",
+      "source": "ee3590ff",
+      "status": "ai-verified"
+    },
+    "project.scope": {
+      "text": "Dieses Beispiel verwendet erfundene Daten. Nichts wird verschickt oder auf dem Datenträger gespeichert. Beim Neuladen gehen deine Änderungen verloren.",
+      "source": "49f067c0",
+      "status": "ai-verified"
+    },
+    "project.evidence": {
+      "text": "In einem separaten Testabbild von Baryon OS kann „Dateien“ geschützten Text speichern und mit Erlaubnis eine frühere Version wiederherstellen. Der kombinierte Editor unten ist ein Beispiel auf der Website. Diese Werkzeuge auch auf dem Desktop für den Alltag zu vereinen, bleibt ein Ziel.",
+      "source": "d738c333",
+      "status": "ai-verified"
+    },
+    "project.name": {
+      "text": "Strand aufräumen",
+      "source": "26a51480",
+      "status": "ai-verified"
+    },
+    "project.tool": {
+      "text": "Wähle ein Werkzeug",
+      "source": "ced6bf7b",
+      "status": "ai-verified"
+    },
+    "project.text": {
+      "text": "Schreiben",
+      "source": "3f00927a",
+      "status": "ai-verified"
+    },
+    "project.table": {
+      "text": "Tabelle und Diagramm",
+      "source": "cc517aa8",
+      "status": "ai-verified"
+    },
+    "project.image": {
+      "text": "Foto",
+      "source": "d84eebad",
+      "status": "ai-verified"
+    },
+    "project.audio": {
+      "text": "Ton",
+      "source": "46124e02",
+      "status": "ai-verified"
+    },
+    "project.slides": {
+      "text": "Präsentation",
+      "source": "5d5ee157",
+      "status": "ai-verified"
+    },
+    "project.history": {
+      "text": "Versionen",
+      "source": "f89ea270",
+      "status": "ai-verified"
+    },
+    "project.share": {
+      "text": "Freigabe",
+      "source": "bbedc70e",
+      "status": "ai-verified"
+    },
+    "project.opening": {
+      "text": "Erster Satz",
+      "source": "ab804877",
+      "status": "ai-verified"
+    },
+    "project.first": {
+      "text": "Wir haben den Strand neben den Dünen aufgeräumt.",
+      "source": "c93606df",
+      "status": "ai-verified"
+    },
+    "project.second": {
+      "text": "Bei Ebbe haben wir das Ufer nach Müll abgesucht.",
+      "source": "1434d28b",
+      "status": "ai-verified"
+    },
+    "project.closing": {
+      "text": "Fazit",
+      "source": "89db2ad8",
+      "status": "ai-verified"
+    },
+    "project.third": {
+      "text": "Wir haben am Weg Müll gefunden.",
+      "source": "4e4ccfcf",
+      "status": "ai-verified"
+    },
+    "project.fourth": {
+      "text": "Wir brauchen einen weiteren Mülleimer bei den Dünen.",
+      "source": "991d8513",
+      "status": "ai-verified"
+    },
+    "project.addTable": {
+      "text": "Zählergebnis in den Bericht einfügen",
+      "source": "eb444978",
+      "status": "ai-verified"
+    },
+    "project.bottles": {
+      "text": "Flaschen",
+      "source": "0acb0c16",
+      "status": "ai-verified"
+    },
+    "project.bags": {
+      "text": "Plastiktüten",
+      "source": "e76d82ec",
+      "status": "ai-verified"
+    },
+    "project.total": {
+      "text": "Anzahl der Fundstücke",
+      "source": "8329046b",
+      "status": "ai-verified"
+    },
+    "project.chart": {
+      "text": "Balkendiagramm anzeigen",
+      "source": "dc8c8a09",
+      "status": "ai-verified"
+    },
+    "project.addImage": {
+      "text": "Dünenfoto einfügen",
+      "source": "04053fa1",
+      "status": "ai-verified"
+    },
+    "project.alt": {
+      "text": "Eine Düne am Meer",
+      "source": "3f08c4fd",
+      "status": "ai-verified"
+    },
+    "project.mono": {
+      "text": "Schwarz-Weiß",
+      "source": "2944c285",
+      "status": "ai-verified"
+    },
+    "project.zoom": {
+      "text": "Auf die Mitte zuschneiden",
+      "source": "badcd08b",
+      "status": "ai-verified"
+    },
+    "project.addAudio": {
+      "text": "Simuliertes Wellenrauschen hinzufügen",
+      "source": "a7b019c5",
+      "status": "ai-verified"
+    },
+    "project.length": {
+      "text": "Cliplänge in Sekunden",
+      "source": "8bba5f0a",
+      "status": "ai-verified"
+    },
+    "project.level": {
+      "text": "Lautstärke (%)",
+      "source": "ead4fe15",
+      "status": "ai-verified"
+    },
+    "project.play": {
+      "text": "Clip abspielen",
+      "source": "7892731c",
+      "status": "ai-verified"
+    },
+    "project.stop": {
+      "text": "Wiedergabe stoppen",
+      "source": "19b81a94",
+      "status": "ai-verified"
+    },
+    "project.unavailable": {
+      "text": "Die Tonwiedergabe ist hier nicht verfügbar.",
+      "source": "b121da54",
+      "status": "ai-verified"
+    },
+    "project.slide": {
+      "text": "Folie",
+      "source": "6bb4c117",
+      "status": "ai-verified"
+    },
+    "project.results": {
+      "text": "Ergebnisse",
+      "source": "219c4a6c",
+      "status": "ai-verified"
+    },
+    "project.empty": {
+      "text": "Trage die Anzahl in die Tabelle ein oder füge ein Foto hinzu, um die Ergebnisse zu veranschaulichen.",
+      "source": "0bf37e83",
+      "status": "ai-verified"
+    },
+    "project.revision": {
+      "text": "Zuletzt gespeicherte Version",
+      "source": "1291fa55",
+      "status": "ai-verified"
+    },
+    "project.version": {
+      "text": "Gespeicherte Version ansehen",
+      "source": "924797a6",
+      "status": "ai-verified"
+    },
+    "project.restore": {
+      "text": "Als neue Version wiederherstellen",
+      "source": "5fa2e413",
+      "status": "ai-verified"
+    },
+    "project.warning": {
+      "text": "Beim Wiederherstellen gehen ungespeicherte Änderungen verloren. Frühere Speicherstände bleiben verfügbar. Die Freigabeeinstellungen bleiben gleich.",
+      "source": "47888d73",
+      "status": "ai-verified"
+    },
+    "project.grant": {
+      "text": "Jemandem aus deiner Klasse die zuletzt gespeicherte Version zeigen",
+      "source": "d6c551b1",
+      "status": "ai-verified"
+    },
+    "project.guest": {
+      "text": "Was die Person aus deiner Klasse sieht",
+      "source": "abf8637d",
+      "status": "ai-verified"
+    },
+    "project.private": {
+      "text": "Der Zugriff ist deaktiviert. Die Person aus deiner Klasse kann den Bericht hier nicht öffnen.",
+      "source": "906ae697",
+      "status": "ai-verified"
+    },
+    "project.rights": {
+      "text": "Die Person aus deiner Klasse kann jede neu gespeicherte Version lesen. Entwürfe und ältere Versionen bleiben privat. Wenn du den Zugriff beendest, bleiben bereits erstellte Kopien erhalten.",
+      "source": "675d9390",
+      "status": "ai-verified"
+    },
+    "project.save": {
+      "text": "Version speichern",
+      "source": "9256c289",
+      "status": "ai-verified"
+    },
+    "project.interrupt": {
+      "text": "Unterbrechung beim Speichern simulieren",
+      "source": "fe84ac82",
+      "status": "ai-verified"
+    },
+    "project.resume": {
+      "text": "Speichern fortsetzen",
+      "source": "16a029bb",
+      "status": "ai-verified"
+    },
+    "project.saved": {
+      "text": "In diesem Beispiel gespeichert.",
+      "source": "b01ee34d",
+      "status": "ai-verified"
+    },
+    "project.edited": {
+      "text": "Der Entwurf hat sich geändert.",
+      "source": "7b081e91",
+      "status": "ai-verified"
+    },
+    "project.interrupted": {
+      "text": "Das Speichern wurde unterbrochen. Dein Entwurf wartet. Die vorherige Version ist weiterhin verfügbar.",
+      "source": "e3ec6449",
+      "status": "ai-verified"
+    },
+    "project.restored": {
+      "text": "Der frühere Inhalt ist als neue Version wieder da.",
+      "source": "9d8d8b01",
+      "status": "ai-verified"
+    },
+    "project.draft": {
+      "text": "Dein Entwurf",
+      "source": "931ad336",
+      "status": "ai-verified"
+    },
+    "project.tools": {
+      "text": "Aktiviere JavaScript, um die Werkzeuge auszuprobieren. Der Bericht unten verwendet die Beispielzahlen.",
+      "source": "5db91652",
+      "status": "ai-verified"
+    },
+    "project.sentence": {
+      "text": "Füge einen Satz mit rein erfundenen Angaben hinzu. Gib keine persönlichen Daten ein.",
+      "source": "f2374f9e",
+      "status": "ai-verified"
+    },
     "org.label": {
       "text": "Entwurf",
       "source": "29e39e3f",
