@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "b76f785f08d57d4bfb325e2841273d2d9b7ac4ba",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/byuf-storage-1528",
+  "task": "Reuse verified BYUF parts during project changes (#1528)",
+  "previous_score": 49,
+  "summary": "The format verifies historical bytes and active blocks before returning selected parts. The project broker reuses them for saves, renames and recovery. Synthetic KEY1 unseal requests fell from 11 to 10 on save and from 14 to 10 on restore. The dedicated Files profile passed 15 native VM starts. Ordinary desktop integration, large-project timing, hardware and product acceptance remain open. No score change."
+}
