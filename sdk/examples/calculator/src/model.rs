@@ -220,45 +220,75 @@ impl EditState {
         anchor: 0,
     };
 }
+// Keep the window stack bounded: one formula or three exact answers fit a
+// slot. A memory change always moves or leaves the history as a whole.
+const PER_SLOT: usize = 3;
+const MEMORY_SLOTS: usize = MEMORY_CAPACITY.div_ceil(PER_SLOT);
+#[derive(Clone, Copy, Debug)]
+enum Edit {
+    Formula(EditState),
+    Memory([Option<Answer>; PER_SLOT]),
+}
+impl Edit {
+    fn slots(&self) -> usize {
+        match self {
+            Self::Formula(_) => 1,
+            Self::Memory(_) => MEMORY_SLOTS,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct History {
-    entries: [EditState; UNDO_CAPACITY],
+    entries: [Edit; UNDO_CAPACITY],
     length: usize,
     cursor: usize,
 }
 impl History {
     const fn new() -> Self {
         Self {
-            entries: [EditState::EMPTY; UNDO_CAPACITY],
+            entries: [Edit::Formula(EditState::EMPTY); UNDO_CAPACITY],
             length: 0,
             cursor: 0,
         }
     }
-    fn record(&mut self, before: EditState) {
-        self.entries[self.cursor..].fill(EditState::EMPTY);
-        if self.cursor == UNDO_CAPACITY {
-            self.entries.copy_within(1..UNDO_CAPACITY, 0);
-            self.cursor -= 1;
+    fn reserve(&mut self, slots: usize) -> &mut [Edit] {
+        while self.cursor + slots > UNDO_CAPACITY {
+            let oldest = self.entries[0].slots();
+            self.entries.copy_within(oldest..self.cursor, 0);
+            self.cursor -= oldest;
         }
-        self.entries[self.cursor] = before;
-        self.cursor += 1;
+        let start = self.cursor;
+        self.cursor += slots;
         self.length = self.cursor;
+        self.entries[self.cursor..].fill(Edit::Formula(EditState::EMPTY));
+        &mut self.entries[start..self.cursor]
     }
-    fn restore(&mut self, mut current: EditState, redo: bool) -> Option<EditState> {
-        if redo {
-            if self.cursor == self.length {
-                return None;
-            }
-            core::mem::swap(&mut current, &mut self.entries[self.cursor]);
-            self.cursor += 1;
-        } else {
-            if self.cursor == 0 {
-                return None;
-            }
-            self.cursor -= 1;
-            core::mem::swap(&mut current, &mut self.entries[self.cursor]);
+    fn record_memory(&mut self, memory: &[Option<Answer>; MEMORY_CAPACITY]) {
+        for (entry, chunk) in self
+            .reserve(MEMORY_SLOTS)
+            .iter_mut()
+            .zip(memory.chunks(PER_SLOT))
+        {
+            let mut values = [None; PER_SLOT];
+            values[..chunk.len()].copy_from_slice(chunk);
+            *entry = Edit::Memory(values);
         }
-        Some(current)
+    }
+    fn step(&mut self, redo: bool, memory_only: bool) -> Option<&mut [Edit]> {
+        let index = if redo {
+            self.cursor
+        } else {
+            self.cursor.checked_sub(1)?
+        };
+        let entry = self.entries[..self.length].get(index)?;
+        if memory_only && matches!(entry, Edit::Formula(_)) {
+            return None;
+        }
+        let slots = entry.slots();
+        let start = if redo { index } else { self.cursor - slots };
+        self.cursor = if redo { start + slots } else { start };
+        Some(&mut self.entries[start..start + slots])
     }
 }
 
@@ -766,7 +796,7 @@ impl Model {
     }
     fn remember(&mut self, before: EditState) {
         if before != self.edit_state() {
-            self.history.record(before);
+            self.history.reserve(1)[0] = Edit::Formula(before);
         }
     }
     /// Leaving recall with a recalled formula in place turns that replacement
@@ -867,10 +897,48 @@ impl Model {
         self.changed();
     }
 
+    fn restore_edit(&mut self, redo: bool) -> bool {
+        let current = self.edit_state();
+        let Some(entries) = self.history.step(redo, self.history_focus.is_some()) else {
+            return false;
+        };
+        match &mut entries[0] {
+            Edit::Formula(state) => {
+                let state = core::mem::replace(state, current);
+                self.bytes = state.bytes;
+                self.length = state.length;
+                self.caret = state.caret;
+                self.anchor = state.anchor;
+                self.focus = 0;
+                // Restore formula edits, never a cached calculation.
+                self.current = false;
+            }
+            Edit::Memory(_) => {
+                for (entry, chunk) in entries.iter_mut().zip(self.memory.chunks_mut(PER_SLOT)) {
+                    let Edit::Memory(values) = entry else {
+                        unreachable!()
+                    };
+                    values[..chunk.len()].swap_with_slice(chunk);
+                }
+                self.memory_length = self.memory.iter().take_while(|v| v.is_some()).count();
+                if self.history_focus.is_some() {
+                    self.memory_moved(0);
+                }
+                self.damage.full = true;
+            }
+        }
+        self.pressed = None;
+        self.notice = Notice::None;
+        self.changed();
+        true
+    }
+
     /// An expression without an answer leaves the memory as it is and says why.
     fn memory_command(&mut self, command: Command) {
+        let before = self.memory;
         let result = match command {
             Command::MemoryClear => {
+                self.memory.fill(None);
                 self.memory_length = 0;
                 Ok(())
             }
@@ -902,6 +970,10 @@ impl Model {
             }
             self.notice = notice;
         } else {
+            if self.memory != before {
+                self.leave_recall();
+                self.history.record_memory(&before);
+            }
             self.notice = Notice::None;
             if self.history_focus.is_some() && self.memory_open {
                 self.memory_moved(0);
@@ -965,13 +1037,20 @@ impl Model {
                 }
                 return;
             }
+            Command::Undo | Command::Redo if self.memory_open => {
+                self.restore_edit(command == Command::Redo);
+                return;
+            }
             Command::Activate if self.memory_open => return self.memory_activate(row),
             Command::Delete | Command::Backspace
                 if self.memory_open && row < self.memory_length =>
             {
                 let index = self.memory_length - 1 - row;
+                self.leave_recall();
+                self.history.record_memory(&self.memory);
                 self.memory.copy_within(index + 1.., index);
                 self.memory_length -= 1;
+                self.memory[self.memory_length] = None;
                 self.memory_moved(row);
                 self.damage.full = true;
                 return self.changed();
@@ -1151,21 +1230,7 @@ impl Model {
                 } else {
                     self.leave_recall();
                 }
-                if let Some(state) = self
-                    .history
-                    .restore(self.edit_state(), command == Command::Redo)
-                {
-                    self.bytes = state.bytes;
-                    self.length = state.length;
-                    self.caret = state.caret;
-                    self.anchor = state.anchor;
-                    self.focus = 0;
-                    self.pressed = None;
-                    // History restores formula edits, never a cached calculation.
-                    self.current = false;
-                    self.notice = Notice::None;
-                    self.changed();
-                } else if recalling {
+                if !self.restore_edit(command == Command::Redo) && recalling {
                     self.changed();
                 }
             }
@@ -1483,7 +1548,7 @@ impl Model {
                 Command::Insert(byte)
             }
         };
-        // One press removes one value of the memory: that has no undo.
+        // One press removes one value from memory.
         if event.action == KeyAction::Repeat
             && self.history_focus.is_some()
             && self.memory_open
