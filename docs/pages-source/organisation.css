@@ -68,3 +68,19 @@
     order: -1;
   }
 }
+
+/* Keep the explanation within the height of the towers on short desktops. */
+@media (min-width: 64em) and (max-height: 60em) {
+  .bridge:has(.org-guide):not(:has(+ details[open])) {
+    grid-template-columns: 1fr 3fr 1fr;
+  }
+  .bridge:has(.org-guide):not(:has(+ details[open])) :is(.before, .after) {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .bridge .org-guide {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+}
