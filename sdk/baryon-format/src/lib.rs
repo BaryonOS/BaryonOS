@@ -244,12 +244,8 @@ fn inflate(d: &[u8], n: usize) -> Result<Bytes> {
     }
     Ok(out)
 }
-fn decrypt(key: &Secret, aad: &[u8], mut d: Bytes, n: usize) -> Result<Bytes> {
-    Ok(Zeroizing::new(
-        decrypt_in_place(key, aad, &mut d, n)?.to_vec(),
-    ))
-}
-fn decrypt_in_place<'a>(key: &Secret, aad: &[u8], d: &'a mut Bytes, n: usize) -> Result<&'a [u8]> {
+// Borrow only from zeroizing storage, including on authentication failure.
+fn decrypt_in_place<'a>(key: &Secret, aad: &[u8], d: &'a mut [u8], n: usize) -> Result<&'a [u8]> {
     // Unused bytes in the final sector must be zero, so nothing can be hidden there.
     check(d[n..d.len().min(span(n, false))].iter().all(|&b| b == 0))?;
     let nonce = Nonce::from(bytes::<12>(d, 0));
@@ -599,11 +595,11 @@ impl Project {
         let mut aad = [0; 64];
         aad[..32].copy_from_slice(&self.header);
         aad[32..].copy_from_slice(&r.0[..32]);
+        let payload = decrypt_in_place(&key, &aad, &mut data, r.stored())?;
         let out = if r.0[2] == 1 {
-            let compressed = decrypt_in_place(&key, &aad, &mut data, r.stored())?;
-            inflate(compressed, r.plain())?
+            inflate(payload, r.plain())?
         } else {
-            decrypt(&key, &aad, data, r.stored())?
+            Zeroizing::new(payload.to_vec())
         };
         check(out.len() == r.plain())?;
         Ok(out)
