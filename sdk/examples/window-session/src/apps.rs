@@ -36,9 +36,15 @@ impl AppSlot {
 }
 
 /// Whether the kernel starts this app again after it ended (`window_reopen.rs`).
-/// shortcut: Files and Sheets stay out until the volume service accepts a new process.
-pub const fn opens_again(index: usize) -> bool {
-    matches!(index, 1 | 2 | 4)
+/// Files also needs fresh links to the project service in images that include it.
+pub const fn opens_again(index: usize, active_count: usize) -> bool {
+    // Only the manifest with Sheets (slot 3) links init to the volume
+    // service for process replacement. The two-app image has no such link.
+    match index {
+        0 => active_count > 3 && !cfg!(feature = "project-keys"),
+        1..=4 => index < active_count,
+        _ => false,
+    }
 }
 
 /// Maximum app records in WINCOMP1. Capacity does not mean installed apps.

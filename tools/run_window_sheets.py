@@ -45,10 +45,10 @@ CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
-    "sheets closed": "6aaf95acd20c4249",  # Spreadsheets is closed. Restart to use it.
+    "sheets closed": "17066aecd94fca8f",  # Spreadsheets is closed. Restart to use it.
 }
 files.SAYS.update(SAYS)
-FIRST, SECOND, THIRD = b"a,b\n1,2", b"a,b\n7,2", b"a,b\n8,2"
+FIRST, SECOND, THIRD, FOURTH = (b"a,b\n%d,2" % n for n in (1, 7, 8, 9))
 OTHER = 1, b"meer.csv", b"c,d\n3,4"
 
 
@@ -71,6 +71,14 @@ class Desktop(files.Desktop):
             self.edge("tab", True)
             self.edge("tab", False)
         self.edge("alt", False)
+
+    def open(self, name: str, starts: int) -> None:
+        """Search finds the app that ended and starts it, as the start with this number."""
+        for keys in (("f3",), name, ("ret",)):
+            self.keys(*keys)
+            time.sleep(1)
+        self.until(f"a new {name}", lambda: self.serial().count(b"WINDOW:APP_START_PID:") == starts)
+        time.sleep(2)  # it comes to the front
 
     def cells(self) -> bytes:
         return files.lit(self.frame(), CELLS)
@@ -144,7 +152,7 @@ def make(d: Desktop) -> bytes:
     return d.settled("the table in Sheets", lambda _: True)
 
 
-def works(start) -> None:
+def works(start, *, reopen: bool = False) -> None:
     with start("make", None) as d:
         opened = make(d)
         d.keys("down", "7", "ret")
@@ -192,6 +200,24 @@ def works(start) -> None:
         d.says("opened")
         d.open_in_sheets("sheets closed")
         d.saved(THIRD, SECOND, FIRST)
+        if reopen:
+            d.open("sheets", 1)  # without a table
+            d.window(2)  # back to Files
+            d.open_in_sheets("opened in sheets")
+            d.settled("the table in the new process", lambda _: True)
+            d.keys("down", "9", "ret", "ctrl+s")
+            d.saved(FOURTH, THIRD, SECOND, newest=4)
+            d.keys("alt+f4")
+            time.sleep(1)
+            d.keys("alt+f4")
+            d.open("files", 2)
+            d.until("the file in the new list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
+            d.keys("tab", "tab", "tab", "tab", "ret")
+            d.says("opened")
+            d.keys("5", "ctrl+s")
+            d.saved(b"5" + FOURTH, FOURTH, THIRD, newest=5)
+            d.stop()
+            return
         image = d.stop()
     with start("a second table", image) as d:
         d.up()
@@ -300,15 +326,20 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=120, help="seconds per start")
+    parser.add_argument("--reopen", action="store_true",
+                        help="After closing Sheets, reopen Sheets and Files and save from each.")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
     if feature not in CASES or manifest.get("source_sha256") != source_hash():
         raise SystemExit(f"Build {', '.join(CASES)} from this source first")
+    if args.reopen and feature != FEATURE:
+        parser.error("--reopen requires the product desktop")
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    path = BUILD / f"window-sheets-{feature}-report.json"
+    variant = "-reopen" if args.reopen else ""
+    path = BUILD / f"window-sheets-{feature}{variant}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
     root = private_path(BUILD / "run" / ("window-sheets-" + uuid.uuid4().hex))
     root.mkdir(parents=True)
@@ -328,7 +359,11 @@ def main() -> int:
         return running
 
     try:
-        CASES[feature](start)
+        if args.reopen:
+            report["scope"] = "Cold reopen, then save from new Sheets and Files processes."
+            works(start, reopen=True)
+        else:
+            CASES[feature](start)
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"

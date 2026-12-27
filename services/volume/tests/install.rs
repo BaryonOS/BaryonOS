@@ -419,7 +419,7 @@ fn install_requests_are_validated_field_by_field() {
         &[],
     );
     assert_eq!(
-        shape(&Header::new(wire::END_GRANT + 1, 1, EPOCH, 0), &[], 0),
+        shape(&Header::new(wire::STARTED + 1, 1, EPOCH, 0), &[], 0),
         Err(Status::NoSys)
     );
 }

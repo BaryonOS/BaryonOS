@@ -490,6 +490,11 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
     }
 }
 
+const CLIENT_READ_ONLY: bool = cfg!(any(
+    feature = "test-system-recover",
+    feature = "test-window-session-readonly-mode"
+));
+
 /// The volume service with its disk ranges, the key service, and Files as their client.
 fn storage(s: &State) {
     // Issue 1623: on a disk that also holds the update store, both grants lie in
@@ -557,15 +562,7 @@ fn storage(s: &State) {
         put(s, VOLUME, 96, send);
         put(s, VOLUME, 136, receive);
     }
-    put(
-        s,
-        MATERIAL,
-        112,
-        u64::from(cfg!(any(
-            feature = "test-system-recover",
-            feature = "test-window-session-readonly-mode"
-        ))),
-    );
+    put(s, MATERIAL, 112, u64::from(CLIENT_READ_ONLY));
     // Read both mode words back from the live process images, not from the
     // manifest constants. Material refuses a word 112 above 1 at bootstrap.
     #[cfg(feature = "test-window-session-readonly-mode")]

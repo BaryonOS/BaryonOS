@@ -16,21 +16,20 @@ use super::{
 const STARTED: u64 = 752;
 
 /// What one start needs at most while it runs.
-const ENDPOINTS: usize = 3;
-const NODES: usize = 16;
+const ENDPOINTS: usize = 4;
+const NODES: usize = 20;
 
-/// Files (place 0) and the document apps, now Sheets, hold a link with the volume service, and that service knows only the
-/// process of the start. They cannot open a document again yet, so they do not start. The
-/// test image with the assist broker uses `STARTED` on the page of the compositor itself.
+/// shortcut: with the project service, Files (place 0) does not start again until that service
+/// accepts its new process too. The test image with the assist broker uses `STARTED` on the
+/// page of the compositor itself.
 fn reopens(place: usize) -> bool {
-    #[cfg(all(
-        feature = "native-window-session-net",
-        not(feature = "test-window-session-net-resolve")
-    ))]
-    if documents::linked(place) {
-        return false;
-    }
-    place != 0 && !cfg!(feature = "test-window-session-assist")
+    (!matches!(place, 0 | 3)
+        || cfg!(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        )))
+        && (place != 0 || !cfg!(feature = "test-window-session-projects"))
+        && !cfg!(feature = "test-window-session-assist")
 }
 
 /// TEST only: the time that each part of a start takes.
@@ -100,6 +99,14 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     {
         return Err(-8);
     }
+    // The volume service still has the old process of a document app, or cannot take one.
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if documents::linked(place) && !documents::vacant(s, e, place) {
+        return Err(-8);
+    }
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
     let comp = r.pids[0];
     for from in [r.registry_root, r.compositor_control] {
@@ -161,6 +168,14 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     app_page(s, place, registry, control);
     app_picture(s, place);
     app_authority(place);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if documents::linked(place) {
+        documents::connect(s, place);
+        volume::reopened(s, slot);
+    }
     let (control_at, pid_at) = init_words(place);
     for (at, value) in [
         (control_at, init_control),

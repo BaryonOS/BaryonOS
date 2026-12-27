@@ -2396,9 +2396,6 @@
   "sheets_saving_compact": {
    "text": "Spreadsheets is busy with a file."
   },
-  "sheets_closed": {
-   "text": "Spreadsheets is closed. Restart to use it."
-  },
   "sheets_closed_compact": {
    "text": "Spreadsheets is closed."
   },
