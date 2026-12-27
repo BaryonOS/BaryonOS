@@ -64,6 +64,7 @@ pub const STICKY: u32 = 70;
 pub const WINDOW_MENU: u32 = 800;
 /// Five rows in the order of the window menu.
 pub const WINDOW_MENU_ITEM: u32 = 801;
+pub const WINDOW_MENU_HINT: u32 = 806;
 pub const NOTIFICATIONS: u32 = 810;
 pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
@@ -250,6 +251,16 @@ impl Scene {
                     label,
                     description,
                     bounds: rect(self.window_menu_row(index))?,
+                    ..Node::default()
+                })?;
+            }
+            for (index, (label, area)) in self.window_menu_hints().enumerate() {
+                out.push(Node {
+                    id: WINDOW_MENU_HINT + index as u32,
+                    parent: WINDOW_MENU,
+                    role: Role::Text,
+                    label,
+                    bounds: rect(area)?,
                     ..Node::default()
                 })?;
             }

@@ -3848,16 +3848,27 @@ impl Scene {
                 );
             }
         }
-        let (x, y) = (
-            r.x + 20 * s as i32,
-            r.y + ((20 + 5 * self.shell.row(s)) * s) as i32,
-        );
-        c.text(x, y, UI.move_window, small, p.muted);
-        if resizable(self.window_menu_target) {
-            let x = x + (small.measure(UI.move_window) + 16 * s) as i32;
-            c.text(x, y, UI.size_window, small, p.muted);
+        for (text, area) in self.window_menu_hints() {
+            c.text(area.x, area.y, text, small, p.muted);
         }
     }
+
+    fn window_menu_hints(&self) -> impl Iterator<Item = (&'static str, Rect)> {
+        let s = self.scale;
+        let r = self.window_menu_bounds();
+        let small = self.shell.font(Size::Small, Weight::Regular, s);
+        let mut x = r.x + 20 * s as i32;
+        let y = r.y + ((20 + 5 * self.shell.row(s)) * s) as i32;
+        let size = resizable(self.window_menu_target).then_some(UI.size_window);
+        core::iter::once(UI.move_window)
+            .chain(size)
+            .map(move |text| {
+                let area = Rect::new(x, y, small.measure(text), small.height());
+                x += (area.width + 16 * s) as i32;
+                (text, area)
+            })
+    }
+
     fn render_palette(&self, c: &mut Canvas<'_>) {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
             return;

@@ -655,6 +655,13 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
         scene.palette_key(space, &mut damage).unwrap();
         let body = round_trip(&scene);
         let menu = scene.window_menu_bounds();
+        let hints = nodes(&scene);
+        for (i, label) in [UI.move_window, UI.size_window].into_iter().enumerate() {
+            let hint = find(&hints, sem1::WINDOW_MENU_HINT + i as u32).unwrap();
+            assert_eq!(hint.label, label);
+            assert_eq!(hint.parent, sem1::WINDOW_MENU);
+            assert_eq!(hint.role, Role::Text);
+        }
         let labels = [
             UI.minimize_window,
             UI.arrange_windows,
