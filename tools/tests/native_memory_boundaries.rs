@@ -1,7 +1,9 @@
-//! Standalone Linux/x86-64 test of the actual kernel intrinsics, including
+//! Standalone Linux/x86-64 test of the actual kernel and SDK intrinsics, including
 //! inaccessible guard pages. No host disk/device access or external crates.
 #![deny(unsafe_op_in_unsafe_fn)]
-#[path = "../../kernel/src/memory.rs"]
+#[cfg_attr(not(sdk_memory), path = "../../kernel/src/memory.rs")]
+#[cfg_attr(sdk_memory, path = "../../sdk/examples/system/src/support.rs")]
+#[cfg_attr(sdk_memory, allow(dead_code))]
 mod memory;
 use core::{arch::asm, ptr};
 use std::ffi::c_void;
@@ -161,7 +163,36 @@ fn comparison_first_byte_unsigned_lexicographic_and_word_tail_boundaries() {
     }
 }
 #[test]
-fn copy_compare_df_is_cleared_before_return_even_from_deliberate_std_trampoline() {
+fn fill_exact_ends_canaries_low_byte_and_original_pointer() {
+    let page = Guarded::new();
+    for n in (0..=129).chain([511, 512, 513, 4095, 4096]) {
+        for value in [-1, 0, 0x1234] {
+            for at in [0, 4096 - n] {
+                // SAFETY: Only the middle page is accessed. At zero length the
+                // destination may point just beyond it and must not be touched.
+                unsafe {
+                    let p = page.start().add(at);
+                    let canary = !(value as u8);
+                    for i in 0..4096 {
+                        page.start().add(i).write_volatile(canary);
+                    }
+                    assert_eq!(memory::memset(p.cast(), value, n), p.cast());
+                    for i in 0..4096 {
+                        let expected = if (at..at + n).contains(&i) {
+                            value as u8
+                        } else {
+                            canary
+                        };
+                        assert_eq!(page.start().add(i).read_volatile(), expected);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn copy_and_fill_df_is_cleared_before_return_even_from_deliberate_std_trampoline() {
     let source = [0x73u8; 40];
     let mut output = [0; 40];
     for n in [0, 1, 7, 8, 9, 32, 33] {
@@ -178,7 +209,29 @@ fn copy_compare_df_is_cleared_before_return_even_from_deliberate_std_trampoline(
         assert_eq!(returned, output.as_mut_ptr());
         assert_eq!(flags & (1 << 10), 0);
         equal(source.as_ptr(), output.as_ptr(), n);
+
+        let (flags, returned): (u64, *mut u8);
+        // SAFETY: As above. The same range is writable for the low byte of 0x15a.
+        unsafe {
+            asm!("std", "call {routine}", "pushfq", "pop r8", "cld",
+                routine = sym memory::memset,
+                in("rdi") output.as_mut_ptr(), in("esi") 0x15a_i32, in("rdx") n,
+                lateout("rax") returned, lateout("r8") flags, clobber_abi("C"));
+        }
+        assert_eq!(returned, output.as_mut_ptr());
+        assert_eq!(flags & (1 << 10), 0);
+        assert!(output[..n].iter().all(|&b| b == 0x5a));
+    }
+}
+
+// Only the kernel comparison promises to accept an entry with DF set.
+#[cfg(not(sdk_memory))]
+#[test]
+fn kernel_compare_clears_df() {
+    let source = [0x73u8; 40];
+    for n in [0, 1, 7, 8, 9, 32, 33] {
         let (flags, compared): (u64, i32);
+        // SAFETY: Equal valid ranges, with DF restored before returning to Rust.
         unsafe {
             asm!("std", "call {routine}", "pushfq", "pop r8", "cld",
                 routine = sym memory::memcmp,

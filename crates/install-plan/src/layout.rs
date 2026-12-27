@@ -319,6 +319,13 @@ pub(crate) fn ends(capacity: u64) -> [Range<u64>; 2] {
     ]
 }
 
+// Revalidation visits every block of a blank target. Check whole words without
+// assuming alignment or skipping a final partial word.
+fn has_nonzero_byte(bytes: &[u8]) -> bool {
+    let (words, tail) = bytes.as_chunks::<8>();
+    words.iter().any(|word| u64::from_ne_bytes(*word) != 0) || tail.iter().any(|byte| *byte != 0)
+}
+
 /// What these sectors say about the disk. `go_on` hears how many were read.
 pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
     capacity: u64,
@@ -346,7 +353,7 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                 have.fill(0xff);
                 exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
             }
-            if !copy && (complete || have.iter().any(|byte| *byte != 0)) {
+            if !copy && (complete || has_nonzero_byte(have)) {
                 if capacity < MIN_TARGET_SECTORS {
                     return Ok(Classification::Unknown);
                 }
@@ -386,6 +393,21 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn has_nonzero_byte_checks_every_lane_and_tail_without_reading_padding() {
+        let mut bytes = [0xff; CHUNK * SECTOR + 2];
+        for n in [0, 1, 7, 8, 9, SECTOR, CHUNK * SECTOR - 1, CHUNK * SECTOR] {
+            let block = &mut bytes[1..1 + n];
+            block.fill(0);
+            assert!(!has_nonzero_byte(block));
+            for i in 0..n {
+                block[i] = 0x80;
+                assert!(has_nonzero_byte(block));
+                block[i] = 0;
+            }
+        }
+    }
 
     /// Written by hand from the UEFI specification and issue #1623, for the small
     /// layout of these tests. `tools/install_disk.py` reads the real one.
