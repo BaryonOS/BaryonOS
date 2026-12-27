@@ -142,6 +142,17 @@ class InstallCasesTests(unittest.TestCase):
             with self.subTest(case=case), self.assertRaises(ValueError):
                 ri.judge(case, self.run_dir / "target.img", log, "", self.store)
 
+    def test_firmware_copy_includes_the_last_sector(self):
+        target = self.make("installed")
+        original = self.run_dir / "target.img"
+        span = (ri.FIRST, install_disk.FIRMWARE)
+        ri.check_firmware(original, target, span)
+        with target.open("r+b") as file:
+            file.seek(sum(span) * 512 - 1)
+            file.write(b"\x01")
+        with self.assertRaisesRegex(ValueError, "firmware"):
+            ri.check_firmware(original, target, span)
+
     def test_a_cut_disk_is_not_installed(self):
         for case in ("cut-content", "cut-table", "cut-second-table", "foreign-byte"):
             with self.subTest(case=case):
@@ -216,9 +227,14 @@ class MediumTests(unittest.TestCase):
         def place(store, region, name):
             store[slots[region]] = {"d3": 1, "s3": 2}[name]
 
-        with unittest.mock.patch.object(ri.rpb, "place", side_effect=place):
-            medium, installed = ri.stores(bytes(3))
-        self.assertEqual(medium, bytes([0, 1, 2]))
+        def sign(env, store, image, version):
+            self.assertEqual((env, bytes(store), image, version), ({}, bytes([0, 1, 2]), b"efi", 3))
+            store[0] = 3
+
+        with unittest.mock.patch.object(ri.rpb, "place", side_effect=place), \
+                unittest.mock.patch.object(ri.service.medium, "sign_copy", side_effect=sign):
+            medium, installed = ri.stores({}, bytes(3), b"efi")
+        self.assertEqual(medium, bytes([3, 1, 2]))
         self.assertEqual(installed, bytes([1, 0, 0]))
 
 

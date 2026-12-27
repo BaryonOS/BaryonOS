@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "510019cbf7300182ecd28de85984ccd4d0ee73b6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/byuf-batch-1528",
+  "task": "Reuse authenticated BYUF buffers during project and snapshot reads (#1528)",
+  "previous_score": 49,
+  "summary": "The format decodes metadata and compressed blocks in zeroizing storage. Host tests recorded fewer allocations and a 449-byte increase in peak memory for one compressed text fixture. The protected Files profile passed 15 QEMU starts. No product timing, hardware acceptance or score change."
+}

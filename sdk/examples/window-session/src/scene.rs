@@ -182,6 +182,34 @@ struct Switcher {
     commit_on_alt_release: bool,
     pending_since: Option<u64>,
 }
+impl Switcher {
+    fn heading(self) -> &'static str {
+        if self.commit_on_alt_release {
+            UI.switch_window
+        } else {
+            UI.resume_work
+        }
+    }
+    fn hint(self) -> &'static str {
+        if self.selected.is_none() {
+            UI.no_windows
+        } else if self.commit_on_alt_release {
+            UI.switch_hint
+        } else {
+            UI.windows_hint
+        }
+    }
+    fn status(self, index: usize, retired: bool) -> &'static str {
+        if retired {
+            UI.switch_unavailable
+        } else if self.selected == Some(index) {
+            UI.switch_selected
+        } else {
+            UI.switch_open
+        }
+    }
+}
+
 const QUERY_BYTES: usize = 32;
 struct ProgramPalette {
     open: bool,
@@ -1375,6 +1403,17 @@ impl Scene {
             r.height + 2 * pad,
         )
     }
+    fn palette_field(&self, panel: Rect) -> Rect {
+        let s = self.scale;
+        let (small, body) = self.taller();
+        Rect::new(
+            panel.x + 24 * s as i32,
+            panel.y + ((48 + small) * s) as i32,
+            panel.width - 48 * s,
+            (32 + body) * s,
+        )
+    }
+
     fn palette_row(&self, index: usize) -> Option<Rect> {
         if !self.palette.open || index >= self.active_count || !self.palette_matches(index) {
             return None;
@@ -1878,7 +1917,7 @@ impl Scene {
             UI.app_is_busy
         } else {
             self.notification(0)
-                .map_or(UI.notifications, |(_, text)| text)
+                .map_or(UI.notifications, |notice| notice.text)
         }
     }
 
@@ -2257,7 +2296,7 @@ impl Scene {
     ) -> Result<bool, Invalid> {
         self.last_activity.get_or_insert(now);
         // Writing the key down takes longer than some timers. The shell itself
-        // ends this page after ten minutes and the wait for one answer.
+        // enforces the confirmed copy deadline and the wait for an answer.
         if self.shell.copies_recovery_key() {
             self.last_activity = Some(now);
         }
@@ -3679,11 +3718,7 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + 20 * s as i32,
-            if switcher.commit_on_alt_release {
-                UI.switch_window
-            } else {
-                UI.resume_work
-            },
+            switcher.heading(),
             small,
             p.text,
         );
@@ -3754,13 +3789,7 @@ impl Scene {
             c.text(
                 card.x + 16 * s as i32,
                 card.y + card.height as i32 - ((22 + small_more) * s) as i32,
-                if self.retired[index] {
-                    UI.switch_unavailable
-                } else if selected {
-                    UI.switch_selected
-                } else {
-                    UI.switch_open
-                },
+                switcher.status(index, self.retired[index]),
                 small,
                 p.muted,
             );
@@ -3768,17 +3797,33 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + r.height as i32 - ((42 + small_more) * s) as i32,
-            if switcher.selected.is_none() {
-                UI.no_windows
-            } else if switcher.commit_on_alt_release {
-                UI.switch_hint
-            } else {
-                UI.windows_hint
-            },
+            switcher.hint(),
             small,
             p.text,
         );
         Ok(())
+    }
+    /// Label, additional text and availability in both the menu and its SEM1 tree.
+    fn window_menu_labels(&self) -> [(&'static str, Option<&'static str>, bool); 5] {
+        let beside = self.beside(self.window_menu_target);
+        let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
+        let pair = if beside.is_ok_and(|(_, above)| above) {
+            UI.windows_above
+        } else {
+            UI.windows_beside
+        };
+        let focus = if self.mode == WorkspaceMode::Focus {
+            UI.show_windows
+        } else {
+            UI.focus_window
+        };
+        [
+            (UI.minimize_window, None, true),
+            (UI.arrange_windows, None, true),
+            (pair, Some(with), beside.is_ok()),
+            (focus, None, true),
+            (UI.close_window, None, true),
+        ]
     }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
@@ -3802,25 +3847,7 @@ impl Scene {
         );
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let body = self.shell.font(Size::Body, Weight::Regular, s);
-        let beside = self.beside(self.window_menu_target);
-        for (index, label) in [
-            UI.minimize_window,
-            UI.arrange_windows,
-            if beside.is_ok_and(|(_, above)| above) {
-                UI.windows_above
-            } else {
-                UI.windows_beside
-            },
-            if self.mode == WorkspaceMode::Focus {
-                UI.show_windows
-            } else {
-                UI.focus_window
-            },
-            UI.close_window,
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (index, (label, detail, enabled)) in self.window_menu_labels().into_iter().enumerate() {
             let row = self.window_menu_row(index);
             if index == self.window_menu_selected {
                 c.fill_rect(row, p.accent_soft);
@@ -3831,15 +3858,9 @@ impl Scene {
                 (row.height as i32 - body.height() as i32) / 2 + row.y,
                 label,
                 body,
-                if index == 2 && beside.is_err() {
-                    p.muted
-                } else {
-                    p.text
-                },
+                if enabled { p.text } else { p.muted },
             );
-            if index == 2 {
-                // Which window comes beside it, or why none does.
-                let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
+            if let Some(with) = detail {
                 let right = row.x + row.width as i32 - 12 * s as i32;
                 c.text(
                     right - small.measure(with) as i32,
@@ -3850,16 +3871,27 @@ impl Scene {
                 );
             }
         }
-        let (x, y) = (
-            r.x + 20 * s as i32,
-            r.y + ((20 + 5 * self.shell.row(s)) * s) as i32,
-        );
-        c.text(x, y, UI.move_window, small, p.muted);
-        if resizable(self.window_menu_target) {
-            let x = x + (small.measure(UI.move_window) + 16 * s) as i32;
-            c.text(x, y, UI.size_window, small, p.muted);
+        for (text, area) in self.window_menu_hints() {
+            c.text(area.x, area.y, text, small, p.muted);
         }
     }
+
+    fn window_menu_hints(&self) -> impl Iterator<Item = (&'static str, Rect)> {
+        let s = self.scale;
+        let r = self.window_menu_bounds();
+        let small = self.shell.font(Size::Small, Weight::Regular, s);
+        let mut x = r.x + 20 * s as i32;
+        let y = r.y + ((20 + 5 * self.shell.row(s)) * s) as i32;
+        let size = resizable(self.window_menu_target).then_some(UI.size_window);
+        core::iter::once(UI.move_window)
+            .chain(size)
+            .map(move |text| {
+                let area = Rect::new(x, y, small.measure(text), small.height());
+                x += (area.width + 16 * s) as i32;
+                (text, area)
+            })
+    }
+
     fn render_palette(&self, c: &mut Canvas<'_>) {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
             return;
@@ -3872,6 +3904,7 @@ impl Scene {
         let strong = self.shell.font(Size::Body, Weight::Semibold, s);
         let (small_more, body_more) = self.taller();
         let sign = self.shell.wide(20);
+        let field = self.palette_field(r);
         c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
             .expect("validated workspace scale and nonempty palette");
         c.rounded_rect(r, 12 * s, p.border);
@@ -3900,23 +3933,19 @@ impl Scene {
             p.muted,
         );
         c.symbol(
-            Rect::new(
-                r.x + 24 * s as i32,
-                r.y + ((50 + small_more) * s) as i32,
-                sign * s,
-                sign * s,
-            ),
+            Rect::new(field.x, field.y + 2 * s as i32, sign * s, sign * s),
             Symbol::Search,
             p.accent,
         );
         c.text(
-            r.x + ((36 + sign) * s) as i32,
-            r.y + ((48 + small_more) * s) as i32,
+            field.x + ((12 + sign) * s) as i32,
+            field.y,
             if self.palette_query().is_empty() {
                 UI.find_window
             } else {
                 let query = self.palette_query();
-                crate::shell::visible_input(query, query.len(), body, r.width - (60 + sign) * s).0
+                crate::shell::visible_input(query, query.len(), body, field.width - (12 + sign) * s)
+                    .0
             },
             body,
             if self.palette_query().is_empty() {
@@ -3926,12 +3955,7 @@ impl Scene {
             },
         );
         c.fill_rect(
-            Rect::new(
-                r.x + 24 * s as i32,
-                r.y + ((80 + small_more + body_more) * s) as i32,
-                r.width - 48 * s,
-                s,
-            ),
+            Rect::new(field.x, field.y + field.height as i32, field.width, s),
             p.accent,
         );
         if self.first_palette_match().is_none() {

@@ -601,6 +601,29 @@ fn a_full_queue_does_not_leave_a_key_down() {
 }
 
 #[test]
+fn usb_backslash_stays_down_until_both_usages_are_released() {
+    let key = ui_core::PhysicalKey::Backslash as u8;
+    for (first, second) in [(0x31, 0x32), (0x32, 0x31)] {
+        for (up, last) in [(first, second), (second, first)] {
+            let mut m = Model::new();
+            m.start();
+            m.change([1, first, 1, 0]).unwrap();
+            assert_eq!(m.typed(), Some((1, key, 0)));
+            for (usage, down) in [(first, 1), (second, 1), (second, 1), (up, 0), (up, 0)] {
+                m.change([1, usage, down, 0]).unwrap();
+                assert_eq!(m.typed(), None);
+            }
+            m.change([1, last, 0, 0]).unwrap();
+            assert_eq!(m.typed(), Some((3, key, 0)));
+            m.change([1, last, 0, 0]).unwrap();
+            assert_eq!(m.typed(), None);
+            m.change([1, first, 1, 0]).unwrap();
+            assert_eq!(m.typed(), Some((1, key, 0)));
+        }
+    }
+}
+
+#[test]
 fn the_pointer_moves_down_and_keys_without_a_place_do_nothing() {
     let mut m = Model::new();
     m.start();
