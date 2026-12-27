@@ -76,7 +76,11 @@ GROUPS = {
     "verify": ["try", "hardware", "testing"],
     "project": ["workflow", "repository", "sources", "glossary"],
 }
-INTERACTIVE_TOPICS = {"organisations": ("organisation", "second"), "privacy": ("xray", "ask")}
+INTERACTIVE_TOPICS = {
+    "organisations": ("organisation", "second"),
+    "privacy": ("xray", "ask"),
+    "future": ("assistant", "patterns"),
+}
 TOPICS = [slug for slugs in GROUPS.values() for slug in slugs]
 # The list behind "All pages": heading, then a page and the message that names it.
 PAGE_LIST = [

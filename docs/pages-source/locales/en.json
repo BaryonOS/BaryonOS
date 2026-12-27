@@ -1208,6 +1208,246 @@
       "text": "This view shows known permissions. It cannot tell who has forwarded a link or saved a separate copy.",
       "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
       "critical": true
+    },
+    "assistant.label": {
+      "text": "Local Assistant · Design proposal",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.title": {
+      "text": "Lunch with a friend or a meeting at work?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.intro": {
+      "text": "These fictional messages stay on this page. No calendar is connected. Nothing is booked or sent.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": true
+    },
+    "assistant.source": {
+      "text": "Incoming message",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.friend": {
+      "text": "Phone message from a friend",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.work": {
+      "text": "Email from a colleague",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.study": {
+      "text": "Chat with a fellow student",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.friendMessage": {
+      "text": "Fancy lunch together tomorrow around 12:30?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.workMessage": {
+      "text": "Could we meet tomorrow at 12:30 to review the budget?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.studyMessage": {
+      "text": "Shall we practise our presentation tomorrow at 12:30?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.private": {
+      "text": "Personal calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.office": {
+      "text": "Work calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.course": {
+      "text": "Study calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.friendEarly": {
+      "text": "Love to! See you tomorrow at 12:30.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.friendLate": {
+      "text": "Lunch sounds great! How about 13:00 tomorrow?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.workEarly": {
+      "text": "Thank you. I can join the budget meeting tomorrow at 12:30.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.workLate": {
+      "text": "Would 13:00 tomorrow suit you for the budget meeting?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.studyEarly": {
+      "text": "Let’s practise tomorrow at 12:30. I’ll bring the slides.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.studyLate": {
+      "text": "Can we rehearse tomorrow at 13:00 instead?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.shortEarly": {
+      "text": "Tomorrow at 12:30?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.shortLate": {
+      "text": "Tomorrow at 13:00?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.case": {
+      "text": "What changes?",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.normal": {
+      "text": "As proposed",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.busy": {
+      "text": "Double booking",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.unclear": {
+      "text": "Unclear time",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.changed": {
+      "text": "New time",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.wrong": {
+      "text": "Wrong calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.preference": {
+      "text": "Personal preference",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.missing": {
+      "text": "Missing permission",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.normalHint": {
+      "text": "The Assistant suggests a calendar based on the message. Both times are free.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.busyHint": {
+      "text": "You are busy at 12:30. Only the busy slot is shared across calendars. The appointment details stay private.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": true
+    },
+    "assistant.unclearHint": {
+      "text": "The sender now says “around lunchtime”. Pick a time to suggest. The calendar entry stays tentative.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.changedHint": {
+      "text": "The sender has moved the meeting to 13:00. The earlier proposal no longer applies.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.wrongHint": {
+      "text": "The Assistant picked the wrong calendar. Correct it before continuing.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.preferenceHint": {
+      "text": "You prefer short replies and a later start. Change either suggestion if you like.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.missingHint": {
+      "text": "The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": true
+    },
+    "assistant.correct": {
+      "text": "Correct the calendar",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.time": {
+      "text": "Tomorrow",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.tone": {
+      "text": "Reply style",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.usual": {
+      "text": "Usual style",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.short": {
+      "text": "Brief",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.draft": {
+      "text": "Proposed reply",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.consent": {
+      "text": "One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": true
+    },
+    "assistant.confirm": {
+      "text": "Simulate booking and replying",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.decline": {
+      "text": "Decline",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.sent": {
+      "text": "Simulation complete. The selected calendar shows a tentative appointment and the sender gets the reply above.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.declined": {
+      "text": "Proposal declined. No appointment or reply.",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
+    },
+    "assistant.reset": {
+      "text": "Try again",
+      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "critical": false
     }
   }
 }

@@ -1,0 +1,61 @@
+.assistant-panel {
+  max-width: 46rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+#assistant-interactive,
+#assistant-review,
+.assistant-options,
+.assistant-options label {
+  display: grid;
+  gap: 16px;
+}
+.assistant-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: end;
+}
+.assistant-options select {
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  color: var(--text);
+  background: var(--solid);
+  font: inherit;
+  padding-inline: 8px;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+}
+.assistant-panel blockquote {
+  margin: 0;
+  padding: clamp(16px, 3vw, 24px);
+  border-radius: 20px 20px 20px 2px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#assistant-calendar {
+  font-weight: 650;
+}
+#assistant-review,
+.assistant-panel article {
+  padding-block: 20px;
+  border-block-start: 1px solid var(--rim);
+}
+#assistant-draft {
+  margin-top: 12px;
+  border-radius: 20px 20px 2px;
+}
+#assistant .btn {
+  white-space: normal;
+  justify-self: start;
+}
+#assistant .btn:disabled {
+  cursor: default;
+  transform: none;
+  background: var(--solid);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#assistant-status:not(:empty) {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 12px;
+}
