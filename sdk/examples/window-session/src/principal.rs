@@ -16,7 +16,7 @@
 //!
 //! Issuer (K, 3 December 2026): window-init (INIT, the launcher) is the single
 //! `SESSION_ISSUE` holder, never the restartable compositor; the kernel accepts
-//! 0xD2-0xD4 only from INIT's slot under `test-window-session-issue`.
+//! 0xD2-0xD4 only from INIT's slot under `session-issue`.
 //!
 //! TEST limits (B3, #536 issuecomment-7342156145): authentication is the
 //! wrapped fixture broker, not B's O8 service; a VM guest gets no kernel
@@ -367,12 +367,8 @@ impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
     }
 }
 
-/// Native adapter over the runtime wrappers (TEST kernel profile only).
-#[cfg(all(
-    feature = "test-window-session-issue",
-    target_arch = "x86_64",
-    target_os = "none"
-))]
+/// Native adapter over the runtime wrappers (kernel profiles with a sign-in).
+#[cfg(all(feature = "session-issue", target_arch = "x86_64", target_os = "none"))]
 pub mod native {
     use super::{Refusal, SessionCalls};
     use nieuw_os_sdk_runtime::{native, Error};

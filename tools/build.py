@@ -101,14 +101,17 @@ WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session
 # TEST leaf: the two gates of an unlock; its init leaves the keys to the kernel fixture.
 WINDOW_KEY_GATES_FEATURE = "test-window-session-key-gates"
 WINDOW_PROJECTS_FEATURES += (WINDOW_KEY_GATES_FEATURE,)
-# TEST leaf: accounts, sign-in and lock over a disposable virtual TPM.
+# The release that the installation medium puts on the disk: the net profile behind a sign-in.
+WINDOW_PRODUCT_FEATURE = "native-window-session-product"
+# TEST leaf: that release with the orders of the runner, over a disposable virtual TPM.
 WINDOW_SIGN_IN_FEATURE = "test-window-session-sign-in"
+WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
 # Issue 1623, TEST: an installer start with a probe in the place of the installer.
 WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
-WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
+WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
-PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
@@ -117,7 +120,7 @@ WINDOW_FEATURES += ("test-window-session-assist",)
 # TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
 WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
 WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
-WINDOW_AUTH_FEATURES += (WINDOW_KEY_GATES_FEATURE, WINDOW_SIGN_IN_FEATURE)
+WINDOW_AUTH_FEATURES += (WINDOW_KEY_GATES_FEATURE, WINDOW_PRODUCT_FEATURE, WINDOW_SIGN_IN_FEATURE)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -292,10 +295,13 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
 
 
 def check_injection(kernel_feature, kernel: bytes) -> None:
-    """The fault injection of window_faults.rs is in the kernel of its own TEST profile and in no other."""
-    expected = kernel_feature == WINDOW_RECOVERY_FEATURE
-    if (WINDOW_RECOVERY_MARKER in kernel) != expected:
-        raise ValueError(f"fault injection {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+    """The faults of window_faults.rs and the orders of window_sign_in.rs are each in the kernel of their own TEST
+    profile and in no other."""
+    for feature, marker in ((WINDOW_RECOVERY_FEATURE, WINDOW_RECOVERY_MARKER),
+                            (WINDOW_SIGN_IN_FEATURE, WINDOW_SIGN_IN_MARKER)):
+        expected = kernel_feature == feature
+        if (marker in kernel) != expected:
+            raise ValueError(f"{marker.decode()} {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
 
 
 def inspect_elf(path):
@@ -535,7 +541,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth=kernel_feature in WINDOW_AUTH_FEATURES,
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
-            sign_in=kernel_feature == WINDOW_SIGN_IN_FEATURE,
+            sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_SIGN_IN_FEATURE),
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,

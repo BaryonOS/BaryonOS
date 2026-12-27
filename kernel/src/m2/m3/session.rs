@@ -217,7 +217,7 @@ fn call(
         return Err(Error::NoSys);
     }
     // The lock epoch in which the sign-in began.
-    let epoch = usize::from(cfg!(feature = "test-window-session-sign-in"));
+    let epoch = usize::from(cfg!(feature = "native-sign-in"));
     let used = match number {
         SESSION_OPEN => 2 + epoch,
         SESSION_SET_STATE if args[2] == 1 => 3 + epoch,
@@ -231,8 +231,9 @@ fn call(
     let pid = state.processes[slot].pid;
     // A LOCK between the sign-in and this call wins: the comparison and the opening are
     // one step.
-    #[cfg(feature = "test-window-session-sign-in")]
+    #[cfg(feature = "native-sign-in")]
     if used == 3 && number == SESSION_OPEN || used == 4 {
+        #[cfg(feature = "test-window-session-sign-in")]
         super::window_session::sign_in::lock_in_call(state);
         if !super::window_session::sign_in::may_open(state, args[used - 1]) {
             return Err(Error::Revoked);
@@ -286,7 +287,7 @@ fn call(
         // overflow (spec 4.1); its processes are ended before returning.
         SESSION_OPEN => {
             let key = m4::engine().session_open(pid, args[0], args[1])?;
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             super::window_session::sign_in::opened(state);
             reap(state);
             Ok(key)
@@ -294,7 +295,7 @@ fn call(
         SESSION_SET_STATE => {
             let next = u8::try_from(args[2]).map_err(|_| Error::Invalid)?;
             let epoch = m4::engine().session_set_state(pid, args[0], args[1], next)?;
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             if next == 1 {
                 super::window_session::sign_in::opened(state);
             } else {
@@ -305,7 +306,7 @@ fn call(
         }
         _ => {
             let count = m4::engine().session_retire(pid, args[0], args[1])?;
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             super::window_session::sign_in::closed();
             reap(state);
             Ok(count as u64)

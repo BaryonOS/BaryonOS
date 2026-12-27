@@ -105,11 +105,24 @@ class Target(unittest.TestCase):
     def test_a_matching_source_is_insufficient_for_another_disk_profile(self):
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner.medium, "OUT", Path(folder)):
             path = Path(folder) / "build.json"
-            path.write_text('{"source_sha256":"same","kernel_feature":"native-window-session-net"}')
+            path.write_text('{"source_sha256":"same","kernel_feature":"native-window-session-net",'
+                            '"release_feature":"native-window-session-net"}')
+            with self.assertRaises(RuntimeError):
+                runner.medium.require_build("same", runner.FEATURE, account=True)
             runner.medium.require_build("same", runner.FEATURE)
             for source, profile in (("other", runner.FEATURE), ("same", runner.medium.FEATURE)):
                 with self.assertRaises(RuntimeError):
                     runner.medium.require_build(source, profile)
+
+
+    def test_account_release_cannot_supply_the_ordinary_disk_trial(self):
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(runner.medium, "OUT", Path(folder)):
+            path = Path(folder) / "build.json"
+            path.write_text('{"source_sha256":"same","kernel_feature":"native-window-session-net",'
+                            '"release_feature":"native-window-session-product"}')
+            runner.medium.require_build("same", runner.FEATURE, account=True)
+            with self.assertRaises(RuntimeError):
+                runner.medium.require_build("same", runner.FEATURE)
 
 
 class HelpCode(unittest.TestCase):
@@ -143,6 +156,48 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_wrong_password_cannot_show_the_desktop_then_hide_it(self):
+        import run_window_sign_in as auth
+
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner, "time") as clock, \
+                unittest.mock.patch.multiple(auth, WRONG="x", SECRET="y"):
+            machine = unittest.mock.Mock(serial=Path(folder) / "serial.txt")
+            now = 0
+            clock.monotonic.side_effect = lambda: now
+
+            def pause(seconds):
+                nonlocal now
+                now += seconds
+
+            def frame(command, args):
+                self.assertEqual(command, "screendump")
+                # The incorrect desktop disappears before the final check at ten seconds.
+                visible = account == "y" or (exposed and account == "x" and 2 <= now - sent < 5)
+                path = Path(folder) / args["filename"]
+                path.write_bytes(b"P6\n10 100\n255\n" + bytes([255 if visible else 0]) * 3000)
+
+            def key(code):
+                nonlocal account, sent
+                if code in ("x", "y"):
+                    account = code
+                elif code == "ret":
+                    sent = now
+
+            machine.keys = key
+            machine.pause = pause
+            machine.control.command = frame
+            for exposed in (False, True):
+                account, sent = None, now
+                if exposed:
+                    with self.assertRaisesRegex(ValueError, "wrong password"):
+                        runner.sign_in(machine, 2)
+                    self.assertEqual(account, "x")
+                else:
+                    runner.sign_in(machine, 2)
+                    self.assertEqual(account, "y")
+                self.assertFalse((Path(folder) / "login.ppm").exists())
+
     def test_both_starts_check_the_whole_token_and_both_sides_of_the_data(self):
         layout = dict(token=True, store=(1, 3), data=(5, 2))
         with tempfile.TemporaryDirectory() as folder, \
