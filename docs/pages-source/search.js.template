@@ -11,10 +11,13 @@
     return;
   }
 
+  const locale = document.documentElement.lang;
+  const prompt = status.textContent;
   const normalize = (value) => value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("en")
+    .toLocaleLowerCase(locale)
+    .replace(/ß/g, "ss")
     .replace(/[^a-z0-9%]+/g, " ")
     .trim();
 
@@ -61,7 +64,7 @@
     list.replaceChildren();
 
     if (!query) {
-      status.textContent = "Type a word or a question to search every page.";
+      status.textContent = prompt;
       return;
     }
 
@@ -69,15 +72,21 @@
     const matches = searchable
       .map((entry) => ({ entry, value: score(entry, query, terms) }))
       .filter((match) => match.value >= 0)
-      .sort((left, right) => right.value - left.value || left.entry.title.localeCompare(right.entry.title))
+      .sort((left, right) => right.value - left.value || left.entry.title.localeCompare(right.entry.title, locale))
       .slice(0, 12);
 
     if (!matches.length) {
+      if (locale !== "en") {
+        status.textContent = status.dataset.none;
+        list.append(...searchable.map(makeResult));
+        return;
+      }
       status.textContent = `No pages found for “${rawQuery.trim()}”. Try a broader word, or open the list of all subjects.`;
       return;
     }
 
-    status.textContent = `${matches.length} ${matches.length === 1 ? "page" : "pages"} found for “${rawQuery.trim()}”.`;
+    status.textContent = locale !== "en" ? status.dataset.count.replace("#", matches.length)
+      : `${matches.length} ${matches.length === 1 ? "page" : "pages"} found for “${rawQuery.trim()}”.`;
     list.append(...matches.map((match) => makeResult(match.entry)));
   };
 

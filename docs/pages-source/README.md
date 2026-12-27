@@ -60,7 +60,7 @@ The rules are:
 - No page or language carries a machine translation label. The text `translation.method` in the language menu explains the method (project owner decision of 22 December 2026).
 - The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
 
-Known limit: search covers the English pages only, and the links to it lead to the English search page. The page at the former address `/docs/contribute/` is also English only.
+Search runs in the browser. Each search page loads only its own language index. The generator includes the route when all page bodies and required search messages are available. If a translation is withdrawn, remove any obsolete generated search page and index reported by `--check` together. The former address `/docs/contribute/` remains English only. The current address `/contribute/` has local equivalents.
 
 The language chooser is one menu, opened from the header, and one suggestion below the header. The project owner asked for the menu and the suggestion on 22 December 2026. The design workstream approved their form in its design review of 23 December 2026. That approval covers the form of the menu and the suggestion, not the translated pages or automatic publication. The chooser appears once a second language is active.
 
