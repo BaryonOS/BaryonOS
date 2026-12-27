@@ -84,7 +84,27 @@ class InstallerStartGateTests(unittest.TestCase):
             source = source.replace(failed, "")
         for call in re.findall(r"tpm_stop\(([^,]*), ", source):
             self.assertRegex(call, r'^b"[A-Z]+"$')
-        for call in re.findall(r"serial::\w+\((.*)\)", source):
+        # The preview prints only a fixed device class, before issuing a token.
+        preview = re.search(r"\nfn preview\(fw: &Firmware, storage: OtherStorage\).*?\n\}\n", source, re.S)[0]
+        self.assertNotIn("token", preview.lower())
+        self.assertEqual(preview.count("let label"), 1)
+        self.assertIn("let label = storage.label();", preview)
+        self.assertIn('if let Some(name) = label {\n        serial::write(b"BOOT:STORAGE:");\n        serial::write(name);', preview)
+        disk = (LOADER / "disk.rs").read_text()
+        label = re.search(r"pub fn label\(&self\) -> Option<&'static \[u8\]> \{(.*?)\n    \}", disk, re.S)[1]
+        self.assertRegex(
+            label,
+            r'^\s*match \(self.nvme, self.sata\) \{'
+            r'\s*\(true, true\) => Some\(b"NVMe and SATA"\),'
+            r'\s*\(true, false\) => Some\(b"NVMe"\),'
+            r'\s*\(false, true\) => Some\(b"SATA"\),'
+            r'\s*\(false, false\) => None,\s*\}\s*$',
+        )
+        source = source.replace(preview, preview.replace("serial::write(name);", "", 1))
+        for name, call in re.findall(r"serial::(\w+)\((.*)\)", source):
+            if name == "halt":
+                self.assertEqual(call, "")
+                continue
             self.assertRegex(call, r'^(b".*"|reason as u64|Medium::PAGES \* PAGE_SIZE)$')
 
 
