@@ -104,7 +104,9 @@ fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3
         write!(lines[2], "{at} = {mark}{}", p.gives.value.format().as_str()).ok()?;
     } else {
         lines[1]
-            .write_str(if input.is_empty() {
+            .write_str(if let Some(reason) = document.target_refusal() {
+                crate::render::reason(reason, &UI)
+            } else if input.is_empty() {
                 UI.sheet_target_hint
             } else {
                 UI.sheet_no_target

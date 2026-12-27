@@ -107,10 +107,25 @@ fn row<'a>(at: Address, input: impl Fn(Address) -> Cell<'a>) -> Option<Row<'a>> 
     })
 }
 
-/// Structural eligibility only. The caller must also check that the
-/// selected formula has a numeric result.
+impl<'a> Row<'a> {
+    fn input(&self, at: Address, cell: Address) -> Cell<'a> {
+        if cell == at {
+            Cell::Input(self.formula)
+        } else if cell == self.left.0 {
+            Cell::Input(self.left.1)
+        } else if cell == self.right.0 {
+            Cell::Input(self.right.1)
+        } else {
+            Cell::Text("")
+        }
+    }
+}
+
+/// Check the selected formula as well as both typed inputs. A formula
+/// without a current numeric result cannot be improved. Cache this per
+/// selection and edit when drawing the same menu in multiple batches.
 pub fn supported<'a>(at: Address, input: impl Fn(Address) -> Cell<'a>) -> bool {
-    row(at, input).is_some()
+    row(at, input).is_some_and(|r| matches!(evaluate(at, |cell| r.input(at, cell)), Ok(Some(_))))
 }
 
 /// Return at most one improvement per input column, smallest relative
@@ -124,26 +139,13 @@ pub fn solve<'a>(
     step: impl Fn(Address) -> Step,
 ) -> Result<[Option<Proposal>; 2], Error> {
     let mut out = [None; 2];
-    let Some(Row {
-        formula,
-        op,
-        left,
-        right,
-    }) = row(at, input)
-    else {
+    let Some(r) = row(at, input) else {
         return Ok(out);
     };
-    let snapshot = |cell| {
-        if cell == at {
-            Cell::Input(formula)
-        } else if cell == left.0 {
-            Cell::Input(left.1)
-        } else if cell == right.0 {
-            Cell::Input(right.1)
-        } else {
-            Cell::Text("")
-        }
-    };
+    let Row {
+        left, right, op, ..
+    } = r;
+    let snapshot = |cell| r.input(at, cell);
     let Some(before) = evaluate(at, snapshot)? else {
         return Ok(out);
     };

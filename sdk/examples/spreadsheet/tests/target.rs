@@ -78,3 +78,20 @@ fn refuse_invalid_inputs_and_non_improvements() {
         [None; 2]
     );
 }
+
+#[test]
+fn unavailable_without_a_numeric_result() {
+    for (a, b, op, expected) in [
+        ("1", "0", "=A2/B2", false),
+        ("0", "1", "=A2/B2", true),
+        ("9999999999", "2", "=A2*B2", false),
+        ("9999999999", "1", "=A2*B2", true),
+        ("9999999999", "1", "=A2+B2", false),
+    ] {
+        assert_eq!(
+            supported(at(2), |cell| Cell::Input([a, b, op][cell.column()])),
+            expected,
+            "{a}, {b}, {op}"
+        );
+    }
+}

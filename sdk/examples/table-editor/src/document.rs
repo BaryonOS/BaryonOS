@@ -92,6 +92,7 @@ struct Given {
 
 #[derive(Default)]
 struct Goal {
+    refusal: Option<Refusal>,
     text: alloc::string::String,
     options: [Option<TargetChange>; 2],
 }
@@ -324,11 +325,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
-        if self.ask == Some(Ask::Target) {
-            self.ask = None;
-            self.goal = Goal::default();
-            self.changes += 1;
-        }
+        self.cancel_goal();
         self.retry_read = 0;
         // A close waits only for the save that ends here.
         self.closing = false;
@@ -354,11 +351,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Files opened `object` here as it is at `revision`, or gave the right to
     /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
-        if self.ask == Some(Ask::Target) {
-            self.ask = None;
-            self.goal = Goal::default();
-            self.changes += 1;
-        }
+        self.cancel_goal();
         let given = Given {
             object,
             revision,
@@ -581,6 +574,18 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    fn cancel_goal(&mut self) {
+        if self.ask == Some(Ask::Target) {
+            self.ask = None;
+            self.goal = Goal::default();
+            self.changes += 1;
+        }
+    }
+
+    pub fn target_refusal(&self) -> Option<Refusal> {
+        self.goal.refusal
+    }
+
     pub fn target_text(&self) -> &str {
         &self.goal.text
     }
@@ -616,6 +621,11 @@ impl<'a, T: Transport> Document<'a, T> {
                 return false;
             }
             if text.len() >= 20 || text.try_reserve(1).is_err() {
+                self.goal.refusal = Some(if text.len() >= 20 {
+                    Refusal::NumberTooLarge
+                } else {
+                    Refusal::Table(TableError::OutOfMemory)
+                });
                 self.goal.options = [None, None];
                 self.focus = Action::Keep;
                 self.changes += 1;
@@ -626,18 +636,19 @@ impl<'a, T: Transport> Document<'a, T> {
         self.focus = Action::Keep;
         self.changes += 1;
         self.goal.options = [None, None];
-        if let Some(Ok(want)) = nieuw_os_spreadsheet::typed_number(text) {
-            if !want.rounded {
-                match self.cells.target(want.value) {
-                    Ok(options) => self.goal.options = options,
-                    Err(reason) => {
-                        self.ask = None;
-                        self.goal = Goal::default();
-                        self.cells.report_refusal(reason);
-                    }
+        use nieuw_os_spreadsheet::decimal::Kind;
+        self.goal.refusal = match nieuw_os_spreadsheet::typed_number(text) {
+            Some(Ok(want)) if !want.rounded => match self.cells.target(want.value) {
+                Ok(options) => {
+                    self.goal.options = options;
+                    None
                 }
-            }
-        }
+                Err(reason) => Some(reason),
+            },
+            Some(Err(error)) if error.kind == Kind::Range => Some(Refusal::NumberTooLarge),
+            _ if text.is_empty() => None,
+            _ => Some(Refusal::NotANumber),
+        };
         true
     }
 
