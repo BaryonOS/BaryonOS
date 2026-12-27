@@ -4599,11 +4599,6 @@ main {
 .open .label {
   color: var(--text);
 }
-@media (max-width: 47.5em) {
-  html {
-    scroll-padding-bottom: 92px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -6188,6 +6183,13 @@ html:not(.js) :is(.btn:not(a), .spark, .ring .btn, .screen video) {
   }
 }
 @media (max-width: 60em) {
+  /* Keep keyboard focus clear of the dock and the optional language prompt. */
+  html {
+    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  html:has(.language-offer) {
+    scroll-padding-bottom: calc(156px + env(safe-area-inset-bottom));
+  }
   .menu,
   .top .all {
     display: none;
