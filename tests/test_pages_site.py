@@ -310,7 +310,7 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=2", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=3", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     expected.append(f"/assets/search{suffix}.js?v=site-search-3")

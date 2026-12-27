@@ -1,4 +1,4 @@
-// Runs docs/pages/assets/site-4.js against a small stand-in for the page: that it keeps nothing unasked and how the page list filters.
+// Runs docs/pages/assets/site-4.js against a small stand-in for the page: that it keeps nothing unasked and how filtering and the proposal controls work.
 // Prints one line per failure.
 "use strict";
 const source = require("fs").readFileSync(process.argv[2], "utf8");
@@ -79,5 +79,16 @@ expect("an empty field shows the short list", filter(""), [true, true, true, fal
 expect("a match shows only that page, also from the longer list, and says how many",
   filter("device"), [false, true, false, true, "Pages shown: 1"]);
 expect("without a match the whole list is there", filter("zzz"), [true, true, true, true, "No page matches."]);
+
+// The time choices precede their trigger in reading order. Tab would skip them.
+let focused;
+const first = element({ focus() { focused = "time"; } });
+const row = element({ hidden: true, querySelector: () => first });
+const other = element({ setAttribute() {}, focus() { focused = "trigger"; } });
+open({ found: { "#desk": element(), ".d-time": row, "#d-other": other, "#d-send": element(), "#d-no": element() } });
+other.onclick();
+expect("opening moves focus into the choices", [row.hidden, focused], [false, "time"]);
+row.fire("keydown", { key: "Escape" });
+expect("Escape closes without sending", [row.hidden, focused], [true, "trigger"]);
 
 process.exitCode = failures ? 1 : 0;

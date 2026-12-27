@@ -3279,8 +3279,7 @@ footer {
 .d-day .i {
   margin-top: 3px;
 }
-.d-do,
-.d-time:not([hidden]) {
+.d-do {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -3302,14 +3301,33 @@ footer {
 .desk .btn.soft {
   border-color: color-mix(in srgb, currentColor 55%, transparent);
 }
+#d-other::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: -45deg;
+}
+#d-other[aria-expanded="true"]::after {
+  rotate: 135deg;
+}
+.d-time:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 1fr));
+  gap: 8px;
+}
 .d-time button {
   font:
     600 1rem Inter,
     sans-serif;
   border-radius: 14px;
-  padding: 0 16px;
   border-width: 2px;
   cursor: pointer;
+}
+.d-time button:hover,
+.d-time [aria-pressed="true"] {
+  text-decoration: underline;
 }
 .d-time [aria-pressed="true"] {
   border-color: var(--dg);

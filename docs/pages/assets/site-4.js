@@ -284,9 +284,13 @@ if (desk) {
     sent = false,
     earlier = false,
     last = "";
+  row.id = "d-times";
+  other.setAttribute("aria-controls", row.id);
   const times = (open) => {
       row.hidden = !open;
       other.setAttribute("aria-expanded", String(open));
+      // The choices precede the trigger, so Tab would otherwise skip them.
+      if (open) $("button", row).focus();
     },
     draw = (spoken) => {
       const kind = no ? "no" : time === usual ? "yes" : "other";
@@ -324,6 +328,11 @@ if (desk) {
     no = false;
     draw();
   };
+  row.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    times(false);
+    other.focus();
+  });
   row.onclick = (e) => {
     const b = e.target.closest("[data-t]");
     if (!b) return;
