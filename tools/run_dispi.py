@@ -159,7 +159,7 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
     arguments = [qemu, '-machine', machine, '-accel', 'tcg,thread=single', '-cpu', 'qemu64',
         '-smp', '1', '-m', '256M', '-nodefaults', '-display', 'none', '-monitor', 'none',
         '-serial', 'stdio', '-nic', 'none', '-no-reboot', '-device', CASES[case],
-        '-qmp', 'unix:qmp.sock,server=on,wait=off',
+        '-S', '-qmp', 'unix:qmp.sock,server=on,wait=off',
         '-drive', 'if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd',
         '-drive', 'if=pflash,unit=1,format=raw,file=OVMF_VARS.fd',
         '-drive', 'if=virtio,index=0,format=raw,readonly=on,file=fat:esp',
@@ -175,7 +175,16 @@ def run_dispi(case, *, build_directory=BUILD, run_root=None, machine=None):
         process = subprocess.Popen(arguments, cwd=directory, env=env, stdout=stdout,
                                    stdin=subprocess.DEVNULL, stderr=stderr, bufsize=0)
         try:
-            control = Qmp(directory/'qmp.sock', deadline, process)
+            # As in run_hw_inventory, reconnect only while -S still holds the guest.
+            socket_path = directory/'qmp.sock'
+            try:
+                control = Qmp(socket_path, deadline, process)
+            except ValueError as error:
+                if (str(error) != 'Missing QMP greeting' or process.poll() is not None
+                        or time.monotonic() >= deadline):
+                    raise
+                control = Qmp(socket_path, deadline, process)
+            control.command('cont')
             def wait_for(marker):
                 while True:
                     text = (directory/'serial.txt').read_bytes().decode('utf-8', 'replace')
