@@ -11,6 +11,7 @@ pub enum Error {
     Length,
     DuplicateKey(u8),
     DisplacementOutOfRange,
+    ModifierInArray(u8),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,6 +44,12 @@ impl KeyboardReport {
                 if *key != 0 && keys[..index].contains(key) {
                     return Err(Error::DuplicateKey(*key));
                 }
+            }
+        }
+        // HID 1.11 section 8.3 excludes modifier usages from the key array.
+        for key in keys {
+            if (0xe0..=0xe7).contains(&key) {
+                return Err(Error::ModifierInArray(key));
             }
         }
         // Byte 1 is OEM-reserved and ignored, not required to be zero (B.1).

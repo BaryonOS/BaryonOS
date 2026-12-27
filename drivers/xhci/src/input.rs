@@ -58,10 +58,23 @@ impl Queue {
             self.push([kind, first + bit, down.into(), 0]);
         }
     }
-    /// Adds what a device reported.
+    // A reset between a modifier and its key (or movement and a click)
+    // changes the meaning of the report. Lose older input before either part.
+    fn reserve_report(&mut self, needed: usize) {
+        if needed > self.records.len() - self.count {
+            self.lose();
+        }
+    }
+    /// Enqueue one complete report, discarding older input if the report would not fit.
     pub fn change(&mut self, changes: Changes) {
         match changes {
             Changes::Keyboard(keys) => {
+                self.reserve_report(
+                    keys.released().len()
+                        + keys.pressed().len()
+                        + keys.modifiers_released.count_ones() as usize
+                        + keys.modifiers_pressed.count_ones() as usize,
+                );
                 for key in keys.released() {
                     self.push([KEY, *key, 0, 0]);
                 }
@@ -73,7 +86,13 @@ impl Queue {
                 }
             }
             Changes::Mouse(mouse) => {
-                if (mouse.dx, mouse.dy) != (0, 0) {
+                let moved = (mouse.dx, mouse.dy) != (0, 0);
+                self.reserve_report(
+                    usize::from(moved)
+                        + mouse.buttons_released.count_ones() as usize
+                        + mouse.buttons_pressed.count_ones() as usize,
+                );
+                if moved {
                     self.push([MOVE, mouse.dx as u8, mouse.dy as u8, 0]);
                 }
                 self.bits(BUTTON, 0, mouse.buttons_released, false);
@@ -119,6 +138,34 @@ mod tests {
             all(&mut queue),
             [[MOVE, 0x81, 1, 0], [BUTTON, 2, 1, 0], [BUTTON, 2, 0, 0]]
         );
+    }
+
+    #[test]
+    fn overflow_never_splits_a_keyboard_or_mouse_report() {
+        let mut keys = KeyboardState::new();
+        let chord = Changes::Keyboard(keys.update(&[2, 0, 4, 0, 0, 0, 0, 0]).unwrap());
+        let click = Changes::Mouse(MouseState::new().update(&[1, 3, 0]).unwrap());
+        for (report, first, last) in [
+            (chord, [KEY, 0xe1, 1, 0], [KEY, 4, 1, 0]),
+            (click, [MOVE, 3, 0, 0], [BUTTON, 0, 1, 0]),
+        ] {
+            for free in 0..=2 {
+                let mut queue = Queue::NEW;
+                let old = [MOVE, 1, 0, 0];
+                for _ in free..queue.records.len() {
+                    queue.push(old);
+                }
+                queue.change(report);
+                if free == 2 {
+                    for _ in free..queue.records.len() {
+                        assert_eq!(queue.pop(), Some(old));
+                    }
+                } else {
+                    assert_eq!(queue.pop(), Some(RELEASE_ALL));
+                }
+                assert_eq!(all(&mut queue), [first, last]);
+            }
+        }
     }
 
     #[test]
