@@ -1,6 +1,6 @@
 {
   "date": "2026-12-27",
-  "source_commit": "ba5d9fbe1b678844fdbac498db2f2dd3dbebbd2b",
+  "source_commit": "2a8da8ef0917b8133308df08dc3d70c3c0f4e128",
   "assessment_basis": "parent_commit",
   "branch": "codex/preflight-installer-p3",
   "task": "Stop at an installation preview before changing TPM or firmware state (#1209, #1755)",
