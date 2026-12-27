@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"L’avenir du PC","item":"https://baryonos.org/fr/docs/future/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-future">
@@ -170,6 +171,91 @@
 <p>Moyennement sûrs que les gens auront besoin de ce contrôle. À peine sûrs pour les appareils.</p></div></details></div></div></section>
 
 
+<section id="assistant" class="chap" aria-labelledby="assistant-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Assistant local · Proposition de conception</p>
+<h2 id="assistant-title">Un déjeuner entre amis ou une réunion de travail ?</h2>
+<p>Ces messages fictifs restent sur cette page. Aucun agenda n’est connecté. Rien n’est planifié ni envoyé.</p>
+</header>
+<div class="assistant-panel">
+<div id="assistant-interactive" hidden>
+<div class="assistant-options">
+<label>Message reçu
+<select id="assistant-source" autocomplete="off">
+<option value="friend" data-message="Ça te dit de déjeuner ensemble demain vers 12 h 30 ?" data-early="Avec plaisir ! À demain à 12 h 30." data-late="Bonne idée ! On déjeune ensemble demain à 13 h ?">Message d’une amie sur votre téléphone</option>
+<option value="work" data-message="Pourrions-nous nous voir demain à 12 h 30 pour examiner le budget ?" data-early="Merci. Je pourrai participer à la réunion sur le budget demain à 12 h 30." data-late="Demain à 13 h, cela vous conviendrait-il pour la réunion sur le budget ?">E-mail d’un collègue</option>
+<option value="study" data-message="On répète notre présentation demain à 12 h 30 ?" data-early="Répétons demain à 12 h 30. J’apporterai les diapositives." data-late="On pourrait plutôt répéter demain à 13 h ?">Discussion avec un camarade de classe</option>
+</select></label>
+<label>Qu’est-ce qui change ?
+<select id="assistant-case" autocomplete="off">
+<option value="normal" data-hint="L’assistant suggère un agenda en fonction du message. Les deux créneaux sont libres.">Comme proposé</option>
+<option value="busy" data-hint="Vous n’êtes pas disponible à 12 h 30. Seul le créneau occupé est partagé entre les agendas. Les détails du rendez-vous restent privés.">Deux rendez-vous en même temps</option>
+<option value="unclear" data-hint="Le message indique maintenant « vers l’heure du déjeuner ». Choisissez une heure à proposer. Le rendez-vous reste provisoire.">Heure imprécise</option>
+<option value="changed" data-hint="La personne qui vous a écrit a décalé le rendez-vous à 13 h. La proposition précédente ne s’applique plus.">Nouvel horaire</option>
+<option value="wrong" data-hint="L’assistant s’est trompé d’agenda. Corrigez ce choix avant de continuer.">Mauvais agenda</option>
+<option value="preference" data-hint="Vous préférez répondre brièvement et commencer plus tard. Vous pouvez modifier chacune de ces suggestions.">Préférence personnelle</option>
+<option value="missing" data-hint="L’assistant ne peut pas consulter vos disponibilités. Vérifiez vous-même votre agenda. Aucune prise de rendez-vous ni réponse ne vous est proposée.">Autorisation manquante</option>
+</select></label>
+</div>
+<blockquote id="assistant-message"></blockquote>
+<div role="status" aria-atomic="true">
+<p id="assistant-calendar" data-friend="Agenda personnel" data-work="Agenda professionnel" data-study="Agenda des études"></p>
+<p id="assistant-hint"></p>
+</div>
+<button type="button" class="btn" id="assistant-correct" hidden>Corriger le choix de l’agenda</button>
+<div id="assistant-review">
+<div class="assistant-options">
+<label>Demain
+<select id="assistant-time" autocomplete="off">
+<option value="early">12:30</option>
+<option value="late">13:00</option>
+</select></label>
+<label>Style de réponse
+<select id="assistant-tone" autocomplete="off">
+<option value="normal">Style habituel</option>
+<option value="short" data-early="Demain à 12 h 30 ?" data-late="Demain à 13 h ?">Bref</option>
+</select></label>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<h3>Réponse proposée</h3>
+<blockquote id="assistant-draft"></blockquote>
+</div>
+<p id="assistant-consent">Une seule confirmation ajouterait un rendez-vous provisoire et enverrait la réponse affichée ici. Un refus ne ferait ni l’un ni l’autre.</p>
+<div class="row">
+<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Simuler la prise de rendez-vous et l’envoi de la réponse</button>
+<button type="button" class="btn soft" id="assistant-decline">Refuser</button>
+</div>
+</div>
+<p id="assistant-status" role="status" data-sent="Simulation terminée. L’agenda choisi affiche un rendez-vous provisoire et la personne qui vous a écrit reçoit la réponse ci-dessus." data-declined="Proposition refusée. Aucun rendez-vous ni aucune réponse."></p>
+<button type="button" class="btn soft" id="assistant-reset">Réessayer</button>
+</div>
+<noscript>
+<article>
+<h3>Message d’une amie sur votre téléphone</h3>
+<blockquote>Ça te dit de déjeuner ensemble demain vers 12 h 30 ?</blockquote>
+<p>Agenda personnel</p>
+<p>Avec plaisir ! À demain à 12 h 30.</p>
+</article>
+<article>
+<h3>E-mail d’un collègue</h3>
+<blockquote>Pourrions-nous nous voir demain à 12 h 30 pour examiner le budget ?</blockquote>
+<p>Agenda professionnel</p>
+<p>Merci. Je pourrai participer à la réunion sur le budget demain à 12 h 30.</p>
+</article>
+<article>
+<h3>Discussion avec un camarade de classe</h3>
+<blockquote>On répète notre présentation demain à 12 h 30 ?</blockquote>
+<p>Agenda des études</p>
+<p>Répétons demain à 12 h 30. J’apporterai les diapositives.</p>
+</article>
+<p>Vous n’êtes pas disponible à 12 h 30. Seul le créneau occupé est partagé entre les agendas. Les détails du rendez-vous restent privés.</p>
+<p>L’assistant ne peut pas consulter vos disponibilités. Vérifiez vous-même votre agenda. Aucune prise de rendez-vous ni réponse ne vous est proposée.</p>
+<p>Une seule confirmation ajouterait un rendez-vous provisoire et enverrait la réponse affichée ici. Un refus ne ferait ni l’un ni l’autre.</p>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -317,5 +403,6 @@
 <script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/assistant.js?v=8436f77b" defer></script>
 </body>
 </html>

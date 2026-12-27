@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Die Zukunft des PCs","item":"https://baryonos.org/de/docs/future/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-future">
@@ -170,6 +171,91 @@
 <p>Mäßig sicher, dass Menschen diese Kontrolle brauchen werden. Kaum sicher bei den Geräten.</p></div></details></div></div></section>
 
 
+<section id="assistant" class="chap" aria-labelledby="assistant-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Lokaler Assistent · Entwurf</p>
+<h2 id="assistant-title">Mittagessen mit einer Freundin oder Besprechung im Büro?</h2>
+<p>Diese fiktiven Nachrichten bleiben auf dieser Seite. Es ist kein Kalender verbunden. Es wird nichts eingetragen oder verschickt.</p>
+</header>
+<div class="assistant-panel">
+<div id="assistant-interactive" hidden>
+<div class="assistant-options">
+<label>Eingehende Nachricht
+<select id="assistant-source" autocomplete="off">
+<option value="friend" data-message="Lust, morgen gegen 12:30 Uhr zusammen essen zu gehen?" data-early="Sehr gern! Bis morgen um 12:30 Uhr." data-late="Mittagessen klingt gut! Wie wäre es morgen um 13:00 Uhr?">Handynachricht von einer Freundin</option>
+<option value="work" data-message="Können wir uns morgen um 12:30 Uhr treffen, um das Budget durchzugehen?" data-early="Danke. Ich kann morgen um 12:30 Uhr an der Budgetbesprechung teilnehmen." data-late="Passt dir morgen um 13:00 Uhr für die Budgetbesprechung?">E-Mail von einem Kollegen</option>
+<option value="study" data-message="Wollen wir morgen um 12:30 Uhr unsere Präsentation üben?" data-early="Lass uns morgen um 12:30 Uhr üben. Ich bringe die Folien mit." data-late="Können wir stattdessen morgen um 13:00 Uhr proben?">Chat mit einem Kommilitonen</option>
+</select></label>
+<label>Was ändert sich?
+<select id="assistant-case" autocomplete="off">
+<option value="normal" data-hint="Der Assistent schlägt anhand der Nachricht einen Kalender vor. Beide Zeiten sind frei.">Wie vorgeschlagen</option>
+<option value="busy" data-hint="Um 12:30 Uhr hast du schon etwas vor. Deine Kalender teilen nur den belegten Zeitraum miteinander. Die Termindetails bleiben privat.">Terminüberschneidung</option>
+<option value="unclear" data-hint="Der Absender schreibt jetzt „gegen Mittag“. Wähle eine Uhrzeit für deinen Vorschlag. Der Kalendereintrag bleibt vorläufig.">Unklare Uhrzeit</option>
+<option value="changed" data-hint="Der Absender hat das Treffen auf 13:00 Uhr verschoben. Der frühere Vorschlag gilt nicht mehr.">Neue Uhrzeit</option>
+<option value="wrong" data-hint="Der Assistent hat den falschen Kalender gewählt. Korrigiere die Auswahl, bevor du fortfährst.">Falscher Kalender</option>
+<option value="preference" data-hint="Du bevorzugst kurze Antworten und einen späteren Beginn. Du kannst beide Vorschläge ändern.">Persönliche Vorliebe</option>
+<option value="missing" data-hint="Der Assistent kann nicht sehen, wann du Zeit hast. Schau selbst in deinen Kalender. Du bekommst weder einen Terminvorschlag noch einen Antwortvorschlag.">Fehlende Berechtigung</option>
+</select></label>
+</div>
+<blockquote id="assistant-message"></blockquote>
+<div role="status" aria-atomic="true">
+<p id="assistant-calendar" data-friend="Privater Kalender" data-work="Arbeitskalender" data-study="Studienkalender"></p>
+<p id="assistant-hint"></p>
+</div>
+<button type="button" class="btn" id="assistant-correct" hidden>Kalenderauswahl korrigieren</button>
+<div id="assistant-review">
+<div class="assistant-options">
+<label>Morgen
+<select id="assistant-time" autocomplete="off">
+<option value="early">12:30</option>
+<option value="late">13:00</option>
+</select></label>
+<label>Antwortstil
+<select id="assistant-tone" autocomplete="off">
+<option value="normal">Gewohnter Stil</option>
+<option value="short" data-early="Morgen um 12:30 Uhr?" data-late="Morgen um 13:00 Uhr?">Kurz</option>
+</select></label>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<h3>Vorgeschlagene Antwort</h3>
+<blockquote id="assistant-draft"></blockquote>
+</div>
+<p id="assistant-consent">Mit einer Bestätigung würdest du einen vorläufigen Termin eintragen und die hier gezeigte Antwort senden. Wenn du ablehnst, geschieht beides nicht.</p>
+<div class="row">
+<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Termineintrag und Antwort simulieren</button>
+<button type="button" class="btn soft" id="assistant-decline">Ablehnen</button>
+</div>
+</div>
+<p id="assistant-status" role="status" data-sent="Simulation abgeschlossen. Im gewählten Kalender steht ein vorläufiger Termin und der Absender erhält die oben gezeigte Antwort." data-declined="Vorschlag abgelehnt. Kein Termin, keine Antwort."></p>
+<button type="button" class="btn soft" id="assistant-reset">Erneut versuchen</button>
+</div>
+<noscript>
+<article>
+<h3>Handynachricht von einer Freundin</h3>
+<blockquote>Lust, morgen gegen 12:30 Uhr zusammen essen zu gehen?</blockquote>
+<p>Privater Kalender</p>
+<p>Sehr gern! Bis morgen um 12:30 Uhr.</p>
+</article>
+<article>
+<h3>E-Mail von einem Kollegen</h3>
+<blockquote>Können wir uns morgen um 12:30 Uhr treffen, um das Budget durchzugehen?</blockquote>
+<p>Arbeitskalender</p>
+<p>Danke. Ich kann morgen um 12:30 Uhr an der Budgetbesprechung teilnehmen.</p>
+</article>
+<article>
+<h3>Chat mit einem Kommilitonen</h3>
+<blockquote>Wollen wir morgen um 12:30 Uhr unsere Präsentation üben?</blockquote>
+<p>Studienkalender</p>
+<p>Lass uns morgen um 12:30 Uhr üben. Ich bringe die Folien mit.</p>
+</article>
+<p>Um 12:30 Uhr hast du schon etwas vor. Deine Kalender teilen nur den belegten Zeitraum miteinander. Die Termindetails bleiben privat.</p>
+<p>Der Assistent kann nicht sehen, wann du Zeit hast. Schau selbst in deinen Kalender. Du bekommst weder einen Terminvorschlag noch einen Antwortvorschlag.</p>
+<p>Mit einer Bestätigung würdest du einen vorläufigen Termin eintragen und die hier gezeigte Antwort senden. Wenn du ablehnst, geschieht beides nicht.</p>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -317,5 +403,6 @@
 <script type="application/json" id="words">{"found":"Beste Antwort:","shown":"Schon gezeigt:","over":"Von selbst beendet. Es läuft nichts mehr.","yours":"Du hast übernommen.","time":"16:#","until":"bis 17:00","none":"Hier noch keine Antwort.","nothing":"nichts","kept":"Nur in diesem Browser gespeichert.","language":"Dass du die Frage zur Sprache beantwortet hast","count":"Angezeigte Seiten: #","still":"Dass du die Bewegung angehalten hast, bis du diesen Tab schließt","photo":"dein Foto","document":"dein Dokument","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/assistant.js?v=8436f77b" defer></script>
 </body>
 </html>

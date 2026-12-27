@@ -1226,6 +1226,246 @@
       "text": "Esta vista muestra los permisos conocidos. No puede indicar quién ha reenviado un enlace o guardado una copia independiente.",
       "source": "6f6f770a",
       "status": "ai-verified"
+    },
+    "assistant.label": {
+      "text": "Asistente local · Propuesta de diseño",
+      "source": "d1d7828b",
+      "status": "ai-verified"
+    },
+    "assistant.title": {
+      "text": "¿Comida con una amiga o reunión de trabajo?",
+      "source": "81a0ef38",
+      "status": "ai-verified"
+    },
+    "assistant.intro": {
+      "text": "Estos mensajes ficticios se quedan en esta página. No hay ningún calendario conectado. No se programa ni se envía nada.",
+      "source": "0ab2cf8a",
+      "status": "ai-verified"
+    },
+    "assistant.source": {
+      "text": "Mensaje entrante",
+      "source": "a5d66c6e",
+      "status": "ai-verified"
+    },
+    "assistant.friend": {
+      "text": "Mensaje de una amiga en el móvil",
+      "source": "4de29b94",
+      "status": "ai-verified"
+    },
+    "assistant.work": {
+      "text": "Correo de un compañero de trabajo",
+      "source": "5ce519dd",
+      "status": "ai-verified"
+    },
+    "assistant.study": {
+      "text": "Chat con un compañero de clase",
+      "source": "33a62c02",
+      "status": "ai-verified"
+    },
+    "assistant.friendMessage": {
+      "text": "¿Te apetece que comamos juntos mañana sobre las 12:30?",
+      "source": "d68abadd",
+      "status": "ai-verified"
+    },
+    "assistant.workMessage": {
+      "text": "¿Podríamos reunirnos mañana a las 12:30 para revisar el presupuesto?",
+      "source": "c3362526",
+      "status": "ai-verified"
+    },
+    "assistant.studyMessage": {
+      "text": "¿Ensayamos nuestra presentación mañana a las 12:30?",
+      "source": "8637e02b",
+      "status": "ai-verified"
+    },
+    "assistant.private": {
+      "text": "Calendario personal",
+      "source": "6dd00147",
+      "status": "ai-verified"
+    },
+    "assistant.office": {
+      "text": "Calendario de trabajo",
+      "source": "b9de9b6e",
+      "status": "ai-verified"
+    },
+    "assistant.course": {
+      "text": "Calendario de estudios",
+      "source": "a4794c71",
+      "status": "ai-verified"
+    },
+    "assistant.friendEarly": {
+      "text": "¡Me encantaría! Nos vemos mañana a las 12:30.",
+      "source": "898b12d2",
+      "status": "ai-verified"
+    },
+    "assistant.friendLate": {
+      "text": "¡Me apetece mucho comer contigo! ¿Qué tal mañana a las 13:00?",
+      "source": "d2707595",
+      "status": "ai-verified"
+    },
+    "assistant.workEarly": {
+      "text": "Gracias. Puedo asistir a la reunión sobre el presupuesto mañana a las 12:30.",
+      "source": "57f05fd2",
+      "status": "ai-verified"
+    },
+    "assistant.workLate": {
+      "text": "¿Te viene bien mañana a las 13:00 para la reunión sobre el presupuesto?",
+      "source": "e640951a",
+      "status": "ai-verified"
+    },
+    "assistant.studyEarly": {
+      "text": "Ensayemos mañana a las 12:30. Yo llevo las diapositivas.",
+      "source": "39d77293",
+      "status": "ai-verified"
+    },
+    "assistant.studyLate": {
+      "text": "¿Podemos ensayar mañana a las 13:00 en vez de a las 12:30?",
+      "source": "c1840c19",
+      "status": "ai-verified"
+    },
+    "assistant.shortEarly": {
+      "text": "¿Mañana a las 12:30?",
+      "source": "48442f33",
+      "status": "ai-verified"
+    },
+    "assistant.shortLate": {
+      "text": "¿Mañana a las 13:00?",
+      "source": "603a4df6",
+      "status": "ai-verified"
+    },
+    "assistant.case": {
+      "text": "¿Qué cambia?",
+      "source": "84671649",
+      "status": "ai-verified"
+    },
+    "assistant.normal": {
+      "text": "Según la propuesta",
+      "source": "5184aad4",
+      "status": "ai-verified"
+    },
+    "assistant.busy": {
+      "text": "Coincidencia de citas",
+      "source": "abd18083",
+      "status": "ai-verified"
+    },
+    "assistant.unclear": {
+      "text": "Hora imprecisa",
+      "source": "d6970d09",
+      "status": "ai-verified"
+    },
+    "assistant.changed": {
+      "text": "Nueva hora",
+      "source": "70231ba0",
+      "status": "ai-verified"
+    },
+    "assistant.wrong": {
+      "text": "Calendario equivocado",
+      "source": "f06ebb22",
+      "status": "ai-verified"
+    },
+    "assistant.preference": {
+      "text": "Preferencia personal",
+      "source": "c8da2beb",
+      "status": "ai-verified"
+    },
+    "assistant.missing": {
+      "text": "Falta un permiso",
+      "source": "8af29748",
+      "status": "ai-verified"
+    },
+    "assistant.normalHint": {
+      "text": "El asistente sugiere un calendario a partir del mensaje. Las dos horas están libres.",
+      "source": "076ca099",
+      "status": "ai-verified"
+    },
+    "assistant.busyHint": {
+      "text": "Ya tienes una cita a las 12:30. Tus calendarios solo comparten la franja horaria ocupada. Los detalles de la cita siguen siendo privados.",
+      "source": "bdd09866",
+      "status": "ai-verified"
+    },
+    "assistant.unclearHint": {
+      "text": "Quien envía el mensaje ahora dice «sobre la hora de comer». Elige una hora para proponerla. La cita sigue siendo provisional.",
+      "source": "533c5b74",
+      "status": "ai-verified"
+    },
+    "assistant.changedHint": {
+      "text": "Quien envía el mensaje ha cambiado la hora de la reunión a las 13:00. La propuesta anterior ya no es válida.",
+      "source": "c040b1db",
+      "status": "ai-verified"
+    },
+    "assistant.wrongHint": {
+      "text": "El asistente ha elegido el calendario equivocado. Corrige la selección antes de continuar.",
+      "source": "d21ac861",
+      "status": "ai-verified"
+    },
+    "assistant.preferenceHint": {
+      "text": "Prefieres respuestas breves y empezar más tarde. Puedes cambiar cualquiera de las dos sugerencias.",
+      "source": "5d6e7eb8",
+      "status": "ai-verified"
+    },
+    "assistant.missingHint": {
+      "text": "El asistente no puede consultar tu disponibilidad. Revisa tú mismo el calendario. No se te propone programar una cita ni enviar una respuesta.",
+      "source": "184f1f66",
+      "status": "ai-verified"
+    },
+    "assistant.correct": {
+      "text": "Corregir la selección del calendario",
+      "source": "3260177a",
+      "status": "ai-verified"
+    },
+    "assistant.time": {
+      "text": "Mañana",
+      "source": "456a73bb",
+      "status": "ai-verified"
+    },
+    "assistant.tone": {
+      "text": "Estilo de respuesta",
+      "source": "b6acf482",
+      "status": "ai-verified"
+    },
+    "assistant.usual": {
+      "text": "Estilo habitual",
+      "source": "88268806",
+      "status": "ai-verified"
+    },
+    "assistant.short": {
+      "text": "Breve",
+      "source": "ac40ae1e",
+      "status": "ai-verified"
+    },
+    "assistant.draft": {
+      "text": "Respuesta propuesta",
+      "source": "b5e27825",
+      "status": "ai-verified"
+    },
+    "assistant.consent": {
+      "text": "Con una sola confirmación se añadiría una cita provisional y se enviaría la respuesta que ves aquí. Si rechazas la propuesta, no se hará ninguna de las dos cosas.",
+      "source": "6124d898",
+      "status": "ai-verified"
+    },
+    "assistant.confirm": {
+      "text": "Simular la creación de la cita y el envío de la respuesta",
+      "source": "5fc8cd0c",
+      "status": "ai-verified"
+    },
+    "assistant.decline": {
+      "text": "Rechazar",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "assistant.sent": {
+      "text": "Simulación completada. El calendario elegido muestra una cita provisional y quien envió el mensaje recibe la respuesta anterior.",
+      "source": "c0b10f29",
+      "status": "ai-verified"
+    },
+    "assistant.declined": {
+      "text": "Propuesta rechazada. No se ha añadido ninguna cita ni se ha enviado ninguna respuesta.",
+      "source": "6de84269",
+      "status": "ai-verified"
+    },
+    "assistant.reset": {
+      "text": "Volver a intentarlo",
+      "source": "d8b8392e",
+      "status": "ai-verified"
     }
   }
 }

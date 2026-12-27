@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"El futuro del PC","item":"https://baryonos.org/es/docs/future/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-future">
@@ -170,6 +171,91 @@
 <p>Moderadamente seguros de que las personas necesitarán este control. Muy poco seguros sobre los dispositivos.</p></div></details></div></div></section>
 
 
+<section id="assistant" class="chap" aria-labelledby="assistant-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Asistente local · Propuesta de diseño</p>
+<h2 id="assistant-title">¿Comida con una amiga o reunión de trabajo?</h2>
+<p>Estos mensajes ficticios se quedan en esta página. No hay ningún calendario conectado. No se programa ni se envía nada.</p>
+</header>
+<div class="assistant-panel">
+<div id="assistant-interactive" hidden>
+<div class="assistant-options">
+<label>Mensaje entrante
+<select id="assistant-source" autocomplete="off">
+<option value="friend" data-message="¿Te apetece que comamos juntos mañana sobre las 12:30?" data-early="¡Me encantaría! Nos vemos mañana a las 12:30." data-late="¡Me apetece mucho comer contigo! ¿Qué tal mañana a las 13:00?">Mensaje de una amiga en el móvil</option>
+<option value="work" data-message="¿Podríamos reunirnos mañana a las 12:30 para revisar el presupuesto?" data-early="Gracias. Puedo asistir a la reunión sobre el presupuesto mañana a las 12:30." data-late="¿Te viene bien mañana a las 13:00 para la reunión sobre el presupuesto?">Correo de un compañero de trabajo</option>
+<option value="study" data-message="¿Ensayamos nuestra presentación mañana a las 12:30?" data-early="Ensayemos mañana a las 12:30. Yo llevo las diapositivas." data-late="¿Podemos ensayar mañana a las 13:00 en vez de a las 12:30?">Chat con un compañero de clase</option>
+</select></label>
+<label>¿Qué cambia?
+<select id="assistant-case" autocomplete="off">
+<option value="normal" data-hint="El asistente sugiere un calendario a partir del mensaje. Las dos horas están libres.">Según la propuesta</option>
+<option value="busy" data-hint="Ya tienes una cita a las 12:30. Tus calendarios solo comparten la franja horaria ocupada. Los detalles de la cita siguen siendo privados.">Coincidencia de citas</option>
+<option value="unclear" data-hint="Quien envía el mensaje ahora dice «sobre la hora de comer». Elige una hora para proponerla. La cita sigue siendo provisional.">Hora imprecisa</option>
+<option value="changed" data-hint="Quien envía el mensaje ha cambiado la hora de la reunión a las 13:00. La propuesta anterior ya no es válida.">Nueva hora</option>
+<option value="wrong" data-hint="El asistente ha elegido el calendario equivocado. Corrige la selección antes de continuar.">Calendario equivocado</option>
+<option value="preference" data-hint="Prefieres respuestas breves y empezar más tarde. Puedes cambiar cualquiera de las dos sugerencias.">Preferencia personal</option>
+<option value="missing" data-hint="El asistente no puede consultar tu disponibilidad. Revisa tú mismo el calendario. No se te propone programar una cita ni enviar una respuesta.">Falta un permiso</option>
+</select></label>
+</div>
+<blockquote id="assistant-message"></blockquote>
+<div role="status" aria-atomic="true">
+<p id="assistant-calendar" data-friend="Calendario personal" data-work="Calendario de trabajo" data-study="Calendario de estudios"></p>
+<p id="assistant-hint"></p>
+</div>
+<button type="button" class="btn" id="assistant-correct" hidden>Corregir la selección del calendario</button>
+<div id="assistant-review">
+<div class="assistant-options">
+<label>Mañana
+<select id="assistant-time" autocomplete="off">
+<option value="early">12:30</option>
+<option value="late">13:00</option>
+</select></label>
+<label>Estilo de respuesta
+<select id="assistant-tone" autocomplete="off">
+<option value="normal">Estilo habitual</option>
+<option value="short" data-early="¿Mañana a las 12:30?" data-late="¿Mañana a las 13:00?">Breve</option>
+</select></label>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<h3>Respuesta propuesta</h3>
+<blockquote id="assistant-draft"></blockquote>
+</div>
+<p id="assistant-consent">Con una sola confirmación se añadiría una cita provisional y se enviaría la respuesta que ves aquí. Si rechazas la propuesta, no se hará ninguna de las dos cosas.</p>
+<div class="row">
+<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Simular la creación de la cita y el envío de la respuesta</button>
+<button type="button" class="btn soft" id="assistant-decline">Rechazar</button>
+</div>
+</div>
+<p id="assistant-status" role="status" data-sent="Simulación completada. El calendario elegido muestra una cita provisional y quien envió el mensaje recibe la respuesta anterior." data-declined="Propuesta rechazada. No se ha añadido ninguna cita ni se ha enviado ninguna respuesta."></p>
+<button type="button" class="btn soft" id="assistant-reset">Volver a intentarlo</button>
+</div>
+<noscript>
+<article>
+<h3>Mensaje de una amiga en el móvil</h3>
+<blockquote>¿Te apetece que comamos juntos mañana sobre las 12:30?</blockquote>
+<p>Calendario personal</p>
+<p>¡Me encantaría! Nos vemos mañana a las 12:30.</p>
+</article>
+<article>
+<h3>Correo de un compañero de trabajo</h3>
+<blockquote>¿Podríamos reunirnos mañana a las 12:30 para revisar el presupuesto?</blockquote>
+<p>Calendario de trabajo</p>
+<p>Gracias. Puedo asistir a la reunión sobre el presupuesto mañana a las 12:30.</p>
+</article>
+<article>
+<h3>Chat con un compañero de clase</h3>
+<blockquote>¿Ensayamos nuestra presentación mañana a las 12:30?</blockquote>
+<p>Calendario de estudios</p>
+<p>Ensayemos mañana a las 12:30. Yo llevo las diapositivas.</p>
+</article>
+<p>Ya tienes una cita a las 12:30. Tus calendarios solo comparten la franja horaria ocupada. Los detalles de la cita siguen siendo privados.</p>
+<p>El asistente no puede consultar tu disponibilidad. Revisa tú mismo el calendario. No se te propone programar una cita ni enviar una respuesta.</p>
+<p>Con una sola confirmación se añadiría una cita provisional y se enviaría la respuesta que ves aquí. Si rechazas la propuesta, no se hará ninguna de las dos cosas.</p>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -317,5 +403,6 @@
 <script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/assistant.js?v=8436f77b" defer></script>
 </body>
 </html>

@@ -1226,6 +1226,246 @@
       "text": "Diese Ansicht zeigt bekannte Berechtigungen. Sie kann nicht anzeigen, wer einen Link weitergeleitet oder eine separate Kopie gespeichert hat.",
       "source": "6f6f770a",
       "status": "ai-verified"
+    },
+    "assistant.label": {
+      "text": "Lokaler Assistent · Entwurf",
+      "source": "d1d7828b",
+      "status": "ai-verified"
+    },
+    "assistant.title": {
+      "text": "Mittagessen mit einer Freundin oder Besprechung im Büro?",
+      "source": "81a0ef38",
+      "status": "ai-verified"
+    },
+    "assistant.intro": {
+      "text": "Diese fiktiven Nachrichten bleiben auf dieser Seite. Es ist kein Kalender verbunden. Es wird nichts eingetragen oder verschickt.",
+      "source": "0ab2cf8a",
+      "status": "ai-verified"
+    },
+    "assistant.source": {
+      "text": "Eingehende Nachricht",
+      "source": "a5d66c6e",
+      "status": "ai-verified"
+    },
+    "assistant.friend": {
+      "text": "Handynachricht von einer Freundin",
+      "source": "4de29b94",
+      "status": "ai-verified"
+    },
+    "assistant.work": {
+      "text": "E-Mail von einem Kollegen",
+      "source": "5ce519dd",
+      "status": "ai-verified"
+    },
+    "assistant.study": {
+      "text": "Chat mit einem Kommilitonen",
+      "source": "33a62c02",
+      "status": "ai-verified"
+    },
+    "assistant.friendMessage": {
+      "text": "Lust, morgen gegen 12:30 Uhr zusammen essen zu gehen?",
+      "source": "d68abadd",
+      "status": "ai-verified"
+    },
+    "assistant.workMessage": {
+      "text": "Können wir uns morgen um 12:30 Uhr treffen, um das Budget durchzugehen?",
+      "source": "c3362526",
+      "status": "ai-verified"
+    },
+    "assistant.studyMessage": {
+      "text": "Wollen wir morgen um 12:30 Uhr unsere Präsentation üben?",
+      "source": "8637e02b",
+      "status": "ai-verified"
+    },
+    "assistant.private": {
+      "text": "Privater Kalender",
+      "source": "6dd00147",
+      "status": "ai-verified"
+    },
+    "assistant.office": {
+      "text": "Arbeitskalender",
+      "source": "b9de9b6e",
+      "status": "ai-verified"
+    },
+    "assistant.course": {
+      "text": "Studienkalender",
+      "source": "a4794c71",
+      "status": "ai-verified"
+    },
+    "assistant.friendEarly": {
+      "text": "Sehr gern! Bis morgen um 12:30 Uhr.",
+      "source": "898b12d2",
+      "status": "ai-verified"
+    },
+    "assistant.friendLate": {
+      "text": "Mittagessen klingt gut! Wie wäre es morgen um 13:00 Uhr?",
+      "source": "d2707595",
+      "status": "ai-verified"
+    },
+    "assistant.workEarly": {
+      "text": "Danke. Ich kann morgen um 12:30 Uhr an der Budgetbesprechung teilnehmen.",
+      "source": "57f05fd2",
+      "status": "ai-verified"
+    },
+    "assistant.workLate": {
+      "text": "Passt dir morgen um 13:00 Uhr für die Budgetbesprechung?",
+      "source": "e640951a",
+      "status": "ai-verified"
+    },
+    "assistant.studyEarly": {
+      "text": "Lass uns morgen um 12:30 Uhr üben. Ich bringe die Folien mit.",
+      "source": "39d77293",
+      "status": "ai-verified"
+    },
+    "assistant.studyLate": {
+      "text": "Können wir stattdessen morgen um 13:00 Uhr proben?",
+      "source": "c1840c19",
+      "status": "ai-verified"
+    },
+    "assistant.shortEarly": {
+      "text": "Morgen um 12:30 Uhr?",
+      "source": "48442f33",
+      "status": "ai-verified"
+    },
+    "assistant.shortLate": {
+      "text": "Morgen um 13:00 Uhr?",
+      "source": "603a4df6",
+      "status": "ai-verified"
+    },
+    "assistant.case": {
+      "text": "Was ändert sich?",
+      "source": "84671649",
+      "status": "ai-verified"
+    },
+    "assistant.normal": {
+      "text": "Wie vorgeschlagen",
+      "source": "5184aad4",
+      "status": "ai-verified"
+    },
+    "assistant.busy": {
+      "text": "Terminüberschneidung",
+      "source": "abd18083",
+      "status": "ai-verified"
+    },
+    "assistant.unclear": {
+      "text": "Unklare Uhrzeit",
+      "source": "d6970d09",
+      "status": "ai-verified"
+    },
+    "assistant.changed": {
+      "text": "Neue Uhrzeit",
+      "source": "70231ba0",
+      "status": "ai-verified"
+    },
+    "assistant.wrong": {
+      "text": "Falscher Kalender",
+      "source": "f06ebb22",
+      "status": "ai-verified"
+    },
+    "assistant.preference": {
+      "text": "Persönliche Vorliebe",
+      "source": "c8da2beb",
+      "status": "ai-verified"
+    },
+    "assistant.missing": {
+      "text": "Fehlende Berechtigung",
+      "source": "8af29748",
+      "status": "ai-verified"
+    },
+    "assistant.normalHint": {
+      "text": "Der Assistent schlägt anhand der Nachricht einen Kalender vor. Beide Zeiten sind frei.",
+      "source": "076ca099",
+      "status": "ai-verified"
+    },
+    "assistant.busyHint": {
+      "text": "Um 12:30 Uhr hast du schon etwas vor. Deine Kalender teilen nur den belegten Zeitraum miteinander. Die Termindetails bleiben privat.",
+      "source": "bdd09866",
+      "status": "ai-verified"
+    },
+    "assistant.unclearHint": {
+      "text": "Der Absender schreibt jetzt „gegen Mittag“. Wähle eine Uhrzeit für deinen Vorschlag. Der Kalendereintrag bleibt vorläufig.",
+      "source": "533c5b74",
+      "status": "ai-verified"
+    },
+    "assistant.changedHint": {
+      "text": "Der Absender hat das Treffen auf 13:00 Uhr verschoben. Der frühere Vorschlag gilt nicht mehr.",
+      "source": "c040b1db",
+      "status": "ai-verified"
+    },
+    "assistant.wrongHint": {
+      "text": "Der Assistent hat den falschen Kalender gewählt. Korrigiere die Auswahl, bevor du fortfährst.",
+      "source": "d21ac861",
+      "status": "ai-verified"
+    },
+    "assistant.preferenceHint": {
+      "text": "Du bevorzugst kurze Antworten und einen späteren Beginn. Du kannst beide Vorschläge ändern.",
+      "source": "5d6e7eb8",
+      "status": "ai-verified"
+    },
+    "assistant.missingHint": {
+      "text": "Der Assistent kann nicht sehen, wann du Zeit hast. Schau selbst in deinen Kalender. Du bekommst weder einen Terminvorschlag noch einen Antwortvorschlag.",
+      "source": "184f1f66",
+      "status": "ai-verified"
+    },
+    "assistant.correct": {
+      "text": "Kalenderauswahl korrigieren",
+      "source": "3260177a",
+      "status": "ai-verified"
+    },
+    "assistant.time": {
+      "text": "Morgen",
+      "source": "456a73bb",
+      "status": "ai-verified"
+    },
+    "assistant.tone": {
+      "text": "Antwortstil",
+      "source": "b6acf482",
+      "status": "ai-verified"
+    },
+    "assistant.usual": {
+      "text": "Gewohnter Stil",
+      "source": "88268806",
+      "status": "ai-verified"
+    },
+    "assistant.short": {
+      "text": "Kurz",
+      "source": "ac40ae1e",
+      "status": "ai-verified"
+    },
+    "assistant.draft": {
+      "text": "Vorgeschlagene Antwort",
+      "source": "b5e27825",
+      "status": "ai-verified"
+    },
+    "assistant.consent": {
+      "text": "Mit einer Bestätigung würdest du einen vorläufigen Termin eintragen und die hier gezeigte Antwort senden. Wenn du ablehnst, geschieht beides nicht.",
+      "source": "6124d898",
+      "status": "ai-verified"
+    },
+    "assistant.confirm": {
+      "text": "Termineintrag und Antwort simulieren",
+      "source": "5fc8cd0c",
+      "status": "ai-verified"
+    },
+    "assistant.decline": {
+      "text": "Ablehnen",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "assistant.sent": {
+      "text": "Simulation abgeschlossen. Im gewählten Kalender steht ein vorläufiger Termin und der Absender erhält die oben gezeigte Antwort.",
+      "source": "c0b10f29",
+      "status": "ai-verified"
+    },
+    "assistant.declined": {
+      "text": "Vorschlag abgelehnt. Kein Termin, keine Antwort.",
+      "source": "6de84269",
+      "status": "ai-verified"
+    },
+    "assistant.reset": {
+      "text": "Erneut versuchen",
+      "source": "d8b8392e",
+      "status": "ai-verified"
     }
   }
 }

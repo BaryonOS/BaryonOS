@@ -340,12 +340,9 @@ class PagesSiteTests(unittest.TestCase):
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     filename = f"search{suffix}.js"
-                elif path.parent.name == "organisations":
-                    filename = "organisation.js"
-                elif path.parent.name == "privacy":
-                    filename = "xray.js"
                 else:
-                    filename = None
+                    filename = {"organisations": "organisation.js", "privacy": "xray.js",
+                                "future": "assistant.js"}.get(path.parent.name)
                 if filename:
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
@@ -356,6 +353,7 @@ class PagesSiteTests(unittest.TestCase):
         for topic, name, section, keys in (
             ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
             ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
+            ("future", "assistant", "assistant", ("assistant.consent", "assistant.missingHint")),
         ):
             stylesheet = f"/assets/{name}.css"
             version = hashlib.sha256(assets[SITE / stylesheet[1:]].encode()).hexdigest()[:8]

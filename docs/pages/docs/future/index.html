@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"The future of the PC","item":"https://baryonos.org/docs/future/"}]}</script>
 </head>
 <body data-page="docs-future">
@@ -170,6 +171,91 @@
 <p>Moderately sure that people will need this control. Hardly sure about devices.</p></div></details></div></div></section>
 
 
+<section id="assistant" class="chap" aria-labelledby="assistant-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Local Assistant · Design proposal</p>
+<h2 id="assistant-title">Lunch with a friend or a meeting at work?</h2>
+<p>These fictional messages stay on this page. No calendar is connected. Nothing is booked or sent.</p>
+</header>
+<div class="assistant-panel">
+<div id="assistant-interactive" hidden>
+<div class="assistant-options">
+<label>Incoming message
+<select id="assistant-source" autocomplete="off">
+<option value="friend" data-message="Fancy lunch together tomorrow around 12:30?" data-early="Love to! See you tomorrow at 12:30." data-late="Lunch sounds great! How about 13:00 tomorrow?">Phone message from a friend</option>
+<option value="work" data-message="Could we meet tomorrow at 12:30 to review the budget?" data-early="Thank you. I can join the budget meeting tomorrow at 12:30." data-late="Would 13:00 tomorrow suit you for the budget meeting?">Email from a colleague</option>
+<option value="study" data-message="Shall we practise our presentation tomorrow at 12:30?" data-early="Let’s practise tomorrow at 12:30. I’ll bring the slides." data-late="Can we rehearse tomorrow at 13:00 instead?">Chat with a fellow student</option>
+</select></label>
+<label>What changes?
+<select id="assistant-case" autocomplete="off">
+<option value="normal" data-hint="The Assistant suggests a calendar based on the message. Both times are free.">As proposed</option>
+<option value="busy" data-hint="You are busy at 12:30. Only the busy slot is shared across calendars. The appointment details stay private.">Double booking</option>
+<option value="unclear" data-hint="The sender now says “around lunchtime”. Pick a time to suggest. The calendar entry stays tentative.">Unclear time</option>
+<option value="changed" data-hint="The sender has moved the meeting to 13:00. The earlier proposal no longer applies.">New time</option>
+<option value="wrong" data-hint="The Assistant picked the wrong calendar. Correct it before continuing.">Wrong calendar</option>
+<option value="preference" data-hint="You prefer short replies and a later start. Change either suggestion if you like.">Personal preference</option>
+<option value="missing" data-hint="The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.">Missing permission</option>
+</select></label>
+</div>
+<blockquote id="assistant-message"></blockquote>
+<div role="status" aria-atomic="true">
+<p id="assistant-calendar" data-friend="Personal calendar" data-work="Work calendar" data-study="Study calendar"></p>
+<p id="assistant-hint"></p>
+</div>
+<button type="button" class="btn" id="assistant-correct" hidden>Correct the calendar</button>
+<div id="assistant-review">
+<div class="assistant-options">
+<label>Tomorrow
+<select id="assistant-time" autocomplete="off">
+<option value="early">12:30</option>
+<option value="late">13:00</option>
+</select></label>
+<label>Reply style
+<select id="assistant-tone" autocomplete="off">
+<option value="normal">Usual style</option>
+<option value="short" data-early="Tomorrow at 12:30?" data-late="Tomorrow at 13:00?">Brief</option>
+</select></label>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<h3>Proposed reply</h3>
+<blockquote id="assistant-draft"></blockquote>
+</div>
+<p id="assistant-consent">One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.</p>
+<div class="row">
+<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Simulate booking and replying</button>
+<button type="button" class="btn soft" id="assistant-decline">Decline</button>
+</div>
+</div>
+<p id="assistant-status" role="status" data-sent="Simulation complete. The selected calendar shows a tentative appointment and the sender gets the reply above." data-declined="Proposal declined. No appointment or reply."></p>
+<button type="button" class="btn soft" id="assistant-reset">Try again</button>
+</div>
+<noscript>
+<article>
+<h3>Phone message from a friend</h3>
+<blockquote>Fancy lunch together tomorrow around 12:30?</blockquote>
+<p>Personal calendar</p>
+<p>Love to! See you tomorrow at 12:30.</p>
+</article>
+<article>
+<h3>Email from a colleague</h3>
+<blockquote>Could we meet tomorrow at 12:30 to review the budget?</blockquote>
+<p>Work calendar</p>
+<p>Thank you. I can join the budget meeting tomorrow at 12:30.</p>
+</article>
+<article>
+<h3>Chat with a fellow student</h3>
+<blockquote>Shall we practise our presentation tomorrow at 12:30?</blockquote>
+<p>Study calendar</p>
+<p>Let’s practise tomorrow at 12:30. I’ll bring the slides.</p>
+</article>
+<p>You are busy at 12:30. Only the busy slot is shared across calendars. The appointment details stay private.</p>
+<p>The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.</p>
+<p>One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.</p>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -317,5 +403,6 @@
 <script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/assistant.js?v=8436f77b" defer></script>
 </body>
 </html>

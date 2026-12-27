@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=6">
+  <link rel="stylesheet" href="/assets/assistant.css?v=b3b9e0fe">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"De toekomst van de pc","item":"https://baryonos.org/nl/docs/future/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-future">
@@ -170,6 +171,91 @@
 <p>Matig zeker dat mensen deze controle nodig hebben. Nauwelijks zeker over apparaten.</p></div></details></div></div></section>
 
 
+<section id="assistant" class="chap" aria-labelledby="assistant-title">
+<div class="wrap">
+<header class="say mid">
+<p class="label plan">Lokale assistent · Ontwerpvoorstel</p>
+<h2 id="assistant-title">Lunchen met een vriendin of overleggen op het werk?</h2>
+<p>Deze fictieve berichten blijven op deze pagina. Er is geen agenda gekoppeld. Er wordt niets ingepland of verstuurd.</p>
+</header>
+<div class="assistant-panel">
+<div id="assistant-interactive" hidden>
+<div class="assistant-options">
+<label>Binnenkomend bericht
+<select id="assistant-source" autocomplete="off">
+<option value="friend" data-message="Heb je morgen rond half één zin om samen ergens te lunchen?" data-early="Leuk! Tot morgen om half één." data-late="Gezellig, samen lunchen! Zullen we morgen om één uur afspreken?">Telefoonbericht van een vriendin</option>
+<option value="work" data-message="Kunnen we morgen om 12.30 uur het budget bespreken?" data-early="Dank je. Ik kan morgen om 12.30 uur bij het budgetoverleg zijn." data-late="Schikt het je om morgen om 13.00 uur het budget te bespreken?">E-mail van een collega</option>
+<option value="study" data-message="Zullen we morgen om 12.30 uur onze presentatie oefenen?" data-early="Laten we morgen om 12.30 uur oefenen. Ik neem de dia’s mee." data-late="Kunnen we in plaats daarvan morgen om 13.00 uur oefenen?">Chat met een medestudent</option>
+</select></label>
+<label>Wat verandert er?
+<select id="assistant-case" autocomplete="off">
+<option value="normal" data-hint="De assistent stelt op basis van het bericht een agenda voor. Beide tijden zijn vrij.">Zoals voorgesteld</option>
+<option value="busy" data-hint="Om 12.30 uur ben je bezet. Je agenda’s delen alleen wanneer je bezet bent. De afspraakgegevens blijven privé.">Dubbele afspraak</option>
+<option value="unclear" data-hint="De afzender zegt nu ‘rond lunchtijd’. Kies een tijd om voor te stellen. De afspraak blijft voorlopig.">Onduidelijk tijdstip</option>
+<option value="changed" data-hint="De afzender heeft de afspraak verplaatst naar 13.00 uur. Het eerdere voorstel vervalt.">Nieuw tijdstip</option>
+<option value="wrong" data-hint="De assistent koos de verkeerde agenda. Corrigeer die keuze voordat je verdergaat.">Verkeerde agenda</option>
+<option value="preference" data-hint="Je geeft de voorkeur aan korte antwoorden en een later tijdstip. Je kunt beide voorstellen aanpassen.">Persoonlijke voorkeur</option>
+<option value="missing" data-hint="De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.">Toestemming ontbreekt</option>
+</select></label>
+</div>
+<blockquote id="assistant-message"></blockquote>
+<div role="status" aria-atomic="true">
+<p id="assistant-calendar" data-friend="Privéagenda" data-work="Werkagenda" data-study="Studieagenda"></p>
+<p id="assistant-hint"></p>
+</div>
+<button type="button" class="btn" id="assistant-correct" hidden>Agendakeuze corrigeren</button>
+<div id="assistant-review">
+<div class="assistant-options">
+<label>Morgen
+<select id="assistant-time" autocomplete="off">
+<option value="early">12:30</option>
+<option value="late">13:00</option>
+</select></label>
+<label>Antwoordstijl
+<select id="assistant-tone" autocomplete="off">
+<option value="normal">Gebruikelijke stijl</option>
+<option value="short" data-early="Morgen om 12.30 uur?" data-late="Morgen om 13.00 uur?">Kort</option>
+</select></label>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<h3>Voorgesteld antwoord</h3>
+<blockquote id="assistant-draft"></blockquote>
+</div>
+<p id="assistant-consent">Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.</p>
+<div class="row">
+<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Inplannen en antwoorden simuleren</button>
+<button type="button" class="btn soft" id="assistant-decline">Afwijzen</button>
+</div>
+</div>
+<p id="assistant-status" role="status" data-sent="Simulatie voltooid. In de gekozen agenda staat een voorlopige afspraak en de afzender krijgt het antwoord hierboven." data-declined="Voorstel afgewezen. Geen afspraak of antwoord."></p>
+<button type="button" class="btn soft" id="assistant-reset">Opnieuw proberen</button>
+</div>
+<noscript>
+<article>
+<h3>Telefoonbericht van een vriendin</h3>
+<blockquote>Heb je morgen rond half één zin om samen ergens te lunchen?</blockquote>
+<p>Privéagenda</p>
+<p>Leuk! Tot morgen om half één.</p>
+</article>
+<article>
+<h3>E-mail van een collega</h3>
+<blockquote>Kunnen we morgen om 12.30 uur het budget bespreken?</blockquote>
+<p>Werkagenda</p>
+<p>Dank je. Ik kan morgen om 12.30 uur bij het budgetoverleg zijn.</p>
+</article>
+<article>
+<h3>Chat met een medestudent</h3>
+<blockquote>Zullen we morgen om 12.30 uur onze presentatie oefenen?</blockquote>
+<p>Studieagenda</p>
+<p>Laten we morgen om 12.30 uur oefenen. Ik neem de dia’s mee.</p>
+</article>
+<p>Om 12.30 uur ben je bezet. Je agenda’s delen alleen wanneer je bezet bent. De afspraakgegevens blijven privé.</p>
+<p>De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.</p>
+<p>Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.</p>
+</noscript>
+</div>
+</div>
+</section>
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -317,5 +403,6 @@
 <script type="application/json" id="words">{"found":"Beste antwoord:","shown":"Al getoond:","over":"Vanzelf klaar. Er loopt niets meer.","yours":"Jij hebt het overgenomen.","time":"16.#","until":"tot 17.00","none":"Hier staat nog geen antwoord.","nothing":"niets","kept":"Alleen in deze browser bewaard.","language":"Dat je de vraag over de taal hebt beantwoord","count":"Getoonde pagina’s: #","still":"Dat je de beweging stilzette, tot je dit tabblad sluit","photo":"je foto","document":"je document","light":"één lichtpunt","lights":"# lichtpunten"}</script>
 <script src="/assets/site-4.js?v=4" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/assistant.js?v=8436f77b" defer></script>
 </body>
 </html>

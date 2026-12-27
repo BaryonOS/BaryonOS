@@ -1226,6 +1226,246 @@
       "text": "Dit overzicht toont bekende toestemmingen. Je kunt niet zien wie een link heeft doorgestuurd of een aparte kopie heeft opgeslagen.",
       "source": "6f6f770a",
       "status": "ai-verified"
+    },
+    "assistant.label": {
+      "text": "Lokale assistent · Ontwerpvoorstel",
+      "source": "d1d7828b",
+      "status": "ai-verified"
+    },
+    "assistant.title": {
+      "text": "Lunchen met een vriendin of overleggen op het werk?",
+      "source": "81a0ef38",
+      "status": "ai-verified"
+    },
+    "assistant.intro": {
+      "text": "Deze fictieve berichten blijven op deze pagina. Er is geen agenda gekoppeld. Er wordt niets ingepland of verstuurd.",
+      "source": "0ab2cf8a",
+      "status": "ai-verified"
+    },
+    "assistant.source": {
+      "text": "Binnenkomend bericht",
+      "source": "a5d66c6e",
+      "status": "ai-verified"
+    },
+    "assistant.friend": {
+      "text": "Telefoonbericht van een vriendin",
+      "source": "4de29b94",
+      "status": "ai-verified"
+    },
+    "assistant.work": {
+      "text": "E-mail van een collega",
+      "source": "5ce519dd",
+      "status": "ai-verified"
+    },
+    "assistant.study": {
+      "text": "Chat met een medestudent",
+      "source": "33a62c02",
+      "status": "ai-verified"
+    },
+    "assistant.friendMessage": {
+      "text": "Heb je morgen rond half één zin om samen ergens te lunchen?",
+      "source": "d68abadd",
+      "status": "ai-verified"
+    },
+    "assistant.workMessage": {
+      "text": "Kunnen we morgen om 12.30 uur het budget bespreken?",
+      "source": "c3362526",
+      "status": "ai-verified"
+    },
+    "assistant.studyMessage": {
+      "text": "Zullen we morgen om 12.30 uur onze presentatie oefenen?",
+      "source": "8637e02b",
+      "status": "ai-verified"
+    },
+    "assistant.private": {
+      "text": "Privéagenda",
+      "source": "6dd00147",
+      "status": "ai-verified"
+    },
+    "assistant.office": {
+      "text": "Werkagenda",
+      "source": "b9de9b6e",
+      "status": "ai-verified"
+    },
+    "assistant.course": {
+      "text": "Studieagenda",
+      "source": "a4794c71",
+      "status": "ai-verified"
+    },
+    "assistant.friendEarly": {
+      "text": "Leuk! Tot morgen om half één.",
+      "source": "898b12d2",
+      "status": "ai-verified"
+    },
+    "assistant.friendLate": {
+      "text": "Gezellig, samen lunchen! Zullen we morgen om één uur afspreken?",
+      "source": "d2707595",
+      "status": "ai-verified"
+    },
+    "assistant.workEarly": {
+      "text": "Dank je. Ik kan morgen om 12.30 uur bij het budgetoverleg zijn.",
+      "source": "57f05fd2",
+      "status": "ai-verified"
+    },
+    "assistant.workLate": {
+      "text": "Schikt het je om morgen om 13.00 uur het budget te bespreken?",
+      "source": "e640951a",
+      "status": "ai-verified"
+    },
+    "assistant.studyEarly": {
+      "text": "Laten we morgen om 12.30 uur oefenen. Ik neem de dia’s mee.",
+      "source": "39d77293",
+      "status": "ai-verified"
+    },
+    "assistant.studyLate": {
+      "text": "Kunnen we in plaats daarvan morgen om 13.00 uur oefenen?",
+      "source": "c1840c19",
+      "status": "ai-verified"
+    },
+    "assistant.shortEarly": {
+      "text": "Morgen om 12.30 uur?",
+      "source": "48442f33",
+      "status": "ai-verified"
+    },
+    "assistant.shortLate": {
+      "text": "Morgen om 13.00 uur?",
+      "source": "603a4df6",
+      "status": "ai-verified"
+    },
+    "assistant.case": {
+      "text": "Wat verandert er?",
+      "source": "84671649",
+      "status": "ai-verified"
+    },
+    "assistant.normal": {
+      "text": "Zoals voorgesteld",
+      "source": "5184aad4",
+      "status": "ai-verified"
+    },
+    "assistant.busy": {
+      "text": "Dubbele afspraak",
+      "source": "abd18083",
+      "status": "ai-verified"
+    },
+    "assistant.unclear": {
+      "text": "Onduidelijk tijdstip",
+      "source": "d6970d09",
+      "status": "ai-verified"
+    },
+    "assistant.changed": {
+      "text": "Nieuw tijdstip",
+      "source": "70231ba0",
+      "status": "ai-verified"
+    },
+    "assistant.wrong": {
+      "text": "Verkeerde agenda",
+      "source": "f06ebb22",
+      "status": "ai-verified"
+    },
+    "assistant.preference": {
+      "text": "Persoonlijke voorkeur",
+      "source": "c8da2beb",
+      "status": "ai-verified"
+    },
+    "assistant.missing": {
+      "text": "Toestemming ontbreekt",
+      "source": "8af29748",
+      "status": "ai-verified"
+    },
+    "assistant.normalHint": {
+      "text": "De assistent stelt op basis van het bericht een agenda voor. Beide tijden zijn vrij.",
+      "source": "076ca099",
+      "status": "ai-verified"
+    },
+    "assistant.busyHint": {
+      "text": "Om 12.30 uur ben je bezet. Je agenda’s delen alleen wanneer je bezet bent. De afspraakgegevens blijven privé.",
+      "source": "bdd09866",
+      "status": "ai-verified"
+    },
+    "assistant.unclearHint": {
+      "text": "De afzender zegt nu ‘rond lunchtijd’. Kies een tijd om voor te stellen. De afspraak blijft voorlopig.",
+      "source": "533c5b74",
+      "status": "ai-verified"
+    },
+    "assistant.changedHint": {
+      "text": "De afzender heeft de afspraak verplaatst naar 13.00 uur. Het eerdere voorstel vervalt.",
+      "source": "c040b1db",
+      "status": "ai-verified"
+    },
+    "assistant.wrongHint": {
+      "text": "De assistent koos de verkeerde agenda. Corrigeer die keuze voordat je verdergaat.",
+      "source": "d21ac861",
+      "status": "ai-verified"
+    },
+    "assistant.preferenceHint": {
+      "text": "Je geeft de voorkeur aan korte antwoorden en een later tijdstip. Je kunt beide voorstellen aanpassen.",
+      "source": "5d6e7eb8",
+      "status": "ai-verified"
+    },
+    "assistant.missingHint": {
+      "text": "De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.",
+      "source": "184f1f66",
+      "status": "ai-verified"
+    },
+    "assistant.correct": {
+      "text": "Agendakeuze corrigeren",
+      "source": "3260177a",
+      "status": "ai-verified"
+    },
+    "assistant.time": {
+      "text": "Morgen",
+      "source": "456a73bb",
+      "status": "ai-verified"
+    },
+    "assistant.tone": {
+      "text": "Antwoordstijl",
+      "source": "b6acf482",
+      "status": "ai-verified"
+    },
+    "assistant.usual": {
+      "text": "Gebruikelijke stijl",
+      "source": "88268806",
+      "status": "ai-verified"
+    },
+    "assistant.short": {
+      "text": "Kort",
+      "source": "ac40ae1e",
+      "status": "ai-verified"
+    },
+    "assistant.draft": {
+      "text": "Voorgesteld antwoord",
+      "source": "b5e27825",
+      "status": "ai-verified"
+    },
+    "assistant.consent": {
+      "text": "Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.",
+      "source": "6124d898",
+      "status": "ai-verified"
+    },
+    "assistant.confirm": {
+      "text": "Inplannen en antwoorden simuleren",
+      "source": "5fc8cd0c",
+      "status": "ai-verified"
+    },
+    "assistant.decline": {
+      "text": "Afwijzen",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "assistant.sent": {
+      "text": "Simulatie voltooid. In de gekozen agenda staat een voorlopige afspraak en de afzender krijgt het antwoord hierboven.",
+      "source": "c0b10f29",
+      "status": "ai-verified"
+    },
+    "assistant.declined": {
+      "text": "Voorstel afgewezen. Geen afspraak of antwoord.",
+      "source": "6de84269",
+      "status": "ai-verified"
+    },
+    "assistant.reset": {
+      "text": "Opnieuw proberen",
+      "source": "d8b8392e",
+      "status": "ai-verified"
     }
   }
 }

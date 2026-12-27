@@ -1226,6 +1226,246 @@
       "text": "Cette vue affiche les autorisations connues. Elle ne permet pas de savoir qui a transmis un lien ou enregistré une copie distincte.",
       "source": "6f6f770a",
       "status": "ai-verified"
+    },
+    "assistant.label": {
+      "text": "Assistant local · Proposition de conception",
+      "source": "d1d7828b",
+      "status": "ai-verified"
+    },
+    "assistant.title": {
+      "text": "Un déjeuner entre amis ou une réunion de travail ?",
+      "source": "81a0ef38",
+      "status": "ai-verified"
+    },
+    "assistant.intro": {
+      "text": "Ces messages fictifs restent sur cette page. Aucun agenda n’est connecté. Rien n’est planifié ni envoyé.",
+      "source": "0ab2cf8a",
+      "status": "ai-verified"
+    },
+    "assistant.source": {
+      "text": "Message reçu",
+      "source": "a5d66c6e",
+      "status": "ai-verified"
+    },
+    "assistant.friend": {
+      "text": "Message d’une amie sur votre téléphone",
+      "source": "4de29b94",
+      "status": "ai-verified"
+    },
+    "assistant.work": {
+      "text": "E-mail d’un collègue",
+      "source": "5ce519dd",
+      "status": "ai-verified"
+    },
+    "assistant.study": {
+      "text": "Discussion avec un camarade de classe",
+      "source": "33a62c02",
+      "status": "ai-verified"
+    },
+    "assistant.friendMessage": {
+      "text": "Ça te dit de déjeuner ensemble demain vers 12 h 30 ?",
+      "source": "d68abadd",
+      "status": "ai-verified"
+    },
+    "assistant.workMessage": {
+      "text": "Pourrions-nous nous voir demain à 12 h 30 pour examiner le budget ?",
+      "source": "c3362526",
+      "status": "ai-verified"
+    },
+    "assistant.studyMessage": {
+      "text": "On répète notre présentation demain à 12 h 30 ?",
+      "source": "8637e02b",
+      "status": "ai-verified"
+    },
+    "assistant.private": {
+      "text": "Agenda personnel",
+      "source": "6dd00147",
+      "status": "ai-verified"
+    },
+    "assistant.office": {
+      "text": "Agenda professionnel",
+      "source": "b9de9b6e",
+      "status": "ai-verified"
+    },
+    "assistant.course": {
+      "text": "Agenda des études",
+      "source": "a4794c71",
+      "status": "ai-verified"
+    },
+    "assistant.friendEarly": {
+      "text": "Avec plaisir ! À demain à 12 h 30.",
+      "source": "898b12d2",
+      "status": "ai-verified"
+    },
+    "assistant.friendLate": {
+      "text": "Bonne idée ! On déjeune ensemble demain à 13 h ?",
+      "source": "d2707595",
+      "status": "ai-verified"
+    },
+    "assistant.workEarly": {
+      "text": "Merci. Je pourrai participer à la réunion sur le budget demain à 12 h 30.",
+      "source": "57f05fd2",
+      "status": "ai-verified"
+    },
+    "assistant.workLate": {
+      "text": "Demain à 13 h, cela vous conviendrait-il pour la réunion sur le budget ?",
+      "source": "e640951a",
+      "status": "ai-verified"
+    },
+    "assistant.studyEarly": {
+      "text": "Répétons demain à 12 h 30. J’apporterai les diapositives.",
+      "source": "39d77293",
+      "status": "ai-verified"
+    },
+    "assistant.studyLate": {
+      "text": "On pourrait plutôt répéter demain à 13 h ?",
+      "source": "c1840c19",
+      "status": "ai-verified"
+    },
+    "assistant.shortEarly": {
+      "text": "Demain à 12 h 30 ?",
+      "source": "48442f33",
+      "status": "ai-verified"
+    },
+    "assistant.shortLate": {
+      "text": "Demain à 13 h ?",
+      "source": "603a4df6",
+      "status": "ai-verified"
+    },
+    "assistant.case": {
+      "text": "Qu’est-ce qui change ?",
+      "source": "84671649",
+      "status": "ai-verified"
+    },
+    "assistant.normal": {
+      "text": "Comme proposé",
+      "source": "5184aad4",
+      "status": "ai-verified"
+    },
+    "assistant.busy": {
+      "text": "Deux rendez-vous en même temps",
+      "source": "abd18083",
+      "status": "ai-verified"
+    },
+    "assistant.unclear": {
+      "text": "Heure imprécise",
+      "source": "d6970d09",
+      "status": "ai-verified"
+    },
+    "assistant.changed": {
+      "text": "Nouvel horaire",
+      "source": "70231ba0",
+      "status": "ai-verified"
+    },
+    "assistant.wrong": {
+      "text": "Mauvais agenda",
+      "source": "f06ebb22",
+      "status": "ai-verified"
+    },
+    "assistant.preference": {
+      "text": "Préférence personnelle",
+      "source": "c8da2beb",
+      "status": "ai-verified"
+    },
+    "assistant.missing": {
+      "text": "Autorisation manquante",
+      "source": "8af29748",
+      "status": "ai-verified"
+    },
+    "assistant.normalHint": {
+      "text": "L’assistant suggère un agenda en fonction du message. Les deux créneaux sont libres.",
+      "source": "076ca099",
+      "status": "ai-verified"
+    },
+    "assistant.busyHint": {
+      "text": "Vous n’êtes pas disponible à 12 h 30. Seul le créneau occupé est partagé entre les agendas. Les détails du rendez-vous restent privés.",
+      "source": "bdd09866",
+      "status": "ai-verified"
+    },
+    "assistant.unclearHint": {
+      "text": "Le message indique maintenant « vers l’heure du déjeuner ». Choisissez une heure à proposer. Le rendez-vous reste provisoire.",
+      "source": "533c5b74",
+      "status": "ai-verified"
+    },
+    "assistant.changedHint": {
+      "text": "La personne qui vous a écrit a décalé le rendez-vous à 13 h. La proposition précédente ne s’applique plus.",
+      "source": "c040b1db",
+      "status": "ai-verified"
+    },
+    "assistant.wrongHint": {
+      "text": "L’assistant s’est trompé d’agenda. Corrigez ce choix avant de continuer.",
+      "source": "d21ac861",
+      "status": "ai-verified"
+    },
+    "assistant.preferenceHint": {
+      "text": "Vous préférez répondre brièvement et commencer plus tard. Vous pouvez modifier chacune de ces suggestions.",
+      "source": "5d6e7eb8",
+      "status": "ai-verified"
+    },
+    "assistant.missingHint": {
+      "text": "L’assistant ne peut pas consulter vos disponibilités. Vérifiez vous-même votre agenda. Aucune prise de rendez-vous ni réponse ne vous est proposée.",
+      "source": "184f1f66",
+      "status": "ai-verified"
+    },
+    "assistant.correct": {
+      "text": "Corriger le choix de l’agenda",
+      "source": "3260177a",
+      "status": "ai-verified"
+    },
+    "assistant.time": {
+      "text": "Demain",
+      "source": "456a73bb",
+      "status": "ai-verified"
+    },
+    "assistant.tone": {
+      "text": "Style de réponse",
+      "source": "b6acf482",
+      "status": "ai-verified"
+    },
+    "assistant.usual": {
+      "text": "Style habituel",
+      "source": "88268806",
+      "status": "ai-verified"
+    },
+    "assistant.short": {
+      "text": "Bref",
+      "source": "ac40ae1e",
+      "status": "ai-verified"
+    },
+    "assistant.draft": {
+      "text": "Réponse proposée",
+      "source": "b5e27825",
+      "status": "ai-verified"
+    },
+    "assistant.consent": {
+      "text": "Une seule confirmation ajouterait un rendez-vous provisoire et enverrait la réponse affichée ici. Un refus ne ferait ni l’un ni l’autre.",
+      "source": "6124d898",
+      "status": "ai-verified"
+    },
+    "assistant.confirm": {
+      "text": "Simuler la prise de rendez-vous et l’envoi de la réponse",
+      "source": "5fc8cd0c",
+      "status": "ai-verified"
+    },
+    "assistant.decline": {
+      "text": "Refuser",
+      "source": "a2d285b3",
+      "status": "ai-verified"
+    },
+    "assistant.sent": {
+      "text": "Simulation terminée. L’agenda choisi affiche un rendez-vous provisoire et la personne qui vous a écrit reçoit la réponse ci-dessus.",
+      "source": "c0b10f29",
+      "status": "ai-verified"
+    },
+    "assistant.declined": {
+      "text": "Proposition refusée. Aucun rendez-vous ni aucune réponse.",
+      "source": "6de84269",
+      "status": "ai-verified"
+    },
+    "assistant.reset": {
+      "text": "Réessayer",
+      "source": "d8b8392e",
+      "status": "ai-verified"
     }
   }
 }
