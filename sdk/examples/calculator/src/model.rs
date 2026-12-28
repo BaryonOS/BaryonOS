@@ -128,7 +128,7 @@ pub struct Model {
     failures: u64,
     exhausted: bool,
     selecting: bool,
-    blocked_repeats: [u8; 32],
+    formula_repeats: [u8; 32],
     recent: Recent,
     history_focus: Option<usize>,
     clearing_history: bool,
@@ -390,7 +390,7 @@ impl Model {
             failures: 0,
             exhausted: false,
             selecting: false,
-            blocked_repeats: [0; 32],
+            formula_repeats: [0; 32],
             recent: Recent::new(),
             history_focus: None,
             clearing_history: false,
@@ -883,6 +883,8 @@ impl Model {
     }
     /// Opens History or Memory, or closes it when it is the open one.
     fn toggle_panel(&mut self, memory: bool) {
+        // A held key must not resume editing after a keyboard or pointer transition.
+        self.formula_repeats.fill(0);
         self.clearing_history = false;
         self.history_focus = if self.history_focus.is_none() || self.memory_open != memory {
             Some(0)
@@ -1424,17 +1426,17 @@ impl Model {
         // A panel can close while several keys are still down. Their repeats
         // must never reach the formula. PhysicalKey has an eight-bit representation.
         let key = event.key as u8;
-        let byte = &mut self.blocked_repeats[usize::from(key / 8)];
+        let byte = &mut self.formula_repeats[usize::from(key / 8)];
         let bit = 1 << (key % 8);
         match event.action {
             KeyAction::Press
-                if self.history_focus.is_some()
-                    || (event.key == PhysicalKey::Space && space_activates) =>
+                if self.history_focus.is_none()
+                    && !(event.key == PhysicalKey::Space && space_activates) =>
             {
                 *byte |= bit;
             }
             KeyAction::Press | KeyAction::Release => *byte &= !bit,
-            KeyAction::Repeat if self.history_focus.is_none() && *byte & bit != 0 => return,
+            KeyAction::Repeat if self.history_focus.is_none() && *byte & bit == 0 => return,
             KeyAction::Repeat | KeyAction::Pulse => {}
         }
         let m = event.modifiers;

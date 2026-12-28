@@ -413,3 +413,25 @@ fn held_panel_keys_cannot_edit_the_formula_after_close() {
         assert_eq!(model.expression(), "44123");
     }
 }
+
+#[test]
+fn opening_a_panel_ends_formula_repeats_until_a_fresh_press() {
+    use PhysicalKey::*;
+    for panel in [M, H] {
+        let mut model = Model::new();
+        press(&mut model, Digit5, false);
+        press(&mut model, panel, false);
+        assert!(model.history_focus().is_some());
+        press(&mut model, Escape, false);
+        let repeat = KeyboardEvent {
+            key: Digit5,
+            action: KeyAction::Repeat,
+            modifiers: KeyboardModifiers::default(),
+        };
+        model.keyboard(repeat);
+        assert_eq!(model.expression(), "5");
+        press(&mut model, Digit5, false);
+        model.keyboard(repeat);
+        assert_eq!(model.expression(), "555");
+    }
+}
