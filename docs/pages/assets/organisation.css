@@ -1,32 +1,30 @@
 #org-demo {
   overflow-wrap: anywhere;
 }
-#org-controls,
+.org-card,
+#org-demo .org-plan,
 .org-backup {
   max-width: 52rem;
   margin-inline: auto;
 }
-.org-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 16px;
-  align-items: end;
+.org-plan summary span {
+  flex: 1;
 }
-.org-options label,
-.org-card {
+.org-plan dl {
+  margin: 0;
+}
+.org-plan dt {
+  margin-top: 12px;
+  color: var(--text);
+  font-weight: 650;
+}
+.org-plan dd {
+  margin: 0;
+}
+.org-card,
+#org-controls {
   display: grid;
   gap: 12px;
-}
-.org-options select {
-  min-height: 48px;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--rim);
-  border-radius: 12px;
-  padding-inline: 8px;
-  color: var(--text);
-  background: var(--solid);
-  font: inherit;
 }
 .org-card {
   margin-top: 20px;
@@ -95,10 +93,9 @@
   max-width: 52rem;
   margin: 0 auto 2rem;
 }
-.org-growth > div {
+.org-growth > section {
   display: grid;
-  align-content: space-between;
-  justify-items: start;
+  align-content: start;
   gap: 14px;
   padding-top: 16px;
   border-top: 1px solid var(--hair);

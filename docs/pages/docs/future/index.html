@@ -29,7 +29,7 @@
   <title>The future of the PC · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
   <link rel="stylesheet" href="/assets/horizons.css?v=4c7ad7dd">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=b4bcf43f">
@@ -58,16 +58,17 @@
 <p class="label plan">Baryon OS in Europe · Research</p>
 <h1 id="h1">Where was I?</h1>
 <p class="lead">You were checking the figures in a report when the phone rang. Twenty minutes later the report is still open. But which figure were you checking, and against which source?</p>
+<p>What if the desktop could bring back the question you were working on? In our design, you can keep a paragraph, the corresponding row of a table and a note together as one activity. You choose what to keep.</p>
+<div class="row visitor-routes"><a href="#today">What already works?</a><a href="#study-plan">How we would test it</a><a href="#patterns">What keeps coming back</a></div>
 </header>
 <h2>What gets lost in an interruption</h2>
 <p>In three experiments, people took longer to resume a task after a longer or more demanding interruption. The researchers studied interruptions of up to a minute. Our phone call is an example, well beyond that range. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
-<p>What if the desktop could bring back the question you were working on? In our design, you can keep a paragraph, the corresponding row of a table and a note together as one activity. You choose what to keep.</p>
 <h2>When a suggestion is wrong</h2>
 <p>An experiment with 199 participants asked them to identify the main source of carbohydrates in a meal. When the AI was wrong, participants followed its advice in an estimated 64% of cases with simple explanations and 48% with prompts to think for themselves. <a class="study" href="https://zbucinca.github.io/assets/pdf/publications/bucinca2021trust.pdf#page=11">Buçinca, Malaya &amp; Gajos (2021)</a></p>
 <p>The difference was significant for identifying the food, but not for the complete task of replacing it. The study did not test a desktop. It suggests a question for ours. Should you see the source before the computer suggests a correction?</p>
 <h2>What independence means here</h2>
 <p>For a European operating system, independence starts with a practical choice. Can you finish the report without giving a provider access to your notes? The design keeps the context on your device. You decide whether to share the report, and the notes stay private.</p>
-<h2>How we would test it</h2>
+<h2 id="study-plan">How we would test it</h2>
 <p>After the same interruption, one group would reopen the report alone. Another would also see the selected sources. We would measure time to the first correct edit and count errors missed in both groups. A faster return with more missed errors would count against the design.</p>
 <p>These are research questions. No user trial has established a benefit for Baryon OS.</p>
 </article>
@@ -517,43 +518,43 @@
 <header class="say mid">
 <h2 id="h-patterns">What keeps coming back</h2>
 <p>How much do you have to know about the machine to get something done?</p></header>
-<div class="asks">
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><span>Fixed places give you something to hold on to</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>People were faster with a fixed menu than with one that changed by itself. (<a href="https://doi.org/10.1145/985692.985704">Findlater &amp; McGrenere, 2004</a>)</p>
-<p class="k may"><b>Where it stops</b>27 people, one kind of menu.</p>
-<p class="k dot"><b>We choose</b>What you use every day stays where it is.</p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><span>Weak cues slow people down</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>Weak visual cues slowed people down when they were looking for something to click. (<a href="https://www.nngroup.com/articles/flat-ui-less-attention-cause-uncertainty/">Moran, 2017</a>)</p>
-<p class="k may"><b>Where it stops</b>71 people and nine web pages.</p>
-<p class="k dot"><b>We choose</b>A button has to look like a button.</p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg><span>Work gets interrupted</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>57% of the things people were working on were interrupted. (<a href="https://doi.org/10.1145/1054972.1055017">Mark et al., 2005</a>)</p>
-<p class="k may"><b>Where it stops</b>24 people who work with information.</p>
-<p class="k dot"><b>We choose</b>You need to be able to pick up where you left off.</p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><span>Together with AI is not always better</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>On average, people working together with AI did worse than the better of the two alone. (<a href="https://doi.org/10.1038/s41562-024-02024-1">Vaccaro et al., 2024</a>)</p>
-<p class="k may"><b>Where it stops</b>106 experiments. Worse at making decisions, better at creating something.</p>
-<p class="k dot"><b>We choose</b>The system should ask you to think where the risk is high, not at every step.</p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-toegang"/></svg><span>Few people read a wall of permissions</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>Only 17% paid attention to the permissions when installing an app. (<a href="https://doi.org/10.1145/2335356.2335360">Felt et al., 2012</a>)</p>
-<p class="k may"><b>Where it stops</b>About one kind of phone, in 2012.</p>
-<p class="k dot"><b>We choose</b>So a question comes at the moment it matters, for one task.</p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-warn"/></svg><span>Some online shops steer your choice</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>Manipulative design was found in online shops. (<a href="https://doi.org/10.1145/3359183">Mathur et al., 2019</a>)</p>
-<p class="k may"><b>Where it stops</b>About shops. How often it happens on PCs is unknown.</p>
-<p class="k dot"><b>We choose</b>Stopping, refusing and leaving must be as easy as starting.</p></div></details></div></div></section>
+<div class="study-list">
+<section class="study-row">
+<div><h3>Fixed places give you something to hold on to</h3>
+<p><b>We choose</b>What you use every day stays where it is.</p></div>
+<div><p><b>Research supports</b>People were faster with a fixed menu than with one that changed by itself. (<a href="https://doi.org/10.1145/985692.985704">Findlater &amp; McGrenere, 2004</a>)</p>
+<p class="quiet"><b>Where it stops</b>27 people, one kind of menu.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Weak cues slow people down</h3>
+<p><b>We choose</b>A button has to look like a button.</p></div>
+<div><p><b>Research supports</b>Weak visual cues slowed people down when they were looking for something to click. (<a href="https://www.nngroup.com/articles/flat-ui-less-attention-cause-uncertainty/">Moran, 2017</a>)</p>
+<p class="quiet"><b>Where it stops</b>71 people and nine web pages.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Work gets interrupted</h3>
+<p><b>We choose</b>You need to be able to pick up where you left off.</p></div>
+<div><p><b>Research supports</b>57% of the things people were working on were interrupted. (<a href="https://doi.org/10.1145/1054972.1055017">Mark et al., 2005</a>)</p>
+<p class="quiet"><b>Where it stops</b>24 people who work with information.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Together with AI is not always better</h3>
+<p><b>We choose</b>The system should ask you to think where the risk is high, not at every step.</p></div>
+<div><p><b>Research supports</b>On average, people working together with AI did worse than the better of the two alone. (<a href="https://doi.org/10.1038/s41562-024-02024-1">Vaccaro et al., 2024</a>)</p>
+<p class="quiet"><b>Where it stops</b>106 experiments. Worse at making decisions, better at creating something.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Few people read a wall of permissions</h3>
+<p><b>We choose</b>So a question comes at the moment it matters, for one task.</p></div>
+<div><p><b>Research supports</b>Only 17% paid attention to the permissions when installing an app. (<a href="https://doi.org/10.1145/2335356.2335360">Felt et al., 2012</a>)</p>
+<p class="quiet"><b>Where it stops</b>About one kind of phone, in 2012.</p></div>
+</section>
+<section class="study-row">
+<div><h3>Some online shops steer your choice</h3>
+<p><b>We choose</b>Stopping, refusing and leaving must be as easy as starting.</p></div>
+<div><p><b>Research supports</b>Manipulative design was found in online shops. (<a href="https://doi.org/10.1145/3359183">Mathur et al., 2019</a>)</p>
+<p class="quiet"><b>Where it stops</b>About shops. How often it happens on PCs is unknown.</p></div>
+</section></div></div></section>
 
 <section id="today" class="chap wide" data-p aria-labelledby="h-today">
 <div class="wrap">
@@ -571,14 +572,8 @@
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg>Changing a proposal from AI</li>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Carrying on where you were, with everything still there</li>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-toegang"/></svg>Windows that ask for your permission, now only in trials</li></ul></div></div>
-<details class="fold">
-<summary>Where it stops<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>The Files app can still reach all documents.</p></div></details>
-<details class="fold">
-<summary>What would change our mind?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>If people in a trial do not see a proposal as a proposal, or miss mistakes more often than without help, our design is wrong.</p></div></details>
+<div class="study-limit"><h3>Where it stops</h3><p>The Files app can still reach all documents.</p></div>
+<div class="study-limit"><h3>What would change our mind?</h3><p>If people in a trial do not see a proposal as a proposal, or miss mistakes more often than without help, our design is wrong.</p></div>
 <details class="fold">
 <summary>How was the research read?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
@@ -592,13 +587,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
-<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/">Baryon OS</a>
 <p class="quiet">Independent, open to read, in development.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
 <h3>Language</h3>
 <p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
 </footer>
 <nav class="dock glass" aria-label="Fixed places"><a href="/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
 <nav id="pages" popover aria-label="All pages">

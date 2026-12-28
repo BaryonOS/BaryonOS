@@ -29,8 +29,8 @@
   <title>Organisaties · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/organisation.css?v=992dfe28">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Organisaties","item":"https://baryonos.org/nl/docs/organisations/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -78,62 +78,38 @@
 <p id="org-lights" class="js-only" data-night="De werkstations staan uit. De server blijft aan. Alleen medewerkers met toestemming kunnen gedeelde bestanden openen. Privébestanden blijven privé." data-day="Doe aan het eind van de dag beide lichten uit in het gebouw hierboven."><a href="#h1">Doe aan het eind van de dag beide lichten uit in het gebouw hierboven.</a></p>
 </header>
 <div class="org-growth">
-<div>
+<section>
+<h3>8 personen</h3>
 <p>Acht ontwerpers delen één kantoor. Kunnen ze hun ontwerpen op de overgebleven mini-pc bewaren? Controleer eerst of hij het drukste uur aankan en of iemand de bestanden van gisteren kan terugzetten.</p>
-<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Probeer één kantoor</button>
-</div>
-<div>
+</section>
+<section>
+<h3>120 personen</h3>
 <p>Inmiddels werken er 120 mensen op drie kantoren. Een eigen server kan uitkomst bieden als veel mensen tegelijk bestanden bewerken. Met een lokale kopie per vestiging kan het team doorwerken als de verbinding wegvalt.</p>
-<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Probeer drie kantoren</button>
+</section>
 </div>
-</div>
-<noscript>
-<article class="org-card">
-<h3>Een mogelijke opstelling</h3>
-<p>Overweeg een eigen server voor het grotere team. Test gelijktijdige bewerkingen en groei van de opslag.</p>
-<p>Bekijk voor elke extra vestiging of bij een storing een lokale kopie nodig is. Een geschikte mini-pc kan die kopie beschikbaar stellen.</p>
+<details class="fold org-plan">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg><span>Een mogelijke opstelling</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
 <p>Bekijk hoeveel opslag, rekenkracht en energie nodig zijn en hoe lang het systeem beschikbaar moet zijn. Wijs iemand aan voor toegangsbeheer, updates en herstel.</p>
-<h3>Twee teams, één ontwerp</h3>
-<p>Als het internet in de studio uitvalt, kunnen beide teams hun eigen kopie blijven bewerken. Na herstel van de verbinding moeten ze misschien twee verschillende versies vergelijken. Door beide te bewaren kunnen ze zelf bepalen welke wijzigingen ze samenvoegen.</p>
-<p>Verbonden. De studio en het technische team delen één ontwerp.</p>
-<p>Offline. De studio kan de lokale kopie openen. Het technische team ziet nieuwe wijzigingen niet.</p>
-<p>De studio heeft het ontwerp offline gewijzigd. Het technische team heeft ook zijn kopie bewerkt. Beide wijzigingen staan in de wacht.</p>
-<p>Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt.</p>
-</article>
-</noscript>
-<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
-<div class="org-options">
-<label>Teamgrootte
-<select id="org-size" autocomplete="off">
-<option value="small">8 personen</option>
-<option value="large">120 personen</option>
-</select></label>
-<label>Vestigingen
-<select id="org-sites" autocomplete="off">
-<option>1</option><option>2</option><option>3</option>
-</select></label>
-<label>Beschikbare apparatuur
-<select id="org-kit" autocomplete="off">
-<option value="none">Geen apparatuur over</option>
-<option value="mini">Eén mini-pc</option>
-<option value="server">Eén server</option>
-</select></label>
+<dl>
+<dt>Geen apparatuur over</dt>
+<dd>Vergelijk eerst een compacte bestandsserver met geschikte apparatuur die je kunt hergebruiken.</dd>
+<dt>Eén mini-pc</dt>
+<dd>Controleer voor een klein team of je de mini-pc kunt hergebruiken voor gedeelde bestanden.</dd>
+<dt>Eén server</dt>
+<dd>Test de bestaande server bij piekbelasting voordat je erop vertrouwt.</dd>
+<dt>120 personen</dt>
+<dd>Overweeg een eigen server voor het grotere team. Test gelijktijdige bewerkingen en groei van de opslag.</dd>
+<dt>Vestigingen</dt>
+<dd>Bekijk voor elke extra vestiging of bij een storing een lokale kopie nodig is. Een geschikte mini-pc kan die kopie beschikbaar stellen.</dd>
+</dl>
 </div>
-<article class="org-card" aria-labelledby="org-plan-title">
-<h3 id="org-plan-title">Een mogelijke opstelling</h3>
-<div id="org-plan" role="status" aria-atomic="true">
-<p data-plan="compact">Vergelijk eerst een compacte bestandsserver met geschikte apparatuur die je kunt hergebruiken.</p>
-<p data-plan="central" hidden>Overweeg een eigen server voor het grotere team. Test gelijktijdige bewerkingen en groei van de opslag.</p>
-<p data-plan="spare" hidden>Gebruik de mini-pc voor een lokale kopie als hij dezelfde controles doorstaat.</p>
-<p data-plan="reuse" hidden>Controleer voor een klein team of je de mini-pc kunt hergebruiken voor gedeelde bestanden.</p>
-<p data-plan="existing" hidden>Test de bestaande server bij piekbelasting voordat je erop vertrouwt.</p>
-<p data-plan="branch" hidden>Bekijk voor elke extra vestiging of bij een storing een lokale kopie nodig is. Een geschikte mini-pc kan die kopie beschikbaar stellen.</p>
-</div>
-<p class="quiet">Bekijk hoeveel opslag, rekenkracht en energie nodig zijn en hoe lang het systeem beschikbaar moet zijn. Wijs iemand aan voor toegangsbeheer, updates en herstel.</p>
-</article>
-<div class="org-card">
-<h3>Twee teams, één ontwerp</h3>
+</details>
+<section class="org-card" aria-labelledby="org-outage">
+<h3 id="org-outage">Twee teams, één ontwerp</h3>
 <p>Als het internet in de studio uitvalt, kunnen beide teams hun eigen kopie blijven bewerken. Na herstel van de verbinding moeten ze misschien twee verschillende versies vergelijken. Door beide te bewaren kunnen ze zelf bepalen welke wijzigingen ze samenvoegen.</p>
+<noscript><p>Offline. De studio kan de lokale kopie openen. Het technische team ziet nieuwe wijzigingen niet.</p><p>De studio heeft het ontwerp offline gewijzigd. Het technische team heeft ook zijn kopie bewerkt. Beide wijzigingen staan in de wacht.</p><p>Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt.</p></noscript>
+<div id="org-controls" hidden>
 <dl id="org-versions" data-state="online">
 <div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Ontwerpstudio</dt><dd id="org-local-version">V1</dd></div>
 <div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Technisch team</dt><dd id="org-other-version">V1</dd></div>
@@ -145,10 +121,10 @@
 <button type="button" class="btn" id="org-network" data-connect="Opnieuw verbinden" data-disconnect="Simuleer een internetstoring">Simuleer een internetstoring</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Lokaal ontwerp bewerken</button>
 <button type="button" class="btn" id="org-keep" hidden>Beide versies bewaren</button>
-<button type="button" class="btn soft" id="org-reset">Opnieuw beginnen</button>
+<button type="button" class="btn soft" id="org-reset" hidden>Opnieuw beginnen</button>
 </div>
 </div>
-</div>
+</section>
 <div class="org-backup">
 <h3>Kun je de bestanden van gisteren terughalen?</h3>
 <p>Synchronisatie geeft wijzigingen door, ook als je iets verwijdert. Een tweede actieve kopie kan helpen bij een storing. Een aparte reservekopie bewaart eerdere versies. Test het terugzetten en controleer de bestanden voordat je op de reservekopie vertrouwt.</p>
@@ -317,13 +293,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Onthouden tijdens dit bezoek:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergeet</button></div>
-<div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/nl/">Baryon OS</a>
 <p class="quiet">Onafhankelijk, open om te lezen, in ontwikkeling.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Broncode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Een kwetsbaarheid melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
 <h3>Taal</h3>
 <p class="small quiet">Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Broncode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Een kwetsbaarheid melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a></p>
 </footer>
 <nav class="dock glass" aria-label="Vaste plekken"><a href="/nl/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/nl/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Toekomst</a><a href="/nl/docs/organisations/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisaties</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alles</button></nav>
 <nav id="pages" popover aria-label="Alle pagina’s">
@@ -352,6 +333,6 @@
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #","light":"één lichtpunt","lights":"# lichtpunten"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=60320586" defer></script>
+<script src="/assets/organisation.js?v=24a37ae4" defer></script>
 </body>
 </html>

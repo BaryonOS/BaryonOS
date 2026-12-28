@@ -1158,13 +1158,13 @@
       "status": "ai-verified"
     },
     "adaptive.title": {
-      "text": "Probeer een instelling op een fictieve laptop",
-      "source": "7987a974",
+      "text": "Wat gebeurt er met je videogesprek als je foto’s exporteert?",
+      "source": "1a778067",
       "status": "ai-verified"
     },
     "adaptive.intro": {
-      "text": "Bij de eerste start zou de automatische piloot de laptop indelen in een ondersteunde hardwarecategorie. Verander hier de taak of het stuurprogramma. Dit voorbeeld onderzoekt je apparaat niet en verandert er niets aan.",
-      "source": "c86e0da8",
+      "text": "Stel dat je beide tegelijk doet op je laptop. Wat moet dan voorrang krijgen? Dit voorbeeld onderzoekt je apparaat niet en verandert er niets aan.",
+      "source": "2427ed00",
       "status": "ai-verified"
     },
     "adaptive.workload": {

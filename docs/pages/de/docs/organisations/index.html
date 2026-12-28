@@ -29,8 +29,8 @@
   <title>Organisationen · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/organisation.css?v=992dfe28">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Organisationen","item":"https://baryonos.org/de/docs/organisations/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -78,62 +78,38 @@
 <p id="org-lights" class="js-only" data-night="Die Arbeitsplatzrechner sind aus. Der Server bleibt an. Nur berechtigte Mitarbeitende können freigegebene Dateien öffnen. Private Dateien bleiben privat." data-day="Schalte am Ende des Tages beide Lichter im Gebäude oben aus."><a href="#h1">Schalte am Ende des Tages beide Lichter im Gebäude oben aus.</a></p>
 </header>
 <div class="org-growth">
-<div>
+<section>
+<h3>8 Personen</h3>
 <p>Acht Designer teilen sich ein Büro. Könnten sie ihre Entwürfe auf dem übrigen Mini-PC speichern? Prüfe zuerst, ob er die Spitzenlast bewältigt und ob jemand die Dateien vom Vortag wiederherstellen kann.</p>
-<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Ein Büro ausprobieren</button>
-</div>
-<div>
+</section>
+<section>
+<h3>120 Personen</h3>
 <p>Inzwischen arbeiten 120 Menschen an drei Standorten. Ein eigener Server könnte gleichzeitige Änderungen verarbeiten. Mit einer lokalen Kopie in jedem Büro könnte das Team auch bei einem Verbindungsausfall weiterarbeiten.</p>
-<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Drei Büros ausprobieren</button>
+</section>
 </div>
-</div>
-<noscript>
-<article class="org-card">
-<h3>Eine mögliche Konfiguration</h3>
-<p>Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.</p>
-<p>Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.</p>
+<details class="fold org-plan">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg><span>Eine mögliche Konfiguration</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
 <p>Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.</p>
-<h3>Zwei Teams, ein Entwurf</h3>
-<p>Fällt im Studio das Internet aus, können beide Teams ihre eigene Kopie weiterbearbeiten. Ist die Verbindung wieder da, müssen sie vielleicht zwei Fassungen vergleichen. Wenn sie beide behalten, können sie entscheiden, welche Änderungen sie zusammenführen.</p>
-<p>Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf.</p>
-<p>Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.</p>
-<p>Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung.</p>
-<p>Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.</p>
-</article>
-</noscript>
-<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
-<div class="org-options">
-<label>Teamgröße
-<select id="org-size" autocomplete="off">
-<option value="small">8 Personen</option>
-<option value="large">120 Personen</option>
-</select></label>
-<label>Standorte
-<select id="org-sites" autocomplete="off">
-<option>1</option><option>2</option><option>3</option>
-</select></label>
-<label>Verfügbare Geräte
-<select id="org-kit" autocomplete="off">
-<option value="none">Keine Geräte übrig</option>
-<option value="mini">Ein Mini-PC</option>
-<option value="server">Ein Server</option>
-</select></label>
+<dl>
+<dt>Keine Geräte übrig</dt>
+<dd>Vergleiche zuerst einen kompakten Dateiserver mit geeigneten Geräten, die du weiterverwenden könntest.</dd>
+<dt>Ein Mini-PC</dt>
+<dd>Prüfe bei einem kleinen Team, ob du den Mini-PC für gemeinsame Dateien weiterverwenden kannst.</dd>
+<dt>Ein Server</dt>
+<dd>Teste den vorhandenen Server unter Spitzenlast, bevor du dich auf ihn verlässt.</dd>
+<dt>120 Personen</dt>
+<dd>Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.</dd>
+<dt>Standorte</dt>
+<dd>Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.</dd>
+</dl>
 </div>
-<article class="org-card" aria-labelledby="org-plan-title">
-<h3 id="org-plan-title">Eine mögliche Konfiguration</h3>
-<div id="org-plan" role="status" aria-atomic="true">
-<p data-plan="compact">Vergleiche zuerst einen kompakten Dateiserver mit geeigneten Geräten, die du weiterverwenden könntest.</p>
-<p data-plan="central" hidden>Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.</p>
-<p data-plan="spare" hidden>Nutze den Mini-PC weiter für eine lokale Kopie, wenn er dieselben Prüfungen besteht.</p>
-<p data-plan="reuse" hidden>Prüfe bei einem kleinen Team, ob du den Mini-PC für gemeinsame Dateien weiterverwenden kannst.</p>
-<p data-plan="existing" hidden>Teste den vorhandenen Server unter Spitzenlast, bevor du dich auf ihn verlässt.</p>
-<p data-plan="branch" hidden>Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.</p>
-</div>
-<p class="quiet">Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.</p>
-</article>
-<div class="org-card">
-<h3>Zwei Teams, ein Entwurf</h3>
+</details>
+<section class="org-card" aria-labelledby="org-outage">
+<h3 id="org-outage">Zwei Teams, ein Entwurf</h3>
 <p>Fällt im Studio das Internet aus, können beide Teams ihre eigene Kopie weiterbearbeiten. Ist die Verbindung wieder da, müssen sie vielleicht zwei Fassungen vergleichen. Wenn sie beide behalten, können sie entscheiden, welche Änderungen sie zusammenführen.</p>
+<noscript><p>Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.</p><p>Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung.</p><p>Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.</p></noscript>
+<div id="org-controls" hidden>
 <dl id="org-versions" data-state="online">
 <div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Designstudio</dt><dd id="org-local-version">V1</dd></div>
 <div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Technikteam</dt><dd id="org-other-version">V1</dd></div>
@@ -145,10 +121,10 @@
 <button type="button" class="btn" id="org-network" data-connect="Erneut verbinden" data-disconnect="Internetausfall simulieren">Internetausfall simulieren</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Lokalen Entwurf bearbeiten</button>
 <button type="button" class="btn" id="org-keep" hidden>Beide Versionen behalten</button>
-<button type="button" class="btn soft" id="org-reset">Neu beginnen</button>
+<button type="button" class="btn soft" id="org-reset" hidden>Neu beginnen</button>
 </div>
 </div>
-</div>
+</section>
 <div class="org-backup">
 <h3>Kannst du die Dateien von gestern wiederherstellen?</h3>
 <p>Die Synchronisierung überträgt Änderungen, auch Löschungen. Eine zweite aktive Kopie kann bei einem Ausfall helfen. Eine separate Sicherung bewahrt frühere Versionen. Teste die Wiederherstellung und prüfe die Dateien, bevor du dich auf die Sicherung verlässt.</p>
@@ -317,13 +293,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Für diesen Besuch gemerkt:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergessen</button></div>
-<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/de/">Baryon OS</a>
 <p class="quiet">Unabhängig, offen einsehbar, in Entwicklung.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
 <h3>Sprache</h3>
 <p class="small quiet">Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
 </footer>
 <nav class="dock glass" aria-label="Feste Plätze"><a href="/de/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/de/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Zukunft</a><a href="/de/docs/organisations/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisa­tionen</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></nav>
 <nav id="pages" popover aria-label="Alle Seiten">
@@ -352,6 +333,6 @@
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=60320586" defer></script>
+<script src="/assets/organisation.js?v=24a37ae4" defer></script>
 </body>
 </html>

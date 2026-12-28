@@ -29,7 +29,7 @@
   <title>Baryon OS · Un système d’exploitation européen pour PC</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/fr/","inLanguage":"fr"}</script>
 </head>
 <body data-page="home">
@@ -52,13 +52,23 @@
 <div>
 <p class="home-kicker">Un système d’exploitation européen en développement</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Pourquoi dépendre de quelques grands groupes technologiques américains pour utiliser votre ordinateur au quotidien ?</p>
-<p>Nous développons une alternative européenne pour celles et ceux qui privilégient la vie privée, la sécurité et la stabilité. Si vous confiez un chapitre de votre mémoire à une application, pourquoi pourrait-elle aussi lire vos notes d’entretien ?</p>
+<p class="home-lead">Vous voulez ouvrir un document. Pourquoi une application devrait-elle pouvoir lire tout le dossier ?</p>
+<p>Nous développons une alternative européenne pour celles et ceux qui privilégient la vie privée, la sécurité et la stabilité. Notre objectif est que vous décidiez de ce que chaque application peut voir et que vous dépendiez moins de quelques grandes entreprises technologiques américaines.</p>
+<p class="home-availability">Il n’existe pas encore de version à installer sur votre PC pour un usage quotidien.</p>
+<div class="row"><a href="/fr/docs/functions/">Découvrir les applications</a><a href="/fr/status/">Où en est le projet</a></div>
 </div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Point lumineux rouge</span></button>
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" fetchpriority="high">
 <figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure>
 </header>
+
+<section class="home-proof wrap" id="far">
+<h2>Ce qui fonctionne déjà</h2>
+<p>Baryon OS démarre dans une machine virtuelle avec son propre noyau, le logiciel qui pilote l’ordinateur. L’image ci-dessus montre ce bureau. Vous pouvez effectuer une recherche dans Fichiers et utiliser la Calculatrice à côté.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Version du code source de la capture du bureau</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test associé à la capture et limites</a><br>
+La capture a été réalisée avant le test du menu. Lors de cet essai en thème clair, le nombre de flashs à l’écran dans le menu a dépassé la limite fixée.</p>
+<div class="row"><a href="/fr/docs/apps/">Applications et autorisations</a><a href="/fr/docs/architecture/">Comment les éléments s’assemblent</a><a href="/fr/docs/try/">Options de test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</section>
 
 <section class="home-activity wrap" id="story">
 <div>
@@ -92,27 +102,23 @@
 <div class="row"><a href="/fr/docs/independence/">Les choix qui guident Baryon OS</a><a href="/fr/docs/byuf/">Fichiers et le format .byuf</a><a href="/fr/docs/privacy/">Confidentialité</a></div>
 </section>
 
-<section class="home-proof wrap" id="far">
-<h2>Ce qui fonctionne déjà</h2>
-<p>Baryon OS démarre dans une machine virtuelle avec son propre noyau, le logiciel qui pilote l’ordinateur. L’image ci-dessus montre ce bureau. Vous pouvez effectuer une recherche dans Fichiers et utiliser la Calculatrice à côté.</p>
-<p>L’assistant présenté ici est à l’étude. Il n’existe pas encore de version à installer sur votre PC pour un usage quotidien.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Version du code source de la capture du bureau</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test associé à la capture et limites</a><br>
-La capture a été réalisée avant le test du menu. Lors de cet essai en thème clair, le nombre de flashs à l’écran dans le menu a dépassé la limite fixée.</p>
-<div class="row"><a href="/fr/docs/apps/">Découvrir les applications</a><a href="/fr/docs/architecture/">Comment les éléments s’assemblent</a><a href="/fr/docs/try/">Options de test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/fr/status/">Où en est le projet</a></div>
-</section>
-
 <p class="home-promise wrap">Pour que nous puissions garder le contact en toute tranquillité.</p>
 </article>
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Retenu pendant cette visite :</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Oublier</button></div>
-<div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/fr/">Baryon OS</a>
 <p class="quiet">Indépendant, ouvert à la lecture, en développement.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Code source</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
 <h3>Langue</h3>
 <p class="small quiet">Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Code source</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a></p>
 </footer>
 <nav class="dock glass" aria-label="Emplacements fixes"><a href="/fr/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Accueil</a><a href="/fr/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Avenir</a><a href="/fr/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Pages</button></nav>
 <nav id="pages" popover aria-label="Toutes les pages">

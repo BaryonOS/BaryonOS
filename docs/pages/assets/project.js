@@ -4,12 +4,19 @@
   const tools = get("tools"), status = get("status"), version = get("version");
   const selected = () => tools.querySelector("input:checked");
   const editors = [...get("controls").querySelectorAll("[data-editor]")];
-  const fields = editors.slice(0, 4).flatMap(panel => [...panel.querySelectorAll("input, select, textarea")]);
+  const fields = editors.slice(0, 4).flatMap(panel => [...panel.querySelectorAll("input, textarea")]);
 
   function snapshot() {
     return Object.fromEntries(fields.map(field => [
-      field.id.slice("project-".length), field.type === "checkbox" ? field.checked : field.value,
+      field.id.slice("project-".length), field.type === "checkbox" ? field.checked : field.type === "number" ? field.defaultValue : field.value,
     ]));
+  }
+  // Only a valid count or duration can reach a snapshot, even mid-edit.
+  for (const field of [...fields, version]) {
+    if (field.type !== "number") continue;
+    field.onblur = () => {
+      if (!field.validity.valid) field.value = field.defaultValue;
+    };
   }
   get("sentence").value = "";
   const versions = [snapshot()];
@@ -21,7 +28,7 @@
   }
 
   function content() {
-    if (selected().value === "history") return versions[version.selectedIndex];
+    if (selected().value === "history") return versions[Number(version.defaultValue) - 1];
     if (selected().value === "share") return get("share").checked ? versions.at(-1) : null;
     return pending || snapshot();
   }
@@ -86,12 +93,12 @@
       get("sentence-text").textContent = "";
       return;
     }
-    const slide = selected().value === "slides" && get("slide").value;
+    const slide = selected().value === "slides" && get("slide").querySelector("input:checked").value;
     const title = get("name");
     title.textContent = slide === "2" ? title.dataset.results : title.dataset.name;
     for (const key of ["opening", "closing"]) {
       const line = get(key + "-text");
-      line.textContent = get(key).options[data[key]].text;
+      line.textContent = data[key];
       line.hidden = slide === "2";
     }
     get("sentence-text").textContent = data.sentence;
@@ -103,7 +110,10 @@
     get("counts").hidden = !data.table || slide === "1";
     get("count-a").textContent = data.bottles;
     get("count-b").textContent = data.bags;
-    get("total").textContent = Number(data.bottles) + Number(data.bags);
+    const total = Number(data.bottles) + Number(data.bags);
+    get("total").textContent = total;
+    get("sum").hidden = !data.table;
+    get("sum").value = data.bottles + " + " + data.bags + " = " + total;
     const chart = get("chart-view");
     chart.hidden = get("counts").hidden || !data.chart;
     const [a, b] = chart.querySelectorAll("meter");
@@ -118,18 +128,22 @@
 
   function save(data, state) {
     versions.push(data);
-    version.add(new Option(String(versions.length)));
+    version.max = versions.length;
     get("revision").textContent = versions.length;
     pending = null;
     report(state);
     render();
   }
 
-  for (const field of fields) field.oninput = () => {
-    report("edited");
+  for (const field of [...fields, version]) field.oninput = () => {
+    if (field.type === "number") {
+      if (!field.reportValidity()) return;
+      field.defaultValue = String(field.valueAsNumber);
+    }
+    if (field !== version) report("edited");
     render();
   };
-  for (const field of [tools, version, get("slide"), get("share")]) field.onchange = render;
+  for (const field of [tools, get("slide"), get("share")]) field.onchange = render;
   get("save").onclick = () => save(snapshot(), "saved");
   get("interrupt").onclick = () => {
     pending = snapshot();
@@ -143,11 +157,14 @@
   };
   get("restore").onclick = () => {
     if (pending) return;
-    const prior = versions[version.selectedIndex];
+    const prior = versions[Number(version.defaultValue) - 1];
     for (const field of fields) {
       const key = field.id.slice("project-".length);
       if (field.type === "checkbox") field.checked = prior[key];
-      else field.value = prior[key];
+      else {
+        field.value = prior[key];
+        if (field.type === "number") field.defaultValue = prior[key];
+      }
     }
     tools.querySelector('input[value="text"]').checked = true;
     save(snapshot(), "restored");

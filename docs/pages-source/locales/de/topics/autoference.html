@@ -1,7 +1,8 @@
-<!-- source: 501e8a82 status: ai-verified -->
+<!-- source: f400b9c4 status: ai-verified -->
 <h2>Was macht Autoference in Baryon OS?</h2>
 <p>In Baryon OS ist Autoference der Name zweier Funktionen, die noch nicht gebaut sind. Als Pilot für automatische Einstellungen soll es bei der Installation und beim ersten Start unterstützte Hardware erkennen, die besten bekannten geeigneten Einstellungen wählen und dafür zugelassene Einstellungen anpassen, wenn sich die Arbeitslast ändert. Gewöhnliche Nutzer sollten technische Leistungseinstellungen nur selten selbst verwalten müssen. Als KI-Tuner soll es ermitteln, wie ein lokales Modell auf der vorhandenen Hardware am besten läuft: mit welchem Ausführungs-Backend, welcher Zahlendarstellung, wie viel Arbeitsspeicher und welcher Laufzeitkonfiguration. Beide sind als native Bestandteile von Baryon OS entworfen, und das System selbst entscheidet, was angewendet wird.</p>
 <p><strong class="status-mark" data-status="direction">Status: langfristige Richtung.</strong> Der Einstellungspilot ist als Vorschlag festgehalten, der Platz des KI-Tunings im System als Entwurf. Keines von beiden ist im nativen System implementiert, und keines hat die Abnahme bestanden oder ist Teil der aktuellen Abnahmematrix für das Release. Diese Seite behauptet weder eine universelle Hardwareunterstützung noch einen gemessenen Gewinn oder eine optimale Konfiguration.</p>
+<p><a href="https://autoference.baryonos.org/de/">Autoference als eigenständiges Forschungsprojekt <span aria-hidden="true">↗</span></a></p>
 
 <h2>Wie soll der Einstellungspilot funktionieren?</h2>
 <p>Ein kleiner, isolierter Dienst liest verifiziertes, versioniertes Wissen über Klassen von Hardware und Arbeitslasten und schlägt Einstellungen vor. Kernel, Treiber und Systemdienste behalten die Entscheidungsgewalt über Scheduling, Ressourcen und Sicherheit und entscheiden, ob ein Vorschlag angewendet wird.</p>

@@ -76,6 +76,7 @@ GROUPS = {
     "verify": ["try", "hardware", "testing"],
     "project": ["workflow", "repository", "sources", "glossary"],
 }
+STATIC_EXAMPLES = {"adaptive", "history"}
 INTERACTIVE_TOPICS = {
     "organisation": ("organisations", "second"),
     "xray": ("privacy", "ask"),
@@ -596,7 +597,7 @@ def render_assets():
     return {
         **searches,
         **{SITE / "assets" / f"{name}.{ext}": (SOURCE / f"{name}.{ext}").read_text(encoding="utf-8")
-           for name in INTERACTIVE_TOPICS for ext in ("js", "css") if ext != "js" or name != "history"},
+           for name in INTERACTIVE_TOPICS for ext in ("js", "css") if ext != "js" or name not in STATIC_EXAMPLES},
         SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
@@ -692,7 +693,7 @@ def render_language(language, languages, assets):
                 raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
             body = before + examples[name] + marker + after
             style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
-            if name != "history":
+            if name not in STATIC_EXAMPLES:
                 script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
                 scripts.append(f"{name}.js?v={script}")
             stylesheet += f'  <link rel="stylesheet" href="/assets/{name}.css?v={style}">\n'

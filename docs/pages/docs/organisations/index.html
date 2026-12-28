@@ -29,8 +29,8 @@
   <title>Organisations · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/organisation.css?v=992dfe28">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Organisations","item":"https://baryonos.org/docs/organisations/"}]}</script>
 </head>
 <body data-page="docs-organisations">
@@ -78,62 +78,38 @@
 <p id="org-lights" class="js-only" data-night="Workstations are off. The server stays on. Only authorised staff can open shared files. Private files stay private." data-day="At the end of the day, turn off both lights in the building above."><a href="#h1">At the end of the day, turn off both lights in the building above.</a></p>
 </header>
 <div class="org-growth">
-<div>
+<section>
+<h3>8 people</h3>
 <p>Eight designers share one office. Could their spare mini PC store the shared drafts? First check that it can handle the busiest hour and that someone can restore yesterday’s files.</p>
-<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Try one office</button>
-</div>
-<div>
+</section>
+<section>
+<h3>120 people</h3>
 <p>Now 120 people work across three offices. A dedicated server could handle concurrent edits. A local copy at each branch would let staff keep working if the link went down.</p>
-<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Try three offices</button>
+</section>
 </div>
-</div>
-<noscript>
-<article class="org-card">
-<h3>A possible setup</h3>
-<p>Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.</p>
-<p>At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.</p>
+<details class="fold org-plan">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg><span>A possible setup</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
 <p>Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.</p>
-<h3>Two teams, one draft</h3>
-<p>If the studio loses internet access, both teams can keep editing their own copy. When the connection returns, two different versions may need comparing. Keeping both lets the teams decide which changes to combine.</p>
-<p>Connected. The studio and the engineering team share one draft.</p>
-<p>Offline. The studio can open its local copy. The engineering team cannot see new edits.</p>
-<p>The studio changed the draft offline. The engineering team also edited its copy. Both changes are waiting.</p>
-<p>Sync paused. Both copies changed. Keep both versions to compare them before merging.</p>
-</article>
-</noscript>
-<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
-<div class="org-options">
-<label>Team size
-<select id="org-size" autocomplete="off">
-<option value="small">8 people</option>
-<option value="large">120 people</option>
-</select></label>
-<label>Offices
-<select id="org-sites" autocomplete="off">
-<option>1</option><option>2</option><option>3</option>
-</select></label>
-<label>Equipment available
-<select id="org-kit" autocomplete="off">
-<option value="none">No spare equipment</option>
-<option value="mini">One mini PC</option>
-<option value="server">One server</option>
-</select></label>
+<dl>
+<dt>No spare equipment</dt>
+<dd>Start by comparing a compact file server with suitable equipment you could reuse.</dd>
+<dt>One mini PC</dt>
+<dd>For a small team, check whether you can reuse the mini PC for shared files.</dd>
+<dt>One server</dt>
+<dd>Test the existing server under peak load before relying on it.</dd>
+<dt>120 people</dt>
+<dd>Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.</dd>
+<dt>Offices</dt>
+<dd>At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.</dd>
+</dl>
 </div>
-<article class="org-card" aria-labelledby="org-plan-title">
-<h3 id="org-plan-title">A possible setup</h3>
-<div id="org-plan" role="status" aria-atomic="true">
-<p data-plan="compact">Start by comparing a compact file server with suitable equipment you could reuse.</p>
-<p data-plan="central" hidden>Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.</p>
-<p data-plan="spare" hidden>Keep the mini PC for a local copy if it passes the same checks.</p>
-<p data-plan="reuse" hidden>For a small team, check whether you can reuse the mini PC for shared files.</p>
-<p data-plan="existing" hidden>Test the existing server under peak load before relying on it.</p>
-<p data-plan="branch" hidden>At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.</p>
-</div>
-<p class="quiet">Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.</p>
-</article>
-<div class="org-card">
-<h3>Two teams, one draft</h3>
+</details>
+<section class="org-card" aria-labelledby="org-outage">
+<h3 id="org-outage">Two teams, one draft</h3>
 <p>If the studio loses internet access, both teams can keep editing their own copy. When the connection returns, two different versions may need comparing. Keeping both lets the teams decide which changes to combine.</p>
+<noscript><p>Offline. The studio can open its local copy. The engineering team cannot see new edits.</p><p>The studio changed the draft offline. The engineering team also edited its copy. Both changes are waiting.</p><p>Sync paused. Both copies changed. Keep both versions to compare them before merging.</p></noscript>
+<div id="org-controls" hidden>
 <dl id="org-versions" data-state="online">
 <div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Design studio</dt><dd id="org-local-version">V1</dd></div>
 <div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Engineering team</dt><dd id="org-other-version">V1</dd></div>
@@ -145,10 +121,10 @@
 <button type="button" class="btn" id="org-network" data-connect="Reconnect" data-disconnect="Simulate an internet outage">Simulate an internet outage</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Edit the local draft</button>
 <button type="button" class="btn" id="org-keep" hidden>Keep both versions</button>
-<button type="button" class="btn soft" id="org-reset">Start again</button>
+<button type="button" class="btn soft" id="org-reset" hidden>Start again</button>
 </div>
 </div>
-</div>
+</section>
 <div class="org-backup">
 <h3>Can you get yesterday’s files back?</h3>
 <p>Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.</p>
@@ -317,13 +293,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
-<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/">Baryon OS</a>
 <p class="quiet">Independent, open to read, in development.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
 <h3>Language</h3>
 <p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
 </footer>
 <nav class="dock glass" aria-label="Fixed places"><a href="/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
 <nav id="pages" popover aria-label="All pages">
@@ -352,6 +333,6 @@
 <script type="application/json" id="words">{"count":"Pages shown: #","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=60320586" defer></script>
+<script src="/assets/organisation.js?v=24a37ae4" defer></script>
 </body>
 </html>

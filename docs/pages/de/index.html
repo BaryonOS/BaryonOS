@@ -29,7 +29,7 @@
   <title>Baryon OS · Ein europäisches Betriebssystem für PCs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/de/","inLanguage":"de"}</script>
 </head>
 <body data-page="home">
@@ -52,13 +52,23 @@
 <div>
 <p class="home-kicker">Ein europäisches Betriebssystem in Entwicklung</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Warum solltest du bei deinem täglichen Umgang mit dem Computer von einigen wenigen großen US-Technologiekonzernen abhängig sein?</p>
-<p>Wir entwickeln eine europäische Alternative für alle, denen Datenschutz, Sicherheit und Stabilität besonders wichtig sind. Wenn du einer App ein Kapitel deiner Abschlussarbeit gibst, warum sollte sie auch deine Interviewnotizen lesen dürfen?</p>
+<p class="home-lead">Du möchtest ein Dokument öffnen. Warum sollte eine App den ganzen Ordner lesen dürfen?</p>
+<p>Wir entwickeln eine europäische Alternative für alle, denen Datenschutz, Sicherheit und Stabilität besonders wichtig sind. Wir möchten, dass du selbst bestimmst, was jede App sehen darf, und weniger von einigen großen US-Technologiekonzernen abhängig bist.</p>
+<p class="home-availability">Eine Version für den Alltag auf deinem PC steht noch nicht zur Installation bereit.</p>
+<div class="row"><a href="/de/docs/functions/">Apps erkunden</a><a href="/de/status/">Wie weit es schon ist</a></div>
 </div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Roter Lichtpunkt</span></button>
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" fetchpriority="high">
 <figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure>
 </header>
+
+<section class="home-proof wrap" id="far">
+<h2>Was heute schon läuft</h2>
+<p>Baryon OS startet in einer virtuellen Maschine mit einem eigenen Kernel, dem Kern des Systems, der den Computer steuert. Das Bild oben zeigt diesen Desktop. Du kannst in der App Dateien suchen und daneben den Rechner verwenden.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
+Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p>
+<div class="row"><a href="/de/docs/apps/">Apps und Berechtigungen</a><a href="/de/docs/architecture/">Wie die Teile zusammenpassen</a><a href="/de/docs/try/">Testmöglichkeiten <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</section>
 
 <section class="home-activity wrap" id="story">
 <div>
@@ -92,27 +102,23 @@
 <div class="row"><a href="/de/docs/independence/">Die Entscheidungen hinter Baryon OS</a><a href="/de/docs/byuf/">Dateien und das .byuf-Format</a><a href="/de/docs/privacy/">Datenschutz</a></div>
 </section>
 
-<section class="home-proof wrap" id="far">
-<h2>Was heute schon läuft</h2>
-<p>Baryon OS startet in einer virtuellen Maschine mit einem eigenen Kernel, dem Kern des Systems, der den Computer steuert. Das Bild oben zeigt diesen Desktop. Du kannst in der App Dateien suchen und daneben den Rechner verwenden.</p>
-<p>Der Assistent oben ist ein Entwurf. Eine Version für den Alltag auf deinem PC steht noch nicht zur Installation bereit.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
-Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p>
-<div class="row"><a href="/de/docs/apps/">Apps erkunden</a><a href="/de/docs/architecture/">Wie die Teile zusammenpassen</a><a href="/de/docs/try/">Testmöglichkeiten <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/de/status/">Wie weit es schon ist</a></div>
-</section>
-
 <p class="home-promise wrap">Damit wir ungestört miteinander in Verbindung bleiben können.</p>
 </article>
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Für diesen Besuch gemerkt:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergessen</button></div>
-<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/de/">Baryon OS</a>
 <p class="quiet">Unabhängig, offen einsehbar, in Entwicklung.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
 <h3>Sprache</h3>
 <p class="small quiet">Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
 </footer>
 <nav class="dock glass" aria-label="Feste Plätze"><a href="/de/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/de/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Zukunft</a><a href="/de/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisa­tionen</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></nav>
 <nav id="pages" popover aria-label="Alle Seiten">

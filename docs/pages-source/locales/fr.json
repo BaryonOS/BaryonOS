@@ -1158,13 +1158,13 @@
       "status": "ai-verified"
     },
     "adaptive.title": {
-      "text": "Essayez un paramètre sur un ordinateur portable fictif",
-      "source": "7987a974",
+      "text": "Que devient votre appel vidéo quand vous exportez des photos ?",
+      "source": "1a778067",
       "status": "ai-verified"
     },
     "adaptive.intro": {
-      "text": "Au premier démarrage, le pilote automatique associerait l’ordinateur portable à une catégorie de matériel prise en charge. Changez ici de tâche ou de pilote. Cet exemple n’analyse ni ne modifie jamais votre appareil.",
-      "source": "c86e0da8",
+      "text": "Imaginez que vous faites les deux en même temps sur votre ordinateur portable. À quoi donneriez-vous la priorité ? Cet exemple n’analyse pas votre appareil et n’y change rien.",
+      "source": "2427ed00",
       "status": "ai-verified"
     },
     "adaptive.workload": {

@@ -118,7 +118,11 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("europ", lead.split('class="home-kicker"', 1)[1].casefold())
                 self.assertIn('src="/assets/native-desktop.png"', lead)
                 self.assertIn('href="/assets/native-desktop.png"', lead)
-                self.assertIn('/commit/', story)
+                self.assertIn('/commit/', lead)
+                self.assertIn('/pull/1911', lead)
+                self.assertIn('/docs/functions/', lead)
+                self.assertIn('/docs/apps/', lead)
+                self.assertIn('class="home-availability"', lead)
                 self.assertIn('/docs/future/#resume', story)
                 self.assertGreaterEqual(story.count("<mark>42</mark>"), 2)
                 self.assertIn("19102614", story)
@@ -130,6 +134,12 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "docs/future/index.html"]
                 article, activities = page.split("</article>", 1)
+                self.assertIn('href="#study-plan"', article)
+                self.assertIn('href="#patterns"', article)
+                research = activities.split('id="patterns"', 1)[1].split('id="today"', 1)[0]
+                self.assertEqual(research.count('class="study-row"'), 6)
+                self.assertNotIn("<details", research)
+                self.assertIn('href="#today"', article)
                 self.assertIn("pubmed.ncbi.nlm.nih.gov/19102614/", article)
                 self.assertIn("bucinca2021trust.pdf#page=11", article)
                 for section in ("day", "assistant", "assistant-friend", "assistant-work", "resume", "gravity", "history"):
@@ -357,7 +367,6 @@ class PagesSiteTests(unittest.TestCase):
                     scripts = [f"search{suffix}.js"]
                 else:
                     scripts = {
-                        "autoference": ["adaptive.js"],
                         "byuf": ["project.js"],
                         "organisations": ["organisation.js"],
                         "privacy": ["xray.js"],
@@ -367,6 +376,19 @@ class PagesSiteTests(unittest.TestCase):
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
+
+    def test_scenarios_explain_the_comparison_before_optional_controls(self):
+        for language in self.builder.active_languages():
+            root = SITE / language.prefix.strip("/")
+            for route in ("autoference", "docs/byuf", "docs/organisations"):
+                self.assertNotIn("<select", self.pages[root / route / "index.html"])
+            page = self.pages[root / "autoference/index.html"]
+            self.assertIn(f'href="https://autoference.baryonos.org{language.prefix}/"', page)
+            for reason in ("adaptive.callReason", "adaptive.exportReason"):
+                self.assertIn(language.html(reason), page.split('id="adaptive"', 1)[1].split("<details", 1)[0])
+            offices = self.pages[root / "docs/organisations/index.html"]
+            for key in ("org.firstOffice", "org.threeOffices", "org.checks"):
+                self.assertIn(language.html(key), offices.split('id="org-controls"', 1)[0])
 
     def test_project_keeps_one_preview_across_tools_before_comparisons(self):
         for language in self.builder.active_languages():
@@ -447,7 +469,7 @@ class PagesSiteTests(unittest.TestCase):
                 key = "org" if name == "organisation" else name
                 for field in ("title", "intro"):
                     self.assertIn(language.text(f"{key}.{field}"), index[route], (language.code, key))
-            del language.translated["adaptive.allow"]
+            del language.translated["adaptive.proposal"]
             text = " ".join(entry["text"] for entry in self.builder.search_entries(language))
             self.assertNotIn(language.text("adaptive.intro"), text)
             self.assertNotIn(language.text("day.intro"), text)
@@ -468,7 +490,7 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn(f'id="{anchor}"', self.pages[target])
 
         nl = next(language for language in languages if language.code == "nl")
-        del nl.translated["adaptive.allow"]
+        del nl.translated["adaptive.proposal"]
         pages = self.builder.render_language(nl, languages, self.builder.render_assets())
         future = pages[SITE / "nl/docs/future/index.html"]
         self.assertNotIn('<nav id="day"', future)

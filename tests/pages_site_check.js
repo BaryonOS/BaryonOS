@@ -128,12 +128,11 @@ expect("corrected calendar", visible.textContent, "Personal");
 
 // Only divergent edits should stop the simulated sync and require a choice.
 const office = {};
-for (const id of ["lights", "kit", "sites", "size", "plan", "status", "network", "edit", "keep", "reset", "controls",
-  "try-small", "try-large", "versions", "local-version", "other-version"]) {
+for (const id of ["lights", "status", "network", "edit", "keep", "reset", "controls",
+  "versions", "local-version", "other-version"]) {
   office[id] = element({ focus() { focused = id; } });
 }
 office.lights.firstElementChild = element();
-office.plan.children = [];
 let currentStep = 0, updateGuide, guide;
 const steps = [0, 1, 2, 3].map(index => element({
   hasAttribute(name) { return name === "aria-current" && index === currentStep; },
@@ -170,9 +169,12 @@ expect("both copies kept", [office.status.dataset.state, office.network.hidden, 
 
 expect("both versions at each site", [office["local-version"].textContent, office["other-version"].textContent],
   ["V2a + V2b", "V2a + V2b"]);
-office["try-large"].onclick();
-expect("growth does not reset version history", [office.size.value, office.sites.value, office["local-version"].textContent],
-  ["large", "3", "V2a + V2b"]);
+office.network.onclick();
+office.network.onclick();
+expect("reconnection retains both drafts", [office.status.dataset.state, office["local-version"].textContent,
+  office["other-version"].textContent], ["synced", "V2a + V2b", "V2a + V2b"]);
+office.reset.onclick();
+expect("restart from the first revision", [office["local-version"].textContent, focused], ["V1", "network"]);
 
 // Revising a suggestion does not change the report. Returning from a
 // discussion must not silently restart the previous permission.

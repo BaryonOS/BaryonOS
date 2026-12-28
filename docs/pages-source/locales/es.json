@@ -1158,13 +1158,13 @@
       "status": "ai-verified"
     },
     "adaptive.title": {
-      "text": "Prueba un ajuste en un portátil ficticio",
-      "source": "7987a974",
+      "text": "¿Qué pasa con tu videollamada cuando exportas fotos?",
+      "source": "1a778067",
       "status": "ai-verified"
     },
     "adaptive.intro": {
-      "text": "En el primer arranque, el piloto automático asociaría el portátil a una categoría de hardware compatible. Cambia aquí de tarea o de controlador. Este ejemplo nunca analiza ni modifica tu dispositivo.",
-      "source": "c86e0da8",
+      "text": "Imagina que haces las dos cosas a la vez en tu portátil. ¿A qué tarea darías prioridad? Este ejemplo no examina tu dispositivo ni lo modifica.",
+      "source": "2427ed00",
       "status": "ai-verified"
     },
     "adaptive.workload": {

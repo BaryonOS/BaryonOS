@@ -29,8 +29,8 @@
   <title>Autoference en Baryon OS · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=5bf25ebd">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Autoference en Baryon OS","item":"https://baryonos.org/es/autoference/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="autoference">
@@ -83,6 +83,7 @@
 <h2 id="h-1">¿Qué hace Autoference en Baryon OS?</h2>
 <p>En Baryon OS, Autoference es el nombre de dos funciones que aún no están construidas. Como piloto automático de ajustes, está pensado para reconocer el hardware compatible durante la instalación y el primer inicio, elegir los mejores ajustes adecuados que se conozcan y adaptar los ajustes que lo permitan cuando cambia la carga de trabajo. Un usuario corriente rara vez debería tener que gestionar ajustes técnicos de rendimiento. Como optimizador para la IA, está pensado para averiguar cómo funciona mejor un modelo local en el hardware disponible: qué motor de ejecución, qué representación numérica, cuánta memoria y qué configuración de ejecución. Ambos están diseñados como partes nativas de Baryon OS, y es el propio sistema el que decide qué se aplica.</p>
 <p><strong class="status-mark" data-status="direction">Estado: dirección a largo plazo.</strong> El piloto de ajustes está registrado como propuesta, y el lugar de la optimización de la IA en el sistema, como diseño. Ninguno de los dos está implementado en el sistema nativo, y ninguno ha superado la aceptación ni forma parte de la matriz actual de aceptación para publicar una versión. Esta página no afirma que haya compatibilidad universal con hardware, una mejora medida ni una configuración óptima.</p>
+<p><a href="https://autoference.baryonos.org/es/">Autoference como proyecto de investigación independiente <span aria-hidden="true">↗</span></a></p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
 <h2 id="h-2">¿Cómo está previsto que funcione el piloto de ajustes?</h2>
@@ -96,58 +97,21 @@
 </section>
 <section id="adaptive" aria-labelledby="adaptive-title">
 <p class="label plan">Propuesta de diseño</p>
-<h2 id="adaptive-title">Prueba un ajuste en un portátil ficticio</h2>
-<p>En el primer arranque, el piloto automático asociaría el portátil a una categoría de hardware compatible. Cambia aquí de tarea o de controlador. Este ejemplo nunca analiza ni modifica tu dispositivo.</p>
-<div id="adaptive-controls" hidden>
-<div class="adaptive-options">
-<label>Tarea actual
-<select id="adaptive-workload" autocomplete="off">
-<option value="call" data-setting="Reservar tiempo de procesador para la llamada" data-reason="Una llamada requiere una respuesta rápida. El piloto automático aplazaría las tareas en segundo plano mientras hablas.">Videollamada</option>
-<option value="export" data-setting="Permitir más trabajo en segundo plano" data-reason="Exportar muchas fotos lleva tiempo. El piloto automático permitiría que la exportación usara una mayor parte del tiempo de procesador disponible.">Exportación de fotos</option>
-</select></label>
-<label>Comprobación del hardware y del controlador
-<select id="adaptive-driver" autocomplete="off">
-<option value="ready">Portátil compatible, controlador 1</option>
-<option value="failed">El controlador 1 rechaza el cambio</option>
-<option value="updated">Controlador actualizado a la versión 2</option>
-<option value="unknown">Portátil no reconocido</option>
-</select></label>
+<h2 id="adaptive-title">¿Qué pasa con tu videollamada cuando exportas fotos?</h2>
+<p>Imagina que haces las dos cosas a la vez en tu portátil. ¿A qué tarea darías prioridad? Este ejemplo no examina tu dispositivo ni lo modifica.</p>
+<div class="adaptive-comparison">
+<section><h3>Videollamada</h3><p>Una llamada requiere una respuesta rápida. El piloto automático aplazaría las tareas en segundo plano mientras hablas.</p></section>
+<section><h3>Exportación de fotos</h3><p>Exportar muchas fotos lleva tiempo. El piloto automático permitiría que la exportación usara una mayor parte del tiempo de procesador disponible.</p></section>
 </div>
-<fieldset>
-<legend>Tus opciones de accesibilidad</legend>
-<div class="adaptive-options">
-<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Texto más grande</label>
-<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Menos movimiento</label>
-</div>
-</fieldset>
-<div id="adaptive-panel" role="status" aria-atomic="true">
-<dl>
-<dt>Ajuste activo</dt>
-<dd id="adaptive-current" data-baseline="Reparto estándar del tiempo de procesador"></dd>
-<dt>Ajuste sugerido</dt>
-<dd id="adaptive-candidate" data-none="No hay sugerencias compatibles"></dd>
-</dl>
-<p id="adaptive-reason"></p>
-<p id="adaptive-status" data-proposal="El ajuste estándar sigue activo hasta que aceptes una prueba." data-trial="Prueba en curso. Tus opciones de accesibilidad siguen vigentes. Mantén el cambio o deshazlo."
- data-fallback="El controlador ha rechazado la prueba. El ajuste estándar vuelve a estar activo." data-stale="La recomendación para el controlador 1 ya no se aplica. Mantén el ajuste estándar hasta que se verifique una nueva correspondencia." data-unknown="El piloto automático no tiene una correspondencia verificada para este portátil. El ajuste estándar sigue activo."
- data-kept="Se conserva el ajuste solo para esta tarea y este controlador. Aún puedes deshacer el cambio." data-declined="Prueba rechazada. Nada ha cambiado." data-undone="Ajuste estándar restaurado. Tus opciones de accesibilidad no han cambiado."></p>
-</div>
-<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Permitir solo esta prueba en el ejemplo</label>
-<div class="row">
-<button type="button" class="btn" id="adaptive-try" disabled>Probar el ajuste</button>
-<button type="button" class="btn soft" id="adaptive-decline">Mantener el ajuste estándar</button>
-<button type="button" class="btn" id="adaptive-keep" hidden>Mantener para esta tarea</button>
-<button type="button" class="btn soft" id="adaptive-undo" hidden>Deshacer el cambio</button>
-<button type="button" class="btn soft" id="adaptive-reset">Reiniciar el ejemplo</button>
-</div>
-</div>
-<noscript>
-<p>Una llamada requiere una respuesta rápida. El piloto automático aplazaría las tareas en segundo plano mientras hablas.</p>
-<p>Exportar muchas fotos lleva tiempo. El piloto automático permitiría que la exportación usara una mayor parte del tiempo de procesador disponible.</p>
 <p>El ajuste estándar sigue activo hasta que aceptes una prueba.</p>
-<p>La recomendación para el controlador 1 ya no se aplica. Mantén el ajuste estándar hasta que se verifique una nueva correspondencia.</p>
-<p>El piloto automático no tiene una correspondencia verificada para este portátil. El ajuste estándar sigue activo.</p>
-</noscript>
+<details class="fold">
+<summary>Comprobación del hardware y del controlador <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<dl>
+<dt>El controlador 1 rechaza el cambio</dt><dd>El controlador ha rechazado la prueba. El ajuste estándar vuelve a estar activo.</dd>
+<dt>Controlador actualizado a la versión 2</dt><dd>La recomendación para el controlador 1 ya no se aplica. Mantén el ajuste estándar hasta que se verifique una nueva correspondencia.</dd>
+<dt>Portátil no reconocido</dt><dd>El piloto automático no tiene una correspondencia verificada para este portátil. El ajuste estándar sigue activo.</dd>
+</dl>
+</details>
 <p>Cambiar de tarea o de controlador pone fin a esta prueba. El piloto automático debe respetar tus opciones de accesibilidad y mantener las protecciones del sistema.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
@@ -189,13 +153,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Se recuerda durante esta visita:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Olvidar</button></div>
-<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/es/">Baryon OS</a>
 <p class="quiet">Independiente, con código que se puede leer, en desarrollo.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
 <div class="stack">
 <h3>Idioma</h3>
 <p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
 </footer>
 <nav class="dock glass" aria-label="Lugares fijos"><a href="/es/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Inicio</a><a href="/es/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Futuro</a><a href="/es/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Páginas</button></nav>
 <nav id="pages" popover aria-label="Todas las páginas">
@@ -224,6 +193,5 @@
 <script type="application/json" id="words">{"count":"Páginas mostradas: #","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>

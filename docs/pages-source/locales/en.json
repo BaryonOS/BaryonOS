@@ -1984,12 +1984,12 @@
       "critical": false
     },
     "adaptive.title": {
-      "text": "Try a setting on a fictional laptop",
+      "text": "What happens to a video call when you export photos?",
       "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
       "critical": false
     },
     "adaptive.intro": {
-      "text": "At first start, the pilot would match the laptop to a supported hardware class. Change the task or the driver here. This example never inspects or changes your device.",
+      "text": "Imagine both tasks running on your laptop. Which one should get priority? This example does not inspect or change your device.",
       "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
       "critical": true
     },

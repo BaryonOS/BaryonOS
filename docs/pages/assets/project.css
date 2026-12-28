@@ -29,7 +29,7 @@
   padding-block: 8px;
 }
 #project textarea,
-#project select,
+#project input[type="number"],
 #project input[type="range"] {
   width: 100%;
   min-width: 0;
@@ -41,10 +41,21 @@
   border: 1px solid var(--rim);
   border-radius: 12px;
 }
+#project-slide input,
 #project input[type="checkbox"] {
   width: 22px;
   height: 22px;
   accent-color: var(--act);
+}
+#project input[type="number"]:invalid {
+  outline: 2px dashed var(--may);
+}
+#project-sum {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+#project-preview p {
+  white-space: pre-wrap;
 }
 #project-preview {
   background: var(--solid);
@@ -155,7 +166,7 @@
     max-width: 67rem;
   }
   .project-work {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
     gap: 3rem;
   }
   #project-preview {

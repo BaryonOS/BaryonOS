@@ -7,62 +7,38 @@
 <p id="org-lights" class="js-only" data-night="${org.night}" data-day="${org.lights}"><a href="#h1">${org.lights}</a></p>
 </header>
 <div class="org-growth">
-<div>
+<section>
+<h3>${org.small}</h3>
 <p>${org.firstOffice}</p>
-<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>${org.trySmall}</button>
-</div>
-<div>
+</section>
+<section>
+<h3>${org.large}</h3>
 <p>${org.threeOffices}</p>
-<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>${org.tryLarge}</button>
+</section>
 </div>
-</div>
-<noscript>
-<article class="org-card">
-<h3>${org.plan}</h3>
-<p>${org.central}</p>
-<p>${org.branch}</p>
+<details class="fold org-plan">
+<summary>[[i-device]]<span>${org.plan}</span>[[i-plus]]</summary>
+<div>
 <p>${org.checks}</p>
-<h3>${org.outage}</h3>
-<p>${org.outageStory}</p>
-<p>${org.online}</p>
-<p>${org.offline}</p>
-<p>${org.edited}</p>
-<p>${org.conflict}</p>
-</article>
-</noscript>
-<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
-<div class="org-options">
-<label>${org.size}
-<select id="org-size" autocomplete="off">
-<option value="small">${org.small}</option>
-<option value="large">${org.large}</option>
-</select></label>
-<label>${org.sites}
-<select id="org-sites" autocomplete="off">
-<option>1</option><option>2</option><option>3</option>
-</select></label>
-<label>${org.kit}
-<select id="org-kit" autocomplete="off">
-<option value="none">${org.none}</option>
-<option value="mini">${org.mini}</option>
-<option value="server">${org.server}</option>
-</select></label>
+<dl>
+<dt>${org.none}</dt>
+<dd>${org.compact}</dd>
+<dt>${org.mini}</dt>
+<dd>${org.reuse}</dd>
+<dt>${org.server}</dt>
+<dd>${org.existing}</dd>
+<dt>${org.large}</dt>
+<dd>${org.central}</dd>
+<dt>${org.sites}</dt>
+<dd>${org.branch}</dd>
+</dl>
 </div>
-<article class="org-card" aria-labelledby="org-plan-title">
-<h3 id="org-plan-title">${org.plan}</h3>
-<div id="org-plan" role="status" aria-atomic="true">
-<p data-plan="compact">${org.compact}</p>
-<p data-plan="central" hidden>${org.central}</p>
-<p data-plan="spare" hidden>${org.spare}</p>
-<p data-plan="reuse" hidden>${org.reuse}</p>
-<p data-plan="existing" hidden>${org.existing}</p>
-<p data-plan="branch" hidden>${org.branch}</p>
-</div>
-<p class="quiet">${org.checks}</p>
-</article>
-<div class="org-card">
-<h3>${org.outage}</h3>
+</details>
+<section class="org-card" aria-labelledby="org-outage">
+<h3 id="org-outage">${org.outage}</h3>
 <p>${org.outageStory}</p>
+<noscript><p>${org.offline}</p><p>${org.edited}</p><p>${org.conflict}</p></noscript>
+<div id="org-controls" hidden>
 <dl id="org-versions" data-state="online">
 <div><dt>[[i-device]]${org.localTeam}</dt><dd id="org-local-version">V1</dd></div>
 <div><dt>[[i-device]]${org.otherTeam}</dt><dd id="org-other-version">V1</dd></div>
@@ -74,10 +50,10 @@
 <button type="button" class="btn" id="org-network" data-connect="${org.connect}" data-disconnect="${org.disconnect}">${org.disconnect}</button>
 <button type="button" class="btn soft" id="org-edit" hidden>${org.edit}</button>
 <button type="button" class="btn" id="org-keep" hidden>${org.keep}</button>
-<button type="button" class="btn soft" id="org-reset">${org.reset}</button>
+<button type="button" class="btn soft" id="org-reset" hidden>${org.reset}</button>
 </div>
 </div>
-</div>
+</section>
 <div class="org-backup">
 <h3>${org.restoreTitle}</h3>
 <p>${org.recovery}</p>

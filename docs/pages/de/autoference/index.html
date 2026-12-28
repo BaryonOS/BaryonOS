@@ -29,8 +29,8 @@
   <title>Autoference in Baryon OS · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=5bf25ebd">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Autoference in Baryon OS","item":"https://baryonos.org/de/autoference/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="autoference">
@@ -83,6 +83,7 @@
 <h2 id="h-1">Was macht Autoference in Baryon OS?</h2>
 <p>In Baryon OS ist Autoference der Name zweier Funktionen, die noch nicht gebaut sind. Als Pilot für automatische Einstellungen soll es bei der Installation und beim ersten Start unterstützte Hardware erkennen, die besten bekannten geeigneten Einstellungen wählen und dafür zugelassene Einstellungen anpassen, wenn sich die Arbeitslast ändert. Gewöhnliche Nutzer sollten technische Leistungseinstellungen nur selten selbst verwalten müssen. Als KI-Tuner soll es ermitteln, wie ein lokales Modell auf der vorhandenen Hardware am besten läuft: mit welchem Ausführungs-Backend, welcher Zahlendarstellung, wie viel Arbeitsspeicher und welcher Laufzeitkonfiguration. Beide sind als native Bestandteile von Baryon OS entworfen, und das System selbst entscheidet, was angewendet wird.</p>
 <p><strong class="status-mark" data-status="direction">Status: langfristige Richtung.</strong> Der Einstellungspilot ist als Vorschlag festgehalten, der Platz des KI-Tunings im System als Entwurf. Keines von beiden ist im nativen System implementiert, und keines hat die Abnahme bestanden oder ist Teil der aktuellen Abnahmematrix für das Release. Diese Seite behauptet weder eine universelle Hardwareunterstützung noch einen gemessenen Gewinn oder eine optimale Konfiguration.</p>
+<p><a href="https://autoference.baryonos.org/de/">Autoference als eigenständiges Forschungsprojekt <span aria-hidden="true">↗</span></a></p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
 <h2 id="h-2">Wie soll der Einstellungspilot funktionieren?</h2>
@@ -96,58 +97,21 @@
 </section>
 <section id="adaptive" aria-labelledby="adaptive-title">
 <p class="label plan">Entwurf</p>
-<h2 id="adaptive-title">Teste eine Einstellung auf einem fiktiven Laptop</h2>
-<p>Beim ersten Start würde der Pilot für automatische Einstellungen den Laptop einer unterstützten Hardwareklasse zuordnen. Wechsle hier die Aufgabe oder den Treiber. Dieses Beispiel untersucht dein Gerät nie und ändert daran nichts.</p>
-<div id="adaptive-controls" hidden>
-<div class="adaptive-options">
-<label>Aktuelle Aufgabe
-<select id="adaptive-workload" autocomplete="off">
-<option value="call" data-setting="Prozessorzeit für den Anruf reservieren" data-reason="Ein Anruf erfordert kurze Reaktionszeiten. Der Pilot würde Hintergrundaufgaben verschieben, während du sprichst.">Videoanruf</option>
-<option value="export" data-setting="Mehr Hintergrundarbeit zulassen" data-reason="Viele Fotos zu exportieren braucht Zeit. Der Pilot würde dem Export mehr von der verfügbaren Prozessorzeit zuweisen.">Fotoexport</option>
-</select></label>
-<label>Prüfung von Hardware und Treiber
-<select id="adaptive-driver" autocomplete="off">
-<option value="ready">Unterstützter Laptop, Treiber 1</option>
-<option value="failed">Treiber 1 lehnt die Änderung ab</option>
-<option value="updated">Treiber auf Version 2 aktualisiert</option>
-<option value="unknown">Unbekannter Laptop</option>
-</select></label>
+<h2 id="adaptive-title">Was passiert mit deinem Videoanruf, wenn du Fotos exportierst?</h2>
+<p>Stell dir vor, beides läuft gleichzeitig auf deinem Laptop. Was sollte Vorrang haben? Dieses Beispiel untersucht dein Gerät nicht und ändert daran nichts.</p>
+<div class="adaptive-comparison">
+<section><h3>Videoanruf</h3><p>Ein Anruf erfordert kurze Reaktionszeiten. Der Pilot würde Hintergrundaufgaben verschieben, während du sprichst.</p></section>
+<section><h3>Fotoexport</h3><p>Viele Fotos zu exportieren braucht Zeit. Der Pilot würde dem Export mehr von der verfügbaren Prozessorzeit zuweisen.</p></section>
 </div>
-<fieldset>
-<legend>Deine Einstellungen zur Barrierefreiheit</legend>
-<div class="adaptive-options">
-<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Größerer Text</label>
-<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Weniger Bewegung</label>
-</div>
-</fieldset>
-<div id="adaptive-panel" role="status" aria-atomic="true">
-<dl>
-<dt>Aktive Einstellung</dt>
-<dd id="adaptive-current" data-baseline="Standardverteilung der Prozessorzeit"></dd>
-<dt>Vorgeschlagene Einstellung</dt>
-<dd id="adaptive-candidate" data-none="Kein passender Vorschlag"></dd>
-</dl>
-<p id="adaptive-reason"></p>
-<p id="adaptive-status" data-proposal="Die Standardeinstellung bleibt aktiv, bis du einem Test zustimmst." data-trial="Der Test läuft. Deine Einstellungen zur Barrierefreiheit gelten weiterhin. Behalte die Änderung bei oder mache sie rückgängig."
- data-fallback="Der Treiber hat den Test abgelehnt. Die Standardeinstellung ist wieder aktiv." data-stale="Die Empfehlung für Treiber 1 gilt nicht mehr. Behalte die Standardeinstellung bei, bis eine neue Kombination überprüft wurde." data-unknown="Der Pilot hat für diesen Laptop keine geprüfte Zuordnung. Die Standardeinstellung bleibt aktiv."
- data-kept="Die Einstellung gilt nur für diese Aufgabe und diesen Treiber. Du kannst die Änderung weiterhin rückgängig machen." data-declined="Test abgelehnt. Nichts hat sich geändert." data-undone="Standardeinstellung wiederhergestellt. Deine Einstellungen zur Barrierefreiheit sind unverändert."></p>
-</div>
-<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Nur diesen einen Test im Beispiel erlauben</label>
-<div class="row">
-<button type="button" class="btn" id="adaptive-try" disabled>Einstellung testen</button>
-<button type="button" class="btn soft" id="adaptive-decline">Standardeinstellung beibehalten</button>
-<button type="button" class="btn" id="adaptive-keep" hidden>Für diese Aufgabe beibehalten</button>
-<button type="button" class="btn soft" id="adaptive-undo" hidden>Änderung rückgängig machen</button>
-<button type="button" class="btn soft" id="adaptive-reset">Beispiel neu starten</button>
-</div>
-</div>
-<noscript>
-<p>Ein Anruf erfordert kurze Reaktionszeiten. Der Pilot würde Hintergrundaufgaben verschieben, während du sprichst.</p>
-<p>Viele Fotos zu exportieren braucht Zeit. Der Pilot würde dem Export mehr von der verfügbaren Prozessorzeit zuweisen.</p>
 <p>Die Standardeinstellung bleibt aktiv, bis du einem Test zustimmst.</p>
-<p>Die Empfehlung für Treiber 1 gilt nicht mehr. Behalte die Standardeinstellung bei, bis eine neue Kombination überprüft wurde.</p>
-<p>Der Pilot hat für diesen Laptop keine geprüfte Zuordnung. Die Standardeinstellung bleibt aktiv.</p>
-</noscript>
+<details class="fold">
+<summary>Prüfung von Hardware und Treiber <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<dl>
+<dt>Treiber 1 lehnt die Änderung ab</dt><dd>Der Treiber hat den Test abgelehnt. Die Standardeinstellung ist wieder aktiv.</dd>
+<dt>Treiber auf Version 2 aktualisiert</dt><dd>Die Empfehlung für Treiber 1 gilt nicht mehr. Behalte die Standardeinstellung bei, bis eine neue Kombination überprüft wurde.</dd>
+<dt>Unbekannter Laptop</dt><dd>Der Pilot hat für diesen Laptop keine geprüfte Zuordnung. Die Standardeinstellung bleibt aktiv.</dd>
+</dl>
+</details>
 <p>Wenn du die Aufgabe oder den Treiber wechselst, endet dieser Test. Der Pilot muss deine Einstellungen zur Barrierefreiheit beachten und den Systemschutz aufrechterhalten.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
@@ -189,13 +153,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Für diesen Besuch gemerkt:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergessen</button></div>
-<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/de/">Baryon OS</a>
 <p class="quiet">Unabhängig, offen einsehbar, in Entwicklung.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
 <h3>Sprache</h3>
 <p class="small quiet">Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitslücke melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a></p>
 </footer>
 <nav class="dock glass" aria-label="Feste Plätze"><a href="/de/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/de/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Zukunft</a><a href="/de/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisa­tionen</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></nav>
 <nav id="pages" popover aria-label="Alle Seiten">
@@ -224,6 +193,5 @@
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>

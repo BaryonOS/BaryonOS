@@ -29,8 +29,8 @@
   <title>Autoference in Baryon OS · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/adaptive.css?v=ee673d3f">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/adaptive.css?v=5bf25ebd">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Autoference in Baryon OS","item":"https://baryonos.org/autoference/"}]}</script>
 </head>
 <body data-page="autoference">
@@ -83,6 +83,7 @@
 <h2 id="h-1">What does Autoference do in Baryon OS?</h2>
 <p>In Baryon OS, Autoference is the name of two functions that are not yet built. As the automatic settings pilot, it is meant to recognise supported hardware at installation and first start, choose the best known suitable settings and adjust eligible settings as the workload changes. An ordinary user should rarely have to manage technical performance settings. As the AI tuner, it is meant to work out how a local model runs best on the hardware at hand: which execution backend, which numerical representation, how much memory and which runtime configuration. Both are designed as native parts of Baryon OS, and the system itself decides what is applied.</p>
 <p><strong class="status-mark" data-status="direction">Status: long-term direction.</strong> The settings pilot is recorded as a proposal, and the place of AI tuning in the system as a design. Neither is implemented in the native system, and neither has passed acceptance or is part of the current release acceptance matrix. This page claims no universal hardware support, no measured gain and no optimal configuration.</p>
+<p><a href="https://autoference.baryonos.org/">Autoference as a separate research project <span aria-hidden="true">↗</span></a></p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
 <h2 id="h-2">How is the settings pilot meant to work?</h2>
@@ -96,58 +97,21 @@
 </section>
 <section id="adaptive" aria-labelledby="adaptive-title">
 <p class="label plan">Design proposal</p>
-<h2 id="adaptive-title">Try a setting on a fictional laptop</h2>
-<p>At first start, the pilot would match the laptop to a supported hardware class. Change the task or the driver here. This example never inspects or changes your device.</p>
-<div id="adaptive-controls" hidden>
-<div class="adaptive-options">
-<label>Current task
-<select id="adaptive-workload" autocomplete="off">
-<option value="call" data-setting="Reserve processor time for the call" data-reason="A call needs a prompt response. The pilot would delay background work while you talk.">Video call</option>
-<option value="export" data-setting="Allow more background work" data-reason="Exporting many photos takes time. The pilot would let the export use more of the available processor time.">Photo export</option>
-</select></label>
-<label>Hardware and driver check
-<select id="adaptive-driver" autocomplete="off">
-<option value="ready">Supported laptop, driver 1</option>
-<option value="failed">Driver 1 rejects the change</option>
-<option value="updated">Driver updated to version 2</option>
-<option value="unknown">Unrecognised laptop</option>
-</select></label>
+<h2 id="adaptive-title">What happens to a video call when you export photos?</h2>
+<p>Imagine both tasks running on your laptop. Which one should get priority? This example does not inspect or change your device.</p>
+<div class="adaptive-comparison">
+<section><h3>Video call</h3><p>A call needs a prompt response. The pilot would delay background work while you talk.</p></section>
+<section><h3>Photo export</h3><p>Exporting many photos takes time. The pilot would let the export use more of the available processor time.</p></section>
 </div>
-<fieldset>
-<legend>Your accessibility choices</legend>
-<div class="adaptive-options">
-<label><input id="adaptive-large" type="checkbox" checked autocomplete="off">Larger text</label>
-<label><input id="adaptive-motion" type="checkbox" checked autocomplete="off">Reduced motion</label>
-</div>
-</fieldset>
-<div id="adaptive-panel" role="status" aria-atomic="true">
-<dl>
-<dt>Active setting</dt>
-<dd id="adaptive-current" data-baseline="Standard processor allocation"></dd>
-<dt>Suggested setting</dt>
-<dd id="adaptive-candidate" data-none="No compatible suggestion"></dd>
-</dl>
-<p id="adaptive-reason"></p>
-<p id="adaptive-status" data-proposal="The standard setting stays active until you agree to a trial." data-trial="Trial in progress. Your accessibility choices still apply. Keep the change or undo it."
- data-fallback="The driver rejected the trial. The standard setting is back in effect." data-stale="The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified." data-unknown="The pilot has no verified match for this laptop. The standard setting stays active."
- data-kept="Setting kept for this task and driver only. You can still undo it." data-declined="Trial declined. Nothing changed." data-undone="Standard setting restored. Your accessibility choices are unchanged."></p>
-</div>
-<label id="adaptive-consent"><input type="checkbox" autocomplete="off" id="adaptive-allow">Allow this one trial in the example</label>
-<div class="row">
-<button type="button" class="btn" id="adaptive-try" disabled>Try the setting</button>
-<button type="button" class="btn soft" id="adaptive-decline">Keep the standard setting</button>
-<button type="button" class="btn" id="adaptive-keep" hidden>Keep for this task</button>
-<button type="button" class="btn soft" id="adaptive-undo" hidden>Undo the change</button>
-<button type="button" class="btn soft" id="adaptive-reset">Restart the example</button>
-</div>
-</div>
-<noscript>
-<p>A call needs a prompt response. The pilot would delay background work while you talk.</p>
-<p>Exporting many photos takes time. The pilot would let the export use more of the available processor time.</p>
 <p>The standard setting stays active until you agree to a trial.</p>
-<p>The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified.</p>
-<p>The pilot has no verified match for this laptop. The standard setting stays active.</p>
-</noscript>
+<details class="fold">
+<summary>Hardware and driver check <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<dl>
+<dt>Driver 1 rejects the change</dt><dd>The driver rejected the trial. The standard setting is back in effect.</dd>
+<dt>Driver updated to version 2</dt><dd>The recommendation for driver 1 no longer applies. Keep the standard setting until a new match is verified.</dd>
+<dt>Unrecognised laptop</dt><dd>The pilot has no verified match for this laptop. The standard setting stays active.</dd>
+</dl>
+</details>
 <p>Changing the task or driver ends this trial. The pilot must respect your accessibility choices and keep system protections in place.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
@@ -189,13 +153,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
-<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/">Baryon OS</a>
 <p class="quiet">Independent, open to read, in development.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
 <h3>Language</h3>
 <p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
 </footer>
 <nav class="dock glass" aria-label="Fixed places"><a href="/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
 <nav id="pages" popover aria-label="All pages">
@@ -224,6 +193,5 @@
 <script type="application/json" id="words">{"count":"Pages shown: #","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/adaptive.js?v=ae7d3b03" defer></script>
 </body>
 </html>

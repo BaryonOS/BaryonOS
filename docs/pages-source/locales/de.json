@@ -1158,13 +1158,13 @@
       "status": "ai-verified"
     },
     "adaptive.title": {
-      "text": "Teste eine Einstellung auf einem fiktiven Laptop",
-      "source": "7987a974",
+      "text": "Was passiert mit deinem Videoanruf, wenn du Fotos exportierst?",
+      "source": "1a778067",
       "status": "ai-verified"
     },
     "adaptive.intro": {
-      "text": "Beim ersten Start würde der Pilot für automatische Einstellungen den Laptop einer unterstützten Hardwareklasse zuordnen. Wechsle hier die Aufgabe oder den Treiber. Dieses Beispiel untersucht dein Gerät nie und ändert daran nichts.",
-      "source": "c86e0da8",
+      "text": "Stell dir vor, beides läuft gleichzeitig auf deinem Laptop. Was sollte Vorrang haben? Dieses Beispiel untersucht dein Gerät nicht und ändert daran nichts.",
+      "source": "2427ed00",
       "status": "ai-verified"
     },
     "adaptive.workload": {

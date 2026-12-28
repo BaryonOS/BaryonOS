@@ -29,8 +29,8 @@
   <title>Archivos y .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
-  <link rel="stylesheet" href="/assets/project.css?v=ad07eceb">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
+  <link rel="stylesheet" href="/assets/project.css?v=5237c7af">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Archivos y .byuf","item":"https://baryonos.org/es/docs/byuf/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-byuf">
@@ -64,12 +64,36 @@
 <div class="project-panel">
 <p>En otra imagen de Baryon OS destinada a pruebas, la aplicación Archivos puede guardar texto protegido y restaurar una versión anterior con permiso. El editor combinado que aparece a continuación es una demostración en esta web. Integrarlas en el escritorio de uso diario sigue siendo un objetivo.</p>
 <div class="project-work">
+<article id="project-preview" aria-labelledby="project-name">
+<h3 id="project-name" data-name="Limpieza de la playa" data-results="Resultados">Limpieza de la playa</h3>
+<p id="project-opening-text">Limpiamos la playa junto a las dunas.</p>
+<p id="project-sentence-text" translate="no" hidden></p>
+<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="Una duna junto al mar" loading="lazy"></div>
+<table id="project-counts">
+<tbody>
+<tr><th scope="row">Botellas</th><td id="project-count-a">4</td></tr>
+<tr><th scope="row">Bolsas de plástico</th><td id="project-count-b">3</td></tr>
+<tr><th scope="row">Total de objetos</th><td id="project-total">7</td></tr>
+</tbody>
+</table>
+<div id="project-chart-view" aria-hidden="true">
+<span>Botellas</span><meter min="0" max="10" value="4"></meter>
+<span>Bolsas de plástico</span><meter min="0" max="10" value="3"></meter>
+</div>
+<p id="project-empty" hidden>Para ilustrar los resultados, añade un recuento en la tabla o una foto.</p>
+<p id="project-closing-text">Encontramos basura a lo largo del camino.</p>
+<div id="project-audio-view" hidden>
+<p>Duración del fragmento en segundos · <span id="project-duration"></span></p>
+<p>Volumen (%) · <span id="project-volume"></span></p>
+<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="Reproducir el fragmento" data-stop="Detener la reproducción" data-unavailable="Aquí no se puede reproducir sonido.">Reproducir el fragmento</button>
+</div>
+</article>
 <div id="project-controls" hidden>
 <fieldset id="project-tools">
 <legend>Elige una herramienta</legend>
 <div>
-<label><input type="radio" name="project-tool" autocomplete="off" value="text" checked><span>Escribir</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="table"><span>Tabla y gráfico</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="text"><span>Escribir</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="table" checked><span>Tabla y gráfico</span></label>
 <label><input type="radio" name="project-tool" autocomplete="off" value="image"><span>Foto</span></label>
 <label><input type="radio" name="project-tool" autocomplete="off" value="audio"><span>Sonido</span></label>
 <label><input type="radio" name="project-tool" autocomplete="off" value="slides"><span>Presentación</span></label>
@@ -77,27 +101,22 @@
 <label><input type="radio" name="project-tool" autocomplete="off" value="share"><span>Compartir</span></label>
 </div>
 </fieldset>
-<div data-editor="text">
+<div data-editor="text" hidden>
 <label>Primera frase
-<select id="project-opening" autocomplete="off">
-<option value="0">Limpiamos la playa junto a las dunas.</option>
-<option value="1">Con la marea baja buscamos basura en la orilla.</option>
-</select></label>
+<textarea id="project-opening" rows="2" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no" placeholder="Con la marea baja buscamos basura en la orilla.">Limpiamos la playa junto a las dunas.</textarea></label>
 <label>Añade una frase solo con detalles inventados. No introduzcas datos personales.
 <textarea id="project-sentence" rows="3" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no"></textarea></label>
 <label>Conclusión
-<select id="project-closing" autocomplete="off">
-<option value="0">Encontramos basura a lo largo del camino.</option>
-<option value="1">Necesitamos otra papelera cerca de las dunas.</option>
-</select></label>
+<textarea id="project-closing" rows="2" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no" placeholder="Necesitamos otra papelera cerca de las dunas.">Encontramos basura a lo largo del camino.</textarea></label>
 </div>
-<div data-editor="table" hidden>
-<label><input id="project-table" type="checkbox" autocomplete="off">Añadir el recuento al informe</label>
+<div data-editor="table">
+<label><input id="project-table" type="checkbox" checked autocomplete="off">Añadir el recuento al informe</label>
 <div class="project-pair">
-<label>Botellas<select id="project-bottles" autocomplete="off"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
-<label>Bolsas de plástico<select id="project-bags" autocomplete="off"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<label>Botellas<input type="number" id="project-bottles" inputmode="numeric" min="1" max="10" value="4" required autocomplete="off"></label>
+<label>Bolsas de plástico<input type="number" id="project-bags" inputmode="numeric" min="1" max="10" value="3" required autocomplete="off"></label>
 </div>
-<label><input id="project-chart" type="checkbox" autocomplete="off">Mostrar un gráfico de barras</label>
+<output id="project-sum" for="project-bottles project-bags"></output>
+<label><input id="project-chart" type="checkbox" checked autocomplete="off">Mostrar un gráfico de barras</label>
 </div>
 <div data-editor="image" hidden>
 <label><input id="project-image" type="checkbox" autocomplete="off">Añadir la foto de la duna</label>
@@ -106,14 +125,18 @@
 </div>
 <div data-editor="audio" hidden>
 <label><input id="project-audio" type="checkbox" autocomplete="off">Añadir un sonido simulado de olas</label>
-<label>Duración del fragmento en segundos<select id="project-length" autocomplete="off"><option>1</option><option>2</option></select></label>
+<label>Duración del fragmento en segundos<input type="number" id="project-length" inputmode="numeric" min="1" max="2" value="1" required autocomplete="off"></label>
 <label>Volumen (%)<input type="range" min="0" max="100" step="5" value="40" id="project-level" autocomplete="off"></label>
 </div>
 <div data-editor="slides" hidden>
-<label>Diapositiva<select id="project-slide" autocomplete="off"><option>1</option><option>2</option></select></label>
+<fieldset id="project-slide">
+<legend>Diapositiva</legend>
+<label><input name="project-slide" type="radio" autocomplete="off" value="1" checked>1 · Limpieza de la playa</label>
+<label><input name="project-slide" type="radio" autocomplete="off" value="2">2 · Resultados</label>
+</fieldset>
 </div>
 <div data-editor="history" hidden>
-<label>Ver una versión guardada<select id="project-version" autocomplete="off"><option>1</option></select></label>
+<label>Ver una versión guardada<input type="number" id="project-version" inputmode="numeric" min="1" max="1" value="1" required autocomplete="off"></label>
 <p id="project-warning">La restauración sustituye los cambios sin guardar. Las versiones guardadas anteriormente siguen disponibles. La configuración de uso compartido no cambia.</p>
 <button type="button" class="btn" aria-describedby="project-warning" id="project-restore">Restaurar como versión nueva</button>
 </div>
@@ -134,30 +157,6 @@
 <p id="project-draft">Tu borrador</p>
 </div>
 <noscript><p>Activa JavaScript para probar las herramientas. El informe de abajo usa las cifras del ejemplo.</p></noscript>
-<article id="project-preview" aria-labelledby="project-name">
-<h3 id="project-name" data-name="Limpieza de la playa" data-results="Resultados">Limpieza de la playa</h3>
-<p id="project-opening-text">Limpiamos la playa junto a las dunas.</p>
-<p id="project-sentence-text" translate="no" hidden></p>
-<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="Una duna junto al mar" loading="lazy"></div>
-<table id="project-counts">
-<tbody>
-<tr><th scope="row">Botellas</th><td id="project-count-a">4</td></tr>
-<tr><th scope="row">Bolsas de plástico</th><td id="project-count-b">3</td></tr>
-<tr><th scope="row">Total de objetos</th><td id="project-total">7</td></tr>
-</tbody>
-</table>
-<div id="project-chart-view" aria-hidden="true" hidden>
-<span>Botellas</span><meter min="0" max="10" value="4"></meter>
-<span>Bolsas de plástico</span><meter min="0" max="10" value="3"></meter>
-</div>
-<p id="project-empty" hidden>Para ilustrar los resultados, añade un recuento en la tabla o una foto.</p>
-<p id="project-closing-text">Encontramos basura a lo largo del camino.</p>
-<div id="project-audio-view" hidden>
-<p>Duración del fragmento en segundos · <span id="project-duration"></span></p>
-<p>Volumen (%) · <span id="project-volume"></span></p>
-<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="Reproducir el fragmento" data-stop="Detener la reproducción" data-unavailable="Aquí no se puede reproducir sonido.">Reproducir el fragmento</button>
-</div>
-</article>
 </div>
 <details class="fold project-measures">
 <summary>¿Qué puedes hacer si se interrumpe el guardado?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
@@ -245,13 +244,18 @@
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Se recuerda durante esta visita:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Olvidar</button></div>
-<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/es/">Baryon OS</a>
 <p class="quiet">Independiente, con código que se puede leer, en desarrollo.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
 <div class="stack">
 <h3>Idioma</h3>
 <p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
 </footer>
 <nav class="dock glass" aria-label="Lugares fijos"><a href="/es/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Inicio</a><a href="/es/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Futuro</a><a href="/es/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Páginas</button></nav>
 <nav id="pages" popover aria-label="Todas las páginas">
@@ -280,6 +284,6 @@
 <script type="application/json" id="words">{"count":"Páginas mostradas: #","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/project.js?v=1f49b721" defer></script>
+<script src="/assets/project.js?v=dc7e1685" defer></script>
 </body>
 </html>

@@ -29,7 +29,7 @@
   <title>Baryon OS · A European operating system for PCs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=16">
+  <link rel="stylesheet" href="/assets/site-4.css?v=17">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/","inLanguage":"en-GB"}</script>
 </head>
 <body data-page="home">
@@ -52,13 +52,23 @@
 <div>
 <p class="home-kicker">A European operating system in development</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Why should the computer you use every day depend on a handful of large US technology companies?</p>
-<p>We’re building a European alternative for people who put privacy, security and stability first. If you give an app one chapter of your thesis, why should it see your interview notes?</p>
+<p class="home-lead">You want to open one document. Why should an app be able to read the whole folder?</p>
+<p>We’re building a European alternative for people who put privacy, security and stability first. Our aim is to give you control over what each app can see and reduce dependence on a few large US technology companies.</p>
+<p class="home-availability">There’s no release you can install on your PC for everyday use yet.</p>
+<div class="row"><a href="/docs/functions/">Explore the apps</a><a href="/status/">How far along it is</a></div>
 </div>
 <button type="button" class="spark red" data-spark="0"><span class="sr">Red point of light</span></button>
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" fetchpriority="high">
 <figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure>
 </header>
+
+<section class="home-proof wrap" id="far">
+<h2>What runs today</h2>
+<p>Baryon OS starts in a virtual machine with its own kernel, the core software that runs the computer. The image above shows that desktop. You can search in Files and use Calculator alongside it.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a><br>
+The screenshot was taken before the menu test. In that run, the menu exceeded the limit for visual flashes in the light theme.</p>
+<div class="row"><a href="/docs/apps/">Apps and permissions</a><a href="/docs/architecture/">How the parts fit together</a><a href="/docs/try/">Test options <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</section>
 
 <section class="home-activity wrap" id="story">
 <div>
@@ -92,27 +102,23 @@
 <div class="row"><a href="/docs/independence/">The choices behind Baryon OS</a><a href="/docs/byuf/">Files and the .byuf format</a><a href="/docs/privacy/">Privacy</a></div>
 </section>
 
-<section class="home-proof wrap" id="far">
-<h2>What runs today</h2>
-<p>Baryon OS starts in a virtual machine with its own kernel, the core software that runs the computer. The image above shows that desktop. You can search in Files and use Calculator alongside it.</p>
-<p>The assistant above is a design proposal. There’s no release you can install on your PC for everyday use yet.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a><br>
-The screenshot was taken before the menu test. In that run, the menu exceeded the limit for visual flashes in the light theme.</p>
-<div class="row"><a href="/docs/apps/">Explore the apps</a><a href="/docs/architecture/">How the parts fit together</a><a href="/docs/try/">Test options <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/status/">How far along it is</a></div>
-</section>
-
 <p class="home-promise wrap">So we can stay in touch, free from distractions.</p>
 </article>
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
-<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
+<div class="footer-project">
+<a class="footer-name" href="/">Baryon OS</a>
 <p class="quiet">Independent, open to read, in development.</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
+</div>
+<div class="footer-notes">
+<div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
 <h3>Language</h3>
 <p class="small quiet">Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
 </div>
+</div>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Source code</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a></p>
 </footer>
 <nav class="dock glass" aria-label="Fixed places"><a href="/" aria-current="page"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Future</a><a href="/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></nav>
 <nav id="pages" popover aria-label="All pages">

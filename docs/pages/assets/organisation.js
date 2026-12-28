@@ -11,33 +11,6 @@
   for (const floor of floors) floor.addEventListener("click", showLights);
   showLights();
 
-  const size = get("size"), sites = get("sites"), kit = get("kit");
-  const plan = () => {
-    const large = size.value === "large";
-    const show = {
-      compact: !large && kit.value === "none",
-      reuse: !large && kit.value === "mini",
-      spare: large && kit.value === "mini",
-      central: large,
-      existing: kit.value === "server",
-      branch: sites.value !== "1",
-    };
-    for (const item of get("plan").children) item.hidden = !show[item.dataset.plan];
-  };
-  for (const choice of [size, sites, kit]) choice.addEventListener("change", plan);
-
-  for (const [phase, count] of [["small", "1"], ["large", "3"]]) {
-    const button = get("try-" + phase);
-    button.hidden = false;
-    button.onclick = () => {
-      size.value = phase;
-      sites.value = count;
-      kit.value = "mini";
-      plan();
-      size.focus();
-    };
-  }
-
   const status = get("status"), network = get("network"), edit = get("edit"), keep = get("keep");
   let revision = 1;
   const show = state => {
@@ -54,6 +27,7 @@
     network.hidden = state === "conflict";
     edit.hidden = state !== "offline";
     keep.hidden = state !== "conflict";
+    get("reset").hidden = state === "online";
   };
   network.onclick = () => {
     const state = status.dataset.state;
@@ -70,13 +44,10 @@
     network.focus();
   };
   get("reset").onclick = () => {
-    for (const choice of [size, sites, kit]) choice.selectedIndex = 0;
-    plan();
     revision = 1;
     show("online");
-    size.focus();
+    network.focus();
   };
-  plan();
   get("controls").hidden = false;
 
   const bridge = document.querySelector("#road .bridge");

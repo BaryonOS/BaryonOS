@@ -9,12 +9,36 @@
 <div class="project-panel">
 <p>${project.evidence}</p>
 <div class="project-work">
+<article id="project-preview" aria-labelledby="project-name">
+<h3 id="project-name" data-name="${project.name}" data-results="${project.results}">${project.name}</h3>
+<p id="project-opening-text">${project.first}</p>
+<p id="project-sentence-text" translate="no" hidden></p>
+<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="${project.alt}" loading="lazy"></div>
+<table id="project-counts">
+<tbody>
+<tr><th scope="row">${project.bottles}</th><td id="project-count-a">4</td></tr>
+<tr><th scope="row">${project.bags}</th><td id="project-count-b">3</td></tr>
+<tr><th scope="row">${project.total}</th><td id="project-total">7</td></tr>
+</tbody>
+</table>
+<div id="project-chart-view" aria-hidden="true">
+<span>${project.bottles}</span><meter min="0" max="10" value="4"></meter>
+<span>${project.bags}</span><meter min="0" max="10" value="3"></meter>
+</div>
+<p id="project-empty" hidden>${project.empty}</p>
+<p id="project-closing-text">${project.third}</p>
+<div id="project-audio-view" hidden>
+<p>${project.length} · <span id="project-duration"></span></p>
+<p>${project.level} · <span id="project-volume"></span></p>
+<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="${project.play}" data-stop="${project.stop}" data-unavailable="${project.unavailable}">${project.play}</button>
+</div>
+</article>
 <div id="project-controls" hidden>
 <fieldset id="project-tools">
 <legend>${project.tool}</legend>
 <div>
-<label><input type="radio" name="project-tool" autocomplete="off" value="text" checked><span>${project.text}</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="table"><span>${project.table}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="text"><span>${project.text}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="table" checked><span>${project.table}</span></label>
 <label><input type="radio" name="project-tool" autocomplete="off" value="image"><span>${project.image}</span></label>
 <label><input type="radio" name="project-tool" autocomplete="off" value="audio"><span>${project.audio}</span></label>
 <label><input type="radio" name="project-tool" autocomplete="off" value="slides"><span>${project.slides}</span></label>
@@ -22,27 +46,22 @@
 <label><input type="radio" name="project-tool" autocomplete="off" value="share"><span>${project.share}</span></label>
 </div>
 </fieldset>
-<div data-editor="text">
+<div data-editor="text" hidden>
 <label>${project.opening}
-<select id="project-opening" autocomplete="off">
-<option value="0">${project.first}</option>
-<option value="1">${project.second}</option>
-</select></label>
+<textarea id="project-opening" rows="2" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no" placeholder="${project.second}">${project.first}</textarea></label>
 <label>${project.sentence}
 <textarea id="project-sentence" rows="3" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no"></textarea></label>
 <label>${project.closing}
-<select id="project-closing" autocomplete="off">
-<option value="0">${project.third}</option>
-<option value="1">${project.fourth}</option>
-</select></label>
+<textarea id="project-closing" rows="2" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no" placeholder="${project.fourth}">${project.third}</textarea></label>
 </div>
-<div data-editor="table" hidden>
-<label><input id="project-table" type="checkbox" autocomplete="off">${project.addTable}</label>
+<div data-editor="table">
+<label><input id="project-table" type="checkbox" checked autocomplete="off">${project.addTable}</label>
 <div class="project-pair">
-<label>${project.bottles}<select id="project-bottles" autocomplete="off"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
-<label>${project.bags}<select id="project-bags" autocomplete="off"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<label>${project.bottles}<input type="number" id="project-bottles" inputmode="numeric" min="1" max="10" value="4" required autocomplete="off"></label>
+<label>${project.bags}<input type="number" id="project-bags" inputmode="numeric" min="1" max="10" value="3" required autocomplete="off"></label>
 </div>
-<label><input id="project-chart" type="checkbox" autocomplete="off">${project.chart}</label>
+<output id="project-sum" for="project-bottles project-bags"></output>
+<label><input id="project-chart" type="checkbox" checked autocomplete="off">${project.chart}</label>
 </div>
 <div data-editor="image" hidden>
 <label><input id="project-image" type="checkbox" autocomplete="off">${project.addImage}</label>
@@ -51,14 +70,18 @@
 </div>
 <div data-editor="audio" hidden>
 <label><input id="project-audio" type="checkbox" autocomplete="off">${project.addAudio}</label>
-<label>${project.length}<select id="project-length" autocomplete="off"><option>1</option><option>2</option></select></label>
+<label>${project.length}<input type="number" id="project-length" inputmode="numeric" min="1" max="2" value="1" required autocomplete="off"></label>
 <label>${project.level}<input type="range" min="0" max="100" step="5" value="40" id="project-level" autocomplete="off"></label>
 </div>
 <div data-editor="slides" hidden>
-<label>${project.slide}<select id="project-slide" autocomplete="off"><option>1</option><option>2</option></select></label>
+<fieldset id="project-slide">
+<legend>${project.slide}</legend>
+<label><input name="project-slide" type="radio" autocomplete="off" value="1" checked>1 · ${project.name}</label>
+<label><input name="project-slide" type="radio" autocomplete="off" value="2">2 · ${project.results}</label>
+</fieldset>
 </div>
 <div data-editor="history" hidden>
-<label>${project.version}<select id="project-version" autocomplete="off"><option>1</option></select></label>
+<label>${project.version}<input type="number" id="project-version" inputmode="numeric" min="1" max="1" value="1" required autocomplete="off"></label>
 <p id="project-warning">${project.warning}</p>
 <button type="button" class="btn" aria-describedby="project-warning" id="project-restore">${project.restore}</button>
 </div>
@@ -79,30 +102,6 @@
 <p id="project-draft">${project.draft}</p>
 </div>
 <noscript><p>${project.tools}</p></noscript>
-<article id="project-preview" aria-labelledby="project-name">
-<h3 id="project-name" data-name="${project.name}" data-results="${project.results}">${project.name}</h3>
-<p id="project-opening-text">${project.first}</p>
-<p id="project-sentence-text" translate="no" hidden></p>
-<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="${project.alt}" loading="lazy"></div>
-<table id="project-counts">
-<tbody>
-<tr><th scope="row">${project.bottles}</th><td id="project-count-a">4</td></tr>
-<tr><th scope="row">${project.bags}</th><td id="project-count-b">3</td></tr>
-<tr><th scope="row">${project.total}</th><td id="project-total">7</td></tr>
-</tbody>
-</table>
-<div id="project-chart-view" aria-hidden="true" hidden>
-<span>${project.bottles}</span><meter min="0" max="10" value="4"></meter>
-<span>${project.bags}</span><meter min="0" max="10" value="3"></meter>
-</div>
-<p id="project-empty" hidden>${project.empty}</p>
-<p id="project-closing-text">${project.third}</p>
-<div id="project-audio-view" hidden>
-<p>${project.length} · <span id="project-duration"></span></p>
-<p>${project.level} · <span id="project-volume"></span></p>
-<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="${project.play}" data-stop="${project.stop}" data-unavailable="${project.unavailable}">${project.play}</button>
-</div>
-</article>
 </div>
 ${measurement}
 </div>
