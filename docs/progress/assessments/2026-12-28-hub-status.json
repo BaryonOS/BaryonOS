@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0f38cf7694554c2e1aaa0adee7a3f761f8f28753",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-hub-status",
+  "task": "Check the connection and low-speed status before addressing a downstream USB device",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic hub replies exercise disconnect and low-speed status during reset. QEMU verifies normal USB input and containment. No physical acceptance."
+}

@@ -119,6 +119,9 @@ struct World {
     race: usize,
     /// What a hub says about its number of ports.
     hub_count: u8,
+    /// Change the enabled port reply without changing the simulated wire.
+    reset_reply_xor: u32,
+    reset_reply_seen: bool,
     /// Bytes of a port status that arrive.
     status_bytes: usize,
     /// When a hub turned its last port on.
@@ -276,7 +279,12 @@ impl World {
             (0xa3, 0, _) => {
                 let ready = self.hub_power[&hub] + 150;
                 assert!(self.clock >= ready, "the power is not good yet");
-                let state = state.map_or(0, |state| *state).to_le_bytes();
+                let mut status = state.map_or(0, |state| *state);
+                if status & 2 != 0 {
+                    self.reset_reply_seen = true;
+                    status ^= self.reset_reply_xor;
+                }
+                let state = status.to_le_bytes();
                 return state[..self.status_bytes].to_vec();
             }
             (0x23, 3, 8) => {
@@ -448,6 +456,7 @@ impl World {
                     None => code = 4,
                 }
                 if let Some((hub, _)) = parent(state.port) {
+                    assert_eq!(self.reset_reply_xor & 1, 0, "address after disconnect");
                     let enabled = |port: &u32| port & 0x13 == 3;
                     if !self.hub_ports.get(&state.port).is_some_and(enabled) {
                         code = 4;
@@ -675,6 +684,8 @@ impl Model {
             hub_resets: Vec::new(),
             race: 0,
             hub_count: HUB_PORTS as u8,
+            reset_reply_xor: 0,
+            reset_reply_seen: false,
             status_bytes: 4,
             hub_power: BTreeMap::new(),
             endless: 0,
@@ -1402,6 +1413,31 @@ fn removed(events: &[Event]) -> usize {
 fn ready(events: &[Event]) -> usize {
     let ready = |event: &&Event| matches!(event, Event::Ready(_));
     events.iter().filter(ready).count()
+}
+
+fn hub_reset_keyboard(mask: u32) -> Run {
+    let model = Model::new();
+    model.set(|w| {
+        w.reset_reply_xor = mask;
+        w.plug(3, hub(3));
+        w.plug(behind(3, 1), keyboard());
+    });
+    Run::new(model)
+}
+
+#[test]
+fn hub_reset_low_speed_takes_priority_over_high_speed() {
+    let mut run = hub_reset_keyboard(1 << 10);
+    assert_eq!(ready(&run.events(3000)), 1);
+    assert!(run.model.set(|w| w.report(behind(3, 1), 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn hub_reset_enabled_without_connection_never_addresses_the_child() {
+    let mut run = hub_reset_keyboard(1);
+    assert_eq!(ready(&run.events(3000)), 0);
+    assert!(run.model.set(|w| w.reset_reply_seen));
 }
 
 #[test]
