@@ -946,3 +946,106 @@ fn pin_buttons_report_selection_and_share_the_text_size_control_at_two_hundred_p
         assert_eq!(identity(&scene.shell, UI.text_size_100), id);
     }
 }
+
+#[test]
+fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size() {
+    fn reach(shell: &mut Shell, d: Display, label: &str) {
+        focus(shell, d, label);
+        let row = controls(shell, d)[shell.focus()];
+        assert_eq!(row.label, label);
+        let r = row.bounds;
+        assert!(
+            r.width > 0
+                && r.height > 0
+                && r.x >= 0
+                && r.y >= 0
+                && r.x as u32 + r.width <= d.0
+                && r.y as u32 + r.height <= d.1,
+            "{d:?} {label}: {r:?}"
+        );
+    }
+    fn choose(shell: &mut Shell, d: Display, label: &str) {
+        reach(shell, d, label);
+        assert_eq!(key(shell, d, PhysicalKey::Enter), Command::None);
+    }
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        for label in [
+            UI.display,
+            UI.text_size_100,
+            UI.text_size_125,
+            UI.text_size_150,
+        ] {
+            choose(&mut shell, d, label);
+        }
+        assert_eq!(shell.text_percent(), 200);
+        if by_label(&shell, d, UI.system).bounds.width == 0 {
+            choose(&mut shell, d, UI.display);
+            // In the compact category list System immediately precedes Display.
+            shell.key(
+                event(PhysicalKey::Tab, KeyAction::Press, true),
+                d.0,
+                d.1,
+                d.2,
+            );
+        }
+        for label in [UI.system, UI.quick_controls, UI.edit_pins] {
+            choose(&mut shell, d, label);
+        }
+        let labels = [
+            UI.dark,
+            UI.reduce_on,
+            UI.motion_stop,
+            UI.text_size_200,
+            UI.pointer_standard,
+            UI.keep_pointer,
+            UI.primary_left,
+            UI.sticky_keys,
+            UI.blank_never,
+            UI.lock_5,
+            UI.language,
+            UI.zone_utc,
+        ];
+        let values = |s: &Shell| {
+            let state = s.settings();
+            (
+                state.theme(),
+                s.motion(),
+                s.text_percent(),
+                state.input,
+                state.timers,
+                state.region,
+                UI.language_tag,
+            )
+        };
+        let initial = values(&shell);
+        // Deliberately use a different order than the list in the editor.
+        let mut order = labels.into_iter().rev().collect::<Vec<_>>();
+        assert!(shell.settings().pins().is_empty());
+        for (i, &label) in order.iter().enumerate() {
+            choose(&mut shell, d, label);
+            assert_eq!(shell.settings().pins().len(), i + 1);
+            assert_eq!(values(&shell), initial);
+        }
+        let check = |shell: &mut Shell, expected: &[&str]| {
+            choose(shell, d, UI.finish_pins);
+            assert_eq!(shell.settings().pins().len(), expected.len());
+            reach(shell, d, UI.edit_pins);
+            let first = shell.focus() + 1;
+            for (i, &label) in expected.iter().enumerate() {
+                reach(shell, d, label);
+                assert_eq!(shell.focus(), first + i);
+            }
+            assert_eq!(values(shell), initial);
+        };
+        check(&mut shell, &order);
+        let removed = order.remove(5);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, removed);
+        check(&mut shell, &order);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, removed);
+        order.push(removed);
+        check(&mut shell, &order);
+    }
+}
