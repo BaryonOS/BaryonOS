@@ -2590,11 +2590,13 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
     def test_slow_native_checkouts_leave_time_for_retries(self):
         """#494: a trickle must not consume the native test and evidence budget."""
-        for job in ("native-system", "native-window-session", "native-smp", "net-broker-quality",
-                    "native-network-service", "native-network-extensions", "native-network-slirp",
-                    "native-network-slirp-faults", "native-network-internet"):
+        for job in ("native-system", "native-window-session", "native-smp", "native-display-input",
+                    "tls1-native", "net-broker-quality", "native-network-service", "native-network-extensions",
+                    "native-network-slirp", "native-network-slirp-faults", "native-network-internet"):
             with self.subTest(job=job):
                 workflow = "net-broker-quality" if job.startswith("native-network-") else job
+                if job == "tls1-native":
+                    workflow = "net-tls-quality"
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
                 self.assertEqual(checkout["with"], {"persist-credentials": "false"})
