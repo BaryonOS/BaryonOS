@@ -490,6 +490,10 @@ def check_account_inputs(path: Path) -> None:
             chunk = image[offset:min(offset + 1024 * 1024, end)]
             if source.read(len(chunk)) != chunk:
                 raise ValueError("the account medium differs from the installer ESP")
+        # The FAT payload stops before the end of the aligned firmware partition.
+        padding = medium.STORE_START - esp.PART_END - 1
+        if any(install_disk._read(source, esp.PART_END + 1, padding)):
+            raise ValueError("the account medium has nonzero firmware padding")
         # Installer role 3 is defined by update-core::TARGET_INSTALLER.
         for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
                                    ("recovery-inbox", "a2", disk.TARGET_RECOVERY)):

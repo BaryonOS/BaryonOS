@@ -174,9 +174,10 @@ class InstalledDisk(unittest.TestCase):
                 unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
                 unittest.mock.patch.object(medium.esp_image, "build_image", return_value=b"x" * 512), \
                 unittest.mock.patch.object(medium.esp_image, "PART_START", 0), \
+                unittest.mock.patch.object(medium, "STORE_START", 3), \
                 unittest.mock.patch.object(medium.esp_image, "PART_END", 0):
             path = Path(folder) / "medium.img"
-            offsets = [0]
+            offsets = [0, 512, 3 * disk.SECTOR - 1]
             with path.open("wb") as target:
                 target.truncate(medium.MEDIUM)
                 target.write(b"x" * 512)
