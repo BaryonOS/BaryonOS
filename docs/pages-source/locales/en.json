@@ -411,7 +411,7 @@
       "critical": false
     },
     "topic.autoference.summary": {
-      "text": "Autoference is meant to find the right settings for your computer, so that you do not have to.",
+      "text": "Planned for Baryon OS. Autoference would adjust your computer’s settings to the task at hand.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -731,7 +731,7 @@
       "critical": false
     },
     "topic.autoference.why": {
-      "text": "Most people never look at technical settings, although they affect speed and battery life. This does not exist in Baryon OS yet.",
+      "text": "You’re exporting a video when a call comes in. The aim is to keep the conversation smooth while the export continues. You could override the adjustment.",
       "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
       "critical": false
     },
@@ -1124,7 +1124,7 @@
       "critical": false
     },
     "xray.route": {
-      "text": "Where the file goes",
+      "text": "Original file route",
       "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
       "critical": false
     },

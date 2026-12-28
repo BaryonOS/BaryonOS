@@ -393,8 +393,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Autoference debe encontrar los ajustes adecuados para tu ordenador, para que no tengas que hacerlo tú.",
-      "source": "f61eed71",
+      "text": "Previsto para Baryon OS. Autoference adaptaría los ajustes de tu ordenador a lo que estés haciendo.",
+      "source": "78daeab3",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -713,8 +713,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "La mayoría de la gente nunca mira los ajustes técnicos, aunque influyen en la velocidad y la batería. En Baryon OS esto todavía no existe.",
-      "source": "c65752fb",
+      "text": "Estás exportando un vídeo cuando recibes una llamada. Queremos que la conversación siga siendo fluida mientras continúa la exportación. Podrías cambiar el ajuste automático.",
+      "source": "b1b23070",
       "status": "ai-verified"
     },
     "topic.try.why": {
@@ -2018,8 +2018,8 @@
       "status": "ai-verified"
     },
     "xray.route": {
-      "text": "Adónde va el archivo",
-      "source": "7a4ddb98",
+      "text": "Ruta original del archivo",
+      "source": "9925235d",
       "status": "ai-verified"
     },
     "xray.access": {

@@ -398,8 +398,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Autoference moet de juiste instellingen voor je computer vinden, zodat jij dat niet hoeft te doen.",
-      "source": "f61eed71",
+      "text": "Gepland voor Baryon OS. Autoference zou de instellingen van je computer aanpassen aan wat je op dat moment doet.",
+      "source": "78daeab3",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -718,8 +718,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "De meeste mensen kijken nooit naar technische instellingen, terwijl die wel invloed hebben op hoe snel je computer is en hoe lang de accu meegaat. In Baryon OS bestaat dit nog niet.",
-      "source": "c65752fb",
+      "text": "Je exporteert een video en wordt gebeld. We willen dat het gesprek soepel verloopt terwijl de export doorgaat. Je zou de automatische keuze kunnen vervangen door je eigen instelling.",
+      "source": "b1b23070",
       "status": "ai-verified"
     },
     "topic.try.why": {
@@ -2018,8 +2018,8 @@
       "status": "ai-verified"
     },
     "xray.route": {
-      "text": "Waar het bestand naartoe gaat",
-      "source": "7a4ddb98",
+      "text": "Oorspronkelijke route van het bestand",
+      "source": "9925235d",
       "status": "ai-verified"
     },
     "xray.access": {

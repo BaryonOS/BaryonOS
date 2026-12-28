@@ -393,8 +393,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Autoference soll die richtigen Einstellungen für deinen Computer finden, damit du es nicht tun musst.",
-      "source": "f61eed71",
+      "text": "Für Baryon OS geplant. Autoference soll die Einstellungen deines Computers an deine aktuelle Aufgabe anpassen.",
+      "source": "78daeab3",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -713,8 +713,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "Die meisten Menschen sehen sich technische Einstellungen nie an, obwohl diese Geschwindigkeit und Akkulaufzeit beeinflussen. In Baryon OS gibt es das noch nicht.",
-      "source": "c65752fb",
+      "text": "Du exportierst ein Video und ein Anruf kommt herein. Das Gespräch soll störungsfrei laufen, während der Export weitergeht. Du könntest die automatische Einstellung selbst ändern.",
+      "source": "b1b23070",
       "status": "ai-verified"
     },
     "topic.try.why": {
@@ -2018,8 +2018,8 @@
       "status": "ai-verified"
     },
     "xray.route": {
-      "text": "Wohin die Datei gelangt",
-      "source": "7a4ddb98",
+      "text": "Ursprünglicher Weg der Datei",
+      "source": "9925235d",
       "status": "ai-verified"
     },
     "xray.access": {

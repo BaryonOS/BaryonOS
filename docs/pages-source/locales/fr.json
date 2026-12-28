@@ -393,8 +393,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire.",
-      "source": "f61eed71",
+      "text": "Prévu pour Baryon OS. Autoference adapterait les réglages de votre ordinateur à votre activité du moment.",
+      "source": "78daeab3",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -713,8 +713,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "La plupart des gens ne regardent jamais les réglages techniques, alors qu’ils influent sur la vitesse et l’autonomie. Cela n’existe pas encore dans Baryon OS.",
-      "source": "c65752fb",
+      "text": "Vous exportez une vidéo quand vous recevez un appel. L’objectif est de garder une conversation fluide pendant que l’exportation se poursuit. Vous pourriez annuler ce réglage automatique.",
+      "source": "b1b23070",
       "status": "ai-verified"
     },
     "topic.try.why": {
@@ -2018,8 +2018,8 @@
       "status": "ai-verified"
     },
     "xray.route": {
-      "text": "Où va le fichier",
-      "source": "7a4ddb98",
+      "text": "Trajet du fichier lors du partage initial",
+      "source": "9925235d",
       "status": "ai-verified"
     },
     "xray.access": {
