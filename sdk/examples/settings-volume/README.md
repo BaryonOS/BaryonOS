@@ -169,9 +169,9 @@ product feature `native-window-session-net`.
 `records` stores the O2 record sets of the sign-in service (AUTH) in the system
 domain: side A is object 19 (`sign-in-a`), side B object 20 (`sign-in-b`). A side
 is one object of at most 4096 bytes, so one COMMIT stores a whole set. The service
-does not interpret the bytes; `keyring_core::o2::side` packs them. Host-tested
-only: `settings-service` does not receive these messages yet, because the kernel
-does not give it an AUTH endpoint and PID.
+does not interpret the bytes; `keyring_core::o2::side` packs them. The native
+adapter receives the kernel-configured AUTH endpoint and PID and validates the
+sender before handling a request.
 
 Messages are 256 bytes, tag `0x5349474e494e0001`. Bytes 0..32 are laid out as in
 SET1, with magic `SIR1`; then revision, total and offset (u64 each), side and data
@@ -192,6 +192,11 @@ length (u8 each), zeros up to byte 64, and up to 192 bytes of data.
 | 4 FAILED | not readable now, longer than a side of this version, or certainly not stored |
 | 5 UNCERTAIN | may or may not be stored; read the side again |
 | 6 DAMAGED | read only: stored, but the bytes are damaged; `revision` is the one with which a write replaces the side |
+| 7 PENDING | read only: initial storage is unpublished or its read timed out; neither side is known absent |
+AUTH retries a pending initial read with a new request identity on its existing
+readiness cadence. Both sides must be read successfully before first use is
+offered. Definitive failures and malformed replies remain unavailable; mutation
+outcomes retain their existing `UNCERTAIN` handling.
 
 A repeated request can get STALE, and a repeated last part REJECTED, although the
 first one was stored. Reading the side shows which revision it has.

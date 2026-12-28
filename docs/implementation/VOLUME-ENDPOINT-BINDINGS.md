@@ -538,6 +538,13 @@ making volume data available. The existing display readiness and start deadline
 release the local UI independently of storage. Init defers document IPC and
 project-key restore until storage publication; Settings also defers its volume
 transport. This follows the optional-party rule in SERVICE-STATE-CONTRACT.md.
+Settings refreshes that transport before serving AUTH. An initial configured,
+unpublished descriptor yields SIR1 read status `PENDING` (7), not evidence of an
+absent account. A read transport timeout has the same retryable meaning; an
+actual failed, damaged or malformed record reply does not. AUTH retains its
+initial reading state and resumes on its existing readiness cadence, with a
+bounded deadline for each attempt. Only successful reads of both copies can
+establish absence. Mutation `Unknown` settlement and lock rules are unchanged.
 Files retains its initial binding with `VolumeSession::defer_initial`: requests
 return locally with `Busy`, without transport, handle closure or request-ID use.
 `activate_initial` requires the same epoch, process number and both handles.
@@ -551,8 +558,8 @@ kernel's retained handles, not later startup-page contents supplied by a client.
 The epoch of the new service is half the number of the change plus 1, so a request
 for an older service is refused. When the last attempt failed, the kernel closes
 the old handles and publishes process number and both handles as 0. This terminal
-offline descriptor lets init finish its existing offline startup instead of
-waiting for a mount that will not finish. An empty stable descriptor does not
+offline descriptor ends deferred storage work through the existing offline
+path. An empty stable descriptor does not
 require a storage wait; a partial or changing descriptor does. Descriptor-free
 test profiles retain their existing bootstrap path. Nothing stores through a
 closed link until the next start.
