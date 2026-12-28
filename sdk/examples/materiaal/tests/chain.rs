@@ -2234,9 +2234,9 @@ fn independent_ready_requires_current_complete_frame() {
         },
     );
     assert!(a.controller().view().list_loaded);
-    assert!(!a.observation().ready_with_list);
+    assert!(!a.ready_with_list());
     finish_paint(&mut a);
-    assert!(a.observation().ready_with_list);
+    assert!(a.ready_with_list());
     assert!(a.evidence().ready);
     let old = a.controller().view().generation;
     assert_eq!(a.evidence().presented_generation, old);
@@ -2245,7 +2245,7 @@ fn independent_ready_requires_current_complete_frame() {
     assert!(a.controller().view().dirty);
     assert!(a.controller().view().generation > old);
     assert_eq!(a.evidence().frames, 1);
-    assert!(!a.observation().ready_with_list);
+    assert!(!a.ready_with_list());
     assert!(
         !a.evidence().ready,
         "Ready remained true while current generation has only its first tile ACK"
@@ -2254,7 +2254,7 @@ fn independent_ready_requires_current_complete_frame() {
     finish_paint(&mut a);
     assert!(a.evidence().ready);
     assert_eq!(a.observation().screen, 2);
-    assert!(a.observation().ready_with_list);
+    assert!(a.ready_with_list());
     assert_eq!(
         a.evidence().presented_generation,
         a.controller().view().generation
@@ -4007,4 +4007,17 @@ fn text_typed_after_the_handover_waits_until_the_notice_went_out() {
     a.step().unwrap();
     assert_eq!(a.evidence().input_acks - before, 2);
     assert_eq!(a.controller().view().status, Status::OpenedInSheets);
+}
+
+#[test]
+fn observation_keeps_the_original_six_field_literal() {
+    // External consumers need not supply an internal readiness diagnostic.
+    let _observation = nieuw_os_materiaal_app::Observation {
+        screen: 1,
+        dirty: false,
+        draft_length: 0,
+        draft_checksum: 0,
+        object: u64::MAX,
+        scale: 1,
+    };
 }

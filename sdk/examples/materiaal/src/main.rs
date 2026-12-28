@@ -351,7 +351,7 @@ fn publish(
     e: Evidence,
     observation: Observation,
     batch_ticks: u64,
-    deferred: bool,
+    ready_with_list: bool,
     storage_epoch: u64,
 ) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
@@ -386,7 +386,7 @@ fn publish(
         batch_ticks,
         e.saved_object,
         // Advisory only. Neither word authorises access to the volume.
-        u64::from(!deferred && observation.ready_with_list),
+        u64::from(ready_with_list),
         storage_epoch,
     ]) {
         support::put(offset, value);
@@ -654,7 +654,7 @@ pub extern "C" fn materiaal_main() -> ! {
             evidence,
             observation,
             app.surface_counts().max_batch_ticks,
-            deferred,
+            !deferred && app.ready_with_list(),
             storage.epoch(),
         );
         let message = control(&config);
