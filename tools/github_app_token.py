@@ -16,6 +16,7 @@ shared personal quota. Security invariants:
 * There is never a fallback to a personal token: every failure exits non-zero with a reason code.
 
 Usage:
+  python3 -B tools/github_app_token.py codeql-status NUMBER   # private, direct client only
   python3 -B tools/github_app_token.py exec --role monitor -- gh api graphql -f query=...
   python3 -B tools/github_app_token.py status --role monitor
   python3 -B tools/github_app_token.py verify --role monitor   # the App cannot bypass any ruleset (ADR item 6)
@@ -83,6 +84,10 @@ ROLES: dict[str, dict[str, str]] = {
         "statuses": "read",
     },
 }
+
+
+# Separate from ROLES: exec, status and verify cannot request this grant.
+_CODEQL_READ = {"metadata": "read", "security_events": "read"}
 
 
 class Fail(Exception):
@@ -368,23 +373,82 @@ class TokenSource:
         return {"token": token, "expires_at": expires, "expires_epoch": epoch,
                 "permissions": self.permissions, "generation": generation}
 
-    def _mint(self) -> dict:
+    def _request_grant(self, *, codeql: bool = False) -> dict:
+        permissions = _CODEQL_READ if codeql else self.permissions
         if self.broker is not None:
             raise Fail("broker-required")
         check_key(self.key)
         jwt = app_jwt(client_id(self.env), int(self.now()), lambda data: self.signer(data, self.key))
         installation = find_installation(jwt, self.transport)
         status, token = self.transport("POST", f"/app/installations/{installation}/access_tokens", jwt,
-                                       {"repositories": [REPOSITORY], "permissions": self.permissions})
+                                       {"repositories": [REPOSITORY], "permissions": permissions})
         if status != 201 or not isinstance(token, dict) or "token" not in token:
             raise Fail("token-request", f"HTTP {status}")
+        return token
+
+    def _validated_grant(self, token: dict, permissions: dict) -> dict:
         repos = token.get("repositories")
-        if (token.get("permissions") != self.permissions or not isinstance(repos, list) or len(repos) != 1
+        if (token.get("permissions") != permissions or not isinstance(repos, list) or len(repos) != 1
                 or not isinstance(repos[0], dict) or repos[0].get("full_name") != f"{OWNER}/{REPOSITORY}"):
             raise Fail("permission-mismatch")
         expires = grant_expiry(token["token"], token.get("expires_at"), self.now())
         return {"token": token["token"], "expires_at": token["expires_at"], "expires_epoch": expires,
                 "permissions": token["permissions"]}
+
+    def _mint(self) -> dict:
+        return self._validated_grant(self._request_grant(), self.permissions)
+
+    def codeql_status(self, number: int) -> dict:
+        """One private main-branch status. No alert payload or grant enters the monitor cache."""
+        if type(number) is not int or number <= 0 or self.broker is not None or os.environ.get("GITHUB_ACTIONS"):
+            raise Fail("bad-request")
+        # As with the direct key, the local operator is trusted. Never publish the approved
+        # numbers in the repository. The operator removes the temporary list after the review.
+        approval = self.directory / "reviewed-codeql"
+        _check_private(approval, 0o600, want_dir=False)
+        with approval.open("rb") as handle:
+            raw = handle.read(89)
+        numbers = raw.splitlines()
+        if (len(raw) > 88 or not 1 <= len(numbers) <= 8 or len(set(numbers)) != len(numbers)
+                or any(not re.fullmatch(rb"[1-9][0-9]{0,9}", item) for item in numbers)
+                or str(number).encode("ascii") not in numbers):
+            raise Fail("alert-not-approved")
+        grant = self._request_grant(codeql=True)
+        token = grant["token"]
+        if not valid_grant(token):
+            raise Fail("invalid-grant")
+        try:
+            self._validated_grant(grant, _CODEQL_READ)
+            path = f"/repos/{OWNER}/{REPOSITORY}/code-scanning/alerts/{number}"
+            status, alert = self.transport("GET", path, token)
+            if status != 200 or not isinstance(alert, dict):
+                raise Fail("codeql-status", f"HTTP {status}")
+            instance = alert.get("most_recent_instance")
+            tool = alert.get("tool")
+            if (type(alert.get("number")) is not int or alert["number"] != number
+                    or alert.get("state") not in ("open", "fixed", "dismissed")
+                    or not isinstance(tool, dict) or tool.get("name") != "CodeQL"
+                    or not isinstance(instance, dict) or instance.get("ref") != "refs/heads/main"
+                    or not isinstance(instance.get("commit_sha"), str)
+                    or not re.fullmatch("[0-9a-f]{40}", instance["commit_sha"])):
+                raise Fail("codeql-response")
+            # Route existing Rust findings privately. Never copy descriptions, messages or snippets.
+            location, rule = instance.get("location"), alert.get("rule")
+            if not isinstance(location, dict) or not isinstance(rule, dict):
+                raise Fail("codeql-response")
+            path, line, rule_id = location.get("path"), location.get("start_line"), rule.get("id")
+            if (not isinstance(path, str) or len(path) > 256
+                    or not re.fullmatch(r"(?:boot|crates|sdk)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]rs", path)
+                    or type(line) is not int or line <= 0
+                    or not isinstance(rule_id, str) or not re.fullmatch(r"rust/[a-z0-9-]{1,100}", rule_id)):
+                raise Fail("codeql-response")
+            return {"number": number, "state": alert["state"], "ref": instance["ref"],
+                    "commit_sha": instance["commit_sha"], "path": path, "start_line": line, "rule_id": rule_id}
+        finally:
+            # Even an unexpected permission set or failed GET requires cleanup.
+            revoked, _ = self.transport("DELETE", "/installation/token", token)
+            if revoked != 204:
+                raise Fail("revoke-failed")
 
     def _grant(self) -> dict:
         if self.broker is not None:
@@ -504,9 +568,20 @@ def main(argv: list[str] | None = None) -> int:
     show.add_argument("--role", required=True)
     check = sub.add_parser("verify", help="fail unless every repository ruleset is readable and the App cannot bypass it")
     check.add_argument("--role", required=True)
+    scan = sub.add_parser("codeql-status", help="private status of one known CodeQL alert on main")
+    scan.add_argument("number")
     args = parser.parse_args(argv)
     try:
-        source = TokenSource(args.role, broker=monitor_socket(args.broker))
+        broker = monitor_socket(args.broker)
+        if args.command == "codeql-status":
+            if broker is not None or os.environ.get("GITHUB_ACTIONS"):
+                raise Fail("private-direct-only")
+            if not re.fullmatch("[1-9][0-9]{0,9}", args.number):
+                raise Fail("bad-number")
+            source = TokenSource("monitor", broker=broker)
+            print(json.dumps(source.codeql_status(int(args.number)), sort_keys=True))
+            return 0
+        source = TokenSource(args.role, broker=broker)
         if args.command == "status":
             print(json.dumps({**source.info(), "budget": budget(source)}, sort_keys=True))
             return 0

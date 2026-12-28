@@ -407,6 +407,7 @@ class HelperTest(TestCase):
                                          "expires_at": "2027-01-15T08:30:00Z",
                                          "permissions": dict(gat.ROLES["monitor"])})
             with self.subTest(status=status), mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
                     mock.patch.object(gat.subprocess, "run") as child:
                 child.return_value.returncode = status
                 self.assertEqual(gat.main(["--broker", "exec", "--role", "monitor", "--", "gh"]), expected)
@@ -423,6 +424,7 @@ class HelperTest(TestCase):
         for failure in (gat.Fail("broker-unreachable", SECRET), OSError(SECRET)):
             err = io.StringIO()
             with mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
                     mock.patch.object(gat.subprocess, "run") as child, contextlib.redirect_stderr(err), \
                     mock.patch.object(source, "reject_cached_grant", side_effect=failure):
                 child.return_value.returncode = 4
@@ -440,6 +442,104 @@ class HelperTest(TestCase):
         child.assert_called_once()
         self.assertEqual(self.github.mints(), 1)
         self.assertFalse(source.path.exists())
+
+    def test_codeql_status_requires_private_reviewed_numbers_before_mint(self):
+        source = self.source()
+        approval = source.directory / "reviewed-codeql"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            for content in (None, "", "1\n2", "7\n7", "7\nx", "07", "7\n8\n9\n10\n11\n12\n13\n14\n15"):
+                if content is not None:
+                    approval.write_text(content)
+                    approval.chmod(0o600)
+                with self.subTest(content=content), self.assertRaises(gat.Fail):
+                    source.codeql_status(7)
+            approval.write_text("7")
+            approval.chmod(0o644)
+            with self.assertRaises(gat.Fail):
+                source.codeql_status(7)
+        self.assertEqual(self.github.calls, [])
+
+    def test_codeql_status_is_private_and_never_uses_exec_or_cache(self):
+        approval = self.source().directory / "reviewed-codeql"
+        approval.write_text("1\n2\n3\n4\n5\n6\n7\n8\n")
+        approval.chmod(0o600)
+        location = {"path": "crates/example/src/lib.rs", "start_line": 12, "snippet": SECRET}
+        alert = {"number": 7, "state": "open", "tool": {"name": "CodeQL"},
+                 "rule": {"id": "rust/test-rule", "description": SECRET},
+                 "most_recent_instance": {"ref": "refs/heads/main", "commit_sha": "a" * 40,
+                                          "location": location, "message": {"text": SECRET}}, "other": SECRET}
+
+        def check(data, expected, *, status=200, revoke=204, grant=None):
+            api = FakeGitHub(grant=grant)
+            source = self.source()
+
+            def transport(method, path, bearer, body=None):
+                if path == "/installation/token":
+                    self.assertEqual(method, "DELETE")
+                    return revoke, {}
+                if path == "/repos/BaryonOS/BaryonOS/code-scanning/alerts/7":
+                    self.assertEqual(method, "GET")
+                    if status is None:
+                        raise gat.Fail("network")
+                    return status, data
+                return api(method, path, bearer, body)
+
+            source.transport = mock.Mock(side_effect=transport)
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
+                    mock.patch.object(gat.subprocess, "run") as child, \
+                    mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(gat.main(["codeql-status", "7"]), expected)
+            child.assert_not_called()
+            self.assertFalse(source.path.exists())
+            self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
+            self.assertEqual(api.calls[1][3], {"repositories": ["BaryonOS"],
+                             "permissions": {"metadata": "read", "security_events": "read"}})
+            calls = source.transport.call_args_list
+            self.assertEqual(calls[-1].args[:2], ("DELETE", "/installation/token"))
+            self.assertEqual(len(calls), 3 if grant else 4)
+            if expected:
+                self.assertEqual(out.getvalue(), "")
+            else:
+                self.assertEqual(json.loads(out.getvalue()), {"number": 7, "state": "open",
+                                 "ref": "refs/heads/main", "commit_sha": "a" * 40,
+                                 "path": location["path"], "start_line": 12, "rule_id": "rust/test-rule"})
+
+        check(alert, 0)
+        check(alert, 2, status=403)
+        check(alert, 2, status=None)
+        check(alert, 2, revoke=403)
+        check(alert, 2, grant={"metadata": "read", "security_events": "write"})
+        for bad in ({"path": "../outside.rs"}, {"path": "crates/../file.rs"},
+                    {"path": "/tmp/file.rs"}, {"path": "sdk/line\nbreak.rs"},
+                    {"path": "sdk/file.txt"}, {"start_line": True}, {"start_line": 0}):
+            instance = {**alert["most_recent_instance"], "location": {**location, **bad}}
+            check({**alert, "most_recent_instance": instance}, 2)
+        for change in ({"rule": {"id": "../other"}}, {"rule": None}, {"rule": {"id": SECRET}},
+                       {"number": 9}, {"state": SECRET}, {"tool": {"name": "other"}},
+                       {"most_recent_instance": None}, {"most_recent_instance": {
+                           "ref": "refs/heads/other", "commit_sha": "a" * 40}},
+                       {"most_recent_instance": {"ref": "refs/heads/main", "commit_sha": SECRET}}):
+            with self.subTest(field=next(iter(change))):
+                check({**alert, **change}, 2)
+
+    def test_codeql_status_has_no_fallback_or_general_role(self):
+        self.assertNotIn("security_events", gat.ROLES["monitor"])
+        with self.assertRaises(gat.Fail):
+            self.source("codeql-status")
+        with mock.patch.object(gat, "TokenSource") as source, contextlib.redirect_stderr(io.StringIO()):
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                self.assertEqual(gat.main(["codeql-status", "7"]), 2)
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+                self.assertEqual(gat.main(["--broker", "codeql-status", "7"]), 2)
+                with mock.patch.object(gat, "monitor_socket", return_value=gat.BROKER_SOCKET):
+                    self.assertEqual(gat.main(["codeql-status", "7"]), 2)
+                with mock.patch.object(gat, "monitor_socket", return_value=None):
+                    for invalid in ("0", "7/instances", "7?x", "1.5", "+7"):
+                        self.assertEqual(gat.main(["codeql-status", invalid]), 2)
+            source.assert_not_called()
 
     def test_status_never_prints_token(self):
         out, err = io.StringIO(), io.StringIO()
