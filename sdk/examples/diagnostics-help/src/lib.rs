@@ -568,6 +568,7 @@ impl App {
             self.scroll,
             self.help.language_tag,
             self.theme,
+            self.focused && self.tab == Tab::Help && !self.open,
         );
         match event {
             Event::PointerLeave => {}
@@ -614,6 +615,7 @@ impl App {
             self.scroll,
             self.help.language_tag,
             self.theme,
+            self.focused && self.tab == Tab::Help && !self.open,
         ) != before
         {
             self.changed()?;
@@ -812,14 +814,20 @@ impl App {
                 {
                     let y = layout.content + (row - self.scroll) as u32 * ROW;
                     if row == self.topic {
-                        p.fill(
-                            PAD - 12,
-                            y,
-                            width - 2 * PAD + 24,
-                            ROW - 4,
-                            palette.accent_soft,
-                        );
-                        p.fill(PAD - 12, y, 3, ROW - 4, palette.accent);
+                        use nieuw_os_graphics::tokens::component::row;
+                        let left = PAD - row::INSET;
+                        let bounds = p.rect(left, y, width - 2 * left, ROW - 4);
+                        let radius = row::RADIUS * self.scale;
+                        p.canvas.rounded_rect(bounds, radius, palette.accent_soft);
+                        p.fill(left + 5, y + 7, 3, ROW - 18, palette.accent);
+                        if self.focused {
+                            p.canvas.stroke_rounded_rect(
+                                bounds,
+                                radius,
+                                2 * self.scale,
+                                palette.accent,
+                            );
+                        }
                     }
                     p.text(
                         PAD,

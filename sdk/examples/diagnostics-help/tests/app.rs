@@ -227,8 +227,49 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
 }
 
 #[test]
+fn help_focus_outline_follows_the_selected_topic_and_survives_return() {
+    for (light, high_contrast, palette) in [
+        (false, false, theme::ORBITAAL_DARK),
+        (true, false, theme::ORBITAAL_LIGHT),
+        (true, true, theme::ORBITAAL_CONTRAST),
+    ] {
+        let mut app = app();
+        app.input_with_theme(Event::Appearance { high_contrast }, light)
+            .unwrap();
+        press(&mut app, PhysicalKey::End);
+        let selected = (TOPICS[TOPICS.len() - 1].title)(&UI);
+        assert_eq!(app.semantics().topic, selected);
+        let focused = present(&mut app);
+        // All topics fit at 640 × 400. Probe both edges clear of the text.
+        let top = (108 + (TOPICS.len() - 1) * 36) * 640;
+        for row in [0, 1, 30, 31] {
+            assert_eq!(focused[top + row * 640 + 320], palette.accent);
+        }
+        assert_eq!(focused[top + 2 * 640 + 320], palette.accent_soft);
+
+        press(&mut app, PhysicalKey::Enter);
+        assert!(app.semantics().open);
+        press(&mut app, PhysicalKey::Escape);
+        assert_eq!(present(&mut app), focused);
+
+        app.input(Event::Cancel(CancelReason::Resync)).unwrap();
+        assert!(!app.semantics().presented);
+        assert_eq!(app.semantics().topic, selected);
+        let inactive = present(&mut app);
+        assert_eq!(inactive[top + 320], palette.accent_soft);
+        assert_eq!(inactive[top + 16 * 640 + 17], palette.accent);
+        press(&mut app, PhysicalKey::F1);
+        assert!(!app.semantics().presented);
+        assert_eq!(present(&mut app), focused);
+    }
+}
+
+#[test]
 fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
     let mut app = app();
+    press(&mut app, PhysicalKey::Up);
+    assert!(app.semantics().focused);
+    assert_eq!(app.semantics().topic, (TOPICS[0].title)(&UI));
     let start = app.generation();
     press(&mut app, PhysicalKey::Up);
     assert_eq!(app.generation(), start, "no change, no new frame");
