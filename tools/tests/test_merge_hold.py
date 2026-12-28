@@ -1754,6 +1754,30 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(calls.count("sleep"), 2)
                 self.assertFalse([url for url in calls if url.endswith("/labels") or "/jobs?" in url])
 
+    def test_cancelled_gate_is_confirmed_before_core_checks_finish(self):
+        pending = {"check_runs": [{"id": 99, "name": "quality (viewer)", "status": "completed",
+                                   "conclusion": "cancelled"}]}
+        code, out, calls = self.run_group(
+            self.QUEUE, checks=[pending, DONE],
+            group_runs={GROUP: [group_run(1, CI, status="in_progress", conclusion=None),
+                                group_run(2, LEAVES, conclusion="cancelled")]},
+            group_jobs={**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "cancelled")]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("::error::Failed: quality (viewer): cancelled in run 2 attempt 1", out)
+        self.assertNotIn("sleep", calls)
+
+    def test_pending_core_checks_cannot_pass_on_an_early_report(self):
+        for mode, conclusion, extra in (("select", "failure", 2), ("select", "skipped", 0),
+                                         ("shadow", "failure", 0)):
+            with self.subTest(mode=mode, conclusion=conclusion):
+                signal = {"check_runs": [{"id": 99, "name": "quality (viewer)", "status": "completed",
+                                          "conclusion": conclusion}]}
+                code, out, calls = self.run_group(
+                    self.QUEUE, checks=[signal, signal, DONE], plan=group_plan(policy_mode=mode))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(calls.count("sleep"), 2)
+                self.assertEqual(len([url for url in calls if "/jobs?" in url]), 2 + extra)
+
     def test_a_failed_gate_ends_the_gate_wait_with_its_full_report(self):
         def checks(name, conclusion):
             return [{"check_runs": DONE["check_runs"] + [

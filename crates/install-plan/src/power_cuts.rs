@@ -628,7 +628,7 @@ fn names_that_are_not_random_are_refused() {
 }
 
 #[test]
-fn the_store_has_the_release_in_slot_a_and_the_token_and_nothing_of_the_installer() {
+fn the_store_has_the_release_recovery_and_token_and_nothing_of_the_installer() {
     let (mut disk, mut medium) = (Disk::blank(), usb());
     run(&mut disk, 1, &mut medium, |_| ()).unwrap();
     // The store of the small layout: a header, six slots of 7 sectors, a header.
@@ -640,6 +640,7 @@ fn the_store_has_the_release_in_slot_a_and_the_token_and_nothing_of_the_installe
     let mut want = vec![0; 44 * SECTOR];
     want[..SECTOR].copy_from_slice(&source[..SECTOR]);
     want[SECTOR..8 * SECTOR].copy_from_slice(&source[15 * SECTOR..22 * SECTOR]);
+    want[22 * SECTOR..29 * SECTOR].copy_from_slice(&source[22 * SECTOR..29 * SECTOR]);
     want[15 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
     want[15 * SECTOR + 16..][..32].fill(1);
     want[43 * SECTOR..].copy_from_slice(&source[43 * SECTOR..]);
@@ -649,4 +650,35 @@ fn the_store_has_the_release_in_slot_a_and_the_token_and_nothing_of_the_installe
         None
     );
     assert!(!format!("{:?}", ids(0xa7)).contains("167, 167"));
+}
+
+#[test]
+fn recovery_inbox_is_copied_but_recovery_slots_are_loader_owned() {
+    let bytes = installed(1);
+    let (_, source, count) = PIECES[3];
+    assert_eq!(source, RECOVERY_INBOX);
+    for number in 0..count {
+        let mut expected = [0; SECTOR];
+        usb()
+            .read(Part::Store, source + number, &mut expected)
+            .unwrap();
+        let at = (STORE_AT + RECOVERY_INBOX + number) as usize * SECTOR;
+        assert_eq!(bytes[at..at + SECTOR], expected);
+    }
+    let slots = (STORE_AT + RECOVERY_INBOX + count) as usize * SECTOR;
+    let end = (STORE_AT + STORE_SECTORS - 1) as usize * SECTOR;
+    assert!(bytes[slots..end].iter().all(|byte| *byte == 0));
+}
+
+#[test]
+fn interrupted_recovery_copy_accepts_zero_and_rejects_foreign_bytes() {
+    let mut bytes = installed(1);
+    bytes[SECTOR..2 * SECTOR].fill(0);
+    let at = (STORE_AT + RECOVERY_INBOX) as usize * SECTOR + 255;
+    let expected = bytes[at];
+    assert_ne!(expected, 0);
+    bytes[at] = 0;
+    assert_eq!(kind(&bytes, &mut usb()), Classification::Interrupted);
+    bytes[at] = if expected == 2 { 4 } else { 2 };
+    assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown);
 }
