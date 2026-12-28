@@ -481,7 +481,7 @@ impl Device {
         result.ready = true;
         Ok(result)
     }
-    #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+    /// Copy of the retained pool; this does not change its ownership or lifetime.
     pub fn pool(&self) -> RngPool {
         self.pool
     }
