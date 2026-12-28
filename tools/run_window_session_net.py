@@ -106,6 +106,7 @@ import network_slirp_oracle as slirp
 from product_serial import normalise_serial
 from run_net_link import LinkControl, check_qmp
 import run_settings
+from run_graphics import ppm
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
@@ -129,6 +130,7 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
 # kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
 # A loop is only printed (window_silence.rs), not stored, and not for the app in slot 3.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
+            "storage-start-hang": ("2 2 0 1", 0, 0),
             "service-device": ("8 3 2000 1", 1, 0),
             # The service ends while its first request for random data is pending (#1581).
             "service-random": ("8 5 0 1", 1, 0),
@@ -579,6 +581,95 @@ def apps_ready(serial: bytes) -> bool:
     return masks == [b"WINDOW:INITMASK:00000000000000000255"]
 
 
+def storage_start_pending(serial: bytes) -> bool:
+    """Closed, consistent startup snapshots; storage never became usable or off."""
+    if not apps_ready(serial):
+        return False
+    current, snapshots, started = None, [], False
+    fields = {"INIT_PID", "INITMASK", "INIT_STARTED", "STORAGE_STATE", "GENERATION", "RECOVERIES", "REBIND_ACKS"}
+    for line in normalise_serial(serial).split(b"\n")[:-1]:
+        if line == b"WINDOW:INIT:SNAPSHOT:BEGIN":
+            if current is not None:
+                return False
+            current = {}
+        elif line == b"WINDOW:INIT:SNAPSHOT:END":
+            if current is None or set(current) != fields:
+                return False
+            if (current["INIT_STARTED"] not in (0, 1) or current["STORAGE_STATE"] not in (0, 1)
+                    or current["GENERATION"] != 1 or current["INIT_PID"] != 1
+                    or current["RECOVERIES"] or current["REBIND_ACKS"]):
+                return False
+            if started and not current["INIT_STARTED"]:
+                return False
+            if current["INIT_STARTED"]:
+                if current["STORAGE_STATE"] != 1 or current["INITMASK"] != 255:
+                    return False
+                started = True
+            snapshots.append(current)
+            current = None
+        else:
+            match = re.fullmatch(rb"WINDOW:([A-Z_]+):(\d{20})", line)
+            if match and match[1].decode() in fields:
+                key, value = match[1].decode(), int(match[2])
+                if current is None or key in current or value >= 1 << 64:
+                    return False
+                current[key] = value
+    return current is None and bool(snapshots) and snapshots[-1]["INIT_STARTED"] == snapshots[-1]["STORAGE_STATE"] == 1
+
+
+def recovery_ui(serial: bytes) -> tuple[int, int] | None:
+    """Complete TEST-only numeric observations; a partial line is not a new sample."""
+    values = {}
+    for line in normalise_serial(serial).split(b"\n")[:-1]:
+        for label in (b"INPUT", b"DISPLAY_READY"):
+            prefix = b"RECOVERY:" + label + b":"
+            if not line.startswith(prefix):
+                continue
+            number = line[len(prefix):]
+            if not re.fullmatch(rb"\d{20}", number) or int(number) >= 1 << 64:
+                raise ValueError("malformed recovery UI observation")
+            value = int(number)
+            if label == b"DISPLAY_READY" and value not in (0, 1) or value < values.get(label, 0):
+                raise ValueError("regressing recovery UI observation")
+            values[label] = value
+    return (values[b"INPUT"], values[b"DISPLAY_READY"]) if len(values) == 2 else None
+
+
+def storage_start_hang(serial: bytes, control: dict | None) -> None:
+    if not storage_start_pending(serial):
+        raise ValueError("missing consistent started UI with pending storage")
+    ui = recovery_ui(serial)
+    if ui is None or ui[1] != 1:
+        raise ValueError("no complete TEST display/input observations")
+    def values(label):
+        return [int(x) for x in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.M)]
+    if values(b"RECOVERY:PLAN") != [2] or values(b"RECOVERY:T0") != [2] or values(b"SERVICE:SILENT") != [2]:
+        raise ValueError("missing unique first-turn storage hang and silent observation")
+    if (first_ends(serial) or any(label in serial for label in (b"SERVICE:RESTART_", b"SERVICE:LIMIT:",
+            b"WINDOW:RESTART_GENERATION:", b"WINDOW:VOLUME:HEAD:", b"PANIC", b"FAIL", b"WINDOW:INVALID_RETURN_SLOT:"))):
+        raise ValueError("the pending storage or an app ended, became ready or restarted")
+    first = re.search(rb"^WINDOW:INIT_STARTED:0*1\r?$", serial, re.M)
+    if first is None or serial.index(b"RECOVERY:T0:") >= first.start():
+        raise ValueError("storage hang did not precede startup")
+    found = records(serial)
+    if not found or found[-1] != EXPECTED or NO_NIC in found[found.index(EXPECTED):]:
+        raise ValueError("the pending storage changed the network lease")
+    if (not control or not control.get("responsive") or control.get("input_after", 0) <= control.get("input_before", 0)
+            or not control.get("before_sha256") or not control.get("after_sha256")
+            or control["before_sha256"] == control["after_sha256"] or control.get("input_after", 0) > ui[0]):
+        raise ValueError("no local input and changed stable frame evidence")
+    keys = [entry for entry in control.get("trace", []) if entry["request"].get("execute") == "send-key"]
+    if (len(keys) != 1 or keys[0]["request"].get("arguments") != StartHangInput.KEY
+            or any(entry["request"].get("execute") not in ("qmp_capabilities", "send-key", "screendump")
+                   or entry["response"].get("return") != {} for entry in control["trace"])):
+        raise ValueError("not exactly one acknowledged local F3")
+
+
+def storage_start_image(image: bytes, feature: str) -> None:
+    if image != volume_disk.empty_image_bytes(volume_disk.scope_for(feature)):
+        raise ValueError("pending storage changed its volume or outside canaries")
+
+
 def tpm_outcome(serial: bytes, tpm_option: str) -> None:
     """Exactly one TPM probe outcome, the one the attached device implies.
 
@@ -765,6 +856,14 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         tpm_outcome(serial, tpm_option)
     except ValueError as error:
         return False, str(error)
+    if case == "storage-start-hang":
+        try:
+            storage_start_hang(serial, link_control)
+            if tuple(link_control["dimensions"]) != expected:
+                raise ValueError("local frame dimensions differ from the selected display mode")
+            return True, None
+        except (ValueError, KeyError, TypeError) as error:
+            return False, str(error)
     if case == "relink":
         try:
             check_fault(link_control)
@@ -1085,7 +1184,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         command += ["-nic", "none"]
     else:
         command += slirp.arguments("slirp.pcap")
-    if case in ("link", *LINK_CYCLES, BURST, "relink", *SETTINGS_INPUT):
+    if case in ("link", *LINK_CYCLES, BURST, "relink", "storage-start-hang", *SETTINGS_INPUT):
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
@@ -1104,7 +1203,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                           "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                           "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
                           **{name: {"faults": plan, "services": services, "displays": displays,
-                                    "silent": [8] * (name == "service-hang")}
+                                    "silent": [2] if name == "storage-start-hang" else [8] * (name == "service-hang")}
                              for name, (plan, services, displays) in RECOVERY.items()},
                           **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                              for name in PRODUCT_SETTINGS},
@@ -1126,7 +1225,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         report["random_source"] = {"hold_s": RANDOM_HOLD_S, "answered": held_random.answered}
         if passed and not held_random.ended_first():
             passed, error = False, "the request for random data was answered before the service ended"
-    if passed and case in RECOVERY:
+    if passed and case in RECOVERY and case != "storage-start-hang":
         try:
             resumed(case, guest_dhcp(directory / "net.pcap"))
         except (ValueError, OSError, KeyError, IndexError) as problem:
@@ -1156,7 +1255,13 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
-    if case in RECOVERY and case != "display-limit" and passed:
+    if passed and case == "storage-start-hang":
+        try:
+            storage_start_image(private_path(directory / "volume.img", regular=True).read_bytes(), feature)
+            report["entire_volume_unchanged"] = True
+        except ValueError as problem:
+            passed, error = False, str(problem)
+    if case in RECOVERY and case not in ("display-limit", "storage-start-hang") and passed:
         try:
             report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes(), serial)
         except (ValueError, KeyError, IndexError) as problem:
@@ -1183,6 +1288,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 PRODUCT_SCOPES = {
     **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
                               "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "storage-start-hang": "TEST first-turn storage CPU loop: local UI/input starts while storage remains pending; "
+                          "no replacement, data readiness or IPC/write-attempt claim.",
     "display-limit": "TEST image: the product net profile in which every new display group fails at its first turn; "
                      "init ends the session when the kernel refuses a further replacement.",
     "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
@@ -1331,6 +1438,51 @@ class RelinkFault:
                     trace=list(self.qmp.trace) if self.qmp is not None else [], actions=list(self.actions))
 
 
+class StartHangInput(RelinkFault):
+    """One local search key; two equal changed, nonempty QMP frames under the existing deadline."""
+    KEY = {"keys": [{"type": "qcode", "data": "f3"}], "hold-time": 1}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.before = self.previous = None
+        self.input_before = self.input_after = 0
+        self.responsive = False
+        self.dimensions = None
+
+    def __call__(self, serial, process):
+        if self.responsive or not storage_start_pending(serial):
+            return
+        ui = recovery_ui(serial)
+        if ui is None or ui[1] != 1:
+            return
+        if self.qmp is None:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        name = "start-hang-after.ppm" if self.before is not None else "start-hang-before.ppm"
+        if self.qmp.command("screendump", {"filename": name}) != {}:
+            raise RuntimeError("failed startup-hang screenshot")
+        raw = (self.run_dir / name).read_bytes()
+        width, height, pixels = ppm(raw)
+        if len(set(pixels[at:at + 3] for at in range(0, len(pixels), 3))) < 2:
+            raise ValueError("empty local UI frame")
+        if self.before is None:
+            self.before, self.input_before = raw, ui[0]
+            self.dimensions = (width, height)
+            if self.qmp.command("send-key", self.KEY) != {}:
+                raise RuntimeError("local F3 was not acknowledged")
+        else:
+            self.input_after = ui[0]
+            self.responsive = (self.dimensions == (width, height) and raw != self.before
+                               and raw == self.previous and self.input_after > self.input_before)
+            self.previous = raw
+
+    def evidence(self):
+        return dict(kind="one local F3 and stable changed nonempty frame; private QMP", responsive=self.responsive,
+                    input_before=self.input_before, input_after=self.input_after, dimensions=self.dimensions,
+                    before_sha256=hashlib.sha256(self.before).hexdigest() if self.before is not None else None,
+                    after_sha256=hashlib.sha256(self.previous).hexdigest() if self.previous is not None else None,
+                    trace=list(self.qmp.trace) if self.qmp is not None else [])
+
+
 class SettingsInput(RelinkFault):
     """Send the Motion keys over QMP once the shell shows the case's SETTINGS_INPUT record."""
 
@@ -1406,7 +1558,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
     after which QEMU is stopped while the session still runs; `failure(serial)` stops it early."""
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
-    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
+    hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault, "storage-start-hang": StartHangInput,
              "product-link-sustained": SustainedLinkHandshake, BURST: BurstLinkHandshake}
     if hook is not None:
         control = hook(directory, time.monotonic() + timeout)
