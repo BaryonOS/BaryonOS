@@ -109,6 +109,7 @@ struct Slot {
 
 struct World {
     registers: Vec<u32>,
+    dma_pages: Vec<usize>,
     memory: Vec<[u32; PAGE_BYTES / 4]>,
     usb: BTreeMap<usize, Usb>,
     /// State and changes of the hub ports that have power.
@@ -667,6 +668,7 @@ impl Model {
         }
         Self(Rc::new(RefCell::new(World {
             registers,
+            dma_pages: (0..40).collect(),
             memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 40],
             usb: BTreeMap::new(),
             hub_ports: BTreeMap::new(),
@@ -719,7 +721,7 @@ impl Access for Model {
     }
     fn address(&self, page: usize) -> u64 {
         assert!(page < self.pages());
-        (page as u64 + 1) << 13
+        (self.0.borrow().dma_pages[page] as u64 + 1) << 13
     }
     fn load32(&self, page: usize, offset: usize) -> u32 {
         assert!(offset.is_multiple_of(4));
@@ -916,6 +918,99 @@ fn a_takeover_without_proof_is_an_error() {
     model.set(|world| assert_eq!(world.registers, before));
 }
 
+fn takeover_refused_before_writes(change: impl FnOnce(&mut World)) {
+    let model = Model::new();
+    model.set(change);
+    let before = model.set(|world| world.registers.clone());
+    let result = Takeover::start(&mut model.clone(), 0);
+    model.set(|world| {
+        assert!(world.registers == before, "takeover changed registers");
+        assert_eq!(world.memory[0][0], 0xaaaa_aaaa);
+    });
+    assert!(matches!(result, Err(Error::Unsupported | Error::Layout(_))));
+}
+
+#[test]
+fn malformed_tail_after_legacy_prevents_takeover() {
+    takeover_refused_before_writes(|w| w.registers[LEGACY / 4 + 8..].fill(0xffff_ff03));
+}
+
+#[test]
+fn a_later_header_cannot_start_inside_runtime_or_doorbell_registers() {
+    for next in [RUNTIME, DOORBELLS] {
+        takeover_refused_before_writes(|w| {
+            let distance = ((next - LEGACY) / 4) as u32;
+            w.registers[LEGACY / 4] = 1 << 16 | distance << 8 | 1;
+        });
+    }
+}
+
+#[test]
+fn the_legacy_control_word_cannot_overlap_the_operational_registers() {
+    takeover_refused_before_writes(|w| {
+        let header = OPERATIONAL / 4 - 1;
+        w.registers[0x10 / 4] = (header as u32) << 16 | 5;
+        w.registers[header] = 1 << 16 | 1;
+    });
+}
+
+#[test]
+fn duplicate_legacy_capabilities_prevent_takeover() {
+    takeover_refused_before_writes(|w| {
+        w.registers[LEGACY / 4 + 8] = 1 << 16 | 1;
+    });
+}
+
+#[test]
+fn both_legacy_words_fit_exactly_before_the_operational_registers() {
+    let model = Model::new();
+    let header = OPERATIONAL / 4 - 2;
+    model.set(|w| {
+        w.registers[0x10 / 4] = (header as u32) << 16 | 5;
+        w.registers[header] = 1;
+        w.registers[header + 1] = 0xe000_e011;
+    });
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|w| {
+        assert_ne!(w.registers[header] & (1 << 24), 0);
+        assert_eq!(w.registers[header + 1] & 0xe011, 0);
+    });
+}
+
+const USB2: usize = (LEGACY + 64) / 4;
+
+fn append_usb2(world: &mut World, first: u8, count: u8) {
+    let registers = &mut world.registers;
+    registers.copy_within(USB2..USB2 + 4, USB2 + 8);
+    registers[USB2] |= 8 << 8;
+    registers[USB2 + 8 + 2] = u32::from(count) << 8 | u32::from(first);
+}
+
+#[test]
+fn disjoint_usb2_ranges_each_admit_a_keyboard() {
+    for port in [3, 4] {
+        let model = Model::new();
+        model.set(|world| {
+            world.registers[USB2 + 2] = 1 << 8 | 3;
+            append_usb2(world, 4, 1);
+            world.plug(port, keyboard());
+        });
+        Run::new(model).ready();
+    }
+}
+
+#[test]
+fn distinct_dma_pages_need_no_order_and_spare_pages_do_not_count() {
+    let model = Model::new();
+    model.set(|w| {
+        w.registers[2] = 2 << 27; // Only two scratchpads, so page 39 is spare.
+        w.dma_pages.swap(0, 38);
+        w.dma_pages[39] = w.dma_pages[0];
+    });
+    assert_eq!(pages_needed(&model), Ok(39));
+    assert!(Controller::start(model, 7, 0).is_ok());
+}
+
 #[test]
 fn a_controller_that_cannot_be_used_is_left_alone() {
     let refused = |change: fn(&mut World)| {
@@ -930,6 +1025,9 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
         error
     };
     assert_eq!(refused(|w| w.memory.truncate(23)), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[1] = 0), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[4] = 2), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[39] = 2), Error::Pages);
     assert_eq!(refused(|w| w.registers[2] = u32::MAX), Error::Unsupported);
     let no_small_pages = |w: &mut World| w.registers[(OPERATIONAL + 8) / 4] = 2;
     assert_eq!(refused(no_small_pages), Error::Unsupported);
@@ -940,6 +1038,21 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
     // A list of capabilities that goes on behind the registers.
     let endless = |w: &mut World| w.registers[LEGACY / 4 + 16..].fill(0xffff_ff03);
     assert_eq!(refused(endless), Error::Unsupported);
+    // Finding usable ports does not excuse a malformed tail.
+    let broken_tail = |w: &mut World| {
+        w.registers[USB2] |= 8 << 8;
+        w.registers[USB2 + 8..].fill(0xffff_ff03);
+    };
+    assert_eq!(refused(broken_tail), Error::Unsupported);
+    let short_header = |w: &mut World| w.registers[USB2] |= 3 << 8;
+    assert_eq!(refused(short_header), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 0, 1)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 3, 0)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 5, 1)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 3, 2)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 4, 1)), Error::Unsupported);
+    let past_last_port = |w: &mut World| w.registers[USB2 + 2] = 3 << 8 | 3;
+    assert_eq!(refused(past_last_port), Error::Unsupported);
     let gone = refused(|w| w.registers.fill(u32::MAX));
     assert!(matches!(gone, Error::Layout(_)));
 }
