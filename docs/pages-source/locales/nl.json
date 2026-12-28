@@ -2956,6 +2956,31 @@
       "text": "Bronnen bij deze tijdlijn",
       "source": "5c11ca4b",
       "status": "ai-verified"
+    },
+    "nav.apps": {
+      "text": "Apps",
+      "source": "89dd7484",
+      "status": "ai-verified"
+    },
+    "nav.technology": {
+      "text": "Techniek",
+      "source": "3169ce64",
+      "status": "ai-verified"
+    },
+    "nav.project": {
+      "text": "Project",
+      "source": "98595978",
+      "status": "ai-verified"
+    },
+    "footer.product": {
+      "text": "Product",
+      "source": "fb9ef894",
+      "status": "ai-verified"
+    },
+    "footer.help": {
+      "text": "Hulp en vertrouwen",
+      "source": "ae5f999a",
+      "status": "ai-verified"
     }
   }
 }

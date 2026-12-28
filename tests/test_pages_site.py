@@ -60,13 +60,25 @@ class PagesSiteTests(unittest.TestCase):
         cls.pages = cls.builder.render()
 
     def test_a_fixed_place_is_marked_only_on_its_own_page(self):
-        places = {"index.html": "/", "docs/future/index.html": "/docs/future/", "docs/byuf/index.html": "/docs/byuf/",
-                  "docs/organisations/index.html": "/docs/organisations/", "status/index.html": "/status/"}
-        for name in (*places, "docs/progress/index.html", "contribute/index.html", "search/index.html"):
-            with self.subTest(name=name):
-                header = self.pages[SITE / name].split("</header>", 1)[0]
-                marked = re.findall(r'href="([^"]*)" aria-current="page"', header)
-                self.assertEqual(marked, [places[name]] if name in places else [])
+        destinations = ["/", "/docs/functions/", "/status/", "/docs/future/",
+                        "/docs/architecture/", "/docs/project/", "/search/"]
+        for language in self.builder.active_languages():
+            expected = [language.url(route) for route in destinations]
+            for route in language.routes:
+                address = language.url(route)
+                page = self.pages[SITE / address.strip("/") / "index.html"]
+                with self.subTest(address=address):
+                    header = page.split("</header>", 1)[0].split('<header class="top bar">', 1)[1]
+                    self.assertEqual(re.findall(r'<a [^>]*href="([^"]+)"', header), expected)
+                    marked = re.findall(r'href="([^"]*)" aria-current="page"', header)
+                    self.assertEqual(marked, [address] if address in expected else [])
+                    footer = page.split("<footer", 1)[1].split("</footer>", 1)[0]
+                    self.assertEqual(footer.count("<h2>"), 3)
+                    for target in ("/docs/mission/", "/docs/privacy/", "/autoference/", "/docs/functions/"):
+                        self.assertIn(f'href="{language.url(target)}"', footer)
+            search, research = (self.pages[SITE / language.url(url).strip("/") / "index.html"]
+                                for url in ("/search/", "/docs/research/"))
+            self.assertNotEqual(*(re.search(r"<title>(.*?)</title>", body)[1] for body in (search, research)))
 
     def test_all_pages_lists_every_page_without_scripts(self):
         listed = {route for _, routes in self.builder.PAGE_LIST for route in routes}
@@ -77,7 +89,7 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(content.split('<nav id="pages"', 1)[0].count('popovertarget="pages"'), 2)
                 pages = content.split('<nav id="pages" popover', 1)[1].split("</nav>", 1)[0]
-                self.assertEqual(set(re.findall(r'<a href="([^"]*)"', pages)), listed | {self.builder.topic_route(slug) for slug in self.builder.TOPICS})
+                self.assertEqual(set(re.findall(r'<a href="([^"]*)"', pages)), listed | {"/search/"} | {self.builder.topic_route(slug) for slug in self.builder.TOPICS})
                 # The field that filters the list needs the script, so it stays hidden without it.
                 self.assertIn('<div class="filter" hidden>', pages)
 

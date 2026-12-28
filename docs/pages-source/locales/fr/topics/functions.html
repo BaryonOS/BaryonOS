@@ -1,36 +1,10 @@
-<!-- source: 7729de2c status: ai-verified -->
-<section class="open o-head o-functions" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-functions-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-functions-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-functions-light.webp">
-<img src="/assets/stage-functions-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Les applications de Baryon OS</h1>
-<p class="lead">Cinq s’ouvrent déjà dans un ordinateur de test : fichiers, calculatrice, tableur, photos et aide.</p>
-<p class="label plan">Pas encore prêt pour un usage quotidien</p></div></div></section>
-<section id="all" class="chap wide" data-p aria-labelledby="h-all">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-all">Une application ne voit votre adresse que si vous la collez</h2>
-<p>Vous avez copié votre adresse. <span class="needs">Appuyez sur une application pour l’y coller.</span></p></header>
-<div class="paste" id="paste">
-<p class="copied">[[i-loc]]4 allée des Tilleuls, Utrecht</p>
-<div role="group" aria-label="Coller dans une application">
-<button type="button" data-app="Fichiers" aria-pressed="false">[[i-bestanden]]<b>Fichiers</b><em>N’a rien vu</em></button>
-<button type="button" data-app="Tableur" aria-pressed="false">[[i-list]]<b>Tableur</b><em>N’a rien vu</em></button>
-<button type="button" data-app="Diagnostic" aria-pressed="false">[[v-mb-help]]<b>Diagnostic</b><em>N’a rien vu</em></button></div></div>
-<div class="under">
-<p class="res" role="status" id="paste-said">Aucune application n’a encore vu votre adresse.</p>
-<p class="label is">Fonctionne entre Fichiers et Calculatrice dans un ordinateur de test. Simulé ici avec d’autres applications</p>
-<details class="fold">
-<summary>Qu’est-ce qui est pareil dans chaque application ?[[i-plus]]</summary>
-<div>
-<p><b>Copier et coller.</b> Cela marche déjà entre Fichiers et Calculatrice dans un ordinateur de test.</p>
-<p><b>Rien ne se perd en silence.</b> Un document a changé entre-temps ? Alors le système le dit, et ne touche pas à la version la plus récente.</p>
-<p><b>Un fichier à la fois.</b> Une autre application reçoit le document que vous ouvrez avec elle. Fichiers, de son côté, a accès à tous les documents.</p>
-<p><b>Internet, comme d’habitude.</b> Internet en fait simplement partie. Chaque application devrait avoir besoin de sa propre autorisation. Voir et modifier cela pour chaque application n’a pas encore été réalisé.</p></div></details></div></div></section>
+<!-- source: ae20f8df status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Les applications de Baryon OS</h1>
+<p class="lead">Le bureau de la version de développement démarre cinq applications : Fichiers, Calculatrice, Photos, Tableur et Diagnostic.</p>
+<p class="label plan">Pas encore prêt pour un usage quotidien</p>
+<div class="row"><a href="/docs/fit/">Baryon OS est-il fait pour moi ?</a><a href="/docs/apps/">Applications et autorisations</a><a href="/docs/organisations/">Pour les organisations</a></div>
+</header>
 <section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
 <div class="wrap">
 <header class="say mid">
@@ -58,6 +32,27 @@
 <p>Il y a 24 langues, créées et vérifiées par l’IA, pas par des personnes. Elles n’ont pas besoin de connexion.</p>
 <p>Les animations et la commande tactile ne sont pas encore dans le système, et un lecteur d’écran non plus. Le clavier à l’écran, lui, y est.</p>
 <p>Un message important contient toujours des mots, jamais seulement une couleur.</p></div></details></div></div></section>
+<section id="all" class="chap wide" data-p aria-labelledby="h-all">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-all">Une application ne voit votre adresse que si vous la collez</h2>
+<p>Vous avez copié votre adresse. <span class="needs">Appuyez sur une application pour l’y coller.</span></p></header>
+<div class="paste" id="paste">
+<p class="copied">[[i-loc]]4 allée des Tilleuls, Utrecht</p>
+<div role="group" aria-label="Coller dans une application">
+<button type="button" data-app="Fichiers" aria-pressed="false">[[i-bestanden]]<b>Fichiers</b><em>N’a rien vu</em></button>
+<button type="button" data-app="Tableur" aria-pressed="false">[[i-list]]<b>Tableur</b><em>N’a rien vu</em></button>
+<button type="button" data-app="Diagnostic" aria-pressed="false">[[v-mb-help]]<b>Diagnostic</b><em>N’a rien vu</em></button></div></div>
+<div class="under">
+<p class="res" role="status" id="paste-said">Aucune application n’a encore vu votre adresse.</p>
+<p class="label is">Fonctionne entre Fichiers et Calculatrice dans un ordinateur de test. Simulé ici avec d’autres applications</p>
+<details class="fold">
+<summary>Qu’est-ce qui est pareil dans chaque application ?[[i-plus]]</summary>
+<div>
+<p><b>Copier et coller.</b> Cela marche déjà entre Fichiers et Calculatrice dans un ordinateur de test.</p>
+<p><b>Rien ne se perd en silence.</b> Un document a changé entre-temps ? Alors le système le dit, et ne touche pas à la version la plus récente.</p>
+<p><b>Un fichier à la fois.</b> Une autre application reçoit le document que vous ouvrez avec elle. Fichiers, de son côté, a accès à tous les documents.</p>
+<p><b>Internet, comme d’habitude.</b> Internet en fait simplement partie. Chaque application devrait avoir besoin de sa propre autorisation. Voir et modifier cela pour chaque application n’a pas encore été réalisé.</p></div></details></div></div></section>
 <section id="planned" class="chap wide" data-p aria-labelledby="h-planned">
 <div class="wrap">
 <header class="say mid">

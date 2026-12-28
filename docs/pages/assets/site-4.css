@@ -419,9 +419,6 @@ svg.i {
     transform: rotate(360deg);
   }
 }
-.dock {
-  display: none;
-}
 @media (max-width: 47.5em) {
   .bar > .glass:first-child {
     min-height: 52px;
@@ -2240,9 +2237,6 @@ main {
 .under .label {
   color: var(--text);
 }
-.dock a {
-  color: var(--text);
-}
 .lock {
   grid-template-columns: 52px 1fr 26px !important;
 }
@@ -2317,9 +2311,6 @@ main {
 }
 .bridge li b::after {
   content: none !important;
-}
-.dock {
-  background: color-mix(in srgb, var(--solid) 94%, transparent) !important;
 }
 .bar .glass {
   background: color-mix(in srgb, var(--solid) 90%, transparent);
@@ -3237,9 +3228,6 @@ main {
 }
 /* fixed bars are always in view: focus in them must not move the page */
 .bar :is(a, summary),
-.dock :is(a, summary) {
-  scroll-margin: -100px 0;
-}
 
 @media (max-width: 47.5em) {
   .second {
@@ -3330,30 +3318,6 @@ main {
   .front-say > *,
   .front-say > :is(h1, h2) {
     max-width: 34rem;
-  }
-  .dock {
-    transition: translate 0.28s var(--ease);
-  }
-  .down .dock:not(:focus-within) {
-    translate: 0 calc(100% + 30px);
-  }
-  .dock {
-    align-items: stretch;
-  }
-  .dock button,
-  .dock a {
-    display: grid;
-    place-items: center;
-    align-content: center;
-    gap: 2px;
-    height: 62px;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    line-height: 1.2;
-  }
-  .dock :is(a, button) .i {
-    margin: 0;
   }
   .doc {
     font-size: 9px;
@@ -3473,10 +3437,6 @@ main {
   }
 }
 @media (max-width: 47.5em), (max-height: 500px) {
-  .dock a,
-  .dock button {
-    font-size: min(0.75rem, 3.1vw);
-  }
   .front-say > :is(h1, h2) {
     font-size: min(2.2rem, 10vw);
   }
@@ -4133,8 +4093,7 @@ html:not(.js) .js-only {
 }
 
 /* the shared parts of every page: more places in the header, the lists behind the buttons, the next step */
-.top button,
-.dock button {
+.top button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4160,12 +4119,6 @@ html:not(.js) .js-only {
 .menu a {
   white-space: nowrap;
   padding: 0 13px;
-}
-.dock button {
-  flex-direction: column;
-  gap: 2px;
-  padding: 0;
-  font-size: 0.75rem;
 }
 .bar .glass {
   justify-content: flex-start !important;
@@ -4230,6 +4183,7 @@ html:not(.js) .js-only {
   gap: 18px;
   overflow-wrap: anywhere;
 }
+.search-site,
 .pagelist a {
   display: flex;
   align-items: center;
@@ -4348,18 +4302,31 @@ footer.wrap {
 footer .mem {
   grid-column: 1 / -1;
 }
-.footer-name {
-  display: inline-block;
-  color: var(--text);
-  font-size: 1.25rem;
-  font-weight: 650;
-  letter-spacing: -.03em;
-  margin-bottom: .5rem;
-  text-decoration: none;
-}
+.footer-map,
 .footer-notes {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.5rem 2rem;
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.footer-map h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  margin: 0 0 .5rem;
+}
+.footer-map a {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+}
+footer button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: .5rem;
+  color: var(--act);
 }
 footer .stack h3 {
   font-size: 1rem;
@@ -4381,8 +4348,11 @@ footer .links a {
   min-height: 44px;
 }
 @media (min-width: 48em) {
-  footer.wrap {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  .footer-map {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .footer-notes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   footer .links {
     grid-column: 1 / -1;
@@ -4407,15 +4377,10 @@ html:not(.js) :is(.btn:not(a), .spark, .screen video) {
   }
 }
 @media (max-width: 60em) {
-  /* Keep keyboard focus clear of the dock and the optional language prompt. */
-  html {
-    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
-  }
   html:has(.language-offer) {
-    scroll-padding-bottom: calc(9.75rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: 6rem;
   }
-  .menu,
-  .top .all {
+  .menu {
     display: none;
   }
   .top button:not(.all) {
@@ -4428,42 +4393,22 @@ html:not(.js) :is(.btn:not(a), .spark, .screen video) {
   .bar > .glass:first-child {
     width: calc(100% - 24px) !important;
   }
-  .dock {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    position: fixed;
-    z-index: 20;
-    left: 12px;
-    right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-    height: 62px;
-    border-radius: 26px;
-    max-width: 560px;
-    margin-inline: auto;
+  .top .all {
+    font-size: 0;
+    min-width: 44px;
+    gap: 0;
+    padding: 0;
   }
-  .dock a {
-    display: grid;
-    place-items: center;
-    align-content: center;
-    gap: 2px;
-    font-size: 0.75rem;
-    color: var(--text);
-    text-decoration: none;
+  .top .all .i {
+    width: 22px;
+    height: 22px;
   }
-  .dock a[aria-current] {
-    font-weight: 680;
-    color: var(--act);
-  }
-  footer {
-    padding-bottom: 110px !important;
-  }
-  /* on a phone the offer sits above the lower bar: at the top it would cover the title */
   .language-offer {
     position: fixed;
     top: auto;
     left: 12px;
     right: 12px;
-    bottom: calc(80px + env(safe-area-inset-bottom));
+    bottom: calc(12px + env(safe-area-inset-bottom));
     justify-content: space-between;
     max-width: 560px;
     margin-inline: auto;
@@ -4545,13 +4490,6 @@ p > a:only-child:not(.btn) {
     position: relative;
     z-index: 2;
   }
-  .dock {
-    font-size: 0.625rem;
-  }
-  .dock a,
-  .dock button {
-    font-size: 0.5625rem !important;
-  }
 }
 
 /* what only works with scripts stays away without them */
@@ -4622,78 +4560,11 @@ html:not(.js) :is(.lock, .ver, .paste button) {
   padding: 0;
   translate: none;
 }
-/* a long word in the lower bar takes the room its neighbours leave; with large text it still breaks */
-@media (min-width: 21em) and (max-width: 60em) {
-  .dock a,
-  .dock button {
-    white-space: nowrap;
+@media (max-width: 75em) {
+  .menu {
+    display: none;
   }
 }
-@media (max-width: 60em) {
-  .dock {
-    container: dock / inline-size;
-  }
-  .dock,
-  .dock :is(a, button) {
-    height: auto;
-    min-height: 62px;
-  }
-  .dock :is(a, button) {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    white-space: normal;
-    text-align: center;
-  }
-}
-@container dock (width < 15rem) {
-  .dock :is(a, button) {
-    grid-column: span 2;
-    hyphens: auto;
-  }
-}
-/* longer words stay clear of the scene beside them */
-
-/* Keep all shortcuts below the content if enlarged text fills the landscape header. */
-@media (min-width: 35em) and (max-width: 60em) and (max-height: 500px) and (orientation: landscape) {
-  body {
-    container: landscape / inline-size;
-  }
-  @container landscape (width < 35rem) {
-    .top .all {
-      display: flex;
-      white-space: normal;
-      line-height: 1.1;
-    }
-    .dock,
-    .down .dock:not(:focus-within) {
-      position: static;
-      margin-bottom: calc(12px + env(safe-area-inset-bottom));
-      translate: none;
-    }
-  }
-  @container landscape (min-width: 35rem) {
-    .dock,
-    .down .dock:not(:focus-within) {
-      position: absolute;
-      top: 11px;
-      bottom: auto;
-      left: 11rem;
-      right: 7rem;
-      height: 62px;
-      max-width: none;
-      translate: none;
-      border: 0;
-      background: none !important;
-      box-shadow: none;
-      backdrop-filter: none;
-    }
-    .dock::before,
-    .dock::after {
-      content: none;
-    }
-  }
-}
-
 /* Research article */
 body[data-page="home"] .sky {
   background: var(--s0);
@@ -4976,4 +4847,23 @@ footer .links a,
 .home-study .go1 .i {
   width: 1.25rem;
   height: 1.25rem;
+}
+
+.app-intro {
+  padding-top: clamp(7rem, 11vw, 10rem);
+}
+.app-intro .lead {
+  max-width: 44em;
+  margin-block: 1.25rem;
+}
+.app-intro .row {
+  margin-top: 1rem;
+}
+.app-intro .row a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.app-intro + #apps {
+  padding-top: 3rem;
 }

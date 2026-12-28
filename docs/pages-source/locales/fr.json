@@ -33,7 +33,7 @@
       "status": "ai-verified"
     },
     "nav.search": {
-      "text": "Recherche",
+      "text": "Rechercher sur le site",
       "source": "49c266ba",
       "status": "ai-verified"
     },
@@ -2955,6 +2955,31 @@
     "history.evidence": {
       "text": "Sources de cette chronologie",
       "source": "5c11ca4b",
+      "status": "ai-verified"
+    },
+    "nav.apps": {
+      "text": "Applications",
+      "source": "89dd7484",
+      "status": "ai-verified"
+    },
+    "nav.technology": {
+      "text": "Technologie",
+      "source": "3169ce64",
+      "status": "ai-verified"
+    },
+    "nav.project": {
+      "text": "Projet",
+      "source": "98595978",
+      "status": "ai-verified"
+    },
+    "footer.product": {
+      "text": "Produit",
+      "source": "fb9ef894",
+      "status": "ai-verified"
+    },
+    "footer.help": {
+      "text": "Aide et confiance",
+      "source": "ae5f999a",
       "status": "ai-verified"
     }
   }

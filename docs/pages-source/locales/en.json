@@ -2942,6 +2942,31 @@
       "text": "Sources for this timeline",
       "context": "History of finding a passage again.",
       "critical": false
+    },
+    "nav.apps": {
+      "text": "Apps",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "nav.technology": {
+      "text": "Technology",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "nav.project": {
+      "text": "Project",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "footer.product": {
+      "text": "Product",
+      "context": "Website navigation group.",
+      "critical": false
+    },
+    "footer.help": {
+      "text": "Help and trust",
+      "context": "Website navigation group.",
+      "critical": false
     }
   }
 }

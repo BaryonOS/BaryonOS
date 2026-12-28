@@ -92,11 +92,18 @@ INTERACTIVE_TOPICS = {
 TOPICS = [slug for slugs in GROUPS.values() for slug in slugs]
 # The list behind "All pages": heading, then a page and the message that names it.
 PAGE_LIST = [
-    ("pages.understand", ["/", "/docs/mission/", "/docs/future/", "/docs/research/"]),
-    ("nav.how", ["/docs/byuf/", "/docs/functions/", "/docs/privacy/", "/docs/architecture/"]),
-    ("pages.whom", ["/docs/mobile/", "/docs/organisations/", "/status/", "/contribute/", "/docs/"]),
+    ("footer.product", ["/docs/functions/", "/status/", "/docs/future/", "/docs/fit/", "/docs/apps/"]),
+    ("nav.technology", ["/docs/architecture/", "/docs/testing/", "/docs/hardware/", "/docs/repository/", "/docs/byuf/"]),
+    ("nav.project", ["/docs/project/", "/docs/mission/", "/docs/organisations/", "/docs/research/", "/contribute/"]),
+    ("footer.help", ["/", "/docs/privacy/", "/docs/faq/", "/docs/mobile/", "/docs/"]),
 ]
-MAIN_PAGES = {"home": "/", "future": "/docs/future/", "how": "/docs/byuf/", "organisations": "/docs/organisations/", "status": "/status/"}
+MAIN_PAGES = {
+    "home": "/", "functions": "/docs/functions/", "status": "/status/", "future": "/docs/future/",
+    "technology": "/docs/architecture/", "project": "/docs/project/", "search": "/search/",
+    "hardware": "/docs/hardware/", "autoference": "/autoference/", "mission": "/docs/mission/",
+    "research": "/docs/research/", "organisations": "/docs/organisations/", "contribute": "/contribute/",
+    "faq": "/docs/faq/", "privacy": "/docs/privacy/", "docs": "/docs/",
+}
 # The pages with a translatable body; search is generated from verified page content.
 FRAGMENTS = {"/": "home.html", "/status/": "status.html", "/contribute/": "contribute.html"}
 FRAGMENTS |= {topic_route(slug): f"topics/{slug}.html" for slug in TOPICS}
@@ -198,7 +205,7 @@ def active_languages():
 
 def page_title(language, route):
     """The name of a page in menus, search results and in what the browser remembers."""
-    named = {"/": "nav.start", "/docs/": "nav.docs", "/status/": "nav.status", "/contribute/": "nav.contribute"}
+    named = {"/docs/functions/": "nav.apps", "/": "nav.start", "/docs/": "nav.docs", "/status/": "nav.status", "/contribute/": "nav.contribute"}
     return language.text(named.get(route) or f"topic.{route.strip('/').split('/')[-1]}.title")
 
 
