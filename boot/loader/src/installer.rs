@@ -5,7 +5,7 @@
 //! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
 //! registration that this `PENDING` shows to be unfinished.
 use super::{
-    super::{screen, serial, tpm_probe, Firmware, Result},
+    super::{disk::OtherStorage, screen, serial, tpm_probe, Firmware, Result},
     cut, fail, floor, image, loadable, manifest, media, report_recovery, Loaded, Store,
     FLOOR_ATTRIBUTES, FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
 };
@@ -42,6 +42,7 @@ pub fn start(
     store: &Store,
     boot: efi::Handle,
     disk: BootDisk,
+    storage: OtherStorage,
     scratch: u64,
     file_address: u64,
 ) -> Result<Loaded> {
@@ -74,6 +75,26 @@ pub fn start(
     let proof = manifest(store, SLOT_A_MANIFEST, scratch, verify_medium).ok();
     let medium = copy(fw, store, boot)?;
     let release = proof.and_then(|proof| release(&medium, &proof));
+    // Even the test of available TPM space temporarily creates indices.
+    match preview(fw, storage) {
+        Some(true) => serial::write(b"BOOT:INSTALLER_PREVIEW:CONTINUE\n"),
+        choice => {
+            if choice.is_none() {
+                screen::note(&[
+                    b"Cannot use the screen or keyboard.\r\nTurn off the computer.\r\n",
+                ]);
+                serial::write(b"BOOT:INSTALLER_PREVIEW:UNAVAILABLE\n");
+            } else {
+                screen::note(&[b"Installation cancelled. Turn off the computer.\r\n"]);
+                serial::write(b"BOOT:INSTALLER_PREVIEW:CANCELLED\n");
+            }
+            serial::halt()
+        }
+    }
+    // A GOP mode change can invalidate the firmware text console. Keep it
+    // until the choice, then validate the graphics handoff before any write.
+    #[cfg(feature = "framebuffer")]
+    let framebuffer = super::super::graphics::prepare(fw)?;
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
         Err(reason) => tpm_failed(reason),
@@ -120,6 +141,8 @@ pub fn start(
         disk: Some(disk),
         install: Some(Install(token.map_err(|reason| reason as u64))),
         medium: Some(medium),
+        #[cfg(feature = "framebuffer")]
+        framebuffer,
     })
 }
 
@@ -219,6 +242,69 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
         Ok(manifest.version)
     };
     check().ok().filter(|version| *version == proof.version)
+}
+
+/// Wait in firmware without a timeout. No input or console failure can start setup.
+fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
+    // SAFETY: Firmware::new validated the live table. Boot services are still active.
+    let input = unsafe { (*fw.table).con_in };
+    if !super::super::aligned(input) {
+        return None;
+    }
+    // SAFETY: The firmware owns this live console protocol until ExitBootServices.
+    let (read, mut event) = unsafe { ((*input).read_key_stroke, (*input).wait_for_key) };
+    let label = storage.label();
+    if event.is_null()
+        || !screen::note(&[
+            b"Baryon OS installation drive\r\n\r\n",
+            if label.is_some() { b"Firmware also reports " } else { b"" },
+            label.unwrap_or_default(),
+            if label.is_some() { b" drives.\r\n\r\n" } else { b"" },
+            b"F8   Prepare installation\r\n",
+            b"Esc  Cancel and stop\r\n\r\n",
+            b"Preparation can change firmware and TPM settings.\r\n",
+            b"You will choose and confirm a disk separately.\r\n",
+        ])
+    {
+        return None;
+    }
+    // Discard buffered keys without resetting every device of a combined console.
+    let mut key = r_efi::protocols::simple_text_input::InputKey::default();
+    for n in 0..=64 {
+        // SAFETY: The live input protocol receives one writable key record.
+        match unsafe { read(input, &mut key) } {
+            efi::Status::NOT_READY => break,
+            efi::Status::SUCCESS if n < 64 => {}
+            _ => return None,
+        }
+    }
+    if let Some(name) = label {
+        serial::write(b"BOOT:STORAGE:");
+        serial::write(name);
+        serial::write(b"\n");
+    }
+    serial::write(b"BOOT:INSTALLER_PREVIEW:READY\n");
+    loop {
+        let mut index = usize::MAX;
+        // SAFETY: One live console event and a writable index at application TPL.
+        if unsafe { (fw.services().wait_for_event)(1, &mut event, &mut index) }
+            != efi::Status::SUCCESS
+            || index != 0
+        {
+            return None;
+        }
+        let mut key = r_efi::protocols::simple_text_input::InputKey::default();
+        // SAFETY: The live input protocol receives one writable key record.
+        match unsafe { read(input, &mut key) } {
+            efi::Status::NOT_READY => continue,
+            efi::Status::SUCCESS => match (key.scan_code, key.unicode_char) {
+                (0x12, 0) => return Some(true),  // F8
+                (0x17, 0) => return Some(false), // Esc
+                _ => {}
+            },
+            _ => return None,
+        }
+    }
 }
 
 /// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing

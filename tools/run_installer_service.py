@@ -372,8 +372,9 @@ class Bench:
             (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
             return {}
         with run_tpm.backend({}, self.tpm, base_env=self.env) if tpm else nullcontext():
+            hook = medium.preparing(person or Person) if with_medium else (person or Picture)
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                      FAILURE.search, hook=person or (Person if with_medium else Picture))
+                                      FAILURE.search, hook=hook)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))

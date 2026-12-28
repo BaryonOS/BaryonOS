@@ -106,6 +106,10 @@ pub fn exit(value: u32) -> ! {
     unsafe {
         asm!("out dx, eax", in("dx") 0xf4u16, in("eax") value, options(nomem, nostack));
     }
+    halt()
+}
+
+pub fn halt() -> ! {
     loop {
         // SAFETY: Terminal CPL0 path; do not resume with potentially invalid firmware state.
         unsafe {

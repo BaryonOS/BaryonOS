@@ -136,6 +136,8 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    editor_column: "Column", "Kolom";
+    editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";
     editor_read: "Read", "Lezen";
     editor_write: "Write", "Schrijven";
@@ -632,9 +634,19 @@ catalog! {
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
     accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
     read_again: "Read again", "Opnieuw lezen";
+    sheet_use: "Use", "Gebruik";
+    sheet_leave: "Leave it", "Behoud";
+    sheet_target: "Set a goal", "Kies doel";
+    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
+    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_nothing_to_undo: "Nothing to undo", "Niets om ongedaan te maken";
+    sheets_nothing_to_redo: "Nothing to redo", "Niets om opnieuw te doen";
+    sheets_pin: "Pin", "Vastzetten";
+    sheets_unpin: "Unpin", "Losmaken";
+    sheets_pins_full: "3 pinned", "3 vast";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
