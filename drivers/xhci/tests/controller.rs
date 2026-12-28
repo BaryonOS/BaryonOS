@@ -128,6 +128,7 @@ struct World {
     status_bytes: usize,
     /// When a hub turned its last port on.
     hub_power: BTreeMap<usize, u64>,
+    power_requests: Vec<usize>,
     /// The reset of this hub port never ends.
     endless: usize,
     slots: Vec<Option<Slot>>,
@@ -303,9 +304,14 @@ impl World {
             }
             (0x23, 3, 8) => {
                 self.hub_power.insert(hub, self.clock);
-                let connected = self.usb.contains_key(&place);
-                let state = if connected { 0x1_0101 } else { 0x100 };
-                self.hub_ports.entry(place).or_insert(state);
+                self.power_requests.push(place);
+                let status = self.hub_ports.entry(place).or_default();
+                if *status & PORT_POWER == 0 {
+                    *status |= PORT_POWER;
+                    if self.usb.contains_key(&place) {
+                        *status |= 0x1_0001;
+                    }
+                }
             }
             (0x23, 3, 4) => {
                 self.check_alone(hub);
@@ -708,6 +714,7 @@ impl Model {
             reset_reply_seen: false,
             status_bytes: 4,
             hub_power: BTreeMap::new(),
+            power_requests: Vec::new(),
             endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
@@ -1557,6 +1564,53 @@ fn hub_overcurrent_releases_input_and_blocks_children_until_recovery() {
         assert!(w.report(sibling, 1, &KEY_A, 1, 0));
     });
     assert_eq!(run.events(1).len(), 2);
+}
+
+fn check_repower(hub_wide: bool) {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    assert_eq!(ready(&run.events(3_000)), 1);
+
+    // Loss of port power hides the physical connection until power returns.
+    run.model.set(|w| {
+        w.power_requests.clear();
+        if hub_wide {
+            w.hub_ports.insert(child, 0);
+            w.hub_status.insert(3, 1 << 1 | 1 << 17);
+        } else {
+            w.hub_ports.insert(child, OVER_CURRENT | 1 << 19);
+            w.hub_ports.insert(behind(3, 2), 0);
+        }
+    });
+    let events = run.events(3_000);
+    assert!(matches!(events[..], [Event::Removed(_)]), "{events:?}");
+
+    run.model.set(|w| {
+        assert!(w.power_requests.is_empty());
+        assert_eq!(w.hub_ports[&child] & PORT_POWER, 0);
+        if hub_wide {
+            assert_eq!(w.hub_status[&3], 1 << 1);
+            w.hub_status.insert(3, 1 << 17);
+        } else {
+            assert_eq!(w.hub_ports[&child], OVER_CURRENT);
+            w.hub_ports.insert(child, 1 << 19);
+        }
+    });
+    let recovered = run.events(3_000);
+    run.model.set(|w| assert_eq!(w.power_requests, [child]));
+    assert!(matches!(recovered[..], [Event::Ready(_)]), "{recovered:?}");
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn repower_after_hub_overcurrent_clears() {
+    check_repower(true);
+}
+
+#[test]
+fn repower_only_the_port_whose_overcurrent_cleared() {
+    check_repower(false);
 }
 
 fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {

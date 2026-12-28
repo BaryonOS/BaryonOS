@@ -5,5 +5,5 @@
   "branch": "codex/e-hub-current",
   "task": "Withdraw downstream input on hub-wide overcurrent",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The controller model verifies key release, refusal of new children during a hub-wide fault and reattachment after recovery. Physical behaviour remains unverified."
+  "summary": "49/100 unchanged. The controller model verifies key release, refusal of new children during a hub-wide fault and selective power restoration and reattachment after observed faults clear. Physical behaviour remains unverified."
 }
