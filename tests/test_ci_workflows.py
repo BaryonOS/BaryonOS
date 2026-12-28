@@ -5563,7 +5563,18 @@ class MergeGroupGateTests(unittest.TestCase):
                     "outputs": {"run": "${{ steps.gate.outputs.run }}"},
                     "steps": [{"name": "Checkout", "uses": checkout,
                                "with": {"persist-credentials": "false", "fetch-depth":
-                                        "${{ github.event_name == 'merge_group' && '0' || '1' }}"}},
+                                        "${{ github.event_name == 'merge_group' && '0' || '1' }}",
+                                        "sparse-checkout-cone-mode": "false",
+                                        "sparse-checkout": (
+                                            "/.github/actions/\n"
+                                            "/.github/workflows/\n"
+                                            "/.github/ci-impact.toml\n"
+                                            "/tools/ci_impact.py\n"
+                                            "/tools/merge_hold.py\n"
+                                            "/tools/main_repeat.py\n"
+                                            "/tools/merge_hold_recheck.py\n"
+                                            "Cargo.toml\n"
+                                        )}},
                               {"name": "Decide whether these jobs may skip", "id": "gate",
                                "uses": "./.github/actions/merge-group-gate", "with": {"workflow": path}}]})
                 record, = [job for entry in self.catalogue["workflow"] if entry["path"] == path
