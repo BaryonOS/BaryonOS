@@ -20,4 +20,16 @@ Host regressions execute the actual admission predicates, with PCI access stubbe
 
 Acceptance additionally requires a source-bound disposable TEST installation and independent starts without the medium, with cold saves and the existing outside-region, identity, authorization and durability oracles. Existing deadlines and blank-volume verification remain intact. Passing admission alone establishes neither mount-time compliance nor full VM-FR, installed authentication, arbitrary capacities or physical acceptance. The virtio 32 GiB timeout remains a separate result.
 
-**Rollback:** Remove the new exact-capacity alternative from both predicates together, preserving their earlier fixture sets, other admission checks and retained evidence. No on-disk format migration is introduced.
+## Bounded target verification reads
+
+Accepting the namespace does not make installation meet its existing deadline. R131 on source `2352f118751fa4684f4733c950f3cabb0ca6b28bed881cd5dd30ae5cc82aced0` reached the accepted target but timed out in STEP1 after 300 seconds, with no target writes. It is not installation acceptance.
+
+The follow-up implementation uses the existing broker read limit as an advisory in the installer's private bootstrap word 464. Only the exact value 8192 selects two-page target reads; zero and every other value retain 4096-byte reads. The advisory grants no capability, scope or mapping. The block broker continues to validate each request against its admitted device and pinned DMA resources.
+
+`ReadOnlyTarget::read_limit()` defaults to 4096. Classification caps bulk target reads at 8192, uses the larger request only when the backend supports it and enough sectors remain, and keeps shorter requests within the original 4096-byte limit. Every required byte and final tail remains checked with sentinel fill and exact completion lengths. Expected-copy comparisons still use the original chunks. Reads stop at the existing complete-copy firmware boundaries, so batching does not read a region the previous classifier deliberately skipped. A read failure remains terminal; there is no smaller-read retry that could hide it. Medium reads and target writes retain `CHUNK = 8` sectors.
+
+Host regressions compare both read limits on blank, interrupted and unexpected content, including differences in the second page, incomplete reads, tails, cancellation and a complete old firmware copy whose boundary splits a bulk request. The latter is also tested with firmware reads refused. Producer/consumer tests exercise the actual advisory expressions with stubbed device access; they do not prove native authorization. The classifier scratch grows by one page even for default reads. The retained x86 installer ELF has an 18,296-byte local `run` frame including pushes, which is not a maximum call-chain measurement or ARM runtime evidence.
+
+The frozen follow-up source is `76f095f60071d5e469624d0175e782eaaddfbe248c704fd243030d1f684a69ba` at code commit `f74839f50cacf52f27592ab724199a95d6ab9f00`. A fresh source-bound native installation under the original deadline, independent starts and cold-save oracles remains required. No throughput improvement, 32 GiB installation or full VM-FR acceptance is claimed by the host tests.
+
+**Rollback:** Remove the new exact-capacity alternative from both predicates together, preserving their earlier fixture sets, other admission checks and retained evidence. The read-batching change can independently return to the default 4096-byte target reads; neither change introduces an on-disk format migration.
