@@ -278,8 +278,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "Manchmal brauchst du mehr Kontrast. Manchmal möchtest du einfach, dass sich auf dem Bildschirm nichts bewegt.",
-      "source": "e78b99cc",
+      "text": "Brauchst du mehr Kontrast oder weniger Bewegung? Diese Website übernimmt beide Einstellungen deines Geräts. Du kannst sie kombinieren.",
+      "source": "67799710",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -643,8 +643,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.why": {
-      "text": "Menschen teilen sich Computer, und nicht alle sehen, hören oder tippen auf dieselbe Weise.",
-      "source": "9aebd80a",
+      "text": "Du kannst alle Erklärungen lesen, ohne eine Animation abzuspielen oder auf dieser Website etwas einzustellen.",
+      "source": "5ea4633c",
       "status": "ai-verified"
     },
     "topic.apps.why": {
@@ -2183,8 +2183,8 @@
       "status": "ai-verified"
     },
     "study.motion": {
-      "text": "Wähle in den Einstellungen, wie viel Bewegung du sehen möchtest.",
-      "source": "af8ddde7",
+      "text": "In diesem Entwurf für Baryon OS legst du in den Einstellungen fest, wie viel Bewegung du möchtest.",
+      "source": "11a370fe",
       "status": "ai-verified"
     },
     "study.haven": {

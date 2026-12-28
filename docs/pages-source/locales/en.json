@@ -298,7 +298,7 @@
       "critical": false
     },
     "topic.profiles.summary": {
-      "text": "Sometimes you need more contrast. Other times you just want the screen to stop moving.",
+      "text": "Need more contrast or less motion? This site follows both preferences on your device. You can use them together.",
       "context": "Visitor question or introductory answer for /docs/profiles/",
       "critical": false
     },
@@ -661,7 +661,7 @@
       "critical": false
     },
     "topic.profiles.why": {
-      "text": "People share computers, and not everyone sees, hears or types in the same way.",
+      "text": "You can read every explanation without playing an animation or changing anything on this site.",
       "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
       "critical": false
     },
@@ -2173,7 +2173,7 @@
       "critical": false
     },
     "study.motion": {
-      "text": "Choose how much motion you want in Settings.",
+      "text": "In this Baryon OS design, you choose how much motion to allow in Settings.",
       "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
       "critical": false
     },

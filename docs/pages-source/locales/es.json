@@ -278,8 +278,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "A veces necesitas más contraste. Otras veces solo quieres que la imagen se quede quieta.",
-      "source": "e78b99cc",
+      "text": "¿Necesitas más contraste o menos movimiento? Esta web respeta ambas preferencias de tu dispositivo. Puedes combinarlas.",
+      "source": "67799710",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -643,8 +643,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.why": {
-      "text": "La gente comparte ordenadores, y no todo el mundo ve, oye o escribe de la misma manera.",
-      "source": "9aebd80a",
+      "text": "Puedes leer todas las explicaciones sin reproducir ninguna animación ni configurar nada en esta web.",
+      "source": "5ea4633c",
       "status": "ai-verified"
     },
     "topic.apps.why": {
@@ -2183,8 +2183,8 @@
       "status": "ai-verified"
     },
     "study.motion": {
-      "text": "Elige cuánto movimiento quieres ver en Ajustes.",
-      "source": "af8ddde7",
+      "text": "En este diseño de Baryon OS, eliges cuánto movimiento quieres en Ajustes.",
+      "source": "11a370fe",
       "status": "ai-verified"
     },
     "study.haven": {

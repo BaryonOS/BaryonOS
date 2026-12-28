@@ -278,8 +278,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "Parfois, vous avez besoin de plus de contraste. D’autres fois, vous préférez simplement que l’image reste fixe.",
-      "source": "e78b99cc",
+      "text": "Besoin de plus de contraste ou de moins de mouvement ? Ce site respecte ces deux réglages de votre appareil. Vous pouvez les combiner.",
+      "source": "67799710",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -643,8 +643,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.why": {
-      "text": "On partage des ordinateurs, et tout le monde ne voit pas, n’entend pas et ne tape pas de la même façon.",
-      "source": "9aebd80a",
+      "text": "Vous pouvez lire toutes les explications sans lancer d’animation ni modifier les réglages du site.",
+      "source": "5ea4633c",
       "status": "ai-verified"
     },
     "topic.apps.why": {
@@ -2183,8 +2183,8 @@
       "status": "ai-verified"
     },
     "study.motion": {
-      "text": "Choisissez le niveau de mouvement dans les réglages.",
-      "source": "af8ddde7",
+      "text": "Dans cette maquette de Baryon OS, vous choisissez le niveau de mouvement dans les paramètres.",
+      "source": "11a370fe",
       "status": "ai-verified"
     },
     "study.haven": {
