@@ -110,7 +110,8 @@ class SerialProductTests(unittest.TestCase):
             args = [str(RUSTC), "--edition=2021", "-Awarnings", str(src), "-o", str(path / "probe")]
             for feature in features:
                 args += ["--cfg", f'feature="{feature}"']
-            subprocess.run(args, check=True, capture_output=True, text=True, timeout=30)
+            compiled = subprocess.run(args, capture_output=True, text=True, timeout=30)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
             for mode in modes:
                 result = subprocess.run([str(path / "probe"), str(mode)], capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 0, (relative, features, mode, result.stderr))
