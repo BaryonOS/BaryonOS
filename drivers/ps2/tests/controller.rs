@@ -1170,3 +1170,61 @@ fn aux_fault_with_live_keyboard_prefix_requires_retry() {
         assert!(finish(&mut c, &mut io, ticket, retry).unwrap().mouse);
     }
 }
+
+#[test]
+fn new_tickets_recover_after_repeated_absence_without_old_bytes_or_tickets() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        silence: true,
+        ..Io::default()
+    };
+    let mut start = 0;
+    let mut old = 0;
+    let mut epoch = 0;
+    for _ in 0..3 {
+        let ticket = c.begin_reset(start).unwrap();
+        assert!(ticket > old);
+        let before = io.operations;
+        assert_eq!(c.poll_reset(old, start, &mut io), Err(Fault::WrongTicket));
+        assert_eq!(io.operations, before);
+        let (now, ready) = settle(&mut c, &mut io, ticket, start);
+        assert!(!ready);
+        assert!(c.try_again(ticket, now));
+        let (now, ready) = settle(&mut c, &mut io, ticket, now);
+        assert!(!ready);
+        assert!(!c.try_again(ticket, now));
+        let absent = c.go_without(ticket).unwrap();
+        assert_eq!(absent.epoch, epoch + 1);
+        epoch = absent.epoch;
+        // Delayed ACK/BAT, AUX fragments and old scan bytes never escape Absent.
+        for (aux, byte) in [(false, 0xfa), (false, 0xaa), (true, 0x09), (false, 0x1e)] {
+            io.byte(aux, byte);
+        }
+        let before = io.operations;
+        assert_eq!(c.read_sample(&mut io), Ok(None));
+        assert_eq!(io.operations, before);
+        assert_eq!(c.begin_reset(now - 1), Err(Fault::ClockRollback));
+        old = ticket;
+        start = now + RESET_TICKS;
+    }
+    io.silence = false;
+    let ticket = c.begin_reset(start).unwrap();
+    let before = io.operations;
+    assert_eq!(c.poll_reset(old, start, &mut io), Err(Fault::WrongTicket));
+    assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+    assert_eq!(io.operations, before);
+    let report = finish(&mut c, &mut io, ticket, start).unwrap();
+    assert_eq!(report.epoch, epoch + 1);
+    assert_eq!(report.discarded, 4);
+    assert_eq!(c.read_sample(&mut io), Ok(None));
+    io.byte(false, 0x30);
+    assert_eq!(
+        c.read_sample(&mut io),
+        Ok(Some(Sample {
+            epoch: report.epoch,
+            sequence: 1,
+            status: 1,
+            byte: 0x30,
+        }))
+    );
+}

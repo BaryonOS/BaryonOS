@@ -217,6 +217,9 @@ struct Raw {
     samples: VecDeque<Result<Option<Sample>, RawError>>,
     changes: VecDeque<[u8; 4]>,
     waiting: bool,
+    absent: bool,
+    old_ticket: bool,
+    old_epoch: bool,
     without_usb: bool,
     polls: u64,
 }
@@ -231,11 +234,11 @@ impl RawInput for Raw {
             return Ok(ResetProgress::Pending);
         }
         Ok(ResetProgress::Ready(Reset {
-            ticket: self.resets,
-            epoch: self.resets,
+            ticket: self.resets - u64::from(self.old_ticket),
+            epoch: self.resets - u64::from(self.old_epoch),
             discarded: 0,
             operations: 30,
-            absent: false,
+            absent: self.absent,
         }))
     }
     fn read(&mut self) -> Result<Option<Sample>, RawError> {
@@ -243,7 +246,7 @@ impl RawInput for Raw {
         self.samples.pop_front().unwrap_or(Ok(None))
     }
     fn read_change(&mut self) -> Result<Option<[u8; 4]>, RawError> {
-        if self.without_usb {
+        if self.without_usb && (self.waiting || self.absent) {
             return Err(RawError::Runtime(Error::Kernel(-14)));
         }
         Ok(self.changes.pop_front())
@@ -707,4 +710,169 @@ scenario!(
 scenario!(
     usb_works_during_a_ps2_reset,
     usb_works_during_a_ps2_reset_impl
+);
+
+// One fixed-time pump includes real capability IPC and never advances the clock for us.
+fn pump(m: &mut Model, s: &mut Source, raw: &mut Raw, now: u64) {
+    for _ in 0..8 {
+        s.step(now, raw, &mut m.ports[0]).unwrap();
+        m.step();
+    }
+}
+fn absent_ps2_retries_in_the_same_session_without_cancelling_usb_impl() {
+    for without_usb in [true, false] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            absent: true,
+            without_usb,
+            ..Raw::default()
+        };
+        pump(&mut m, &mut s, &mut raw, 0);
+        assert_eq!(raw.resets, 1);
+        assert_eq!(s.counts().sync_acked, 0);
+        assert!(!m.policy.core().is_online());
+        // Focus exists throughout the same source session, including no-keyboard intervals.
+        assert_eq!(
+            number(m.call(1, request(Operation::Focus, 1, 101)).payload(), 24),
+            0
+        );
+        if !without_usb {
+            raw.changes.push_back([1, 4, 1, 0]); // Hold USB A across all attempts.
+            pump(&mut m, &mut s, &mut raw, 0);
+        }
+        for attempt in 1..=3 {
+            let due = attempt * source::RESET_TICKS;
+            let polls = raw.polls;
+            for tick in [due - 1, due - 1, due - 1] {
+                pump(&mut m, &mut s, &mut raw, tick);
+                assert_eq!(raw.resets, attempt);
+                assert_eq!(raw.polls, polls, "quiet interval does not poll ports");
+                assert_eq!(
+                    s.wait_plan(tick).unwrap(),
+                    source::wait::Action::Park(source::wait::Plan::until(tick + 1).unwrap())
+                );
+                assert_eq!(raw.reads, 0, "absent PS/2 has no sample stream");
+            }
+            // Every absent attempt has a full quiet interval; it is not just one third try.
+            raw.waiting = true;
+            pump(&mut m, &mut s, &mut raw, due);
+            assert_eq!(raw.resets, attempt + 1);
+            if !without_usb {
+                let accepted = s.counts().samples_acked;
+                raw.changes.push_back([1, 4, 1, 0]); // Real USB IPC continues during reset.
+                pump(&mut m, &mut s, &mut raw, due);
+                assert_eq!(s.counts().samples_acked, accepted + 1);
+            }
+            raw.waiting = false;
+            pump(&mut m, &mut s, &mut raw, due);
+            assert_eq!(s.counts().sync_acked, 0);
+            assert!(!m.policy.core().is_online());
+            assert_eq!(m.policy.core().focus().unwrap().owner().identity(), 101);
+        }
+        // A later actual reset succeeds, with a new ticket/epoch, without a new service.
+        raw.absent = false;
+        let now = 4 * source::RESET_TICKS;
+        pump(&mut m, &mut s, &mut raw, now);
+        assert_eq!(raw.resets, 5);
+        assert_eq!((s.counts().reset_ready, s.counts().sync_acked), (1, 1));
+        assert!(m.policy.core().is_online());
+        if !without_usb {
+            // First USB press must still be held: recovery must not inject a Cancel or
+            // turn this second make into a fresh press.
+            raw.changes.push_back([1, 4, 1, 0]);
+            pump(&mut m, &mut s, &mut raw, now);
+            let first = m.call(3, request(Operation::Peek, 1, 0));
+            assert_eq!((first.payload()[40], first.payload()[41]), (1, 1));
+            m.call(3, request(Operation::Ack, 2, number(first.payload(), 48)));
+            let next = m.call(3, request(Operation::Peek, 3, 0));
+            assert_eq!(number(next.payload(), 24), 1); // Duplicate USB make is suppressed.
+            assert_eq!(next.payload()[40], 0);
+            raw.changes.push_back([1, 4, 0, 0]);
+            pump(&mut m, &mut s, &mut raw, now);
+            let release = m.call(3, request(Operation::Peek, 5, 0));
+            assert_eq!((release.payload()[40], release.payload()[41]), (1, 3));
+            m.call(3, request(Operation::Ack, 6, number(release.payload(), 48)));
+        }
+        raw.samples.push_back(Ok(Some(Sample {
+            epoch: 5,
+            sequence: 1,
+            status: 1,
+            byte: 0x30,
+        })));
+        pump(&mut m, &mut s, &mut raw, now);
+        let key = m.call(
+            3,
+            request(Operation::Peek, if without_usb { 1 } else { 7 }, 0),
+        );
+        assert_eq!((key.payload()[40], key.payload()[41]), (1, 1));
+        assert_eq!(s.counts().samples_read, 1);
+        // Clock rollback is terminal and cannot start another hardware attempt.
+        assert_eq!(
+            s.step(now - 1, &mut raw, &mut m.ports[0]),
+            Err(source::Fatal::Clock)
+        );
+        assert_eq!(raw.resets, 5);
+    }
+}
+fn absent_ps2_refuses_old_ticket_or_epoch_impl() {
+    for old_ticket in [true, false] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            absent: true,
+            ..Raw::default()
+        };
+        pump(&mut m, &mut s, &mut raw, 0);
+        raw.old_ticket = old_ticket;
+        raw.old_epoch = !old_ticket;
+        assert_eq!(
+            s.step(source::RESET_TICKS, &mut raw, &mut m.ports[0]),
+            Err(source::Fatal::Protocol)
+        );
+        assert_eq!(s.counts().reset_ready, 0);
+        assert!(!m.policy.core().is_online());
+        assert_eq!(raw.reads, 0);
+    }
+    for (status, byte) in [(1, 0xfa), (1, 0xaa), (0x21, 0x09), (1, 0x1e)] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            absent: true,
+            ..Raw::default()
+        };
+        pump(&mut m, &mut s, &mut raw, 0);
+        raw.samples.push_back(Ok(Some(Sample {
+            epoch: 1,
+            sequence: 1,
+            status,
+            byte,
+        })));
+        pump(&mut m, &mut s, &mut raw, source::RESET_TICKS - 1);
+        assert_eq!(raw.reads, 0);
+        assert_eq!(raw.samples.len(), 1);
+        raw.absent = false;
+        // Even a faulty adapter returning an old sample cannot inject it into the new stream.
+        let mut failed = false;
+        for _ in 0..8 {
+            match s.step(source::RESET_TICKS, &mut raw, &mut m.ports[0]) {
+                Err(source::Fatal::Protocol) => {
+                    failed = true;
+                    break;
+                }
+                Ok(_) => m.step(),
+                other => panic!("unexpected result: {other:?}"),
+            }
+        }
+        assert!(failed);
+        assert_eq!(s.counts().samples_read, 0);
+    }
+}
+scenario!(
+    absent_ps2_retries_in_the_same_session_without_cancelling_usb,
+    absent_ps2_retries_in_the_same_session_without_cancelling_usb_impl
+);
+scenario!(
+    absent_ps2_refuses_old_ticket_or_epoch,
+    absent_ps2_refuses_old_ticket_or_epoch_impl
 );
