@@ -4872,10 +4872,3 @@ footer .links a,
   width: 1.25rem;
   height: 1.25rem;
 }
-@media (max-width: 42em) {
-  .home-origin img {
-    height: clamp(15rem, 65vw, 21rem);
-    object-fit: none;
-    object-position: 3% 12%;
-  }
-}
