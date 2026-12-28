@@ -301,14 +301,24 @@ def source_hash(root: Path | None = None) -> str:
     root = (ROOT if root is None else root).resolve()
     digest = hashlib.sha256()
     digest.update(b"nieuw-os source inputs v3\n")
+
+    def visit(directory: Path) -> None:
+        # Depth-first string order preserves v3 component ordering even on Windows.
+        with os.scandir(directory) as entries:
+            children = sorted(entries, key=lambda entry: entry.name)
+        for entry in children:
+            if entry.name in {"__pycache__", "verification", "target", "build", ".git"}:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                visit(directory / entry.name)
+            elif entry.is_file():
+                path = directory / entry.name
+                digest.update(path.relative_to(root).as_posix().encode())
+                digest.update(path.read_bytes())
+
     for folder in (root / "boot", root / "kernel", root / "crates", root / "drivers", root / "services", root / "userspace", root / "sdk", root / "ui/native", root / "ui/graphics", root / "ui/locales", root / "ui/surface-protocol", root / "experiments/quantum/qsim-core", root / "experiments/quantum/native", root / "experiments/quantum/job-protocol", root / "tools", root / ".cargo"):
         if folder.exists():
-            # Path ordering is case-insensitive on Windows. Explicit string
-            # components preserve the v3 POSIX order on every build host.
-            for path in sorted(folder.rglob("*"), key=lambda item: item.relative_to(folder).parts):
-                if path.is_file() and not {"__pycache__", "verification", "target", "build", ".git"}.intersection(path.relative_to(folder).parts):
-                    digest.update(path.relative_to(root).as_posix().encode())
-                    digest.update(path.read_bytes())
+            visit(folder)
     for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "experiments/quantum/Cargo.toml", "ui/prototype/tokens.css"):
         if (root / name).exists():
             digest.update(name.encode())

@@ -2894,3 +2894,47 @@ fn only_an_uninterrupted_writable_reopen_of_the_same_revision_keeps_the_cell() {
         assert_eq!(sheets.cells().edits(), 0);
     }
 }
+
+#[test]
+fn command_search_never_treats_an_unreleased_shortcut_as_confirmation() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = opened(b"a,b\nc,d\ne,f\n");
+    keys(&mut sheets, &[Down]);
+    toggle_pin(&mut sheets, Action::DeleteRow, Action::Pin);
+    keys(&mut sheets, &[Menu]);
+    let ctrl = KeyboardModifiers {
+        left_control: true,
+        ..Default::default()
+    };
+    press(&mut sheets, F, ctrl);
+    assert_eq!(sheets.menu_result(), Some(Action::DeleteRow));
+    for key in [Enter, KeypadEnter, Space] {
+        press(&mut sheets, key, ctrl);
+        assert_eq!(sheets.ask(), Some(Ask::Find));
+    }
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.focus(), Action::DeleteRow);
+    for modifier in [
+        ctrl,
+        KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        },
+        KeyboardModifiers {
+            left_shift: true,
+            ..Default::default()
+        },
+        KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    ] {
+        for key in [Enter, KeypadEnter, Space] {
+            press(&mut sheets, key, modifier);
+            assert_eq!(sheets.ask(), Some(Ask::Menu));
+            assert_eq!(sheets.cells().edits(), 0);
+        }
+    }
+    keys(&mut sheets, &[Enter]);
+    assert_eq!(sheets.cells().table().rows(), 2);
+}

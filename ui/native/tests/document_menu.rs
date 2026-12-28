@@ -105,6 +105,111 @@ fn activate(ui: &mut Controller<'_, Port>, id: SemanticId) {
 }
 
 #[test]
+fn greek_menu_initials_move_focus_without_activation() {
+    // Language selection is process-wide. Keep other menu tests in their default locale.
+    use std::process::Command;
+    if std::env::var_os("MENU_GREEK_CHILD").is_none() {
+        assert!(Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "greek_menu_initials_move_focus_without_activation"
+            ])
+            .env("MENU_GREEK_CHILD", "1")
+            .status()
+            .unwrap()
+            .success());
+        return;
+    }
+    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("menu-{}.bnlr", std::process::id()));
+    assert!(Command::new("python3")
+        .arg("-B")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tools/language_resource.py"
+        ))
+        .arg(&file)
+        .status()
+        .unwrap()
+        .success());
+    nieuw_os_graphics::text::labels::open_languages(std::fs::read(&file).unwrap().leak()).unwrap();
+    std::fs::remove_file(file).unwrap();
+    scenario(EditMode::ReadWrite, |host, ui| {
+        use PhysicalKey::*;
+        ui.set_language(Some("el")).unwrap();
+        assert!(UI.editor_select_all.starts_with('Ε'));
+        ui.insert("Draft").unwrap();
+        let before = state(ui);
+        let sends = host.borrow().sends;
+        let mut sequence = 0;
+        for (code, selected) in [
+            (Menu, 0),
+            (End, 3),
+            (E, 0),
+            (A, 1),
+            (A, 2),
+            (Down, 5),
+            (D, 4),
+        ] {
+            send(ui, &mut sequence, key(code, false, false));
+            send(ui, &mut sequence, key_action(code, KeyAction::Release));
+            assert_eq!(
+                ui.view().document_menu.unwrap().selected,
+                selected,
+                "{code:?}"
+            );
+            assert_eq!(state(ui), before);
+            assert_eq!(host.borrow().sends, sends);
+        }
+    });
+}
+
+#[test]
+fn menu_boundaries_and_localized_initials_only_move_focus() {
+    use PhysicalKey::*;
+    for (mode, writable) in [(EditMode::ReadWrite, true), (EditMode::ReadOnly, false)] {
+        scenario(mode, move |host, ui| {
+            let mut sequence = 0;
+            if writable {
+                ui.insert("Draft").unwrap();
+                send(ui, &mut sequence, key(Left, true, false));
+                assert_ne!(ui.view().caret, ui.view().anchor);
+            }
+            let before = state(ui);
+            let sends = host.borrow().sends;
+            let mut check = |code, control, selected| {
+                send(ui, &mut sequence, key(code, false, control));
+                send(ui, &mut sequence, key_action(code, KeyAction::Release));
+                assert_eq!(
+                    ui.view().document_menu.unwrap().selected,
+                    selected,
+                    "{code:?}"
+                );
+                assert_eq!(state(ui), before);
+                assert_eq!(host.borrow().sends, sends);
+            };
+            check(Menu, false, 0);
+            check(End, false, 3);
+            check(Home, false, 0);
+            check(D, true, 0);
+            check(D, false, if writable { 5 } else { 0 });
+            if UI.editor_select_all.starts_with('A') {
+                // Alles selecteren and Annuleren share an initial, even when read-only.
+                check(Home, false, 0);
+                check(A, false, 3);
+                check(A, false, 0);
+                check(O, false, if writable { 2 } else { 0 });
+            } else {
+                // Select all and Save share an initial. Skip Save when disabled.
+                check(Home, false, 0);
+                check(S, false, if writable { 2 } else { 0 });
+                check(S, false, 0);
+            }
+        });
+    }
+}
+
+#[test]
 fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_changes() {
     scenario(EditMode::ReadWrite, |host, ui| {
         ui.insert("Mijn draft. ").unwrap();
@@ -1668,5 +1773,56 @@ fn a_copy_of_a_table_opens_in_sheets_too() {
         ui.handed_over(notice, true).unwrap();
         assert_eq!(ui.view().status, Status::OpenedInSheets);
         assert_eq!(grants(host)[0].0, 2);
+    });
+}
+
+#[test]
+fn modified_enter_does_not_confirm_the_selected_delete_action() {
+    use PhysicalKey::*;
+    scenario(EditMode::ReadWrite, |host, ui| {
+        let mut sequence = 0;
+        for code in [Menu, End, Up] {
+            send(ui, &mut sequence, key(code, false, false));
+        }
+        let before = state(ui);
+        let sends = host.borrow().sends;
+        assert_eq!(ui.view().document_menu.unwrap().selected, 4);
+        for code in [Enter, KeypadEnter] {
+            for modifiers in [
+                KeyboardModifiers {
+                    left_control: true,
+                    ..Default::default()
+                },
+                KeyboardModifiers {
+                    left_shift: true,
+                    ..Default::default()
+                },
+                KeyboardModifiers {
+                    left_alt: true,
+                    ..Default::default()
+                },
+                KeyboardModifiers {
+                    left_super: true,
+                    ..Default::default()
+                },
+            ] {
+                send(
+                    ui,
+                    &mut sequence,
+                    Event::Key(KeyboardEvent {
+                        key: code,
+                        action: KeyAction::Press,
+                        modifiers,
+                    }),
+                );
+                send(ui, &mut sequence, key_action(code, KeyAction::Release));
+                assert_eq!(host.borrow().sends, sends);
+                assert_eq!(state(ui), before);
+                assert_eq!(ui.view().document_menu.unwrap().selected, 4);
+            }
+        }
+        send(ui, &mut sequence, key(Enter, false, false));
+        assert!(ui.view().document_menu.is_none());
+        assert!(host.borrow().sends > sends);
     });
 }
