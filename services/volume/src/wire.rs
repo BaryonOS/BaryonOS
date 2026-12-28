@@ -82,6 +82,10 @@ pub const END_GRANT: u16 = 26;
 /// Init only: the kernel started a new process in place `aux`, whose last process init
 /// reported with END_GRANT. The number of the new process is never in the request.
 pub const STARTED: u16 = 27;
+/// Full personal endpoint only. Empty request for object 0. Return committed
+/// blocks in revision and capacity in aux. Count 0 means quota, 1 means v7 pool.
+/// Older v6 services return NoSys.
+pub const SPACE: u16 = 28;
 /// The place of Files in END_GRANT and STARTED of init, after the document apps.
 pub const FILES: usize = DOCUMENT_APPS;
 
@@ -89,7 +93,7 @@ pub const FILES: usize = DOCUMENT_APPS;
 /// because `LAST` depends on the `l2-install` feature and SEARCH lies above it.
 pub const fn served(operation: u16) -> bool {
     STAT <= operation && operation <= LAST
-        || GRANT <= operation && operation <= STARTED
+        || GRANT <= operation && operation <= SPACE
         || cfg!(feature = "content-search") && operation == SEARCH
 }
 
@@ -512,8 +516,9 @@ pub(crate) fn validate_for_volume(
                     })
                 })
         }
-        DOMAIN_STAT => {
+        DOMAIN_STAT | SPACE => {
             base && h.revision == 0
+                && (h.operation != SPACE || domain == 0)
                 && length == 0
                 && h.name_length == 0
                 && h.count == 0

@@ -2,7 +2,7 @@
 import os
 import sys
 
-from common import ROOT, BUILD, TARGET, run_logged, sha256
+from common import ROOT, BUILD, TARGET, run_logged, sha256, sha256_bytes
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json
 
@@ -46,12 +46,19 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         specifications.append(("installer-service", "installer-service", "NOS_INSTALLER_SERVICE_ELF"))
     if installer_test:
         specifications.append(("window-session", "installer-probe", "NOS_INSTALLER_SERVICE_ELF"))
+    targets = {}
     if image_viewer:
-        specifications += [
+        document_apps = [
             ("image-viewer", "image-viewer-app", "NOS_IMAGE_VIEWER_ELF"),
             ("table-editor", "table-editor-app", "NOS_TABLE_EDITOR_ELF"),
             ("diagnostics-help", "diagnostics-help-app", "NOS_DIAGNOSTICS_HELP_ELF"),
         ]
+        specifications += document_apps
+        # Cargo fingerprints the -T path but not the contents of the linker script.
+        scripts = "".join(sha256(private_path(ROOT / "sdk/examples" / app / "linker.ld", regular=True))
+                          for app, _, _ in document_apps)
+        shared = TARGET / ("materiaal-document-apps-" + sha256_bytes(scripts.encode()))
+        targets = {app: shared for app, _, _ in document_apps}
     if probe:
         specifications.append(("desktop-init", "desktop-controller", "NOS_DESKTOP_CONTROLLER_ELF"))
     # Check all destinations before the first external command. In particular,
@@ -59,7 +66,8 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
     # per-component check would already be too late for an earlier linked log.
     private_path(output / "build-report.json")
     for package, name, _variable in specifications:
-        private_path(TARGET / ("materiaal-" + package))
+        targets.setdefault(package, TARGET / ("materiaal-" + package))
+        private_path(targets[package])
         private_path(output / (name + ".elf"))
         for suffix in ("stdout.txt", "stderr.txt", "json"):
             private_path(BUILD / ("logs/build-materiaal-" + package + "." + suffix))
@@ -68,7 +76,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
     applications = []
     extra_env = {}
     for package, name, variable in specifications:
-        target = private_path(TARGET / ("materiaal-" + package))
+        target = private_path(targets[package])
         if package not in built:
             command=[sys.executable, "-B", str(ROOT / "sdk/examples" / package / "build.py")]
             if package == "window-session" and auth: command.append("--auth-principal")

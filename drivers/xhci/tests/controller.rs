@@ -21,6 +21,7 @@ struct Usb {
     speed: u32,
     device: [u8; 8],
     configuration: Vec<u8>,
+    short_header: Option<[u8; 9]>,
     /// Request and completion code: that request fails once for each entry. With code
     /// `SILENT` it is never answered.
     faults: Vec<(u8, u8)>,
@@ -41,6 +42,7 @@ fn usb(speed: u32, packet: u8, interfaces: &[Vec<u8>]) -> Usb {
         speed,
         device: [18, 1, 0, 2, 0, 0, 0, packet],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -65,6 +67,7 @@ fn hub(speed: u32) -> Usb {
         speed,
         device: [18, 1, 0, 2, 9, 0, 0, 64],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -551,6 +554,9 @@ impl World {
                     let bytes = match setup[3] {
                         _ if setup[0] & 0x60 != 0 => self.hub_answer(state.port, setup),
                         1 => device.device.to_vec(),
+                        2 if length == 9 => device
+                            .short_header
+                            .map_or_else(|| device.configuration.clone(), |header| header.to_vec()),
                         _ => device.configuration.clone(),
                     };
                     let sent = bytes.len().min(length);
@@ -1237,6 +1243,48 @@ fn a_device_gets_three_attempts_and_a_new_chance_when_it_is_plugged_in_again() {
     run.ready();
 }
 
+fn reject_changed_configuration_header(index: usize) {
+    let mut device = keyboard();
+    let mut header: [u8; 9] = device.configuration[..9].try_into().unwrap();
+    header[index] += 1;
+    device.short_header = Some(header);
+    let events = Run::with(3, device).events(5_000);
+    let reason = Reason::Descriptor;
+    assert_eq!(events, [Event::Refused { port: 3, reason }]);
+}
+
+#[test]
+fn configuration_header_must_keep_its_configuration_value() {
+    reject_changed_configuration_header(5);
+}
+
+#[test]
+fn configuration_header_cannot_shrink_a_valid_second_reply() {
+    reject_changed_configuration_header(2);
+}
+
+#[test]
+fn device_descriptor_length_must_cover_the_standard_fields() {
+    for length in [8, 17] {
+        let mut device = keyboard();
+        device.device[0] = length;
+        let events = Run::with(3, device).events(5_000);
+        let reason = Reason::Descriptor;
+        assert_eq!(
+            events,
+            [Event::Refused { port: 3, reason }],
+            "bLength={length}"
+        );
+    }
+}
+
+#[test]
+fn device_descriptor_length_may_include_extensions() {
+    let mut device = keyboard();
+    device.device[0] = 19;
+    Run::with(3, device).ready();
+}
+
 #[test]
 fn lies_in_descriptors_refuse_the_device() {
     type Lie = fn(&mut Usb);
@@ -1489,6 +1537,56 @@ fn hub_reset_enabled_without_connection_never_addresses_the_child() {
     let mut run = hub_reset_keyboard(1);
     assert_eq!(ready(&run.events(3000)), 0);
     assert!(run.model.set(|w| w.reset_reply_seen));
+}
+
+fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {
+    let model = Model::new();
+    let child = behind(3, 1);
+    model.set(|w| {
+        let mut device = hub(speed);
+        let config = &mut device.configuration;
+        config[22..24].copy_from_slice(&packet.to_le_bytes());
+        config[5] = value;
+        config.extend_from_slice(tail);
+        config[2] = u8::try_from(config.len()).unwrap();
+        w.plug(3, device);
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let events = run.events(3000);
+    if accepted {
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+    } else {
+        let reason = Reason::Descriptor;
+        assert_eq!(events, [Event::Refused { port: 3, reason }]);
+    }
+}
+
+#[test]
+fn hub_configuration_limits_packets_by_speed() {
+    hub_configuration(1, 64, 1, &[], true);
+    hub_configuration(3, 1024, 1, &[], true);
+    hub_configuration(3, 1025, 1, &[], false);
+    hub_configuration(1, 65, 1, &[], false);
+}
+
+#[test]
+fn hub_configuration_zero_cannot_enable_a_hub() {
+    hub_configuration(3, 1, 0, &[], false);
+}
+
+#[test]
+fn hub_configuration_checks_the_tail_but_keeps_alternate_zero() {
+    let alternate = [9, 4, 0, 1, 1, 9, 0, 0, 0, 7, 5, 0x82, 3, 1, 0, 12];
+    hub_configuration(3, 1, 1, &alternate, true);
+    hub_configuration(3, 1, 1, &[9, 4], false);
+    hub_configuration(3, 1, 1, &alternate[..9], false);
+    hub_configuration(3, 1, 1, &alternate[9..], false);
+    let mut duplicate = alternate;
+    duplicate[3] = 0;
+    hub_configuration(3, 1, 1, &duplicate, false);
 }
 
 #[test]

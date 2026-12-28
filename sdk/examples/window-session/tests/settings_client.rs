@@ -475,6 +475,24 @@ fn contrast_maps_to_the_contrast_theme_and_back() {
 }
 
 #[test]
+fn theme_changes_preserve_disabled_motion_until_an_explicit_toggle() {
+    use nieuw_os_settings_core::Motion;
+
+    let initial = proto::defaults().with_motion(Motion::None);
+    let mut shell = connected(COMMITTED, encode(initial));
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_ne!(set.value, encode(initial));
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+
+    click_motion(&mut shell);
+    let (set, _) = request(&mut shell);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Normal);
+}
+
+#[test]
 fn accessibility_changes_preserve_the_stored_base_theme() {
     for (base, contrast) in [
         (RecordTheme::Light, Contrast::High),
@@ -521,9 +539,10 @@ fn orbit_keyboard_finds_settings_but_only_an_explicit_change_can_write() {
         }
         assert_eq!(shell.page(), Page::Settings);
         assert_eq!(shell.settings().category(), 8);
+        assert!(!shell.reduced_motion);
         assert_eq!(
             shell.controls(w, h, s)[shell.focus()].unwrap().label,
-            UI.accessibility
+            UI.reduce
         );
         assert!(shell.query().is_empty() && shell.keyboard(w, h, s).is_none());
         assert!(shell.take_settings_request().is_none());
