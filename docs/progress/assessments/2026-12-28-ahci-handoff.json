@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "9c1f5d6c4964c95ff443f11df5767287896e45fd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-handoff",
+  "task": "Observe AHCI firmware handoff flags without changing controller state",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic register tests cover handoff flags. QEMU ICH9 exercises the older version path. No kernel mapping, ownership transfer or hardware acceptance."
+}
