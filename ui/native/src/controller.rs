@@ -3134,13 +3134,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.dismiss_document_menu();
                 return self.invalidate();
             }
-            Enter | KeypadEnter if press => {
-                return self.activate_menu_item(self.document_menu.unwrap().selected);
-            }
             Up | Left => true,
             Down | Right => false,
             Tab => mods.shift(),
             _ if !press || mods.control() || mods.alt() || mods.super_key() => return Ok(()),
+            Enter | KeypadEnter if !mods.shift() => {
+                return self.activate_menu_item(self.document_menu.unwrap().selected);
+            }
             Home | End => event.key == End,
             key => {
                 let Some(byte) = us_character(key, true, false) else {

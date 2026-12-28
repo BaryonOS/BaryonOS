@@ -1775,3 +1775,54 @@ fn a_copy_of_a_table_opens_in_sheets_too() {
         assert_eq!(grants(host)[0].0, 2);
     });
 }
+
+#[test]
+fn modified_enter_does_not_confirm_the_selected_delete_action() {
+    use PhysicalKey::*;
+    scenario(EditMode::ReadWrite, |host, ui| {
+        let mut sequence = 0;
+        for code in [Menu, End, Up] {
+            send(ui, &mut sequence, key(code, false, false));
+        }
+        let before = state(ui);
+        let sends = host.borrow().sends;
+        assert_eq!(ui.view().document_menu.unwrap().selected, 4);
+        for code in [Enter, KeypadEnter] {
+            for modifiers in [
+                KeyboardModifiers {
+                    left_control: true,
+                    ..Default::default()
+                },
+                KeyboardModifiers {
+                    left_shift: true,
+                    ..Default::default()
+                },
+                KeyboardModifiers {
+                    left_alt: true,
+                    ..Default::default()
+                },
+                KeyboardModifiers {
+                    left_super: true,
+                    ..Default::default()
+                },
+            ] {
+                send(
+                    ui,
+                    &mut sequence,
+                    Event::Key(KeyboardEvent {
+                        key: code,
+                        action: KeyAction::Press,
+                        modifiers,
+                    }),
+                );
+                send(ui, &mut sequence, key_action(code, KeyAction::Release));
+                assert_eq!(host.borrow().sends, sends);
+                assert_eq!(state(ui), before);
+                assert_eq!(ui.view().document_menu.unwrap().selected, 4);
+            }
+        }
+        send(ui, &mut sequence, key(Enter, false, false));
+        assert!(ui.view().document_menu.is_none());
+        assert!(host.borrow().sends > sends);
+    });
+}
