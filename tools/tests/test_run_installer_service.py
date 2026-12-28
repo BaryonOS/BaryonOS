@@ -241,7 +241,7 @@ class InstalledDisk(unittest.TestCase):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
-            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True):
+            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix=""):
                 content = bytearray(60 * 512)
                 content[13 * 512] = token
                 release = bytearray(manifest)
@@ -251,17 +251,19 @@ class InstalledDisk(unittest.TestCase):
                 if preseed:
                     content[31 * 512:40 * 512] = expected
                 path.write_bytes(content)
-                seen = []
+                seen, retained = [], {}
 
                 def boot(name, check, *, with_medium):
                     self.assertFalse(with_medium)
                     seen.append(check.keywords["erase"])
+                    self.assertNotIn(name, retained, "a later start would overwrite an earlier log")
+                    retained[name] = f"start-{name}-serial.txt"
                     with path.open("r+b") as file:
                         file.seek(13 * 512)
                         file.write(bytes(512))
                         file.seek(50 * 512)
                         file.write(b"data")
-                        if name == "disk" and install:
+                        if name == prefix + "disk" and install:
                             file.seek(31 * 512)
                             file.write(expected)
                         if change is not None and name == on:
@@ -269,12 +271,22 @@ class InstalledDisk(unittest.TestCase):
                             file.write(b"x")
 
                 one.start.side_effect = boot
-                runner.first_starts(one, layout)
+                if prefix:
+                    runner.first_starts(one, layout, prefix=prefix)
+                else:
+                    runner.first_starts(one, layout)
                 self.assertEqual(seen, [token, False])
+                self.assertEqual(list(retained), [prefix + "disk", prefix + "disk-again"])
+                if prefix:
+                    runner.first_starts(one, layout)
+                    self.assertEqual(list(retained.values()), ["start-token-ready-disk-serial.txt",
+                                     "start-token-ready-disk-again-serial.txt", "start-disk-serial.txt",
+                                     "start-disk-again-serial.txt"])
 
             starts()
             starts(token=False)
             starts(preseed=True)
+            starts(prefix="token-ready-")
             for name in ("disk", "disk-again"):
                 for position in (13 * 512 - 1, 14 * 512 - 1, 14 * 512, 16 * 512,
                                  31 * 512, 38 * 512, 40 * 512 - 1, 40 * 512, 52 * 512):
@@ -314,9 +326,10 @@ class InstalledDisk(unittest.TestCase):
                 unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_1_MANIFEST", 40):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(target=path)
-            def provision(given, plan):
+            def provision(given, plan, *, prefix):
                 self.assertIs(given, one)
                 self.assertIs(plan, layout)
+                self.assertEqual(prefix, "token-ready-")
                 self.assertEqual(path.read_bytes(), content)
                 changed = bytearray(expected)
                 changed[token:token + 512] = bytes(512)
@@ -324,7 +337,7 @@ class InstalledDisk(unittest.TestCase):
             path.write_bytes(content)
             with unittest.mock.patch.object(runner, "first_starts", side_effect=provision) as start:
                 offset, backup = runner.prepare_token_fault(one, layout)
-                start.assert_called_once_with(one, layout)
+                start.assert_called_once_with(one, layout, prefix="token-ready-")
             quarantined = bytearray(expected)
             quarantined[recovery] ^= 1
             self.assertEqual(path.read_bytes(), quarantined)
@@ -338,7 +351,7 @@ class InstalledDisk(unittest.TestCase):
             changed[token:token + 512] = bytes(512)
             changed[other] = 1
             path.write_bytes(content)
-            with unittest.mock.patch.object(runner, "first_starts", side_effect=lambda *_: path.write_bytes(changed)):
+            with unittest.mock.patch.object(runner, "first_starts", side_effect=lambda *_, **__: path.write_bytes(changed)):
                 with self.assertRaisesRegex(ValueError, "another recovery"):
                     runner.prepare_token_fault(one, layout)
             self.assertEqual(path.read_bytes(), changed)

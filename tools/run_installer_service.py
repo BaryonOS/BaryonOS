@@ -472,7 +472,7 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def first_starts(one: Bench, layout: dict) -> None:
+def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
     """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
     if not layout["token"]:
         raise ValueError("the installed disk has no token")
@@ -506,6 +506,7 @@ def first_starts(one: Bench, layout: dict) -> None:
     # A failed flush can leave the preceding zero write visible on retry.
     erase, wanted = checked()
     for name in ("disk", "disk-again"):
+        name = prefix + name
         one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
         erase = False
         with one.target.open("rb") as file:
@@ -521,7 +522,7 @@ def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
         original = install_disk._read(file, token)
     if not any(original):
         raise ValueError("the token-fault fixture has no token")
-    first_starts(one, layout)
+    first_starts(one, layout, prefix="token-ready-")
     # Recovery writes must finish before an all-flush fault targets kernel erasure.
     with one.target.open("r+b") as file:
         if any(install_disk._read(file, token)):
