@@ -3,7 +3,7 @@ use install_plan::{execute_allowed, wire::Place, Classification, DiskEntry, Disk
 use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::install::{
-    render::{fits, view, Kind},
+    render::{fits, installer_scale, view, Kind},
     text, Cannot, Control, Drive, Failure, Installer, Left, Message, Name, Progress, Reason,
     Request, Screen, Stage, Stopped, Why, STAGES, TAG,
 };
@@ -745,11 +745,13 @@ fn everything_fits_and_every_control_can_be_reached() {
         (640, 480, 1),
         (800, 500, 1),
         (1280, 720, 1),
+        (1920, 1080, 1),
         (1600, 1000, 2),
         (2560, 1440, 2),
     ] {
+        let effective = installer_scale(width, height, scale);
         for (index, mut installer) in every_screen().into_iter().enumerate() {
-            installer.set_fits(fits(height, scale));
+            installer.set_fits(fits(height, effective));
             let view = view(&installer, width, height, scale).unwrap();
             let (mut buttons, mut card) = (Vec::new(), Rect::default());
             view.items(&mut |item| {
@@ -768,8 +770,11 @@ fn everything_fits_and_every_control_can_be_reached() {
                     if matches!(control, Control::Drive(_)) {
                         assert!(card.contains(r.x, r.y), "{at}");
                     }
-                    assert!(r.width >= 24 * scale && r.height >= 24 * scale, "{at}");
-                    let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+                    assert!(
+                        r.width >= 24 * effective && r.height >= 24 * effective,
+                        "{at}"
+                    );
+                    let font = Font::new(Size::Body, Weight::Semibold, effective == 2);
                     assert!(font.measure(item.text) < r.width, "{at}");
                     buttons.push((control, r));
                 }
@@ -785,10 +790,36 @@ fn everything_fits_and_every_control_can_be_reached() {
             assert_eq!(shown, model, "screen {index}");
             for (n, a) in buttons.iter().enumerate() {
                 assert!(buttons[n + 1..].iter().all(|b| !a.1.intersects(b.1)));
+                let (control, r) = *a;
+                let hit = view.hit(r.x + (r.width / 2) as i32, r.y + (r.height / 2) as i32);
+                assert_eq!(hit, Some(control), "screen {index} {width}x{height}");
             }
         }
     }
     assert!(view(&Installer::new(), 320, 240, 1).is_none());
+}
+
+#[test]
+fn automatic_full_hd_matches_explicit_double_scale_on_every_screen() {
+    assert_eq!(installer_scale(1280, 720, 1), 1);
+    assert_eq!(installer_scale(1920, 1080, 1), 2);
+    assert_eq!(installer_scale(1920, 1080, 2), 2);
+    for (index, mut installer) in every_screen().into_iter().enumerate() {
+        installer.set_fits(fits(1080, 2));
+        let layout = |scale| {
+            let mut rows = Vec::new();
+            view(&installer, 1920, 1080, scale)
+                .unwrap()
+                .items(&mut |item| {
+                    rows.push((item.kind, item.bounds, item.text.to_owned()));
+                });
+            rows
+        };
+        assert_eq!(layout(1), layout(2), "screen {index}");
+        for invalid in [0, 3, u32::MAX] {
+            assert!(view(&installer, 1920, 1080, invalid).is_none());
+        }
+    }
 }
 
 #[test]
