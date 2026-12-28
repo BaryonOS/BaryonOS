@@ -1015,6 +1015,14 @@ fn the_selected_formula_marks_only_direct_local_references_without_covering_valu
 fn the_complete_formula_stands_above_unambiguous_names() {
     for (head, formula, reading) in [
         ("Units,Rate", "=A2*B2", "Units × Rate"),
+        ("Units,Rate", "=(A2+B2)*A2", "(Units + Rate) × Units"),
+        ("X,Y", "=$A$2/(b2-A2)", "X ÷ (Y - X)"),
+        ("X,Y", "=A2+B2*A2", "X + Y × X"),
+        ("X,Y", "=A2+B2*A3", ""),
+        ("X,Y", "=(A2+B2)*2", ""),
+        ("X,Y", "=A2+SUM(B2:B3)", ""),
+        ("X,Y", "=A2+-B2", ""),
+        ("Quantity,Discount", "=(A2+B2)*(A2+B2)", ""),
         ("Units,Rate", "=$b$2 - a2", "Rate - Units"),
         ("Units,Rate", "=A3+B2", ""),
         ("Units,units", "=A2+B2", ""),
