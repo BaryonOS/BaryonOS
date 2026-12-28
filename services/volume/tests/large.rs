@@ -65,6 +65,29 @@ fn read(
     Ok(content)
 }
 
+#[test]
+fn missing_new_volume_id_refuses_creation_before_writes_but_preserves_existing_volumes() {
+    for existing in [false, true] {
+        let mut disk = Sparse::default();
+        if existing {
+            let mut store = volume_core::store::Store::EMPTY;
+            store.create(&mut disk, SMALL, VOLUME).unwrap();
+        }
+        let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+        assert_eq!(service.mount_large(&mut disk, SMALL, [0; 16]), Ok(false));
+        let before = disk.changes;
+        let mut person = client(&mut service, &mut disk, 0, 100);
+        let result = save(&mut person, 0, 0, 4);
+        if existing {
+            assert_eq!(result, Ok(1));
+            assert_eq!(read(&mut person, 0, 1, 4), Ok(vec![0; 4]));
+        } else {
+            assert_eq!(result, Err(Status::Invalid));
+            assert_eq!(disk.changes, before);
+        }
+    }
+}
+
 /// Sends every request to a small and a large volume and compares the answers.
 struct Both<'a> {
     small: &'a mut Service,
