@@ -201,14 +201,7 @@ pub(super) fn reopened(s: &State, slot: usize) {
             let handles = words.map(|at| word(s, slot, at));
             *held = (slot, handles);
             put(s, slot, 32, epoch);
-            publish_link(
-                s,
-                slot,
-                base,
-                handles,
-                2 * (epoch - 1),
-                peer,
-            );
+            publish_link(s, slot, base, handles, 2 * (epoch - 1), peer);
             return;
         }
     }

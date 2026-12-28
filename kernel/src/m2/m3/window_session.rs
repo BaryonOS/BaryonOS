@@ -1697,8 +1697,10 @@ pub(super) fn poll(s: &mut State) {
             let started = word(s, INIT, 440);
             let completed = word(s, INIT, 480);
             let bound = word(s, INIT, 432);
-            if mask != r.last_mask || started != r.last_started
-                || completed != r.last_recovery || bound != r.last_bound
+            if mask != r.last_mask
+                || started != r.last_started
+                || completed != r.last_recovery
+                || bound != r.last_bound
             {
                 runtime().last_mask = mask;
                 runtime().last_started = started;
