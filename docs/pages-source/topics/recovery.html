@@ -18,13 +18,16 @@
 <h2>What is being tested?</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> These parts passed tests with deliberately caused failures in a virtual machine. They do not count as accepted roadmap results yet.</p>
 <ul>
-  <li><strong>Network service.</strong> A network service that ended because of a fault was replaced while the desktop session continued. When the limit on attempts was reached, the network stayed off and the session continued offline.</li>
   <li><strong>Display and input.</strong> When one of the two input services ended, it was replaced together with the display service. The running applications continued.</li>
   <li><strong>Automatic restart.</strong> After a fatal failure or a system that stopped responding, the machine restarted by itself. When the same system image kept failing, the loader started a second, separately signed test image from the recovery slot. Without such an image, the machine stayed stopped after the next failure. The test image was an ordinary desktop, not the planned recovery environment.</li>
   <li><strong>Failure log.</strong> The system keeps a log of service and session failures that remains after a restart. It has at most 40 entries. An entry records times and the length of the session. It contains no content, file name, address or identity of the device or user, and nothing is sent from the device.</li>
   <li><strong>Applications that do not respond.</strong> Such an application no longer holds up the replacement of the display service or the start of a session.</li>
 </ul>
 <p>There are known limits. A system service that keeps running but no longer responds is not replaced yet. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded. If the settings service itself fails, later failures in that session are not recorded. A failure that stops the machine can be missing from the log if the power is then lost. The system does not yet tell the user that an application has stopped responding. The restart limit and the detection of a system that has stopped responding have not been tested on physical hardware, where they may not work.</p>
+
+<h3>What if the network service stops during an upload?</h3>
+<p>In the virtual machine the desktop session stayed open. After a single fault the replacement service obtained a network address again. After repeated faults the system stopped retrying, showed which service was off and continued offline.</p>
+<p>Getting an address back tells you nothing about the last part of your file. The test did not send a file or check what the recipient received. <a href="https://github.com/BaryonOS/BaryonOS/blob/6916c85d021c38b7072661252eb32207e6ec78f4/tools/run_window_session_net.py#L635-L682">How the test checks recovery</a></p>
 
 <h2>What has been demonstrated?</h2>
 <p>Separate parts have passed their acceptance checks in a virtual machine:</p>
