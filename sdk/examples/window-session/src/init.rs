@@ -261,7 +261,7 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
     let mut boot = read();
     #[cfg(feature = "project-keys")]
-    let mut projects = projects::Projects::start();
+    let mut projects: Option<projects::Projects> = None;
     #[cfg(feature = "installer-test")]
     let mut install = installer_test::Test::default();
     #[cfg(feature = "document-apps")]
@@ -375,7 +375,7 @@ fn run() -> ! {
                 continue;
             }
             #[cfg(feature = "project-keys")]
-            if projects.take(&m) {
+            if projects.as_mut().is_some_and(|p| p.take(&m)) {
                 continue;
             }
             let index = boot.pids[..boot.app_count + 3]
@@ -619,6 +619,11 @@ fn run() -> ! {
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
         let display_ready = mask & group == group;
         if !running && !recovering && display_ready && storage_ready {
+            // Restoring project keys is itself a volume request.
+            #[cfg(feature = "project-keys")]
+            {
+                projects = Some(projects::Projects::start());
+            }
             for app in &boot.apps[..boot.app_count] {
                 let _ = send_once(*app, &[2]);
             }
