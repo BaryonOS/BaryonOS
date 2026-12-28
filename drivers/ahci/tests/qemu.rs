@@ -1,5 +1,6 @@
 //! Host-prepared descriptors in a virtual HBA, not a native guest driver.
 //! CPU stopped, no network/host devices; only a newly created synthetic disk.
+#![cfg(unix)]
 use baryon_os_ahci::command::{self, Descriptor, Layout, Range};
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};

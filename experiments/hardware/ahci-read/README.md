@@ -13,7 +13,7 @@ IDENTIFY word 106 is deliberately refused instead of assuming legacy 512-byte se
 ATAPI, non-LBA48, unsupported sizes and malformed checksummed responses are
 refused. Serial, model and firmware fields are never returned.
 
-The ignored Rust qtest uses a new Q35 virtual machine with its sole ICH9 AHCI
+The ignored Unix-host Rust qtest uses a new Q35 virtual machine with its sole ICH9 AHCI
 at 00:1f.2, CPU stopped, no network/host devices and a fresh synthetic eight MiB
 disk. BAR5 sizing occurs with decoding disabled. Dedicated guest RAM pages at
 0x100000–0x103fff hold command list, received FIS, table and data. The host submits
@@ -30,7 +30,8 @@ cargo +1.100.0 test --locked --offline -p baryon-os-ahci
 AHCI_TEST_QEMU=/path/to/qemu-system-x86_64 cargo +1.100.0 test --locked --offline -p baryon-os-ahci --test qemu -- --ignored --nocapture
 ```
 
-The runtime test uses 512-byte logical sectors. QEMU 11.2.0 ide-hd refuses 4096:
+The runtime test passed with 512-byte logical sectors on QEMU 10.2.1 and 11.2.0.
+QEMU 11.2.0 ide-hd refuses 4096:
 its required discard granularity must both be 512 and a multiple of logical size.
 4096-byte logical-sector execution is therefore **NOT RUN**; host parser/encoding
 tests cover that geometry. The synthetic backend is writable because ide-hd
