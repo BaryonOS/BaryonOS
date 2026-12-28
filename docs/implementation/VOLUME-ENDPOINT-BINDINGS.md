@@ -530,11 +530,25 @@ to 984, the settings service at 200 to 224.
 | 976 | the handle to send to it |
 | 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
 
-The kernel publishes the initial link before the clients run. Files and Sheets
-can therefore confirm the open table in epoch 1, before the first replacement.
+Before the clients run, the kernel records the handles after all manifest links
+are final and publishes a pending descriptor: process number 0 with the retained
+handles. It publishes the process number only when the storage service reaches
+its receive loop. A failed mount can reach the existing refusal-only loop without
+making volume data available. Init waits for this publication before releasing
+the initial document clients; display readiness alone does not release them.
+Settings also defers volume transport while the configured link is pending.
+Files and Sheets can then confirm the open table in epoch 1, before the first
+replacement. A reopened document client is refused while the service is not
+receiving. Publication uses the kernel's retained handles, not later startup-page
+contents supplied by a client.
 The epoch of the new service is half the number of the change plus 1, so a request
-for an older service is refused. When the last attempt failed, process number and
-handles are 0 or closed: nothing stores until the next start.
+for an older service is refused. When the last attempt failed, the kernel closes
+the old handles and publishes process number and both handles as 0. This terminal
+offline descriptor lets init finish its existing offline startup instead of
+waiting for a mount that will not finish. An empty stable descriptor does not
+require a storage wait; a partial or changing descriptor does. Descriptor-free
+test profiles retain their existing bootstrap path. Nothing stores through a
+closed link until the next start.
 
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
