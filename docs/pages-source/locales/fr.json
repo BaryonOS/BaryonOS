@@ -2148,8 +2148,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS propose de regrouper une note et un texte. Vous voyez pourquoi et pouvez refuser la proposition.",
-      "source": "30b256c0",
+      "text": "Vous avez ouvert un document depuis une note et placé les deux fenêtres côte à côte. Baryon OS vous propose donc de les afficher ensemble. Vous pouvez refuser.",
+      "source": "fe7a11ec",
       "status": "ai-verified"
     },
     "study.resume": {

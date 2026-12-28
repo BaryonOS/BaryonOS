@@ -2148,8 +2148,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS propone mantener juntos una nota y un texto. Puedes ver el motivo y rechazar la propuesta.",
-      "source": "30b256c0",
+      "text": "Abriste un documento desde una nota y colocaste las dos ventanas una al lado de la otra. Por eso Baryon OS te propone mostrarlas juntas. Puedes rechazar la propuesta.",
+      "source": "fe7a11ec",
       "status": "ai-verified"
     },
     "study.resume": {

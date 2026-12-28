@@ -2148,8 +2148,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS stelt voor om een notitie en een tekst bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen.",
-      "source": "30b256c0",
+      "text": "Je opende een document vanuit een notitie en zette de twee vensters naast elkaar. Daarom stelt Baryon OS voor ze samen te tonen. Je kunt het voorstel afwijzen.",
+      "source": "fe7a11ec",
       "status": "ai-verified"
     },
     "study.resume": {

@@ -2138,7 +2138,7 @@
       "critical": false
     },
     "study.windows": {
-      "text": "Baryon OS suggests keeping a note and a text together. You can see why and decline the suggestion.",
+      "text": "You opened a document from a note and placed the two windows side by side. That’s why Baryon OS suggests showing them together. You can decline.",
       "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
       "critical": false
     },

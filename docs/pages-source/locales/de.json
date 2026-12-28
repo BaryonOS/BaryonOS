@@ -2148,8 +2148,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS schlägt vor, eine Notiz und einen Text zusammenzuhalten. Du siehst die Begründung und kannst den Vorschlag ablehnen.",
-      "source": "30b256c0",
+      "text": "Du hast aus einer Notiz heraus ein Dokument geöffnet und beide Fenster nebeneinander angeordnet. Deshalb schlägt Baryon OS vor, sie zusammen anzuzeigen. Du kannst den Vorschlag ablehnen.",
+      "source": "fe7a11ec",
       "status": "ai-verified"
     },
     "study.resume": {
