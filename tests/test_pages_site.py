@@ -136,7 +136,9 @@ class PagesSiteTests(unittest.TestCase):
                 for section in ("day", "assistant", "resume", "gravity"):
                     self.assertIn(f'id="{section}"', activities)
                 for year in (2031, 2036, 2051):
-                    self.assertIn(f'id="y{year}"', examples)
+                    self.assertIn(f'id="y{year}"', article)
+                    self.assertIn(f'id="example-{year}"', examples)
+                    self.assertIn(f'href="#y{year}"', activities)
 
     def test_homepage_story_works_without_scripts(self):
         """What you can choose is made of ordinary choices, one of each already made."""

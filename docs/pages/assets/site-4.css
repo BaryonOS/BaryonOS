@@ -3751,13 +3751,13 @@ main {
   .sink {
     height: 36svh !important;
   }
-  :is(#y2036, #see) .say {
+  :is(#example-2036, #see) .say {
     display: contents;
   }
-  :is(#y2036, #see) .say > :is(.label, .fold) {
+  :is(#example-2036, #see) .say > :is(.label, .fold) {
     order: 3;
   }
-  :is(#y2036, #see) .wrap {
+  :is(#example-2036, #see) .wrap {
     gap: 16px;
   }
 }
@@ -3775,7 +3775,7 @@ main {
   background: color-mix(in srgb, var(--solid) 90%, transparent);
 }
 @media (max-width: 47.5em) {
-  :is(#y2036, #see) .say > .label {
+  :is(#example-2036, #see) .say > .label {
     margin-top: 54px;
     position: relative;
     z-index: 1;
@@ -4693,7 +4693,7 @@ main {
 @media (max-width: 47.5em) {
   .open .label,
   #see .say > .label,
-  #y2036 .say > .label {
+  #example-2036 .say > .label {
     width: fit-content;
     padding: 5px 14px 5px 10px;
     border-radius: 12px;
