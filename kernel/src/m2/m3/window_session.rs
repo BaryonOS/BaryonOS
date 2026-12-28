@@ -71,6 +71,7 @@ pub(super) fn keys_ended(s: &State) {
 pub(super) mod silence;
 #[path = "window_volume.rs"]
 mod volume;
+pub(super) use volume::select_volume;
 
 const INIT: usize = 0;
 const KEY: usize = 1;
@@ -498,9 +499,9 @@ fn storage(s: &State) {
     // the data partition. Without a range that can be trusted there is no grant,
     // so the service reports no storage and no process can reach the disk.
     let disk = crate::m2::disk();
-    let start = disk.volume_start(m5::confirmed_drive(), 4 + volume::SECTORS);
+    let data = disk.volume_range(m5::confirmed_drive(), 4 + volume::SECTORS);
     if disk != BootDisk::Unavailable {
-        serial::write(match (disk, start) {
+        serial::write(match (disk, data) {
             (_, Some(_)) => b"DISK:CAPTURED\n",
             // The loader has written its reason.
             (BootDisk::Rejected, None) => b"DISK:REJECTED\n",
@@ -508,7 +509,7 @@ fn storage(s: &State) {
             _ => b"DISK:REJECTED:MISMATCH\n",
         });
     }
-    volume::link(s, start, 1);
+    volume::link(s, data, 1);
     let [key, volume, app] = [KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
     let e = m4::engine();
     let entropy = e.create_entropy(key).unwrap();

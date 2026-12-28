@@ -2791,7 +2791,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
-            || cfg!(feature = "native-window-session") && number == 0x53
+            || cfg!(feature = "native-window-session") && matches!(number, 0x53 | 0x55)
             || cfg!(feature = "native-window-session-installer") && number == 0x54;
         #[cfg(feature = "native-system-clock")]
         let supervisor_call = supervisor_call || number == 0x73;
@@ -2817,8 +2817,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "native-window-session")]
-        if number == 0x53 {
-            let (rax, rdx) = window_session::restart(state, current, args);
+        if matches!(number, 0x53 | 0x55) {
+            let (rax, rdx) = if number == 0x53 {
+                window_session::restart(state, current, args)
+            } else {
+                match window_session::select_volume(state, current, args) {
+                    Ok(handle) => (0, handle),
+                    Err(code) => (code, 0),
+                }
+            };
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }

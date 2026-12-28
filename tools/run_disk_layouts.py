@@ -30,10 +30,11 @@ import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
+from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
-from soak_check import soak_check
+from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
 
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
@@ -283,12 +284,71 @@ def outside(path: Path, *excluded: tuple[int, int]) -> str:
     return result.hexdigest()
 
 
+def partition_scope(data: tuple[int, int]) -> int:
+    # The fixture creates a blank installed partition. Never let a header
+    # written by the guest choose the bytes exempted from the outside hash.
+    first, count = data
+    return count - volume_disk.FIRST if first and count >= 64 * 2048 else SCOPE
+
+
+def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) -> dict:
+    """Strict check of a clean installed note. A torn copy is a failure here."""
+    import volume_pages
+    import volume_records
+
+    v = volume_disk
+    sectors = partition_scope(data)
+
+    def read(first: int, count: int) -> bytes:
+        if first < 0 or count <= 0 or first + count > sectors:
+            raise ValueError("read outside the installed partition")
+        return install_disk._read(file, data[0] + v.FIRST + first, count)
+
+    # The private domains, their content and both extensions retain the v5 layout.
+    fixed = read(0, v.VOLUME_SECTORS_V5)
+    if any(fixed[v.TABLE_SECTORS * SECTOR:v.DATA_START * SECTOR]):
+        raise ValueError("the former second table is not empty")
+    copies = []
+    for slot in range(2):
+        base = 0 if slot == 0 else v.DATA_START + 512 * v.CHUNK_SECTORS
+        raw = read(base, v.TABLE_SECTORS)
+        table = [raw[i:i + SECTOR] for i in range(0, len(raw), SECTOR)]
+        for index in range(v.TABLE_SECTORS, v.copy_sectors(v.V5)):
+            at = v.address(slot, index) * SECTOR
+            table.append(fixed[at:at + SECTOR])
+        header = table[0][v.PROJECT_CLOCK_END:v.PROJECT_CLOCK_END + 36]
+        copies.append((v.decode_table(slot, table, paged=True), header, table[2:18]))
+    (older, old_header, old_root), (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
+    if (older["generation"] + 1 != current["generation"] or header[:24] != old_header[:24]
+            or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
+        raise ValueError("inconsistent partition roots")
+    volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
+    pages, allocated, content, blocks = volume_pages.pages(read, sectors, current["generation"], header, root)
+    objects = v.decode_contents(fixed, current, range(v.V5_OBJECTS))
+    objects[:v.PER_DOMAIN] = volume_records.records(
+        read, pages, allocated, content, blocks, current["clocks"][0], header[:16])
+    note = objects[0]
+    if (bytes.fromhex(note["versions"][0]["content_hex"]) != text or
+            note["revision"] != (1 if previous is None else previous["objects"][0]["revision"] + 1)):
+        raise ValueError("unexpected installed note or revision")
+    state = check_commits(dict(generation=current["generation"], objects=objects), previous,
+                          [dict(object=0, length=len(text), content_sum=v.fnv(text))])
+    if previous is not None:
+        old = previous["objects"][0]
+        if (header[:16].hex() != previous["volume"] or state["generation"] <= previous["generation"]
+                or note["created"] != old["created"] or note["modified"] <= old["modified"]
+                or state["objects"][0]["versions"][1:] != old["versions"][:v.HISTORY]):
+            raise ValueError("the installed volume, commit or retained history is inconsistent")
+    state["volume"] = header[:16].hex()
+    return state
+
+
 def volume_baseline(path: Path, data: tuple[int, int]) -> str:
     """Only the granted sectors after the reserved header may change."""
     first, count = data
     if first < 0 or count < volume_disk.FIRST + SCOPE or (first + count) * SECTOR > path.stat().st_size:
         raise ValueError("the volume does not fit the partition")
-    return outside(path, (first + volume_disk.FIRST, SCOPE))
+    return outside(path, (first + volume_disk.FIRST, partition_scope(data)))
 
 
 def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None, text: bytes) -> dict:
@@ -296,6 +356,8 @@ def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None
     if volume_baseline(path, data) != before:
         raise ValueError("a byte outside the volume changed")
     with path.open("rb") as file:
+        if partition_scope(data) != SCOPE:
+            return paged_note(file, data, previous, text)
         if data[0]:
             start = volume_disk.FIRST
             blank = volume_disk.empty_image_bytes(SCOPE)
@@ -316,6 +378,10 @@ class Machine:
 
     def __init__(self, process, serial: Path, control, deadline: float):
         self.process, self.serial, self.control, self.deadline = process, serial, control, deadline
+        # The same machine also drives installer and account tests. Only the
+        # synthetic disk-layout desktop may produce a diagnostic frame.
+        self.layout_diagnostics = False
+        self.phase = "desktop readiness"
 
     def lines(self) -> bytes:
         return self.serial.read_bytes() if self.serial.exists() else b""
@@ -341,6 +407,7 @@ class Machine:
 
     def save(self, number: int, usable: bool = True) -> list[dict]:
         """The first start writes a note; the second finds it by name and adds a letter."""
+        self.phase = "note entry" if number == 1 else "note search and edit"
         if number == 1:
             self.keys("ret")
             self.pause(1)
@@ -355,6 +422,7 @@ class Machine:
             self.keys("end")
             self.keys("x")
         # Resolve only an ambiguous prefix of the marker, not unrelated live lines.
+        self.phase = "pre-save serial check"
         marker = b"SAVE:ACK:"
         before = self.kernel()
         while marker not in before:
@@ -368,9 +436,25 @@ class Machine:
             before = current
         else:
             raise ValueError("the desktop began acknowledging a save before Ctrl+S")
+        self.phase = "Ctrl+S"
         self.keys("ctrl", "s")
         if usable:
-            self.until(lambda: cold.product_acks(self.kernel()))
+            self.phase = "waiting for SAVE:ACK"
+            captured = False
+
+            def acknowledged():
+                nonlocal captured
+                if cold.product_acks(self.kernel()):
+                    return True
+                # QMP shares the boot deadline. After timeout it is too late
+                # to ask for a frame. Never send another key or grant more time.
+                if self.layout_diagnostics and not captured and 0 < self.deadline - time.monotonic() <= 10:
+                    self.control.command("screendump", {"filename": f"pending-save-{number}.ppm"})
+                    captured = True
+                return False
+
+            self.until(acknowledged)
+        self.phase = "post-save serial check"
         self.pause(1 if usable else 5)  # Time for a write that must not come.
         saved = self.kernel()
         if not saved.startswith(before):
@@ -386,6 +470,7 @@ class Machine:
             saved = self.kernel()
         if cold.product_acks(saved, final=True) != acks:
             raise ValueError("save acknowledgements changed before shutdown")
+        self.phase = "F10 and S5 shutdown"
         self.keys("f10")
         self.until(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel())
         self.pause(1)
@@ -429,7 +514,13 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
             deadline = time.monotonic() + timeout
-            yield Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+            machine = Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+            try:
+                yield machine
+            except TimeoutError as error:
+                if not machine.layout_diagnostics:
+                    raise
+                raise TimeoutError(f"start {number}, {machine.phase}: {error}") from error
         finally:
             if process.poll() is None:
                 process.kill()
@@ -462,13 +553,16 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
     with started(directory, number, drives, qemu, timeout, images=images) as machine:
+        machine.layout_diagnostics = True
         if reason in STOPS:
+            machine.phase = "loader refusal"
             machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
         if reason not in STOPS:
             result["acks"], result["status"] = machine.save_and_shutdown(number, bool(target))
+        machine.phase = "write counters and quit"
         result["written"] = written(machine, drives)
         quit_now(machine)
     raw = (directory / f"serial-{number}.txt").read_bytes()
@@ -500,7 +594,15 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
         before = volume_baseline(path, data[target])
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
-        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        try:
+            result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        except TimeoutError:
+            # QEMU has stopped. A missing or partial frame must never mask the timeout.
+            if target:
+                with contextlib.suppress(Exception):
+                    frame = directory / f"pending-save-{number}.ppm"
+                    (directory / "failed-screen.png").write_bytes(encode_png(frame.read_bytes()))
+            raise
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:

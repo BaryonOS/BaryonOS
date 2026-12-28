@@ -304,6 +304,13 @@ pub fn block_flush(device: BlockDevice) -> Result<u64, Error> {
     call(0x43, [device.handle().raw(), 0, 0, 0, 0, 0])
 }
 
+/// Exchange the window volume service's initial read handle for its selected
+/// scope. On success the probe handle is closed. Read-only policy still applies.
+pub fn select_volume(probe: BlockDevice, sectors: u64) -> Result<BlockDevice, Error> {
+    let raw = call(0x55, [probe.handle().raw(), sectors, 0, 0, 0, 0])?;
+    Handle::from_raw(raw).map(BlockDevice::from_handle)
+}
+
 /// S09 O13 syscall 0x44 (native-volume broker only; other profiles answer
 /// ENOSYS): latch every kernel write-latch entry wholly inside this handle's
 /// scope. Needs the WRITE right; no device access; idempotent.

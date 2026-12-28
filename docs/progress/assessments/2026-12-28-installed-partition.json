@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "9fc5760d400fe13fea1d80888c11804ea8e9fe76",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installed-partition-current",
+  "task": "Integrate bounded installed v7 partition storage",
+  "previous_score": 49,
+  "summary": "The partition route retains current allocation identity guards. Prior host and KVM installation/cold-save evidence remains source-bound. Hosted first-save timeouts in four layouts remain unresolved. Added phase reporting and one bounded failed-screen.png via the existing collector, plus a no-value marker when a fresh public volume ID is unavailable. Actionlint,192workflow tests,35layout/installer host tests, strict build and8startgate tests passed. Local matching4M/TCG one-case and3-case single-CPU stress runs retained ACK6/7 andS5 under240s; hosted failure was not reproduced. No entropy fallback, deadline or gate change. No score change."
+}

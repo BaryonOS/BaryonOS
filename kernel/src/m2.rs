@@ -45,7 +45,7 @@ use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
-    boot_disk::{BootDisk, BOOT_DISK_SIZE},
+    boot_disk::{BootDisk, BOOT_DISK_SIZE, VOLUME_ID_OFFSET},
     disk::DISK_OFFSET,
 };
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
@@ -59,6 +59,8 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 /// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
 static mut DISK: BootDisk = BootDisk::Rejected;
+#[cfg(feature = "native-window-session")]
+static mut VOLUME_ID: [u8; 16] = [0; 16];
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -112,6 +114,11 @@ fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
+#[cfg(feature = "native-window-session")]
+pub(crate) fn volume_id() -> [u8; 16] {
+    // SAFETY: As for DISK, only the boot processor writes this before scheduling.
+    unsafe { VOLUME_ID }
+}
 #[cfg(feature = "native-window-session-installer")]
 fn medium() -> Option<Medium> {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
@@ -153,11 +160,14 @@ extern "C" fn run() -> ! {
     };
     #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has
-    // this extension in bounds; any bytes are a valid array. Nothing else runs
-    // yet, and this is the only write of DISK.
+    // both extensions in bounds. Any bytes are valid arrays. Nothing else runs
+    // yet, and this is the only write of DISK and VOLUME_ID.
     unsafe {
         let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; BOOT_DISK_SIZE]).read();
         DISK = BootDisk::decode(&bytes);
+        if matches!(DISK, BootDisk::Captured { .. }) {
+            VOLUME_ID = ((info.bootinfo_start + VOLUME_ID_OFFSET) as *const [u8; 16]).read();
+        }
     }
     #[cfg(feature = "native-window-session-net")]
     let choosing;
