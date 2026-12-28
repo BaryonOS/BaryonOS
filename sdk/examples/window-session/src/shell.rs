@@ -3342,13 +3342,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
         let mut out = [None; 5];
         let mut at = 0;
-        let q = self.query().as_bytes();
-        let matches = |terms: &str| {
-            terms
-                .as_bytes()
-                .windows(q.len())
-                .any(|v| v.eq_ignore_ascii_case(q))
-        };
+        let q = self.query();
+        let matches = |terms: &str| settings::matches(terms, q);
         for (label, terms, icon, action) in [
             (
                 UI.files,
@@ -3381,7 +3376,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 4,
             ),
         ] {
-            if q.is_empty() || matches(terms) {
+            if matches(label) || matches(terms) {
                 out[at] = Some((label, icon, action));
                 at += 1;
             }
@@ -3564,6 +3559,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
         };
+        // A search result opens the page, even if its compact title would
+        // normally toggle the navigation list for the current category.
+        let result = target.is_navigation() && !self.query().is_empty();
         // Opening Settings from Search clears the query. Keep only the control identity.
         let matched = match target {
             SettingTarget::Category(index) => settings::matched_control(index, self.query()),
@@ -3761,6 +3759,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::Shutdown => return Command::Shutdown,
             SettingTarget::Restart => return Command::Restart,
             SettingTarget::Back => self.open(Page::Desktop),
+        }
+        if result {
+            self.settings.show_start();
         }
         Command::None
     }

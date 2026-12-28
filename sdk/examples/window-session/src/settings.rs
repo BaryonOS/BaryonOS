@@ -540,7 +540,7 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
             let name = action_name(label);
             // "Language" also occurs in the page title. Keep partial
             // title matches on the page, but focus the exact action.
-            ((!page && matches(name, query)) || name.eq_ignore_ascii_case(query)).then_some(target)
+            label_matches(name, query, page).then_some(target)
         })
     })
 }
@@ -588,12 +588,68 @@ fn about_matches(query: &str) -> bool {
     .into_iter()
     .any(|label| matches(label, query))
 }
-fn matches(text: &str, query: &str) -> bool {
-    query.is_empty()
-        || text
-            .as_bytes()
-            .windows(query.len())
-            .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+pub(super) fn matches(text: &str, query: &str) -> bool {
+    label_matches(text, query, false)
+}
+
+// The physical search field types ASCII. Match Latin labels without changing
+// what is displayed, the query, or the identity of the selected command.
+fn label_matches(text: &str, query: &str, whole: bool) -> bool {
+    if text.is_ascii() || !query.is_ascii() || query.is_empty() {
+        return if whole {
+            text.eq_ignore_ascii_case(query)
+        } else {
+            query.is_empty()
+                || text
+                    .as_bytes()
+                    .windows(query.len())
+                    .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+        };
+    }
+    let mut keys = text.chars().flat_map(|ch| {
+        let c = match ch {
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă'
+            | 'ą' | 'æ' | 'Æ' => b'a',
+            'ç' | 'Ç' | 'ć' | 'Ċ' | 'ċ' | 'Č' | 'č' => b'c',
+            'đ' | 'Đ' => b'd',
+            'É' | 'È' | 'Ê' | 'Ë' | 'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => {
+                b'e'
+            }
+            'ġ' | 'Ġ' => b'g',
+            'Ħ' | 'ħ' => b'h',
+            'Í' | 'Î' | 'í' | 'î' | 'ï' | 'ī' | 'Į' | 'į' => b'i',
+            'ķ' => b'k',
+            'Ľ' | 'ľ' | 'ł' | 'Ł' => b'l',
+            'ñ' | 'Ñ' | 'ń' | 'ņ' => b'n',
+            'Ö' | 'Ó' | 'ó' | 'õ' | 'ö' | 'ő' | 'ø' | 'Ø' | 'ô' => b'o',
+            'ř' | 'Ř' => b'r',
+            'ß' | 'ś' | 'Š' | 'š' | 'ș' => b's',
+            'ť' | 'ț' => b't',
+            'Ú' | 'Ü' | 'ú' | 'ü' | 'ū' | 'ű' | 'ų' => b'u',
+            'ý' | 'Ý' => b'y',
+            'ź' | 'Ż' | 'ż' | 'Ž' | 'ž' => b'z',
+            c if c.is_ascii() => c as u8,
+            _ => 0xff,
+        };
+        let next = match ch {
+            'ß' => Some(b's'),
+            'æ' | 'Æ' => Some(b'e'),
+            _ => None,
+        };
+        core::iter::once(c).chain(next)
+    });
+    loop {
+        let mut at = keys.clone();
+        if query
+            .bytes()
+            .all(|q| at.next().is_some_and(|k| k.eq_ignore_ascii_case(&q)))
+        {
+            return !whole || at.next().is_none();
+        }
+        if whole || keys.next().is_none() {
+            return false;
+        }
+    }
 }
 
 /// How the mouse buttons and the keys work.
