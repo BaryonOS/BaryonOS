@@ -9,18 +9,26 @@ python3 -B docs/pages-source/build_docs.py --check
 
 The site consists of the files under `docs/pages/`. Keep the chapter summaries and source links current. The project contracts, roadmap and verification receipts remain authoritative for product claims.
 
+For the text enlargement check, use the installed Playwright Test runner with Chromium from the repository root.
+
+```sh
+baryon-playwright test tests/pages_reflow.spec.cjs --output=build/pages-reflow
+```
+
+The check maps requests to the generated files offline, keeps the content security policy in effect and sets Chromium’s default font size to 32 pixels. It checks every generated HTML page at widths of 320, 390, 820 and 1440 CSS pixels. It also checks the page and language menus with the keyboard in each language. Full-page zoom and visual review remain separate checks.
+
 ## The frame and the reading line
 
-Every page has one heading, one reading direction from top to bottom and at most one marked next step (`go1`). The next steps lead from any topic to the page about taking part; tests check that. There are two kinds of page:
+Every page has one heading, one reading direction from top to bottom and at most one marked next step (`go1`). Choose the next step from the question the visitor is likely to ask after reading the page. There are two kinds of page:
 
 - A page whose fragment contains its own `<h1>` is used as it is, inside the shared frame.
-- Any other topic becomes a reading page: the title, one plain opening sentence (`topic.<name>.summary`) and why it matters (`topic.<name>.why`) come from `locales/en.json`, the list of parts is made from its `<h2>` headings (`#part-1`, `#part-2`), and the next step follows the order of the topics.
+- Any other topic becomes a reading page: the title, one plain opening sentence (`topic.<name>.summary`) and why it matters (`topic.<name>.why`) come from `locales/en.json`, the list of parts is made from its `<h2>` headings (`#part-1`, `#part-2`), and the next step comes from the route mapping in `build_docs.py`.
 
 `[[i-lock]]` in a fragment places the symbol `i-lock` from `assets/symbols.svg`. The list of all pages and the language chooser are popovers that work without scripts. The filter in the list of all pages only appears with scripts; it filters on the page and sends nothing. If nothing matches, the page says so and the whole list stays.
 
 Everything must keep working without scripts, with the keyboard only, at 200% text size, from a width of 320 pixels, in light and dark, and with reduced motion. The page asks no other host for anything; the content security policy allows only the site itself.
 
-The site stores nothing until a visitor uses something that needs it: the answer to the language suggestion and the choices made in the examples. The page shows what is stored and can erase it. These values stay in the browser.
+The browser remembers whether the visitor answered the language suggestion. The examples require no stored choices. The colour scheme, contrast and motion follow system preferences.
 
 The origin of every picture is recorded in [PICTURES.md](PICTURES.md).
 
