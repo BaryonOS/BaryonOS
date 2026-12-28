@@ -109,6 +109,8 @@ struct Test {
     others: [u64; 3],
     /// Steps of `ended_app`, and the old right of init on the compositor.
     app: (u8, u64),
+    /// Last locked prerequisite; fixed labels only, emitted solely on failure.
+    locked_wait: &'static [u8],
     /// Tick and processor clock of the first run, to turn clock counts into time.
     clock: (u64, u64),
     save: Save,
@@ -142,6 +144,7 @@ static mut TEST: Test = Test {
     early: false,
     others: [0; 3],
     app: (0, 0),
+    locked_wait: b"NOT_POLLED",
     clock: (0, 0),
     save: Save {
         stage: 0,
@@ -213,19 +216,34 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
     let slot = APPS[CALCULATOR];
     match t.app.0 {
         0 if !dead(s, slot) => {
-            end(s, slot);
+            t.locked_wait = if end(s, slot) {
+                b"CALC_EXIT"
+            } else {
+                b"CALC_WAIT"
+            };
         }
         0 => {
             require(start_app(s, CALCULATOR) == -28, b"GATES_APP_LOCKED");
             require(only(s, INIT, control, transfer), b"GATES_APP_INIT");
+            t.locked_wait = b"COMP_WAIT";
             if end(s, COMP) {
                 t.app = (1, control);
+                t.locked_wait = b"COMP_EXIT";
             }
         }
         1 => {
             let (e, init) = (m4::engine(), s.processes[INIT].pid);
             let new = s.processes[COMP].pid;
-            if dead(s, COMP) || new == t.others[2] || word(s, COMP, 472) != 1 {
+            if dead(s, COMP) {
+                t.locked_wait = b"COMP_DEAD";
+                return false;
+            }
+            if new == t.others[2] {
+                t.locked_wait = b"COMP_OLD";
+                return false;
+            }
+            if word(s, COMP, 472) != 1 {
+                t.locked_wait = b"COMP_BOOTSTRAP";
                 return false;
             }
             require(
@@ -236,6 +254,7 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
             );
             t.others[2] = new;
             t.app.0 = 2;
+            t.locked_wait = b"APP_DONE";
         }
         _ => return true,
     }
@@ -404,6 +423,11 @@ pub(super) fn poll(s: &mut State) {
 // The runner keeps only the first failure line. Include test coordinates, never messages.
 #[cold]
 fn stuck(t: &Test) -> ! {
+    if t.step == Step::Locked {
+        serial::write(b"WINDOW:GATES:LOCKED_WAIT:");
+        serial::write(t.locked_wait);
+        serial::write(b"\n");
+    }
     let step: &[u8] = match t.step {
         Step::Boot => b"BOOT",
         Step::Locked => b"LOCKED",
@@ -840,11 +864,16 @@ fn save(s: &mut State, t: &mut Test) {
 
 /// Gate 1, from the state that every LOCK leaves.
 fn locked(s: &mut State, t: &mut Test) {
+    t.locked_wait = b"ERASURE";
     if !system::erased() {
         return;
     }
     if t.run == NO_FILES && !dead(s, MATERIAL) {
-        end(s, MATERIAL);
+        t.locked_wait = if end(s, MATERIAL) {
+            b"FILES_EXIT"
+        } else {
+            b"FILES_WAIT"
+        };
         return;
     }
     if t.run == APP_RUN && !ended_app(s, t) {
@@ -918,7 +947,10 @@ fn locked(s: &mut State, t: &mut Test) {
     }
     match gate(s, 2, t.epoch) {
         0 => {}
-        -8 if matches!(t.run, 23 | 24) => return,
+        -8 if matches!(t.run, 23 | 24) => {
+            t.locked_wait = b"GATE2_BUSY";
+            return;
+        }
         -7 if t.run == LIMIT_RUN && !t.limited => {
             // A quiet interval resets the counters, never a terminal stop.
             services::forget();
