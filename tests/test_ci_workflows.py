@@ -1323,7 +1323,15 @@ tar() { echo extracted; exit 99; }
         self.assertEqual(account["env"]["CARGO_NET_OFFLINE"], "true")
         command = ('python3 -B -u tools/run_installer_service.py --account --target nvme '
                    '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"')
-        self.assertEqual(account["run"].splitlines(), [command + " --build", command])
+        self.assertEqual(account["run"].splitlines(), [
+            command + " --build", command,
+            'product="$NOS_BUILD_DIR/run/product-boot"',
+            'scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")',
+            'cp -R "$product/esp-installer/." "$scan/"',
+            'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
+            'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+        ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         self.assertLess(steps.index(account), steps.index(upload))
         report = "build/a/run/installer-kernel/account.json"
