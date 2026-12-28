@@ -37,22 +37,29 @@ def check_frame(raw: bytes, *, full_hd: bool = False) -> None:
         raise ValueError("unexpected installer framebuffer size or uniform image")
 
 
-# Captured on the signed desktop (97e2aeedbfbf) at both VM-FR resolutions.
-# Only the fixed-width panels are shared. The surrounding wallpaper varies.
+# The 720p layout retains its original signed desktop references (97e2aeedbfbf).
 PLAN = "d6e3f28c74d125a84404322659f84f352c0ec1946e457f7a0f9fc84707c5d017"
 # The installer medium, empty 34 GB virtual disk, Look again and Back.
 DRIVES = "f6d6b9ea2cb3f6cf0b0f199ce0485a581133d7d245dbe92fae76d98a78ad448a"
 
+# The large layout (H63, 974a74ce8c13) doubles the panel dimensions but renders
+# its own glyphs. Compare the full content width, excluding the wallpaper.
+PLAN_HD = "1d7c63f26daebf9de57d235badd7aea61279e8589e1759d1285d99fa2b1358fd"
+DRIVES_HD = "11548532bfa7d7adb2938e40766d63f9fa08fbbbf68f8fe753a163f2af1c8ed2"
+
 
 def panel_hash(raw: bytes, half_height: int, *, full_hd: bool = False) -> str:
     width, height, pixels = preview.ppm(raw)
+    scale = 2 if full_hd else 1
+    half_height *= scale
     if (width, height) != dimensions(full_hd) or not 0 < half_height <= height // 2:
         raise ValueError("unexpected installer panel dimensions")
-    left = width // 2 - 320
+    panel_width = 640 * scale
+    left = (width - panel_width) // 2
     panel = hashlib.sha256()
     for y in range(height // 2 - half_height, height // 2 + half_height):
         start = (y * width + left) * 3
-        panel.update(pixels[start:start + 640 * 3])
+        panel.update(pixels[start:start + panel_width * 3])
     return panel.hexdigest()
 
 
@@ -72,18 +79,19 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
         machine.until(visible)
         return digest(path)
 
-    initial = capture("plan.ppm", 108, PLAN)
+    plan, drives = (PLAN_HD, DRIVES_HD) if full_hd else (PLAN, DRIVES)
+    initial = capture("plan.ppm", 108, plan)
     # The panel can appear before the guest finishes painting all tiles.
     # Allow the larger frame to settle within the same deadline. Never retry Enter.
     machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
-    if full_hd and capture("settled.ppm", 108, PLAN) != initial:
+    if full_hd and capture("settled.ppm", 108, plan) != initial:
         raise ValueError("installer plan changed before drive inspection")
     machine.keys("tab")
     machine.keys("ret")  # Choose is focused. Never press Enter in the drive list.
-    listing = capture("drives.ppm", 190, DRIVES)
+    listing = capture("drives.ppm", 190, drives)
     machine.pause(install.service.PAUSE_S)
     machine.keys("esc")
-    capture("back.ppm", 108, PLAN, frame=initial)
+    capture("back.ppm", 108, plan, frame=initial)
     return dict(plan_sha256=initial, drives_sha256=listing)
 
 

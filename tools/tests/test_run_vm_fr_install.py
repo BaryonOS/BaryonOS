@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_vm_fr_install import ROOT, PLAN, DRIVES, inspect_drives, check_cancelled, check_frame, check_serial, copy_medium, panel_hash
+from run_vm_fr_install import ROOT, PLAN_HD, DRIVES_HD, inspect_drives, check_cancelled, check_frame, check_serial, copy_medium, panel_hash
 
 STAGES = (
     b"BOOT:INSTALLER_PREVIEW:READY",
@@ -36,7 +36,7 @@ class DriveInspection(unittest.TestCase):
 
             machine.control.command.side_effect = dump
             machine.until.side_effect = lambda visible: self.assertTrue(visible())
-            with patch("run_vm_fr_install.panel_hash", return_value=PLAN):
+            with patch("run_vm_fr_install.panel_hash", return_value=PLAN_HD):
                 with self.assertRaisesRegex(ValueError, "plan changed"):
                     inspect_drives(machine, Path(tmp), full_hd=True)
             machine.keys.assert_not_called()
@@ -58,7 +58,7 @@ class DriveInspection(unittest.TestCase):
 
                 machine.control.command.side_effect = dump
                 machine.until.side_effect = until
-                with patch("run_vm_fr_install.panel_hash", side_effect=[PLAN, PLAN, DRIVES, PLAN, PLAN]):
+                with patch("run_vm_fr_install.panel_hash", side_effect=[PLAN_HD, PLAN_HD, DRIVES_HD, PLAN_HD, PLAN_HD]):
                     if restored:
                         inspect_drives(machine, Path(tmp), full_hd=True)
                         self.assertEqual((Path(tmp) / "back.ppm").read_bytes(), b"plan")
@@ -182,14 +182,14 @@ class StoppedEvidenceTests(unittest.TestCase):
 
 class PanelHashTests(unittest.TestCase):
     def test_hash_covers_only_the_centered_rgb_rows(self):
-        for full_hd, width, height, half, left, top in (
-            (False, 1280, 720, 2, 320, 358),
-            (True, 1920, 1080, 3, 640, 537),
+        for full_hd, width, height, half, left, top, panel_width, rows_count in (
+            (False, 1280, 720, 2, 320, 358, 640, 4),
+            (True, 1920, 1080, 3, 320, 534, 1280, 12),
         ):
             with self.subTest(full_hd=full_hd):
                 header = f"P6\n{width} {height}\n255\n".encode()
-                right, bottom = left + 639, top + 2 * half - 1
-                rows = [bytes((i, 42, 137)) * 640 for i in range(2 * half)]
+                right, bottom = left + panel_width - 1, top + rows_count - 1
+                rows = [bytes((i, 42, 137)) * panel_width for i in range(rows_count)]
                 body = [b"abc" * width] * height
                 for i, row in enumerate(rows):
                     body[top + i] = b"abc" * left + row + b"abc" * left
@@ -208,7 +208,7 @@ class PanelHashTests(unittest.TestCase):
 
                 with self.assertRaises(ValueError):
                     panel_hash(raw, half, full_hd=not full_hd)
-                for invalid in (0, -1, height // 2 + 1):
+                for invalid in (0, -1, (270 if full_hd else 360) + 1):
                     with self.assertRaises(ValueError):
                         panel_hash(raw, invalid, full_hd=full_hd)
                 for bad in (raw[:-1], b"P5" + raw[2:]):
