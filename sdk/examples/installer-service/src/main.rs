@@ -217,7 +217,7 @@ impl Host for Page {
 /// The disk that the kernel gave the right for.
 fn confirmed() -> Option<DiskIdentity> {
     let mut bytes = [0; 64];
-    for (i, part) in bytes.chunks_exact_mut(8).enumerate() {
+    for (i, part) in bytes.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&support::word(IDENTITY + i as u64 * 8).to_le_bytes());
     }
     DiskIdentity::new(bytes.get(..support::word(LENGTH) as usize)?)
@@ -226,7 +226,7 @@ fn confirmed() -> Option<DiskIdentity> {
 /// Goes only to the installed disk: never into a message or a log.
 fn token() -> [u8; 32] {
     let mut token = [0; 32];
-    for (i, part) in token.chunks_exact_mut(8).enumerate() {
+    for (i, part) in token.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&support::word(TOKEN + i as u64 * 8).to_le_bytes());
     }
     token
