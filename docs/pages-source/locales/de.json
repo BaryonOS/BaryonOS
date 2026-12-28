@@ -3163,8 +3163,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS schlägt vor, zwei Fenster zusammen anzuzeigen. Du siehst den Grund und kannst den Vorschlag ablehnen.",
-      "source": "308fb2c8",
+      "text": "Baryon OS schlägt vor, eine Notiz und einen Text zusammenzuhalten. Du siehst die Begründung und kannst den Vorschlag ablehnen.",
+      "source": "30b256c0",
       "status": "ai-verified"
     },
     "study.resume": {
@@ -3390,6 +3390,86 @@
     "study.power": {
       "text": "Entwurf für einen Stromausfall. Der Bildschirm zeigt, was in diesem Beispiel auf der Festplatte steht. Das belegt keine Wiederherstellung auf deinem PC.",
       "source": "c9d57cbd",
+      "status": "ai-verified"
+    },
+    "study.fitTag": {
+      "text": "Deine Prioritäten",
+      "source": "b3cdcc8e",
+      "status": "ai-verified"
+    },
+    "study.fitTitle": {
+      "text": "Könntest du heute schon umsteigen?",
+      "source": "f566ff6c",
+      "status": "ai-verified"
+    },
+    "study.fitLead": {
+      "text": "Kreuze an, was du zuerst prüfen möchtest. Deine Auswahl verschwindet, sobald du die Seite verlässt.",
+      "source": "00282c30",
+      "status": "ai-verified"
+    },
+    "study.fitFiles": {
+      "text": "Meine Dateien öffnen und wieder speichern",
+      "source": "17e3c169",
+      "status": "ai-verified"
+    },
+    "study.fitDevices": {
+      "text": "Meinen Drucker und meinen Bildschirm nutzen",
+      "source": "8f989470",
+      "status": "ai-verified"
+    },
+    "study.fitRecover": {
+      "text": "Meine Arbeit nach einem Fehler wiederherstellen",
+      "source": "16ba1187",
+      "status": "ai-verified"
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS läuft zu Testzwecken in einer virtuellen Maschine. Noch gibt es keine Version, die du für den täglichen Gebrauch auf deinem PC installieren kannst.",
+      "source": "faf75484",
+      "status": "ai-verified"
+    },
+    "study.hardware": {
+      "text": "Hardware prüfen",
+      "source": "32b0d3f0",
+      "status": "ai-verified"
+    },
+    "study.damage": {
+      "text": "Schäden an einer Datei",
+      "source": "1515fbf1",
+      "status": "ai-verified"
+    },
+    "study.narrowTitle": {
+      "text": "Dieselbe Aufgabe auf einem schmaleren Bildschirm",
+      "source": "9dac0ff4",
+      "status": "ai-verified"
+    },
+    "study.narrowLead": {
+      "text": "Vergleiche die Entwürfe für einen breiten und einen schmalen Bildschirm nebeneinander. Wähle ein Bild aus, um es in Originalgröße zu sehen.",
+      "source": "ff11efd3",
+      "status": "ai-verified"
+    },
+    "study.filmTitle": {
+      "text": "Wie kommen die Fenster zusammen?",
+      "source": "f0ce553a",
+      "status": "ai-verified"
+    },
+    "study.filmLead": {
+      "text": "Du siehst, welche beiden Fenster zusammenpassen und warum. Du entscheidest, ob du sie zusammen anzeigen möchtest. Dieses Video zum Entwurf hat keinen Ton und startet erst, wenn du es abspielst.",
+      "source": "b5f238ac",
+      "status": "ai-verified"
+    },
+    "study.graphTitle": {
+      "text": "Von der Formel zum Punkt",
+      "source": "9bb5fa05",
+      "status": "ai-verified"
+    },
+    "study.graph": {
+      "text": "Grafik ausprobieren",
+      "source": "95a66f8f",
+      "status": "ai-verified"
+    },
+    "study.capture": {
+      "text": "Bildschirmfoto des früheren Tests ansehen",
+      "source": "0f6359a5",
       "status": "ai-verified"
     }
   }

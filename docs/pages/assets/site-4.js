@@ -489,6 +489,13 @@ if (plot) {
   point(slider.valueAsNumber);
 }
 
+const priorities = $("[data-priorities]");
+if (priorities) {
+  window.addEventListener("pagehide", () => {
+    for (const task of all("input", priorities)) task.checked = false;
+  });
+}
+
 const travel = $("[data-travel]");
 if (travel) {
   const sources = all("input", travel), [show, skip] = all("button", travel);

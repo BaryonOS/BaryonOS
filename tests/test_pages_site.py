@@ -122,6 +122,22 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertEqual(route, "/contribute/")
 
+    def test_switching_and_design_routes(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                docs = SITE / prefix / "docs"
+                fit = self.pages[docs / "fit/index.html"]
+                tasks = fit.split("data-priorities>", 1)[1].split("</div>", 1)[0]
+                self.assertEqual(tasks.count('<input type="checkbox" autocomplete="off">'), 3)
+                for target in ("hardware/", "byuf/#check-parts"):
+                    self.assertIn(f'href="/{prefix + "/" if prefix else ""}docs/{target}"', fit)
+                design = self.pages[docs / "design/index.html"]
+                self.assertLess(design.index("study-windows-small.webp"), design.index("<video"))
+                self.assertNotIn("autoplay", design.split("<video", 1)[1].split(">", 1)[0])
+                self.assertIn("h16-graph-390-donker.webp", design)
+                self.assertIn("/docs/functions/#graph", design)
+                self.assertIn("/docs/testing/#example-2", design)
+
     def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
@@ -403,7 +419,7 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=12", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=13", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     scripts = [f"search{suffix}.js"]

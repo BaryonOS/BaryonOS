@@ -3163,8 +3163,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS propose de regrouper deux fenêtres. Vous pouvez voir pourquoi et refuser.",
-      "source": "308fb2c8",
+      "text": "Baryon OS propose de regrouper une note et un texte. Vous voyez pourquoi et pouvez refuser la proposition.",
+      "source": "30b256c0",
       "status": "ai-verified"
     },
     "study.resume": {
@@ -3390,6 +3390,86 @@
     "study.power": {
       "text": "Maquette après une coupure de courant. L’écran décrit ce que contient le disque dans cet exemple. La récupération sur votre PC reste à vérifier.",
       "source": "c9d57cbd",
+      "status": "ai-verified"
+    },
+    "study.fitTag": {
+      "text": "Vos priorités",
+      "source": "b3cdcc8e",
+      "status": "ai-verified"
+    },
+    "study.fitTitle": {
+      "text": "Pourriez-vous changer de système dès aujourd’hui ?",
+      "source": "f566ff6c",
+      "status": "ai-verified"
+    },
+    "study.fitLead": {
+      "text": "Cochez ce que vous souhaitez vérifier en premier. Vos choix disparaissent lorsque vous quittez cette page.",
+      "source": "00282c30",
+      "status": "ai-verified"
+    },
+    "study.fitFiles": {
+      "text": "Ouvrir mes fichiers et les enregistrer à nouveau",
+      "source": "17e3c169",
+      "status": "ai-verified"
+    },
+    "study.fitDevices": {
+      "text": "Utiliser mon imprimante et mon écran",
+      "source": "8f989470",
+      "status": "ai-verified"
+    },
+    "study.fitRecover": {
+      "text": "Récupérer mon travail après une erreur",
+      "source": "16ba1187",
+      "status": "ai-verified"
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS fonctionne dans une machine virtuelle de test. Il n’existe pas encore de version à installer sur votre PC pour un usage quotidien.",
+      "source": "faf75484",
+      "status": "ai-verified"
+    },
+    "study.hardware": {
+      "text": "Vérifier le matériel",
+      "source": "32b0d3f0",
+      "status": "ai-verified"
+    },
+    "study.damage": {
+      "text": "Fichier endommagé",
+      "source": "1515fbf1",
+      "status": "ai-verified"
+    },
+    "study.narrowTitle": {
+      "text": "La même tâche sur un écran plus étroit",
+      "source": "9dac0ff4",
+      "status": "ai-verified"
+    },
+    "study.narrowLead": {
+      "text": "Comparez côte à côte les maquettes pour écran large et pour écran étroit. Sélectionnez une image pour la voir en taille réelle.",
+      "source": "ff11efd3",
+      "status": "ai-verified"
+    },
+    "study.filmTitle": {
+      "text": "Comment les fenêtres sont-elles regroupées ?",
+      "source": "f0ce553a",
+      "status": "ai-verified"
+    },
+    "study.filmLead": {
+      "text": "Vous voyez quelles fenêtres vont ensemble et pourquoi. Vous décidez si vous souhaitez les afficher ensemble. Cette vidéo de la maquette est sans son et ne démarre que lorsque vous lancez la lecture.",
+      "source": "b5f238ac",
+      "status": "ai-verified"
+    },
+    "study.graphTitle": {
+      "text": "D’une formule à un point",
+      "source": "9bb5fa05",
+      "status": "ai-verified"
+    },
+    "study.graph": {
+      "text": "Essayer le graphique",
+      "source": "95a66f8f",
+      "status": "ai-verified"
+    },
+    "study.capture": {
+      "text": "Voir la capture du test précédent",
+      "source": "0f6359a5",
       "status": "ai-verified"
     }
   }

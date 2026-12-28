@@ -3163,8 +3163,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS propone agrupar dos ventanas. Puedes ver el motivo y rechazar la propuesta.",
-      "source": "308fb2c8",
+      "text": "Baryon OS propone mantener juntos una nota y un texto. Puedes ver el motivo y rechazar la propuesta.",
+      "source": "30b256c0",
       "status": "ai-verified"
     },
     "study.resume": {
@@ -3390,6 +3390,86 @@
     "study.power": {
       "text": "Diseño tras un corte de luz. La pantalla describe el contenido del disco en este ejemplo. No demuestra que la recuperación funcione en tu PC.",
       "source": "c9d57cbd",
+      "status": "ai-verified"
+    },
+    "study.fitTag": {
+      "text": "Tus prioridades",
+      "source": "b3cdcc8e",
+      "status": "ai-verified"
+    },
+    "study.fitTitle": {
+      "text": "¿Podrías cambiar de sistema hoy?",
+      "source": "f566ff6c",
+      "status": "ai-verified"
+    },
+    "study.fitLead": {
+      "text": "Marca lo que quieras comprobar primero. Tus elecciones desaparecen al salir de esta página.",
+      "source": "00282c30",
+      "status": "ai-verified"
+    },
+    "study.fitFiles": {
+      "text": "Abrir mis archivos y volver a guardarlos",
+      "source": "17e3c169",
+      "status": "ai-verified"
+    },
+    "study.fitDevices": {
+      "text": "Usar mi impresora y mi monitor",
+      "source": "8f989470",
+      "status": "ai-verified"
+    },
+    "study.fitRecover": {
+      "text": "Recuperar mi trabajo tras un error",
+      "source": "16ba1187",
+      "status": "ai-verified"
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS funciona en una máquina virtual de pruebas. Todavía no hay una versión que puedas instalar en tu PC para usarla a diario.",
+      "source": "faf75484",
+      "status": "ai-verified"
+    },
+    "study.hardware": {
+      "text": "Comprobar el hardware",
+      "source": "32b0d3f0",
+      "status": "ai-verified"
+    },
+    "study.damage": {
+      "text": "Daños en un archivo",
+      "source": "1515fbf1",
+      "status": "ai-verified"
+    },
+    "study.narrowTitle": {
+      "text": "La misma tarea en una pantalla más estrecha",
+      "source": "9dac0ff4",
+      "status": "ai-verified"
+    },
+    "study.narrowLead": {
+      "text": "Compara los diseños para una pantalla ancha y otra estrecha, uno al lado del otro. Elige una imagen para verla a tamaño real.",
+      "source": "ff11efd3",
+      "status": "ai-verified"
+    },
+    "study.filmTitle": {
+      "text": "¿Cómo se agrupan las ventanas?",
+      "source": "f0ce553a",
+      "status": "ai-verified"
+    },
+    "study.filmLead": {
+      "text": "Ves qué dos ventanas encajan y por qué. Tú decides si quieres mostrarlas juntas. Este vídeo del diseño no tiene sonido y solo empieza cuando pulsas el botón de reproducción.",
+      "source": "b5f238ac",
+      "status": "ai-verified"
+    },
+    "study.graphTitle": {
+      "text": "De una fórmula a un punto",
+      "source": "9bb5fa05",
+      "status": "ai-verified"
+    },
+    "study.graph": {
+      "text": "Prueba la gráfica",
+      "source": "95a66f8f",
+      "status": "ai-verified"
+    },
+    "study.capture": {
+      "text": "Ver la captura de la prueba anterior",
+      "source": "0f6359a5",
       "status": "ai-verified"
     }
   }

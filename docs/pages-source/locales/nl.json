@@ -3163,8 +3163,8 @@
       "status": "ai-verified"
     },
     "study.windows": {
-      "text": "Baryon OS stelt voor om twee vensters bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen.",
-      "source": "308fb2c8",
+      "text": "Baryon OS stelt voor om een notitie en een tekst bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen.",
+      "source": "30b256c0",
       "status": "ai-verified"
     },
     "study.resume": {
@@ -3390,6 +3390,86 @@
     "study.power": {
       "text": "Een ontwerpscenario na stroomuitval. Het scherm beschrijft wat er in dit voorbeeld op de schijf staat. Het bewijst geen herstel op jouw pc.",
       "source": "c9d57cbd",
+      "status": "ai-verified"
+    },
+    "study.fitTag": {
+      "text": "Je eigen afweging",
+      "source": "b3cdcc8e",
+      "status": "ai-verified"
+    },
+    "study.fitTitle": {
+      "text": "Zou je nu kunnen wisselen?",
+      "source": "f566ff6c",
+      "status": "ai-verified"
+    },
+    "study.fitLead": {
+      "text": "Markeer wat je eerst wilt controleren. Je keuzes verdwijnen als je deze pagina verlaat.",
+      "source": "00282c30",
+      "status": "ai-verified"
+    },
+    "study.fitFiles": {
+      "text": "Mijn bestanden openen en weer opslaan",
+      "source": "17e3c169",
+      "status": "ai-verified"
+    },
+    "study.fitDevices": {
+      "text": "Mijn printer en beeldscherm gebruiken",
+      "source": "8f989470",
+      "status": "ai-verified"
+    },
+    "study.fitRecover": {
+      "text": "Na een fout mijn werk terughalen",
+      "source": "16ba1187",
+      "status": "ai-verified"
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS draait in een virtuele testcomputer. Er is nog geen versie die je voor dagelijks gebruik op je pc kunt installeren.",
+      "source": "faf75484",
+      "status": "ai-verified"
+    },
+    "study.hardware": {
+      "text": "Apparatuur controleren",
+      "source": "32b0d3f0",
+      "status": "ai-verified"
+    },
+    "study.damage": {
+      "text": "Schade aan een bestand",
+      "source": "1515fbf1",
+      "status": "ai-verified"
+    },
+    "study.narrowTitle": {
+      "text": "Dezelfde taak op een smaller scherm",
+      "source": "9dac0ff4",
+      "status": "ai-verified"
+    },
+    "study.narrowLead": {
+      "text": "Bekijk het ontwerp voor een breed en een smal scherm naast elkaar. Kies een beeld om het op ware grootte te bekijken.",
+      "source": "ff11efd3",
+      "status": "ai-verified"
+    },
+    "study.filmTitle": {
+      "text": "Hoe komen de vensters bij elkaar?",
+      "source": "f0ce553a",
+      "status": "ai-verified"
+    },
+    "study.filmLead": {
+      "text": "Je ziet welke twee vensters bij elkaar passen en waarom. Je kiest zelf of je ze samen wilt tonen. Deze stille ontwerpfilm start alleen als je hem afspeelt.",
+      "source": "b5f238ac",
+      "status": "ai-verified"
+    },
+    "study.graphTitle": {
+      "text": "Van een formule naar een punt",
+      "source": "9bb5fa05",
+      "status": "ai-verified"
+    },
+    "study.graph": {
+      "text": "Probeer de grafiek",
+      "source": "95a66f8f",
+      "status": "ai-verified"
+    },
+    "study.capture": {
+      "text": "Bekijk de eerdere testopname",
+      "source": "0f6359a5",
       "status": "ai-verified"
     }
   }

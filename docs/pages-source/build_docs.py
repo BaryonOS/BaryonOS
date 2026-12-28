@@ -315,7 +315,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=12", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=13", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -446,6 +446,18 @@ def with_studies(language, slug, body):
         return body.replace("<!-- test capture -->", proof_view(language, native_figure(language)))
     if slug == "recovery" and "<!-- interrupted installation -->" in body:
         return body.replace("<!-- interrupted installation -->", study(language, "power"))
+    if slug == "fit":
+        tasks = "".join(
+            f'<label><input type="checkbox" autocomplete="off">{language.html("study." + task)}</label>'
+            for task in ("fitFiles", "fitDevices", "fitRecover")
+        )
+        return beside_heading(body, f"""<div class="budget-card travel">
+<p>{language.html("study.fitTag")}</p><h2 id="priorities">{language.html("study.fitTitle")}</h2>
+<p>{language.html("study.fitLead")}</p>
+<div role="group" aria-labelledby="priorities" data-priorities>{tasks}</div>
+<p>{language.html("study.fitStatus")}</p>
+<div class="row"><a href="{language.url('/docs/hardware/')}">{language.html('study.hardware')}</a>
+<a href="{language.url('/docs/byuf/')}#check-parts">{language.html('study.damage')}</a></div></div>""")
     pictures = {
         "functions": ("writer",), "apps": ("camera",), "profiles": ("motion",),
         "haven": ("haven",), "mobile": ("resume", "motion"),
@@ -453,14 +465,24 @@ def with_studies(language, slug, body):
     if slug == "design":
         heading, article = body.split('<div class="wrap read">', 1)
         film = language.html("study.film")
+        # Reuse the localised responsive figure without starting a second interactive plot.
+        start = '<figure class="study">'
+        graph = start + language.bodies["/docs/functions/"].split(start, 1)[1].split("</figure>", 1)[0] + "</figure>"
+        graph = graph.replace('loading="eager"', 'loading="lazy"')
         apps = "".join(study(language, key) for key in ("sheets", "writer", "slides", "layers"))
         heading = beside_heading(heading, study(language, "resume", opening=True))
         return f"""{heading}
 <div class="wrap studies">
+<div><h2>{language.html("study.narrowTitle")}</h2><p>{language.html("study.narrowLead")}</p></div>
 <div class="study-pair">{study(language, "windows", size="wide")}{study(language, "windows", size="phone")}</div>
+<div><h2>{language.html("study.filmTitle")}</h2><p>{language.html("study.filmLead")}</p></div>
 <figure><video data-scene controls playsinline muted preload="none" aria-label="{film}"
  poster="/assets/study-windows.webp" src="/assets/study-windows.mp4"></video>
 <figcaption>{film}. {language.html("study.windows")}</figcaption></figure>
+<div><h2>{language.html("study.graphTitle")}</h2>
+{graph}
+<div class="row"><a href="{language.url('/docs/functions/')}#graph">{language.html("study.graph")}</a>
+<a href="{language.url('/docs/testing/')}#example-2">{language.html("study.capture")}</a></div></div>
 <div class="study-grid">{apps}</div>
 </div>
 <div class="wrap read">{article}"""

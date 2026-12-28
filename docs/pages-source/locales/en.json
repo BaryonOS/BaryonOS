@@ -3149,7 +3149,7 @@
       "critical": false
     },
     "study.windows": {
-      "text": "Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.",
+      "text": "Baryon OS suggests keeping a note and a text together. You can see why and decline the suggestion.",
       "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
       "critical": false
     },
@@ -3376,6 +3376,86 @@
     "study.power": {
       "text": "Design study of an interrupted installation. The screen describes what was written in this example. It does not show that recovery works on your PC.",
       "context": "Caption for a fictional interruption during installation.",
+      "critical": false
+    },
+    "study.fitTag": {
+      "text": "Your priorities",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.fitTitle": {
+      "text": "Could you switch today?",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.fitLead": {
+      "text": "Tick what you want to check first. Your choices disappear when you leave this page.",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.fitFiles": {
+      "text": "Open my files and save them again",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.fitDevices": {
+      "text": "Use my printer and monitor",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.fitRecover": {
+      "text": "Recover my work after an error",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.fitStatus": {
+      "text": "Baryon OS runs in a virtual machine for testing. There’s no version you can install on your PC for everyday use yet.",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.hardware": {
+      "text": "Check your hardware",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.damage": {
+      "text": "File damage",
+      "context": "Switching checklist",
+      "critical": false
+    },
+    "study.narrowTitle": {
+      "text": "The same task on a narrower screen",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.narrowLead": {
+      "text": "Compare the designs for wide and narrow screens side by side. Select an image to see it at full size.",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.filmTitle": {
+      "text": "How do the windows come together?",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.filmLead": {
+      "text": "You can see which two windows go together and why. You decide whether to show them together. This silent design video starts only when you press play.",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.graphTitle": {
+      "text": "From a formula to a point",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.graph": {
+      "text": "Try the graph",
+      "context": "Desktop design study",
+      "critical": false
+    },
+    "study.capture": {
+      "text": "View the earlier test screenshot",
+      "context": "Desktop design study",
       "critical": false
     }
   }
