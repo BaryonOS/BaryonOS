@@ -45,6 +45,23 @@ fn enter() -> Shell {
     click(&mut shell, UI.accessibility);
     shell
 }
+// At 125% longer labels can replace the sidebar with a page picker.
+// Clicking the current heading then opens the list instead of the page.
+fn select_category(shell: &mut Shell, label: &str) {
+    let current = shell.settings().heading("");
+    if label != current {
+        if !shell
+            .controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .any(|c| c.label == label && c.bounds.width != 0)
+        {
+            click(shell, current);
+        }
+        click(shell, label);
+    }
+    assert_eq!(shell.settings().heading(""), label);
+}
 fn click(shell: &mut Shell, label: &str) {
     let b = shell
         .controls(D.0, D.1, D.2)
@@ -53,6 +70,7 @@ fn click(shell: &mut Shell, label: &str) {
         .find(|c| c.label == label)
         .unwrap_or_else(|| panic!("missing {label}"))
         .bounds;
+    assert!(b.width > 0 && b.height > 0, "hidden {label}");
     let p = (
         (b.x + b.width as i32 / 2) as u32,
         (b.y + b.height as i32 / 2) as u32,
@@ -770,13 +788,13 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
         }
     }
     assert_eq!(shell.settings_report(), shown | settings::NOT_SAVED);
-    click(&mut shell, settings::categories(&UI)[0].0);
+    select_category(&mut shell, settings::categories(&UI)[0].0);
     assert_eq!(shell.notice(), UI.settings_not_saved);
     shell.open(Page::Desktop);
     assert_eq!(shell.notice(), "");
     shell.open(Page::Settings);
     assert_eq!(shell.notice(), UI.settings_not_saved);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     // A confirmed change clears both the flag and the visible warning.
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
@@ -999,7 +1017,13 @@ fn accessibility_checks_follow_confirmed_flags_only() {
 /// STICKY_KEYS of tools/run_settings.py.
 #[test]
 fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
-    let mut shell = connected(COMMITTED, committed_light());
+    // The native shortcut starts from the desktop, before any category is open.
+    let mut shell = Shell::new(false);
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id, get.epoch), (proto::OP_GET, 1, EPOCH));
+    let normal = record(RecordTheme::Light, 100, false, Contrast::Standard);
+    assert!(deliver(&mut shell, &frame, COMMITTED, normal));
     let tabs = |n| core::iter::repeat_n(PhysicalKey::Tab, n);
     let find = [
         PhysicalKey::F3,
@@ -1017,16 +1041,41 @@ fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
     {
         key(&mut shell, k);
     }
+    confirm_sticky_keys(shell, normal);
+}
+
+#[test]
+fn sticky_keys_from_accessibility_keep_enlarged_text() {
+    // At 125% the category list may be collapsed. Navigate from the
+    // Accessibility heading instead of assuming a permanent sidebar.
+    let mut shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.settings().heading(""), UI.accessibility);
+    let sidebar = shell
+        .controls(D.0, D.1, D.2)
+        .iter()
+        .flatten()
+        .any(|c| c.label == UI.display && c.bounds.width != 0);
+    for _ in 0..if sidebar { 9 } else { 6 } {
+        key(&mut shell, PhysicalKey::Tab);
+    }
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.sticky_keys
+    );
+    key(&mut shell, PhysicalKey::Enter);
+    confirm_sticky_keys(shell, committed_light());
+}
+fn confirm_sticky_keys(mut shell: Shell, before: u64) {
     let (set, frame) = request(&mut shell);
     assert_eq!(
         proto::decode(set.value),
-        proto::decode(committed_light()).map(|record| record.with_sticky_keys(true))
+        proto::decode(before).map(|record| record.with_sticky_keys(true))
     );
     assert!(!shell.settings().input.sticky_keys, "not before COMMITTED");
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
     assert!(shell.settings().input.sticky_keys);
     // The flags of the report use the same byte.
-    assert_eq!(shell.settings_report(), committed_light() | settings::SHOWN);
+    assert_eq!(shell.settings_report(), before | settings::SHOWN);
 }
 
 #[test]
@@ -1169,7 +1218,7 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             );
             shell.open(Page::Desktop);
             shell.open(Page::Settings);
-            click(&mut shell, UI.accessibility);
+            select_category(&mut shell, UI.accessibility);
             assert_eq!(shell.notice(), UI.settings_not_saved);
         }
         click_theme(&mut shell);
@@ -1419,7 +1468,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
         let rows = controls.iter().flatten();
         rows.map(|c| c.bounds).collect()
     };
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     assert!(!has_row(&shell), "nothing changed yet");
     let mut rows = places(&shell);
     let close = rows.pop();
@@ -1471,7 +1520,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
     assert!(has_row(&shell));
     shell.open(Page::Desktop);
     shell.open(Page::Settings);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     assert!(!has_row(&shell));
 }
 
@@ -1479,7 +1528,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
 fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
     let first = committed_light();
     let mut shell = connected(COMMITTED, first);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
     let second = set.value;
@@ -1495,7 +1544,7 @@ fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
     assert_eq!(request(&mut shell).0.value, second);
 
     let mut shell = connected(COMMITTED, first);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click_theme(&mut shell);
     let (_, frame) = request(&mut shell);
     click_motion(&mut shell);
@@ -1507,7 +1556,7 @@ fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
 #[test]
 fn focus_never_slides_from_undo_to_close() {
     let mut shell = connected(COMMITTED, committed_light());
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
@@ -1570,7 +1619,7 @@ fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
     assert_eq!(shell.notice(), UI.settings_reset);
     shell.lock();
     shell.open(Page::Settings);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click(&mut shell, UI.reset_settings);
     assert!(shell.take_settings_request().is_none());
     assert_eq!(shell.notice(), UI.settings_already_default);
@@ -1750,7 +1799,7 @@ fn existing_settings_calls_keep_the_confirmed_primary_button() {
 fn timers_require_confirmation_and_survive_other_edits() {
     let light = committed_light();
     let mut shell = connected(COMMITTED, light);
-    click(&mut shell, UI.display);
+    select_category(&mut shell, UI.display);
     click(&mut shell, UI.blank_never);
     let (set, frame) = request(&mut shell);
     assert_eq!((set.op, set.value), (proto::OP_SET, light | 1 << 50));
@@ -1773,7 +1822,7 @@ fn timers_require_confirmation_and_survive_other_edits() {
     assert_eq!((timers.blank_minutes(), timers.lock_minutes()), (1, 15));
 
     // An unrelated edit writes the full record and keeps both timers.
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click(&mut shell, UI.primary_left);
     let (set, _) = request(&mut shell);
     assert_eq!(set.value, light | 1 << 49 | 1 << 50 | 1 << 53);
