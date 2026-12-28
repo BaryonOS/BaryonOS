@@ -183,8 +183,8 @@
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "Denk auch an Aufgaben, die nur einmal im Jahr anfallen. Welche Apps und Geräte brauchst du dafür?",
-      "source": "3556abdd",
+      "text": "Denk auch an die eine Aufgabe, die nur einmal im Jahr ansteht. Gerade dann muss alles funktionieren.",
+      "source": "e7dd8eae",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -268,8 +268,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Gestern hattest du vier Dokumente geöffnet. Wie würdest du die beiden wiederfinden, die du heute brauchst?",
-      "source": "1200f307",
+      "text": "Gestern hattest du vier Dokumente geöffnet. Heute brauchst du vielleicht nur zwei. Welche möchtest du wiedersehen?",
+      "source": "29fc3d31",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -3263,8 +3263,8 @@
       "status": "ai-verified"
     },
     "reading.fit": {
-      "text": "Passt Baryon OS zu deiner Arbeit?",
-      "source": "4ca7c1bb",
+      "text": "Worauf kannst du keinen Tag verzichten?",
+      "source": "91ffce82",
       "status": "ai-verified"
     },
     "reading.faq": {
@@ -3273,8 +3273,8 @@
       "status": "ai-verified"
     },
     "reading.design": {
-      "text": "Welche Dokumente möchtest du wieder öffnen?",
-      "source": "ac932f74",
+      "text": "Was möchtest du wieder öffnen?",
+      "source": "9be9cc15",
       "status": "ai-verified"
     },
     "reading.profiles": {
@@ -3470,6 +3470,16 @@
     "study.capture": {
       "text": "Bildschirmfoto des früheren Tests ansehen",
       "source": "0f6359a5",
+      "status": "ai-verified"
+    },
+    "study.checkTitle": {
+      "text": "Prüfe das Ergebnis, bevor du dich entscheidest.",
+      "source": "06d447bf",
+      "status": "ai-verified"
+    },
+    "study.checkLead": {
+      "text": "Diesen Gedanken findest du auch in den Apps wieder. Die Bilder zeigen Designstudien. Bedienung und Verfügbarkeit können sich noch ändern.",
+      "source": "67dec589",
       "status": "ai-verified"
     }
   }

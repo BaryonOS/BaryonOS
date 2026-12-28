@@ -467,8 +467,14 @@ def with_studies(language, slug, body):
         film = language.html("study.film")
         # Reuse the localised responsive figure without starting a second interactive plot.
         start = '<figure class="study">'
-        graph = start + language.bodies["/docs/functions/"].split(start, 1)[1].split("</figure>", 1)[0] + "</figure>"
-        graph = graph.replace('loading="eager"', 'loading="lazy"')
+        _, chart, table, *_ = language.bodies["/docs/functions/"].split(start)
+        graph = start + chart.split("</figure>", 1)[0].replace('loading="eager"', 'loading="lazy"') + "</figure>"
+        # Show the original phone table beside the graph, including its translated caption.
+        caption = table.split("<figcaption>", 1)[1].split("</figcaption>", 1)[0]
+        data = "/assets/h16-data-390-licht.webp"
+        values = f"""<figure class="study phone">
+<img width="390" height="844" src="{data}" loading="lazy" alt="">
+<figcaption>{caption.replace("/assets/h16-data-1366-licht.webp", data)}</figcaption></figure>"""
         apps = "".join(study(language, key) for key in ("sheets", "writer", "slides", "layers"))
         heading = beside_heading(heading, study(language, "resume", opening=True))
         return f"""{heading}
@@ -480,9 +486,10 @@ def with_studies(language, slug, body):
  poster="/assets/study-windows.webp" src="/assets/study-windows.mp4"></video>
 <figcaption>{film}. {language.html("study.windows")}</figcaption></figure>
 <div><h2>{language.html("study.graphTitle")}</h2>
-{graph}
+<div class="study-pair">{graph}{values}</div>
 <div class="row"><a href="{language.url('/docs/functions/')}#graph">{language.html("study.graph")}</a>
 <a href="{language.url('/docs/testing/')}#example-2">{language.html("study.capture")}</a></div></div>
+<div><h2>{language.html("study.checkTitle")}</h2><p>{language.html("study.checkLead")}</p></div>
 <div class="study-grid">{apps}</div>
 </div>
 <div class="wrap read">{article}"""

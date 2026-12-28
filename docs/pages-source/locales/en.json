@@ -203,7 +203,7 @@
       "critical": false
     },
     "topic.fit.summary": {
-      "text": "Think of a task you do just once a year. Which apps and devices do you need for it?",
+      "text": "Think of that one task you only do once a year. You need to know you can count on it when the time comes.",
       "context": "Visitor question or introductory answer for /docs/fit/",
       "critical": false
     },
@@ -288,7 +288,7 @@
       "critical": false
     },
     "topic.design.summary": {
-      "text": "Yesterday you had four documents open. How would you find just the two you need today?",
+      "text": "Yesterday you had four documents open. Today you might only need two. Which ones would you like to see again?",
       "context": "Visitor question or introductory answer for /docs/design/",
       "critical": false
     },
@@ -3249,7 +3249,7 @@
       "critical": false
     },
     "reading.fit": {
-      "text": "Would Baryon OS fit your work?",
+      "text": "What can’t you go a day without?",
       "context": "Visitor question or introductory answer for /docs/fit/",
       "critical": false
     },
@@ -3259,7 +3259,7 @@
       "critical": false
     },
     "reading.design": {
-      "text": "Which documents would you reopen?",
+      "text": "What would you like to reopen?",
       "context": "Visitor question or introductory answer for /docs/design/",
       "critical": false
     },
@@ -3456,6 +3456,16 @@
     "study.capture": {
       "text": "View the earlier test screenshot",
       "context": "Desktop design study",
+      "critical": false
+    },
+    "study.checkTitle": {
+      "text": "Check the result before you decide.",
+      "context": "Design study application gallery",
+      "critical": false
+    },
+    "study.checkLead": {
+      "text": "The same idea runs through the apps. These images are design studies. How the apps work and which ones are available may change.",
+      "context": "Design study application gallery",
       "critical": false
     }
   }

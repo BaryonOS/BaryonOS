@@ -135,6 +135,8 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertLess(design.index("study-windows-small.webp"), design.index("<video"))
                 self.assertNotIn("autoplay", design.split("<video", 1)[1].split(">", 1)[0])
                 self.assertIn("h16-graph-390-donker.webp", design)
+                self.assertLess(design.index("h16-graph-390-donker.webp"), design.index("h16-data-390-licht.webp"))
+                self.assertIn('href="/assets/h16-data-390-licht.webp"', design)
                 self.assertIn("/docs/functions/#graph", design)
                 self.assertIn("/docs/testing/#example-2", design)
 

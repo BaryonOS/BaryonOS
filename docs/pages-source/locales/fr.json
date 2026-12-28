@@ -183,8 +183,8 @@
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "Pensez aussi aux tâches qui ne reviennent qu’une fois par an. De quels appareils et applications avez-vous besoin ?",
-      "source": "3556abdd",
+      "text": "Pensez aussi à cette tâche qui ne revient qu’une fois par an. Le jour venu, vous devez pouvoir compter sur vos outils.",
+      "source": "e7dd8eae",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -268,8 +268,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Hier, vous aviez quatre documents ouverts. Comment retrouver les deux dont vous avez besoin aujourd’hui ?",
-      "source": "1200f307",
+      "text": "Hier, vous aviez quatre documents ouverts. Aujourd’hui, vous n’en avez peut-être besoin que de deux. Lesquels voulez-vous retrouver ?",
+      "source": "29fc3d31",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -3263,8 +3263,8 @@
       "status": "ai-verified"
     },
     "reading.fit": {
-      "text": "Baryon OS convient-il à votre travail ?",
-      "source": "4ca7c1bb",
+      "text": "De quoi ne pourriez-vous pas vous passer, même une journée ?",
+      "source": "91ffce82",
       "status": "ai-verified"
     },
     "reading.faq": {
@@ -3273,8 +3273,8 @@
       "status": "ai-verified"
     },
     "reading.design": {
-      "text": "Quels documents rouvrir ?",
-      "source": "ac932f74",
+      "text": "Que voulez-vous rouvrir ?",
+      "source": "9be9cc15",
       "status": "ai-verified"
     },
     "reading.profiles": {
@@ -3470,6 +3470,16 @@
     "study.capture": {
       "text": "Voir la capture du test précédent",
       "source": "0f6359a5",
+      "status": "ai-verified"
+    },
+    "study.checkTitle": {
+      "text": "Vérifiez le résultat avant de choisir.",
+      "source": "06d447bf",
+      "status": "ai-verified"
+    },
+    "study.checkLead": {
+      "text": "On retrouve cette idée dans les applications. Ces images sont des études de conception. Les commandes et la disponibilité peuvent encore changer.",
+      "source": "67dec589",
       "status": "ai-verified"
     }
   }

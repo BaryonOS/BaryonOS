@@ -183,8 +183,8 @@
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "Piensa también en esas tareas que solo haces una vez al año. ¿Qué aplicaciones y dispositivos necesitas?",
-      "source": "3556abdd",
+      "text": "Piensa también en esa tarea que solo haces una vez al año. Cuando llegue el momento, querrás poder contar con tus herramientas.",
+      "source": "e7dd8eae",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -268,8 +268,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Ayer tenías cuatro documentos abiertos. ¿Cómo encontrarías los dos que necesitas hoy?",
-      "source": "1200f307",
+      "text": "Ayer tenías cuatro documentos abiertos. Hoy quizá solo necesites dos. ¿Cuáles quieres volver a ver?",
+      "source": "29fc3d31",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -3263,8 +3263,8 @@
       "status": "ai-verified"
     },
     "reading.fit": {
-      "text": "¿Encaja Baryon OS con tu forma de trabajar?",
-      "source": "4ca7c1bb",
+      "text": "¿Qué no te puede faltar ni un día?",
+      "source": "91ffce82",
       "status": "ai-verified"
     },
     "reading.faq": {
@@ -3273,8 +3273,8 @@
       "status": "ai-verified"
     },
     "reading.design": {
-      "text": "¿Qué documentos quieres volver a abrir?",
-      "source": "ac932f74",
+      "text": "¿Qué quieres volver a abrir?",
+      "source": "9be9cc15",
       "status": "ai-verified"
     },
     "reading.profiles": {
@@ -3470,6 +3470,16 @@
     "study.capture": {
       "text": "Ver la captura de la prueba anterior",
       "source": "0f6359a5",
+      "status": "ai-verified"
+    },
+    "study.checkTitle": {
+      "text": "Comprueba el resultado antes de elegir.",
+      "source": "06d447bf",
+      "status": "ai-verified"
+    },
+    "study.checkLead": {
+      "text": "La misma idea se repite en las aplicaciones. Estas imágenes son estudios de diseño. Los controles y la disponibilidad aún pueden cambiar.",
+      "source": "67dec589",
       "status": "ai-verified"
     }
   }
