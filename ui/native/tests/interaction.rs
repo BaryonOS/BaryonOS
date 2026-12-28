@@ -72,6 +72,13 @@ fn pending_refresh_keeps_the_library_loading_impl() {
         INPUT_EPOCH,
     )
     .unwrap();
+    ui.wait_for_initial_list();
+    assert!(!ui.view().editable);
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    assert_eq!(
+        ui.deliver(envelope(1, 1, key(PhysicalKey::Enter))),
+        Err(Error::Storage(StorageError::Busy))
+    );
     let initial = ui.view().status;
     assert_eq!(ui.refresh(), Err(Error::Storage(StorageError::Busy)));
     assert_eq!(ui.create(), Err(Error::Storage(StorageError::Busy)));
@@ -84,6 +91,9 @@ fn pending_refresh_keeps_the_library_loading_impl() {
     assert!(host.borrow().closed.is_empty());
     assert_eq!(host.borrow().sends, 0);
     ui.refresh().unwrap();
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert!(ui.view().editable);
+    assert_eq!(ui.view().focus, Focus::New);
     assert_eq!(ui.view().objects.len(), 1);
     ui.open(0).unwrap();
     assert_eq!(ui.view().contents, Some("Original"));

@@ -437,7 +437,7 @@ fn open_controller(
     // document owner. No references to kernel/foreign memory or host allocation.
     let buffers = unsafe { &mut *materiaal_document_buffers.0.get() };
     let [draft, original, staging] = buffers;
-    Controller::new(
+    let mut controller = Controller::new(
         volume,
         if config.read_only {
             EditMode::ReadOnly
@@ -452,7 +452,11 @@ fn open_controller(
         viewport,
         config.input_epoch,
     )
-    .unwrap_or_else(|_| fail(10))
+    .unwrap_or_else(|_| fail(10));
+    if deferred {
+        controller.wait_for_initial_list();
+    }
+    controller
 }
 
 /// Open the connections and make the app in its static memory. Not inlined: its

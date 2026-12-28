@@ -830,6 +830,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
 
+    /// Before the first frame, keep New unavailable while the volume mounts.
+    pub fn wait_for_initial_list(&mut self) {
+        self.editable = false;
+        self.focus = Focus::Refresh;
+    }
+
     /// Activate the original link without replacing the open document or its grants.
     pub fn activate_volume(
         &mut self,
@@ -1366,6 +1372,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
                 self.filter_query()?;
+                if !self.editable && !self.read_only {
+                    self.editable = true;
+                    if self.focus == Focus::Refresh {
+                        self.focus = Focus::New;
+                    }
+                }
                 self.list_loaded = true;
                 self.workspace.detail_needs_refresh = false;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
