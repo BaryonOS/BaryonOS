@@ -1,9 +1,23 @@
-<!-- source: eabecd77 status: ai-verified -->
+<!-- source: 46211af3 status: ai-verified -->
 <header class="byuf-intro wrap">
 <h1 id="h1">Mon fichier est-il intact ?</h1>
 <p class="lead">Votre rapport s’ouvre, mais une partie du fichier peut être endommagée. Comment le vérifier ?</p>
 <p>Un format peut réunir les éléments. Les modifications possibles dépendent du logiciel. Si vous exportez le graphique sous forme d’image, le destinataire voit le résultat, mais cette image seule ne lui permet pas de modifier les chiffres. Gardez le projet d’origine pour vos prochaines modifications.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Trois parties d’un rapport</h2><p>Cet exemple simplifié montre pourquoi il faut vérifier séparément le résultat d’une récupération. Les lettres représentent des parties d’un fichier. Aucun fichier réel n’est restauré ici.</p>
+<div class="row"><a href="/docs/recovery/">Et si la récupération échoue ? [[i-fwd]]</a>
+<a href="/docs/testing/">Résultats d’un test [[i-fwd]]</a></div></div>
+<div class="budget-card" data-parts>
+<h3>Vérifier chaque partie</h3>
+<table><tbody>
+<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">Fichier</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Copie</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Montrer les dégâts</button><button>Comparer la copie</button><button>Réinitialiser l’exemple</button></div>
+<p role="status" data-lost="La partie B est illisible. Sans données de récupération suffisantes ni copie, elle risque d’être perdue." data-whole="La copie contient toutes les parties. Lors d’un véritable test, comparez son contenu octet par octet avec l’original.">Les trois parties correspondent.</p>
+</div></section>
 <section id="who" class="chap wide" data-p aria-labelledby="h-who">
 <div class="wrap">
 <header class="say mid">

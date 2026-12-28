@@ -29,7 +29,7 @@
   <title>Files and .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=22">
+  <link rel="stylesheet" href="/assets/site-4.css?v=23">
   <link rel="stylesheet" href="/assets/project.css?v=5237c7af">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Files and .byuf","item":"https://baryonos.org/docs/byuf/"}]}</script>
 </head>
@@ -59,6 +59,20 @@
 <p class="lead">Your report opens, yet part of the file could still be damaged. How can you tell?</p>
 <p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Three parts of one report</h2><p>This simplified example shows why you need to check a recovery attempt separately. The letters stand for parts of a file. No real file is restored here.</p>
+<div class="row"><a href="/docs/recovery/">What if recovery fails? <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a href="/docs/testing/">Test evidence <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></div>
+<div class="budget-card" data-parts>
+<h3>Check each part</h3>
+<table><tbody>
+<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">File</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Copy</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Show damage</button><button>Compare copy</button><button>Reset example</button></div>
+<p role="status" data-lost="Part B is unreadable. Without enough recovery data or a copy, it may be lost." data-whole="The copy contains all the parts. In a real test, compare the contents byte by byte with the original.">All three parts match.</p>
+</div></section>
 <section id="project" class="chap" aria-labelledby="project-title">
 <div class="wrap">
 <header class="say mid">
@@ -326,7 +340,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=11" defer></script>
+<script src="/assets/site-4.js?v=12" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 <script src="/assets/project.js?v=dc7e1685" defer></script>
 </body>

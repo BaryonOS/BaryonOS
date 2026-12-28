@@ -1,9 +1,23 @@
-<!-- source: eabecd77 status: ai-verified -->
+<!-- source: 46211af3 status: ai-verified -->
 <header class="byuf-intro wrap">
 <h1 id="h1">¿Sigue intacto mi archivo?</h1>
 <p class="lead">El informe se abre, pero parte del archivo podría estar dañada. ¿Cómo puedes detectarlo?</p>
 <p>Un formato puede reunir los distintos elementos. El programa determina qué puedes modificar. Si exportas el gráfico como imagen, quien lo recibe ve el resultado, pero no puede editar los datos a partir de esa imagen. Conserva el proyecto original para futuros cambios.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Tres partes de un informe</h2><p>Este ejemplo simplificado muestra por qué hay que comprobar por separado el resultado de una recuperación. Las letras representan partes de un archivo. Aquí no se recupera ningún archivo real.</p>
+<div class="row"><a href="/docs/recovery/">¿Y si falla la recuperación? [[i-fwd]]</a>
+<a href="/docs/testing/">Resultados de una prueba [[i-fwd]]</a></div></div>
+<div class="budget-card" data-parts>
+<h3>Comprobar cada parte</h3>
+<table><tbody>
+<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">Archivo</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Copia</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Mostrar daños</button><button>Comparar copia</button><button>Reiniciar ejemplo</button></div>
+<p role="status" data-lost="La parte B es ilegible. Sin suficientes datos de recuperación o una copia, podría perderse." data-whole="La copia contiene todas las partes. En una prueba real, compara el contenido byte a byte con el original.">Las tres partes coinciden.</p>
+</div></section>
 <section id="who" class="chap wide" data-p aria-labelledby="h-who">
 <div class="wrap">
 <header class="say mid">

@@ -29,7 +29,7 @@
   <title>Bestanden en .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=22">
+  <link rel="stylesheet" href="/assets/site-4.css?v=23">
   <link rel="stylesheet" href="/assets/project.css?v=5237c7af">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Bestanden en .byuf","item":"https://baryonos.org/nl/docs/byuf/"}],"inLanguage":"nl"}</script>
 </head>
@@ -59,6 +59,20 @@
 <p class="lead">Je verslag gaat open. Toch kan een deel van het bestand beschadigd zijn. Hoe spoor je dat op?</p>
 <p>Een bestandsformaat kan de onderdelen bij elkaar houden. Wat je ermee kunt doen, hangt af van het programma. Exporteer je de grafiek als afbeelding, dan ziet de ontvanger het resultaat. De getallen zijn in die afbeelding niet meer te bewerken. Bewaar dus ook het oorspronkelijke project.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Drie delen van één verslag</h2><p>Dit vereenvoudigde voorbeeld laat zien waarom je een herstelpoging apart moet controleren. De letters staan voor stukken van een bestand. Hier wordt geen bestand hersteld.</p>
+<div class="row"><a href="/nl/docs/recovery/">Wat als herstel mislukt? <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a href="/nl/docs/testing/">Bewijs van een test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></div>
+<div class="budget-card" data-parts>
+<h3>Controleer elk deel</h3>
+<table><tbody>
+<tr><th scope="row">Origineel</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">Bestand</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Kopie</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Toon schade</button><button>Vergelijk kopie</button><button>Herstel voorbeeld</button></div>
+<p role="status" data-lost="Deel B is onleesbaar. Zonder voldoende herstelgegevens of een kopie kan het verloren zijn." data-whole="De kopie bevat alle delen. Bij een echte test vergelijk je de inhoud byte voor byte met het origineel.">Alle drie de delen komen overeen.</p>
+</div></section>
 <section id="project" class="chap" aria-labelledby="project-title">
 <div class="wrap">
 <header class="say mid">
@@ -326,7 +340,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=11" defer></script>
+<script src="/assets/site-4.js?v=12" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 <script src="/assets/project.js?v=dc7e1685" defer></script>
 </body>

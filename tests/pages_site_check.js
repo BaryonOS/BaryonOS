@@ -350,4 +350,21 @@ expect("restart from the first revision", [office["local-version"].textContent, 
   expect("back to x=1", [circle.cx, circle.cy], [1, 1]);
 }
 
+{
+  const part = element({textContent: "B"}), copy = element({hidden: true});
+  const result = element({textContent: "same", dataset: {lost: "missing", whole: "intact copy"}});
+  const buttons = [element(), element(), element()];
+  const controls = element({hidden: true, querySelectorAll: () => buttons});
+  const parts = element({
+    querySelector: key => ({"[data-part]": part, "tr[hidden]": copy, ".row": controls, '[role="status"]': result})[key],
+  });
+  open({found: {"[data-parts]": parts}});
+  buttons[0].fire("click");
+  expect("damage changes only part B", [part.textContent, copy.hidden, result.textContent], ["?", true, "missing"]);
+  buttons[1].fire("click");
+  expect("comparing does not repair the file", [part.textContent, copy.hidden, result.textContent], ["?", false, "intact copy"]);
+  buttons[2].fire("click");
+  expect("reset the example", [part.textContent, copy.hidden, result.textContent], ["B", true, "same"]);
+}
+
 process.exitCode = failures ? 1 : 0;

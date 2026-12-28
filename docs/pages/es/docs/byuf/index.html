@@ -29,7 +29,7 @@
   <title>Archivos y .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=22">
+  <link rel="stylesheet" href="/assets/site-4.css?v=23">
   <link rel="stylesheet" href="/assets/project.css?v=5237c7af">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Archivos y .byuf","item":"https://baryonos.org/es/docs/byuf/"}],"inLanguage":"es"}</script>
 </head>
@@ -59,6 +59,20 @@
 <p class="lead">El informe se abre, pero parte del archivo podría estar dañada. ¿Cómo puedes detectarlo?</p>
 <p>Un formato puede reunir los distintos elementos. El programa determina qué puedes modificar. Si exportas el gráfico como imagen, quien lo recibe ve el resultado, pero no puede editar los datos a partir de esa imagen. Conserva el proyecto original para futuros cambios.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Tres partes de un informe</h2><p>Este ejemplo simplificado muestra por qué hay que comprobar por separado el resultado de una recuperación. Las letras representan partes de un archivo. Aquí no se recupera ningún archivo real.</p>
+<div class="row"><a href="/es/docs/recovery/">¿Y si falla la recuperación? <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a href="/es/docs/testing/">Resultados de una prueba <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></div>
+<div class="budget-card" data-parts>
+<h3>Comprobar cada parte</h3>
+<table><tbody>
+<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">Archivo</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Copia</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Mostrar daños</button><button>Comparar copia</button><button>Reiniciar ejemplo</button></div>
+<p role="status" data-lost="La parte B es ilegible. Sin suficientes datos de recuperación o una copia, podría perderse." data-whole="La copia contiene todas las partes. En una prueba real, compara el contenido byte a byte con el original.">Las tres partes coinciden.</p>
+</div></section>
 <section id="project" class="chap" aria-labelledby="project-title">
 <div class="wrap">
 <header class="say mid">
@@ -326,7 +340,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Páginas mostradas: #"}</script>
-<script src="/assets/site-4.js?v=11" defer></script>
+<script src="/assets/site-4.js?v=12" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 <script src="/assets/project.js?v=dc7e1685" defer></script>
 </body>

@@ -3,6 +3,20 @@
 <p class="lead">Your report opens, yet part of the file could still be damaged. How can you tell?</p>
 <p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Three parts of one report</h2><p>This simplified example shows why you need to check a recovery attempt separately. The letters stand for parts of a file. No real file is restored here.</p>
+<div class="row"><a href="/docs/recovery/">What if recovery fails? [[i-fwd]]</a>
+<a href="/docs/testing/">Test evidence [[i-fwd]]</a></div></div>
+<div class="budget-card" data-parts>
+<h3>Check each part</h3>
+<table><tbody>
+<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">File</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Copy</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Show damage</button><button>Compare copy</button><button>Reset example</button></div>
+<p role="status" data-lost="Part B is unreadable. Without enough recovery data or a copy, it may be lost." data-whole="The copy contains all the parts. In a real test, compare the contents byte by byte with the original.">All three parts match.</p>
+</div></section>
 <section id="who" class="chap wide" data-p aria-labelledby="h-who">
 <div class="wrap">
 <header class="say mid">

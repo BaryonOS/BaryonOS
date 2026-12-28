@@ -509,3 +509,26 @@ if (travel) {
   clearSelection();
   travel.hidden = false;
 }
+
+// A comparison illustrates the difference. It never writes to the damaged row.
+const parts = $("[data-parts]");
+if (parts) {
+  const part = $("[data-part]", parts), copy = $("tr[hidden]", parts);
+  const controls = $(".row", parts), [damage, compare, reset] = all("button", controls);
+  const result = $('[role="status"]', parts), initial = result.textContent;
+  controls.hidden = false;
+  damage.addEventListener("click", () => {
+    part.textContent = "?";
+    copy.hidden = true;
+    result.textContent = result.dataset.lost;
+  });
+  compare.addEventListener("click", () => {
+    copy.hidden = false;
+    result.textContent = result.dataset.whole;
+  });
+  reset.addEventListener("click", () => {
+    part.textContent = "B";
+    copy.hidden = true;
+    result.textContent = initial;
+  });
+}

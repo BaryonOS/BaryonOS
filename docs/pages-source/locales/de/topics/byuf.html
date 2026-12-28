@@ -1,9 +1,23 @@
-<!-- source: eabecd77 status: ai-verified -->
+<!-- source: 46211af3 status: ai-verified -->
 <header class="byuf-intro wrap">
 <h1 id="h1">Ist meine Datei noch intakt?</h1>
 <p class="lead">Dein Bericht lässt sich öffnen. Trotzdem könnte ein Teil der Datei beschädigt sein. Wie lässt sich das erkennen?</p>
 <p>Ein Dateiformat kann die Bestandteile zusammenhalten. Was du bearbeiten kannst, hängt vom Programm ab. Exportierst du das Diagramm als Bild, sieht der Empfänger das Ergebnis, kann aber die Zahlen im Bild nicht bearbeiten. Bewahre deshalb auch das ursprüngliche Projekt auf.</p>
 </header>
+<section class="wrap story-grid" aria-labelledby="check-parts">
+<div><h2 id="check-parts">Drei Teile eines Berichts</h2><p>Dieses vereinfachte Beispiel zeigt, warum du eine Wiederherstellung gesondert prüfen musst. Die Buchstaben stehen für Teile einer Datei. Hier wird keine Datei wiederhergestellt.</p>
+<div class="row"><a href="/docs/recovery/">Was, wenn die Wiederherstellung scheitert? [[i-fwd]]</a>
+<a href="/docs/testing/">Testnachweise [[i-fwd]]</a></div></div>
+<div class="budget-card" data-parts>
+<h3>Jeden Teil prüfen</h3>
+<table><tbody>
+<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
+<tr><th scope="row">Datei</th><td>A</td><td data-part>B</td><td>C</td></tr>
+<tr hidden><th scope="row">Kopie</th><td>A</td><td>B</td><td>C</td></tr>
+</tbody></table>
+<div class="row" hidden><button>Schaden zeigen</button><button>Kopie vergleichen</button><button>Beispiel zurücksetzen</button></div>
+<p role="status" data-lost="Teil B ist unlesbar. Ohne ausreichende Wiederherstellungsdaten oder eine Kopie kann er verloren sein." data-whole="Die Kopie enthält alle Teile. Bei einem echten Test vergleichst du den Inhalt Byte für Byte mit dem Original.">Alle drei Teile stimmen überein.</p>
+</div></section>
 <section id="who" class="chap wide" data-p aria-labelledby="h-who">
 <div class="wrap">
 <header class="say mid">
