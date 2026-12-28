@@ -39,6 +39,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
 API = "https://api.github.com"
@@ -162,23 +163,24 @@ def http(method: str, path: str, bearer: str, body: dict | None = None) -> tuple
     request.add_header("Accept", "application/vnd.github+json")
     request.add_header("X-GitHub-Api-Version", "2022-11-28")
     try:
-        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=30) as response:
-            raw = response.read()
-            try:
-                return response.status, json.loads(raw) if raw else {}
-            except (ValueError, RecursionError) as exc:
-                raise Fail("invalid-json") from exc
-    except urllib.error.HTTPError as exc:
-        with exc:
-            if 300 <= exc.code < 400:
-                return exc.code, {}
-            try:
-                payload = json.loads(exc.read() or b"{}")
-            except (ValueError, RecursionError):
-                payload = {}
-            message = payload.get("message", "") if isinstance(payload, dict) else ""
-            return exc.code, {"message": str(message)[:200]}
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        try:
+            with urllib.request.build_opener(_NoRedirect()).open(request, timeout=30) as response:
+                raw = response.read()
+                try:
+                    return response.status, json.loads(raw) if raw else {}
+                except (ValueError, RecursionError) as exc:
+                    raise Fail("invalid-json") from exc
+        except urllib.error.HTTPError as exc:
+            with exc:
+                if 300 <= exc.code < 400:
+                    return exc.code, {}
+                try:
+                    payload = json.loads(exc.read() or b"{}")
+                except (ValueError, RecursionError):
+                    payload = {}
+                message = payload.get("message", "") if isinstance(payload, dict) else ""
+                return exc.code, {"message": str(message)[:200]}
+    except (urllib.error.URLError, TimeoutError, OSError, HTTPException) as exc:
         raise Fail("network", type(exc).__name__) from exc
 
 
@@ -417,6 +419,7 @@ class TokenSource:
         token = grant["token"]
         if not valid_grant(token):
             raise Fail("invalid-grant")
+        failure = None
         try:
             self._validated_grant(grant, _CODEQL_READ)
             path = f"/repos/{OWNER}/{REPOSITORY}/code-scanning/alerts/{number}"
@@ -444,11 +447,18 @@ class TokenSource:
                 raise Fail("codeql-response")
             return {"number": number, "state": alert["state"], "ref": instance["ref"],
                     "commit_sha": instance["commit_sha"], "path": path, "start_line": line, "rule_id": rule_id}
+        except Fail as exc:
+            failure = exc.code
+            raise
         finally:
-            # Even an unexpected permission set or failed GET requires cleanup.
-            revoked, _ = self.transport("DELETE", "/installation/token", token)
+            # A failed cleanup takes precedence. Keep only the original safe reason code.
+            try:
+                revoked, _ = self.transport("DELETE", "/installation/token", token)
+            except Exception:
+                # As in the broker, never expose transport details on cleanup failure.
+                revoked = None
             if revoked != 204:
-                raise Fail("revoke-failed")
+                raise Fail("revoke-failed", failure or "no result released")
 
     def _grant(self) -> dict:
         if self.broker is not None:

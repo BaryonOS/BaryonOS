@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -215,6 +216,17 @@ class HelperTest(TestCase):
         config.chmod(0o777)
         with self.assertRaises(gat.Fail):
             gat.monitor_socket(False, config)
+
+    def test_incomplete_http_error_body_has_a_bounded_failure(self):
+        for fault in (http.client.IncompleteRead(SECRET.encode()), OSError(SECRET)):
+            with mock.patch.object(gat.urllib.request, "build_opener") as build:
+                error = gat.urllib.error.HTTPError(gat.API, 403, SECRET, {}, io.BytesIO())
+                error.read = mock.Mock(side_effect=fault)
+                build.return_value.open.side_effect = error
+                with self.assertRaises(gat.Fail) as failure:
+                    gat.http("GET", "/fixture", SECRET)
+                self.assertEqual(failure.exception.code, "network")
+                self.assertNotIn(SECRET, str(failure.exception))
 
     def test_malformed_success_response_has_a_bounded_failure(self):
         for raw in (SECRET.encode(), b"\xff"):
@@ -476,6 +488,8 @@ class HelperTest(TestCase):
             def transport(method, path, bearer, body=None):
                 if path == "/installation/token":
                     self.assertEqual(method, "DELETE")
+                    if isinstance(revoke, Exception):
+                        raise revoke
                     return revoke, {}
                 if path == "/repos/BaryonOS/BaryonOS/code-scanning/alerts/7":
                     self.assertEqual(method, "GET")
@@ -495,11 +509,18 @@ class HelperTest(TestCase):
             child.assert_not_called()
             self.assertFalse(source.path.exists())
             self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
-            self.assertEqual(api.calls[1][3], {"repositories": ["BaryonOS"],
-                             "permissions": {"metadata": "read", "security_events": "read"}})
-            calls = source.transport.call_args_list
-            self.assertEqual(calls[-1].args[:2], ("DELETE", "/installation/token"))
-            self.assertEqual(len(calls), 3 if grant else 4)
+            mint, = (body for method, path, _, body in api.calls
+                     if method == "POST" and path.endswith("/access_tokens"))
+            self.assertEqual(mint, {"repositories": ["BaryonOS"],
+                                    "permissions": {"metadata": "read", "security_events": "read"}})
+            operations = [c.args[:2] for c in source.transport.call_args_list
+                          if not c.args[1].startswith("/app/installations")]
+            expected_reads = [] if grant else [("GET", "/repos/BaryonOS/BaryonOS/code-scanning/alerts/7")]
+            self.assertEqual(operations, expected_reads + [("DELETE", "/installation/token")])
+            if revoke != 204:
+                self.assertIn("revoke-failed", err.getvalue())
+                if status == 403:
+                    self.assertIn("codeql-status", err.getvalue())
             if expected:
                 self.assertEqual(out.getvalue(), "")
             else:
@@ -511,6 +532,10 @@ class HelperTest(TestCase):
         check(alert, 2, status=403)
         check(alert, 2, status=None)
         check(alert, 2, revoke=403)
+        for fault in (OSError(SECRET), gat.Fail("network"), http.client.BadStatusLine(SECRET),
+                      http.client.IncompleteRead(b"partial")):
+            check(alert, 2, revoke=fault)
+            check(alert, 2, status=403, revoke=fault)
         check(alert, 2, grant={"metadata": "read", "security_events": "write"})
         for bad in ({"path": "../outside.rs"}, {"path": "crates/../file.rs"},
                     {"path": "/tmp/file.rs"}, {"path": "sdk/line\nbreak.rs"},
