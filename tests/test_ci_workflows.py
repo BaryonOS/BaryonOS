@@ -3524,6 +3524,10 @@ class QemuScope(unittest.TestCase):
         self.assertEqual(scope["if"], "github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main'")
         self.assertEqual(scope["env"], {"BASE": "${{ github.event.pull_request.base.sha }}",
                                         "TIP": "${{ github.event.pull_request.head.sha }}"})
+        evidence = native.pop()
+        self.assertEqual(evidence["name"], "Preserve compact QEMU diagnostics")
+        self.assertEqual(evidence["if"], "${{ always() }}")
+        self.assertEqual(evidence["with"]["if-no-files-found"], "warn")
         for step in native:
             self.assertIn("steps.scope.outputs.docs != 'true'", step["if"])
         with tempfile.TemporaryDirectory() as tmp:

@@ -842,7 +842,7 @@ jobs:
           CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
           python3 -B tools/run_session_principal.py --case normal
       - name: Preserve compact QEMU diagnostics
-        if: ${{ always() && steps.scope.outputs.docs != 'true' }}
+        if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
         with:
           name: qemu-smoke-evidence
