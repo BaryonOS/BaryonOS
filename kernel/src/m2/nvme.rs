@@ -284,7 +284,7 @@ impl Host for Port {
             None => {
                 namespace == 1
                     && disk.sector_bytes == 512
-                    && matches!(disk.capacity, 131_072 | 524_288)
+                    && matches!(disk.capacity, 131_072 | 524_288 | 67_108_864)
                     && !disk.write_protected
             }
             #[cfg(not(feature = "native-window-session-net"))]
