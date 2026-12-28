@@ -1692,9 +1692,11 @@ pub(super) fn poll(s: &mut State) {
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
-        // TEST-only counts, never keys or product sign-in input.
+        // TEST-only counts after the compositor has replaced its bootstrap words.
         #[cfg(feature = "test-window-session-net-recovery")]
-        if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying) {
+        if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
+            && word(s, COMP, 528) == 1
+        {
             let seen = [word(s, COMP, 424), word(s, COMP, 528)];
             if seen != r.recovery_display {
                 runtime().recovery_display = seen;
