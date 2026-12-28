@@ -42,6 +42,8 @@ jobs:
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
       - name: Require usable hosted KVM
         run: |
           test -c /dev/kvm
@@ -75,6 +77,17 @@ jobs:
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery
           python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
           exit "$code"
+      - name: Install from USB, create an account and sign back in on NVMe
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          # Keep the separate installed profile and disposable TPM outside the desktop logs.
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        run: |
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --build
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -82,7 +95,9 @@ jobs:
           job-status: ${{ job.status }}
           name: desktop-nightly-evidence
           full-evidence: 'false'
+          required-paths: build/a/run/installer-kernel/account.json
           path: |
+            build/a/run/installer-kernel/account.json
             build/desktop-nightly/manifest.json
             build/desktop-nightly/idle-rounds-report.json
             build/desktop-nightly/reopen-app-*-report.json
