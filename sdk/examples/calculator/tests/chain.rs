@@ -713,6 +713,28 @@ fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() 
 }
 
 #[test]
+fn keyboard_panels_cover_and_uncover_the_expression_under_the_pointer() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().mouse(x, y, 0);
+    finish(&mut a);
+    keys(&h, &mut a, &[0x23, 0xa3]); // H opens History without a mouse event.
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    keys(&h, &mut a, &[0x32, 0xb2]); // M switches to Memory.
+    h.borrow_mut().mouse(x + 4, y, 0);
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    keys(&h, &mut a, &[0x01, 0x81]); // Escape uncovers the field.
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
+}
+
+#[test]
 fn proportional_expression_click_and_drag_use_actual_input_pipeline() {
     use nieuw_os_calculator::render::{Layout, Viewport};
     use nieuw_os_graphics::{Font, Size, Weight};

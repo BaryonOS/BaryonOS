@@ -60,7 +60,7 @@ pub struct App<I: Transport, S: Transport> {
     retained_enabled: bool,
     /// What the person chose; the viewport has the step that fits in the window.
     text_percent: u16,
-    /// Wanted SUR1 cursor wire code; `None` until `enable_cursor`.
+    /// SUR1 cursor beneath any open panel; `None` until `enable_cursor`.
     cursor: Option<u32>,
 }
 impl<I: Transport, S: Transport> App<I, S> {
@@ -257,9 +257,9 @@ impl<I: Transport, S: Transport> App<I, S> {
                             (y - r.y) / self.viewport.text_scale(),
                         );
                         let layout = Layout::new(self.viewport);
-                        // The editable expression shows the text pointer.
+                        // Keep the underlying hit even when a panel covers it.
                         let history = self.model.history_focus().is_some();
-                        self.want_cursor(if !history && layout.expression.contains(x, y) {
+                        self.want_cursor(if layout.expression.contains(x, y) {
                             CURSOR_TEXT
                         } else {
                             CURSOR_DEFAULT
@@ -454,6 +454,12 @@ impl<I: Transport, S: Transport> App<I, S> {
         }
         if !self.surface_failed {
             if let Some(code) = self.cursor {
+                // Keyboard shortcuts can cover or reveal the field without mouse input.
+                let code = if self.model.history_focus().is_some() {
+                    CURSOR_DEFAULT
+                } else {
+                    code
+                };
                 if let Err(error) = self.surface.set_cursor(code) {
                     // Retire both owners, preserving the original input fault
                     // unless cleanup itself exhausted the evidence counter.
@@ -499,6 +505,7 @@ impl<I: Transport, S: Transport> App<I, S> {
         if let Some(next) = next.filter(|next| next.text_scale() != view.text_scale()) {
             self.viewport = next;
             self.model.cancel_pointer();
+            self.want_cursor(CURSOR_DEFAULT);
             self.model.force_full_repaint();
         }
     }
