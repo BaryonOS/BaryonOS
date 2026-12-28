@@ -448,9 +448,6 @@ impl Queue {
     /// Rebuild a prepared PEEK immediately before a delayed send. Focus loss
     /// or overflow may have superseded an offer while the reply queue was full.
     /// This does not consume another request ID or acknowledge any event.
-    pub fn refresh(&mut self, prepared: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Error> {
-        self.refresh_for_window(prepared, false)
-    }
     /// Re-evaluate visual focus on every send attempt. A cancel or a newly
     /// arrived event takes precedence over an empty-poll observation.
     pub fn refresh_for_window(
@@ -545,6 +542,7 @@ mod tests {
         let on = q.refresh_for_window(&empty, true).unwrap();
         assert_eq!(word(&on, 24), 1);
         assert_eq!(on[40], 1);
+        assert_eq!(q.refresh_for_window(&on, true).unwrap(), on);
         assert!(on[41..].iter().all(|&b| b == 0));
         assert_eq!(q.refresh_for_window(&on, false).unwrap(), empty);
         assert_eq!(q.generation, generation);
@@ -596,7 +594,7 @@ mod tests {
                 .unwrap();
             let empty = q.handle(42, &req(op, 3, 0)).unwrap();
             q.push_look(start, Some(larger)).unwrap();
-            let fresh = q.refresh(&empty).unwrap();
+            let fresh = q.refresh_for_window(&empty, false).unwrap();
             if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(&fresh[Look::AT], &[1, 8, 1, 0, b'n', b'l', 100, 0]);
             } else {
@@ -620,14 +618,14 @@ mod tests {
         assert_eq!(word(&empty, 24), 1);
         assert_eq!(empty[6], 50);
         q.push_theme(Theme::Light, "en", None).unwrap();
-        let reply = q.refresh(&empty).unwrap();
+        let reply = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(&reply[40..43], &[5, 0, 1]);
         assert_eq!(reply[6], 50);
         let stale = q.handle(42, &extended).unwrap();
         assert_eq!(stale[6], 50);
         assert_eq!(word(&stale, 24), Error::StaleRequest as u64);
         q.cancel(CancelReason::FocusLost).unwrap();
-        let cancelled = q.refresh(&reply).unwrap();
+        let cancelled = q.refresh_for_window(&reply, false).unwrap();
         assert_eq!(cancelled[40], 3);
         assert_eq!(cancelled[42], 0);
         let stale_ack = q
@@ -1011,13 +1009,13 @@ mod tests {
         q.push(Event::Cancel(CancelReason::Resync)).unwrap();
         let old = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
         q.cancel(CancelReason::FocusLost).unwrap();
-        let fresh = q.refresh(&old).unwrap();
+        let fresh = q.refresh_for_window(&old, false).unwrap();
         assert!(word(&fresh, 48) > word(&old, 48));
         assert_eq!(fresh[41], 1);
         let ack = q
             .handle(42, &req(Operation::Ack, 2, word(&fresh, 48)))
             .unwrap();
-        assert_eq!(q.refresh(&ack).unwrap(), ack);
+        assert_eq!(q.refresh_for_window(&ack, false).unwrap(), ack);
         let empty = q.handle(42, &req(Operation::Peek, 3, 0)).unwrap();
         q.push(Event::Key(ui_core::KeyboardEvent {
             key: ui_core::PhysicalKey::A,
@@ -1025,7 +1023,7 @@ mod tests {
             modifiers: ui_core::KeyboardModifiers::default(),
         }))
         .unwrap();
-        let key = q.refresh(&empty).unwrap();
+        let key = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(key[40], 1);
         assert!(word(&key, 56) > word(&fresh, 56));
     }
