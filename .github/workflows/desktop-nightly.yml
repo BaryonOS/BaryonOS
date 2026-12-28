@@ -77,7 +77,7 @@ jobs:
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery
           python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
           exit "$code"
-      - name: Install from USB, create an account and sign back in on NVMe
+      - name: Install from USB, sign back in on NVMe and check the recovery copy
         if: ${{ !cancelled() }}
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -269,7 +269,7 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
-      - name: Install the signed desktop and reopen documents without the medium
+      - name: Install the signed desktop, reopen documents and boot recovery on a damaged copy
         if: ${{ !cancelled() }}
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -279,7 +279,7 @@ jobs:
         # The generic ESP belongs to a different build. Scan copies of the verified inputs.
         run: |
           python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
-          python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
           product="$NOS_BUILD_DIR/run/product-boot"
           scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")
           cp -R "$product/esp-desktop/." "$scan/"

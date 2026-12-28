@@ -1294,7 +1294,7 @@ tar() { echo extracted; exit 99; }
         self.assertFalse(install.get("continue-on-error"))
         self.assertEqual(install["run"].splitlines(), [
             'python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
-            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
             'product="$NOS_BUILD_DIR/run/product-boot"',
             'scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")',
             'cp -R "$product/esp-desktop/." "$scan/"',
