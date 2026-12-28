@@ -358,6 +358,25 @@ fn search_shows_and_restores_the_desktop_without_reopening_a_minimized_window() 
 }
 
 #[test]
+fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
+    use nieuw_os_graphics::text::labels::UI;
+    use PhysicalKey::*;
+
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.minimize(1, &mut damage).unwrap();
+    for key in [F3, D, E, S, K, T, O, P, Enter, F3, D, E, S, K, T, O, P] {
+        scene.shell.key(press(key), 1280, 720, 1);
+    }
+    assert!(nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
+    scene.close_leaf(0, &mut damage).unwrap();
+    assert!(!nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
+    scene.shell.key(press(Enter), 1280, 720, 1);
+    assert_eq!(scene.shell.page(), Page::Search);
+    assert!(!scene.visible(0) && !scene.visible(1));
+}
+
+#[test]
 fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
     use nieuw_os_window_session::shell::Command;
 
