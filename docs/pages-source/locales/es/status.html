@@ -1,4 +1,4 @@
-<!-- source: 2d12c08e status: ai-verified -->
+<!-- source: 17acbd52 status: ai-verified -->
 <header class="wrap app-intro">
 <h1 id="h1">¿Puedo pasarme ya a Baryon OS?</h1>
 <p class="lead">Baryon OS funciona en una máquina virtual de pruebas. Todavía no hay una versión para usar a diario en tu PC.</p>
@@ -12,7 +12,9 @@
 <p><a href="/docs/testing/#example-2">Ver la captura de la prueba [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
 <p>En una prueba independiente en una máquina virtual, Baryon OS se instaló en un disco virtual vacío y arrancó sin el medio de instalación.</p>
 <p>En una versión de prueba con un chip de seguridad virtual pudimos crear una cuenta, volver a iniciar sesión y abrir de nuevo el trabajo guardado.</p>
-<div id="parts7">
+<p>Dañamos el sistema instalado en una copia del disco virtual. Baryon OS arrancó desde la imagen de recuperación sin escribir en ese disco. En esta prueba no comprobamos si era posible recuperar documentos perdidos.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Prueba de recuperación del sistema · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>El kernel.</b> Las partes demostradas todavía no forman un sistema completo.</p>
 <p><b>Documentos.</b> Todavía guardas a mano. El texto sin guardar puede perderse si se va la luz.</p>
 <p><b>Después de un fallo.</b> Un servicio de red que falla se sustituye, con un límite de veces. Aún falta la recuperación completa que se exige para publicar una versión.</p>

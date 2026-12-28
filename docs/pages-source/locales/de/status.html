@@ -1,4 +1,4 @@
-<!-- source: 2d12c08e status: ai-verified -->
+<!-- source: 17acbd52 status: ai-verified -->
 <header class="wrap app-intro">
 <h1 id="h1">Kann ich schon umsteigen?</h1>
 <p class="lead">Baryon OS läuft zu Testzwecken in einer virtuellen Maschine. Eine Version für den Alltag auf deinem PC gibt es noch nicht.</p>
@@ -12,7 +12,9 @@
 <p><a href="/docs/testing/#example-2">Testaufnahme ansehen [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
 <p>In einem separaten Test in einer virtuellen Maschine wurde Baryon OS auf einer leeren virtuellen Festplatte installiert und ohne Installationsmedium gestartet.</p>
 <p>In einer Testversion mit virtuellem Sicherheitschip konnten wir ein Konto erstellen, uns erneut anmelden und gespeicherte Arbeit wieder öffnen.</p>
-<div id="parts7">
+<p>Auf einer Kopie der virtuellen Festplatte haben wir das installierte System beschädigt. Baryon OS startete vom Wiederherstellungsabbild, ohne auf diese Festplatte zu schreiben. Ob sich verlorene Dokumente wiederherstellen lassen, haben wir dabei nicht geprüft.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Test der Systemwiederherstellung · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>Der Kernel.</b> Die nachgewiesenen Teile bilden noch kein vollständiges System.</p>
 <p><b>Dokumente.</b> Du speicherst noch von Hand. Text, den du nicht gespeichert hast, kann bei einem Stromausfall verloren gehen.</p>
 <p><b>Nach einem Ausfall.</b> Ein ausgefallener Netzwerkdienst wird ersetzt, aber nur begrenzt oft. Die vollständige Wiederherstellung, die ein Release braucht, ist noch offen.</p>

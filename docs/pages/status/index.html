@@ -64,7 +64,9 @@
 <p><a href="/docs/testing/#example-2">See the test image <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
 <p>A separate virtual machine test installed Baryon OS on an empty virtual disk and started it without the installation medium.</p>
 <p>A test version with a virtual security chip allowed us to create an account, sign in again and reopen saved work.</p>
-<div id="parts7">
+<p>When we damaged the installed system on a copy of the virtual disk, Baryon OS started from its recovery image without writing to that disk. This test did not cover recovering lost documents.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Recovery test · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>The kernel.</b> The proven parts do not yet form one complete system.</p>
 <p><b>Documents.</b> You still save by hand. Text you have not saved may be lost in a power cut.</p>
 <p><b>After a failure.</b> A failed network service is replaced, with a limit on how often. The full recovery that a release needs is still open.</p>

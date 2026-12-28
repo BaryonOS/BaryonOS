@@ -64,7 +64,9 @@
 <p><a href="/nl/docs/testing/#example-2">Bekijk de testopname <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
 <p>Bij een afzonderlijke proef in een virtuele machine is Baryon OS op een lege virtuele schijf geïnstalleerd en zonder installatiemedium gestart.</p>
 <p>In een testversie met een virtuele beveiligingschip konden we een account maken, opnieuw aanmelden en bewaard werk heropenen.</p>
-<div id="parts7">
+<p>Op een kopie van de virtuele schijf hebben we het geïnstalleerde systeem beschadigd. Baryon OS startte vanaf de herstelkopie zonder naar die schijf te schrijven. We hebben hierbij niet getest of je verloren documenten kunt terughalen.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Herstelproef · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>De kern.</b> De bewezen delen vormen samen nog niet één compleet systeem.</p>
 <p><b>Documenten.</b> Je bewaart nog zelf. Tekst die je niet bewaarde, kan na stroomuitval weg zijn.</p>
 <p><b>Na een storing.</b> Een uitgevallen netwerkdienst wordt vervangen, met een grens aan hoe vaak. Volledig herstel, zoals een release dat nodig heeft, staat nog open.</p>
