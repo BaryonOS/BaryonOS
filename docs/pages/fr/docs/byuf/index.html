@@ -29,8 +29,8 @@
   <title>Fichiers et .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=11">
-  <link rel="stylesheet" href="/assets/project.css?v=53ecbcc9">
+  <link rel="stylesheet" href="/assets/site-4.css?v=12">
+  <link rel="stylesheet" href="/assets/project.css?v=ad07eceb">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Fichiers et .byuf","item":"https://baryonos.org/fr/docs/byuf/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-byuf">
@@ -48,43 +48,11 @@
 <p class="name glass" role="status" data-name="Trois particules forment ensemble un baryon. C’est de là que vient le nom."></p>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-byuf">
-<section class="open o-head o-byuf" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
-<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Texte et photo dans un seul fichier</h1>
-<p class="lead">Ainsi, rien n’est oublié quand vous envoyez votre invitation. Ce type de fichier s’appelle .byuf.</p>
-<p class="label plan">Testé, mais pas encore dans le système ordinaire</p></div></div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-who">Qu’est-ce qui s’ouvre, et pour qui ?</h2>
-<p>Le fichier contient trois enveloppes. Choisissez qui l’ouvre.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Qui ouvre le fichier">
-<label><input type="radio" name="key" value="1" checked><span>Quelqu’un d’autre</span></label>
-<label><input type="radio" name="key" value="2"><span>Recherche</span></label>
-<label><input type="radio" name="key" value="3"><span>Une liste de fichiers</span></label>
-<label><input type="radio" name="key" value="4"><span>Vous</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Un fichier .byuf · 48 Ko</span><span data-a="3 4">Mamie fête ses 80 ans !</span></b>
-<ul>
-<li class="e0"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Mots pour la recherche</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>sous clé</span></span></li>
-<li class="e1"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><b>Nom et détails</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>sous clé</span></span></li>
-<li class="e2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><b>Le texte et la photo</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>sous clé</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Quelqu’un d’autre ne voit que le type de fichier, sa taille et la date de sa modification. Cela reste toujours visible.</span><span data-a="2">La recherche reçoit des mots séparés, et trouve ainsi votre invitation. Le texte lui-même reste fermé.</span><span data-a="3">La liste montre le nom, la date et la taille. Ce que vous avez écrit reste fermé.</span><span data-a="4">Avec votre clé, tout s’ouvre.</span></p></div>
-<div class="under">
-<p class="label plan">Personne en dehors du projet n’a encore vérifié la sécurité</p>
-<details class="fold">
-<summary>Où s’arrête la protection ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Le test actuel ne cherche pas encore de cette façon.</p>
-<p>Ce que vous demandez est vérifié avant d’être montré. Si quelqu’un l’a altéré, cela reste fermé.</p>
-<p>Le texte que vous copiez hors du fichier n’est plus sous clé. Quand vous supprimez un fichier, des restes chiffrés demeurent sur le disque jusqu’à ce que l’espace soit réutilisé.</p>
-<p>Un fichier .byuf n’est jamais un programme : ni macros, ni code.</p></div></details></div></div></section>
+<header class="byuf-intro wrap">
+<h1 id="h1">Pourquoi choisir un format de fichier avant de savoir ce que vous allez créer ?</h1>
+<p class="lead">Quelques notes de terrain deviennent un tableau, puis un graphique pour la classe. Avec le Baryon Universal Format (.byuf), nous voulons que les observations d’origine restent modifiables dans la présentation.</p>
+<p>Un format peut réunir les éléments. Les modifications possibles dépendent du logiciel. Si vous exportez le graphique sous forme d’image, le destinataire voit le résultat, mais cette image seule ne lui permet pas de modifier les chiffres. Gardez le projet d’origine pour vos prochaines modifications.</p>
+</header>
 <section id="project" class="chap" aria-labelledby="project-title">
 <div class="wrap">
 <header class="say mid">
@@ -95,46 +63,20 @@
 </header>
 <div class="project-panel">
 <p>Dans une image de test distincte de Baryon OS, l’application Fichiers peut enregistrer du texte protégé et restaurer une version antérieure avec autorisation. L’éditeur intégré ci-dessous est un exemple proposé sur le site. Les réunir sur le bureau du quotidien reste un objectif.</p>
-<details class="fold project-measures">
-<summary>Que pouvez-vous faire si l’enregistrement est interrompu ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p><time datetime="2026-12-27">2026-12-27</time> · Nous avons testé un projet synthétique d’environ 60 Mo avec un prototype sur le système hôte, en dehors de Baryon OS. Nous avons effectué 15 mesures après la phase de chauffe.</p>
-<p>Le fichier était déjà ouvert, la trace de confiance de la dernière sauvegarde était intacte et le cache n’avait pas été vidé. Le deuxième test supprime aussi les données partiellement écrites. Les deux durées sont distinctes et ne sont pas cumulées.</p>
-<p><strong>Temps médian et temps le plus long en millisecondes. Sur 15 mesures, le temps le plus long est aussi le 95e centile selon la méthode du rang le plus proche.</strong></p>
-<h3>Lecture standard</h3>
-<dl>
-<dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,183 / 0,232</dd>
-<dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>46,237 / 51,576</dd>
-</dl>
-<h3>Lecture par grands blocs</h3>
-<dl>
-<dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,176 / 0,197</dd>
-<dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>24,853 / 28,606</dd>
-</dl>
-<h3>Lire tous les éléments</h3>
-<p>La comparaison distincte utilise des opérations de lecture standard pour lire tous les éléments. L’archive a été décompressée sans écrire de fichiers.</p>
-<dl>
-<dt>Fichier ordinaire</dt><dd>2,863 / 3,316</dd>
-<dt>Dossier</dt><dd>2,141 / 5,781</dd>
-<dt>Archive compressée</dt><dd>14,546 / 15,811</dd>
-<dt>.byuf</dt><dd>91,809 / 93,212</dd>
-</dl>
-<p>Il ne s’agit pas d’un classement. Les fichiers ordinaires et les dossiers ne vérifient pas le contenu comme le fait BYUF. La lecture de l’archive implique une décompression. Un temps plus court peut donc correspondre à moins de travail.</p>
-<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Méthode de mesure et limites</a>
-</div>
-</details>
-
+<div class="project-work">
 <div id="project-controls" hidden>
-<label>Choisissez un outil
-<select id="project-tool" autocomplete="off">
-<option value="text">Rédaction</option>
-<option value="table">Tableau et graphique</option>
-<option value="image">Photo</option>
-<option value="audio">Son</option>
-<option value="slides">Présentation</option>
-<option value="history">Versions</option>
-<option value="share">Partage</option>
-</select></label>
+<fieldset id="project-tools">
+<legend>Choisissez un outil</legend>
+<div>
+<label><input type="radio" name="project-tool" autocomplete="off" value="text" checked><span>Rédaction</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="table"><span>Tableau et graphique</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="image"><span>Photo</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="audio"><span>Son</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="slides"><span>Présentation</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="history"><span>Versions</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="share"><span>Partage</span></label>
+</div>
+</fieldset>
 <div data-editor="text">
 <label>Première phrase
 <select id="project-opening" autocomplete="off">
@@ -217,8 +159,64 @@
 </div>
 </article>
 </div>
+<details class="fold project-measures">
+<summary>Que pouvez-vous faire si l’enregistrement est interrompu ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><time datetime="2026-12-27">2026-12-27</time> · Nous avons testé un projet synthétique d’environ 60 Mo avec un prototype sur le système hôte, en dehors de Baryon OS. Nous avons effectué 15 mesures après la phase de chauffe.</p>
+<p>Le fichier était déjà ouvert, la trace de confiance de la dernière sauvegarde était intacte et le cache n’avait pas été vidé. Le deuxième test supprime aussi les données partiellement écrites. Les deux durées sont distinctes et ne sont pas cumulées.</p>
+<p><strong>Temps médian et temps le plus long en millisecondes. Sur 15 mesures, le temps le plus long est aussi le 95e centile selon la méthode du rang le plus proche.</strong></p>
+<h3>Lecture standard</h3>
+<dl>
+<dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,183 / 0,232</dd>
+<dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>46,237 / 51,576</dd>
+</dl>
+<h3>Lecture par grands blocs</h3>
+<dl>
+<dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,176 / 0,197</dd>
+<dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>24,853 / 28,606</dd>
+</dl>
+<h3>Lire tous les éléments</h3>
+<p>La comparaison distincte utilise des opérations de lecture standard pour lire tous les éléments. L’archive a été décompressée sans écrire de fichiers.</p>
+<dl>
+<dt>Fichier ordinaire</dt><dd>2,863 / 3,316</dd>
+<dt>Dossier</dt><dd>2,141 / 5,781</dd>
+<dt>Archive compressée</dt><dd>14,546 / 15,811</dd>
+<dt>.byuf</dt><dd>91,809 / 93,212</dd>
+</dl>
+<p>Il ne s’agit pas d’un classement. Les fichiers ordinaires et les dossiers ne vérifient pas le contenu comme le fait BYUF. La lecture de l’archive implique une décompression. Un temps plus court peut donc correspondre à moins de travail.</p>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Méthode de mesure et limites</a>
+</div>
+</details>
+
+</div>
 </div>
 </section>
+<section id="who" class="chap wide" data-p aria-labelledby="h-who">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-who">Qu’est-ce qui s’ouvre, et pour qui ?</h2>
+<p>Le fichier contient trois enveloppes. Choisissez qui l’ouvre.</p></header>
+<div class="choose">
+<div class="seg" role="group" aria-label="Qui ouvre le fichier">
+<label><input type="radio" name="key" value="1" checked><span>Quelqu’un d’autre</span></label>
+<label><input type="radio" name="key" value="2"><span>Recherche</span></label>
+<label><input type="radio" name="key" value="3"><span>Une liste de fichiers</span></label>
+<label><input type="radio" name="key" value="4"><span>Vous</span></label></div>
+<div class="cover" id="cover"><b><span data-a="1 2">Un fichier .byuf · 48 Ko</span><span data-a="3 4">Nettoyage de la plage</span></b>
+<ul>
+<li class="e0"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Mots pour la recherche</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>sous clé</span></span></li>
+<li class="e1"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><b>Nom et détails</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>sous clé</span></span></li>
+<li class="e2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><b>Le texte et la photo</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>sous clé</span></span></li></ul></div>
+<p class="res" aria-live="polite"><span data-a="1">Quelqu’un d’autre ne voit que le type de fichier, sa taille et la date de sa modification. Cela reste toujours visible.</span><span data-a="2">La recherche reçoit des mots séparés, et trouve ainsi votre rapport. Le texte lui-même reste fermé.</span><span data-a="3">La liste montre le nom, la date et la taille. Ce que vous avez écrit reste fermé.</span><span data-a="4">Avec votre clé, tout s’ouvre.</span></p></div>
+<div class="under">
+<p class="label plan">Personne en dehors du projet n’a encore vérifié la sécurité</p>
+<details class="fold">
+<summary>Où s’arrête la protection ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Le test actuel ne cherche pas encore de cette façon.</p>
+<p>Ce que vous demandez est vérifié avant d’être montré. Si quelqu’un l’a altéré, cela reste fermé.</p>
+<p>Le texte que vous copiez hors du fichier n’est plus sous clé. Quand vous supprimez un fichier, des restes chiffrés demeurent sur le disque jusqu’à ce que l’espace soit réutilisé.</p>
+<p>Un fichier .byuf n’est jamais un programme : ni macros, ni code.</p></div></details></div></div></section>
 <section id="why" class="chap wide" data-p aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
@@ -282,6 +280,6 @@
 <script type="application/json" id="words">{"count":"Pages affichées : #","light":"un point lumineux","lights":"# points lumineux"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/project.js?v=fdb55124" defer></script>
+<script src="/assets/project.js?v=1f49b721" defer></script>
 </body>
 </html>

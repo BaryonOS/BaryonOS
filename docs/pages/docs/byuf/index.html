@@ -29,8 +29,8 @@
   <title>Files and .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=11">
-  <link rel="stylesheet" href="/assets/project.css?v=53ecbcc9">
+  <link rel="stylesheet" href="/assets/site-4.css?v=12">
+  <link rel="stylesheet" href="/assets/project.css?v=ad07eceb">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Files and .byuf","item":"https://baryonos.org/docs/byuf/"}]}</script>
 </head>
 <body data-page="docs-byuf">
@@ -48,43 +48,11 @@
 <p class="name glass" role="status" data-name="Three particles together form one baryon. That is where the name comes from."></p>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-byuf">
-<section class="open o-head o-byuf" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
-<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Text and photo in one file</h1>
-<p class="lead">Then nothing is left behind when you send your invitation. This kind of file is called .byuf.</p>
-<p class="label plan">Tested, but not in the ordinary system yet</p></div></div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-who">What opens, and for whom?</h2>
-<p>There are three envelopes in the file. Choose who opens it.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Who opens the file">
-<label><input type="radio" name="key" value="1" checked><span>Somebody else</span></label>
-<label><input type="radio" name="key" value="2"><span>Search</span></label>
-<label><input type="radio" name="key" value="3"><span>A list of files</span></label>
-<label><input type="radio" name="key" value="4"><span>You</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">A .byuf file · 48 KB</span><span data-a="3 4">Grandma is turning 80!</span></b>
-<ul>
-<li class="e0"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Words for searching</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li>
-<li class="e1"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><b>Name and details</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li>
-<li class="e2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><b>The text and the photo</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</span><span data-a="2">Search gets separate words, and finds your invitation that way. The text itself stays shut.</span><span data-a="3">The list shows name, date and size. What you wrote stays shut.</span><span data-a="4">With your key, everything opens.</span></p></div>
-<div class="under">
-<p class="label plan">Nobody outside the project has checked the security yet</p>
-<details class="fold">
-<summary>Where does the protection stop?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>The current test does not search this way yet.</p>
-<p>What you ask for is checked before it is shown. If it has been tampered with, it stays shut.</p>
-<p>Text that you copy out of the file is no longer locked. After you delete a file, encrypted remains stay on the disk until the space is used again.</p>
-<p>A .byuf file is never a program: no macros and no code.</p></div></details></div></div></section>
+<header class="byuf-intro wrap">
+<h1 id="h1">Why choose a file format before you know what you’re making?</h1>
+<p class="lead">A few lines of field notes become a table, then a chart for the class. With Baryon Universal Format (.byuf), we want the original observations to stay editable alongside the presentation.</p>
+<p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
+</header>
 <section id="project" class="chap" aria-labelledby="project-title">
 <div class="wrap">
 <header class="say mid">
@@ -95,46 +63,20 @@
 </header>
 <div class="project-panel">
 <p>In a separate Baryon OS test image, Files can save protected text and restore an earlier version with permission. The combined editor below is a website example. Bringing these tools together in the everyday desktop is still a goal.</p>
-<details class="fold project-measures">
-<summary>What can you do after a save is interrupted?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p><time datetime="2026-12-27">2026-12-27</time> · We tested a synthetic project of about 60 MB in a host prototype outside Baryon OS. We recorded 15 runs after warm-up.</p>
-<p>The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.</p>
-<p><strong>Median and slowest time in milliseconds. In 15 runs, the slowest is also the 95th percentile by nearest rank.</strong></p>
-<h3>Standard reads</h3>
-<dl>
-<dt>Open the project for reading. Its content still needs checking.</dt><dd>0.183 / 0.232</dd>
-<dt>Check all stored content before saving again. This test does not save anything.</dt><dd>46.237 / 51.576</dd>
-</dl>
-<h3>Large-block reads</h3>
-<dl>
-<dt>Open the project for reading. Its content still needs checking.</dt><dd>0.176 / 0.197</dd>
-<dt>Check all stored content before saving again. This test does not save anything.</dt><dd>24.853 / 28.606</dd>
-</dl>
-<h3>Read every part</h3>
-<p>The separate comparison reads all parts using standard reads. The archive was decompressed without writing files.</p>
-<dl>
-<dt>Plain file</dt><dd>2.863 / 3.316</dd>
-<dt>Folder</dt><dd>2.141 / 5.781</dd>
-<dt>Compressed archive</dt><dd>14.546 / 15.811</dd>
-<dt>.byuf</dt><dd>91.809 / 93.212</dd>
-</dl>
-<p>This is not a ranking. Plain files and folders do not check content the way BYUF does. Reading the archive involves decompression. A faster time can mean less work.</p>
-<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Measurement method and limitations</a>
-</div>
-</details>
-
+<div class="project-work">
 <div id="project-controls" hidden>
-<label>Choose a tool
-<select id="project-tool" autocomplete="off">
-<option value="text">Write</option>
-<option value="table">Table and chart</option>
-<option value="image">Photo</option>
-<option value="audio">Sound</option>
-<option value="slides">Presentation</option>
-<option value="history">Versions</option>
-<option value="share">Sharing</option>
-</select></label>
+<fieldset id="project-tools">
+<legend>Choose a tool</legend>
+<div>
+<label><input type="radio" name="project-tool" autocomplete="off" value="text" checked><span>Write</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="table"><span>Table and chart</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="image"><span>Photo</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="audio"><span>Sound</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="slides"><span>Presentation</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="history"><span>Versions</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="share"><span>Sharing</span></label>
+</div>
+</fieldset>
 <div data-editor="text">
 <label>Opening sentence
 <select id="project-opening" autocomplete="off">
@@ -217,8 +159,64 @@
 </div>
 </article>
 </div>
+<details class="fold project-measures">
+<summary>What can you do after a save is interrupted?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p><time datetime="2026-12-27">2026-12-27</time> · We tested a synthetic project of about 60 MB in a host prototype outside Baryon OS. We recorded 15 runs after warm-up.</p>
+<p>The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.</p>
+<p><strong>Median and slowest time in milliseconds. In 15 runs, the slowest is also the 95th percentile by nearest rank.</strong></p>
+<h3>Standard reads</h3>
+<dl>
+<dt>Open the project for reading. Its content still needs checking.</dt><dd>0.183 / 0.232</dd>
+<dt>Check all stored content before saving again. This test does not save anything.</dt><dd>46.237 / 51.576</dd>
+</dl>
+<h3>Large-block reads</h3>
+<dl>
+<dt>Open the project for reading. Its content still needs checking.</dt><dd>0.176 / 0.197</dd>
+<dt>Check all stored content before saving again. This test does not save anything.</dt><dd>24.853 / 28.606</dd>
+</dl>
+<h3>Read every part</h3>
+<p>The separate comparison reads all parts using standard reads. The archive was decompressed without writing files.</p>
+<dl>
+<dt>Plain file</dt><dd>2.863 / 3.316</dd>
+<dt>Folder</dt><dd>2.141 / 5.781</dd>
+<dt>Compressed archive</dt><dd>14.546 / 15.811</dd>
+<dt>.byuf</dt><dd>91.809 / 93.212</dd>
+</dl>
+<p>This is not a ranking. Plain files and folders do not check content the way BYUF does. Reading the archive involves decompression. A faster time can mean less work.</p>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/928a07a0af702d4a117de648b8aada2ee2b787eb/experiments/byuf/FASTER.md" rel="noreferrer">Measurement method and limitations</a>
+</div>
+</details>
+
+</div>
 </div>
 </section>
+<section id="who" class="chap wide" data-p aria-labelledby="h-who">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-who">What opens, and for whom?</h2>
+<p>There are three envelopes in the file. Choose who opens it.</p></header>
+<div class="choose">
+<div class="seg" role="group" aria-label="Who opens the file">
+<label><input type="radio" name="key" value="1" checked><span>Somebody else</span></label>
+<label><input type="radio" name="key" value="2"><span>Search</span></label>
+<label><input type="radio" name="key" value="3"><span>A list of files</span></label>
+<label><input type="radio" name="key" value="4"><span>You</span></label></div>
+<div class="cover" id="cover"><b><span data-a="1 2">A .byuf file · 48 KB</span><span data-a="3 4">Beach clean-up</span></b>
+<ul>
+<li class="e0"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Words for searching</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li>
+<li class="e1"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><b>Name and details</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li>
+<li class="e2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><b>The text and the photo</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li></ul></div>
+<p class="res" aria-live="polite"><span data-a="1">Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</span><span data-a="2">Search gets separate words, and finds your report that way. The text itself stays shut.</span><span data-a="3">The list shows name, date and size. What you wrote stays shut.</span><span data-a="4">With your key, everything opens.</span></p></div>
+<div class="under">
+<p class="label plan">Nobody outside the project has checked the security yet</p>
+<details class="fold">
+<summary>Where does the protection stop?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>The current test does not search this way yet.</p>
+<p>What you ask for is checked before it is shown. If it has been tampered with, it stays shut.</p>
+<p>Text that you copy out of the file is no longer locked. After you delete a file, encrypted remains stay on the disk until the space is used again.</p>
+<p>A .byuf file is never a program: no macros and no code.</p></div></details></div></div></section>
 <section id="why" class="chap wide" data-p aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
@@ -282,6 +280,6 @@
 <script type="application/json" id="words">{"count":"Pages shown: #","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/project.js?v=fdb55124" defer></script>
+<script src="/assets/project.js?v=1f49b721" defer></script>
 </body>
 </html>

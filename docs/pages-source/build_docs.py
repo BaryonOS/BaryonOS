@@ -84,7 +84,7 @@ INTERACTIVE_TOPICS = {
     "assistant": ("future", "patterns"),
     "resume": ("future", "patterns"),
     "gravity": ("future", "patterns"),
-    "project": ("byuf", "why"),
+    "project": ("byuf", "who"),
     "adaptive": ("autoference", "part-3"),
 }
 TOPICS = [slug for slugs in GROUPS.values() for slug in slugs]

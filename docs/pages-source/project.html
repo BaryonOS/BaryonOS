@@ -8,18 +8,20 @@
 </header>
 <div class="project-panel">
 <p>${project.evidence}</p>
-${measurement}
+<div class="project-work">
 <div id="project-controls" hidden>
-<label>${project.tool}
-<select id="project-tool" autocomplete="off">
-<option value="text">${project.text}</option>
-<option value="table">${project.table}</option>
-<option value="image">${project.image}</option>
-<option value="audio">${project.audio}</option>
-<option value="slides">${project.slides}</option>
-<option value="history">${project.history}</option>
-<option value="share">${project.share}</option>
-</select></label>
+<fieldset id="project-tools">
+<legend>${project.tool}</legend>
+<div>
+<label><input type="radio" name="project-tool" autocomplete="off" value="text" checked><span>${project.text}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="table"><span>${project.table}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="image"><span>${project.image}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="audio"><span>${project.audio}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="slides"><span>${project.slides}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="history"><span>${project.history}</span></label>
+<label><input type="radio" name="project-tool" autocomplete="off" value="share"><span>${project.share}</span></label>
+</div>
+</fieldset>
 <div data-editor="text">
 <label>${project.opening}
 <select id="project-opening" autocomplete="off">
@@ -101,6 +103,8 @@ ${measurement}
 <button type="button" class="btn" id="project-play" aria-pressed="false" data-play="${project.play}" data-stop="${project.stop}" data-unavailable="${project.unavailable}">${project.play}</button>
 </div>
 </article>
+</div>
+${measurement}
 </div>
 </div>
 </section>

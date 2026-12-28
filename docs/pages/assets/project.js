@@ -1,7 +1,8 @@
 (() => {
   "use strict";
   const get = name => document.getElementById("project-" + name);
-  const tool = get("tool"), status = get("status"), version = get("version");
+  const tools = get("tools"), status = get("status"), version = get("version");
+  const selected = () => tools.querySelector("input:checked");
   const editors = [...get("controls").querySelectorAll("[data-editor]")];
   const fields = editors.slice(0, 4).flatMap(panel => [...panel.querySelectorAll("input, select, textarea")]);
 
@@ -20,8 +21,8 @@
   }
 
   function content() {
-    if (tool.value === "history") return versions[version.selectedIndex];
-    if (tool.value === "share") return get("share").checked ? versions.at(-1) : null;
+    if (selected().value === "history") return versions[version.selectedIndex];
+    if (selected().value === "share") return get("share").checked ? versions.at(-1) : null;
     return pending || snapshot();
   }
 
@@ -66,17 +67,17 @@
 
   function render() {
     stop();
-    for (const editor of editors) editor.hidden = editor.dataset.editor !== tool.value;
+    for (const editor of editors) editor.hidden = editor.dataset.editor !== selected().value;
     for (const field of fields) {
       const kind = field.closest("[data-editor]").dataset.editor;
       field.disabled = !!pending || (kind !== "text" && field !== get(kind) && !get(kind).checked);
     }
-    const editing = ["text", "table", "image", "audio"].includes(tool.value);
+    const editing = ["text", "table", "image", "audio"].includes(selected().value);
     get("save").hidden = get("interrupt").hidden = !editing || !!pending;
     get("resume").hidden = !pending;
     get("restore").disabled = !!pending;
     get("draft").hidden = !editing;
-    get("guest").hidden = tool.value !== "share";
+    get("guest").hidden = selected().value !== "share";
 
     const data = content();
     get("preview").hidden = !data;
@@ -85,7 +86,7 @@
       get("sentence-text").textContent = "";
       return;
     }
-    const slide = tool.value === "slides" && get("slide").value;
+    const slide = selected().value === "slides" && get("slide").value;
     const title = get("name");
     title.textContent = slide === "2" ? title.dataset.results : title.dataset.name;
     for (const key of ["opening", "closing"]) {
@@ -128,7 +129,7 @@
     report("edited");
     render();
   };
-  for (const field of [tool, version, get("slide"), get("share")]) field.onchange = render;
+  for (const field of [tools, version, get("slide"), get("share")]) field.onchange = render;
   get("save").onclick = () => save(snapshot(), "saved");
   get("interrupt").onclick = () => {
     pending = snapshot();
@@ -138,7 +139,7 @@
   };
   get("resume").onclick = () => {
     if (pending) save(pending, "saved");
-    tool.focus();
+    selected().focus();
   };
   get("restore").onclick = () => {
     if (pending) return;
@@ -148,9 +149,9 @@
       if (field.type === "checkbox") field.checked = prior[key];
       else field.value = prior[key];
     }
-    tool.value = "text";
+    tools.querySelector('input[value="text"]').checked = true;
     save(snapshot(), "restored");
-    tool.focus();
+    selected().focus();
   };
   get("share").checked = false;
   render();

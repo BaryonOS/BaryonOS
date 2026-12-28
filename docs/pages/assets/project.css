@@ -114,3 +114,67 @@
     margin-bottom: .75rem;
   }
 }
+
+.project-work {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+}
+#project-tools {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+}
+#project-tools legend {
+  margin-bottom: .5rem;
+  font-weight: 650;
+}
+#project-tools > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+#project-tools label {
+  cursor: pointer;
+  max-width: 100%;
+}
+#project-tools input {
+  accent-color: var(--act);
+}
+#project-tools input:checked + span {
+  color: var(--act);
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+#project-tools label:focus-within {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+@media (min-width: 60em) {
+  #project .project-panel {
+    max-width: 67rem;
+  }
+  .project-work {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 3rem;
+  }
+  #project-preview {
+    position: sticky;
+    top: 7rem;
+  }
+}
+.byuf-intro {
+  max-width: 54rem;
+  padding-top: clamp(7rem, 11vw, 11rem);
+}
+.byuf-intro h1 {
+  font-size: clamp(2rem, 5vw, 4rem);
+  line-height: 1.08;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.byuf-intro p {
+  margin-top: 1.25rem;
+  max-width: 60ch;
+}

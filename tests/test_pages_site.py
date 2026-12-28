@@ -365,6 +365,17 @@ class PagesSiteTests(unittest.TestCase):
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
 
+    def test_project_keeps_one_preview_across_tools_before_comparisons(self):
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/byuf/index.html"
+            page = self.pages[path]
+            self.assertEqual(page.count('id="project-preview"'), 1)
+            self.assertLess(page.index('id="project-preview"'), page.index('class="fold project-measures"'))
+            tools = re.findall(r'name="project-tool"[^>]+value="(\w+)"', page)
+            panels = re.findall(r'data-editor="(\w+)"', page)
+            self.assertEqual(tools, panels)
+            self.assertEqual(len(tools), 7)
+
     def test_scenarios_are_available_in_each_language_only_on_their_own_page(self):
         assets = self.builder.render_assets()
         for topic, name, section, keys in (

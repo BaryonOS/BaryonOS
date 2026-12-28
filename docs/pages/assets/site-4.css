@@ -582,6 +582,10 @@ summary::-webkit-details-marker {
 .doors4 [open] > summary::after {
   background-size: 100% 2px, 2px 0;
 }
+.fold > div,
+.choose {
+  overflow-wrap: anywhere;
+}
 .fold > div {
   padding-bottom: 20px;
   display: grid;
