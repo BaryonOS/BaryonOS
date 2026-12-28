@@ -2002,7 +2002,9 @@ sudo() { echo install; }
     def test_window_and_installer_join_failures(self):
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
         script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
-        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run"):
+        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run",
+                     "window_documents-build", "window_documents-run", "window_sheets-build",
+                     "window_sheets-run", "window_sheets-run i-run", "key-run window_sheets-run i-run"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 fake = Path(tmp, "python3")
                 fake.write_text("""#!/bin/bash
@@ -2019,9 +2021,10 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
                 expected = []
                 for lane in ("key", "window_documents", "window_sheets", "i"):
-                    suffix = "-installer" if lane == "i" else ""
+                    suffix = {"i": "-installer", "key": "-checks", "window_documents": "-checks"}.get(lane, "")
                     for phase in ("build", "run"):
-                        expected.append(f"{lane}-{phase} native{suffix} host{suffix} 2")
+                        workers = 2 if lane == "i" else 1
+                        expected.append(f"{lane}-{phase} native{suffix} host{suffix} {workers}")
                         if f"{lane}-{phase}" in fail:
                             break
                 self.assertCountEqual(Path(tmp, "records").read_text(encoding="utf-8").splitlines(), expected)
