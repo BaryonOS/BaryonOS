@@ -1,5 +1,5 @@
 //! A03 box 4: the trusted session flow that turns an authenticated sign-in
-//! into a kernel session principal (TEST profile only).
+//! into a kernel session principal.
 //!
 //! Contract: docs/handoffs/A/A03-SESSION-PRINCIPAL-SPEC.md revision 5, 4.6,
 //! and the kernel ABI in docs/implementation/A03-SESSION-KERNEL-FIXTURE.md.
@@ -16,11 +16,11 @@
 //!
 //! Issuer (K, 3 December 2026): window-init (INIT, the launcher) is the single
 //! `SESSION_ISSUE` holder, never the restartable compositor; the kernel accepts
-//! 0xD2-0xD4 only from INIT's slot under `test-window-session-issue`.
+//! 0xD2-0xD4 only from INIT's slot under `session-issue`.
 //!
-//! TEST limits (B3, #536 issuecomment-7342156145): authentication is the
-//! wrapped fixture broker, not B's O8 service; a VM guest gets no kernel
-//! session, so its apps stay unbound and the broker denies them.
+//! The broker fixture uses a simulated authentication reply. Native sign-in
+//! uses the current AUTH process and the lock epoch. Opening this session
+//! does not unlock document keys.
 use crate::session::{
     AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
 };
@@ -367,12 +367,8 @@ impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
     }
 }
 
-/// Native adapter over the runtime wrappers (TEST kernel profile only).
-#[cfg(all(
-    feature = "test-window-session-issue",
-    target_arch = "x86_64",
-    target_os = "none"
-))]
+/// Native adapter over the runtime wrappers (kernel profiles with a sign-in).
+#[cfg(all(feature = "session-issue", target_arch = "x86_64", target_os = "none"))]
 pub mod native {
     use super::{Refusal, SessionCalls};
     use nieuw_os_sdk_runtime::{native, Error};

@@ -40,7 +40,7 @@ impl Takeover {
         let caps = ControllerCapabilities::inspect(&mut Registers(access), bytes)
             .map_err(Error::Layout)?;
         let mut legacy = None;
-        extended(access, &caps, |offset, value| {
+        extended(access, &caps, |offset, value, _| {
             if value & 0xff == 1 && legacy.replace((offset, value)).is_some() {
                 return Err(Error::Unsupported);
             }

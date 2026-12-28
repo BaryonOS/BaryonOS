@@ -1536,3 +1536,43 @@ fn text_size_reflows_the_controls_without_replacing_the_picture_or_load() {
     v.set_text_percent(100).unwrap();
     assert_eq!(frame(&v, 320, 260), before);
 }
+
+#[test]
+fn one_tab_press_selects_one_action_even_when_held() {
+    for shift in [false, true] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        press(&mut viewer, (PhysicalKey::Tab, shift, |m| m.clone()));
+        let selected = frame(&viewer, 320, 234);
+        viewer
+            .input(Event::Key(KeyboardEvent {
+                key: PhysicalKey::Tab,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers {
+                    right_shift: shift,
+                    ..Default::default()
+                },
+            }))
+            .unwrap();
+        assert!(
+            frame(&viewer, 320, 234) == selected,
+            "repeat moved focus, shift={shift}"
+        );
+    }
+}
+
+#[test]
+fn reverse_tab_does_not_turn_the_picture_until_shift_is_released() {
+    for button in [
+        PhysicalKey::Enter,
+        PhysicalKey::KeypadEnter,
+        PhysicalKey::Space,
+    ] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        press(&mut viewer, (PhysicalKey::Tab, true, |m| m.clone()));
+        press(&mut viewer, (button, true, |m| m.clone()));
+        assert_eq!(viewer.semantics().image_size, Some((250, 200)));
+        viewer.input(key(button, KeyAction::Release)).unwrap();
+        viewer.input(key(button, KeyAction::Press)).unwrap();
+        assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+    }
+}

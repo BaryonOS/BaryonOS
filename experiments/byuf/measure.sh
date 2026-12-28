@@ -7,10 +7,17 @@ cd "$(dirname "$0")"
 mkdir -p results
 for what in "${@:-recovery-large everyday small damage}"; do
     for one in $what; do
-        files=$(mktemp -d -p work)
-        vault=$(mktemp -d -p /dev/shm)
-        work/compare measure "$files" "$vault" "$one" > "results/$one.csv"
-        rm -r "$files" "$vault"
+        (
+            files=$(mktemp -d -p work)
+            trap 'rm -r -- "$files"' EXIT
+            vault=$(mktemp -d -p /dev/shm)
+            trap 'rm -r -- "$files" "$vault"' EXIT
+            pending=$(mktemp -p results)
+            trap 'rm -f -- "$pending"; rm -r -- "$files" "$vault"' EXIT
+            # The final content check can fail after every timing was printed.
+            work/compare measure "$files" "$vault" "$one" > "$pending"
+            mv -T -- "$pending" "results/$one.csv"
+        )
     done
 done
 python3 -B - results/*.csv <<'P'
