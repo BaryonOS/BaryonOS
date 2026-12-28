@@ -135,14 +135,23 @@ LIST = (110, 226, 440, 350)  # the first two names in the list
 FOUND = ("d9d704b7df7f830f", "261bb7d5375f7de8")  # "r p", and only the file with "winter plan" in the list
 
 
+LIT_CHANNEL = bytes(value > 120 for value in range(256))
+
+
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
     """One byte for each pixel in `box`: whether it is text rather than background."""
     width, height, pixels = preview.ppm(frame)
     if (width, height) != (1280, 720):
         raise ValueError(f"unexpected mode {width}x{height}")
     x0, y0, x1, y1 = box
-    return bytes(max(pixels[(y * width + x) * 3:(y * width + x) * 3 + 3]) > 120
-                 for y in range(y0, y1) for x in range(x0, x1))
+    if not (0 <= x0 <= x1 <= width and 0 <= y0 <= y1 <= height):
+        raise ValueError("screen region outside the frame")
+    rgb = b"".join(pixels[(y * width + x0) * 3:(y * width + x1) * 3] for y in range(y0, y1))
+    # Each channel is now 0 or 1. OR all pixels at once, keeping a byte per pixel
+    # (including trailing zeroes) for the existing screen fingerprints.
+    flags = rgb.translate(LIT_CHANNEL)
+    red, green, blue = (int.from_bytes(flags[i::3], "little") for i in range(3))
+    return (red | green | blue).to_bytes(len(rgb) // 3, "little")
 
 
 def fingerprint(frame: bytes, box) -> str:
@@ -157,12 +166,17 @@ class Desktop:
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
         self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
-        self.stderr = (directory / "stderr.txt").open("xb")
-        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"],
-                                        cwd=directory,
-                                        env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
-                                        bufsize=0)
-        self.control = preview.QmpPipe(self.process, self.deadline)
+        command = [*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"]
+        with (directory / "stderr.txt").open("xb") as stderr:
+            self.process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
+                                            stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+        self.control = None
+        try:
+            self.control = preview.QmpPipe(self.process, self.deadline)
+        except BaseException:
+            # The caller has no context manager yet if the greeting fails.
+            self.__exit__()
+            raise
 
     def __enter__(self):
         return self
@@ -170,14 +184,21 @@ class Desktop:
     def __exit__(self, _=None, error=None, *__):
         if error:
             error.desktop = self  # for the screen that main keeps
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-        self.stderr.close()
+        try:
+            if self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+        finally:
+            if self.control is not None:
+                self.control.close()
+                self.control = None
+            else:
+                self.process.stdin.close()
+                self.process.stdout.close()
 
     def serial(self) -> bytes:
         if self.process.poll() is not None or time.monotonic() >= self.deadline:
@@ -186,9 +207,18 @@ class Desktop:
         return path.read_bytes() if path.exists() else b""
 
     def until(self, what: str, test):
-        while not (found := test()):
-            self.serial()
-            time.sleep(0.3)
+        started = time.monotonic()
+        try:
+            while not (found := test()):
+                self.serial()
+                time.sleep(0.3)
+        except (TimeoutError, ValueError) as error:
+            if type(error) not in (TimeoutError, ValueError):
+                raise  # Subclasses such as UnicodeDecodeError require their original arguments.
+            # Both runners serialize str(error). Keep incomplete waits out of the passed steps.
+            elapsed = time.monotonic() - started
+            detail = f"{error} while waiting for {what} ({elapsed:.1f}s waited, {self.deadline - started:.1f}s left at entry)"
+            raise type(error)(detail) from error
         self.steps.append(what)
         return found
 
