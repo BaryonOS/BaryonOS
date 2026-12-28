@@ -168,6 +168,47 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_account_scan_inputs_must_match_the_medium(self):
+        disk, medium = runner.rpb.disk, runner.medium
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
+                unittest.mock.patch.object(medium.esp_image, "build_image", return_value=b"x" * 512), \
+                unittest.mock.patch.object(medium.esp_image, "PART_START", 0), \
+                unittest.mock.patch.object(medium.esp_image, "PART_END", 0):
+            path = Path(folder) / "medium.img"
+            offsets = [0]
+            with path.open("wb") as target:
+                target.truncate(medium.MEDIUM)
+                target.write(b"x" * 512)
+                for role, name, kind in (("recovery-0", "s2", 3), ("inbox", "i2", 1), ("recovery-inbox", "a2", 2)):
+                    payload = name.encode() + bytes(8)
+                    manifest = bytearray(disk.MANIFEST_LEN)
+                    manifest[:8] = disk.MANIFEST_MAGIC
+                    struct.pack_into("<IIIQQ", manifest, 8, disk.FORMAT_VERSION, kind, len(payload), 2, 0)
+                    manifest[36:68] = runner.hashlib.sha256(payload).digest()
+                    for sector, (suffix, data) in zip(disk.REGIONS[role], ((".bin", manifest), (".elf", payload))):
+                        (Path(folder) / (name + suffix)).write_bytes(data)
+                        offset = (medium.STORE_START + sector) * disk.SECTOR
+                        target.seek(offset)
+                        target.write(data)
+                        offsets.append(offset)
+            runner.check_account_inputs(path)
+            for offset in offsets:
+                with self.subTest(offset=offset), path.open("r+b") as target:
+                    target.seek(offset)
+                    original = target.read(1)
+                    target.seek(offset)
+                    target.write(b"!")
+                    target.flush()
+                    with self.assertRaises(ValueError):
+                        runner.check_account_inputs(path)
+                    target.seek(offset)
+                    target.write(original)
+            # Removing a terminal zero leaves the padded slot identical.
+            (Path(folder) / "a2.elf").write_bytes(payload[:-1])
+            with self.assertRaises(ValueError):
+                runner.check_account_inputs(path)
+
     def test_account_medium_selects_its_own_recovery_before_signing(self):
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \

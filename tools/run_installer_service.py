@@ -478,6 +478,34 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
+def check_account_inputs(path: Path) -> None:
+    """Bind the nightly scan inputs to the USB image used for account installation."""
+    disk, esp = rpb.disk, medium.esp_image
+    with path.open("rb") as source:
+        image = memoryview(esp.build_image(rpb.OUT / "esp-installer"))
+        start = esp.PART_START * disk.SECTOR
+        source.seek(start)
+        end = (esp.PART_END + 1) * disk.SECTOR
+        for offset in range(start, end, 1024 * 1024):
+            chunk = image[offset:min(offset + 1024 * 1024, end)]
+            if source.read(len(chunk)) != chunk:
+                raise ValueError("the account medium differs from the installer ESP")
+        # Installer role 3 is defined by update-core::TARGET_INSTALLER.
+        for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
+                                   ("recovery-inbox", "a2", disk.TARGET_RECOVERY)):
+            manifest, payload = disk.REGIONS[region]
+            header = (rpb.OUT / f"{name}.bin").read_bytes()
+            info = disk.parse_manifest(header, role)
+            actual = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
+            if not info or actual != header.ljust(len(actual), b"\0"):
+                raise ValueError(f"the account medium differs from {name}.bin")
+            data = (rpb.OUT / f"{name}.elf").read_bytes()
+            actual = install_disk._read(source, medium.STORE_START + payload, disk.IMAGE_CAPACITY_SECTORS)
+            if (len(data) != info["image_length"] or hashlib.sha256(data).hexdigest() != info["image_sha256"]
+                    or actual != data.ljust(len(actual), b"\0")):
+                raise ValueError(f"the account medium differs from {name}.elf")
+
+
 def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> None:
     """Compare the entire firmware partition, including its padding, before first boot."""
     first, count = firmware
@@ -728,6 +756,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     rpb.place(store, "recovery-inbox", "a2" if account else "r2")
     store = bytes(store)
 
+    if account:
+        check_account_inputs(medium.OUT / "medium.img")
     first = bench("empty")
     first.empty()
     report["install"] = first.start("install", installed, log=True, bus="usb" if account else "virtio")
