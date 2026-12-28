@@ -73,6 +73,34 @@ def recovery_transition(before: bytes, after: bytes, manifest: bytes, image: byt
     return dict(recovery_stage=stage, outside_sha256=new.hexdigest())
 
 
+def retain_read_fault(state, log, directory, before_store, before_variables, source) -> dict:
+    """Private TEST evidence survives cleanup of the disposable computer."""
+    raw = log.read_bytes()
+    after_store = (state / "store.img").read_bytes()
+    after_variables = (state / "OVMF_VARS.fd").read_bytes()
+    directory.mkdir(parents=True, exist_ok=False)
+    retained = directory / log.name
+    retained.write_bytes(raw)
+    result = dict(source_sha256=source, source_paths=["tools/run_first_start.py", "tools/install_order.py"],
+                  original_log=log.resolve().as_posix(), original_state=state.resolve().as_posix(),
+                  raw_write_log=retained.resolve().as_posix(), raw_write_log_sha256=hashlib.sha256(raw).hexdigest())
+    for label, store, variables in (("before", before_store, before_variables), ("after", after_store, after_variables)):
+        path = directory / f"{label}-OVMF_VARS.fd"
+        path.write_bytes(variables)
+        records = []
+        for status, attributes, payload in rpb.floor_records(variables, ik.PENDING):
+            if len(payload) != 56 or payload[:8] != b"BOSPND01":
+                raise ValueError("malformed PENDING in read-fault evidence")
+            _, token_hash, minimum, marked = struct.unpack("<8s32sQQ", payload)
+            records.append(dict(state=status, attributes=attributes, payload_hex=payload.hex(),
+                                token_sha256=token_hash.hex(), minimum=minimum, marked=marked))
+        result[label] = dict(disk_sha256=hashlib.sha256(store).hexdigest(),
+                             ovmf_variables=path.resolve().as_posix(), ovmf_sha256=hashlib.sha256(variables).hexdigest(),
+                             pending=records)
+    save_json(directory / "evidence.json", result)
+    return result
+
+
 def filled(variables: bytes) -> bytes:
     """The same variable store with less room left than one more record needs."""
     end = 0x48 + struct.unpack_from("<I", variables, 0x48 + 16)[0]
@@ -174,6 +202,7 @@ class Computer:
         found = {}
         options = {}
         if read_fault is not None:
+            before_variables = (self.state / "OVMF_VARS.fd").read_bytes()
             log = self.state / f"read-fault-{len(self.report['starts'])}.log"
             log.touch(exist_ok=False)
             options["store"] = (
@@ -186,6 +215,9 @@ class Computer:
             found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, rng=True, cut=cut,
                                   enrollment=self.enrollment, **options))
         if read_fault is not None:
+            found["read_fault_evidence"] = retain_read_fault(
+                self.state, log, OUT / "read-fault-evidence" / self.name / log.stem,
+                before, before_variables, self.report["source_sha256"])
             with log.open("rb") as file:
                 writes = list(install_order.entries(file)) if log.stat().st_size else []
             found.update(read_fault_sector=read_fault, store_write_requests=sum(bool(length) or bool(flags & install_order.DISCARD)

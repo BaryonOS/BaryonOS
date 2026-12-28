@@ -1,6 +1,8 @@
 """Exact recovery writes in the first-registration harness; synthetic bytes, no signatures."""
 from pathlib import Path
 import hashlib
+import json
+import shutil
 import struct
 import sys
 import tempfile
@@ -98,12 +100,14 @@ class RecoveryWrites(unittest.TestCase):
                 runner.recovery_writes(manifest, image, "whole")
 
     def test_temporary_read_fault_counts_even_an_identical_write_or_discard(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(runner.rpb, "screen"):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner.rpb, "screen"), \
+                patch.object(runner, "OUT", Path(folder) / "retained"):
             computer = runner.Computer.__new__(runner.Computer)
             computer.state = Path(folder)
             (computer.state / "store.img").write_bytes(self.blank)
+            (computer.state / "OVMF_VARS.fd").write_bytes(runner.pending())
             computer.name, computer.env, computer.qemu = "host", {}, "unused"
-            computer.tpm, computer.enrollment, computer.report = None, None, {"starts": []}
+            computer.tpm, computer.enrollment, computer.report = None, None, {"starts": [], "source_sha256": "host-fixture"}
             computer.manifest, computer.image = self.manifest, self.image
             for kind in ("none", "identical", "discard", "malformed"):
                 def boot(*args, **options):
@@ -126,6 +130,49 @@ class RecoveryWrites(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):
                             computer.start(35, "BOOT:REGISTRATION:STOPPED:7", read_fault=9)
+                    if kind == "malformed":
+                        self.assertEqual(next((runner.OUT / "read-fault-evidence/host/read-fault-3").glob("*.log")).read_bytes(), b"bad")
+
+    def test_raw_log_and_pending_evidence_survive_state_cleanup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            state = root / "state"
+            state.mkdir()
+            variables = runner.pending(minimum=3, marked=1)
+            (state / "store.img").write_bytes(self.blank)
+            (state / "OVMF_VARS.fd").write_bytes(variables)
+            log = state / "read.log"
+            log.touch()
+            evidence = root / "retained"
+            result = runner.retain_read_fault(state, log, evidence, self.blank, variables, "source")
+            shutil.rmtree(state)
+            self.assertEqual(json.loads((evidence / "evidence.json").read_text()), result)
+            self.assertEqual(Path(result["raw_write_log"]).read_bytes(), b"")
+            self.assertEqual(result["raw_write_log_sha256"], hashlib.sha256(b"").hexdigest())
+            self.assertEqual(result["source_sha256"], "source")
+            for label in ("before", "after"):
+                self.assertEqual(Path(result[label]["ovmf_variables"]).read_bytes(), variables)
+                self.assertEqual(result[label]["ovmf_sha256"], hashlib.sha256(variables).hexdigest())
+                self.assertEqual(result[label]["disk_sha256"], hashlib.sha256(self.blank).hexdigest())
+                pending = result[label]["pending"][0]
+                self.assertEqual((pending["token_sha256"], pending["minimum"], pending["marked"]),
+                                 (runner.HASH.hex(), 3, 1))
+
+    def test_missing_input_or_malformed_pending_cannot_produce_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            log = state / "read.log"
+            variables = runner.pending()
+            for missing in ("log", "store", "variables"):
+                for path, data in ((log, b""), (state / "store.img", self.blank), (state / "OVMF_VARS.fd", variables)):
+                    path.write_bytes(data)
+                {"log": log, "store": state / "store.img", "variables": state / "OVMF_VARS.fd"}[missing].unlink()
+                with self.subTest(missing=missing), self.assertRaises(FileNotFoundError):
+                    runner.retain_read_fault(state, log, state / "evidence", self.blank, variables, "source")
+            (state / "OVMF_VARS.fd").write_bytes(runner.ik.record(runner.ik.PENDING, b"bad"))
+            with self.assertRaises(ValueError):
+                runner.retain_read_fault(state, log, state / "evidence", self.blank, variables, "source")
+            self.assertFalse((state / "evidence/evidence.json").exists())
 
     def test_each_read_failure_preserves_pending_then_reuses_the_filled_slot(self):
         for name, sector in (("recovery-read-manifest", 2), ("recovery-read-image", 9)):
