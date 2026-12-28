@@ -1567,6 +1567,72 @@ fn hub_overcurrent_releases_input_and_blocks_children_until_recovery() {
 }
 
 #[test]
+fn hub_overcurrent_releases_a_held_key_below_a_nested_hub() {
+    let nested = behind(3, 1);
+    let child = behind(nested, 2);
+    let model = Model::new();
+    model.set(|w| {
+        w.plug(3, hub(3));
+        w.plug(nested, hub(3));
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let [Event::Ready(first)] = run.events(3_000)[..] else {
+        panic!("nested keyboard missing");
+    };
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+    run.model.set(|w| w.hub_status.insert(3, 1 << 1 | 1 << 17));
+    let events = run.events(3_000);
+    let [release @ Event::Input { device, .. }, Event::Removed(old)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!((*device, *old), (first, first));
+    assert_eq!(keys(release), (&[][..], &[4][..]));
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .all(|slot| slot.port != nested && slot.port != child));
+    });
+}
+
+#[test]
+fn simultaneous_hub_and_port_overcurrent_changes_repower_once() {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    assert_eq!(ready(&run.events(3_000)), 1);
+    run.model.set(|w| {
+        w.power_requests.clear();
+        w.hub_status.insert(3, 1 << 1 | 1 << 17);
+        w.hub_ports.insert(child, OVER_CURRENT | 1 << 19);
+        assert!(w.report(3, 1, &[0b11], 1, 0));
+    });
+    assert!(matches!(run.events(3_000)[..], [Event::Removed(_)]));
+
+    run.model.set(|w| {
+        assert!(w.power_requests.is_empty());
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        assert_eq!(w.hub_ports[&child], OVER_CURRENT);
+        w.hub_status.insert(3, 1 << 17);
+        w.hub_ports.insert(child, 1 << 19);
+        assert!(w.report(3, 1, &[0b11], 1, 0));
+    });
+    let events = run.events(3_000);
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 0);
+        assert_eq!(w.hub_ports[&child] >> 16, 0);
+        assert_eq!(w.power_requests, [child]);
+        assert!(w.report(child, 1, &KEY_A, 1, 0));
+    });
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
 fn replacement_during_hub_overcurrent_gets_its_own_attempts() {
     let child = behind(3, 1);
     let mut run = hub_reset_keyboard(0);
