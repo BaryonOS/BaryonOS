@@ -14,6 +14,31 @@ import install_order
 import run_install as ri
 
 
+class FinalWriteTests(unittest.TestCase):
+    def test_write_during_stop_is_counted_even_if_the_bytes_did_not_change(self):
+        machine = unittest.mock.Mock()
+        counters = dict.fromkeys(ri.COUNTERS, 0)
+        def command(name):
+            if name == "stop":
+                counters["wr_operations"] += 1
+            if name == "query-status":
+                return {"status": "paused"}
+            if name == "query-blockstats":
+                return [{"device": "target", "stats": counters.copy()}]
+
+        machine.control.command.side_effect = command
+        self.assertEqual(ri.final_writes(machine, [("target",)]), ["target"])
+        self.assertEqual(machine.control.command.call_args_list, [
+            unittest.mock.call(name) for name in ("stop", "query-status", "query-blockstats", "quit")])
+        machine.process.wait.assert_called_once()
+
+    def test_running_guest_cannot_supply_final_counters(self):
+        machine = unittest.mock.Mock()
+        machine.control.command.side_effect = [None, {"status": "running"}]
+        with self.assertRaises(ValueError):
+            ri.final_writes(machine, [("target",)])
+
+
 class RecoveryTests(unittest.TestCase):
     def trace(self, slot):
         return (b"BOOT:SLOT:A:REJECTED:DIGEST\nBOOT:SLOT:B:REJECTED:FORMAT\n"
