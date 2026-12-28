@@ -909,6 +909,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn storage_failed(&mut self, error: StorageError) -> Error {
+        // During the initial mount the library is still loading, not saving.
+        if error == StorageError::Busy && !self.list_loaded && !self.document.is_saving() {
+            return Error::Storage(error);
+        }
         self.failed(Error::Storage(error))
     }
     fn failed(&mut self, error: Error) -> Error {

@@ -74,7 +74,9 @@ fn pending_refresh_keeps_the_library_loading_impl() {
     .unwrap();
     let initial = ui.view().status;
     assert_eq!(ui.refresh(), Err(Error::Storage(StorageError::Busy)));
+    assert_eq!(ui.create(), Err(Error::Storage(StorageError::Busy)));
     assert_eq!(ui.view().status, initial);
+    assert_eq!(ui.view().screen, Screen::Material);
     assert!(!ui.view().list_loaded);
     assert_eq!(host.borrow().sends, 0);
     let (send, receive) = volume_endpoints(&host);
