@@ -521,9 +521,10 @@ fn orbit_keyboard_finds_settings_but_only_an_explicit_change_can_write() {
         }
         assert_eq!(shell.page(), Page::Settings);
         assert_eq!(shell.settings().category(), 8);
+        assert!(!shell.reduced_motion);
         assert_eq!(
             shell.controls(w, h, s)[shell.focus()].unwrap().label,
-            UI.accessibility
+            UI.reduce
         );
         assert!(shell.query().is_empty() && shell.keyboard(w, h, s).is_none());
         assert!(shell.take_settings_request().is_none());
