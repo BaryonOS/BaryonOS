@@ -330,11 +330,11 @@ class RetiredQueueCleanupTests(TestCase):
                 api.refs.update(refs)
                 api.overrides[path] = {"workflow_runs": [run()], "total_count": 2}
                 with (mock.patch.object(cleanup.time, "sleep") as sleep,
-                      mock.patch.object(cleanup, "prioritise_pull_runs") as prioritise):
+                      mock.patch.object(cleanup, "queue_wait", return_value=cleanup.timedelta(0)) as wait):
                     lines = self.apply(api, priority=True)
                 self.assertEqual((sleep.call_count, api.posts), (cleanup.QUEUE_LISTING_READS - 1, posts))
                 self.assertIn("listing stayed incomplete", "\n".join(lines))
-                prioritise.assert_not_called()
+                wait.assert_called_once()
 
     def test_snapshot_reads_over_100_runs_and_both_statuses_before_post(self):
         api = FakeApi()

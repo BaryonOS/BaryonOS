@@ -3512,6 +3512,71 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(features, set(gate.RELEASE_PROFILES))
 
 
+class QemuScope(unittest.TestCase):
+    """An isolated Git fixture is not native QEMU evidence."""
+
+    def test_only_regular_documentation_on_an_exact_pr_merge_can_defer(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+        job = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["qemu-smoke"]
+        checkout, scope, *native = job["steps"]
+        self.assertNotIn("if", job)
+        self.assertEqual(checkout["with"]["fetch-depth"], "${{ github.event_name == 'pull_request' && '2' || '1' }}")
+        self.assertEqual(scope["if"], "github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main'")
+        self.assertEqual(scope["env"], {"BASE": "${{ github.event.pull_request.base.sha }}",
+                                        "TIP": "${{ github.event.pull_request.head.sha }}"})
+        evidence = native.pop()
+        self.assertEqual(evidence["name"], "Preserve compact QEMU diagnostics")
+        self.assertEqual(evidence["if"], "${{ always() }}")
+        self.assertEqual(evidence["with"]["if-no-files-found"], "warn")
+        for step in native:
+            self.assertIn("steps.scope.outputs.docs != 'true'", step["if"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = dict(os.environ, GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
+                       GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid",
+                       GITHUB_OUTPUT=str(root / "output"), GITHUB_STEP_SUMMARY=str(root / "summary"))
+            for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+                env.pop(key, None)
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, env=env, text=True).strip()
+
+            git("init", "-q")
+            (root / "kernel").mkdir()
+            (root / "kernel/a.rs").write_text("data")
+            git("add", "kernel")
+            base = git("commit-tree", git("write-tree"), "-m", "base")
+            for case in ("page", "prose", "assessment", "mixed", "rename", "symlink", "empty",
+                         "wrong-base", "wrong-tip", "wrong-merge", "unknown", "executable"):
+                with self.subTest(case=case):
+                    git("reset", "-q", "--hard", base)
+                    path = root / {"prose": "docs/guide.md", "assessment": "docs/progress/assessments/x.json",
+                                   "unknown": "docs/pages/new.rs"}.get(case, "docs/pages/index.html")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    if case == "symlink":
+                        path.symlink_to("../../kernel/a.rs")
+                    elif case == "rename":
+                        (root / "kernel/a.rs").rename(path)
+                    elif case != "empty":
+                        path.write_text("test")
+                    if case == "executable":
+                        path.chmod(0o755)
+                    if case == "mixed":
+                        (root / "kernel/a.rs").write_text("other")
+                    git("add", "docs", "kernel")
+                    tree = git("write-tree")
+                    tip = git("commit-tree", tree, "-p", base, "-m", "tip")
+                    merge = git("commit-tree", tree, "-p", base, "-p", tip, "-m", "merge")
+                    git("reset", "-q", "--hard", merge)
+                    env.update(BASE=base, TIP=tip, GITHUB_SHA=merge)
+                    if case.startswith("wrong-"):
+                        env[{"wrong-base": "BASE", "wrong-tip": "TIP", "wrong-merge": "GITHUB_SHA"}[case]] = "0" * 40
+                    output = root / "output"
+                    output.write_text("")
+                    subprocess.run(["bash", "-eo", "pipefail", "-c", scope["run"]], env=env, cwd=root, check=True)
+                    self.assertEqual(output.read_text(), "docs=true\n" if case in {"page", "prose", "assessment"} else "")
+
+
 class SessionPrincipalGateTests(unittest.TestCase):
     """A03 session principal (K, #687): the native fixture builds its own profile in qemu-smoke and keeps evidence."""
 
