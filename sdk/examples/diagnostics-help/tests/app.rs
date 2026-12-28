@@ -561,14 +561,14 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
 #[test]
 fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
     for scale in [1, 2] {
-        for height in [176, 200, 248, 400] {
+        for height in [176, 200, 248, 262, 319, 320, 400] {
             let width = 320;
             let mut app = App::new(
                 geometry((width * scale) as u16, (height * scale) as u16),
                 scale,
             )
             .unwrap();
-            let top = if height < 248 { 68 } else { 108 };
+            let top = if height < 320 { 68 } else { 108 };
             let page = ((height - 32 - top) / 36) as usize;
             for (topic, item) in TOPICS.iter().enumerate() {
                 let title = (item.title)(&UI);
@@ -635,7 +635,7 @@ fn wrapped_test_lines(lines: &[Text], scale: u32) -> Vec<String> {
 #[test]
 fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
     for scale in [1, 2] {
-        for height in [176, 200] {
+        for height in [176, 200, 262, 319] {
             let mut app = App::new(
                 geometry((320 * scale) as u16, (height * scale) as u16),
                 scale,
@@ -646,7 +646,7 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::Enter);
             for (key, first) in [
                 (PhysicalKey::Home, 0),
-                (PhysicalKey::End, lines.len() - page),
+                (PhysicalKey::End, lines.len().saturating_sub(page)),
             ] {
                 press(&mut app, key);
                 for (row, line) in lines.iter().skip(first).take(page).enumerate() {
@@ -671,7 +671,11 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                 ],
                 scale,
             );
-            for (row, line) in lines.iter().skip(lines.len() - page).enumerate() {
+            for (row, line) in lines
+                .iter()
+                .skip(lines.len().saturating_sub(page))
+                .enumerate()
+            {
                 visible_text(
                     &app,
                     (320 * scale, height * scale),

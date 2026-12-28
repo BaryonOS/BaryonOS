@@ -63,7 +63,8 @@ struct Layout {
 
 impl Layout {
     fn for_height(height: u32) -> Self {
-        if height < TOPIC_BODY + LINE + FOOTER {
+        // Keep the compact header until the full list and four reading lines fit.
+        if height < TOPIC_BODY + 4 * LINE + FOOTER {
             Self {
                 compact: true,
                 header: 32,
