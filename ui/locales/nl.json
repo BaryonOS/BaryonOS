@@ -2868,6 +2868,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Niets om ongedaan te maken",
+   "source": "83290078",
+   "status": "machine-translated"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Niets om opnieuw te doen",
+   "source": "4aaf2710",
+   "status": "machine-translated"
+  },
+  "sheets_pin": {
+    "text": "Vastzetten",
+    "source": "ff1cee74",
+    "status": "machine-translated"
+  },
+  "sheets_unpin": {
+    "text": "Losmaken",
+    "source": "ee3c7161",
+    "status": "machine-translated"
+  },
+  "sheets_pins_full": {
+    "text": "3 vast",
+    "source": "ac95d81a",
+    "status": "machine-translated"
+  },
   "sheets_keep": {
    "text": "Mijn tekst open houden",
    "source": "12ffdc75",
@@ -2912,6 +2937,31 @@
    "text": "tekst in de cel te lang",
    "source": "2077d47c",
    "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Kies doel",
+   "source": "8e331a71",
+   "status": "machine-translated"
+  },
+  "sheet_target_hint": {
+   "text": "Typ het gewenste resultaat.",
+   "source": "a0793d1c",
+   "status": "machine-translated"
+  },
+  "sheet_no_target": {
+   "text": "Geen betere waarde gevonden.",
+   "source": "d4f0b979",
+   "status": "machine-translated"
+  },
+  "sheet_use": {
+   "text": "Gebruik",
+   "source": "c36d819e",
+   "status": "machine-translated"
+  },
+  "sheet_leave": {
+   "text": "Behoud",
+   "source": "77096d02",
+   "status": "machine-translated"
   },
   "sheets_text_limit": {
    "text": "tabel heeft te veel tekst",
