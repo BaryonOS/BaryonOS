@@ -105,6 +105,66 @@ fn activate(ui: &mut Controller<'_, Port>, id: SemanticId) {
 }
 
 #[test]
+fn greek_menu_initials_move_focus_without_activation() {
+    // Language selection is process-wide. Keep other menu tests in their default locale.
+    use std::process::Command;
+    if std::env::var_os("MENU_GREEK_CHILD").is_none() {
+        assert!(Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "greek_menu_initials_move_focus_without_activation"
+            ])
+            .env("MENU_GREEK_CHILD", "1")
+            .status()
+            .unwrap()
+            .success());
+        return;
+    }
+    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("menu-{}.bnlr", std::process::id()));
+    assert!(Command::new("python3")
+        .arg("-B")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tools/language_resource.py"
+        ))
+        .arg(&file)
+        .status()
+        .unwrap()
+        .success());
+    nieuw_os_graphics::text::labels::open_languages(std::fs::read(&file).unwrap().leak()).unwrap();
+    std::fs::remove_file(file).unwrap();
+    scenario(EditMode::ReadWrite, |host, ui| {
+        use PhysicalKey::*;
+        ui.set_language(Some("el")).unwrap();
+        assert!(UI.editor_select_all.starts_with('Ε'));
+        ui.insert("Draft").unwrap();
+        let before = state(ui);
+        let sends = host.borrow().sends;
+        let mut sequence = 0;
+        for (code, selected) in [
+            (Menu, 0),
+            (End, 3),
+            (E, 0),
+            (A, 1),
+            (A, 2),
+            (Down, 5),
+            (D, 4),
+        ] {
+            send(ui, &mut sequence, key(code, false, false));
+            send(ui, &mut sequence, key_action(code, KeyAction::Release));
+            assert_eq!(
+                ui.view().document_menu.unwrap().selected,
+                selected,
+                "{code:?}"
+            );
+            assert_eq!(state(ui), before);
+            assert_eq!(host.borrow().sends, sends);
+        }
+    });
+}
+
+#[test]
 fn menu_boundaries_and_localized_initials_only_move_focus() {
     use PhysicalKey::*;
     for (mode, writable) in [(EditMode::ReadWrite, true), (EditMode::ReadOnly, false)] {

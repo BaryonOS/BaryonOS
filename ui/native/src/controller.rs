@@ -350,6 +350,24 @@ fn silent(error: StorageError) -> bool {
     )
 }
 const MENU_ORDER: [usize; 6] = [0, 1, 2, 5, 4, 3];
+
+// Keyboard events carry physical US keys. Fold the non-ASCII initials
+// in the language pack to their unaccented or phonetic key.
+fn menu_initial(label: &str) -> char {
+    match label.chars().next().unwrap_or_default() {
+        'Å' | 'Α' | 'Ά' => 'A',
+        'Č' | 'Ч' => 'C',
+        'Δ' => 'D',
+        'É' | 'Ε' => 'E',
+        'Ħ' => 'H',
+        'Í' | 'Į' | 'И' => 'I',
+        'Ö' | 'О' => 'O',
+        'П' => 'P',
+        'Ș' | 'Σ' => 'S',
+        'З' => 'Z',
+        ch => ch,
+    }
+}
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::NewDocument, Focus::New),
@@ -3144,7 +3162,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             let next = MENU_ORDER[at];
             if view.menu_enabled(next)
                 && initial.is_none_or(|ch| {
-                    crate::render::menu_label(next, &view).as_bytes().first() == Some(&ch)
+                    menu_initial(crate::render::menu_label(next, &view)) == char::from(ch)
                 })
             {
                 self.document_menu.as_mut().unwrap().selected = next;
