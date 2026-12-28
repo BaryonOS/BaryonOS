@@ -144,10 +144,24 @@ class VmFrInstallSerial(unittest.TestCase):
                 check_serial(raw)
 
     def test_failure_or_write_right_invalidates_even_a_complete_trace(self):
-        for marker in (b"BOOT:FAIL:FORMAT", b"WINDOW:FAIL:TIMEOUT", b"INSTALLER:WRITE_RIGHT"):
+        for marker in (b"BOOT:FAIL:FORMAT", b"WINDOW:FAIL:TIMEOUT", b"M2:PANIC_LINE:12",
+                       b"KERNEL:PANIC", b"INSTALLER:WRITE_RIGHT"):
             for pos in (SERIAL.index(STAGES[-1]), len(SERIAL)):
                 with self.subTest(marker=marker, pos=pos), self.assertRaises(ValueError):
                     check_serial(SERIAL[:pos] + marker + b"\n" + SERIAL[pos:])
+
+
+class StoppedEvidenceTests(unittest.TestCase):
+    def test_running_or_stopping_guest_cannot_supply_final_write_counters(self):
+        from run_vm_fr_install import stop_for_evidence
+        for status in ("running", "prelaunch", "shutdown", "internal-error"):
+            with self.subTest(status=status):
+                machine = Mock()
+                machine.control.command.side_effect = [None, {"status": status}]
+                with self.assertRaises(ValueError):
+                    stop_for_evidence(machine)
+                self.assertEqual([call.args[0] for call in machine.control.command.call_args_list],
+                                 ["stop", "query-status"])
 
 
 class PanelHashTests(unittest.TestCase):

@@ -94,7 +94,7 @@ def check_serial(raw: bytes, *, full_hd: bool = False) -> None:
                 b"WINDOW:DISPLAY:WIDTH:", b"WINDOW:DISPLAY:HEIGHT:")
     # The kernel reports capacity on every lookup, including revalidation.
     markers = [line for line in raw.splitlines() if line.startswith(prefixes)]
-    if (b":FAIL" in raw or not raw.endswith(b"\n")
+    if (b":FAIL" in raw or b":PANIC" in raw or not raw.endswith(b"\n")
             or medium.preview_markers(raw) != [medium.READY, medium.CONTINUE]
             or markers[:len(expected)] != expected or any(line != expected[-1] for line in markers[len(expected):])):
         raise ValueError("unexpected installer sequence, display or target")
@@ -158,6 +158,14 @@ def copy_medium(output: Path, destination: Path, frozen: str) -> str:
     return expected
 
 
+def stop_for_evidence(machine: layouts.Machine) -> None:
+    machine.control.command("stop")
+    if machine.control.command("query-status")["status"] != "paused":
+        raise ValueError("the installer is not paused for the final write check")
+    if layouts.written(machine, [("medium",), ("system",)]):
+        raise ValueError("write during target discovery")
+
+
 def probe(directory: Path, report: dict, *, full_hd: bool = False, cancel: bool = False) -> None:
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
@@ -193,9 +201,7 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False, cancel: bool 
                     machine.until(lambda: b"INSTALLER:TARGET:" in machine.kernel().rpartition(b"\n")[0]
                                   or b":FAIL" in machine.lines())
                     report.update(inspect_drives(machine, directory, full_hd=full_hd))
-                machine.control.command("stop")
-                if layouts.written(machine, [("medium",), ("system",)]):
-                    raise ValueError("write during target discovery")
+                stop_for_evidence(machine)
                 frame = directory / ("cancelled.ppm" if cancel else "target.ppm")
                 machine.control.command("screendump", {"filename": frame.relative_to(ROOT).as_posix()})
                 layouts.quit_now(machine)
