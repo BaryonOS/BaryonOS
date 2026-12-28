@@ -1,5 +1,4 @@
 // Everything here is extra: without it each page is complete and shows the end of every scene.
-// Remembered: the points of light. In sessionStorage, for this visit only. Nothing is sent.
 const root = document.documentElement,
   $ = (s, e = document) => e.querySelector(s),
   all = (s, e = document) => [...e.querySelectorAll(s)],
@@ -8,8 +7,7 @@ const root = document.documentElement,
   W = JSON.parse($("#say")?.textContent || "{}"),
   say = (id, text) => ($("#" + id).textContent = text),
   pressed = (e) => e.getAttribute("aria-pressed") === "true",
-  flip = (e) => e.setAttribute("aria-pressed", String(!pressed(e))),
-  VISIT = "baryon-visit";
+  flip = (e) => e.setAttribute("aria-pressed", String(!pressed(e)));
 root.classList.add("js");
 
 // Only carry named public destinations between equivalent translations.
@@ -23,44 +21,6 @@ addEventListener("hashchange", languageSection);
 
 // Only this engine bends what is behind the glass.
 if (navigator.userAgentData?.brands.some((b) => b.brand === "Chromium")) root.classList.add("lens");
-
-let visit = {};
-try {
-  const lights = JSON.parse(sessionStorage.getItem(VISIT))?.lights;
-  if (Array.isArray(lights)) visit.lights = lights;
-} catch {}
-const keep = () => {
-  try {
-    Object.keys(visit).length ? sessionStorage.setItem(VISIT, JSON.stringify(visit)) : sessionStorage.removeItem(VISIT);
-  } catch {}
-  paint();
-};
-
-function paint() {
-  const lights = visit.lights || [];
-  const known = $("#known");
-  if (known) {
-    known.textContent = lights.length ? W.tab.replace("{x}", W.lights) : W.nothing;
-    $("#empty").hidden = !lights.length;
-  }
-  all(".mark i").forEach((e, k) => e.classList.toggle("on", lights.includes(k)));
-  for (const e of all("[data-spark]")) {
-    const on = lights.includes(+e.dataset.spark);
-    e.classList.toggle("on", on);
-    e.setAttribute("aria-pressed", String(on));
-  }
-  const text = lights.length > 1 ? T.lights.replace("#", lights.length) : T.light;
-  for (const box of all(".mem")) {
-    box.hidden = !lights.length;
-    $("span", box).textContent = lights.length ? text + "." : "";
-  }
-}
-for (const e of all(".forget"))
-  e.onclick = () => {
-    visit = {};
-    keep();
-    $("#main").focus({ preventScroll: true });
-  };
 
 // Scroll progress drives the functional scenes only in Normal.
 const stage = $(".stage");
@@ -105,7 +65,6 @@ const motion = () => {
   root.classList.toggle("live", normalMotion());
   if (!normalMotion()) {
     finishRecovery?.();
-    for (const light of all("body > .spark")) light.remove();
     for (const e of all("[data-p]")) {
       e.style.removeProperty("--p");
       e.removeAttribute("data-done");
@@ -283,14 +242,6 @@ if (phone) {
     second.textContent = heard.hidden ? W.read : W.hide;
   };
 }
-const empty = $("#empty");
-if (empty)
-  empty.onclick = () => {
-    visit = {};
-    keep();
-    say("known-said", W.forgot);
-    $("#main").focus({ preventScroll: true });
-  };
 const slider = $("#lamp");
 if (slider) {
   const names = W.names,
@@ -304,39 +255,6 @@ if (slider) {
   slider.oninput = move;
   move();
 }
-
-// Three points of light, for whoever finds them.
-for (const e of all("[data-spark]"))
-  e.onclick = () => {
-    const k = +e.dataset.spark,
-      lights = visit.lights || [];
-    if (lights.includes(k)) return;
-    const to = all(".mark i")[k].getBoundingClientRect(),
-      from = e.getBoundingClientRect();
-    const light = document.createElement("span");
-    light.className = e.className;
-    visit.lights = [...lights, k];
-    keep();
-    if (visit.lights.length === 3) {
-      document.body.classList.add("together");
-      $(".name").textContent = $(".name").dataset.name;
-      setTimeout(() => document.body.classList.remove("together"), 2500);
-    }
-    if (!normalMotion() || to.bottom <= 0) return;
-    // The scene clips its children. Only the decorative light leaves it, never the focused button.
-    light.style.left = from.x + from.width / 2 + "px";
-    light.style.top = from.y + from.height / 2 + "px";
-    document.body.append(light);
-    const move = (dx, dy, s) => ({ transform: `translate(${dx}px, ${dy}px) scale(${s})` });
-    const flight = light.animate(
-      [{ transform: "none" }, move((to.x - from.x) * 0.4, (to.y - from.y) * 0.2 - 60, 1.5), move(to.x + to.width / 2 - from.x - from.width / 2, to.y + to.height / 2 - from.y - from.height / 2, 0.6)],
-      { duration: 900, easing: "cubic-bezier(.4,0,.2,1)" },
-    );
-    flight.onfinish = flight.oncancel = () => light.remove();
-  };
-addEventListener("keydown", (e) => {
-  if (e.key === "Escape") $(".name").textContent = "";
-});
 
 // Finding a page: the list filters itself and nothing is sent. Without a match the whole list stays.
 const fold = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -372,17 +290,7 @@ addEventListener(
   },
   { passive: true },
 );
-// Keep the button above the scene artwork and text, even after rotating the device.
-const narrow = matchMedia("(max-width: 47.5em) and (max-aspect-ratio: 1/1)");
-for (const light of all(".stage .spark")) {
-  const scene = light.parentElement;
-  const place = () => (narrow.matches ? $(".top .brand") : scene).after(light);
-  narrow.addEventListener("change", place);
-  place();
-}
-
 motion();
-paint();
 
 // Native selects truncate long names at large text sizes. Keep their labels,
 // keyboard handling and pickers, and let the visible value wrap underneath.

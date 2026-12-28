@@ -361,6 +361,7 @@ class PagesSiteTests(unittest.TestCase):
 
         for path, content in self.pages.items():
             with self.subTest(path=path):
+                self.assertNotIn("data-spark=", content)
                 head = Head()
                 head.feed(content)
                 self.assertTrue(head.title)
@@ -373,7 +374,7 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=8", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=9", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     scripts = [f"search{suffix}.js"]

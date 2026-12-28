@@ -362,10 +362,6 @@ svg.i {
 .green {
   --c: var(--green);
 }
-.mark i.on {
-  background: var(--c);
-  box-shadow: 0 0 12px var(--c);
-}
 .menu {
   display: flex;
   gap: 2px;
@@ -392,29 +388,6 @@ svg.i {
 .menu a[aria-current] {
   font-weight: 620;
   box-shadow: inset 0 0 0 1.5px var(--rim);
-}
-.name {
-  position: absolute;
-  top: 82px;
-  left: 50%;
-  translate: -50% 0;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 12px 22px;
-  border-radius: 24px;
-  font-weight: 560;
-}
-.together .mark {
-  animation: together 2.4s var(--ease);
-}
-@keyframes together {
-  40% {
-    transform: rotate(180deg) scale(1.35);
-    filter: drop-shadow(0 0 14px var(--glow));
-  }
-  100% {
-    transform: rotate(360deg);
-  }
 }
 @media (max-width: 47.5em) {
   .bar > .glass:first-child {
@@ -687,54 +660,6 @@ summary::-webkit-details-marker {
     visibility var(--move);
   font-size: 0.875rem;
   box-shadow: inset 0 0 0 1px var(--hair);
-}
-.spark {
-  position: absolute;
-  width: 44px;
-  height: 44px;
-  translate: -50% -50%;
-  border-radius: 50%;
-  z-index: 4;
-}
-body > .spark {
-  position: fixed;
-  pointer-events: none;
-  z-index: 21;
-}
-.spark:focus-visible {
-  color: var(--act);
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-.spark::before {
-  content: "";
-  position: absolute;
-  inset: 17px;
-  border-radius: 50%;
-  background: var(--c);
-  box-shadow: 0 0 14px 3px var(--c);
-  opacity: 0.75;
-  transition:
-    scale var(--fast),
-    opacity var(--fast);
-}
-.spark:hover::before,
-.spark:focus-visible::before {
-  opacity: 1;
-}
-.spark.on:focus-visible::before {
-  opacity: 1;
-}
-.spark.on::before {
-  opacity: 0;
-}
-.o-organisations .spark {
-  left: 91%;
-  top: 22%;
-}
-.o-storage .spark {
-  left: 83%;
-  top: 22%;
 }
 
 /* chapters */
@@ -1883,13 +1808,6 @@ footer {
   gap: 14px;
   border-top: 1px solid var(--hair);
 }
-.mem {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  align-items: center;
-  justify-content: space-between;
-}
 .quiet {
   color: var(--muted);
 }
@@ -1937,14 +1855,6 @@ footer {
   }
   .o-organisations .plate {
     mask: linear-gradient(#0000, #000 9% 80%, #0000 94%);
-  }
-  .o-organisations .spark {
-    left: 80%;
-    top: 42%;
-  }
-  .o-storage .spark {
-    left: 70%;
-    top: 47%;
   }
   .house {
     left: 8.7%;
@@ -3186,14 +3096,6 @@ html[data-motion="reduced"] :is(.bridge i, .veil) {
   position: relative;
   --muted: var(--text);
 }
-/* a light point is a find, not a stray pixel */
-.spark:not(.on)::after {
-  content: "";
-  position: absolute;
-  inset: 7px;
-  border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--c) 70%, transparent);
-}
 @media (min-width: 68.75em) {
   .plates.parts7 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -3468,13 +3370,6 @@ html[data-motion="reduced"] :is(.bridge i, .veil) {
 }
 @media (max-width: 47.5em) and (max-aspect-ratio: 1/1) {
   /* the three hidden lights sit beside the name they belong to, never over something else */
-  .stick > .spark {
-    position: absolute;
-    left: auto !important;
-    right: 14px;
-    top: 16px !important;
-    translate: none;
-  }
 }
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   .open .plate {
@@ -4192,10 +4087,6 @@ html:not(.js) .js-only {
 .filter p:empty {
   position: absolute;
 }
-.name:empty {
-  opacity: 0;
-  pointer-events: none;
-}
 /* whole pixels: half ones cut off the edge of a button in Firefox */
 @media (min-width: 47.5625em) and (min-height: 501px) {
   .stage {
@@ -4272,9 +4163,6 @@ footer.wrap {
   row-gap: 1.5rem;
   align-items: start;
 }
-footer .mem {
-  grid-column: 1 / -1;
-}
 .footer-map,
 .footer-notes {
   display: grid;
@@ -4334,7 +4222,7 @@ footer .links a {
     gap: .25rem 2rem;
   }
 }
-html:not(.js) :is(.btn:not(a), .spark, .screen video) {
+html:not(.js) :is(.btn:not(a), .screen video) {
   display: none;
 }
 @media (max-width: 67.5em) {
@@ -4524,15 +4412,6 @@ html:not(.js) :is(.lock, .ver, .paste button) {
   }
 }
 /* on a phone the hidden light stands beside the name it belongs to */
-.bar .glass > .spark {
-  flex: none;
-  position: relative;
-  inset: auto;
-  min-height: 44px;
-  margin-left: auto;
-  padding: 0;
-  translate: none;
-}
 @media (max-width: 75em) {
   .menu {
     display: none;
@@ -4801,14 +4680,6 @@ footer .links a,
 
 .home-origin, #local-reply {
   position: relative;
-}
-.home-origin .spark {
-  top: calc(clamp(6.5rem, 10vw, 10rem) - 1.5rem);
-  right: -18px;
-}
-#local-reply .spark {
-  top: 24px;
-  left: 50%;
 }
 .home-study .go1 {
   padding: 0 2rem 0 0;
