@@ -11,6 +11,9 @@ disk with the keyboard, as a person does. `install_disk.check` then reads the re
 `install_order.check` the order in which it was written; an installed disk starts twice
 without the medium and keeps a document. This needs the installer start of the product.
 
+With --check-recovery, damage slot A on a copy after both cold saves. Require
+the installed recovery role to reach the desktop without writing the target.
+
 Every disk is a new regular file in a new run directory; no option takes a disk
 or a path. First run `tools/run_signed_desktop.py --case release` on the same
 source: this uses its images. QEMU evidence only.
@@ -335,7 +338,49 @@ def require_release(frozen: str) -> None:
         raise ValueError("installation inputs differ from the signed desktop build")
 
 
-def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str, env: dict) -> bool:
+def recovery_slot(serial: bytes) -> int:
+    """The first installation has one version 3 recovery image and no fallback release."""
+    if serial.splitlines().count(desktop.SIGNED.rstrip()) != 1:
+        raise ValueError("expected one signed recovery handover")
+    for slot, empty in enumerate((rpb.EMPTY_R1, rpb.EMPTY_R0)):
+        expected = [rpb.LOST_A, rpb.EMPTY_B, empty, "BOOT:FLOOR:3", "BOOT:MODE:KNOWN_GOOD",
+                    "BOOT:FAIL:NO_VALID_SLOT", f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:3"]
+        if desktop.split(serial)[0] == expected:
+            passed, error = desktop.verdict(serial, expected, tpm="swtpm-crb")
+            if not passed:
+                raise ValueError(error)
+            return slot
+    raise ValueError("the installed recovery image did not replace the damaged release")
+
+
+def check_recovery(one: service.Bench, layout: dict) -> int:
+    """Fault a disposable clone, retaining the installed firmware and TPM identity."""
+    directory = one.directory / "recovery"
+    directory.mkdir()
+    for name in ("target.img", "OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
+        shutil.copyfile(one.directory / name, directory / name)
+    disk = directory / "target.img"
+    service.medium.change_byte(disk, layout["store"][0] + rpb.disk.REGIONS["A"][1] + 1)
+    before = digest(disk)
+    state = run_tpm.fresh_state()
+    shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
+    devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
+               *service.target_device(one.transport, False), *tpm_args(state / one.control, directory)]
+    with run_tpm.backend({}, state, base_env=one.env), layouts.started(
+            directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
+        machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
+                      or (desktop.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))
+        machine.pause(3)
+        writes = layouts.written(machine, [("target",)])
+        layouts.quit_now(machine)
+        raw = machine.lines()
+    if writes or digest(disk) != before:
+        raise ValueError("recovery wrote to the installed disk")
+    return recovery_slot(raw)
+
+
+def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str, env: dict,
+              *, recovery: bool = False) -> bool:
     """The other cases start from what the case `empty` leaves, so that one runs first."""
     # Same product ELF as the signed release, with a separate QEMU-only installer role.
     # d1 is the booted release. d3 carries its image at a version that also
@@ -362,6 +407,8 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
                 check_firmware(directory / "installation.img", one.target, layout["firmware"])
                 service.first_starts(one, layout)
                 report["alone"] = service.cold_edits(one, layout)
+                if recovery:
+                    report["recovery_slot"] = check_recovery(one, layout)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
@@ -379,7 +426,11 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--check-recovery", action="store_true",
+                        help="boot a damaged copy after installing on empty or usb-nvme")
     args = parser.parse_args()
+    if args.check_recovery and (not args.case or set(args.case) - {"empty", "usb-nvme"}):
+        parser.error("--check-recovery requires --case empty or --case usb-nvme")
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -393,7 +444,8 @@ def main() -> int:
         if release["passed"] is not True or release["source_sha256"] != frozen:
             raise ValueError("no passed release case of this source")
         if args.case:
-            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen, env))
+            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen, env,
+                                     recovery=args.check_recovery))
         seeded = rpb.OUT / "desktop-release"
         state = ((seeded / "store.img").read_bytes(), (seeded / "OVMF_VARS.fd").read_bytes())
         directory, disks = rpb.OUT / f"install-{uuid.uuid4().hex[:8]}", Disks()

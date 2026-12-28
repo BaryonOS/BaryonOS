@@ -14,6 +14,35 @@ import install_order
 import run_install as ri
 
 
+class RecoveryTests(unittest.TestCase):
+    def trace(self, slot):
+        return (b"BOOT:SLOT:A:REJECTED:DIGEST\nBOOT:SLOT:B:REJECTED:FORMAT\n"
+                + f"BOOT:RECOVERY:{1-slot}:REJECTED:FORMAT\n".encode()
+                + b"BOOT:FLOOR:3\nBOOT:MODE:KNOWN_GOOD\nBOOT:FAIL:NO_VALID_SLOT\n"
+                + f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:3\n".encode()
+                + b"BOOT:SIGNED:OK\nBOOT:EBS_OK\nKERNEL:ENTRY\n")
+
+    def test_installed_recovery_requires_one_signed_handover_and_a_running_desktop(self):
+        for slot in (0, 1):
+            raw = self.trace(slot)
+            with unittest.mock.patch.object(ri.desktop.net, "evaluate_product", return_value=(True, None)) as check:
+                self.assertEqual(ri.recovery_slot(raw), slot)
+                self.assertEqual(check.call_args.kwargs["tpm_option"], "swtpm-crb")
+            with self.assertRaises(ValueError):
+                ri.recovery_slot(raw)
+
+    def test_refuse_missing_or_ambiguous_installed_recovery(self):
+        raw = self.trace(0)
+        for bad in (raw.replace(b"MODE:RECOVERY:SLOT:0:VERSION:3", b"RECOVERY:REQUIRED"),
+                    raw.replace(b"VERSION:3", b"VERSION:2"), raw.replace(b"FLOOR:3", b"FLOOR:2"),
+                    raw.replace(b"SLOT:A:REJECTED:DIGEST", b"SLOT:A:REJECTED:FORMAT"),
+                    raw.replace(b"BOOT:SIGNED:OK\n", b""), raw + b"BOOT:SIGNED:OK\n",
+                    raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b"") + b"BOOT:FAIL:NO_VALID_SLOT\n"):
+            with self.subTest(bad=bad), unittest.mock.patch.object(
+                    ri.desktop.net, "evaluate_product", return_value=(True, None)), self.assertRaises(ValueError):
+                ri.recovery_slot(bad)
+
+
 class DiskTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
