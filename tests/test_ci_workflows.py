@@ -2640,6 +2640,19 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
                 self.assertTrue(any("run" in step for step in job["steps"]))
 
+    def test_core_checkout_retries_leave_time_for_required_checks(self):
+        """#494: core transfers must detect stalls without losing the tested parents."""
+        jobs = self.workflows[".github/workflows/ci.yml"]["jobs"]
+        for name, depth in (("host-quality", "2"), ("host-components", "1"),
+                            ("qemu-smoke", "${{ github.event_name == 'pull_request' && '2' || '1' }}")):
+            with self.subTest(job=name):
+                checkout, = (s for s in jobs[name]["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+                self.assertEqual(checkout["with"].get("fetch-depth", "1"), depth)
+                self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+                env = checkout.get("env", {})
+                self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_LIMIT"), "262144")
+                self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_TIME"), "120")
+
     def test_every_automatic_gate_workflow_reports_on_the_queue_commit(self):
         """A merge-queue commit starts every automatic gate unfiltered (#494 D1 step 1)."""
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
