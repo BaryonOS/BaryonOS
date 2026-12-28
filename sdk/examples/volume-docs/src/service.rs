@@ -298,7 +298,8 @@ pub extern "C" fn _start() -> ! {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
-    let mut disk = NativeDisk::new(device);
+    let mut disk = NativeDisk::new(device)
+        .with_read_pair(support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64);
     // SAFETY: the only access to this static; the entry runs once and never returns.
     let service = unsafe { &mut *STATE.0.get() };
     service.start(epoch, read_only);

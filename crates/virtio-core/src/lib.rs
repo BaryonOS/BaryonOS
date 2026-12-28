@@ -765,6 +765,27 @@ impl Policy {
         now: u64,
         timeout: u64,
     ) -> Result<Request, Error> {
+        self.prepare_bounded::<false>(binding, operation, capacity, now, timeout)
+    }
+    /// NVMe's attached second bounce page permits exactly one 8192-byte READ.
+    pub fn prepare_nvme_read(
+        &mut self,
+        binding: Binding,
+        operation: Operation,
+        capacity: u64,
+        now: u64,
+        timeout: u64,
+    ) -> Result<Request, Error> {
+        self.prepare_bounded::<true>(binding, operation, capacity, now, timeout)
+    }
+    fn prepare_bounded<const NVME_READ: bool>(
+        &mut self,
+        binding: Binding,
+        operation: Operation,
+        capacity: u64,
+        now: u64,
+        timeout: u64,
+    ) -> Result<Request, Error> {
         let (sector, offset, length) = match operation {
             Operation::Read {
                 sector,
@@ -774,7 +795,9 @@ impl Policy {
                 let slice = length != 0
                     && length <= MAX_SLICE
                     && offset.checked_add(length).ok_or(Error::Range)? <= 512;
-                if !slice && !(offset == 0 && whole_sectors(length)) {
+                if !slice
+                    && !(offset == 0 && (whole_sectors(length) || NVME_READ && length == 8192))
+                {
                     return Err(Error::Range);
                 }
                 (sector, offset, length)

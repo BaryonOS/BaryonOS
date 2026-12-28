@@ -1118,3 +1118,74 @@ fn the_identity_request_reads_twenty_bytes_and_changes_nothing() {
     p.latch_operation(op);
     assert!(!p.write_latched(0));
 }
+
+#[test]
+fn nvme_read_pair_is_exact_and_preserves_policy_checks() {
+    let pair = Operation::Read {
+        sector: 4,
+        offset: 0,
+        length: 8192,
+    };
+    assert_eq!(
+        online().prepare(binding(), pair, 20, 2, 10),
+        Err(Error::Range)
+    );
+    let mut policy = online();
+    let request = policy
+        .prepare_nvme_read(binding(), pair, 20, 2, 10)
+        .unwrap();
+    assert_eq!((request.length, request.deadline), (8192, 12));
+    assert_eq!(
+        policy.prepare_nvme_read(binding(), pair, 20, 2, 10),
+        Err(Error::Busy)
+    );
+    for op in [
+        Operation::Read {
+            sector: 4,
+            offset: 1,
+            length: 8192,
+        },
+        Operation::Read {
+            sector: 4,
+            offset: 0,
+            length: 4608,
+        },
+        Operation::Write {
+            sector: 4,
+            count: 16,
+        },
+    ] {
+        assert_eq!(
+            online().prepare_nvme_read(binding(), op, 100, 2, 10),
+            Err(Error::Range)
+        );
+    }
+    for (capacity, now, timeout) in [(19, 2, 10), (20, u64::MAX, 1), (20, 2, 0)] {
+        assert_eq!(
+            online().prepare_nvme_read(binding(), pair, capacity, now, timeout),
+            Err(Error::Range)
+        );
+    }
+    assert_eq!(
+        online().prepare_nvme_read(
+            Binding {
+                pid: 0,
+                ..binding()
+            },
+            pair,
+            20,
+            2,
+            10
+        ),
+        Err(Error::Range)
+    );
+    let overflow = Operation::Read {
+        sector: u64::MAX - 7,
+        offset: 0,
+        length: 8192,
+    };
+    assert_eq!(
+        online().prepare_nvme_read(binding(), overflow, u64::MAX, 2, 10),
+        Err(Error::Range)
+    );
+}

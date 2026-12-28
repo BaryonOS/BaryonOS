@@ -143,6 +143,8 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         (168, init),
         (176, volume),
         (216, probe),
+        // A batching hint, never a grant. Older manifests leave this zero.
+        (464, m5::read_limit()),
     ] {
         put(s, VOLUME, at, value);
     }

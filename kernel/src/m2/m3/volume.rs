@@ -152,7 +152,7 @@ struct Lane {
     offline: i64,
     quarantined: bool,
     policy: Policy,
-    data: [u8; RUN],
+    data: [u8; 8192],
     error: Option<(virtio_core::Request, i64)>,
     resetting: bool,
     #[cfg(feature = "native-window-session")]
@@ -166,6 +166,13 @@ struct Lane {
     ended_read: Option<u64>,
 }
 impl Lane {
+    fn nvme_read(&self) -> bool {
+        #[cfg(feature = "native-window-session-net")]
+        if self.nvme.is_some() {
+            return true;
+        }
+        false
+    }
     fn capacity(&self) -> Option<u64> {
         #[cfg(feature = "native-window-session-net")]
         if let Some(port) = &self.nvme {
@@ -223,7 +230,7 @@ const NO_LANE: Lane = Lane {
     offline: 0,
     quarantined: false,
     policy: Policy::new(),
-    data: [0; RUN],
+    data: [0; 8192],
     error: None,
     resetting: false,
     #[cfg(feature = "native-window-session")]
@@ -3425,6 +3432,28 @@ fn block_plan(
     })
     .map_err(|_| -3)
 }
+fn block_read_plan(
+    s: &State,
+    slot: usize,
+    pointer: u64,
+    length: u64,
+) -> Result<user::ChunkPlan<3>, i64> {
+    let p = &s.processes[slot];
+    user::block_read_plan(pointer, length, p.pid, |va| {
+        let (physical, writable, _, user) = p.paging.as_ref()?.permissions(va)?;
+        let page = physical & !(PAGE - 1);
+        let Owner::User(owner, _) = s.frames.owner(page).ok()? else {
+            return None;
+        };
+        Some(user::PageAccess {
+            physical: page,
+            owner,
+            user,
+            writable,
+        })
+    })
+    .map_err(|_| -3)
+}
 fn input_bytes(s: &State, slot: usize, pointer: u64, length: u64) -> Result<&'static [u8], i64> {
     // Static: a page is too much for the kernel stack.
     static mut INPUT: [u8; RUN] = [0; RUN];
@@ -3471,10 +3500,26 @@ fn on_archive(s: &State, slot: usize, handle: u64) -> bool {
     })
 }
 
-/// 0x40 scalar checks: length 1..=128 or 1 to 8 whole sectors (-11), offset +
-/// length within the sector and whole sectors from offset 0 (-1).
-fn read_range(a: [u64; 6]) -> Result<(), i64> {
-    if whole_sectors(a[3]) {
+/// Transfer hint only; the broker still validates the lane and request shape.
+pub(super) fn read_limit() -> u64 {
+    // shortcut: 4096-byte namespaces keep 4KiB batches until scope alignment is advertised.
+    #[cfg(feature = "native-window-session-net")]
+    if runtime().lanes[0]
+        .nvme
+        .as_mut()
+        .and_then(|port| port.disk.device())
+        .and_then(|device| device.disk())
+        .is_some_and(|disk| disk.sector_bytes == 512)
+    {
+        return 8192;
+    }
+    RUN as u64
+}
+
+/// 0x40 scalar checks: length 1..=128, 1..=8 whole sectors, or exactly
+/// 8192 bytes on NVMe (-11 otherwise); whole sectors require offset 0 (-1).
+fn read_range(a: [u64; 6], nvme: bool) -> Result<(), i64> {
+    if whole_sectors(a[3]) || nvme && a[3] == 8192 {
         return if a[2] == 0 { Ok(()) } else { Err(-1) };
     }
     if a[3] == 0 || a[3] > 128 {
@@ -3530,6 +3575,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // sectors, which gets the bytes without an envelope.
     if matches!(n, 0x41 | 0x42)
         && !whole_sectors(a[3])
+        && !(n == 0x41 && a[3] == 8192)
         && !(n == 0x41 && (a[3] == 320 || a[3] == install::DRIVE as u64 && installing()))
     {
         return Err(-11);
@@ -3541,7 +3587,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // authority check; before the wake they run after authority, unchanged.
     #[cfg(feature = "test-system-s3")]
     if n == 0x40 && device_lost() {
-        read_range(a)?;
+        read_range(a, false)?;
     }
     #[cfg(feature = "test-system-s3")]
     if device_lost() {
@@ -3599,13 +3645,17 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             return Err(-1);
         }
         // A wrong length or pointer leaves the request for the right poll.
-        let whole =
-            matches!(request.operation, Operation::Read { length, .. } if whole_sectors(length));
-        let output = if whole {
+        let whole = matches!(request.operation, Operation::Read { length, .. } if whole_sectors(length) || length == 8192);
+        let block_output = if whole {
             if a[3] != u64::from(request.length) {
                 return Err(-11);
             }
-            block_plan(s, slot, a[2], a[3], true)?
+            Some(block_read_plan(s, slot, a[2], a[3])?)
+        } else {
+            None
+        };
+        let output = if whole {
+            None
         } else {
             let length = match request.operation {
                 Operation::Identity => install::DRIVE as u64,
@@ -3614,7 +3664,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             if a[3] != length {
                 return Err(-11);
             }
-            m4::plan(s, slot, a[2], length, true).map_err(|e| e.code())?
+            Some(m4::plan(s, slot, a[2], length, true).map_err(|e| e.code())?)
         };
         let lane = &mut runtime().lanes[dev];
         if let Some((_, code)) = lane.error.take() {
@@ -3642,7 +3692,10 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             return Err(-8);
         }
         if whole {
-            m4::write_plan(&output, &lane.data[..usize::from(request.length)]);
+            m4::write_plan(
+                &block_output.unwrap(),
+                &lane.data[..usize::from(request.length)],
+            );
             lane.policy.consume(binding, a[1]).map_err(err)?;
             // Once the reader has its bytes, because a reset drops a read that waits.
             #[cfg(feature = "test-volume-reset-data")]
@@ -3656,6 +3709,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             }
             return request.receipt(request.length.into()).ok_or(-14);
         }
+        let output = output.unwrap();
         if request.operation == Operation::Identity {
             let drive = install::Drive::of(lane).ok_or(-14)?;
             m4::write_plan(&output, &drive.encode());
@@ -3692,7 +3746,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         Operation::Identity
     } else {
         if n == 0x40 {
-            read_range(a)?;
+            read_range(a, runtime().lanes[dev].nvme_read())?;
         }
         // READ: a slice counts as its sector. WRITE: checked whole above.
         let count = a[3].div_ceil(512);
@@ -3793,7 +3847,13 @@ fn submit(
         Operation::Flush => FLUSH_TICKS,
         Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => TIMEOUT,
     };
-    let request = match lane.policy.prepare(binding, op, capacity, s.ticks, timeout) {
+    let prepared = if lane.nvme_read() {
+        lane.policy
+            .prepare_nvme_read(binding, op, capacity, s.ticks, timeout)
+    } else {
+        lane.policy.prepare(binding, op, capacity, s.ticks, timeout)
+    };
+    let request = match prepared {
         Ok(request) => request,
         // Range is a caller-shape error; every other arm fails closed.
         Err(e @ virtio_core::Error::Range) => return Err(err(e)),

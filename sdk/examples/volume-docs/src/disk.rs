@@ -2,7 +2,7 @@
 //! service and the S09 archive portal. The kernel broker enforces the scope
 //! and rights; this adapter only splits long reads into broker-sized requests.
 use nieuw_os_sdk_runtime::{
-    block::{Unflushed, RUN_MAX},
+    block::{read_batch, Unflushed, READ_RUN_MAX, RUN_MAX},
     native, BlockDevice, Error,
 };
 use volume_core::{Disk, Status, SECTOR};
@@ -54,6 +54,7 @@ fn submit(request: impl Fn() -> Result<u64, Error>) -> Result<u64, Error> {
 pub struct NativeDisk {
     device: BlockDevice,
     unflushed: Unflushed,
+    read_max: usize,
 }
 
 impl NativeDisk {
@@ -61,25 +62,37 @@ impl NativeDisk {
         Self {
             device,
             unflushed: Unflushed::default(),
+            read_max: RUN_MAX,
         }
+    }
+
+    /// Enable larger reads only when this kernel explicitly advertises support.
+    pub fn with_read_pair(mut self, available: bool) -> Self {
+        self.read_max = if available { READ_RUN_MAX } else { RUN_MAX };
+        self
     }
 }
 
 impl Disk for NativeDisk {
+    fn read_batch_max(&self) -> usize {
+        self.read_max
+    }
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
         self.read_run(sector, buffer)
     }
     fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
-        for (sector, run) in (first..)
-            .step_by(RUN_MAX / SECTOR)
-            .zip(buffer.chunks_mut(RUN_MAX))
-        {
+        let mut offset = 0;
+        while offset < buffer.len() {
+            let length = read_batch(self.read_max, buffer.len() - offset);
+            let run = &mut buffer[offset..offset + length];
+            let sector = first + (offset / SECTOR) as u64;
             tick();
             let ticket = submit(|| native::block_read(self.device, sector, 0, run.len() as u64))
                 .map_err(status)?;
             let resets =
                 native::block_wait(self.device, ticket, run, UNTIL_KERNEL).map_err(status)?;
             self.unflushed.used(resets);
+            offset += length;
         }
         Ok(())
     }

@@ -7,7 +7,7 @@
 //! only between a confirmed stop and the next stop. A bridge or controller that keeps it after
 //! a close is reported on the serial port; nothing more can be done about it.
 //!
-//! The six DMA pages belong to the kernel until the computer restarts, also after the disk
+//! All seven pages belong to the kernel until the computer restarts, also after the disk
 //! was closed: a controller that did not confirm its stop may still write to them.
 //!
 //! The GUID, the model and the serial number of the disk are never logged.
@@ -19,7 +19,7 @@ use super::FRAME_COUNT;
 use boot_protocol::boot_disk::{Drive, Kind};
 use boot_protocol::MemoryMap;
 use kernel_core::{Frames, Owner, PAGE};
-use nvme_driver::{Disk, Guarded, Host, Mapped, DMA_PAGES};
+use nvme_driver::{Disk, Guarded, Host, Mapped, Page, DMA_PAGES};
 use pci_core::bridge::PciPath;
 use pci_core::route::{Registers, Route, RouteError};
 use pci_core::Mechanism1;
@@ -31,16 +31,31 @@ pub const START_LIMIT_MS: u64 = 30_000;
 /// Interrupt controllers, timers and firmware of the platform: no place for a BAR.
 const PLATFORM: (u64, u64) = (0xfec0_0000, 0x1_0000_0000);
 
-/// Six pinned pages, mapped at their physical address.
-pub struct Pages([u64; DMA_PAGES]);
+/// Six required pages and a read tail, mapped at their physical address.
+pub struct Pages {
+    required: [u64; DMA_PAGES],
+    read_tail: u64,
+}
 
 /// Takes the pages for good. `zero` clears a new page through the mapping of this moment.
 pub fn reserve(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging, zero: fn(u64)) -> Pages {
-    Pages(core::array::from_fn(|_| {
-        let page = frames.allocate(Owner::Kernel, zero).expect("disk pages");
+    let [data, read_tail] = frames.allocate_kernel_pair(zero).expect("disk read pages");
+    for page in [data, read_tail] {
         paging.map(frames, page, page, true, false);
-        page
-    }))
+    }
+    let required = Page::ALL.map(|kind| {
+        if kind == Page::Data {
+            data
+        } else {
+            let page = frames.allocate(Owner::Kernel, zero).expect("disk pages");
+            paging.map(frames, page, page, true, false);
+            page
+        }
+    });
+    Pages {
+        required,
+        read_tail,
+    }
 }
 
 /// Why the recorded disk cannot be started. Nothing was sent to the controller.
@@ -65,6 +80,7 @@ pub struct Port {
     route: Route,
     register_bytes: u64,
     pages: [u64; DMA_PAGES],
+    read_tail: u64,
     drive: Option<Drive>,
 }
 
@@ -185,7 +201,8 @@ impl Found {
                 let port = Port {
                     route: self.route,
                     register_bytes,
-                    pages: pages.0,
+                    pages: pages.required,
+                    read_tail: pages.read_tail,
                     drive: self.drive,
                 };
                 Ok(Guarded::new(port, now_ms, START_LIMIT_MS))
@@ -237,12 +254,17 @@ impl Host for Port {
         let pages = self.pages.map(|page| (page as *mut u8, page));
         // SAFETY: `map_registers` mapped this many bytes of BAR 0 of this controller at
         // NVME_MMIO, supervisor, uncached and never executable, and the window takes
-        // one disk, so nothing else has them. `reserve` took the six pages for this disk alone, mapped
+        // one disk, so nothing else has them. `reserve` took all seven pages for this disk alone, mapped
         // at their physical address, which is the address that the controller uses without
         // an IOMMU. Both stay until the restart. `Guarded` asks for a new value only when
-        // it no longer uses the one before, and gives it to `Device::start`.
-        unsafe { Mapped::new(NVME_MMIO as *mut u8, self.register_bytes, pages) }
-            .expect("checked disk pages")
+        // it no longer uses the one before, and gives it to `Device::start`. Data and
+        // ReadTail are adjacent; the separate Kept frame is never their tail.
+        unsafe {
+            Mapped::new(NVME_MMIO as *mut u8, self.register_bytes, pages)
+                .expect("checked disk pages")
+                .with_read_page((self.read_tail as *mut u8, self.read_tail))
+        }
+        .expect("checked disk read pages")
     }
     fn bus_mastering(&mut self, on: bool) -> bool {
         self.route.set_bus_mastering(&mut config(), on).is_ok()
