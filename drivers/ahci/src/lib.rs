@@ -3,7 +3,7 @@
 //! Read-only AHCI controller inventory (AHCI 1.3.1, sections 3.1 and 3.3).
 //! A link observation does not identify a disk or grant access to it.
 
-use driver_core::PciDeviceDescriptor;
+use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const CAP: u32 = 0x00;
 const GHC: u32 = 0x04;
@@ -70,8 +70,29 @@ pub fn probe_ports(
     mapped_bytes: u64,
     read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<[Option<PortStatus>; 32], Error> {
+    Ok(probe_controller(device, mapped_bytes, read)?.ports)
+}
+
+/// Host capabilities and port observations from one scan. Controller support
+/// does not establish drive capabilities or grant permission to start DMA.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ControllerStatus {
+    /// Number of command slots per port, from 1 to 32.
+    pub command_slots: u8,
+    pub supports_64_bit: bool,
+    /// Native command queuing support in the host controller.
+    pub supports_ncq: bool,
+    pub ports: [Option<PortStatus>; 32],
+}
+
+/// Sample the controller under the same BAR5 and ordering contract as [`probe`].
+pub fn probe_controller(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<ControllerStatus, Error> {
     let mut ports = [None; 32];
-    scan(device, mapped_bytes, read, |index, link, status| {
+    let (cap, _) = scan(device, mapped_bytes, read, |index, link, status| {
         // AHCI 1.3.1 section 3.3.10, SPD and IPM.
         let speed = match (link, (status >> 4) & 0xf) {
             (Link::Established, 1) => Some(Speed::Gen1),
@@ -88,7 +109,13 @@ pub fn probe_ports(
         };
         ports[index] = Some(PortStatus { link, speed, power });
     })?;
-    Ok(ports)
+    // AHCI 1.3.1 section 3.1.1. NCS is zero-based.
+    Ok(ControllerStatus {
+        command_slots: ((cap >> 8) & 0x1f) as u8 + 1,
+        supports_64_bit: cap & (1 << 31) != 0,
+        supports_ncq: cap & (1 << 30) != 0,
+        ports,
+    })
 }
 
 /// Sample the implemented links without changing controller state.
@@ -104,10 +131,70 @@ pub fn probe(
     read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<Snapshot, Error> {
     let mut ports = [None; 32];
-    let implemented = scan(device, mapped_bytes, read, |index, link, _| {
+    let (_, implemented) = scan(device, mapped_bytes, read, |index, link, _| {
         ports[index] = Some(link);
     })?;
     Ok(Snapshot { implemented, ports })
+}
+
+/// Check a type-0 snapshot against the complete firmware-assigned BAR5 range
+/// in PCI bus addresses (AHCI 1.3.1 §2.1.11). No sizing writes or MMIO.
+///
+/// The caller must independently bind the snapshot and range to the same PCI
+/// function, prove the extent and maintain ownership through the probe.
+/// Success grants no mapping. Pass only the mapped length to the reader.
+pub fn validate_abar(
+    address: PciAddress,
+    config: &[u8; 256],
+    window: core::ops::Range<u64>,
+) -> Result<PciDeviceDescriptor, Error> {
+    let device =
+        PciDeviceDescriptor::from_type0_config(address, config).map_err(|_| Error::WrongDevice)?;
+    check_controller(&device)?;
+    let command = u16::from_le_bytes([config[4], config[5]]);
+    if command == u16::MAX || command & 2 == 0 {
+        return Err(Error::Inactive);
+    }
+
+    // Walk the low words. A 64-bit BAR4 consumes the supposed ABAR.
+    let mut offset = 0x10;
+    while offset < 0x24 {
+        offset += match config[offset] & 7 {
+            4 => 8,
+            6 => return Err(Error::WrongDevice),
+            _ => 4,
+        };
+    }
+    // BAR5 must be a non-prefetchable 32-bit memory BAR.
+    if offset != 0x24 || config[0x24] & 0x0f != 0 {
+        return Err(Error::WrongDevice);
+    }
+
+    let base = u32::from_le_bytes([config[0x24], config[0x25], config[0x26], config[0x27]]);
+    // Even port zero needs the generic registers and one 128-byte port block.
+    let size = window
+        .end
+        .checked_sub(window.start)
+        .ok_or(Error::OutOfBounds)?;
+    if base == 0
+        || u64::from(base) != window.start
+        || window.end > 1 << 32
+        || size < 512
+        || !size.is_power_of_two()
+        || !window.start.is_multiple_of(size)
+    {
+        return Err(Error::OutOfBounds);
+    }
+    Ok(device)
+}
+
+fn check_controller(device: &PciDeviceDescriptor) -> Result<(), Error> {
+    if matches!(device.vendor_id, 0 | u16::MAX)
+        || (device.class, device.subclass, device.programming_interface) != (0x01, 0x06, 0x01)
+    {
+        return Err(Error::WrongDevice);
+    }
+    Ok(())
 }
 
 fn scan(
@@ -115,12 +202,8 @@ fn scan(
     mapped_bytes: u64,
     mut read: impl FnMut(u32) -> Option<u32>,
     mut record: impl FnMut(usize, Link, u32),
-) -> Result<u32, Error> {
-    if matches!(device.vendor_id, 0 | u16::MAX)
-        || (device.class, device.subclass, device.programming_interface) != (0x01, 0x06, 0x01)
-    {
-        return Err(Error::WrongDevice);
-    }
+) -> Result<(u32, u32), Error> {
+    check_controller(device)?;
 
     let mut register = |offset: u32| {
         if u64::from(offset) + 4 > mapped_bytes {
@@ -138,7 +221,8 @@ fn scan(
     };
 
     register(GHC)?;
-    let capacity = (register(CAP)? & 0x1f) + 1;
+    let cap = register(CAP)?;
+    let capacity = (cap & 0x1f) + 1;
     let implemented = register(PI)?;
     // CAP.NP bounds the count, not the highest port number in a sparse PI.
     if implemented == 0 || implemented.count_ones() > capacity {
@@ -161,5 +245,5 @@ fn scan(
         record(index, link, status);
     }
     register(GHC)?;
-    Ok(implemented)
+    Ok((cap, implemented))
 }

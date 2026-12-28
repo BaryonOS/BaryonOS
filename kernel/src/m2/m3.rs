@@ -170,14 +170,14 @@ mod sdk_app;
     )
 ))]
 compile_error!("the H03 audio bootstrap is a separate TEST fixture");
-// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
-// now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
+// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), in TEST
+// profiles and behind a sign-in; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe",
     feature = "test-window-session-assist",
-    feature = "test-window-session-sign-in"
+    feature = "native-sign-in"
 ))]
 mod session;
 #[cfg(all(
@@ -2189,13 +2189,13 @@ impl State {
     #[cfg(feature = "keyring-lock-core")]
     fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
         let code = system::lock(self, slot, args);
-        #[cfg(feature = "test-window-session-sign-in")]
+        #[cfg(feature = "native-sign-in")]
         window_session::sign_in::lock_asked(code);
         // K6: the lock epoch advances only here, under the same KERNEL hold.
         #[cfg(feature = "native-auth-signal")]
         if code == 0 {
             self.auth.lock();
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             window_session::sign_in::epoch(self);
         }
         code
@@ -2907,7 +2907,7 @@ fn event(source: *const u64) -> *const u64 {
             };
             let code = state.auth.signal(caller, args, state.ticks);
             // The sign-in service asks in every turn.
-            if !cfg!(feature = "test-window-session-sign-in")
+            if !cfg!(feature = "native-sign-in")
                 && current == AUTH_SLOT
                 && args == [0; 6]
                 && code > 0
@@ -2950,7 +2950,7 @@ fn event(source: *const u64) -> *const u64 {
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
             feature = "test-window-session-assist",
-            feature = "test-window-session-sign-in"
+            feature = "native-sign-in"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
@@ -2963,7 +2963,7 @@ fn event(source: *const u64) -> *const u64 {
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
             feature = "test-window-session-assist",
-            feature = "test-window-session-sign-in"
+            feature = "native-sign-in"
         ))]
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(

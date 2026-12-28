@@ -5,6 +5,19 @@ use boot_protocol::graphics::{FramebufferInfo, FRAMEBUFFER_MAGIC};
 use core::{ffi::c_void, mem::size_of, ptr};
 use r_efi::{efi, protocols::graphics_output as gop};
 
+fn pixel_format(info: &gop::ModeInformation) -> Option<u32> {
+    let mask = info.pixel_information;
+    display_modes::gop_pixel_format(
+        info.pixel_format,
+        [
+            mask.red_mask,
+            mask.green_mask,
+            mask.blue_mask,
+            mask.reserved_mask,
+        ],
+    )
+}
+
 pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
     let mut raw: *mut c_void = ptr::null_mut();
     let mut guid = gop::PROTOCOL_GUID;
@@ -60,7 +73,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
             unsafe { (fw.services().free_pool)(information.cast()) },
             b"GOP_FREE",
         )?;
-        if copy.version != 0 || copy.pixel_format > 1 {
+        if copy.version != 0 || pixel_format(&copy).is_none() {
             continue;
         }
         let rank = display_modes::gop_mode_rank(
@@ -117,7 +130,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         width: information.horizontal_resolution,
         height: information.vertical_resolution,
         stride: information.pixels_per_scan_line,
-        pixel_format: information.pixel_format,
+        pixel_format: pixel_format(&information).ok_or(b"GOP_GEOMETRY" as Failure)?,
         reserved: [0; 3],
     };
     result.validate().map_err(|_| b"GOP_GEOMETRY" as Failure)?;

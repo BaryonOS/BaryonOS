@@ -2,6 +2,7 @@
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -222,18 +223,19 @@ class OpenQmpTest(unittest.TestCase):
                 raise outcome
             return outcome
 
-        original = run_hw_inventory.Qmp
-        run_hw_inventory.Qmp = fake
-        try:
-            return run_hw_inventory.open_qmp(Path("q.sock"), 0.0, self.Process(alive)), len(calls)
-        finally:
-            run_hw_inventory.Qmp = original
+        with patch("run_graphics.Qmp", side_effect=fake):
+            deadline = time.monotonic() + 10
+            return run_hw_inventory.open_qmp(Path("q.sock"), deadline, self.Process(alive)), len(calls)
 
     def test_first_success_needs_one_attempt(self):
         self.assertEqual(self.run_with(["control"]), (("control", 1), 1))
 
     def test_missing_greeting_reconnects_once(self):
         self.assertEqual(self.run_with([ValueError("Missing QMP greeting"), "control"]), (("control", 2), 2))
+
+    def test_invalid_reply_is_never_retried(self):
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            self.run_with([ValueError("malformed QMP reply"), "control"])
 
     def test_second_failure_is_raised(self):
         with self.assertRaisesRegex(ValueError, "greeting"):

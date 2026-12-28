@@ -11,7 +11,7 @@ use core::{
     arch::asm,
     mem::MaybeUninit,
     ptr,
-    sync::atomic::{fence, AtomicBool, Ordering},
+    sync::atomic::{fence, AtomicU8, Ordering},
 };
 use driver_core::PciAddress;
 use kernel_core::{device_execution as device, Frames, PAGE};
@@ -423,9 +423,13 @@ struct Live {
 }
 static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
 static mut LIVE: Option<Live> = None;
-static STARTED: AtomicBool = AtomicBool::new(false);
+// 0: unattempted, 1: staging, 2: published; one attempt, under the existing kernel exclusion.
+static STARTED: AtomicU8 = AtomicU8::new(0);
 
 fn live() -> Option<&'static mut Live> {
+    if STARTED.load(Ordering::Acquire) != 2 {
+        return None;
+    }
     // SAFETY: One processor uses this with interrupts off: M2 before M3 starts, and then the
     // tick and call 0x85 with KERNEL held. No caller keeps the reference or nests another.
     unsafe { (*ptr::addr_of_mut!(LIVE)).as_mut() }
@@ -555,15 +559,22 @@ fn start(
     paging: &mut paging::Paging,
     event_page: Option<u64>,
 ) -> Result<(), Error> {
-    if STARTED.swap(true, Ordering::AcqRel) {
+    if STARTED
+        .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
         return Err(Error::Memory);
     }
-    let live = prepare(discovery, frames, paging, event_page);
+    let prepared = prepare(discovery, frames, paging, event_page);
     let off = controllers_off(None);
-    let live = live?;
-    off?;
-    // SAFETY: STARTED admits this once, before M3; `live` has no other caller yet.
-    unsafe { *ptr::addr_of_mut!(LIVE) = Some(live) };
+    prepared?;
+    if let Err(error) = off {
+        // SAFETY: This is the sole startup attempt, before M3. Phase 1 keeps the
+        // fully staged value inaccessible through `live`; drop it as on a failed local result.
+        unsafe { *ptr::addr_of_mut!(LIVE) = None };
+        return Err(error);
+    }
+    STARTED.store(2, Ordering::Release);
     Ok(())
 }
 
@@ -574,7 +585,7 @@ fn prepare(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
-) -> Result<Live, Error> {
+) -> Result<(), Error> {
     // Why the first controller that was found has no containment.
     let mut refusal = None;
     let found = nieuw_os_xhci::discover(Pci, |address| {
@@ -682,15 +693,21 @@ fn prepare(
     memory.pages = pages;
     paging.audit(frames);
     let controller = controller::Controller::start(memory, 1, 0)?;
-    Ok(Live {
-        controller,
-        address,
-        domain,
-        _grants: grants,
-        state: State::Reset,
-        queue: Queue::NEW,
-        present: 0,
-    })
+    // SAFETY: The one startup attempt runs before M3 with interrupts off. Staging
+    // in the existing static avoids large Live return copies; phase 2 publishes only
+    // after controllers_off succeeds, and `live` cannot expose this phase-1 value.
+    unsafe {
+        *ptr::addr_of_mut!(LIVE) = Some(Live {
+            controller,
+            address,
+            domain,
+            _grants: grants,
+            state: State::Reset,
+            queue: Queue::NEW,
+            present: 0,
+        });
+    }
+    Ok(())
 }
 
 /// USB for the desktop. Without it, the computer starts as before.

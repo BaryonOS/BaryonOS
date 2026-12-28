@@ -38,7 +38,7 @@ const SERVICES: &[Service] = &[
         ready: keys::ready,
         start: keys::start,
     },
-    #[cfg(feature = "test-window-session-sign-in")]
+    #[cfg(feature = "native-sign-in")]
     Service {
         slot: AUTH_SLOT,
         identity: ServiceIdentity::Authentication,
