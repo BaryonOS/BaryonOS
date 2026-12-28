@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "7950be52eefa51daaa69098f26d5f19ca8118bec",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-taskfile",
+  "task": "Observe AHCI task file flags on active links",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host replay and AArch64 emulation verified the read-only task file sample. No physical acceptance, command or readiness claim."
+}
