@@ -583,6 +583,31 @@ is already gone changes nothing. The service itself may start again only with a
 new epoch in word 32, so that no request or answer of the time before can be
 mistaken for a new one.
 
+### 5.4 First Files action and presentation
+
+Backend publication and INIT startup do not establish that Files has processed
+its initial list or completed the current paint. During deferred activation,
+Files shows Loading and disables New, including hit-testing and semantics.
+An early request is not silently replayed after activation.
+
+Files startup word 704 reports a loaded catalogue with a fully presented
+current view, with no deferred mount. Word 712 reports the storage epoch that
+the app processed. Both are advisory observations, published under the existing
+word-400 guard: zero before updating the group, existing `e.ready` last.
+They grant no authority and do not verify document contents.
+
+The separate `WINDOW:FILES:SNAPSHOT` contains PID, BINDING_EPOCH, READY, SCREEN
+and PRESENTED_GENERATION, in that order. The kernel checks the private current
+app identity and volume epoch; it reads no startup words of a dead, dying or
+replaced app. Each new INIT observation invalidates the Files observation cache.
+No field is added to the existing INIT frame.
+
+The usable-layout first-save check waits for the current Files list and paint,
+sends New once, then requires a newer presented editor of the same PID and
+epoch before typing. The original boot deadline, ACK, protected-region,
+content/history, refusal and shutdown checks remain unchanged. A missing,
+stale, malformed or partial observation cannot certify readiness.
+
 ## 6. Residual risks (accepted, not I3 violations)
 
 - A create-only binding can use free slots of its domain and the domain quota
