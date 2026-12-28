@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "3ebf68e3f9d20a115ca40ec0969ea3e7d1a57540",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-startup-ready-20261228",
+  "task": "Publish volume readiness before initial document-client requests while preserving offline startup",
+  "previous_score": 49,
+  "summary": "The kernel retains final manifest handles and publishes the storage process only at its receive loop. Initial document startup, Files rebinding and Settings transport wait for that publication; terminal offline publication clears the descriptor after revocation. Readiness oracles require INIT_STARTED=1 in the latest complete snapshot. The full admission scan and existing deadlines are unchanged. SDK, executable Settings transport, cold-runner and installer host checks passed. Ordinary signed release and independent storage-limit/exit/display and Projects native cases passed on production commit465b043238fc, sourcec2009a2f. A separate c0-v7 plus readiness combination mounted under a1MiB/s read limit after92.96s and passed both original cold6/7-byte save/S5 oracles within240s; that combination excludes the later Settings and terminal-off changes. A separate early-fault native fixture on465b043238fc exhausted exactly3 storage replacements before INIT_STARTED=1; the original recovery oracle passed and complete storage/canary bytes remained unchanged. Optional QMP metrics were not captured, so the private wrapper exited1 while offline analysis exited0; no zero-write-attempt or raw-IPC claim. Later source changes are formatting and contract documentation only. AI source review closed READY-01; no human, hardware or full-release acceptance, and no score increase."
+}
