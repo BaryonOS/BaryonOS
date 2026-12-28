@@ -39,3 +39,12 @@ With `--unplug-held`, the host removes the first keyboard while A is down
 and the mouse while its left button is down. It sends neither release.
 The same guest must still see both releases before the respective removal
 events. The replacement keyboard still receives a normal press and release.
+
+Use `--via-hub` to connect a virtual USB hub to root port 1. Both keyboards
+and the mouse use downstream port 2 in turn. The final removal disconnects
+the hub with the mouse still attached. Combine both options to check that
+the guest releases the held button when the upstream link disappears.
+
+```sh
+python3 -B "$d/run.py" --via-hub --unplug-held "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64-xhci"
+```

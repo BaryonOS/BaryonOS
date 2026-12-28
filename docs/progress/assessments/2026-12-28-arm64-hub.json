@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "30722aad3cae99d81b35871d5ec87751a8d02117",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-arm-hub",
+  "task": "Verify downstream USB port reuse and upstream removal on AArch64",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Four freestanding AArch64 guest trials exercise direct and hub paths with ordinary and held removal. No full OS or physical acceptance."
+}
