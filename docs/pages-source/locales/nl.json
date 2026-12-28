@@ -78,13 +78,13 @@
       "status": "ai-verified"
     },
     "home.title": {
-      "text": "Baryon OS · Een besturingssysteem waarin jij beslist",
-      "source": "17d539bb",
+      "text": "Baryon OS · Een Europees besturingssysteem voor de pc",
+      "source": "cf0c6daf",
       "status": "ai-verified"
     },
     "home.description": {
-      "text": "Een nieuw besturingssysteem waarin jij bepaalt welke app wat ziet. In ontwikkeling, nog niet te installeren.",
-      "source": "89c9fb08",
+      "text": "Baryon OS draait met een eigen kernel in een virtuele machine. Bekijk het bureaublad en de testresultaten. Nog niet beschikbaar voor installatie.",
+      "source": "433ecdc8",
       "status": "ai-verified"
     },
     "docs.description": {
@@ -168,8 +168,8 @@
       "status": "ai-verified"
     },
     "topic.future.summary": {
-      "text": "2031, 2036 en 2051: wat onderzoek steunt, wat wij verwachten en wat wij kiezen.",
-      "source": "d32195ee",
+      "text": "Waar was ik gebleven? Wat onderzoek naar onderbrekingen en onjuiste adviezen ons leert over de rol van een lokale assistent.",
+      "source": "5f75add6",
       "status": "ai-verified"
     },
     "topic.independence.title": {

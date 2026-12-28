@@ -78,12 +78,12 @@
       "critical": false
     },
     "home.title": {
-      "text": "Baryon OS · An operating system where you decide",
+      "text": "Baryon OS · A European operating system for PCs",
       "context": "Browser title of the homepage.",
       "critical": false
     },
     "home.description": {
-      "text": "A new operating system where you decide which app sees what. In development, cannot be installed yet.",
+      "text": "Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install.",
       "context": "Description of the homepage for search engines and link previews.",
       "critical": false
     },
@@ -183,7 +183,7 @@
       "critical": false
     },
     "topic.future.summary": {
-      "text": "2031, 2036 and 2051: what research supports, what we expect and what we choose.",
+      "text": "Where was I? What research on interruptions and incorrect advice can tell us about the role of a local assistant.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },

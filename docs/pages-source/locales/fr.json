@@ -78,13 +78,13 @@
       "status": "ai-verified"
     },
     "home.title": {
-      "text": "Baryon OS · Un système d’exploitation où c’est vous qui décidez",
-      "source": "17d539bb",
+      "text": "Baryon OS · Un système d’exploitation européen pour PC",
+      "source": "cf0c6daf",
       "status": "ai-verified"
     },
     "home.description": {
-      "text": "Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable.",
-      "source": "89c9fb08",
+      "text": "Baryon OS fonctionne avec son propre noyau dans une machine virtuelle. Découvrez le bureau et les résultats des tests. Pas encore disponible à l’installation.",
+      "source": "433ecdc8",
       "status": "ai-verified"
     },
     "docs.description": {
@@ -163,8 +163,8 @@
       "status": "ai-verified"
     },
     "topic.future.summary": {
-      "text": "2031, 2036 et 2051 : ce que la recherche confirme, ce que nous prévoyons et ce que nous choisissons.",
-      "source": "d32195ee",
+      "text": "Où en étais-je ? Ce que les recherches sur les interruptions et les mauvais conseils nous apprennent sur le rôle d’un assistant local.",
+      "source": "5f75add6",
       "status": "ai-verified"
     },
     "topic.independence.title": {

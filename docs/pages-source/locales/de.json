@@ -78,13 +78,13 @@
       "status": "ai-verified"
     },
     "home.title": {
-      "text": "Baryon OS · Ein Betriebssystem, in dem du entscheidest",
-      "source": "17d539bb",
+      "text": "Baryon OS · Ein europäisches Betriebssystem für PCs",
+      "source": "cf0c6daf",
       "status": "ai-verified"
     },
     "home.description": {
-      "text": "Ein neues Betriebssystem, in dem du entscheidest, welche App was sieht. In Entwicklung, noch nicht installierbar.",
-      "source": "89c9fb08",
+      "text": "Baryon OS läuft mit eigenem Kernel in einer virtuellen Maschine. Sieh dir den Desktop und die Testergebnisse an. Noch nicht zur Installation verfügbar.",
+      "source": "433ecdc8",
       "status": "ai-verified"
     },
     "docs.description": {
@@ -163,8 +163,8 @@
       "status": "ai-verified"
     },
     "topic.future.summary": {
-      "text": "2031, 2036 und 2051: was die Forschung stützt, was wir erwarten und was wir entscheiden.",
-      "source": "d32195ee",
+      "text": "Wo war ich stehen geblieben? Was uns die Forschung zu Unterbrechungen und falschen Ratschlägen über die Rolle eines lokalen Assistenten verrät.",
+      "source": "5f75add6",
       "status": "ai-verified"
     },
     "topic.independence.title": {
