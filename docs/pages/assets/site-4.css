@@ -2968,6 +2968,7 @@ html:not(.js) :is(.btn:not(a), .screen video) {
   }
 }
 @media (max-width: 60em) {
+  .top.bar { container-type: inline-size; }
   html:has(.language-offer) {
     scroll-padding-bottom: 6rem;
   }
@@ -3580,3 +3581,23 @@ footer .links a,
 .home-story .next-read { box-shadow: 0 0 0 100vmax var(--s1); clip-path: inset(0 -100vmax); }
 .home-story > header { background: radial-gradient(ellipse at 92% 70%, color-mix(in srgb,var(--act) 8%,transparent), transparent 68%); }
 .home-story .story-grid .go1 { display: inline-flex; gap: .6rem; align-items: center; }
+
+/* At high zoom retain the home mark, menu and language code on one line. */
+@container (width < 200px) {
+  .top.bar > .glass:first-child {
+    width: 100% !important;
+    padding-inline: 4px !important;
+  }
+  .top .brand {
+    font-size: 0;
+    gap: 0;
+    width: 44px;
+    justify-content: center;
+  }
+  .top button[popovertarget="langs"] {
+    min-width: 44px;
+  }
+  .top button[popovertarget="langs"] .i {
+    display: none;
+  }
+}

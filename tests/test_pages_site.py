@@ -541,7 +541,7 @@ class PagesSiteTests(unittest.TestCase):
         for path, content in self.pages.items():
             with self.subTest(path=path):
                 self.assertNotIn("data-spark=", content)
-                self.assertIn('href="/assets/site-4.css?v=26"', content)
+                self.assertIn('href="/assets/site-4.css?v=27"', content)
                 head = Head()
                 head.feed(content)
                 self.assertTrue(head.title)

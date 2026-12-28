@@ -46,6 +46,24 @@ for (const width of [320, 390, 820, 1440]) {
       return route.abort();
     });
     await page.setViewportSize({ width, height: 840 });
+    // Full-page magnification also scales the fixed-size header controls.
+    if (width === 320) {
+      for (const prefix of ["", "/nl", "/de", "/fr", "/es"]) {
+        await page.goto(origin + prefix + "/docs/future/");
+        await page.evaluate(() => { document.body.style.zoom = "200%"; });
+        await page.evaluate(() => document.fonts.ready);
+        const home = page.locator(".top .brand");
+        await expect(home).toHaveAccessibleName("Baryon OS");
+        let right = 0;
+        for (const control of [home, page.locator('.top [popovertarget="pages"]'),
+                               page.locator('.top [popovertarget="langs"]')]) {
+          const box = await control.boundingBox();
+          expect(box.x).toBeGreaterThanOrEqual(right);
+          right = box.x + box.width;
+          expect(right).toBeLessThanOrEqual(width);
+        }
+      }
+    }
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
     const languages = new Set();
