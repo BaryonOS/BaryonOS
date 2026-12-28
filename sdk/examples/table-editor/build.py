@@ -27,9 +27,15 @@ def main() -> int:
                        if name in environment]
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
-             "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
+             "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"]
+    # Keep the application linker script out of dependency fingerprints.
+    script = ["-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}"]
+    if action == "build":
+        action = "rustc"
+    else:
+        flags += script
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(
@@ -38,8 +44,7 @@ def main() -> int:
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features",
                "native,sample" if arguments.sample else "native",
                "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
-    if action == "clippy":
-        command += ["--", "-D", "warnings"]
+    command += ["--"] + (script if action == "rustc" else ["-D", "warnings"])
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
                       "ignored_ambient_rustflags": ignored_ambient}), flush=True)
     result = subprocess.run(command, cwd=ROOT, env=environment, check=False)

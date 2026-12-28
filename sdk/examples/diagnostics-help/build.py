@@ -22,17 +22,22 @@ def main() -> int:
     overridden = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in environment]
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
-             "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
+             "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"]
+    # Keep the application linker script out of dependency fingerprints.
+    script = ["-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}"]
+    if action == "build":
+        action = "rustc"
+    else:
+        flags += script
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-diagnostics-help"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
                "--bin", "diagnostics-help-app", "--target", "x86_64-unknown-none"]
-    if action == "clippy":
-        command += ["--", "-D", "warnings"]
+    command += ["--"] + (script if action == "rustc" else ["-D", "warnings"])
     # Report names only: caller flags may contain private paths or values.
     # The pinned native ABI/scalar flags above deliberately remain authoritative.
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
