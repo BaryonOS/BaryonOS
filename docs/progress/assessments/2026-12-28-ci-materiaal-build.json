@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "dbaa8fd1720437b940a723c193a4379e0468f8f6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-materiaal-build-28",
+  "task": "Reuse compiled dependencies for three sequential native desktop app builds.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local ELF comparisons cover build outputs only. No new native acceptance evidence."
+}

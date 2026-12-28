@@ -267,7 +267,7 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::Timers;
-    use nieuw_os_settings_core::{Language, PointerSize, Zone};
+    use nieuw_os_settings_core::{Language, Motion, PointerSize, Zone};
 
     const PEER: u64 = 42;
 
@@ -382,6 +382,23 @@ mod service {
             call(&mut service, OP_GET, 3, 0),
             (COMMITTED, encode(first(0)))
         );
+    }
+
+    #[test]
+    fn motion_and_zone_share_a_byte_without_accepting_partial_codes() {
+        let mut service = ready();
+        let base = first(0).with_zone(Zone::Eastern);
+        let off = base.with_motion(Motion::None);
+        let value = encode(base) | 0x81 << 8;
+        assert_eq!(encode(off), value);
+        assert_eq!(decode(value), Some(off));
+        assert_eq!(call(&mut service, OP_SET, 2, value), (COMMITTED, value));
+        let generation = service.generation();
+        for (id, bad) in [(3, value & !(1 << 8)), (4, value | 1 << 14)] {
+            assert_eq!(call(&mut service, OP_SET, id, bad), (REJECTED, value));
+            assert_eq!(service.generation(), generation);
+        }
+        assert_eq!(call(&mut service, OP_GET, 5, 0), (COMMITTED, value));
     }
 
     #[test]

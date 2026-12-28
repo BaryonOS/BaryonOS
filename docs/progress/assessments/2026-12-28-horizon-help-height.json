@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "a71333553568735a9879dc3210e3eda57af915d0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-native-d",
+  "task": "Retain readable Help content in the regular desktop window",
+  "previous_score": 49,
+  "summary": "FR-A10. KVM desktop Search opened Diagnostics. The same Help topic now shows four lines in place of one. Opening it changed 16507 pixels and Escape restored the focused list exactly. The dedicated native probe exited 33. Host checks covered pointer selection, scrolling and both sides of the layout boundary. No physical or full product acceptance. Score unchanged."
+}
