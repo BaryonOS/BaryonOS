@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "9c56520c0deab2925fd44b30fc4ab2d28ea571c4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Reject blank or stale installer cancellation frames.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Disposable QEMU installation on empty and USB-to-NVMe targets passed. VM-FR cancellation and target discovery at both display sizes passed. Frame shape checks do not verify wording. No physical or 32 GiB installation acceptance."
+}
