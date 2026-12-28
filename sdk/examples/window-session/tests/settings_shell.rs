@@ -490,6 +490,12 @@ fn timer_review_exposes_both_choices_and_defaults_to_keep_at_double_text_size() 
             assert_eq!(scene.shell.settings().timers, timers);
             assert!(scene.shell.take_settings_request().is_none());
         }
+        let mut chord = event(Enter, KeyAction::Press, false);
+        chord.modifiers.left_control = true;
+        scene.shell.key(chord, d.0, d.1, d.2);
+        assert!(scene.shell.take_settings_request().is_none());
+        assert_eq!(scene.shell.heading(), UI.blank_proposal);
+        assert_eq!(scene.shell.focus(), 2);
         key(&mut scene.shell, d, Escape);
         assert_eq!(scene.shell.heading(), UI.search_actions);
         assert_eq!(scene.shell.settings().timers, timers);
@@ -880,6 +886,32 @@ fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
         assert_eq!(shell.page(), Page::Settings);
         assert_eq!(shell.settings().category(), 2);
         assert_eq!(shell.query(), "");
+    }
+}
+
+#[test]
+fn both_search_fields_ignore_shortcut_letters_between_plain_keys() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for page in [Page::Settings, Page::Search] {
+        let mut shell = enter(d);
+        if page == Page::Search {
+            shell.open(page);
+        }
+        key(&mut shell, d, Z);
+        let mut ctrl = event(V, KeyAction::Press, false);
+        ctrl.modifiers.left_control = true;
+        let mut alt = event(B, KeyAction::Press, false);
+        alt.modifiers.left_alt = true;
+        let mut meta = event(J, KeyAction::Press, false);
+        meta.modifiers.left_super = true;
+        for chord in [ctrl, alt, meta] {
+            shell.key(chord, d.0, d.1, d.2);
+            assert_eq!(shell.page(), page);
+            assert_eq!(shell.query(), "z", "{page:?} {chord:?}");
+        }
+        key(&mut shell, d, O);
+        assert_eq!(shell.query(), "zo");
     }
 }
 

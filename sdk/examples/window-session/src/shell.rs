@@ -4007,6 +4007,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return Effect::take(true, Command::None);
         }
+        let shortcut = key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key();
+        // An unhandled chord must neither edit a query nor confirm a proposal.
+        if shortcut && matches!(self.page, Page::Search | Page::Settings) {
+            return Effect::take(false, Command::None);
+        }
         let field = self.field_action(self.focus);
         if key.key == PhysicalKey::Enter
             // Space types into a focused text field but activates other controls.
@@ -4051,9 +4056,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Space already activates the selected row. A held Super+A must not type.
         if self.page == Page::Launcher
             && key.action == KeyAction::Press
-            && !key.modifiers.super_key()
-            && !key.modifiers.control()
-            && !key.modifiers.alt()
+            && !shortcut
             && character(key.key).is_some()
         {
             self.open(Page::Search);
@@ -4080,7 +4083,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
-            if key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key() {
+            if shortcut {
                 return Effect::take(false, Command::None);
             }
             let backspace = key.key == PhysicalKey::Backspace;
