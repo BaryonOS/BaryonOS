@@ -23,6 +23,7 @@ struct Record {
     epoch: u64,
     /// The handles of each client on its link, for a service that ends.
     held: [(usize, [u64; 2]); CLIENTS],
+    publication_pending: bool,
 }
 /// Files, init, the settings service and at most two document apps.
 const CLIENTS: usize = 5;
@@ -32,6 +33,7 @@ static mut RECORD: Record = Record {
     before: [0; 3],
     volume: false,
     held: [(0, [0; 2]); CLIENTS],
+    publication_pending: false,
 };
 fn record() -> &'static mut Record {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest/poll/syscall paths; no borrow
@@ -190,6 +192,10 @@ pub(super) fn epoch() -> u64 {
 ))]
 pub(super) fn reopened(s: &State, slot: usize) {
     let epoch = epoch();
+    let peer = receiving_pid(s);
+    if peer == 0 {
+        record().publication_pending = true;
+    }
     for (held, (client, words, base)) in record().held.iter_mut().zip(clients()) {
         if slot == client {
             let handles = words.map(|at| word(s, slot, at));
@@ -201,7 +207,7 @@ pub(super) fn reopened(s: &State, slot: usize) {
                 base,
                 handles,
                 2 * (epoch - 1),
-                s.processes[VOLUME].pid,
+                peer,
             );
             return;
         }
@@ -222,18 +228,46 @@ pub(super) fn hold(s: &State, epoch: u64) {
             *held = (slot, words.map(|at| word(s, slot, at)));
         }
     }
-    publish(s, 2 * (epoch - 1), s.processes[VOLUME].pid);
+    record().publication_pending = true;
+    publish(s, 2 * (epoch - 1), 0);
+    publish_ready(s);
     #[cfg(feature = "test-window-session-net-recovery")]
     for (slot, [send, receive], base) in clients() {
         if lives(s, slot) && word(s, slot, send) != 0 {
             require(
                 word(s, slot, base) == 2 * (epoch - 1)
-                    && word(s, slot, base + 8) == s.processes[VOLUME].pid
+                    && word(s, slot, base + 8) == receiving_pid(s)
                     && word(s, slot, base + 16) == word(s, slot, send)
                     && word(s, slot, base + 24) == word(s, slot, receive),
                 b"STORAGE_BINDING",
             );
         }
+    }
+}
+
+/// A failed mount still serves its existing refusal, without exposing volume data.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+pub(super) fn receiving_pid(s: &State) -> u64 {
+    if alive(s) && matches!(word(s, VOLUME, 192), 1 | 9) {
+        s.processes[VOLUME].pid
+    } else {
+        0
+    }
+}
+
+/// Publish retained kernel-owned handles only after mount has reached its receive loop.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+pub(super) fn publish_ready(s: &State) {
+    let peer = receiving_pid(s);
+    if record().publication_pending && peer != 0 {
+        publish(s, 2 * (epoch() - 1), peer);
+        record().publication_pending = false;
     }
 }
 
@@ -336,6 +370,7 @@ fn publish_link(
     not(feature = "test-window-session-net-resolve")
 ))]
 pub(super) fn stay_off(s: &State, epoch: u64) {
+    record().publication_pending = false;
     drop_links(s);
     // The number that the next service would have had.
     publish(s, 2 * epoch, 0);
