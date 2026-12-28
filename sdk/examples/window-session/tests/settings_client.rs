@@ -475,6 +475,24 @@ fn contrast_maps_to_the_contrast_theme_and_back() {
 }
 
 #[test]
+fn theme_changes_preserve_disabled_motion_until_an_explicit_toggle() {
+    use nieuw_os_settings_core::Motion;
+
+    let initial = proto::defaults().with_motion(Motion::None);
+    let mut shell = connected(COMMITTED, encode(initial));
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_ne!(set.value, encode(initial));
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+
+    click_motion(&mut shell);
+    let (set, _) = request(&mut shell);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Normal);
+}
+
+#[test]
 fn accessibility_changes_preserve_the_stored_base_theme() {
     for (base, contrast) in [
         (RecordTheme::Light, Contrast::High),

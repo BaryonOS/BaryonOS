@@ -1606,6 +1606,13 @@ impl Client {
         .with_right_primary(input.right_primary)
         .with_sticky_keys(input.sticky_keys)
         .with_timers(timers);
+        // A binary control cannot distinguish Reduced from None. Preserve
+        // the confirmed profile unless the user toggled that control.
+        let desired = if reduced_motion == committed.reduced_motion() {
+            desired.with_motion(committed.motion())
+        } else {
+            desired
+        };
         self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }
