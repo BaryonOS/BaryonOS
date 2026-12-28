@@ -556,7 +556,7 @@
       "critical": false
     },
     "footer.site.text": {
-      "text": "It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.",
+      "text": "You can read this site without an account. We use no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.",
       "context": "Footer text about privacy on this website.",
       "critical": false
     },
@@ -2473,7 +2473,7 @@
       "critical": false
     },
     "study.document": {
-      "text": "Baryon OS asks for one document on behalf of the text editor. You can see the suggested file and what the app may do with it.",
+      "text": "What if you want to edit the report instead of the budget? In this design, Baryon OS shows which document the text editor is asking for and what it could do with it.",
       "context": "Fictional permission request design",
       "critical": false
     },

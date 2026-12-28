@@ -538,8 +538,8 @@
       "status": "ai-verified"
     },
     "footer.site.text": {
-      "text": "Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.",
-      "source": "7237586b",
+      "text": "Du kannst diese Website ohne Konto lesen. Wir verwenden keine Tracking-Cookies. GitHub Pages hostet die Website und protokolliert IP-Adressen aus Sicherheitsgründen.",
+      "source": "f1a0ced5",
       "status": "ai-verified"
     },
     "footer.state": {
@@ -2483,8 +2483,8 @@
       "status": "ai-verified"
     },
     "study.document": {
-      "text": "Baryon OS fragt im Namen der Textverarbeitung nach einem einzelnen Dokument. Du siehst die vorgeschlagene Datei und was die App damit tun darf.",
-      "source": "2cd21a60",
+      "text": "Und wenn du statt des Budgets den Bericht bearbeiten möchtest? In diesem Entwurf zeigt Baryon OS, welches Dokument der Texteditor anfordert und was er damit tun darf.",
+      "source": "6331a7c5",
       "status": "ai-verified"
     },
     "study.seePrivacy": {

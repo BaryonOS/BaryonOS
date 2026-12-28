@@ -29,7 +29,7 @@
   <title>Privacy · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=24">
+  <link rel="stylesheet" href="/assets/site-4.css?v=25">
   <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://baryonos.org/nl/docs/privacy/"}],"inLanguage":"nl"}</script>
 </head>
@@ -73,27 +73,19 @@
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-look">Open: wat ze zien. Op slot: wat ze niet zien</h2></header>
-<ul class="viewers">
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-apps"/></svg><h3>Een app</h3>
-<p class="can">Alleen de foto die jij gaf</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Al je andere bestanden</span></p></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><h3>De Assistent</h3>
-<p class="can">Wat jij kiest bij je vraag</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Alles wat je niet koos</span></p></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg><h3>Wie je opslag beheert</h3>
-<p class="can">Hoe groot je bestanden zijn, wanneer ze komen, en je IP-adres</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Wat erin staat</span></p></li>
-<li class="real"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg><h3>Deze website</h3>
-<p class="can">GitHub, waar de site staat, ziet je IP-adres.</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Wie je bent</span></p>
-</li></ul>
+<h2 id="h-look">Wie ziet wat?</h2>
+<p>De eerste drie voorbeelden laten zien hoe we de toegang willen regelen. Het vierde gaat over je bezoek aan deze website vandaag.</p></header>
+<ul class="viewers" role="list">
+<li><h3>Een fotobewerker</h3><p>Je deelt één foto. De app kan die foto bewerken en heeft geen toegang tot je andere bestanden.</p></li>
+<li><h3>De Assistent</h3><p>Je kiest welke informatie je met je vraag meestuurt. De assistent heeft geen toegang tot je overige documenten.</p></li>
+<li><h3>Wie je opslag beheert</h3><p>De beheerder ziet de bestandsgrootte, het tijdstip van de overdracht en je IP-adres. De inhoud blijft versleuteld.</p></li>
+<li><h3>Deze website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> legt je IP-adres vast voor de beveiliging. Je bezoek geeft de website geen toegang tot de documenten op je computer.</p></li>
+</ul>
 <div class="under">
-<p class="res" role="status" id="known-said">Er zijn geen cookies, en er wordt niets geteld.</p>
+<p class="res">Je kunt deze website zonder account lezen. We gebruiken geen volgcookies.</p>
 <details class="fold">
 <summary>Wat blijft wel zichtbaar?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
-<p>GitHub levert deze website, en zegt dat het voor de veiligheid het IP-adres van bezoekers vastlegt.</p>
 <p>Je antwoord op het taalvoorstel blijft staan tot je de gegevens in je browser wist.</p>
 <p>Een slot verbergt niet alles: bij gedeelde opslag blijven grootte en tijd te zien. Wie de ruimte beheert, kan de kopie daar weghalen.</p></div></details>
 <details id="assistant-control" class="fold">
@@ -258,7 +250,7 @@
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
 <div class="footer-notes" id="website">
-<div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
+<div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Je kunt deze website zonder account lezen. We gebruiken geen volgcookies. GitHub Pages host de website en legt IP-adressen vast voor de beveiliging.</p></div>
 <div class="stack">
 <h3>Taal</h3>
 <p class="small quiet">Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.</p>

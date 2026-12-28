@@ -176,6 +176,10 @@ class PagesSiteTests(unittest.TestCase):
             page = self.pages[docs / "privacy/index.html"]
             self.assertLess(page.index(language.html("access.boundary")), page.index(language.html("access.goal")))
             self.assertIn(language.html("access.limit"), page)
+            viewers = page.split('<ul class="viewers"', 1)[1].split('</ul>', 1)[0]
+            self.assertEqual(len(re.findall(r"<li><h3>[^<]+</h3><p>.+?</p></li>", viewers)), 4)
+            self.assertIn('href="https://docs.github.com/en/pages/', viewers)
+            self.assertNotRegex(viewers, r"<(?:svg|button|input|select)\b")
             self.assertIn("docs/LOCAL-PRIVACY-CONTRACT.md", page)
             for slug in ("apps", "architecture", "storage"):
                 self.assertIn(f'href="{language.url(self.builder.topic_route(slug))}"', page)
@@ -508,7 +512,7 @@ class PagesSiteTests(unittest.TestCase):
         for path, content in self.pages.items():
             with self.subTest(path=path):
                 self.assertNotIn("data-spark=", content)
-                self.assertIn('href="/assets/site-4.css?v=24"', content)
+                self.assertIn('href="/assets/site-4.css?v=25"', content)
                 head = Head()
                 head.feed(content)
                 self.assertTrue(head.title)

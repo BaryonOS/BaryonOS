@@ -543,8 +543,8 @@
       "status": "ai-verified"
     },
     "footer.site.text": {
-      "text": "Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.",
-      "source": "7237586b",
+      "text": "Je kunt deze website zonder account lezen. We gebruiken geen volgcookies. GitHub Pages host de website en legt IP-adressen vast voor de beveiliging.",
+      "source": "f1a0ced5",
       "status": "ai-verified"
     },
     "footer.state": {
@@ -2483,8 +2483,8 @@
       "status": "ai-verified"
     },
     "study.document": {
-      "text": "Baryon OS vraagt namens de tekstapp om één document. Je ziet het voorgestelde bestand en wat de app ermee mag doen.",
-      "source": "2cd21a60",
+      "text": "En als je het verslag wilt aanpassen in plaats van de begroting? In dit ontwerp laat Baryon OS zien welk document de tekstapp vraagt en wat die ermee mag doen.",
+      "source": "6331a7c5",
       "status": "ai-verified"
     },
     "study.seePrivacy": {

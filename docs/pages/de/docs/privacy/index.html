@@ -29,7 +29,7 @@
   <title>Datenschutz · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=24">
+  <link rel="stylesheet" href="/assets/site-4.css?v=25">
   <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Datenschutz","item":"https://baryonos.org/de/docs/privacy/"}],"inLanguage":"de"}</script>
 </head>
@@ -73,27 +73,19 @@
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-look">Offen: was sie sehen. Verschlossen: was sie nicht sehen</h2></header>
-<ul class="viewers">
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-apps"/></svg><h3>Eine App</h3>
-<p class="can">Nur das Foto, das sie von dir hat</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Alle deine anderen Dateien</span></p></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><h3>Der Assistent</h3>
-<p class="can">Was du zu deiner Frage auswählst</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Alles, was du nicht ausgewählt hast</span></p></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg><h3>Wer deinen Speicher verwaltet</h3>
-<p class="can">Wie groß deine Dateien sind, wann sie kommen und deine IP-Adresse</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Was darin steht</span></p></li>
-<li class="real"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-web"/></svg><h3>Diese Website</h3>
-<p class="can">GitHub, wo die Website liegt, sieht deine IP-Adresse.</p>
-<p class="cannot"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>Wer du bist</span></p>
-</li></ul>
+<h2 id="h-look">Wer sieht was?</h2>
+<p>Die ersten drei Beispiele zeigen, wie der Zugriff im Entwurf geregelt ist. Das vierte erklärt, was heute beim Besuch dieser Website geschieht.</p></header>
+<ul class="viewers" role="list">
+<li><h3>Eine Foto-App</h3><p>Du gibst ein Foto frei. Die App kann dieses Foto bearbeiten und hat keinen Zugriff auf deine anderen Dateien.</p></li>
+<li><h3>Der Assistent</h3><p>Du bestimmst, welche Informationen du mit deiner Frage sendest. Auf deine übrigen Dokumente hat der Assistent keinen Zugriff.</p></li>
+<li><h3>Wer deinen Speicher verwaltet</h3><p>Der Speicheranbieter sieht Dateigröße, Übertragungszeit und IP-Adresse. Der Inhalt bleibt verschlüsselt.</p></li>
+<li><h3>Diese Website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> protokolliert deine IP-Adresse aus Sicherheitsgründen. Durch deinen Besuch erhält die Website keinen Zugriff auf die Dokumente auf deinem Computer.</p></li>
+</ul>
 <div class="under">
-<p class="res" role="status" id="known-said">Es gibt keine Cookies, und nichts wird gezählt.</p>
+<p class="res">Du kannst diese Website ohne Konto lesen. Wir verwenden keine Tracking-Cookies.</p>
 <details class="fold">
 <summary>Was bleibt sichtbar?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
-<p>GitHub liefert diese Website aus und gibt an, dass es die IP-Adressen von Besuchern zu Sicherheitszwecken protokolliert.</p>
 <p>Deine Antwort auf den Sprachvorschlag bleibt, bis du die Daten in deinem Browser löschst.</p>
 <p>Verschlüsselung verbirgt nicht alles: Bei gemeinsamem Speicher bleiben Größe und Zeitpunkt sichtbar. Wer den Platz verwaltet, kann die dort gespeicherte Kopie entfernen.</p></div></details>
 <details id="assistant-control" class="fold">
@@ -258,7 +250,7 @@
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></div>
 <div class="footer-notes" id="website">
-<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
+<div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Du kannst diese Website ohne Konto lesen. Wir verwenden keine Tracking-Cookies. GitHub Pages hostet die Website und protokolliert IP-Adressen aus Sicherheitsgründen.</p></div>
 <div class="stack">
 <h3>Sprache</h3>
 <p class="small quiet">Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>

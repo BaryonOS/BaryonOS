@@ -538,8 +538,8 @@
       "status": "ai-verified"
     },
     "footer.site.text": {
-      "text": "No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.",
-      "source": "7237586b",
+      "text": "Puedes consultar este sitio sin cuenta. No usamos cookies de seguimiento. GitHub Pages aloja el sitio y registra las direcciones IP por motivos de seguridad.",
+      "source": "f1a0ced5",
       "status": "ai-verified"
     },
     "footer.state": {
@@ -2483,8 +2483,8 @@
       "status": "ai-verified"
     },
     "study.document": {
-      "text": "Baryon OS solicita un solo documento en nombre del editor de texto. Ves el archivo propuesto y lo que la aplicación tiene permiso para hacer con él.",
-      "source": "2cd21a60",
+      "text": "¿Y si quieres editar el informe en lugar del presupuesto? En este diseño, Baryon OS muestra qué documento solicita el editor de texto y qué podrá hacer con él.",
+      "source": "6331a7c5",
       "status": "ai-verified"
     },
     "study.seePrivacy": {

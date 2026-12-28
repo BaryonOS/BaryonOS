@@ -538,8 +538,8 @@
       "status": "ai-verified"
     },
     "footer.site.text": {
-      "text": "Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.",
-      "source": "7237586b",
+      "text": "Vous pouvez consulter ce site sans compte. Nous n’utilisons pas de cookies de suivi. GitHub Pages héberge le site et enregistre les adresses IP pour des raisons de sécurité.",
+      "source": "f1a0ced5",
       "status": "ai-verified"
     },
     "footer.state": {
@@ -2483,8 +2483,8 @@
       "status": "ai-verified"
     },
     "study.document": {
-      "text": "Baryon OS demande un seul document au nom de l’éditeur de texte. Vous voyez le fichier proposé et ce que l’application est autorisée à en faire.",
-      "source": "2cd21a60",
+      "text": "Et si vous voulez modifier le rapport plutôt que le budget ? Dans cette maquette, Baryon OS indique quel document demande l’éditeur de texte et ce qu’il pourra en faire.",
+      "source": "6331a7c5",
       "status": "ai-verified"
     },
     "study.seePrivacy": {
