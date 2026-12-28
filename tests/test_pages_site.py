@@ -273,6 +273,13 @@ class PagesSiteTests(unittest.TestCase):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 base = SITE / prefix / "docs"
+                trial = self.pages[base / "try/index.html"]
+                opening = trial.split('<h1 id="h1">', 1)[1].split('</section>', 1)[0]
+                self.assertIn('src="/assets/native-desktop.png"', opening)
+                self.assertIn('href="/assets/native-desktop.png"', opening)
+                self.assertIn("QEMU", opening)
+                self.assertIn(f'href="{"/" + prefix if prefix else ""}/docs/testing/#example-2"', opening)
+                self.assertLess(trial.index("LICENSING.md"), trial.index("tools/preflight.py"))
                 recovery = self.pages[base / "recovery/index.html"]
                 testing = self.pages[base / "testing/index.html"]
                 self.assertIn('src="/assets/study-power.webp"', recovery)
