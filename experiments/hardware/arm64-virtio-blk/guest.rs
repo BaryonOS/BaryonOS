@@ -321,7 +321,7 @@ fn read_pair(info: Discovery, mapped: [u64; 6], pool: DmaPool) {
         // SAFETY: reset acknowledged before each initialization; the same sole ECAM, device,
         // disjoint queue pages and whole bounce allocation remain owned through poweroff.
         let pages = unsafe {
-            ReadPairPages::new(
+            ReadPairPages::from_owned_pages(
                 pool,
                 allocation as u64,
                 pool.bounce + 4096,

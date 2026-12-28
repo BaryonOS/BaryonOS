@@ -1571,7 +1571,9 @@ mod pair_probe {
         for second in [false, true] {
             // SAFETY: All seven pages are actual retained kernel allocations with checked
             // identity mappings. Only the two proven adjacent bounce pages are granted.
-            let pair = unsafe { ReadPairPages::new(pool, pages[4], pages[5], pages[5]) }.unwrap();
+            let pair =
+                unsafe { ReadPairPages::from_owned_pages(pool, pages[4], pages[5], pages[5]) }
+                    .unwrap();
             // SAFETY: Acknowledged reset/BME-off and rediscovery preceded each binding;
             // all original UC mappings and every owned pinned page survive to VM stop.
             let mut device = unsafe {

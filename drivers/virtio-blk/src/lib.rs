@@ -429,7 +429,7 @@ impl ReadPairPages {
     /// Both physical pages and CPU mappings must be exclusive normal RAM, pinned
     /// and DMA-authorized for this endpoint for its full lifetime. Retain them
     /// after every error or unacknowledged reset; bounds do not grant ownership.
-    pub unsafe fn new(
+    pub unsafe fn from_owned_pages(
         pool: DmaPool,
         first_cpu: u64,
         second_physical: u64,
@@ -510,7 +510,7 @@ impl Device {
     }
     /// Initialize an opt-in exact 8192-byte READ path. Ordinary operations are unchanged.
     /// # Safety
-    /// The contracts of initialize_profile and ReadPairPages::new must hold together
+    /// The contracts of initialize_profile and ReadPairPages::from_owned_pages must hold together
     /// for this endpoint, including retention of all six pages on any failure.
     pub unsafe fn initialize_profile_read_pair(
         info: Discovery,

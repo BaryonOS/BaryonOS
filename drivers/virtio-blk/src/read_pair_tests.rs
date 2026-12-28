@@ -44,7 +44,8 @@ fn pool() -> DmaPool {
 fn pages(pool: DmaPool) -> ReadPairPages {
     // SAFETY: Owned mapping remains live through all model operations; no physical DMA.
     unsafe {
-        ReadPairPages::new(pool, pool.bounce, pool.bounce + 4096, pool.bounce + 4096).unwrap()
+        ReadPairPages::from_owned_pages(pool, pool.bounce, pool.bounce + 4096, pool.bounce + 4096)
+            .unwrap()
     }
 }
 fn device(pair: bool) -> Device {
@@ -85,7 +86,7 @@ fn pair_refusals_completion_canaries_and_retention() {
     ] {
         // SAFETY: Invalid shape rejected before access; test owns the mapped pages.
         assert!(matches!(
-            unsafe { ReadPairPages::new(p, first, phys, cpu) },
+            unsafe { ReadPairPages::from_owned_pages(p, first, phys, cpu) },
             Err(Error::Range)
         ));
     }
