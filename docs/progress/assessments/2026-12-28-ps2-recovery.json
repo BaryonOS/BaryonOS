@@ -1,6 +1,6 @@
 {
   "date": "2026-12-28",
-  "source_commit": "812f63fb8be35ea34c1e945c0151695a062667f5",
+  "source_commit": "953fa6a2b4402d3c60de96753409e2dcf75779ea",
   "assessment_basis": "parent_commit",
   "branch": "codex/e-ps2-recovery",
   "task": "Recover a late PS2 keyboard within the existing input session",
