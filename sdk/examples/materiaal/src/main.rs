@@ -252,17 +252,24 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
         Err(_) => fail(95),
     }
 }
+#[inline(never)]
+fn bootstrap(code: u64) -> Bootstrap {
+    Bootstrap::read(support::word).unwrap_or_else(|| fail(code))
+}
+
+fn same_client(config: &Bootstrap, next: &Bootstrap) -> bool {
+    next.registry_send == config.registry_send
+        && next.control_receive == config.control_receive
+        && next.self_pid == config.self_pid
+        && next.init_pid == config.init_pid
+}
+
 /// The grants of a replaced display. Everything else stays as it was.
 #[inline(never)]
 fn replacement(config: &Bootstrap) -> Bootstrap {
-    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
+    let next = bootstrap(17);
     // The storage service can have been replaced too (`Storage`).
-    if next.registry_send != config.registry_send
-        || next.control_receive != config.control_receive
-        || next.self_pid != config.self_pid
-        || next.init_pid != config.init_pid
-        || next.compositor_pid == config.compositor_pid
-    {
+    if !same_client(config, &next) || next.compositor_pid == config.compositor_pid {
         fail(18);
     }
     next
@@ -498,21 +505,14 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
-    // A replacement of the storage service while Files starts counts too.
-    let (mut storage, mut config) = loop {
-        let storage = Storage::read(support::word);
-        let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
-        if Storage::read(support::word) == storage {
-            break (storage, config);
-        }
-    };
+    let initial = bootstrap(2);
     support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
-    send(config.registry_send, &[1]);
+    send(initial.registry_send, &[1]);
     let mut go = false;
     for _ in 0..POLL {
         tick();
-        if let Some(message) = control(&config) {
+        if let Some(message) = control(&initial) {
             if message != 2 {
                 fail(3);
             }
@@ -524,6 +524,30 @@ pub extern "C" fn materiaal_main() -> ! {
     if !go {
         fail(4);
     }
+    // Init can wait for storage after READY. Bind once to the published
+    // endpoints before opening Files, so the first publication cannot be
+    // mistaken for a replacement that would close those same endpoints.
+    let (mut storage, mut config) = loop {
+        let storage = Storage::read(support::word);
+        let config = bootstrap(2);
+        if Storage::read(support::word) != storage {
+            continue;
+        }
+        if !same_client(&initial, &config) {
+            fail(18);
+        }
+        // Profiles without a replaceable service use the bootstrap alone.
+        if let Some((pid, send, receive)) = storage.there {
+            if config.document_epoch != storage.epoch()
+                || config.volume_pid != pid
+                || config.document_send != send
+                || config.document_receive != receive
+            {
+                fail(2);
+            }
+        }
+        break (storage, config);
+    };
     let app = start(&config, abi);
     let mut listed = false;
     let window_session = support::word(656) == 1;
