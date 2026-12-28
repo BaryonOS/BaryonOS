@@ -2655,7 +2655,7 @@ fn tool_action(tool: DocumentTool) -> &'static str {
     }
 }
 
-fn menu_label(index: usize, view: &View<'_>) -> &'static str {
+pub(crate) fn menu_label(index: usize, view: &View<'_>) -> &'static str {
     match index {
         0 => UI.editor_select_all,
         1 if view.opens_in_sheets() => UI.open_in_sheets,
