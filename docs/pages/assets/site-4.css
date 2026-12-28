@@ -3563,6 +3563,10 @@ footer .links a,
 .story-grid .home-kicker { color: var(--act); font-weight: 650; }
 .story-grid > div > * + * { margin-top: 1.15rem; }
 .budget-card { background: var(--s1); border: 1px solid var(--hair); padding: clamp(1.1rem, 3vw, 3rem); border-radius: 1rem; }
+.fit-checks { margin-block: 1rem; }
+.fit-checks dt { font-weight: 650; }
+.fit-checks dd { margin: 0; }
+.fit-checks dd + dt { margin-top: 1rem; }
 .next-read > div { display: grid; align-items: center; padding-block: 1.25rem; border-bottom: 1px solid var(--hair); gap: .75rem; }
 #budget table { width: 100%; }
 #budget td { text-align: end; }

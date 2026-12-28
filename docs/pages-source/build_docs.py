@@ -473,10 +473,14 @@ def with_studies(language, slug, body):
 <div class="row"><a href="{language.url('/status/')}">{language.html('study.limits')}</a>
 <a href="{language.url('/docs/fit/')}#priorities">{language.html('study.list')}</a></div></div>""")
     if slug == "fit":
-        checks = "".join(f'<p>{language.html("study." + key)}</p>' for key in ("fitFiles", "fitDevices", "fitRecover"))
+        checks = "".join(
+            f'<dt>{language.html(label)}</dt><dd>{language.html(detail)}</dd>'
+            for label, detail in (("study.files", "study.fitFiles"), ("access.hardware", "study.fitDevices"),
+                                  ("study.recoveryLabel", "study.fitRecover"))
+        )
         return beside_heading(body, f"""<div class="budget-card">
 <h2 id="priorities">{language.html("study.fitTitle")}</h2>
-{checks}
+<dl class="fit-checks">{checks}</dl>
 <div class="row"><a href="{language.url('/docs/hardware/')}">{language.html('study.hardware')}</a>
 <a href="{language.url('/docs/byuf/')}#check-parts">{language.html('study.damage')}</a></div></div>""")
     pictures = {
@@ -587,6 +591,9 @@ def chapter(language, slug):
     inpage = f'\n<details class="fold inpage">\n<summary>{label}[[i-plus]]</summary>\n<ol>\n{contents}\n</ol>\n</details>' if parts else ""
     lead = f"topic.{slug}.summary"
     after = ""
+    if slug == "fit":
+        why = f'<p>{language.html(lead)}</p>'
+        lead = "study.fitStatus"
     if slug == "apps":
         after = f'<div class="wrap">{why}{inpage}</div>'
         inpage = ""

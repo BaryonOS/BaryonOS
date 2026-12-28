@@ -213,9 +213,13 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 docs = SITE / prefix / "docs"
                 fit = self.pages[docs / "fit/index.html"]
+                intro = fit.split('<h1 id="h1">', 1)[1].split("</section>", 1)[0]
+                self.assertLess(intro.index(language.html("study.fitStatus")),
+                                intro.index(language.html("topic.fit.summary")))
                 tasks = fit.split('id="priorities"', 1)[1].split("</div>", 1)[0]
-                for key in ("fitFiles", "fitDevices", "fitRecover"):
-                    self.assertIn(f'<p>{language.html("study." + key)}</p>', tasks)
+                for label, key in (("study.files", "fitFiles"), ("access.hardware", "fitDevices"),
+                                   ("study.recoveryLabel", "fitRecover")):
+                    self.assertIn(f'<dt>{language.html(label)}</dt><dd>{language.html("study." + key)}</dd>', tasks)
                 for target in ("hardware/", "byuf/#check-parts"):
                     self.assertIn(f'href="/{prefix + "/" if prefix else ""}docs/{target}"', fit)
                 design = self.pages[docs / "design/index.html"]
