@@ -80,17 +80,33 @@ class SmokeContract(unittest.TestCase):
     def test_native_editor_applies_keys_only_in_the_acknowledged_branch(self):
         """Check the actual native dispatch; a superseded offer must not edit."""
         source = (Path(table.ROOT) / "sdk/examples/table-editor/src/app.rs").read_text()
-        dispatch = source.split("for _ in 0..4 {", 1)[1].split("// At most eight tile", 1)[0]
-        ack = dispatch.index("match input.ack(&offer)")
-        self.assertNotIn("editor.key(", dispatch[:ack])
-        acknowledged, superseded = dispatch[ack:].split("Ok(AckOutcome::Superseded)", 1)
-        self.assertIn("Ok(AckOutcome::Acknowledged) => {", acknowledged)
-        self.assertEqual(acknowledged.count("editor.key("), 1)
-        self.assertNotIn("editor.key(", superseded)
-        # A click acts only on what the person sees.
+        dispatch = fixture_code(source.split("for _ in 0..4 {", 1)[1].split("// At most eight tile", 1)[0])
+
+        def block(code, header):
+            body = code.split(header + " {", 1)[1]
+            depth = 1
+            for index, char in enumerate(body):
+                depth += (char == "{") - (char == "}")
+                if depth == 0:
+                    return body[:index]
+            self.fail(f"Unclosed block after {header}")
+
+        ack = block(dispatch, "match input.ack(&offer)")
+        self.assertIn("Ok(AckOutcome::Superseded)", ack)
+        acknowledged = block(ack, "Ok(AckOutcome::Acknowledged) =>")
+        events = block(acknowledged, "match offer.event()")
+        keys = block(events, "Event::Key(key) =>")
+        # The same two calls must account for the entire dispatch, including superseded offers.
+        handlers = re.compile(r"\beditor\s*\.\s*((?:window_|gap_)?key)\s*\(")
+        self.assertEqual(handlers.findall(keys), ["gap_key", "window_key"])
+        self.assertEqual(handlers.findall(dispatch), handlers.findall(keys))
+        self.assertRegex(keys, r"if !\(gap_visible\s*&& presented == editor\.generation\(\)\s*"
+                               r"&& gap\.as_ref\(\)\.is_some_and\(\|shown\| editor\.gap_key\(shown, key\)\)\)")
+        self.assertRegex(keys, r"editor\.window_key\(\s*key,\s*target_visible && presented == editor\.generation\(\),?\s*\)")
+        # A click acts only on what the person sees, even inside a nested choice.
+        visible = block(events, "if (left || right) && presented == editor.generation()")
         self.assertEqual(dispatch.count("editor.click("), 1)
-        self.assertRegex(acknowledged,
-                         r"if \(left \|\| right\) && presented == editor\.generation\(\) \{[^}]*editor\.click\(")
+        self.assertIn("editor.click(", visible)
 
     def test_script_matches_the_host_fixture_script(self):
         source = fixture_code(FIXTURE.read_text())
