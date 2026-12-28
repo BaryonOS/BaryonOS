@@ -2,8 +2,14 @@
 <summary>${measure.title}[[i-plus]]</summary>
 <div>
 <p><time datetime="${times.date}">${times.date}</time> · ${measure.scope}</p>
-<p>${measure.bulk} ${measure.conditions}</p>
+<p>${measure.conditions}</p>
 <p><strong>${measure.stats}</strong></p>
+<h3>${measure.regular}</h3>
+<dl>
+<dt>${measure.read}</dt><dd>${times.standardRead}</dd>
+<dt>${measure.check}</dt><dd>${times.standardCheck}</dd>
+</dl>
+<h3>${measure.bulk}</h3>
 <dl>
 <dt>${measure.read}</dt><dd>${times.read}</dd>
 <dt>${measure.check}</dt><dd>${times.check}</dd>

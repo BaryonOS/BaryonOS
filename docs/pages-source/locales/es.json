@@ -2688,8 +2688,8 @@
       "status": "ai-verified"
     },
     "measure.bulk": {
-      "text": "Ambas pruebas de recuperación leen los datos BYUF en bloques grandes.",
-      "source": "c352845f",
+      "text": "Lectura en bloques grandes",
+      "source": "8a0be1b4",
       "status": "ai-verified"
     },
     "measure.standard": {
@@ -2705,6 +2705,11 @@
     "measure.unpack": {
       "text": "Se descomprimió el archivo sin escribir archivos.",
       "source": "e2a4928c",
+      "status": "ai-verified"
+    },
+    "measure.regular": {
+      "text": "Lectura estándar",
+      "source": "bd8e44ec",
       "status": "ai-verified"
     }
   }

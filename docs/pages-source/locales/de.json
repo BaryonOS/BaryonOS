@@ -2688,8 +2688,8 @@
       "status": "ai-verified"
     },
     "measure.bulk": {
-      "text": "Beide Wiederherstellungstests lesen BYUF-Daten in großen Blöcken.",
-      "source": "c352845f",
+      "text": "Mit größeren Leseblöcken",
+      "source": "8a0be1b4",
       "status": "ai-verified"
     },
     "measure.standard": {
@@ -2705,6 +2705,11 @@
     "measure.unpack": {
       "text": "Das Archiv wurde entpackt, ohne Dateien zu schreiben.",
       "source": "e2a4928c",
+      "status": "ai-verified"
+    },
+    "measure.regular": {
+      "text": "Mit dem Standardleser",
+      "source": "bd8e44ec",
       "status": "ai-verified"
     }
   }

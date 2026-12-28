@@ -99,8 +99,14 @@
 <summary>Que pouvez-vous faire si l’enregistrement est interrompu ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
 <p><time datetime="2026-12-27">2026-12-27</time> · Nous avons testé un projet synthétique d’environ 60 Mo avec un prototype sur le système hôte, en dehors de Baryon OS. Nous avons effectué 15 mesures après la phase de chauffe.</p>
-<p>Les deux tests de récupération lisent les données BYUF par grands blocs. Le fichier était déjà ouvert, la trace de confiance de la dernière sauvegarde était intacte et le cache n’avait pas été vidé. Le deuxième test supprime aussi les données partiellement écrites. Les deux durées sont distinctes et ne sont pas cumulées.</p>
+<p>Le fichier était déjà ouvert, la trace de confiance de la dernière sauvegarde était intacte et le cache n’avait pas été vidé. Le deuxième test supprime aussi les données partiellement écrites. Les deux durées sont distinctes et ne sont pas cumulées.</p>
 <p><strong>Temps médian et temps le plus long en millisecondes. Sur 15 mesures, le temps le plus long est aussi le 95e centile selon la méthode du rang le plus proche.</strong></p>
+<h3>Lecture standard</h3>
+<dl>
+<dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,183 / 0,232</dd>
+<dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>46,237 / 51,576</dd>
+</dl>
+<h3>Lecture par grands blocs</h3>
 <dl>
 <dt>Ouvrez le projet en lecture. Son contenu reste à vérifier.</dt><dd>0,176 / 0,197</dd>
 <dt>Vérifiez tout le contenu enregistré avant d’enregistrer à nouveau. Ce test n’enregistre rien.</dt><dd>24,853 / 28,606</dd>

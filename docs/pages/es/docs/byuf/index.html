@@ -99,8 +99,14 @@
 <summary>¿Qué puedes hacer si se interrumpe el guardado?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
 <p><time datetime="2026-12-27">2026-12-27</time> · Probamos un proyecto sintético de unos 60 MB con un prototipo en el sistema anfitrión, fuera de Baryon OS. Tras la fase de calentamiento, registramos 15 ejecuciones.</p>
-<p>Ambas pruebas de recuperación leen los datos BYUF en bloques grandes. El archivo ya estaba abierto, el registro de confianza del último guardado estaba intacto y no se había vaciado la caché. La segunda prueba también elimina los datos escritos parcialmente. Los dos tiempos son independientes y no se acumulan.</p>
+<p>El archivo ya estaba abierto, el registro de confianza del último guardado estaba intacto y no se había vaciado la caché. La segunda prueba también elimina los datos escritos parcialmente. Los dos tiempos son independientes y no se acumulan.</p>
 <p><strong>Mediana y tiempo más largo en milisegundos. En 15 ejecuciones, el tiempo más largo es también el percentil 95 según el método del rango más próximo.</strong></p>
+<h3>Lectura estándar</h3>
+<dl>
+<dt>Abre el proyecto para leerlo. Aún hay que comprobar su contenido.</dt><dd>0,183 / 0,232</dd>
+<dt>Comprueba todo el contenido guardado antes de volver a guardar. Esta prueba no guarda nada.</dt><dd>46,237 / 51,576</dd>
+</dl>
+<h3>Lectura en bloques grandes</h3>
 <dl>
 <dt>Abre el proyecto para leerlo. Aún hay que comprobar su contenido.</dt><dd>0,176 / 0,197</dd>
 <dt>Comprueba todo el contenido guardado antes de volver a guardar. Esta prueba no guarda nada.</dt><dd>24,853 / 28,606</dd>

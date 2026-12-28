@@ -2670,7 +2670,7 @@
       "critical": false
     },
     "measure.bulk": {
-      "text": "Both recovery tests read BYUF data in large blocks.",
+      "text": "Large-block reads",
       "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
       "critical": false
     },
@@ -2686,6 +2686,11 @@
     },
     "measure.unpack": {
       "text": "The archive was decompressed without writing files.",
+      "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "measure.regular": {
+      "text": "Standard reads",
       "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
       "critical": false
     }

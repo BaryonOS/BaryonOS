@@ -2688,8 +2688,8 @@
       "status": "ai-verified"
     },
     "measure.bulk": {
-      "text": "Beide herstelproeven lezen BYUF-gegevens in grote blokken.",
-      "source": "c352845f",
+      "text": "Met grotere leesblokken",
+      "source": "8a0be1b4",
       "status": "ai-verified"
     },
     "measure.standard": {
@@ -2705,6 +2705,11 @@
     "measure.unpack": {
       "text": "Het archief werd uitgepakt zonder bestanden te schrijven.",
       "source": "e2a4928c",
+      "status": "ai-verified"
+    },
+    "measure.regular": {
+      "text": "Met de standaardlezer",
+      "source": "bd8e44ec",
       "status": "ai-verified"
     }
   }

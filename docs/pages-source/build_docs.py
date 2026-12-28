@@ -453,7 +453,7 @@ def byuf_measurement(language):
         raise ValueError("BYUF evidence no longer matches the explanation")
     values = {key: language.html(key) for key in labels}
     values["times.date"] = escape(data["date"])
-    for suite, rows in (("recovery", ("read", "check")), ("everyday", ("plain", "folder", "archive", "byuf"))):
+    for suite, rows in (("recovery", ("standardRead", "standardCheck", "read", "check")), ("everyday", ("plain", "folder", "archive", "byuf"))):
         for row in rows:
             sample = data[suite][row]
             if not 0 < sample["min"] <= sample["median"] <= sample["p95"]:

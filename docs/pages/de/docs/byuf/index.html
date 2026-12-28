@@ -99,8 +99,14 @@
 <summary>Was kannst du tun, wenn das Speichern unterbrochen wird?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
 <p><time datetime="2026-12-27">2026-12-27</time> · Wir haben ein synthetisches Projekt von etwa 60 MB mit einem Prototyp auf dem Hostsystem außerhalb von Baryon OS getestet. Nach der Aufwärmphase haben wir 15 Durchläufe gemessen.</p>
-<p>Beide Wiederherstellungstests lesen BYUF-Daten in großen Blöcken. Die Datei war bereits geöffnet, der vertrauenswürdige Eintrag zum letzten Speichervorgang war intakt und der Cache war nicht geleert worden. Der zweite Test entfernt auch die unvollständig geschriebenen Daten. Die beiden Zeiten sind getrennt angegeben und nicht addiert.</p>
+<p>Die Datei war bereits geöffnet, der vertrauenswürdige Eintrag zum letzten Speichervorgang war intakt und der Cache war nicht geleert worden. Der zweite Test entfernt auch die unvollständig geschriebenen Daten. Die beiden Zeiten sind getrennt angegeben und nicht addiert.</p>
 <p><strong>Median und längste Zeit in Millisekunden. Bei 15 Durchläufen ist die längste Zeit nach der Nearest-Rank-Methode auch das 95. Perzentil.</strong></p>
+<h3>Mit dem Standardleser</h3>
+<dl>
+<dt>Öffne das Projekt zum Lesen. Der Inhalt muss noch geprüft werden.</dt><dd>0,183 / 0,232</dd>
+<dt>Prüfe vor dem erneuten Speichern alle gespeicherten Inhalte. Der Test selbst speichert nichts.</dt><dd>46,237 / 51,576</dd>
+</dl>
+<h3>Mit größeren Leseblöcken</h3>
 <dl>
 <dt>Öffne das Projekt zum Lesen. Der Inhalt muss noch geprüft werden.</dt><dd>0,176 / 0,197</dd>
 <dt>Prüfe vor dem erneuten Speichern alle gespeicherten Inhalte. Der Test selbst speichert nichts.</dt><dd>24,853 / 28,606</dd>

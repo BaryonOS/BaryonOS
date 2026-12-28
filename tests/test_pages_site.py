@@ -404,7 +404,7 @@ class PagesSiteTests(unittest.TestCase):
 
     def test_byuf_times_distinguish_recovery_from_full_reads(self):
         evidence = json.loads(BUILDER.with_name("byuf-measures.json").read_text())
-        rows = [evidence["recovery"][name] for name in ("read", "check")]
+        rows = [evidence["recovery"][name] for name in ("standardRead", "standardCheck", "read", "check")]
         rows += [evidence["everyday"][name] for name in ("plain", "folder", "archive", "byuf")]
         for language in self.builder.active_languages():
             with self.subTest(lang=language.code):

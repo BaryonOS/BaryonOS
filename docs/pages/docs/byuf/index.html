@@ -99,8 +99,14 @@
 <summary>What can you do after a save is interrupted?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
 <p><time datetime="2026-12-27">2026-12-27</time> · We tested a synthetic project of about 60 MB in a host prototype outside Baryon OS. We recorded 15 runs after warm-up.</p>
-<p>Both recovery tests read BYUF data in large blocks. The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.</p>
+<p>The file was already open, the trusted record of the last save was intact and the cache was not cleared. The second test also removes the incomplete write. The two times are separate, not cumulative.</p>
 <p><strong>Median and slowest time in milliseconds. In 15 runs, the slowest is also the 95th percentile by nearest rank.</strong></p>
+<h3>Standard reads</h3>
+<dl>
+<dt>Open the project for reading. Its content still needs checking.</dt><dd>0.183 / 0.232</dd>
+<dt>Check all stored content before saving again. This test does not save anything.</dt><dd>46.237 / 51.576</dd>
+</dl>
+<h3>Large-block reads</h3>
 <dl>
 <dt>Open the project for reading. Its content still needs checking.</dt><dd>0.176 / 0.197</dd>
 <dt>Check all stored content before saving again. This test does not save anything.</dt><dd>24.853 / 28.606</dd>
