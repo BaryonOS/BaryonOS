@@ -163,12 +163,29 @@ fn runtime() -> &'static mut Runtime {
     unsafe { &mut *ptr::addr_of_mut!(RUNTIME) }
 }
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
+    #[cfg(not(feature = "test-m6a-device-rights"))]
     let mut pages = [0; 5];
+    #[cfg(feature = "test-m6a-device-rights")]
+    let mut pages = [0; 7];
     for page in &mut pages {
         *page = frames
             .allocate(Owner::Kernel, paging::zero_dynamic)
             .unwrap();
+        #[cfg(not(feature = "test-m6a-device-rights"))]
         kernel.map(frames, *page, *page, true, false);
+    }
+    #[cfg(feature = "test-m6a-device-rights")]
+    {
+        // Both neighbors are actual owned allocations, not inferred RAM authority.
+        assert_eq!(pages[5], pages[4].checked_add(PAGE).unwrap());
+        assert_eq!(pages[6], pages[5].checked_add(PAGE).unwrap());
+        for page in pages {
+            assert_eq!(frames.owner(page), Ok(Owner::Kernel));
+            kernel.map(frames, page, page, true, false);
+            let leaf = kernel.leaf(page);
+            assert_eq!(leaf & (4 | NX | 2 | 1), NX | 2 | 1);
+            assert_eq!(leaf & 0x000f_ffff_ffff_f000, page);
+        }
     }
     let pool = DmaPool {
         descriptors: pages[0],
@@ -211,6 +228,8 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     // SAFETY: All validated BAR subregions have permanent supervisor UC/NX
     // mappings; five distinct owned kernel RAM pages remain pinned to reboot.
     let device = unsafe { Device::initialize_profile(info, mapped, pool, true, case() == 9) };
+    #[cfg(feature = "test-m6a-device-rights")]
+    let device = device.map(|d| pair_probe::exercise(d, info, mapped, pages));
     let r = runtime();
     r.info = Some(info);
     r.mapped = mapped;
@@ -1180,6 +1199,8 @@ pub fn poll(s: &mut State) -> Option<*const u64> {
             wire::checksum_update(wire::FNV_OFFSET, &value.value),
         );
     }
+    #[cfg(feature = "test-m6a-device-rights")]
+    pair_probe::accepted(&s.frames, &s.kernel);
     assert!(m4::engine().check_invariants());
     serial::write(marker());
     serial::write(b"M6A:SURVIVOR_PROGRESS:PASS\n");
@@ -1369,4 +1390,247 @@ fn number(label: &[u8], mut value: u64) {
     serial::write(label);
     serial::write(&bytes[at..]);
     serial::write(b"\n");
+}
+
+#[cfg(feature = "test-m6a-device-rights")]
+mod pair_probe {
+    use super::*;
+    use virtio_blk_driver::ReadPairPages;
+    const SECTOR: u64 = 32;
+    const POLLS: usize = 5_000_000;
+    struct Buffers {
+        original: [u8; 8192],
+        pattern: [u8; 8192],
+        output: [u8; 8194],
+        snapshot: [u8; 7 * 4096],
+        pages: [u64; 7],
+        complete: bool,
+    }
+    static mut BUFFERS: Buffers = Buffers {
+        original: [0; 8192],
+        pattern: [0; 8192],
+        output: [0; 8194],
+        snapshot: [0; 7 * 4096],
+        pages: [0; 7],
+        complete: false,
+    };
+    fn byte(address: u64) -> u8 {
+        // SAFETY: Only owned pinned DMA pages, outside a pending write to that byte.
+        unsafe { (address as *const u8).read_volatile() }
+    }
+    fn put(address: u64, value: u8) {
+        // SAFETY: Owned pinned RAM with no outstanding operation; fixed page bounds below.
+        unsafe { (address as *mut u8).write_volatile(value) };
+    }
+    fn done(d: &mut Device, data: &mut [u8]) {
+        for _ in 0..POLLS {
+            if let Some(result) = d.poll_into(0, data).unwrap() {
+                assert_eq!(result, Completion::Success);
+                return;
+            }
+            core::hint::spin_loop();
+        }
+        panic!("readpair operation timeout");
+    }
+    fn operation(d: &mut Device, op: Operation, input: Option<&[u8]>, output: &mut [u8]) {
+        d.prepare_operation(op, input, false).unwrap();
+        d.publish_prepared(false).unwrap();
+        done(d, output);
+    }
+    fn reset(d: &mut Device, info: &Discovery) {
+        d.begin_reset();
+        for _ in 0..POLLS {
+            if d.reset_acknowledged() {
+                assert_eq!(d.status(), 0);
+                assert!(virtio_blk_driver::rediscover(info).is_ok());
+                // reset_acknowledged checks both actual status0 and PCI BME off.
+                assert!(d.reset_acknowledged());
+                return;
+            }
+            core::hint::spin_loop();
+        }
+        panic!("readpair reset timeout");
+    }
+    fn canaries(pool: DmaPool) {
+        for page in [pool.descriptors, pool.available, pool.used, pool.request] {
+            for offset in 4080..4096 {
+                put(page + offset, 0x93);
+            }
+        }
+    }
+    fn pair_read(d: &mut Device, b: &mut Buffers, pool: DmaPool) {
+        b.output.fill(0xa6);
+        d.prepare_read_pair(SECTOR).unwrap();
+        // Prepare clears request memory; canaries cover the subsequent published DMA.
+        canaries(pool);
+        d.publish_prepared(false).unwrap();
+        let mut complete = false;
+        for _ in 0..POLLS {
+            if let Some(result) = d.poll_read_pair_into(0, &mut b.output[1..8193]).unwrap() {
+                assert_eq!(result, Completion::Success);
+                complete = true;
+                break;
+            }
+            core::hint::spin_loop();
+        }
+        assert!(complete);
+        assert_eq!(b.output[0], 0xa6);
+        assert_eq!(b.output[8193], 0xa6);
+        assert_eq!(&b.output[1..8193], &b.pattern);
+        assert_eq!(d.queue_indices(), [1; 3]);
+        for page in [pool.descriptors, pool.available, pool.used, pool.request] {
+            for offset in 4080..4096 {
+                assert_eq!(byte(page + offset), 0x93);
+            }
+        }
+        for offset in 0..4096 {
+            assert_eq!(byte(b.pages[6] + offset), 0x94);
+        }
+    }
+    pub fn exercise(mut d: Device, info: Discovery, mapped: [u64; 6], pages: [u64; 7]) -> Device {
+        // SAFETY: Single serialized bootstrap before scheduling; no nested runtime borrow.
+        // Static buffers are never DMA targets and no reference survives this function.
+        let b = unsafe { &mut *ptr::addr_of_mut!(BUFFERS) };
+        assert!(!b.complete);
+        b.pages = pages;
+        let pool = d.pool();
+        assert_eq!(d.queue_indices(), [0; 3]);
+        assert!(d.capacity >= SECTOR + 16);
+        for (i, page) in pages.into_iter().enumerate() {
+            for offset in 0..4096 {
+                b.snapshot[i * 4096 + offset] = byte(page + offset as u64);
+            }
+        }
+        assert_eq!(
+            d.prepare_read_pair(SECTOR),
+            Err(virtio_core::Error::Unsupported)
+        );
+        assert_eq!(
+            d.prepare_operation(
+                Operation::Read {
+                    sector: SECTOR,
+                    offset: 0,
+                    length: 8192
+                },
+                None,
+                false
+            ),
+            Err(virtio_core::Error::Range)
+        );
+        assert_eq!(
+            d.prepare_operation(
+                Operation::Write {
+                    sector: SECTOR,
+                    count: 16
+                },
+                Some(&b.pattern),
+                false
+            ),
+            Err(virtio_core::Error::Range)
+        );
+        assert_eq!(d.publish_prepared(false), Err(virtio_core::Error::Invalid));
+        assert_eq!(d.queue_indices(), [0; 3]);
+        assert!(!d.pending());
+        for (i, page) in pages.into_iter().enumerate() {
+            for offset in 0..4096 {
+                assert_eq!(byte(page + offset as u64), b.snapshot[i * 4096 + offset]);
+            }
+        }
+        for half in 0..2 {
+            operation(
+                &mut d,
+                Operation::Read {
+                    sector: SECTOR + half as u64 * 8,
+                    offset: 0,
+                    length: 4096,
+                },
+                None,
+                &mut b.original[half * 4096..(half + 1) * 4096],
+            );
+        }
+        for (i, value) in b.pattern.iter_mut().enumerate() {
+            *value = (i * 17 + (i / 512) * 29 + 0x3b) as u8;
+        }
+        for half in 0..2 {
+            operation(
+                &mut d,
+                Operation::Write {
+                    sector: SECTOR + half as u64 * 8,
+                    count: 8,
+                },
+                Some(&b.pattern[half * 4096..(half + 1) * 4096]),
+                &mut [],
+            );
+        }
+        operation(&mut d, Operation::Flush, None, &mut []);
+        reset(&mut d, &info);
+        drop(d);
+        for offset in 0..4096 {
+            put(pages[6] + offset, 0x94);
+        }
+        for second in [false, true] {
+            // SAFETY: All seven pages are actual retained kernel allocations with checked
+            // identity mappings. Only the two proven adjacent bounce pages are granted.
+            let pair = unsafe { ReadPairPages::new(pool, pages[4], pages[5], pages[5]) }.unwrap();
+            // SAFETY: Acknowledged reset/BME-off and rediscovery preceded each binding;
+            // all original UC mappings and every owned pinned page survive to VM stop.
+            let mut device = unsafe {
+                Device::initialize_profile_read_pair(info, mapped, pool, pair, true, false)
+            }
+            .unwrap();
+            assert_eq!(device.queue_indices(), [0; 3]);
+            pair_read(&mut device, b, pool);
+            if second {
+                for half in 0..2 {
+                    operation(
+                        &mut device,
+                        Operation::Write {
+                            sector: SECTOR + half as u64 * 8,
+                            count: 8,
+                        },
+                        Some(&b.original[half * 4096..(half + 1) * 4096]),
+                        &mut [],
+                    );
+                }
+                operation(&mut device, Operation::Flush, None, &mut []);
+                for half in 0..2 {
+                    operation(
+                        &mut device,
+                        Operation::Read {
+                            sector: SECTOR + half as u64 * 8,
+                            offset: 0,
+                            length: 4096,
+                        },
+                        None,
+                        &mut b.output[..4096],
+                    );
+                    assert_eq!(
+                        &b.output[..4096],
+                        &b.original[half * 4096..(half + 1) * 4096]
+                    );
+                }
+            }
+            reset(&mut device, &info);
+            drop(device);
+        }
+        // SAFETY: Verified reset and rediscovery, unchanged owned five-page subset.
+        let result =
+            unsafe { Device::initialize_profile(info, mapped, pool, true, false) }.unwrap();
+        assert_eq!(result.queue_indices(), [0; 3]);
+        b.complete = true;
+        serial::write(b"M6A:READ_PAIR:PASS\n");
+        result
+    }
+    pub fn accepted(frames: &Frames<FRAME_COUNT>, kernel: &Paging) {
+        // SAFETY: Bootstrap test completed before scheduling; immutable verdict access.
+        let b = unsafe { &*ptr::addr_of!(BUFFERS) };
+        assert!(b.complete);
+        for page in b.pages {
+            assert_eq!(frames.owner(page), Ok(Owner::Kernel));
+            assert_eq!(kernel.leaf(page) & (4 | NX | 2 | 1), NX | 2 | 1);
+        }
+        for offset in 0..4096 {
+            assert_eq!(byte(b.pages[6] + offset), 0x94);
+        }
+    }
 }
