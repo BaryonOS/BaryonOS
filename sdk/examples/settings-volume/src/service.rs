@@ -341,7 +341,11 @@ fn run() -> ! {
                 }
             }
             // The settings go first: the log only uses time without a request.
-            Err(error) if error.is_again() && reports.checking() && support::word(8) % 32 == 0 => {
+            Err(error)
+                if error.is_again()
+                    && reports.checking()
+                    && support::word(8).is_multiple_of(32) =>
+            {
                 reports.check(service.media_mut());
                 publish_counts(reports.counts());
             }
