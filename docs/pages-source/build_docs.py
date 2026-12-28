@@ -394,7 +394,7 @@ def study(language, name, *, opening=False, size="adaptive"):
               if responsive else "")
     if size == "phone":
         path += "-small"
-    width, height = (390, 844) if size == "phone" else (1280 if name == "layers" else 1366, 768)
+    width, height = (390, 844) if size == "phone" else (1280 if name == "layers" else 1366, 900 if name == "power" else 768)
     load = 'fetchpriority="high"' if opening else 'loading="lazy"'
     return f"""<figure class="study {size if responsive or size == 'phone' else 'wide-art'}">
 <picture>{source}<img width="{width}" height="{height}" src="{path}.webp" {load} alt=""></picture>
@@ -442,6 +442,10 @@ def beside_heading(body, visual):
 
 def with_studies(language, slug, body):
     """Design proposals remain distinct from the existing native test evidence."""
+    if slug == "testing" and "<!-- test capture -->" in body:
+        return body.replace("<!-- test capture -->", proof_view(language, native_figure(language)))
+    if slug == "recovery" and "<!-- interrupted installation -->" in body:
+        return body.replace("<!-- interrupted installation -->", study(language, "power"))
     pictures = {
         "functions": ("writer",), "apps": ("camera",), "profiles": ("motion",),
         "haven": ("haven",), "mobile": ("resume", "motion"),

@@ -154,6 +154,22 @@ class PagesSiteTests(unittest.TestCase):
                 if prefix == "nl":
                     self.assertEqual(promise.count("Zodat we samen ongestoord in verbinding kunnen blijven."), 1)
 
+    def test_installer_design_and_native_capture_keep_distinct_evidence(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                base = SITE / prefix / "docs"
+                recovery = self.pages[base / "recovery/index.html"]
+                testing = self.pages[base / "testing/index.html"]
+                self.assertIn('src="/assets/study-power.webp"', recovery)
+                self.assertIn('srcset="/assets/study-power-small.webp"', recovery)
+                self.assertIn('class="study-zoom"', recovery)
+                self.assertNotIn('study-power', testing)
+                self.assertIn('src="/assets/native-desktop.png"', testing)
+                self.assertIn('<code>native-window-session-net</code>', testing)
+                self.assertIn('/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f', testing)
+                for page in (testing, recovery):
+                    self.assertLess(page.index('id="example-1"'), page.index('id="part-1"'))
+
     def test_future_research_precedes_readable_scenarios_in_every_language(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):

@@ -3386,6 +3386,11 @@
       "text": "¿Qué significa esta palabra?",
       "source": "326ef43e",
       "status": "ai-verified"
+    },
+    "study.power": {
+      "text": "Diseño tras un corte de luz. La pantalla describe el contenido del disco en este ejemplo. No demuestra que la recuperación funcione en tu PC.",
+      "source": "c9d57cbd",
+      "status": "ai-verified"
     }
   }
 }

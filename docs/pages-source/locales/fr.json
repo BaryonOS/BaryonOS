@@ -3386,6 +3386,11 @@
       "text": "Que signifie ce terme ?",
       "source": "326ef43e",
       "status": "ai-verified"
+    },
+    "study.power": {
+      "text": "Maquette après une coupure de courant. L’écran décrit ce que contient le disque dans cet exemple. La récupération sur votre PC reste à vérifier.",
+      "source": "c9d57cbd",
+      "status": "ai-verified"
     }
   }
 }

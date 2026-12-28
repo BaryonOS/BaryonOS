@@ -79,7 +79,10 @@
 </ol>
 </nav>
 <article class="text">
-
+<section class="visitor-example">
+<h2 id="example-1">Die Anfrage muss abgewiesen werden</h2>
+<p>Der Entwurf sieht eine Zugriffskontrolle beim Lesen vor. Prüfe auch, ob ein neuer Leseversuch nach dem Entzug der Berechtigung abgewiesen wird. Über bereits gelesene Daten sagt das nichts aus.</p>
+</section>
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">Was ist eine Capability?</h2>
 <p>Eine Capability ist eine begrenzte Befugnis über eine Ressource und eine Operation. Der Entwurf verwendet vom Kernel geprüfte Handles, statt einem beliebigen Namen oder Zeiger zu vertrauen. IPC überträgt begrenzte Anfragen zwischen isolierten Prozessen; der empfangende Dienst muss Eingaben und delegierte Rechte trotzdem prüfen.</p>

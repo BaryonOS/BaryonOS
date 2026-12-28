@@ -3386,6 +3386,11 @@
       "text": "Wat betekent dat?",
       "source": "326ef43e",
       "status": "ai-verified"
+    },
+    "study.power": {
+      "text": "Een ontwerpscenario na stroomuitval. Het scherm beschrijft wat er in dit voorbeeld op de schijf staat. Het bewijst geen herstel op jouw pc.",
+      "source": "c9d57cbd",
+      "status": "ai-verified"
     }
   }
 }

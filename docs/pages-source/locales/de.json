@@ -3386,6 +3386,11 @@
       "text": "Was bedeutet das?",
       "source": "326ef43e",
       "status": "ai-verified"
+    },
+    "study.power": {
+      "text": "Entwurf für einen Stromausfall. Der Bildschirm zeigt, was in diesem Beispiel auf der Festplatte steht. Das belegt keine Wiederherstellung auf deinem PC.",
+      "source": "c9d57cbd",
+      "status": "ai-verified"
     }
   }
 }

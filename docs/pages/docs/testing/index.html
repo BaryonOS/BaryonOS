@@ -79,7 +79,21 @@
 </ol>
 </nav>
 <article class="text">
-
+<section class="visitor-example">
+<h2 id="example-1">Repeat the action</h2>
+<p>Record the version, environment, input and expected result. Also test a case where the action should stop. Repeat the test on the intended hardware before making claims about it.</p>
+</section>
+<section class="visitor-example">
+<h2 id="example-2">What does a screenshot prove?</h2>
+<p>This screenshot shows that the test build could display both windows at once. A still image cannot tell you how quickly the apps respond or what happens after a power cut. To repeat the test, you need the source revision and the same virtual machine. The test is called <code>native-window-session-net</code>.</p>
+<div class="proof-view" role="group" aria-label="QEMU test · Desktop and two details">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Desktop</button><button type="button" class="btn soft" aria-pressed="false">Files</button><button type="button" class="btn soft" aria-pressed="false">Calculator</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU test · Desktop and two details">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Files</strong> · Documents is empty. The controls above it let you create or find a document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculator</strong> · Calculator stays beside your document while you check a figure.</figcaption></figure>
+</div></div>
+<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">GitHub · 74c5c8d66 ↗</a></p>
+</section>
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">Why are evidence levels separate?</h2>
 <p>Every result answers a bounded question for a source version, configuration and environment. Combining unlike results into one vague “tested” label would overstate what is known.</p>

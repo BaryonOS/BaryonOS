@@ -3372,6 +3372,11 @@
       "text": "What does that mean?",
       "context": "Visitor question or introductory answer for /docs/glossary/",
       "critical": false
+    },
+    "study.power": {
+      "text": "Design study of an interrupted installation. The screen describes what was written in this example. It does not show that recovery works on your PC.",
+      "context": "Caption for a fictional interruption during installation.",
+      "critical": false
     }
   }
 }
