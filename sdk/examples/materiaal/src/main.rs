@@ -20,7 +20,10 @@ use nieuw_os_document_session::{
     EditMode,
 };
 use nieuw_os_input_client::{Binding, Session as Input};
-use nieuw_os_materiaal::{controller::Controller, Viewport};
+use nieuw_os_materiaal::{
+    controller::{Controller, Screen},
+    Viewport,
+};
 use nieuw_os_materiaal_app::{
     bootstrap::{Bootstrap, Projects},
     idle, App, Evidence, Observation,
@@ -410,8 +413,12 @@ fn open_controller(
     config: &Bootstrap,
     abi: u64,
     viewport: Viewport,
+    deferred: bool,
 ) -> Controller<'static, StorageWait> {
-    let volume = open_volume(config, abi, 9);
+    let mut volume = open_volume(config, abi, 9);
+    if deferred {
+        volume.defer_initial().unwrap_or_else(|_| fail(9));
+    }
     // SAFETY: This is the sole access to this static. The nonreturning entry
     // splits it once into three disjoint borrowed arrays, retained by the sole
     // document owner. No references to kernel/foreign memory or host allocation.
@@ -438,7 +445,7 @@ fn open_controller(
 /// Open the connections and make the app in its static memory. Not inlined: its
 /// copies of the controller leave the stack before the first input arrives.
 #[inline(never)]
-fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
+fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp {
     let (mut surface, geometry) = open_surface(config, abi, 5).unwrap_or_else(|code| fail(code));
     if WINDOW_PROBE && support::word(664) == 1 {
         let count = window_probe::run(
@@ -466,7 +473,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     } else {
         input
     };
-    let controller = open_controller(config, abi, viewport);
+    let controller = open_controller(config, abi, viewport, deferred);
     let cache: &mut [u64] = if window_session {
         // SAFETY: The loader maps the initial heap as zeroed private RW/NX
         // pages before entry. The bounds and alignment are checked above.
@@ -521,9 +528,7 @@ pub extern "C" fn materiaal_main() -> ! {
     if !go {
         fail(4);
     }
-    // Init can wait for storage after READY. Bind once to the published
-    // endpoints before opening Files, so the first publication cannot be
-    // mistaken for a replacement that would close those same endpoints.
+    // Mount can still be in progress when init starts the local UI.
     let (mut storage, mut config) = loop {
         let storage = Storage::read(support::word);
         let config = reread(&initial, false);
@@ -534,7 +539,8 @@ pub extern "C" fn materiaal_main() -> ! {
         // reply endpoint after the storage descriptor was published.
         break (storage, config);
     };
-    let app = start(&config, abi);
+    let mut deferred = storage.configured() && storage.there.is_none();
+    let app = start(&config, abi, deferred);
     let mut listed = false;
     let window_session = support::word(656) == 1;
     let mut projects = config.projects;
@@ -554,17 +560,29 @@ pub extern "C" fn materiaal_main() -> ! {
         }
         let service = Storage::read(support::word);
         if service != storage && !paused {
+            let initial = deferred && service.configured() && service.epoch() == storage.epoch();
             storage = service;
-            let next = service.there.and_then(|(pid, send, receive)| {
-                let wait = StorageWait::new(&config, abi);
-                connect(wait, service.epoch(), pid, send, receive).ok()
-            });
-            volume_pending = if let Some(session) = next {
-                app.controller_mut().replace_volume(session).is_err()
+            if initial {
+                // Incomplete publication must not close the initial handles.
+                if let Some((pid, send, receive)) = service.there {
+                    deferred = app
+                        .controller_mut()
+                        .activate_volume(service.epoch(), pid, send, receive)
+                        .is_err();
+                }
             } else {
-                app.controller_mut().volume_ended();
-                false
-            };
+                deferred = false;
+                let next = service.there.and_then(|(pid, send, receive)| {
+                    let wait = StorageWait::new(&config, abi);
+                    connect(wait, service.epoch(), pid, send, receive).ok()
+                });
+                volume_pending = if let Some(session) = next {
+                    app.controller_mut().replace_volume(session).is_err()
+                } else {
+                    app.controller_mut().volume_ended();
+                    false
+                };
+            }
         } else if volume_pending && !paused && support::word(8) % 256 == 0 {
             volume_pending = app.controller_mut().settle_volume().is_err();
         }
@@ -602,7 +620,11 @@ pub extern "C" fn materiaal_main() -> ! {
             // The controller shows its own error.
             let _ = app.controller_mut().handed_over(notice, sent);
         }
-        if !listed && app.evidence().ready {
+        if !listed
+            && !deferred
+            && app.evidence().ready
+            && app.controller().view().screen == Screen::Material
+        {
             // The window is on the screen before storage is asked for anything. A list
             // failure is a genuine controller error screen, never an empty list
             // substituted for unavailable storage. Keep the application alive.
