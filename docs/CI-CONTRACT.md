@@ -967,6 +967,10 @@ base selects:
   observed on a live run yet. If GitHub fills them differently, no run counts
   and the group fails closed at the deadline, so the first queue trial must
   capture one real run payload.
+- While either core check remains pending, an enforcing plan uses completed
+  checks with blocking conclusions from the existing poll to trigger the same
+  full report once per new signal. Only a confirmed failure can end this wait.
+  A clean or pending report cannot advance the group (ADR-CI-EARLY-GATE-20261228).
 - After `host-quality` and `qemu-smoke` have completed, every poll first reads
   the queue: two consecutive well-formed reads, one poll apart, that lack the
   queue commit (the entry was removed or rebuilt) end the wait with a failure,

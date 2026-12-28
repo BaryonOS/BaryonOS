@@ -226,24 +226,64 @@ impl Scene {
         pixels + exchange <= MAX_PIXELS
     }
     fn backing_needed(&self, grown: &[(usize, Rect)], placed: bool) -> (usize, usize) {
+        // Reserving a restart and undoing a failed start exchange one window,
+        // just like resizing it. Pair placement and text planning stay conservative.
+        let single_resize = grown.len() == 1;
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
         for i in (0..self.active_count).filter(|&i| {
             // A window that is about to open again has no pixels yet.
             grown.iter().any(|g| g.0 == i) || self.holds_pixels(i)
         }) {
-            let next = self.sizes.wanted[i].map_or(0, |w| area(w.body));
+            // The first frame of a restarting app is at its default size. Until
+            // restore_size queues its remembered size, protect that pending
+            // change from competing resizes. Text growth reserves it separately.
+            let restarting = if !grown.is_empty() && self.is_starting(i) {
+                self.sizes.last[i]
+            } else {
+                None
+            };
+            let next = self.sizes.wanted[i]
+                .map_or(0, |w| area(w.body))
+                .max(restarting.map_or(0, |(body, _)| area(body)));
             let mine = grown.iter().find(|g| g.0 == i);
             total += mine
                 .map_or(next, |g| area(g.1))
                 .max(area(self.windows[i].body));
             if resizable(i) {
-                back = back.max(area(self.default_body(i)));
+                // The larger of the live and proposed pictures is already in total.
+                // For a single resize, a default picture that is already live needs
+                // no second copy. If it is either end of this change, the smaller
+                // picture is the exchange space in both directions. Never count a
+                // pending or temporary picture as a settled default.
+                let default = self.default_body(i);
+                let old = self.windows[i].body;
+                let same_size = |r: Rect| (r.width, r.height) == (default.width, default.height);
+                let settled_default = same_size(old)
+                    && self.sizes.wanted[i].is_none()
+                    && self.sizes.next[i].is_none()
+                    && self.sizes.lifted[i].is_none()
+                    && self.sizes.last[i].is_none()
+                    && self.sizes.grown[i].is_none();
+                // When returning (including from above the keyboard), the
+                // default is the requested picture itself, not another copy.
+                let reuse =
+                    single_resize && (settled_default || mine.is_some_and(|g| same_size(g.1)));
+                let reserve = |r| {
+                    if reuse && same_size(r) {
+                        mine.map_or(0, |g| area(g.1).min(area(old)))
+                    } else {
+                        area(r)
+                    }
+                };
+                back = back.max(reserve(default));
                 // A window that leaves its place gets its own size now.
-                if mine.map_or(self.current_place(i).is_some(), |_| placed) {
-                    back = back.max(area(self.sizes.normal[i]));
+                if mine.map_or(self.current_place(i).is_some(), |_| placed)
+                    || matches!(restarting, Some((_, Some(_))))
+                {
+                    back = back.max(reserve(self.sizes.normal[i]));
                 }
                 if self.current_place(i).is_none() && mine.is_some() && placed {
-                    back = back.max(area(self.coming_body(i)));
+                    back = back.max(reserve(self.coming_body(i)));
                 }
             }
         }
@@ -279,7 +319,12 @@ impl Scene {
             self.sizes.place[index] = place;
             return true;
         }
-        if area(body) > area(old) && !self.can_go_back(&[(index, body)], place.is_some()) {
+        // Leaving the default size can need new exchange space even when
+        // shrinking. Reject a request that could never get a second picture.
+        let default = self.default_body(index);
+        if (area(body) > area(old) || (old.width, old.height) == (default.width, default.height))
+            && !self.can_go_back(&[(index, body)], place.is_some())
+        {
             return false;
         }
         let offset = self.free_backing(index, area(body));
