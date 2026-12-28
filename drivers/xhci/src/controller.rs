@@ -1362,13 +1362,13 @@ impl<A: Access> Controller<A> {
             return Next::Fail(Reason::Transfer);
         };
         let packet = u16::from(head[7]);
-        // USB 2.0, table 9-8 and 5.5.3.
+        // USB 2.0 §§5.5.3, 9.5 and table 9-8. The eight-byte prefix describes at least 18 bytes.
         let allowed = match device.speed {
             Speed::Low => packet == 8,
             Speed::Full => matches!(packet, 8 | 16 | 32 | 64),
             Speed::High => packet == 64,
         };
-        if done.value != 8 || head[1] != 1 || !allowed {
+        if done.value != 8 || head[0] < 18 || head[1] != 1 || !allowed {
             return Next::Fail(Reason::Descriptor);
         }
         let (known, ring) = (device.packet, device.control);
