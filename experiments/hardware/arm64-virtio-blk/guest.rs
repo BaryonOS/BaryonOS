@@ -262,6 +262,8 @@ fn pair_read(d: &mut Device, pool: DmaPool) {
         after: [0x72; 16],
     };
     d.prepare_read_pair(32).unwrap();
+    // Preparation clears request memory; canaries measure only the subsequent published DMA.
+    pair_canaries(pool);
     d.publish_prepared(false).unwrap();
     let mut completed = false;
     for _ in 0..5_000_000 {
@@ -339,7 +341,6 @@ fn read_pair(info: Discovery, mapped: [u64; 6], pool: DmaPool) {
         } else {
             b"PAIR_INIT\n"
         });
-        pair_canaries(pool);
         pair_read(&mut d, pool);
         report(if second {
             b"PAIR_READ2\n"
