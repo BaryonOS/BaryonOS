@@ -4082,6 +4082,18 @@ html:not(.js) .js-only {
   gap: 14px;
   margin-top: 30px;
 }
+@media (max-width: 35em) {
+  .head:has(.site-search) {
+    padding-top: calc(6rem + env(safe-area-inset-top));
+  }
+  .site-search ~ .found {
+    margin-top: 0;
+    gap: 8px;
+  }
+  .found .subjects {
+    margin-top: 4px;
+  }
+}
 @media (max-width: 56.25em) {
   .read,
   .eyes,
