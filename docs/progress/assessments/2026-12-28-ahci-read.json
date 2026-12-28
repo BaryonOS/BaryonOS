@@ -1,9 +1,9 @@
 {
   "date": "2026-12-28",
-  "source_commit": "87165b630e1eda26c6d9972c1f084714ffc7b34f",
+  "source_commit": "952691967b5b625d6840c08ec9e5c6b3b054cec5",
   "assessment_basis": "parent_commit",
   "branch": "codex/e-ahci-read",
-  "task": "Prepare bounded read-only AHCI descriptors and verify virtual controller execution",
+  "task": "Execute bounded read-only AHCI commands with retained DMA ownership",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Host tests cover validated read descriptors and 512/4096-byte geometry. Unix-host QEMU 10.2.1 and 11.2.0 execute IDENTIFY and boundary reads on a synthetic 512-byte-sector disk without changing it. The 4096-byte logical-sector runtime is not executed because the tested QEMU IDE device rejects that configuration. This is host-prepared descriptor execution in a virtual HBA, not a native driver, product boot, IOMMU or hardware acceptance. P3 HOLD remains."
+  "summary": "49/100 unchanged. Pure descriptors and a controller-local read engine have host refusal, completion and quarantine tests. Linux-host QEMU 10.2.1/11.2.0 exercise cold IDENTIFY, boundary reads, invalid requests, other-port refusal and quiescence on synthetic 512-byte-sector disks. 4096-byte geometry is host-tested only. Native guest, hardware timing, kernel/IOMMU integration and physical acceptance remain unverified; P3 HOLD."
 }

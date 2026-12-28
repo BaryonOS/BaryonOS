@@ -13,7 +13,7 @@ IDENTIFY word 106 is deliberately refused instead of assuming legacy 512-byte se
 ATAPI, non-LBA48, unsupported sizes and malformed checksummed responses are
 refused. Serial, model and firmware fields are never returned.
 
-The ignored Unix-host Rust qtest uses a new Q35 virtual machine with its sole ICH9 AHCI
+The ignored Linux-host Rust qtest uses a new Q35 virtual machine with its sole ICH9 AHCI
 at 00:1f.2, CPU stopped, no network/host devices and a fresh synthetic eight MiB
 disk. BAR5 sizing occurs with decoding disabled. Dedicated guest RAM pages at
 0x100000–0x103fff hold command list, received FIS, table and data. The host submits
@@ -48,3 +48,34 @@ Sources consulted:
 - [T13/1699-D ATA8-ACS rev4a, 21 May 2007 (draft mirror)](https://crs.s3lab.io/cs4348/2024/fall/_static/read/hardware/ATA8-ACS.pdf), sections 7.16/7.25: IDENTIFY and READ DMA EXT. Maximum words 100–103 is 0000_FFFF_FFFF_FFFFh; zero command count is never emitted.
 
 - [Serial ATA revision 2.5 Gold](https://sata-io.org/system/files/specifications/SerialATA_Revision_2_5_Gold.pdf), section 10.3.4: Register H2D FIS layout and command/address/count fields.
+
+
+## Controller-local read engine
+
+`reader::Reader` consumes an independently authorized `Access` adapter owning
+the exact function/BAR and four pinned pages. Entry pages must be unreachable
+by prior DMA, including stale descriptors, or independently quarantined.
+`Refused` guarantees only no new mutation; it does not quiesce prior state.
+
+Preflight checks firmware ownership, BME off and every implemented port's
+engines/CI/SACT stopped. The selected port must be connected and active. For the
+specified cold reset state, FIS reception precedes bounded validation of actual
+ATA readiness; ST and commands follow only then. `identify` establishes geometry;
+`read` validates requests before DMA and checks status, FIS and exact PRDBC.
+A fixed 4096-byte staging buffer preserves caller output on incomplete loads.
+
+`finish` stops ST/CR then FRE/FR, disables BME, and rechecks PCI decoding, GHC
+and empty CI/SACT before returning the adapter. Errors retain ownership. Drop
+intentionally retains an unfinished adapter; recovery/poweroff belongs to the
+platform owner. The 1024-poll budget bounds callback attempts, not physical time;
+callbacks must themselves be bounded and provide full DMA ordering. Hardware
+timing, kernel call-stack integration and IOMMU enforcement remain unverified.
+
+The Linux qtest also exercises cold reader startup, first/last/eight-sector reads,
+invalid-request pool/output preservation and quiescence. An active second port
+must be refused before BME or pool mutation. Independent fixture power ownership
+allows VM teardown even with a retained adapter. This remains host execution
+against a virtual HBA, not native guest or physical acceptance; P3 HOLD remains.
+
+The qtest socket uses Linux procfs to keep its address short; the fixture is
+compiled only on Linux. No macOS, BSD or Windows qtest support is claimed.

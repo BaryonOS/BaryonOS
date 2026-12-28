@@ -1,6 +1,6 @@
 //! Host-prepared descriptors in a virtual HBA, not a native guest driver.
 //! CPU stopped, no network/host devices; only a newly created synthetic disk.
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 use baryon_os_ahci::command::{self, Descriptor, Layout, Range};
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
@@ -133,60 +133,7 @@ fn layout(bytes: u64) -> Layout {
 #[ignore = "requires QEMU; executes read-only descriptors in synthetic HBA"]
 fn identify_and_read_boundaries() {
     for sector in [512usize] {
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../build/ahci-read");
-        fs::create_dir_all(&base).unwrap();
-        let dir = base.join(format!(
-            "{}-{}-{sector}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir(&dir).unwrap();
-        let path = dir.join("disk.raw");
-        let expected: Vec<u8> = (0..DISK)
-            .map(|i| ((i / sector) * 17 + i % sector) as u8)
-            .collect();
-        let mut disk = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        disk.write_all(&expected).unwrap();
-        disk.sync_all().unwrap();
-        drop(disk);
-        // Socket path is relative to the fixture directory, within AF_UNIX's limit.
-        let stderr = fs::File::create(dir.join("qemu.log")).unwrap();
-        let program = std::env::var("AHCI_TEST_QEMU").unwrap_or("qemu-system-x86_64".into());
-        let child=Command::new(program).current_dir(&dir).args(["-no-user-config","-nodefaults","-display","none","-machine","q35","-accel","tcg","-S","-m","64","-nic","none"])
-   .args(["-qtest","unix:q,server=on,wait=off","-qtest-log","none"])
-   .args(["-drive","file=disk.raw,format=raw,if=none,id=disk"])
-   .args(["-device",&format!("ide-hd,drive=disk,bus=ide.0,logical_block_size={sector},physical_block_size={sector},discard_granularity={sector}")])
-   .stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr).spawn().unwrap();
-        let mut q = Qtest { child, io: None };
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let directory = fs::File::open(&dir).unwrap();
-        let socket = format!("/proc/self/fd/{}/q", directory.as_raw_fd());
-        let stream = loop {
-            if let Ok(s) = UnixStream::connect(&socket) {
-                break s;
-            }
-            assert!(
-                q.child.try_wait().unwrap().is_none(),
-                "QEMU exited; inspect {}",
-                dir.display()
-            );
-            assert!(Instant::now() < deadline, "qtest startup timeout");
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        stream
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        q.io = Some(BufReader::new(stream));
+        let (mut q, expected, path, dir) = machine();
         assert_eq!(q.config(0, None), 0x2922_8086);
         assert_eq!(q.config(8, None) >> 8, 0x010601);
         q.config(4, Some(0));
@@ -232,4 +179,295 @@ fn identify_and_read_boundaries() {
             dir.display()
         );
     }
+}
+
+fn machine() -> (Qtest, Vec<u8>, PathBuf, PathBuf) {
+    let sector = 512usize;
+    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../build/ahci-read");
+    fs::create_dir_all(&base).unwrap();
+    let dir = base.join(format!(
+        "{}-{}-{sector}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("disk.raw");
+    let expected: Vec<u8> = (0..DISK)
+        .map(|i| ((i / sector) * 17 + i % sector) as u8)
+        .collect();
+    let mut disk = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    disk.write_all(&expected).unwrap();
+    disk.sync_all().unwrap();
+    drop(disk);
+    // Socket path is relative to the fixture directory, within AF_UNIX's limit.
+    let stderr = fs::File::create(dir.join("qemu.log")).unwrap();
+    let program = std::env::var("AHCI_TEST_QEMU").unwrap_or("qemu-system-x86_64".into());
+    let child=Command::new(program).current_dir(&dir).args(["-no-user-config","-nodefaults","-display","none","-machine","q35","-accel","tcg","-S","-m","64","-nic","none"])
+    .args(["-qtest","unix:q,server=on,wait=off","-qtest-log","none"])
+    .args(["-drive","file=disk.raw,format=raw,if=none,id=disk"])
+    .args(["-device",&format!("ide-hd,drive=disk,bus=ide.0,logical_block_size={sector},physical_block_size={sector},discard_granularity={sector}")])
+    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr).spawn().unwrap();
+    let mut q = Qtest { child, io: None };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let directory = fs::File::open(&dir).unwrap();
+    let socket = format!("/proc/self/fd/{}/q", directory.as_raw_fd());
+    let stream = loop {
+        if let Ok(s) = UnixStream::connect(&socket) {
+            break s;
+        }
+        assert!(
+            q.child.try_wait().unwrap().is_none(),
+            "QEMU exited; inspect {}",
+            dir.display()
+        );
+        assert!(Instant::now() < deadline, "qtest startup timeout");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    q.io = Some(BufReader::new(stream));
+    (q, expected, path, dir)
+}
+
+// The fixture owns VM power independently of a possibly quarantined adapter.
+struct PowerOff(std::rc::Rc<std::cell::RefCell<Qtest>>);
+impl Drop for PowerOff {
+    fn drop(&mut self) {
+        let mut q = self.0.borrow_mut();
+        let _ = q.child.kill();
+        let _ = q.child.wait();
+    }
+}
+struct Adapter {
+    q: std::rc::Rc<std::cell::RefCell<Qtest>>,
+    zeroed: u8,
+}
+fn page_address(page: baryon_os_ahci::reader::Page) -> u64 {
+    use baryon_os_ahci::reader::Page;
+    match page {
+        Page::List => CLB,
+        Page::Fis => FIS,
+        Page::Table => TABLE,
+        Page::Data => DATA,
+    }
+}
+impl baryon_os_ahci::reader::Access for Adapter {
+    fn mapped_bytes(&self) -> u64 {
+        0x1000
+    }
+    fn aperture(&self) -> Range {
+        Range {
+            start: CLB,
+            bytes: 0x4000,
+        }
+    }
+    fn physical(&self, page: baryon_os_ahci::reader::Page) -> u64 {
+        page_address(page)
+    }
+    fn command(&mut self) -> Option<u16> {
+        Some(self.q.borrow_mut().config(4, None) as u16)
+    }
+    fn set_command(&mut self, value: u16) -> bool {
+        let mut q = self.q.borrow_mut();
+        q.ask("outl 0xcf8 0x8000fa04");
+        q.ask(&format!("outw 0xcfc {value:#x}"));
+        true
+    }
+    fn read32(&mut self, offset: u32) -> Option<u32> {
+        if offset & 3 != 0 || offset >= 0x1000 {
+            return None;
+        }
+        Some(self.q.borrow_mut().reg(u64::from(offset)))
+    }
+    fn write32(&mut self, offset: u32, value: u32) -> bool {
+        if offset & 3 != 0 || offset >= 0x1000 {
+            return false;
+        }
+        self.q.borrow_mut().set(u64::from(offset), value);
+        true
+    }
+    fn zero(&mut self, page: baryon_os_ahci::reader::Page) -> bool {
+        let address = page_address(page);
+        let bit = 1 << ((address - CLB) / 4096);
+        let mut q = self.q.borrow_mut();
+        if self.zeroed & bit == 0 {
+            assert_eq!(q.config(4, None) & 4, 0, "initial page zero before BME");
+            self.zeroed |= bit;
+        }
+        q.ask(&format!("memset {address:#x} 0x1000 0"));
+        true
+    }
+    fn load(&mut self, page: baryon_os_ahci::reader::Page, offset: usize, out: &mut [u8]) -> bool {
+        if offset.checked_add(out.len()).is_none_or(|end| end > 4096) {
+            return false;
+        }
+        out.copy_from_slice(
+            &self
+                .q
+                .borrow_mut()
+                .load(page_address(page) + offset as u64, out.len()),
+        );
+        true
+    }
+    fn store(&mut self, page: baryon_os_ahci::reader::Page, offset: usize, bytes: &[u8]) -> bool {
+        if offset.checked_add(bytes.len()).is_none_or(|end| end > 4096) {
+            return false;
+        }
+        if !bytes.is_empty() {
+            self.q
+                .borrow_mut()
+                .store(page_address(page) + offset as u64, bytes);
+        }
+        true
+    }
+    fn publish(&mut self) {
+        // Every qtest write is acknowledged before the next synchronous command.
+        std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+    }
+}
+#[test]
+#[ignore = "requires QEMU; executes the read engine in a disposable virtual HBA"]
+fn owned_reader_reads_and_quiesces() {
+    use baryon_os_ahci::reader::{InitError, Reader};
+    let (q, descriptor, expected, path, dir) = configured_machine();
+    let q = std::rc::Rc::new(std::cell::RefCell::new(q));
+    let power = PowerOff(q.clone());
+    let adapter = Adapter {
+        q: q.clone(),
+        zeroed: 0,
+    };
+    let mut reader = match Reader::attach(adapter, descriptor, 0) {
+        Ok(reader) => reader,
+        Err(InitError::Refused(error, _)) => panic!("attach refused: {error:?}"),
+        Err(InitError::Retained(error, _)) => panic!("attach retained: {error:?}"),
+    };
+    let geometry = reader.identify().unwrap();
+    assert_eq!(
+        (geometry.sectors(), geometry.sector_bytes()),
+        ((DISK / 512) as u64, 512)
+    );
+    for (lba, count) in [(0, 1), ((DISK / 512 - 1) as u64, 1), (3, 8)] {
+        let mut out = vec![0xa5; usize::from(count) * 512];
+        reader.read(lba, count, &mut out).unwrap();
+        assert_eq!(
+            &out,
+            &expected[lba as usize * 512..lba as usize * 512 + out.len()]
+        );
+    }
+    let before = q.borrow_mut().load(CLB, 0x4000);
+    let mut out = [0x5a; 512];
+    assert!(reader.read((DISK / 512) as u64, 1, &mut out).is_err());
+    assert_eq!(out, [0x5a; 512]);
+    assert_eq!(
+        q.borrow_mut().load(CLB, 0x4000),
+        before,
+        "refused request cannot mutate pool"
+    );
+    let adapter = match reader.finish() {
+        Ok(adapter) => adapter,
+        Err((error, _)) => panic!("finish: {error:?}"),
+    };
+    assert_eq!(q.borrow_mut().config(4, None) & 4, 0);
+    assert_eq!(q.borrow_mut().reg(0x118) & 0xc011, 0);
+    assert_eq!(q.borrow_mut().reg(0x138), 0);
+    assert_eq!(q.borrow_mut().reg(0x134), 0);
+    drop(adapter);
+    drop(power);
+    assert_eq!(fs::read(path).unwrap(), expected, "whole disk unchanged");
+    println!(
+        "reader IDENTIFY/first/last/eight-sector/refusal/quiescence verified; {}",
+        dir.display()
+    );
+}
+
+fn configured_machine() -> (
+    Qtest,
+    driver_core::PciDeviceDescriptor,
+    Vec<u8>,
+    PathBuf,
+    PathBuf,
+) {
+    use driver_core::PciAddress;
+    let (mut q, expected, path, dir) = machine();
+    assert_eq!(q.config(0, None), 0x2922_8086);
+    assert_eq!(q.config(8, None) >> 8, 0x010601);
+    q.config(4, Some(0));
+    q.config(0x24, Some(u32::MAX));
+    assert_eq!(q.config(0x24, None) & !0xf, 0xffff_f000);
+    q.config(0x24, Some(BAR as u32));
+    q.config(4, Some(0x402));
+    let mut pci = [0; 256];
+    for offset in (0..256).step_by(4) {
+        pci[offset..offset + 4].copy_from_slice(&q.config(offset as u32, None).to_le_bytes());
+    }
+    let descriptor = baryon_os_ahci::validate_abar(
+        PciAddress {
+            segment: 0,
+            bus: 0,
+            device: 31,
+            function: 2,
+        },
+        &pci,
+        BAR..BAR + 0x1000,
+    )
+    .unwrap();
+    q.set(4, 1 << 31);
+    let sample: Vec<_> = [
+        0u64, 4, 0xc, 0x10, 0x24, 0x28, 0x118, 0x120, 0x124, 0x128, 0x134, 0x138,
+    ]
+    .into_iter()
+    .map(|offset| (offset, q.reg(offset)))
+    .collect();
+    println!(
+        "cold AHCI preflight: {sample:x?}; command={:x}",
+        q.config(4, None) & 0xffff
+    );
+    assert_eq!(q.reg(0x124), u32::MAX, "cold signature not yet received");
+    assert_eq!(q.reg(0x120), 0x7f, "cold taskfile reset state");
+    (q, descriptor, expected, path, dir)
+}
+#[test]
+#[ignore = "requires QEMU; verifies whole-controller BME refusal before pool mutation"]
+fn other_live_port_refuses_before_mutation() {
+    use baryon_os_ahci::reader::{InitError, Reader};
+    let (mut q, descriptor, expected, path, dir) = configured_machine();
+    assert_ne!(q.reg(0xc) & 2, 0, "second port implemented");
+    q.ask(&format!("memset {CLB:#x} 0x4000 0xa5"));
+    let before = q.load(CLB, 0x4000);
+    q.set(0x198, 1);
+    assert_ne!(q.reg(0x198) & 1, 0, "another command engine active");
+    let q = std::rc::Rc::new(std::cell::RefCell::new(q));
+    let power = PowerOff(q.clone());
+    let adapter = Adapter {
+        q: q.clone(),
+        zeroed: 0,
+    };
+    let adapter = match Reader::attach(adapter, descriptor, 0) {
+        Err(InitError::Refused(_, adapter)) => adapter,
+        Err(InitError::Retained(error, _)) => {
+            panic!("other-port rejection mutated resources: {error:?}")
+        }
+        Ok(_) => panic!("active other port accepted"),
+    };
+    assert_eq!(adapter.zeroed, 0);
+    assert_eq!(q.borrow_mut().config(4, None) & 4, 0);
+    assert_eq!(q.borrow_mut().load(CLB, 0x4000), before);
+    drop(adapter);
+    drop(power);
+    assert_eq!(fs::read(path).unwrap(), expected);
+    println!(
+        "other-port active: BME remained off and pool unchanged; {}",
+        dir.display()
+    );
 }
