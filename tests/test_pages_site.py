@@ -618,6 +618,11 @@ class PagesSiteTests(unittest.TestCase):
     def test_each_migration_step_has_a_local_explanation_without_scripts(self):
         for language in self.builder.active_languages():
             path = SITE / language.prefix.strip("/") / "docs/organisations/index.html"
+            intro = self.pages[path].split('<header class="wrap app-intro">', 1)[1].split('</header>', 1)[0]
+            for route in ("/status/", "/docs/privacy/", "/docs/hardware/"):
+                self.assertIn(f'href="{language.url(route)}"', intro, path)
+            self.assertIn('href="#see"', intro, path)
+            self.assertIn('<section id="see"', self.pages[path], path)
             road = self.pages[path].split('<section id="road"', 1)[1].split("</section>", 1)[0]
             labels = re.findall(r"<p><b>[0-9]+\. ([^<]+)</b>", road)
             notes = re.findall(r"<p><b>([0-9]+)\. [^<]+</b> ([^<]+)</p>", road)

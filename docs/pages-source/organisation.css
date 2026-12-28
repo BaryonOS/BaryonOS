@@ -203,3 +203,17 @@
     transform: rotate(90deg);
   }
 }
+
+.app-intro > p:not(.row) {
+  max-width: 68ch;
+}
+.app-intro > p + p:not(.row) {
+  margin-top: 1rem;
+}
+.app-intro .row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  max-width: 48rem;
+  gap: .25rem 1.5rem;
+  justify-items: start;
+}
