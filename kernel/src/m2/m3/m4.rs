@@ -236,13 +236,19 @@ pub(super) fn read_plan_into(plan: &CopyPlan, bytes: &mut [u8]) {
 pub(super) fn write_plan<const N: usize>(plan: &user::ChunkPlan<N>, bytes: &[u8]) {
     let mut at = 0;
     for chunk in &plan.chunks[..plan.count] {
+        let source = &bytes[at..at + chunk.length];
         paging::physical(chunk.physical, |dest| {
-            for i in 0..chunk.length {
-                // SAFETY: All output pages were validated writable/owned before
-                // engine commit. IF=0, one thread, no unmap/shared memory/DMA API.
-                unsafe {
-                    dest.add(chunk.offset + i).write_volatile(bytes[at + i]);
-                }
+            // SAFETY: All output pages were validated writable/owned before engine
+            // commit; this chunk fits its RAM page. The checked source is separate
+            // kernel RAM, not a user/scratch or DMA/MMIO alias. IF=0, KERNEL held,
+            // one thread, no unmap/shared memory/DMA API; both spans stay live for
+            // this synchronous callback. memcpy handles exact unaligned byte tails.
+            unsafe {
+                crate::memory::memcpy(
+                    dest.add(chunk.offset).cast(),
+                    source.as_ptr().cast(),
+                    source.len(),
+                );
             }
         });
         at += chunk.length;
