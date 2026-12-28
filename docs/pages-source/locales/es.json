@@ -1553,18 +1553,18 @@
       "status": "ai-verified"
     },
     "org.online": {
-      "text": "Conectado. El estudio y la imprenta comparten un borrador.",
-      "source": "971caf03",
+      "text": "Conexión activa. El estudio y el equipo técnico comparten un boceto.",
+      "source": "637a6fc8",
       "status": "ai-verified"
     },
     "org.offline": {
-      "text": "Sin conexión. El estudio puede abrir su copia local. La imprenta no ve los nuevos cambios.",
-      "source": "0bf048fc",
+      "text": "Sin conexión. El estudio puede abrir su copia local. El equipo técnico no ve los nuevos cambios.",
+      "source": "b01b5d5a",
       "status": "ai-verified"
     },
     "org.edited": {
-      "text": "El estudio ha modificado el borrador sin conexión. La imprenta también ha editado su copia. Ambos cambios están pendientes.",
-      "source": "449ce499",
+      "text": "El estudio ha cambiado el boceto sin conexión. El equipo técnico también ha editado su copia. Ambos cambios están pendientes.",
+      "source": "4751c549",
       "status": "ai-verified"
     },
     "org.synced": {
@@ -2725,6 +2725,206 @@
     "day.memoryStory": {
       "text": "Mira ha comprobado la cifra. Conserva su trabajo, pero el asistente ya no necesita recordar la pregunta.",
       "source": "b9ac3183",
+      "status": "ai-verified"
+    },
+    "horizons.title": {
+      "text": "Una cifra, tres formas de recibir ayuda",
+      "source": "1c322eee",
+      "status": "ai-verified"
+    },
+    "horizons.intro": {
+      "text": "Una estudiante revisa un informe sobre los tiempos de viaje. Los datos son ficticios. Los años indican horizontes de investigación, no fechas de lanzamiento.",
+      "source": "c2ce1cbb",
+      "status": "ai-verified"
+    },
+    "horizons.before": {
+      "text": "Revisar un cambio antes de aplicarlo",
+      "source": "013d54b3",
+      "status": "ai-verified"
+    },
+    "horizons.report": {
+      "text": "En el informe",
+      "source": "a1a2a0ca",
+      "status": "ai-verified"
+    },
+    "horizons.source": {
+      "text": "La tabla 3 indica 21 minutos por trayecto. La frase confunde el viaje de ida con el de ida y vuelta.",
+      "source": "25ddb4d5",
+      "status": "ai-verified"
+    },
+    "horizons.original": {
+      "text": "El viaje de ida dura 42 minutos.",
+      "source": "1e83cf42",
+      "status": "ai-verified"
+    },
+    "horizons.fixed": {
+      "text": "El viaje de ida dura 21 minutos.",
+      "source": "a99cc3c9",
+      "status": "ai-verified"
+    },
+    "horizons.alternate": {
+      "text": "El viaje de ida y vuelta dura 42 minutos.",
+      "source": "0b2d10b3",
+      "status": "ai-verified"
+    },
+    "horizons.proposal": {
+      "text": "Frase propuesta",
+      "source": "5acb3e95",
+      "status": "ai-verified"
+    },
+    "horizons.edit": {
+      "text": "Reformular",
+      "source": "a92f200f",
+      "status": "ai-verified"
+    },
+    "horizons.apply": {
+      "text": "Usar esta frase",
+      "source": "86101378",
+      "status": "ai-verified"
+    },
+    "horizons.skip": {
+      "text": "Conservar el original",
+      "source": "202a162d",
+      "status": "ai-verified"
+    },
+    "horizons.undo": {
+      "text": "Volver a empezar",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "horizons.kept": {
+      "text": "Has conservado el original. La discrepancia sigue ahí.",
+      "source": "f13e56c1",
+      "status": "ai-verified"
+    },
+    "horizons.together": {
+      "text": "Mantener la fuente a la vista",
+      "source": "4e82a55d",
+      "status": "ai-verified"
+    },
+    "horizons.question": {
+      "text": "Un compañero pregunta de dónde sale el total. Puedes mostrar el cálculo sin enseñar tus notas.",
+      "source": "98c72ad4",
+      "status": "ai-verified"
+    },
+    "horizons.table": {
+      "text": "Tabla 3 · minutos",
+      "source": "4ecbf429",
+      "status": "ai-verified"
+    },
+    "horizons.calculation": {
+      "text": "La calculadora solo recibe",
+      "source": "b9914477",
+      "status": "ai-verified"
+    },
+    "horizons.private": {
+      "text": "Tus notas y la conversación quedan fuera del cálculo. No se envía nada a tu compañero.",
+      "source": "d6734d12",
+      "status": "ai-verified"
+    },
+    "horizons.boundary": {
+      "text": "¿Cuándo debería retirarse el asistente?",
+      "source": "97d51c47",
+      "status": "ai-verified"
+    },
+    "horizons.scope": {
+      "text": "Tú decides si prefieres revisar el texto a mano, pedir una sola comprobación o repetirla mientras editas. Solo se incluyen esta frase y los dos tiempos de viaje. El permiso termina al iniciar la conversación.",
+      "source": "7a5affc2",
+      "status": "ai-verified"
+    },
+    "horizons.once": {
+      "text": "Comprobar una vez",
+      "source": "ae918b57",
+      "status": "ai-verified"
+    },
+    "horizons.repeat": {
+      "text": "Comprobar cada cambio",
+      "source": "d5f82eb8",
+      "status": "ai-verified"
+    },
+    "horizons.stop": {
+      "text": "Dejar de comprobar",
+      "source": "43730373",
+      "status": "ai-verified"
+    },
+    "horizons.discuss": {
+      "text": "Empezar la conversación",
+      "source": "86a60d23",
+      "status": "ai-verified"
+    },
+    "horizons.manual": {
+      "text": "Revisión manual. No hay comprobaciones automáticas.",
+      "source": "34fc6c6f",
+      "status": "ai-verified"
+    },
+    "horizons.stopped": {
+      "text": "La conversación ha empezado. Las comprobaciones han terminado. El informe sigue abierto.",
+      "source": "1ffedf21",
+      "status": "ai-verified"
+    },
+    "horizons.again": {
+      "text": "Volver a editar",
+      "source": "afc22f86",
+      "status": "ai-verified"
+    },
+    "horizons.match": {
+      "text": "Coincide con la tabla 3.",
+      "source": "2b42e811",
+      "status": "ai-verified"
+    },
+    "horizons.mismatch": {
+      "text": "Comprueba la diferencia entre ida e ida y vuelta.",
+      "source": "f6fa61d9",
+      "status": "ai-verified"
+    },
+    "horizons.count": {
+      "text": "Comprobaciones realizadas",
+      "source": "6915f6e1",
+      "status": "ai-verified"
+    },
+    "org.firstOffice": {
+      "text": "Ocho diseñadores comparten una oficina. ¿Podrían guardar los bocetos en el mini PC que les sobra? Comprueba primero si soporta la hora de mayor actividad y si alguien puede recuperar los archivos de ayer.",
+      "source": "e525ca22",
+      "status": "ai-verified"
+    },
+    "org.threeOffices": {
+      "text": "Ahora trabajan 120 personas en tres oficinas. Un servidor dedicado podría gestionar ediciones simultáneas. Una copia local en cada oficina permitiría seguir trabajando si se corta la conexión.",
+      "source": "d1beaf18",
+      "status": "ai-verified"
+    },
+    "org.trySmall": {
+      "text": "Probar con una oficina",
+      "source": "ffb257b0",
+      "status": "ai-verified"
+    },
+    "org.tryLarge": {
+      "text": "Probar con tres oficinas",
+      "source": "5b3c5860",
+      "status": "ai-verified"
+    },
+    "org.outage": {
+      "text": "Dos equipos, un boceto",
+      "source": "e954a411",
+      "status": "ai-verified"
+    },
+    "org.outageStory": {
+      "text": "Si el estudio pierde la conexión a internet, ambos equipos pueden seguir editando su propia copia. Cuando vuelva la conexión, quizá tengan que comparar dos versiones distintas. Si conservan ambas, podrán decidir qué cambios combinar.",
+      "source": "473e134d",
+      "status": "ai-verified"
+    },
+    "org.localTeam": {
+      "text": "Estudio de diseño",
+      "source": "0ac90a5a",
+      "status": "ai-verified"
+    },
+    "org.otherTeam": {
+      "text": "Equipo técnico",
+      "source": "e172162b",
+      "status": "ai-verified"
+    },
+    "org.restoreTitle": {
+      "text": "¿Puedes recuperar los archivos de ayer?",
+      "source": "19386b77",
       "status": "ai-verified"
     }
   }

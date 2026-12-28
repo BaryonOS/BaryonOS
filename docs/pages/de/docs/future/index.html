@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
+  <link rel="stylesheet" href="/assets/horizons.css?v=4c1387ef">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=c59573ac">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -69,13 +70,73 @@
 <h2>Wie wir das untersuchen würden</h2>
 <p>Nach derselben Unterbrechung öffnet eine Gruppe nur den Bericht. Die andere sieht auch die ausgewählten Quellen. Wir würden die Zeit bis zur ersten richtigen Korrektur messen und zählen, wie viele Fehler beide Gruppen übersehen. Wenn Menschen schneller weiterarbeiten, aber mehr Fehler übersehen, spricht das gegen den Entwurf.</p>
 <p>Das sind Forschungsfragen. Ein Nutzen von Baryon OS wurde bislang in keiner Nutzerstudie nachgewiesen.</p>
-<h2>Wie könntest du den Bericht künftig prüfen?</h2>
-<p>Die Jahreszahlen zeigen, wie weit wir vorausblicken. Es sind unsichere Prognosen, keine Fristen.</p>
-<p id="y2031"><strong>2031</strong> · Neben dem Betrag im Bericht siehst du einen Korrekturvorschlag. Du kannst ihn bearbeiten oder ablehnen, bevor sich etwas ändert.</p>
-<p id="y2036"><strong>2036</strong> · Du prüfst die Quelle und rechnest die Summe nach. Beides gehört zu einer Tätigkeit, doch der Rechner erhält nur die dafür nötigen Zahlen.</p>
-<p id="y2051"><strong>2051</strong> · Beim Prüfen lässt du dir Abweichungen anzeigen. Wenn du den Bericht besprichst, entscheidest du, dass sich der Assistent zurückzieht.</p>
 </article>
 
+<section id="horizons" class="chap" aria-labelledby="horizons-title">
+<div class="wrap">
+<header class="say mid">
+<h2 id="horizons-title">Eine Zahl, drei Arten der Unterstützung</h2>
+<p>Eine Studentin prüft einen Bericht über Fahrzeiten. Die Daten sind erfunden. Die Jahre sind Forschungshorizonte, keine Veröffentlichungstermine.</p>
+</header>
+<section id="y2031" data-p aria-labelledby="h-before">
+<header><p class="year">2031</p>
+<h3 id="h-before">Eine Änderung vorab prüfen</h3>
+<p>Tabelle 3 gibt 21 Minuten pro Strecke an. Der Satz verwechselt die einfache Fahrt mit der Hin- und Rückfahrt.</p></header>
+<div class="horizon-sheet">
+<dl>
+<dt>Im Bericht</dt><dd data-report aria-live="polite">Die einfache Fahrt dauert 42 Minuten.</dd>
+<dt>Formulierungsvorschlag</dt><dd id="h-wording" data-alternate="Hin- und Rückfahrt dauern zusammen 42 Minuten." aria-live="polite">Die einfache Fahrt dauert 21 Minuten.</dd>
+</dl>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-edit">Formulierung ändern</button>
+<button type="button" class="btn" id="h-apply">Satz übernehmen</button>
+<button type="button" class="btn soft" id="h-skip">Original behalten</button>
+<button type="button" class="btn soft" id="h-undo" hidden>Neu beginnen</button>
+</div>
+<p id="h-kept" role="status" hidden>Du hast das Original behalten. Die Abweichung bleibt bestehen.</p>
+</div>
+</section>
+<section id="y2036" data-p aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">Die Quelle neben der Arbeit sehen</h3>
+<p>Ein Kommilitone fragt, wie die Summe zustande kommt. Du kannst die Rechnung zeigen und deine Notizen für dich behalten.</p></header>
+<div class="horizon-sheet">
+<p data-report>Die einfache Fahrt dauert 42 Minuten.</p>
+<figure>
+<figcaption>Tabelle 3 · Minuten</figcaption>
+<div class="h-values"><span>21</span><span>21</span></div>
+<svg viewBox="0 0 240 36" aria-hidden="true"><path d="M60 0v6q0 12 12 12h96q12 0 12-12V0M120 18v18"/></svg>
+<p>Der Rechner erhält nur</p>
+<strong>21 + 21 = 42</strong>
+</figure>
+<p>Notizen und Gespräch bleiben außerhalb der Berechnung. Nichts wird an deinen Kommilitonen gesendet.</p>
+</div>
+</section>
+<section id="y2051" data-p aria-labelledby="h-boundary">
+<header><p class="year">2051</p>
+<h3 id="h-boundary">Wann sollte sich der Assistent zurückziehen?</h3>
+<p>Du kannst selbst prüfen, einmal prüfen lassen oder die Prüfung beim Überarbeiten wiederholen lassen. Nur dieser Satz und die beiden Fahrzeiten zählen. Mit Beginn der Besprechung endet die Erlaubnis.</p></header>
+<div class="horizon-sheet">
+<p data-report aria-live="polite">Die einfache Fahrt dauert 42 Minuten.</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-write">Formulierung ändern</button>
+<button type="button" class="btn soft" id="h-once">Einmal prüfen</button>
+<button type="button" class="btn soft" id="h-repeat" aria-pressed="false">Jede Änderung prüfen</button>
+<button type="button" class="btn soft" id="h-stop" hidden>Prüfung beenden</button>
+</div>
+<div role="status" aria-atomic="true">
+<p id="h-mode">Du prüfst selbst. Keine automatische Prüfung.</p>
+<p id="h-result" data-match="Stimmt mit Tabelle 3 überein." data-mismatch="Prüfe den Unterschied zwischen einfacher Fahrt und Hin- und Rückfahrt."></p>
+<p>Durchgeführte Prüfungen · <span id="h-count">0</span></p>
+</div>
+<div class="row" data-controls hidden>
+<button type="button" class="btn" id="h-discuss" data-stopped="Die Besprechung hat begonnen. Die Prüfungen sind beendet. Der Bericht bleibt geöffnet.">Besprechung beginnen</button>
+<button type="button" class="btn" id="h-again" hidden>Weiter bearbeiten</button>
+</div>
+</div>
+</section>
+</div>
+</section>
 <nav id="day" class="chap" aria-labelledby="day-label day-title">
 <div class="wrap">
 <header class="say mid">
@@ -538,6 +599,7 @@
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=29e71bdf" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=0cf9a622" defer></script>

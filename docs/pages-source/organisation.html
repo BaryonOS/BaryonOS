@@ -6,19 +6,31 @@
 <p>${org.intro}</p>
 <p id="org-lights" class="js-only" data-night="${org.night}" data-day="${org.lights}"><a href="#h1">${org.lights}</a></p>
 </header>
+<div class="org-growth">
+<div>
+<p>${org.firstOffice}</p>
+<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>${org.trySmall}</button>
+</div>
+<div>
+<p>${org.threeOffices}</p>
+<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>${org.tryLarge}</button>
+</div>
+</div>
 <noscript>
 <article class="org-card">
 <h3>${org.plan}</h3>
 <p>${org.central}</p>
 <p>${org.branch}</p>
 <p>${org.checks}</p>
+<h3>${org.outage}</h3>
+<p>${org.outageStory}</p>
 <p>${org.online}</p>
 <p>${org.offline}</p>
 <p>${org.edited}</p>
 <p>${org.conflict}</p>
 </article>
 </noscript>
-<div id="org-controls" hidden>
+<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
 <div class="org-options">
 <label>${org.size}
 <select id="org-size" autocomplete="off">
@@ -49,6 +61,12 @@
 <p class="quiet">${org.checks}</p>
 </article>
 <div class="org-card">
+<h3>${org.outage}</h3>
+<p>${org.outageStory}</p>
+<dl id="org-versions" data-state="online">
+<div><dt>[[i-device]]${org.localTeam}</dt><dd id="org-local-version">V1</dd></div>
+<div><dt>[[i-device]]${org.otherTeam}</dt><dd id="org-other-version">V1</dd></div>
+</dl>
 <p id="org-status" role="status" aria-atomic="true" data-state="online"
  data-online="${org.online}" data-offline="${org.offline}" data-edited="${org.edited}"
  data-synced="${org.synced}" data-conflict="${org.conflict}" data-resolved="${org.resolved}">${org.online}</p>
@@ -60,6 +78,9 @@
 </div>
 </div>
 </div>
-<p class="org-backup">${org.recovery}</p>
+<div class="org-backup">
+<h3>${org.restoreTitle}</h3>
+<p>${org.recovery}</p>
+</div>
 </div>
 </section>

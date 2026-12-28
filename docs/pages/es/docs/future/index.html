@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
+  <link rel="stylesheet" href="/assets/horizons.css?v=4c1387ef">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=c59573ac">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -69,13 +70,73 @@
 <h2>Cómo lo comprobaríamos</h2>
 <p>Tras la misma interrupción, un grupo volvería a abrir solo el informe. El otro vería también las fuentes elegidas. Mediríamos el tiempo hasta la primera corrección acertada y contaríamos los errores que se le escapan a cada grupo. Si las personas retoman antes la tarea pero pasan por alto más errores, el resultado cuestionaría el diseño.</p>
 <p>Son preguntas de investigación. Ninguna prueba con usuarios ha demostrado todavía un beneficio de Baryon OS.</p>
-<h2>¿Cómo podrías revisar ese informe en el futuro?</h2>
-<p>Las fechas indican hasta dónde miramos al futuro. Son previsiones inciertas, sin plazos fijados.</p>
-<p id="y2031"><strong>2031</strong> · Ves el importe del informe junto a la corrección propuesta. Puedes modificar o rechazar la propuesta antes de que cambie nada.</p>
-<p id="y2036"><strong>2036</strong> · Compruebas la fuente y vuelves a calcular el total dentro de una misma actividad. La calculadora solo recibe las cifras necesarias para esa operación.</p>
-<p id="y2051"><strong>2051</strong> · Durante la revisión le pides al asistente que señale las discrepancias. Cuando comentas el informe, le pides que deje de intervenir.</p>
 </article>
 
+<section id="horizons" class="chap" aria-labelledby="horizons-title">
+<div class="wrap">
+<header class="say mid">
+<h2 id="horizons-title">Una cifra, tres formas de recibir ayuda</h2>
+<p>Una estudiante revisa un informe sobre los tiempos de viaje. Los datos son ficticios. Los años indican horizontes de investigación, no fechas de lanzamiento.</p>
+</header>
+<section id="y2031" data-p aria-labelledby="h-before">
+<header><p class="year">2031</p>
+<h3 id="h-before">Revisar un cambio antes de aplicarlo</h3>
+<p>La tabla 3 indica 21 minutos por trayecto. La frase confunde el viaje de ida con el de ida y vuelta.</p></header>
+<div class="horizon-sheet">
+<dl>
+<dt>En el informe</dt><dd data-report aria-live="polite">El viaje de ida dura 42 minutos.</dd>
+<dt>Frase propuesta</dt><dd id="h-wording" data-alternate="El viaje de ida y vuelta dura 42 minutos." aria-live="polite">El viaje de ida dura 21 minutos.</dd>
+</dl>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-edit">Reformular</button>
+<button type="button" class="btn" id="h-apply">Usar esta frase</button>
+<button type="button" class="btn soft" id="h-skip">Conservar el original</button>
+<button type="button" class="btn soft" id="h-undo" hidden>Volver a empezar</button>
+</div>
+<p id="h-kept" role="status" hidden>Has conservado el original. La discrepancia sigue ahí.</p>
+</div>
+</section>
+<section id="y2036" data-p aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">Mantener la fuente a la vista</h3>
+<p>Un compañero pregunta de dónde sale el total. Puedes mostrar el cálculo sin enseñar tus notas.</p></header>
+<div class="horizon-sheet">
+<p data-report>El viaje de ida dura 42 minutos.</p>
+<figure>
+<figcaption>Tabla 3 · minutos</figcaption>
+<div class="h-values"><span>21</span><span>21</span></div>
+<svg viewBox="0 0 240 36" aria-hidden="true"><path d="M60 0v6q0 12 12 12h96q12 0 12-12V0M120 18v18"/></svg>
+<p>La calculadora solo recibe</p>
+<strong>21 + 21 = 42</strong>
+</figure>
+<p>Tus notas y la conversación quedan fuera del cálculo. No se envía nada a tu compañero.</p>
+</div>
+</section>
+<section id="y2051" data-p aria-labelledby="h-boundary">
+<header><p class="year">2051</p>
+<h3 id="h-boundary">¿Cuándo debería retirarse el asistente?</h3>
+<p>Tú decides si prefieres revisar el texto a mano, pedir una sola comprobación o repetirla mientras editas. Solo se incluyen esta frase y los dos tiempos de viaje. El permiso termina al iniciar la conversación.</p></header>
+<div class="horizon-sheet">
+<p data-report aria-live="polite">El viaje de ida dura 42 minutos.</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-write">Reformular</button>
+<button type="button" class="btn soft" id="h-once">Comprobar una vez</button>
+<button type="button" class="btn soft" id="h-repeat" aria-pressed="false">Comprobar cada cambio</button>
+<button type="button" class="btn soft" id="h-stop" hidden>Dejar de comprobar</button>
+</div>
+<div role="status" aria-atomic="true">
+<p id="h-mode">Revisión manual. No hay comprobaciones automáticas.</p>
+<p id="h-result" data-match="Coincide con la tabla 3." data-mismatch="Comprueba la diferencia entre ida e ida y vuelta."></p>
+<p>Comprobaciones realizadas · <span id="h-count">0</span></p>
+</div>
+<div class="row" data-controls hidden>
+<button type="button" class="btn" id="h-discuss" data-stopped="La conversación ha empezado. Las comprobaciones han terminado. El informe sigue abierto.">Empezar la conversación</button>
+<button type="button" class="btn" id="h-again" hidden>Volver a editar</button>
+</div>
+</div>
+</section>
+</div>
+</section>
 <nav id="day" class="chap" aria-labelledby="day-label day-title">
 <div class="wrap">
 <header class="say mid">
@@ -538,6 +599,7 @@
 <script type="application/json" id="words">{"count":"Páginas mostradas: #","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=29e71bdf" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=0cf9a622" defer></script>

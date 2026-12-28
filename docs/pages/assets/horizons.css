@@ -1,0 +1,82 @@
+#horizons section {
+  display: grid;
+  gap: clamp(1.25rem, 4vw, 4rem);
+  align-items: start;
+  border-top: 1px solid var(--hair);
+  padding-block: clamp(2rem, 5vw, 5rem);
+  overflow-wrap: anywhere;
+}
+#horizons h3 {
+  font-size: clamp(1.55rem, 3vw, 2.75rem);
+  line-height: 1.15;
+  margin-block: .75rem 1rem;
+  text-wrap: balance;
+}
+.horizon-sheet {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  border-radius: 1rem;
+}
+.horizon-sheet dt,
+.horizon-sheet figcaption,
+#h-mode {
+  color: var(--muted);
+  font-weight: 600;
+}
+.horizon-sheet dd,
+.horizon-sheet [data-report] {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  margin: 0;
+}
+.horizon-sheet dt + dd {
+  margin-bottom: 1rem;
+}
+#h-wording {
+  padding-inline-start: .7rem;
+  border-inline-start: 3px solid var(--act);
+}
+.horizon-sheet .btn {
+  white-space: normal;
+  max-width: 100%;
+  min-height: 44px;
+}
+.horizon-sheet [aria-pressed="true"] {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+.horizon-sheet figure {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.h-values {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: .75rem;
+  font-size: 1.5rem;
+}
+.horizon-sheet svg {
+  display: block;
+  width: 100%;
+  stroke: var(--act);
+  stroke-width: 1.5;
+  fill: none;
+}
+.horizon-sheet strong {
+  font-size: 1.5rem;
+}
+@media (min-width: 58em) {
+  #horizons section {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .horizon-sheet path {
+    stroke-dasharray: 200;
+    stroke-dashoffset: calc(160 * (1 - var(--p, 1)));
+  }
+}

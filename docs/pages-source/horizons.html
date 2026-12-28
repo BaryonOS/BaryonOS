@@ -1,0 +1,65 @@
+<section id="horizons" class="chap" aria-labelledby="horizons-title">
+<div class="wrap">
+<header class="say mid">
+<h2 id="horizons-title">${horizons.title}</h2>
+<p>${horizons.intro}</p>
+</header>
+<section id="y2031" data-p aria-labelledby="h-before">
+<header><p class="year">2031</p>
+<h3 id="h-before">${horizons.before}</h3>
+<p>${horizons.source}</p></header>
+<div class="horizon-sheet">
+<dl>
+<dt>${horizons.report}</dt><dd data-report aria-live="polite">${horizons.original}</dd>
+<dt>${horizons.proposal}</dt><dd id="h-wording" data-alternate="${horizons.alternate}" aria-live="polite">${horizons.fixed}</dd>
+</dl>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-edit">${horizons.edit}</button>
+<button type="button" class="btn" id="h-apply">${horizons.apply}</button>
+<button type="button" class="btn soft" id="h-skip">${horizons.skip}</button>
+<button type="button" class="btn soft" id="h-undo" hidden>${horizons.undo}</button>
+</div>
+<p id="h-kept" role="status" hidden>${horizons.kept}</p>
+</div>
+</section>
+<section id="y2036" data-p aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">${horizons.together}</h3>
+<p>${horizons.question}</p></header>
+<div class="horizon-sheet">
+<p data-report>${horizons.original}</p>
+<figure>
+<figcaption>${horizons.table}</figcaption>
+<div class="h-values"><span>21</span><span>21</span></div>
+<svg viewBox="0 0 240 36" aria-hidden="true"><path d="M60 0v6q0 12 12 12h96q12 0 12-12V0M120 18v18"/></svg>
+<p>${horizons.calculation}</p>
+<strong>21 + 21 = 42</strong>
+</figure>
+<p>${horizons.private}</p>
+</div>
+</section>
+<section id="y2051" data-p aria-labelledby="h-boundary">
+<header><p class="year">2051</p>
+<h3 id="h-boundary">${horizons.boundary}</h3>
+<p>${horizons.scope}</p></header>
+<div class="horizon-sheet">
+<p data-report aria-live="polite">${horizons.original}</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-write">${horizons.edit}</button>
+<button type="button" class="btn soft" id="h-once">${horizons.once}</button>
+<button type="button" class="btn soft" id="h-repeat" aria-pressed="false">${horizons.repeat}</button>
+<button type="button" class="btn soft" id="h-stop" hidden>${horizons.stop}</button>
+</div>
+<div role="status" aria-atomic="true">
+<p id="h-mode">${horizons.manual}</p>
+<p id="h-result" data-match="${horizons.match}" data-mismatch="${horizons.mismatch}"></p>
+<p>${horizons.count} · <span id="h-count">0</span></p>
+</div>
+<div class="row" data-controls hidden>
+<button type="button" class="btn" id="h-discuss" data-stopped="${horizons.stopped}">${horizons.discuss}</button>
+<button type="button" class="btn" id="h-again" hidden>${horizons.again}</button>
+</div>
+</div>
+</section>
+</div>
+</section>

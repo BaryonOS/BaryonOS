@@ -138,7 +138,7 @@ class PagesSiteTests(unittest.TestCase):
                 for context in ("friend", "work"):
                     self.assertIn(f'href="#assistant-{context}"', activities)
                 for year in (2031, 2036, 2051):
-                    self.assertIn(f'id="y{year}"', article)
+                    self.assertIn(f'id="y{year}"', activities.split('<nav id="day"', 1)[0])
                     self.assertIn(f'href="#y{year}"', activities)
 
     def test_retired_scenarios_are_absent_including_collapsed_examples(self):
@@ -358,7 +358,7 @@ class PagesSiteTests(unittest.TestCase):
                         "byuf": ["project.js"],
                         "organisations": ["organisation.js"],
                         "privacy": ["xray.js"],
-                        "future": ["day.js", "assistant.js", "resume.js", "gravity.js"],
+                        "future": ["horizons.js", "day.js", "assistant.js", "resume.js", "gravity.js"],
                     }.get(path.parent.name, [])
                 for filename in scripts:
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
@@ -383,6 +383,7 @@ class PagesSiteTests(unittest.TestCase):
             ("byuf", "project", "project", ("project.scope", "project.evidence")),
             ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
             ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
+            ("future", "horizons", "horizons", ("horizons.source", "horizons.scope")),
             ("future", "history", "history", ("history.intro", "history.source")),
             ("future", "assistant", "assistant", ("assistant.consent", "assistant.missingHint")),
             ("future", "resume", "resume", ("resume.intro", "resume.scope")),

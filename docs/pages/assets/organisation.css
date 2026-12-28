@@ -84,3 +84,125 @@
     align-self: start;
   }
 }
+
+.org-growth,
+#org-versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+}
+.org-growth {
+  max-width: 52rem;
+  margin: 0 auto 2rem;
+}
+.org-growth > div {
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+.org-backup h3 {
+  margin-bottom: 12px;
+}
+#org-versions {
+  position: relative;
+  margin: 12px 0;
+}
+#org-versions > div {
+  display: grid;
+  gap: 8px;
+  align-content: space-between;
+  padding: clamp(10px, 2vw, 20px);
+  border-radius: 16px;
+  border: 1px solid var(--rim);
+  background: var(--s0);
+}
+#org-versions dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#org-versions dd {
+  margin: 0;
+  font-weight: 650;
+}
+#org-versions::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2rem;
+  transform: translate(-50%, -50%);
+  border-top: 3px solid var(--act);
+}
+#org-versions:is([data-state="offline"], [data-state="edited"])::after {
+  content: "×";
+  display: grid;
+  place-items: center;
+  border-top: none;
+  font-size: 1.5rem;
+}
+#org-versions[data-state="conflict"]::after {
+  border-top: 3px dashed var(--gold);
+}
+@media (max-width: 40em) {
+  .org-growth {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+/* Let the key label reserve its own row when enlarged text wraps. */
+@media (max-width: 47.5em) {
+  #place2 {
+    padding-top: 0;
+    row-gap: 1rem;
+  }
+  #place2 .spare {
+    position: static;
+    translate: none;
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-self: center;
+    align-items: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #place2 .spare .i {
+    grid-row: span 2;
+  }
+  #place2 .tower {
+    height: auto;
+    min-height: 210px;
+    align-self: stretch;
+    padding-inline: 5px;
+    grid-auto-rows: minmax(20px, auto);
+    hyphens: auto;
+  }
+  #vault .lock {
+    overflow-wrap: anywhere;
+    column-gap: 8px;
+    padding-inline: 12px;
+  }
+}
+#second .wrap {
+  container-type: inline-size;
+}
+@container (width < 15rem) {
+  #place2 {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  #place2 .spare {
+    margin-bottom: 1rem;
+  }
+  #place2 > svg {
+    width: 40px;
+    justify-self: center;
+    margin: 0;
+    transform: rotate(90deg);
+  }
+}

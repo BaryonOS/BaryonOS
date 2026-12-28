@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
+  <link rel="stylesheet" href="/assets/horizons.css?v=4c1387ef">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=c59573ac">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -69,13 +70,73 @@
 <h2>Hoe we dat willen toetsen</h2>
 <p>Na dezelfde onderbreking opent de ene groep alleen het rapport. De andere groep krijgt ook de gekozen bronnen te zien. We meten de tijd tot de eerste juiste correctie en tellen hoeveel fouten beide groepen over het hoofd zien. Als mensen sneller verder werken maar meer fouten missen, spreekt dat tegen het ontwerp.</p>
 <p>Dit zijn onderzoeksvragen. Of mensen met Baryon OS daadwerkelijk beter werken, is nog niet onderzocht in een gebruikerstest.</p>
-<h2>Hoe zou je dat verslag later controleren?</h2>
-<p>De jaartallen geven aan hoe ver we vooruitkijken. Het zijn onzekere verwachtingen, geen deadlines.</p>
-<p id="y2031"><strong>2031</strong> · Je ziet het bedrag uit je verslag naast de voorgestelde correctie. Je kunt het voorstel aanpassen of afwijzen voordat er iets verandert.</p>
-<p id="y2036"><strong>2036</strong> · Je controleert de bron en rekent het totaal na binnen één activiteit. De rekenmachine krijgt alleen de cijfers die je daarvoor nodig hebt.</p>
-<p id="y2051"><strong>2051</strong> · Tijdens de controle vraag je om verschillen aan te wijzen. Zodra je het verslag bespreekt, laat je de assistent op de achtergrond verdwijnen.</p>
 </article>
 
+<section id="horizons" class="chap" aria-labelledby="horizons-title">
+<div class="wrap">
+<header class="say mid">
+<h2 id="horizons-title">Eén getal, drie manieren om hulp te krijgen</h2>
+<p>Een student kijkt een verslag over reistijden na. De gegevens zijn verzonnen. De jaartallen geven aan hoe ver we vooruitkijken. Het zijn geen releasedata.</p>
+</header>
+<section id="y2031" data-p aria-labelledby="h-before">
+<header><p class="year">2031</p>
+<h3 id="h-before">Een wijziging vooraf bekijken</h3>
+<p>Tabel 3 vermeldt 21 minuten per rit. In de zin zijn de enkele reis en de heen- en terugreis verwisseld.</p></header>
+<div class="horizon-sheet">
+<dl>
+<dt>In het verslag</dt><dd data-report aria-live="polite">De enkele reis duurt 42 minuten.</dd>
+<dt>Voorgestelde zin</dt><dd id="h-wording" data-alternate="De heen- en terugreis duurt 42 minuten." aria-live="polite">De enkele reis duurt 21 minuten.</dd>
+</dl>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-edit">Pas de zin aan</button>
+<button type="button" class="btn" id="h-apply">Neem deze zin over</button>
+<button type="button" class="btn soft" id="h-skip">Behoud het origineel</button>
+<button type="button" class="btn soft" id="h-undo" hidden>Begin opnieuw</button>
+</div>
+<p id="h-kept" role="status" hidden>Je hebt de oorspronkelijke zin behouden. Het verschil blijft bestaan.</p>
+</div>
+</section>
+<section id="y2036" data-p aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">De bron naast je werk houden</h3>
+<p>Een studiegenoot vraagt hoe je aan het totaal komt. Je kunt de berekening laten zien en je aantekeningen voor jezelf houden.</p></header>
+<div class="horizon-sheet">
+<p data-report>De enkele reis duurt 42 minuten.</p>
+<figure>
+<figcaption>Tabel 3 · minuten</figcaption>
+<div class="h-values"><span>21</span><span>21</span></div>
+<svg viewBox="0 0 240 36" aria-hidden="true"><path d="M60 0v6q0 12 12 12h96q12 0 12-12V0M120 18v18"/></svg>
+<p>De rekenmachine krijgt alleen</p>
+<strong>21 + 21 = 42</strong>
+</figure>
+<p>Je notities en het gesprek blijven buiten de berekening. Er gaat niets naar je studiegenoot.</p>
+</div>
+</section>
+<section id="y2051" data-p aria-labelledby="h-boundary">
+<header><p class="year">2051</p>
+<h3 id="h-boundary">Wanneer moet de assistent zich terugtrekken?</h3>
+<p>Je kunt zelf nakijken, één controle vragen of de controle tijdens het schrijven laten herhalen. Alleen deze zin en beide reistijden tellen mee. Zodra je de bespreking begint, vervalt die toestemming.</p></header>
+<div class="horizon-sheet">
+<p data-report aria-live="polite">De enkele reis duurt 42 minuten.</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-write">Pas de zin aan</button>
+<button type="button" class="btn soft" id="h-once">Controleer één keer</button>
+<button type="button" class="btn soft" id="h-repeat" aria-pressed="false">Controleer na elke wijziging</button>
+<button type="button" class="btn soft" id="h-stop" hidden>Stop met controleren</button>
+</div>
+<div role="status" aria-atomic="true">
+<p id="h-mode">Je kijkt zelf na. Er loopt geen automatische controle.</p>
+<p id="h-result" data-match="Klopt met tabel 3." data-mismatch="Controleer het verschil tussen een enkele reis en een retour."></p>
+<p>Uitgevoerde controles · <span id="h-count">0</span></p>
+</div>
+<div class="row" data-controls hidden>
+<button type="button" class="btn" id="h-discuss" data-stopped="De bespreking is begonnen. De controles zijn gestopt. Je verslag blijft open.">Begin de bespreking</button>
+<button type="button" class="btn" id="h-again" hidden>Verder schrijven</button>
+</div>
+</div>
+</section>
+</div>
+</section>
 <nav id="day" class="chap" aria-labelledby="day-label day-title">
 <div class="wrap">
 <header class="say mid">
@@ -538,6 +599,7 @@
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #","light":"één lichtpunt","lights":"# lichtpunten"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=29e71bdf" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=0cf9a622" defer></script>

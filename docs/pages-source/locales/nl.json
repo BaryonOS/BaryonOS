@@ -1553,18 +1553,18 @@
       "status": "ai-verified"
     },
     "org.online": {
-      "text": "Verbonden. De studio en de drukkerij delen één ontwerp.",
-      "source": "971caf03",
+      "text": "Verbonden. De studio en het technische team delen één ontwerp.",
+      "source": "637a6fc8",
       "status": "ai-verified"
     },
     "org.offline": {
-      "text": "Offline. De studio kan de lokale kopie openen. De drukkerij ziet nieuwe wijzigingen niet.",
-      "source": "0bf048fc",
+      "text": "Offline. De studio kan de lokale kopie openen. Het technische team ziet nieuwe wijzigingen niet.",
+      "source": "b01b5d5a",
       "status": "ai-verified"
     },
     "org.edited": {
-      "text": "De studio heeft het ontwerp offline gewijzigd. De drukkerij heeft ook haar kopie bewerkt. Beide wijzigingen staan in de wacht.",
-      "source": "449ce499",
+      "text": "De studio heeft het ontwerp offline gewijzigd. Het technische team heeft ook zijn kopie bewerkt. Beide wijzigingen staan in de wacht.",
+      "source": "4751c549",
       "status": "ai-verified"
     },
     "org.synced": {
@@ -2725,6 +2725,206 @@
     "day.memoryStory": {
       "text": "Mira heeft het getal gecontroleerd. De scriptie mag blijven, maar de assistent hoeft de vraag niet meer te onthouden.",
       "source": "b9ac3183",
+      "status": "ai-verified"
+    },
+    "horizons.title": {
+      "text": "Eén getal, drie manieren om hulp te krijgen",
+      "source": "1c322eee",
+      "status": "ai-verified"
+    },
+    "horizons.intro": {
+      "text": "Een student kijkt een verslag over reistijden na. De gegevens zijn verzonnen. De jaartallen geven aan hoe ver we vooruitkijken. Het zijn geen releasedata.",
+      "source": "c2ce1cbb",
+      "status": "ai-verified"
+    },
+    "horizons.before": {
+      "text": "Een wijziging vooraf bekijken",
+      "source": "013d54b3",
+      "status": "ai-verified"
+    },
+    "horizons.report": {
+      "text": "In het verslag",
+      "source": "a1a2a0ca",
+      "status": "ai-verified"
+    },
+    "horizons.source": {
+      "text": "Tabel 3 vermeldt 21 minuten per rit. In de zin zijn de enkele reis en de heen- en terugreis verwisseld.",
+      "source": "25ddb4d5",
+      "status": "ai-verified"
+    },
+    "horizons.original": {
+      "text": "De enkele reis duurt 42 minuten.",
+      "source": "1e83cf42",
+      "status": "ai-verified"
+    },
+    "horizons.fixed": {
+      "text": "De enkele reis duurt 21 minuten.",
+      "source": "a99cc3c9",
+      "status": "ai-verified"
+    },
+    "horizons.alternate": {
+      "text": "De heen- en terugreis duurt 42 minuten.",
+      "source": "0b2d10b3",
+      "status": "ai-verified"
+    },
+    "horizons.proposal": {
+      "text": "Voorgestelde zin",
+      "source": "5acb3e95",
+      "status": "ai-verified"
+    },
+    "horizons.edit": {
+      "text": "Pas de zin aan",
+      "source": "a92f200f",
+      "status": "ai-verified"
+    },
+    "horizons.apply": {
+      "text": "Neem deze zin over",
+      "source": "86101378",
+      "status": "ai-verified"
+    },
+    "horizons.skip": {
+      "text": "Behoud het origineel",
+      "source": "202a162d",
+      "status": "ai-verified"
+    },
+    "horizons.undo": {
+      "text": "Begin opnieuw",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "horizons.kept": {
+      "text": "Je hebt de oorspronkelijke zin behouden. Het verschil blijft bestaan.",
+      "source": "f13e56c1",
+      "status": "ai-verified"
+    },
+    "horizons.together": {
+      "text": "De bron naast je werk houden",
+      "source": "4e82a55d",
+      "status": "ai-verified"
+    },
+    "horizons.question": {
+      "text": "Een studiegenoot vraagt hoe je aan het totaal komt. Je kunt de berekening laten zien en je aantekeningen voor jezelf houden.",
+      "source": "98c72ad4",
+      "status": "ai-verified"
+    },
+    "horizons.table": {
+      "text": "Tabel 3 · minuten",
+      "source": "4ecbf429",
+      "status": "ai-verified"
+    },
+    "horizons.calculation": {
+      "text": "De rekenmachine krijgt alleen",
+      "source": "b9914477",
+      "status": "ai-verified"
+    },
+    "horizons.private": {
+      "text": "Je notities en het gesprek blijven buiten de berekening. Er gaat niets naar je studiegenoot.",
+      "source": "d6734d12",
+      "status": "ai-verified"
+    },
+    "horizons.boundary": {
+      "text": "Wanneer moet de assistent zich terugtrekken?",
+      "source": "97d51c47",
+      "status": "ai-verified"
+    },
+    "horizons.scope": {
+      "text": "Je kunt zelf nakijken, één controle vragen of de controle tijdens het schrijven laten herhalen. Alleen deze zin en beide reistijden tellen mee. Zodra je de bespreking begint, vervalt die toestemming.",
+      "source": "7a5affc2",
+      "status": "ai-verified"
+    },
+    "horizons.once": {
+      "text": "Controleer één keer",
+      "source": "ae918b57",
+      "status": "ai-verified"
+    },
+    "horizons.repeat": {
+      "text": "Controleer na elke wijziging",
+      "source": "d5f82eb8",
+      "status": "ai-verified"
+    },
+    "horizons.stop": {
+      "text": "Stop met controleren",
+      "source": "43730373",
+      "status": "ai-verified"
+    },
+    "horizons.discuss": {
+      "text": "Begin de bespreking",
+      "source": "86a60d23",
+      "status": "ai-verified"
+    },
+    "horizons.manual": {
+      "text": "Je kijkt zelf na. Er loopt geen automatische controle.",
+      "source": "34fc6c6f",
+      "status": "ai-verified"
+    },
+    "horizons.stopped": {
+      "text": "De bespreking is begonnen. De controles zijn gestopt. Je verslag blijft open.",
+      "source": "1ffedf21",
+      "status": "ai-verified"
+    },
+    "horizons.again": {
+      "text": "Verder schrijven",
+      "source": "afc22f86",
+      "status": "ai-verified"
+    },
+    "horizons.match": {
+      "text": "Klopt met tabel 3.",
+      "source": "2b42e811",
+      "status": "ai-verified"
+    },
+    "horizons.mismatch": {
+      "text": "Controleer het verschil tussen een enkele reis en een retour.",
+      "source": "f6fa61d9",
+      "status": "ai-verified"
+    },
+    "horizons.count": {
+      "text": "Uitgevoerde controles",
+      "source": "6915f6e1",
+      "status": "ai-verified"
+    },
+    "org.firstOffice": {
+      "text": "Acht ontwerpers delen één kantoor. Kunnen ze hun ontwerpen op de overgebleven mini-pc bewaren? Controleer eerst of hij het drukste uur aankan en of iemand de bestanden van gisteren kan terugzetten.",
+      "source": "e525ca22",
+      "status": "ai-verified"
+    },
+    "org.threeOffices": {
+      "text": "Inmiddels werken er 120 mensen op drie kantoren. Een eigen server kan uitkomst bieden als veel mensen tegelijk bestanden bewerken. Met een lokale kopie per vestiging kan het team doorwerken als de verbinding wegvalt.",
+      "source": "d1beaf18",
+      "status": "ai-verified"
+    },
+    "org.trySmall": {
+      "text": "Probeer één kantoor",
+      "source": "ffb257b0",
+      "status": "ai-verified"
+    },
+    "org.tryLarge": {
+      "text": "Probeer drie kantoren",
+      "source": "5b3c5860",
+      "status": "ai-verified"
+    },
+    "org.outage": {
+      "text": "Twee teams, één ontwerp",
+      "source": "e954a411",
+      "status": "ai-verified"
+    },
+    "org.outageStory": {
+      "text": "Als het internet in de studio uitvalt, kunnen beide teams hun eigen kopie blijven bewerken. Na herstel van de verbinding moeten ze misschien twee verschillende versies vergelijken. Door beide te bewaren kunnen ze zelf bepalen welke wijzigingen ze samenvoegen.",
+      "source": "473e134d",
+      "status": "ai-verified"
+    },
+    "org.localTeam": {
+      "text": "Ontwerpstudio",
+      "source": "0ac90a5a",
+      "status": "ai-verified"
+    },
+    "org.otherTeam": {
+      "text": "Technisch team",
+      "source": "e172162b",
+      "status": "ai-verified"
+    },
+    "org.restoreTitle": {
+      "text": "Kun je de bestanden van gisteren terughalen?",
+      "source": "19386b77",
       "status": "ai-verified"
     }
   }

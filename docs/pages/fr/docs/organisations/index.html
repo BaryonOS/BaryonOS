@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
-  <link rel="stylesheet" href="/assets/organisation.css?v=c60f77cc">
+  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Organisations","item":"https://baryonos.org/fr/docs/organisations/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -77,19 +77,31 @@
 <p>Faites un essai avec un studio de design fictif. Rien ici ne modifie vos appareils ni votre connexion.</p>
 <p id="org-lights" class="js-only" data-night="Les postes de travail sont éteints. Le serveur reste allumé. Seuls les membres du personnel autorisés peuvent ouvrir les fichiers partagés. Les fichiers privés restent privés." data-day="En fin de journée, éteignez les deux lumières du bâtiment ci-dessus."><a href="#h1">En fin de journée, éteignez les deux lumières du bâtiment ci-dessus.</a></p>
 </header>
+<div class="org-growth">
+<div>
+<p>Huit designers partagent un bureau. Leur mini-PC de réserve pourrait-il héberger les projets communs ? Vérifiez d’abord qu’il tient la charge à l’heure de pointe et que quelqu’un peut restaurer les fichiers de la veille.</p>
+<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Essayer avec un bureau</button>
+</div>
+<div>
+<p>Le studio compte désormais 120 personnes réparties dans trois bureaux. Un serveur dédié pourrait gérer les modifications simultanées. Une copie locale dans chaque bureau permettrait de continuer à travailler en cas de coupure.</p>
+<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Essayer avec trois bureaux</button>
+</div>
+</div>
 <noscript>
 <article class="org-card">
 <h3>Une configuration possible</h3>
 <p>Envisagez un serveur dédié pour la grande équipe. Testez les modifications simultanées et la hausse des besoins de stockage.</p>
 <p>Pour chaque site supplémentaire, vérifiez si une copie locale est nécessaire en cas de panne. Un mini-PC adapté pourrait la mettre à disposition.</p>
 <p>Évaluez les besoins en stockage, en puissance de calcul et en disponibilité ainsi que la consommation d’énergie. Désignez une personne pour gérer les accès, les mises à jour et la restauration.</p>
-<p>En ligne. Le studio et l’imprimerie partagent une même maquette.</p>
-<p>Hors ligne. Le studio peut ouvrir sa copie locale. L’imprimerie ne voit pas les nouvelles modifications.</p>
-<p>Le studio a modifié la maquette hors ligne. L’imprimerie a aussi modifié sa copie. Les deux modifications sont en attente.</p>
+<h3>Deux équipes, un projet</h3>
+<p>Si le studio perd sa connexion Internet, chaque équipe peut continuer à modifier sa copie. Au retour de la connexion, il faudra peut-être comparer deux versions différentes. En gardant les deux, les équipes pourront décider quelles modifications réunir.</p>
+<p>En ligne. Le studio et l’équipe technique partagent un projet.</p>
+<p>Hors ligne. Le studio peut ouvrir sa copie locale. L’équipe technique ne voit pas les nouvelles modifications.</p>
+<p>Le studio a modifié le projet hors ligne. L’équipe technique a aussi modifié sa copie. Les deux modifications sont en attente.</p>
 <p>Synchronisation en pause. Les deux copies ont changé. Conservez les deux versions pour les comparer avant de les fusionner.</p>
 </article>
 </noscript>
-<div id="org-controls" hidden>
+<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
 <div class="org-options">
 <label>Taille de l’équipe
 <select id="org-size" autocomplete="off">
@@ -120,9 +132,15 @@
 <p class="quiet">Évaluez les besoins en stockage, en puissance de calcul et en disponibilité ainsi que la consommation d’énergie. Désignez une personne pour gérer les accès, les mises à jour et la restauration.</p>
 </article>
 <div class="org-card">
+<h3>Deux équipes, un projet</h3>
+<p>Si le studio perd sa connexion Internet, chaque équipe peut continuer à modifier sa copie. Au retour de la connexion, il faudra peut-être comparer deux versions différentes. En gardant les deux, les équipes pourront décider quelles modifications réunir.</p>
+<dl id="org-versions" data-state="online">
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Studio de design</dt><dd id="org-local-version">V1</dd></div>
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Équipe technique</dt><dd id="org-other-version">V1</dd></div>
+</dl>
 <p id="org-status" role="status" aria-atomic="true" data-state="online"
- data-online="En ligne. Le studio et l’imprimerie partagent une même maquette." data-offline="Hors ligne. Le studio peut ouvrir sa copie locale. L’imprimerie ne voit pas les nouvelles modifications." data-edited="Le studio a modifié la maquette hors ligne. L’imprimerie a aussi modifié sa copie. Les deux modifications sont en attente."
- data-synced="Connexion rétablie. Les copies sont identiques. Aucune modification n’était en attente." data-conflict="Synchronisation en pause. Les deux copies ont changé. Conservez les deux versions pour les comparer avant de les fusionner." data-resolved="Synchronisation terminée. Les deux versions sont disponibles sur les deux sites. Rien n’a été écrasé.">En ligne. Le studio et l’imprimerie partagent une même maquette.</p>
+ data-online="En ligne. Le studio et l’équipe technique partagent un projet." data-offline="Hors ligne. Le studio peut ouvrir sa copie locale. L’équipe technique ne voit pas les nouvelles modifications." data-edited="Le studio a modifié le projet hors ligne. L’équipe technique a aussi modifié sa copie. Les deux modifications sont en attente."
+ data-synced="Connexion rétablie. Les copies sont identiques. Aucune modification n’était en attente." data-conflict="Synchronisation en pause. Les deux copies ont changé. Conservez les deux versions pour les comparer avant de les fusionner." data-resolved="Synchronisation terminée. Les deux versions sont disponibles sur les deux sites. Rien n’a été écrasé.">En ligne. Le studio et l’équipe technique partagent un projet.</p>
 <div class="row">
 <button type="button" class="btn" id="org-network" data-connect="Se reconnecter" data-disconnect="Simuler une panne d’Internet">Simuler une panne d’Internet</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Modifier la maquette locale</button>
@@ -131,7 +149,10 @@
 </div>
 </div>
 </div>
-<p class="org-backup">La synchronisation propage les modifications, y compris les suppressions. Une deuxième copie active peut aider en cas de panne. Une sauvegarde distincte conserve les versions antérieures. Testez la restauration et vérifiez les fichiers avant de vous fier à la sauvegarde.</p>
+<div class="org-backup">
+<h3>Pouvez-vous retrouver les fichiers d’hier ?</h3>
+<p>La synchronisation propage les modifications, y compris les suppressions. Une deuxième copie active peut aider en cas de panne. Une sauvegarde distincte conserve les versions antérieures. Testez la restauration et vérifiez les fichiers avant de vous fier à la sauvegarde.</p>
+</div>
 </div>
 </section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
@@ -230,8 +251,9 @@
 <div class="stick">
 <div class="wrap">
 <header class="say mid">
+<p class="year">Proposition, pas réalisée</p>
 <h2 id="h-road">Migrer, avec retour possible</h2>
-<p>Comment continuer à travailler pendant la migration ?<span class="js-only"> Faites défiler la page ou choisissez une étape.</span></p></header>
+<p>Comment changer de système dans toute une entreprise sans interrompre le travail des équipes ?<span class="js-only"> Faites défiler la page ou balayez vers le haut pour suivre les équipes. Vous pouvez aussi choisir une étape.</span></p></header>
 <div class="bridge">
 <div class="before"><b>Anciens ordinateurs</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Observer</b></li>
@@ -245,10 +267,19 @@
 <p><b>1. Observer :</b> quelles personnes, quels dossiers, quelles règles et quels programmes y a-t-il ? Rien ne change.</p>
 <p><b>2. Essayer.</b> Une équipe ouvre des copies de quelques fichiers et vérifie qui peut les modifier.</p>
 <p><b>3. Migrer.</b> Copiez les dossiers sélectionnés, une équipe à la fois. Comparez les fichiers et les droits d’accès. Les originaux restent sur les anciens ordinateurs.</p>
-<p><b>4. Terminé.</b> Si une vérification échoue, continuez à travailler sur les anciens ordinateurs. Vous pouvez revenir en arrière jusqu’à la fermeture de l’ancien système à la quatrième étape.</p>
+<p><b>4. Terminé.</b> Si un contrôle échoue, interrompez la migration. Gardez l’ancien système disponible jusqu’à ce que vous ayez testé le retour en arrière.</p>
 <p>Les scripts et programmes faits pour un autre système ne suivent pas. Il faut parfois une version web ou un ancien serveur.</p>
 <p>Les mots de passe ne suivent pas non plus. Une grande organisation peut avoir besoin des deux environnements pendant des années.</p>
-<p class="label plan">Proposition, pas réalisée</p></div></details></div></div></section>
+</div></details></div></div></section>
+
+<section class="chap" aria-labelledby="h-return">
+<div class="wrap">
+<div class="say">
+<h2 id="h-return">Et si vous avez déjà fait des modifications sur le nouvel ordinateur ?</h2>
+<p>Chez vous, prenez le budget que vous actualisez chaque mois. Faites une sauvegarde et essayez de la restaurer. Ouvrez ensuite une copie sur le nouvel ordinateur. Les formules fonctionnent-elles encore ? Le total est-il juste ?</p>
+<p>Si un calcul est faux, reprenez le travail sur l’original. Enregistrez d’abord les nouvelles dépenses séparément et comparez-les à l’original. Elles n’y figurent pas automatiquement.</p>
+<p>Au travail, convenez de la copie que chaque équipe modifiera. Un retour direct suppose que l’ancien système fonctionne encore et contienne les dernières modifications. Une fois ce système retiré du service, la restauration dépend de vos sauvegardes et des logiciels nécessaires pour les ouvrir.</p>
+</div></div></section>
 
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
@@ -321,6 +352,6 @@
 <script type="application/json" id="words">{"count":"Pages affichées : #","light":"un point lumineux","lights":"# points lumineux"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=be0a2e8c" defer></script>
+<script src="/assets/organisation.js?v=60320586" defer></script>
 </body>
 </html>

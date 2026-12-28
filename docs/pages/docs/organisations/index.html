@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
-  <link rel="stylesheet" href="/assets/organisation.css?v=c60f77cc">
+  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Organisations","item":"https://baryonos.org/docs/organisations/"}]}</script>
 </head>
 <body data-page="docs-organisations">
@@ -77,19 +77,31 @@
 <p>Try a fictional design studio. Nothing here changes your devices or connection.</p>
 <p id="org-lights" class="js-only" data-night="Workstations are off. The server stays on. Only authorised staff can open shared files. Private files stay private." data-day="At the end of the day, turn off both lights in the building above."><a href="#h1">At the end of the day, turn off both lights in the building above.</a></p>
 </header>
+<div class="org-growth">
+<div>
+<p>Eight designers share one office. Could their spare mini PC store the shared drafts? First check that it can handle the busiest hour and that someone can restore yesterday’s files.</p>
+<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Try one office</button>
+</div>
+<div>
+<p>Now 120 people work across three offices. A dedicated server could handle concurrent edits. A local copy at each branch would let staff keep working if the link went down.</p>
+<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Try three offices</button>
+</div>
+</div>
 <noscript>
 <article class="org-card">
 <h3>A possible setup</h3>
 <p>Consider a dedicated server for the larger team. Test simultaneous edits and storage growth.</p>
 <p>At each additional office, check whether a local copy is needed during outages. A suitable mini PC could serve that copy.</p>
 <p>Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.</p>
-<p>Connected. The studio and the print shop share one draft.</p>
-<p>Offline. The studio can open its local copy. The print shop cannot see new edits.</p>
-<p>The studio changed the draft offline. The print shop also edited its copy. Both changes are waiting.</p>
+<h3>Two teams, one draft</h3>
+<p>If the studio loses internet access, both teams can keep editing their own copy. When the connection returns, two different versions may need comparing. Keeping both lets the teams decide which changes to combine.</p>
+<p>Connected. The studio and the engineering team share one draft.</p>
+<p>Offline. The studio can open its local copy. The engineering team cannot see new edits.</p>
+<p>The studio changed the draft offline. The engineering team also edited its copy. Both changes are waiting.</p>
 <p>Sync paused. Both copies changed. Keep both versions to compare them before merging.</p>
 </article>
 </noscript>
-<div id="org-controls" hidden>
+<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
 <div class="org-options">
 <label>Team size
 <select id="org-size" autocomplete="off">
@@ -120,9 +132,15 @@
 <p class="quiet">Check storage, processing power, energy use and uptime needs. Assign someone to manage access, updates and recovery.</p>
 </article>
 <div class="org-card">
+<h3>Two teams, one draft</h3>
+<p>If the studio loses internet access, both teams can keep editing their own copy. When the connection returns, two different versions may need comparing. Keeping both lets the teams decide which changes to combine.</p>
+<dl id="org-versions" data-state="online">
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Design studio</dt><dd id="org-local-version">V1</dd></div>
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Engineering team</dt><dd id="org-other-version">V1</dd></div>
+</dl>
 <p id="org-status" role="status" aria-atomic="true" data-state="online"
- data-online="Connected. The studio and the print shop share one draft." data-offline="Offline. The studio can open its local copy. The print shop cannot see new edits." data-edited="The studio changed the draft offline. The print shop also edited its copy. Both changes are waiting."
- data-synced="Connected again. The copies match. No changes were pending." data-conflict="Sync paused. Both copies changed. Keep both versions to compare them before merging." data-resolved="Sync complete. Both versions are available at both locations. Nothing was overwritten.">Connected. The studio and the print shop share one draft.</p>
+ data-online="Connected. The studio and the engineering team share one draft." data-offline="Offline. The studio can open its local copy. The engineering team cannot see new edits." data-edited="The studio changed the draft offline. The engineering team also edited its copy. Both changes are waiting."
+ data-synced="Connected again. The copies match. No changes were pending." data-conflict="Sync paused. Both copies changed. Keep both versions to compare them before merging." data-resolved="Sync complete. Both versions are available at both locations. Nothing was overwritten.">Connected. The studio and the engineering team share one draft.</p>
 <div class="row">
 <button type="button" class="btn" id="org-network" data-connect="Reconnect" data-disconnect="Simulate an internet outage">Simulate an internet outage</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Edit the local draft</button>
@@ -131,7 +149,10 @@
 </div>
 </div>
 </div>
-<p class="org-backup">Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.</p>
+<div class="org-backup">
+<h3>Can you get yesterday’s files back?</h3>
+<p>Sync shares changes, including deletions. A second running copy can help during a fault. A separate backup preserves earlier versions. Test a restore and check the files before relying on it.</p>
+</div>
 </div>
 </section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
@@ -230,8 +251,9 @@
 <div class="stick">
 <div class="wrap">
 <header class="say mid">
+<p class="year">Proposal, not built</p>
 <h2 id="h-road">Moving over, with a way back</h2>
-<p>How can everyone keep working during a switch?<span class="js-only"> Scroll or choose a step.</span></p></header>
+<p>How do you switch an entire business to a new system while everyone keeps working?<span class="js-only"> Scroll or swipe up to see the teams move, or choose a step.</span></p></header>
 <div class="bridge">
 <div class="before"><b>Old computers</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Look</b></li>
@@ -245,10 +267,19 @@
 <p><b>1. Look:</b> which people, folders, rules and programs are there? Nothing changes.</p>
 <p><b>2. Try.</b> One team opens copies of a few files and checks who can edit them.</p>
 <p><b>3. Move.</b> Copy the selected folders one team at a time. Compare the files and permissions. The originals stay on the old computers.</p>
-<p><b>4. Done.</b> If a check fails, keep working on the old computers. You can go back until you close the old system in step four.</p>
+<p><b>4. Done.</b> If a check fails, stop the move. Keep the old system available until you’ve tested the way back.</p>
 <p>Scripts and programs made for another system do not move. Sometimes a web version or an old server is needed.</p>
 <p>Passwords do not move either. A large organisation may need both environments for years.</p>
-<p class="label plan">Proposal, not built</p></div></details></div></div></section>
+</div></details></div></div></section>
+
+<section class="chap" aria-labelledby="h-return">
+<div class="wrap">
+<div class="say">
+<h2 id="h-return">What if you made changes on the new computer?</h2>
+<p>At home, take a budget you use every month. Make a backup and test restoring it. Then open a copy on the new computer. Do the formulas still work? Is the total the same?</p>
+<p>If a calculation is wrong, keep working on the original. First save any new entries separately and check them against the original. They won’t appear there automatically.</p>
+<p>At work, agree which copy each team will edit. You can switch back directly only while the old system still works and the latest changes are there. After you retire it, recovery depends on your backups and the software needed to open them.</p>
+</div></div></section>
 
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
@@ -321,6 +352,6 @@
 <script type="application/json" id="words">{"count":"Pages shown: #","light":"one point of light","lights":"# points of light"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=be0a2e8c" defer></script>
+<script src="/assets/organisation.js?v=60320586" defer></script>
 </body>
 </html>

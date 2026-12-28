@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
-  <link rel="stylesheet" href="/assets/organisation.css?v=c60f77cc">
+  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Organisaties","item":"https://baryonos.org/nl/docs/organisations/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -77,19 +77,31 @@
 <p>Probeer het uit met een fictieve ontwerpstudio. Hier verandert niets aan je apparaten of verbinding.</p>
 <p id="org-lights" class="js-only" data-night="De werkstations staan uit. De server blijft aan. Alleen medewerkers met toestemming kunnen gedeelde bestanden openen. Privébestanden blijven privé." data-day="Doe aan het eind van de dag beide lichten uit in het gebouw hierboven."><a href="#h1">Doe aan het eind van de dag beide lichten uit in het gebouw hierboven.</a></p>
 </header>
+<div class="org-growth">
+<div>
+<p>Acht ontwerpers delen één kantoor. Kunnen ze hun ontwerpen op de overgebleven mini-pc bewaren? Controleer eerst of hij het drukste uur aankan en of iemand de bestanden van gisteren kan terugzetten.</p>
+<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Probeer één kantoor</button>
+</div>
+<div>
+<p>Inmiddels werken er 120 mensen op drie kantoren. Een eigen server kan uitkomst bieden als veel mensen tegelijk bestanden bewerken. Met een lokale kopie per vestiging kan het team doorwerken als de verbinding wegvalt.</p>
+<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Probeer drie kantoren</button>
+</div>
+</div>
 <noscript>
 <article class="org-card">
 <h3>Een mogelijke opstelling</h3>
 <p>Overweeg een eigen server voor het grotere team. Test gelijktijdige bewerkingen en groei van de opslag.</p>
 <p>Bekijk voor elke extra vestiging of bij een storing een lokale kopie nodig is. Een geschikte mini-pc kan die kopie beschikbaar stellen.</p>
 <p>Bekijk hoeveel opslag, rekenkracht en energie nodig zijn en hoe lang het systeem beschikbaar moet zijn. Wijs iemand aan voor toegangsbeheer, updates en herstel.</p>
-<p>Verbonden. De studio en de drukkerij delen één ontwerp.</p>
-<p>Offline. De studio kan de lokale kopie openen. De drukkerij ziet nieuwe wijzigingen niet.</p>
-<p>De studio heeft het ontwerp offline gewijzigd. De drukkerij heeft ook haar kopie bewerkt. Beide wijzigingen staan in de wacht.</p>
+<h3>Twee teams, één ontwerp</h3>
+<p>Als het internet in de studio uitvalt, kunnen beide teams hun eigen kopie blijven bewerken. Na herstel van de verbinding moeten ze misschien twee verschillende versies vergelijken. Door beide te bewaren kunnen ze zelf bepalen welke wijzigingen ze samenvoegen.</p>
+<p>Verbonden. De studio en het technische team delen één ontwerp.</p>
+<p>Offline. De studio kan de lokale kopie openen. Het technische team ziet nieuwe wijzigingen niet.</p>
+<p>De studio heeft het ontwerp offline gewijzigd. Het technische team heeft ook zijn kopie bewerkt. Beide wijzigingen staan in de wacht.</p>
 <p>Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt.</p>
 </article>
 </noscript>
-<div id="org-controls" hidden>
+<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
 <div class="org-options">
 <label>Teamgrootte
 <select id="org-size" autocomplete="off">
@@ -120,9 +132,15 @@
 <p class="quiet">Bekijk hoeveel opslag, rekenkracht en energie nodig zijn en hoe lang het systeem beschikbaar moet zijn. Wijs iemand aan voor toegangsbeheer, updates en herstel.</p>
 </article>
 <div class="org-card">
+<h3>Twee teams, één ontwerp</h3>
+<p>Als het internet in de studio uitvalt, kunnen beide teams hun eigen kopie blijven bewerken. Na herstel van de verbinding moeten ze misschien twee verschillende versies vergelijken. Door beide te bewaren kunnen ze zelf bepalen welke wijzigingen ze samenvoegen.</p>
+<dl id="org-versions" data-state="online">
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Ontwerpstudio</dt><dd id="org-local-version">V1</dd></div>
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Technisch team</dt><dd id="org-other-version">V1</dd></div>
+</dl>
 <p id="org-status" role="status" aria-atomic="true" data-state="online"
- data-online="Verbonden. De studio en de drukkerij delen één ontwerp." data-offline="Offline. De studio kan de lokale kopie openen. De drukkerij ziet nieuwe wijzigingen niet." data-edited="De studio heeft het ontwerp offline gewijzigd. De drukkerij heeft ook haar kopie bewerkt. Beide wijzigingen staan in de wacht."
- data-synced="Weer verbonden. De kopieën zijn gelijk. Er stonden geen wijzigingen meer in de wacht." data-conflict="Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt." data-resolved="Synchronisatie voltooid. Beide versies zijn op beide locaties beschikbaar. Er is niets overschreven.">Verbonden. De studio en de drukkerij delen één ontwerp.</p>
+ data-online="Verbonden. De studio en het technische team delen één ontwerp." data-offline="Offline. De studio kan de lokale kopie openen. Het technische team ziet nieuwe wijzigingen niet." data-edited="De studio heeft het ontwerp offline gewijzigd. Het technische team heeft ook zijn kopie bewerkt. Beide wijzigingen staan in de wacht."
+ data-synced="Weer verbonden. De kopieën zijn gelijk. Er stonden geen wijzigingen meer in de wacht." data-conflict="Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt." data-resolved="Synchronisatie voltooid. Beide versies zijn op beide locaties beschikbaar. Er is niets overschreven.">Verbonden. De studio en het technische team delen één ontwerp.</p>
 <div class="row">
 <button type="button" class="btn" id="org-network" data-connect="Opnieuw verbinden" data-disconnect="Simuleer een internetstoring">Simuleer een internetstoring</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Lokaal ontwerp bewerken</button>
@@ -131,7 +149,10 @@
 </div>
 </div>
 </div>
-<p class="org-backup">Synchronisatie geeft wijzigingen door, ook als je iets verwijdert. Een tweede actieve kopie kan helpen bij een storing. Een aparte reservekopie bewaart eerdere versies. Test het terugzetten en controleer de bestanden voordat je op de reservekopie vertrouwt.</p>
+<div class="org-backup">
+<h3>Kun je de bestanden van gisteren terughalen?</h3>
+<p>Synchronisatie geeft wijzigingen door, ook als je iets verwijdert. Een tweede actieve kopie kan helpen bij een storing. Een aparte reservekopie bewaart eerdere versies. Test het terugzetten en controleer de bestanden voordat je op de reservekopie vertrouwt.</p>
+</div>
 </div>
 </section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
@@ -230,8 +251,9 @@
 <div class="stick">
 <div class="wrap">
 <header class="say mid">
+<p class="year">Voorstel, nog niet gebouwd</p>
 <h2 id="h-road">Overstappen, met een weg terug</h2>
-<p>Hoe kan iedereen tijdens de overstap doorwerken?<span class="js-only"> Scroll of kies een stap.</span></p></header>
+<p>Hoe stap je met een heel bedrijf over terwijl iedereen gewoon doorwerkt?<span class="js-only"> Scroll of veeg omhoog om de teams te zien overstappen. Je kunt ook een stap kiezen.</span></p></header>
 <div class="bridge">
 <div class="before"><b>Oude computers</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Kijken</b></li>
@@ -245,10 +267,19 @@
 <p><b>1. Kijken:</b> welke mensen, mappen, regels en programma’s zijn er? Er verandert niets.</p>
 <p><b>2. Proberen.</b> Eén team opent kopieën van een paar bestanden en controleert wie ze mag bewerken.</p>
 <p><b>3. Verhuizen.</b> Kopieer de gekozen mappen per team. Vergelijk de bestanden en toegangsrechten. De originelen blijven op de oude computers staan.</p>
-<p><b>4. Klaar.</b> Mislukt een controle? Werk dan verder op de oude computers. Je kunt terug totdat je in stap vier het oude systeem afsluit.</p>
+<p><b>4. Klaar.</b> Mislukt een controle? Stop de overstap. Houd het oude systeem beschikbaar tot je hebt getest of je terug kunt.</p>
 <p>Scripts en programma’s voor een ander systeem gaan niet mee. Soms is een webversie of een oude server nodig.</p>
 <p>Wachtwoorden gaan ook niet mee. Een grote organisatie heeft misschien jaren beide omgevingen nodig.</p>
-<p class="label plan">Voorstel, nog niet gebouwd</p></div></details></div></div></section>
+</div></details></div></div></section>
+
+<section class="chap" aria-labelledby="h-return">
+<div class="wrap">
+<div class="say">
+<h2 id="h-return">En wat als je op de nieuwe computer al iets hebt aangepast?</h2>
+<p>Neem thuis de begroting die je elke maand bijwerkt. Maak een reservekopie en probeer die terug te zetten. Open daarna een kopie op de nieuwe computer. Werken de formules nog? Klopt het totaal?</p>
+<p>Gaat een berekening mis, werk dan verder in het origineel. Bewaar nieuwe posten eerst apart en vergelijk ze met het origineel. Ze staan daar niet vanzelf in.</p>
+<p>Spreek op het werk af in welke kopie elk team verder werkt. Je kunt alleen direct terug zolang het oude systeem werkt en ook de laatste wijzigingen daar staan. Na het uitfaseren ben je voor herstel afhankelijk van je reservekopieën en de software die je nodig hebt om ze te openen.</p>
+</div></div></section>
 
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
@@ -321,6 +352,6 @@
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #","light":"één lichtpunt","lights":"# lichtpunten"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=be0a2e8c" defer></script>
+<script src="/assets/organisation.js?v=60320586" defer></script>
 </body>
 </html>

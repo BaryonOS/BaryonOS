@@ -1553,18 +1553,18 @@
       "status": "ai-verified"
     },
     "org.online": {
-      "text": "Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf.",
-      "source": "971caf03",
+      "text": "Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf.",
+      "source": "637a6fc8",
       "status": "ai-verified"
     },
     "org.offline": {
-      "text": "Offline. Das Studio kann seine lokale Kopie öffnen. Die Druckerei sieht neue Änderungen nicht.",
-      "source": "0bf048fc",
+      "text": "Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.",
+      "source": "b01b5d5a",
       "status": "ai-verified"
     },
     "org.edited": {
-      "text": "Das Studio hat den Entwurf offline geändert. Auch die Druckerei hat ihre Kopie bearbeitet. Beide Änderungen stehen aus.",
-      "source": "449ce499",
+      "text": "Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung.",
+      "source": "4751c549",
       "status": "ai-verified"
     },
     "org.synced": {
@@ -2725,6 +2725,206 @@
     "day.memoryStory": {
       "text": "Mira hat die Zahl geprüft. Die Abschlussarbeit bleibt, aber der Assistent muss sich die Frage nicht mehr merken.",
       "source": "b9ac3183",
+      "status": "ai-verified"
+    },
+    "horizons.title": {
+      "text": "Eine Zahl, drei Arten der Unterstützung",
+      "source": "1c322eee",
+      "status": "ai-verified"
+    },
+    "horizons.intro": {
+      "text": "Eine Studentin prüft einen Bericht über Fahrzeiten. Die Daten sind erfunden. Die Jahre sind Forschungshorizonte, keine Veröffentlichungstermine.",
+      "source": "c2ce1cbb",
+      "status": "ai-verified"
+    },
+    "horizons.before": {
+      "text": "Eine Änderung vorab prüfen",
+      "source": "013d54b3",
+      "status": "ai-verified"
+    },
+    "horizons.report": {
+      "text": "Im Bericht",
+      "source": "a1a2a0ca",
+      "status": "ai-verified"
+    },
+    "horizons.source": {
+      "text": "Tabelle 3 gibt 21 Minuten pro Strecke an. Der Satz verwechselt die einfache Fahrt mit der Hin- und Rückfahrt.",
+      "source": "25ddb4d5",
+      "status": "ai-verified"
+    },
+    "horizons.original": {
+      "text": "Die einfache Fahrt dauert 42 Minuten.",
+      "source": "1e83cf42",
+      "status": "ai-verified"
+    },
+    "horizons.fixed": {
+      "text": "Die einfache Fahrt dauert 21 Minuten.",
+      "source": "a99cc3c9",
+      "status": "ai-verified"
+    },
+    "horizons.alternate": {
+      "text": "Hin- und Rückfahrt dauern zusammen 42 Minuten.",
+      "source": "0b2d10b3",
+      "status": "ai-verified"
+    },
+    "horizons.proposal": {
+      "text": "Formulierungsvorschlag",
+      "source": "5acb3e95",
+      "status": "ai-verified"
+    },
+    "horizons.edit": {
+      "text": "Formulierung ändern",
+      "source": "a92f200f",
+      "status": "ai-verified"
+    },
+    "horizons.apply": {
+      "text": "Satz übernehmen",
+      "source": "86101378",
+      "status": "ai-verified"
+    },
+    "horizons.skip": {
+      "text": "Original behalten",
+      "source": "202a162d",
+      "status": "ai-verified"
+    },
+    "horizons.undo": {
+      "text": "Neu beginnen",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "horizons.kept": {
+      "text": "Du hast das Original behalten. Die Abweichung bleibt bestehen.",
+      "source": "f13e56c1",
+      "status": "ai-verified"
+    },
+    "horizons.together": {
+      "text": "Die Quelle neben der Arbeit sehen",
+      "source": "4e82a55d",
+      "status": "ai-verified"
+    },
+    "horizons.question": {
+      "text": "Ein Kommilitone fragt, wie die Summe zustande kommt. Du kannst die Rechnung zeigen und deine Notizen für dich behalten.",
+      "source": "98c72ad4",
+      "status": "ai-verified"
+    },
+    "horizons.table": {
+      "text": "Tabelle 3 · Minuten",
+      "source": "4ecbf429",
+      "status": "ai-verified"
+    },
+    "horizons.calculation": {
+      "text": "Der Rechner erhält nur",
+      "source": "b9914477",
+      "status": "ai-verified"
+    },
+    "horizons.private": {
+      "text": "Notizen und Gespräch bleiben außerhalb der Berechnung. Nichts wird an deinen Kommilitonen gesendet.",
+      "source": "d6734d12",
+      "status": "ai-verified"
+    },
+    "horizons.boundary": {
+      "text": "Wann sollte sich der Assistent zurückziehen?",
+      "source": "97d51c47",
+      "status": "ai-verified"
+    },
+    "horizons.scope": {
+      "text": "Du kannst selbst prüfen, einmal prüfen lassen oder die Prüfung beim Überarbeiten wiederholen lassen. Nur dieser Satz und die beiden Fahrzeiten zählen. Mit Beginn der Besprechung endet die Erlaubnis.",
+      "source": "7a5affc2",
+      "status": "ai-verified"
+    },
+    "horizons.once": {
+      "text": "Einmal prüfen",
+      "source": "ae918b57",
+      "status": "ai-verified"
+    },
+    "horizons.repeat": {
+      "text": "Jede Änderung prüfen",
+      "source": "d5f82eb8",
+      "status": "ai-verified"
+    },
+    "horizons.stop": {
+      "text": "Prüfung beenden",
+      "source": "43730373",
+      "status": "ai-verified"
+    },
+    "horizons.discuss": {
+      "text": "Besprechung beginnen",
+      "source": "86a60d23",
+      "status": "ai-verified"
+    },
+    "horizons.manual": {
+      "text": "Du prüfst selbst. Keine automatische Prüfung.",
+      "source": "34fc6c6f",
+      "status": "ai-verified"
+    },
+    "horizons.stopped": {
+      "text": "Die Besprechung hat begonnen. Die Prüfungen sind beendet. Der Bericht bleibt geöffnet.",
+      "source": "1ffedf21",
+      "status": "ai-verified"
+    },
+    "horizons.again": {
+      "text": "Weiter bearbeiten",
+      "source": "afc22f86",
+      "status": "ai-verified"
+    },
+    "horizons.match": {
+      "text": "Stimmt mit Tabelle 3 überein.",
+      "source": "2b42e811",
+      "status": "ai-verified"
+    },
+    "horizons.mismatch": {
+      "text": "Prüfe den Unterschied zwischen einfacher Fahrt und Hin- und Rückfahrt.",
+      "source": "f6fa61d9",
+      "status": "ai-verified"
+    },
+    "horizons.count": {
+      "text": "Durchgeführte Prüfungen",
+      "source": "6915f6e1",
+      "status": "ai-verified"
+    },
+    "org.firstOffice": {
+      "text": "Acht Designer teilen sich ein Büro. Könnten sie ihre Entwürfe auf dem übrigen Mini-PC speichern? Prüfe zuerst, ob er die Spitzenlast bewältigt und ob jemand die Dateien vom Vortag wiederherstellen kann.",
+      "source": "e525ca22",
+      "status": "ai-verified"
+    },
+    "org.threeOffices": {
+      "text": "Inzwischen arbeiten 120 Menschen an drei Standorten. Ein eigener Server könnte gleichzeitige Änderungen verarbeiten. Mit einer lokalen Kopie in jedem Büro könnte das Team auch bei einem Verbindungsausfall weiterarbeiten.",
+      "source": "d1beaf18",
+      "status": "ai-verified"
+    },
+    "org.trySmall": {
+      "text": "Ein Büro ausprobieren",
+      "source": "ffb257b0",
+      "status": "ai-verified"
+    },
+    "org.tryLarge": {
+      "text": "Drei Büros ausprobieren",
+      "source": "5b3c5860",
+      "status": "ai-verified"
+    },
+    "org.outage": {
+      "text": "Zwei Teams, ein Entwurf",
+      "source": "e954a411",
+      "status": "ai-verified"
+    },
+    "org.outageStory": {
+      "text": "Fällt im Studio das Internet aus, können beide Teams ihre eigene Kopie weiterbearbeiten. Ist die Verbindung wieder da, müssen sie vielleicht zwei Fassungen vergleichen. Wenn sie beide behalten, können sie entscheiden, welche Änderungen sie zusammenführen.",
+      "source": "473e134d",
+      "status": "ai-verified"
+    },
+    "org.localTeam": {
+      "text": "Designstudio",
+      "source": "0ac90a5a",
+      "status": "ai-verified"
+    },
+    "org.otherTeam": {
+      "text": "Technikteam",
+      "source": "e172162b",
+      "status": "ai-verified"
+    },
+    "org.restoreTitle": {
+      "text": "Kannst du die Dateien von gestern wiederherstellen?",
+      "source": "19386b77",
       "status": "ai-verified"
     }
   }

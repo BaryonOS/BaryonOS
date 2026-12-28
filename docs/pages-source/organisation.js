@@ -26,9 +26,28 @@
   };
   for (const choice of [size, sites, kit]) choice.addEventListener("change", plan);
 
+  for (const [phase, count] of [["small", "1"], ["large", "3"]]) {
+    const button = get("try-" + phase);
+    button.hidden = false;
+    button.onclick = () => {
+      size.value = phase;
+      sites.value = count;
+      kit.value = "mini";
+      plan();
+      size.focus();
+    };
+  }
+
   const status = get("status"), network = get("network"), edit = get("edit"), keep = get("keep");
+  let revision = 1;
   const show = state => {
     const offline = state === "offline" || state === "edited";
+    const diverged = state === "edited" || state === "conflict";
+    const version = "V" + (diverged ? revision + 1 : revision);
+    const shared = revision === 1 ? version : version + "a + " + version + "b";
+    get("versions").dataset.state = state;
+    get("local-version").textContent = diverged ? version + "a" : shared;
+    get("other-version").textContent = diverged ? version + "b" : shared;
     status.dataset.state = state;
     status.textContent = status.dataset[state];
     network.textContent = offline ? network.dataset.connect : network.dataset.disconnect;
@@ -46,12 +65,14 @@
     network.focus();
   };
   keep.onclick = () => {
+    revision += 1;
     show("resolved");
     network.focus();
   };
   get("reset").onclick = () => {
     for (const choice of [size, sites, kit]) choice.selectedIndex = 0;
     plan();
+    revision = 1;
     show("online");
     size.focus();
   };

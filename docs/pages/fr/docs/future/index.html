@@ -30,6 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
+  <link rel="stylesheet" href="/assets/horizons.css?v=4c1387ef">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=c59573ac">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -69,13 +70,73 @@
 <h2>Comment nous pourrions le vérifier</h2>
 <p>Après la même interruption, un groupe rouvrirait uniquement le rapport. L’autre verrait aussi les sources choisies. Nous mesurerions le temps nécessaire à la première correction juste et compterions les erreurs qui échappent à chaque groupe. Une reprise plus rapide au prix de davantage d’erreurs manquées remettrait en cause notre conception.</p>
 <p>Ces questions restent ouvertes. Aucun essai auprès des utilisateurs n’a encore établi de bénéfice pour Baryon OS.</p>
-<h2>Comment vérifier ce rapport à l’avenir ?</h2>
-<p>Ces dates indiquent jusqu’où va notre réflexion. Ce sont des prévisions incertaines, sans échéance fixée.</p>
-<p id="y2031"><strong>2031</strong> · Le montant du rapport apparaît à côté de la correction proposée. Vous pouvez modifier ou refuser la proposition avant tout changement.</p>
-<p id="y2036"><strong>2036</strong> · Vérifier la source et refaire le calcul font partie d’une même activité. La calculatrice ne reçoit que les chiffres nécessaires pour calculer le total.</p>
-<p id="y2051"><strong>2051</strong> · Pendant la vérification, vous demandez à l’assistant de signaler les écarts. Au moment de discuter du rapport, vous lui demandez de se retirer.</p>
 </article>
 
+<section id="horizons" class="chap" aria-labelledby="horizons-title">
+<div class="wrap">
+<header class="say mid">
+<h2 id="horizons-title">Un chiffre, trois façons de se faire aider</h2>
+<p>Une étudiante vérifie un rapport sur les temps de trajet. Les données sont fictives. Les années indiquent des horizons de recherche et non des dates de sortie.</p>
+</header>
+<section id="y2031" data-p aria-labelledby="h-before">
+<header><p class="year">2031</p>
+<h3 id="h-before">Examiner une modification avant de l’appliquer</h3>
+<p>Le tableau 3 indique 21 minutes par trajet. La phrase confond l’aller simple et l’aller-retour.</p></header>
+<div class="horizon-sheet">
+<dl>
+<dt>Dans le rapport</dt><dd data-report aria-live="polite">L’aller simple dure 42 minutes.</dd>
+<dt>Phrase proposée</dt><dd id="h-wording" data-alternate="L’aller-retour dure 42 minutes." aria-live="polite">L’aller simple dure 21 minutes.</dd>
+</dl>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-edit">Reformuler</button>
+<button type="button" class="btn" id="h-apply">Utiliser cette phrase</button>
+<button type="button" class="btn soft" id="h-skip">Garder l’original</button>
+<button type="button" class="btn soft" id="h-undo" hidden>Recommencer</button>
+</div>
+<p id="h-kept" role="status" hidden>Vous avez gardé l’original. L’écart demeure.</p>
+</div>
+</section>
+<section id="y2036" data-p aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">Garder la source sous les yeux</h3>
+<p>Un camarade vous demande comment vous avez obtenu ce total. Vous pouvez montrer le calcul sans dévoiler vos notes.</p></header>
+<div class="horizon-sheet">
+<p data-report>L’aller simple dure 42 minutes.</p>
+<figure>
+<figcaption>Tableau 3 · minutes</figcaption>
+<div class="h-values"><span>21</span><span>21</span></div>
+<svg viewBox="0 0 240 36" aria-hidden="true"><path d="M60 0v6q0 12 12 12h96q12 0 12-12V0M120 18v18"/></svg>
+<p>La calculatrice reçoit uniquement</p>
+<strong>21 + 21 = 42</strong>
+</figure>
+<p>Vos notes et la conversation restent en dehors du calcul. Rien n’est envoyé à votre camarade.</p>
+</div>
+</section>
+<section id="y2051" data-p aria-labelledby="h-boundary">
+<header><p class="year">2051</p>
+<h3 id="h-boundary">Quand l’assistant doit-il se retirer ?</h3>
+<p>Vous pouvez vérifier vous-même, demander une vérification ou la répéter pendant la révision. Seules cette phrase et les deux durées sont concernées. L’autorisation prend fin dès le début de la discussion.</p></header>
+<div class="horizon-sheet">
+<p data-report aria-live="polite">L’aller simple dure 42 minutes.</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-write">Reformuler</button>
+<button type="button" class="btn soft" id="h-once">Vérifier une fois</button>
+<button type="button" class="btn soft" id="h-repeat" aria-pressed="false">Vérifier chaque modification</button>
+<button type="button" class="btn soft" id="h-stop" hidden>Arrêter la vérification</button>
+</div>
+<div role="status" aria-atomic="true">
+<p id="h-mode">Vous vérifiez vous-même. Aucune vérification automatique.</p>
+<p id="h-result" data-match="Conforme au tableau 3." data-mismatch="Vérifiez la différence entre aller simple et aller-retour."></p>
+<p>Vérifications effectuées · <span id="h-count">0</span></p>
+</div>
+<div class="row" data-controls hidden>
+<button type="button" class="btn" id="h-discuss" data-stopped="La discussion a commencé. Les vérifications sont terminées. Le rapport reste ouvert.">Commencer la discussion</button>
+<button type="button" class="btn" id="h-again" hidden>Reprendre la rédaction</button>
+</div>
+</div>
+</section>
+</div>
+</section>
 <nav id="day" class="chap" aria-labelledby="day-label day-title">
 <div class="wrap">
 <header class="say mid">
@@ -538,6 +599,7 @@
 <script type="application/json" id="words">{"count":"Pages affichées : #","light":"un point lumineux","lights":"# points lumineux"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=29e71bdf" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=0cf9a622" defer></script>

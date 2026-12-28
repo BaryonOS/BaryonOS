@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
-  <link rel="stylesheet" href="/assets/organisation.css?v=c60f77cc">
+  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Organisationen","item":"https://baryonos.org/de/docs/organisations/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -77,19 +77,31 @@
 <p>Probier es mit einem fiktiven Designstudio aus. Hier ändert sich nichts an deinen Geräten oder deiner Verbindung.</p>
 <p id="org-lights" class="js-only" data-night="Die Arbeitsplatzrechner sind aus. Der Server bleibt an. Nur berechtigte Mitarbeitende können freigegebene Dateien öffnen. Private Dateien bleiben privat." data-day="Schalte am Ende des Tages beide Lichter im Gebäude oben aus."><a href="#h1">Schalte am Ende des Tages beide Lichter im Gebäude oben aus.</a></p>
 </header>
+<div class="org-growth">
+<div>
+<p>Acht Designer teilen sich ein Büro. Könnten sie ihre Entwürfe auf dem übrigen Mini-PC speichern? Prüfe zuerst, ob er die Spitzenlast bewältigt und ob jemand die Dateien vom Vortag wiederherstellen kann.</p>
+<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Ein Büro ausprobieren</button>
+</div>
+<div>
+<p>Inzwischen arbeiten 120 Menschen an drei Standorten. Ein eigener Server könnte gleichzeitige Änderungen verarbeiten. Mit einer lokalen Kopie in jedem Büro könnte das Team auch bei einem Verbindungsausfall weiterarbeiten.</p>
+<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Drei Büros ausprobieren</button>
+</div>
+</div>
 <noscript>
 <article class="org-card">
 <h3>Eine mögliche Konfiguration</h3>
 <p>Ziehe für das größere Team einen eigenen Server in Betracht. Teste gleichzeitige Bearbeitungen und steigenden Speicherbedarf.</p>
 <p>Prüfe für jeden weiteren Standort, ob bei Ausfällen eine lokale Kopie nötig ist. Ein geeigneter Mini-PC könnte sie bereitstellen.</p>
 <p>Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.</p>
-<p>Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf.</p>
-<p>Offline. Das Studio kann seine lokale Kopie öffnen. Die Druckerei sieht neue Änderungen nicht.</p>
-<p>Das Studio hat den Entwurf offline geändert. Auch die Druckerei hat ihre Kopie bearbeitet. Beide Änderungen stehen aus.</p>
+<h3>Zwei Teams, ein Entwurf</h3>
+<p>Fällt im Studio das Internet aus, können beide Teams ihre eigene Kopie weiterbearbeiten. Ist die Verbindung wieder da, müssen sie vielleicht zwei Fassungen vergleichen. Wenn sie beide behalten, können sie entscheiden, welche Änderungen sie zusammenführen.</p>
+<p>Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf.</p>
+<p>Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.</p>
+<p>Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung.</p>
 <p>Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.</p>
 </article>
 </noscript>
-<div id="org-controls" hidden>
+<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
 <div class="org-options">
 <label>Teamgröße
 <select id="org-size" autocomplete="off">
@@ -120,9 +132,15 @@
 <p class="quiet">Prüfe Speicherbedarf, Rechenleistung, Energieverbrauch und erforderliche Verfügbarkeit. Bestimme eine Person, die sich um Zugriffsrechte, Updates und Wiederherstellung kümmert.</p>
 </article>
 <div class="org-card">
+<h3>Zwei Teams, ein Entwurf</h3>
+<p>Fällt im Studio das Internet aus, können beide Teams ihre eigene Kopie weiterbearbeiten. Ist die Verbindung wieder da, müssen sie vielleicht zwei Fassungen vergleichen. Wenn sie beide behalten, können sie entscheiden, welche Änderungen sie zusammenführen.</p>
+<dl id="org-versions" data-state="online">
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Designstudio</dt><dd id="org-local-version">V1</dd></div>
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Technikteam</dt><dd id="org-other-version">V1</dd></div>
+</dl>
 <p id="org-status" role="status" aria-atomic="true" data-state="online"
- data-online="Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf." data-offline="Offline. Das Studio kann seine lokale Kopie öffnen. Die Druckerei sieht neue Änderungen nicht." data-edited="Das Studio hat den Entwurf offline geändert. Auch die Druckerei hat ihre Kopie bearbeitet. Beide Änderungen stehen aus."
- data-synced="Wieder verbunden. Die Kopien stimmen überein. Es standen keine Änderungen aus." data-conflict="Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen." data-resolved="Synchronisierung abgeschlossen. Beide Versionen sind an beiden Standorten verfügbar. Nichts wurde überschrieben.">Verbunden. Das Studio und die Druckerei teilen sich einen Entwurf.</p>
+ data-online="Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf." data-offline="Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht." data-edited="Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung."
+ data-synced="Wieder verbunden. Die Kopien stimmen überein. Es standen keine Änderungen aus." data-conflict="Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen." data-resolved="Synchronisierung abgeschlossen. Beide Versionen sind an beiden Standorten verfügbar. Nichts wurde überschrieben.">Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf.</p>
 <div class="row">
 <button type="button" class="btn" id="org-network" data-connect="Erneut verbinden" data-disconnect="Internetausfall simulieren">Internetausfall simulieren</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Lokalen Entwurf bearbeiten</button>
@@ -131,7 +149,10 @@
 </div>
 </div>
 </div>
-<p class="org-backup">Die Synchronisierung überträgt Änderungen, auch Löschungen. Eine zweite aktive Kopie kann bei einem Ausfall helfen. Eine separate Sicherung bewahrt frühere Versionen. Teste die Wiederherstellung und prüfe die Dateien, bevor du dich auf die Sicherung verlässt.</p>
+<div class="org-backup">
+<h3>Kannst du die Dateien von gestern wiederherstellen?</h3>
+<p>Die Synchronisierung überträgt Änderungen, auch Löschungen. Eine zweite aktive Kopie kann bei einem Ausfall helfen. Eine separate Sicherung bewahrt frühere Versionen. Teste die Wiederherstellung und prüfe die Dateien, bevor du dich auf die Sicherung verlässt.</p>
+</div>
 </div>
 </section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
@@ -230,8 +251,9 @@
 <div class="stick">
 <div class="wrap">
 <header class="say mid">
+<p class="year">Vorschlag, nicht gebaut</p>
 <h2 id="h-road">Umziehen, mit einem Weg zurück</h2>
-<p>Wie können alle beim Wechsel weiterarbeiten?<span class="js-only"> Scrolle oder wähle einen Schritt.</span></p></header>
+<p>Wie wechselt ein ganzes Unternehmen das System, während alle weiterarbeiten?<span class="js-only"> Scrolle oder wische nach oben, um den Wechsel der Teams zu verfolgen. Du kannst auch einen Schritt auswählen.</span></p></header>
 <div class="bridge">
 <div class="before"><b>Alte Computer</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Ansehen</b></li>
@@ -245,10 +267,19 @@
 <p><b>1. Ansehen:</b> Welche Personen, Ordner, Regeln und Programme gibt es? Nichts ändert sich.</p>
 <p><b>2. Testen.</b> Ein Team öffnet Kopien einiger Dateien und prüft, wer sie bearbeiten darf.</p>
 <p><b>3. Umziehen.</b> Kopiere die ausgewählten Ordner für ein Team nach dem anderen. Vergleiche die Dateien und Zugriffsrechte. Die Originale bleiben auf den alten Computern.</p>
-<p><b>4. Fertig.</b> Schlägt eine Prüfung fehl, arbeite auf den alten Computern weiter. Du kannst zurück, bis du in Schritt vier das alte System abschaltest.</p>
+<p><b>4. Fertig.</b> Schlägt eine Prüfung fehl, stoppe den Wechsel. Halte das alte System bereit, bis du die Rückkehr getestet hast.</p>
 <p>Skripte und Programme, die für ein anderes System gemacht sind, ziehen nicht mit um. Manchmal ist eine Webversion oder ein alter Server nötig.</p>
 <p>Passwörter ziehen auch nicht mit um. Eine große Organisation braucht vielleicht jahrelang beide Umgebungen.</p>
-<p class="label plan">Vorschlag, nicht gebaut</p></div></details></div></div></section>
+</div></details></div></div></section>
+
+<section class="chap" aria-labelledby="h-return">
+<div class="wrap">
+<div class="say">
+<h2 id="h-return">Was ist mit Änderungen auf dem neuen Computer?</h2>
+<p>Nimm zu Hause die Tabelle, in der du jeden Monat deine Ausgaben planst. Erstelle eine Sicherung und teste die Wiederherstellung. Öffne dann eine Kopie auf dem neuen Computer. Funktionieren die Formeln noch? Stimmt die Summe?</p>
+<p>Wenn eine Berechnung fehlschlägt, arbeite im Original weiter. Sichere neue Einträge zuerst separat und vergleiche sie mit dem Original. Dort erscheinen sie nicht automatisch.</p>
+<p>Vereinbart im Betrieb, welche Kopie jedes Team bearbeitet. Du kannst nur direkt zurückwechseln, solange das alte System funktioniert und auch die neuesten Änderungen enthält. Nach der Stilllegung hängt die Wiederherstellung von deinen Sicherungen und der nötigen Software ab.</p>
+</div></div></section>
 
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
@@ -321,6 +352,6 @@
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=be0a2e8c" defer></script>
+<script src="/assets/organisation.js?v=60320586" defer></script>
 </body>
 </html>

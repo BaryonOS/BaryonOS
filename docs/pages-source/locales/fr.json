@@ -1553,18 +1553,18 @@
       "status": "ai-verified"
     },
     "org.online": {
-      "text": "En ligne. Le studio et l’imprimerie partagent une même maquette.",
-      "source": "971caf03",
+      "text": "En ligne. Le studio et l’équipe technique partagent un projet.",
+      "source": "637a6fc8",
       "status": "ai-verified"
     },
     "org.offline": {
-      "text": "Hors ligne. Le studio peut ouvrir sa copie locale. L’imprimerie ne voit pas les nouvelles modifications.",
-      "source": "0bf048fc",
+      "text": "Hors ligne. Le studio peut ouvrir sa copie locale. L’équipe technique ne voit pas les nouvelles modifications.",
+      "source": "b01b5d5a",
       "status": "ai-verified"
     },
     "org.edited": {
-      "text": "Le studio a modifié la maquette hors ligne. L’imprimerie a aussi modifié sa copie. Les deux modifications sont en attente.",
-      "source": "449ce499",
+      "text": "Le studio a modifié le projet hors ligne. L’équipe technique a aussi modifié sa copie. Les deux modifications sont en attente.",
+      "source": "4751c549",
       "status": "ai-verified"
     },
     "org.synced": {
@@ -2725,6 +2725,206 @@
     "day.memoryStory": {
       "text": "Mira a vérifié le chiffre. Elle garde son mémoire, mais l’assistant n’a plus besoin de retenir la question.",
       "source": "b9ac3183",
+      "status": "ai-verified"
+    },
+    "horizons.title": {
+      "text": "Un chiffre, trois façons de se faire aider",
+      "source": "1c322eee",
+      "status": "ai-verified"
+    },
+    "horizons.intro": {
+      "text": "Une étudiante vérifie un rapport sur les temps de trajet. Les données sont fictives. Les années indiquent des horizons de recherche et non des dates de sortie.",
+      "source": "c2ce1cbb",
+      "status": "ai-verified"
+    },
+    "horizons.before": {
+      "text": "Examiner une modification avant de l’appliquer",
+      "source": "013d54b3",
+      "status": "ai-verified"
+    },
+    "horizons.report": {
+      "text": "Dans le rapport",
+      "source": "a1a2a0ca",
+      "status": "ai-verified"
+    },
+    "horizons.source": {
+      "text": "Le tableau 3 indique 21 minutes par trajet. La phrase confond l’aller simple et l’aller-retour.",
+      "source": "25ddb4d5",
+      "status": "ai-verified"
+    },
+    "horizons.original": {
+      "text": "L’aller simple dure 42 minutes.",
+      "source": "1e83cf42",
+      "status": "ai-verified"
+    },
+    "horizons.fixed": {
+      "text": "L’aller simple dure 21 minutes.",
+      "source": "a99cc3c9",
+      "status": "ai-verified"
+    },
+    "horizons.alternate": {
+      "text": "L’aller-retour dure 42 minutes.",
+      "source": "0b2d10b3",
+      "status": "ai-verified"
+    },
+    "horizons.proposal": {
+      "text": "Phrase proposée",
+      "source": "5acb3e95",
+      "status": "ai-verified"
+    },
+    "horizons.edit": {
+      "text": "Reformuler",
+      "source": "a92f200f",
+      "status": "ai-verified"
+    },
+    "horizons.apply": {
+      "text": "Utiliser cette phrase",
+      "source": "86101378",
+      "status": "ai-verified"
+    },
+    "horizons.skip": {
+      "text": "Garder l’original",
+      "source": "202a162d",
+      "status": "ai-verified"
+    },
+    "horizons.undo": {
+      "text": "Recommencer",
+      "source": "962e64b7",
+      "status": "ai-verified"
+    },
+    "horizons.kept": {
+      "text": "Vous avez gardé l’original. L’écart demeure.",
+      "source": "f13e56c1",
+      "status": "ai-verified"
+    },
+    "horizons.together": {
+      "text": "Garder la source sous les yeux",
+      "source": "4e82a55d",
+      "status": "ai-verified"
+    },
+    "horizons.question": {
+      "text": "Un camarade vous demande comment vous avez obtenu ce total. Vous pouvez montrer le calcul sans dévoiler vos notes.",
+      "source": "98c72ad4",
+      "status": "ai-verified"
+    },
+    "horizons.table": {
+      "text": "Tableau 3 · minutes",
+      "source": "4ecbf429",
+      "status": "ai-verified"
+    },
+    "horizons.calculation": {
+      "text": "La calculatrice reçoit uniquement",
+      "source": "b9914477",
+      "status": "ai-verified"
+    },
+    "horizons.private": {
+      "text": "Vos notes et la conversation restent en dehors du calcul. Rien n’est envoyé à votre camarade.",
+      "source": "d6734d12",
+      "status": "ai-verified"
+    },
+    "horizons.boundary": {
+      "text": "Quand l’assistant doit-il se retirer ?",
+      "source": "97d51c47",
+      "status": "ai-verified"
+    },
+    "horizons.scope": {
+      "text": "Vous pouvez vérifier vous-même, demander une vérification ou la répéter pendant la révision. Seules cette phrase et les deux durées sont concernées. L’autorisation prend fin dès le début de la discussion.",
+      "source": "7a5affc2",
+      "status": "ai-verified"
+    },
+    "horizons.once": {
+      "text": "Vérifier une fois",
+      "source": "ae918b57",
+      "status": "ai-verified"
+    },
+    "horizons.repeat": {
+      "text": "Vérifier chaque modification",
+      "source": "d5f82eb8",
+      "status": "ai-verified"
+    },
+    "horizons.stop": {
+      "text": "Arrêter la vérification",
+      "source": "43730373",
+      "status": "ai-verified"
+    },
+    "horizons.discuss": {
+      "text": "Commencer la discussion",
+      "source": "86a60d23",
+      "status": "ai-verified"
+    },
+    "horizons.manual": {
+      "text": "Vous vérifiez vous-même. Aucune vérification automatique.",
+      "source": "34fc6c6f",
+      "status": "ai-verified"
+    },
+    "horizons.stopped": {
+      "text": "La discussion a commencé. Les vérifications sont terminées. Le rapport reste ouvert.",
+      "source": "1ffedf21",
+      "status": "ai-verified"
+    },
+    "horizons.again": {
+      "text": "Reprendre la rédaction",
+      "source": "afc22f86",
+      "status": "ai-verified"
+    },
+    "horizons.match": {
+      "text": "Conforme au tableau 3.",
+      "source": "2b42e811",
+      "status": "ai-verified"
+    },
+    "horizons.mismatch": {
+      "text": "Vérifiez la différence entre aller simple et aller-retour.",
+      "source": "f6fa61d9",
+      "status": "ai-verified"
+    },
+    "horizons.count": {
+      "text": "Vérifications effectuées",
+      "source": "6915f6e1",
+      "status": "ai-verified"
+    },
+    "org.firstOffice": {
+      "text": "Huit designers partagent un bureau. Leur mini-PC de réserve pourrait-il héberger les projets communs ? Vérifiez d’abord qu’il tient la charge à l’heure de pointe et que quelqu’un peut restaurer les fichiers de la veille.",
+      "source": "e525ca22",
+      "status": "ai-verified"
+    },
+    "org.threeOffices": {
+      "text": "Le studio compte désormais 120 personnes réparties dans trois bureaux. Un serveur dédié pourrait gérer les modifications simultanées. Une copie locale dans chaque bureau permettrait de continuer à travailler en cas de coupure.",
+      "source": "d1beaf18",
+      "status": "ai-verified"
+    },
+    "org.trySmall": {
+      "text": "Essayer avec un bureau",
+      "source": "ffb257b0",
+      "status": "ai-verified"
+    },
+    "org.tryLarge": {
+      "text": "Essayer avec trois bureaux",
+      "source": "5b3c5860",
+      "status": "ai-verified"
+    },
+    "org.outage": {
+      "text": "Deux équipes, un projet",
+      "source": "e954a411",
+      "status": "ai-verified"
+    },
+    "org.outageStory": {
+      "text": "Si le studio perd sa connexion Internet, chaque équipe peut continuer à modifier sa copie. Au retour de la connexion, il faudra peut-être comparer deux versions différentes. En gardant les deux, les équipes pourront décider quelles modifications réunir.",
+      "source": "473e134d",
+      "status": "ai-verified"
+    },
+    "org.localTeam": {
+      "text": "Studio de design",
+      "source": "0ac90a5a",
+      "status": "ai-verified"
+    },
+    "org.otherTeam": {
+      "text": "Équipe technique",
+      "source": "e172162b",
+      "status": "ai-verified"
+    },
+    "org.restoreTitle": {
+      "text": "Pouvez-vous retrouver les fichiers d’hier ?",
+      "source": "19386b77",
       "status": "ai-verified"
     }
   }

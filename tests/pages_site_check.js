@@ -128,7 +128,8 @@ expect("corrected calendar", visible.textContent, "Personal");
 
 // Only divergent edits should stop the simulated sync and require a choice.
 const office = {};
-for (const id of ["lights", "kit", "sites", "size", "plan", "status", "network", "edit", "keep", "reset", "controls"]) {
+for (const id of ["lights", "kit", "sites", "size", "plan", "status", "network", "edit", "keep", "reset", "controls",
+  "try-small", "try-large", "versions", "local-version", "other-version"]) {
   office[id] = element({ focus() { focused = id; } });
 }
 office.lights.firstElementChild = element();
@@ -159,11 +160,52 @@ office.network.onclick();
 expect("no pending change", [office.status.dataset.state, office.keep.hidden], ["synced", true]);
 office.network.onclick();
 office.edit.onclick();
+expect("separate drafts while offline", [office["local-version"].textContent, office["other-version"].textContent],
+  ["V2a", "V2b"]);
 office.network.onclick();
 expect("conflict needs a choice", [office.status.dataset.state, office.network.hidden, office.keep.hidden, focused],
   ["conflict", true, false, "keep"]);
 office.keep.onclick();
 expect("both copies kept", [office.status.dataset.state, office.network.hidden, focused], ["resolved", false, "network"]);
+
+expect("both versions at each site", [office["local-version"].textContent, office["other-version"].textContent],
+  ["V2a + V2b", "V2a + V2b"]);
+office["try-large"].onclick();
+expect("growth does not reset version history", [office.size.value, office.sites.value, office["local-version"].textContent],
+  ["large", "3", "V2a + V2b"]);
+
+// Revising a suggestion does not change the report. Returning from a
+// discussion must not silently restart the previous permission.
+{
+  const controls = {};
+  for (const id of ["wording", "mode", "result", "count", "edit", "apply", "skip", "undo",
+    "kept", "write", "once", "repeat", "stop", "discuss", "again"]) {
+    controls[id] = element({ focus() {}, parentElement: element() });
+  }
+  controls.wording.textContent = "21";
+  controls.wording.dataset.alternate = "21 + 21";
+  controls.result.dataset = { mismatch: "different", match: "same" };
+  const reports = Array.from({ length: 3 }, () => element({ textContent: "42" }));
+  const root = element({
+    querySelector: key => controls[key.slice(3)],
+    querySelectorAll: key => key === "[data-report]" ? reports : [],
+  });
+  const script = require("path").join(require("path").dirname(process.argv[3]), "horizons.js");
+  new Function("document", require("fs").readFileSync(script, "utf8"))({ getElementById: () => root });
+  const click = (...names) => names.forEach(name => controls[name].onclick());
+  const sentences = () => reports.map(report => report.textContent);
+  click("edit");
+  expect("preview only", sentences(), ["42", "42", "42"]);
+  click("skip", "once", "undo", "edit", "apply");
+  expect("explicit change across views", sentences(), ["21 + 21", "21 + 21", "21 + 21"]);
+  expect("one check only", controls.count.textContent, "1");
+  click("repeat", "write");
+  expect("check while revising", [controls.count.textContent, controls.result.textContent], ["3", "different"]);
+  click("stop", "write");
+  expect("withdraw permission", controls.count.textContent, "3");
+  click("repeat", "discuss", "again", "write");
+  expect("new activity expires permission", [controls.count.textContent, controls.repeat["aria-pressed"]], ["4", "false"]);
+}
 
 // Turning suggestions off must not undo an explicit grouping or move the items.
 {

@@ -79,6 +79,7 @@ GROUPS = {
 INTERACTIVE_TOPICS = {
     "organisation": ("organisations", "second"),
     "xray": ("privacy", "ask"),
+    "horizons": ("future", "local-reply"),
     "day": ("future", "local-reply"),
     "history": ("future", "patterns"),
     "assistant": ("future", "patterns"),

@@ -979,18 +979,18 @@
       "critical": false
     },
     "org.online": {
-      "text": "Connected. The studio and the print shop share one draft.",
-      "context": "Organisations page. Fictional design studio and print shop example.",
+      "text": "Connected. The studio and the engineering team share one draft.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
     },
     "org.offline": {
-      "text": "Offline. The studio can open its local copy. The print shop cannot see new edits.",
-      "context": "Organisations page. Fictional design studio and print shop example.",
+      "text": "Offline. The studio can open its local copy. The engineering team cannot see new edits.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
     },
     "org.edited": {
-      "text": "The studio changed the draft offline. The print shop also edited its copy. Both changes are waiting.",
-      "context": "Organisations page. Fictional design studio and print shop example.",
+      "text": "The studio changed the draft offline. The engineering team also edited its copy. Both changes are waiting.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
     },
     "org.synced": {
@@ -2711,6 +2711,206 @@
     "day.memoryStory": {
       "text": "Mira has checked the figure. Her thesis can stay, but the assistant no longer needs to remember the open question.",
       "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "horizons.title": {
+      "text": "One figure, three ways to get help",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.intro": {
+      "text": "A student is checking a report on travel times. These scenes use fictional data. The years are research horizons, not release dates.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.before": {
+      "text": "Check a change before it happens",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.report": {
+      "text": "In the report",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.source": {
+      "text": "Table 3 gives 21 minutes each way. The sentence confuses a single trip with a round trip.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.original": {
+      "text": "One way takes 42 minutes.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.fixed": {
+      "text": "One way takes 21 minutes.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.alternate": {
+      "text": "The round trip takes 42 minutes.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.proposal": {
+      "text": "Suggested wording",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.edit": {
+      "text": "Change the wording",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.apply": {
+      "text": "Use this sentence",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.skip": {
+      "text": "Keep the original",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.undo": {
+      "text": "Start again",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.kept": {
+      "text": "You kept the original. The discrepancy remains.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.together": {
+      "text": "Keep the source beside your work",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.question": {
+      "text": "A classmate asks where the total came from. You can show the calculation while keeping your notes to yourself.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.table": {
+      "text": "Table 3 · minutes",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.calculation": {
+      "text": "Calculator receives only",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.private": {
+      "text": "Your notes and the conversation stay outside the calculation. Nothing is sent to your classmate.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.boundary": {
+      "text": "When should the assistant step back?",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.scope": {
+      "text": "You decide whether to check by hand, ask for one check or repeat it during revision. Only this sentence and the two travel times are in scope. Starting the discussion ends the permission.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.once": {
+      "text": "Check once",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.repeat": {
+      "text": "Check each edit",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.stop": {
+      "text": "Stop checking",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.discuss": {
+      "text": "Start the discussion",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.manual": {
+      "text": "Manual review. No automatic checks.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.stopped": {
+      "text": "The discussion has started. Checks have stopped. The report stays open.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.again": {
+      "text": "Return to editing",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.match": {
+      "text": "Matches table 3.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.mismatch": {
+      "text": "Check the difference between one way and both ways.",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "horizons.count": {
+      "text": "Checks performed",
+      "context": "Travel time report. Fictional future scenario on this page only.",
+      "critical": false
+    },
+    "org.firstOffice": {
+      "text": "Eight designers share one office. Could their spare mini PC store the shared drafts? First check that it can handle the busiest hour and that someone can restore yesterday’s files.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.threeOffices": {
+      "text": "Now 120 people work across three offices. A dedicated server could handle concurrent edits. A local copy at each branch would let staff keep working if the link went down.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.trySmall": {
+      "text": "Try one office",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.tryLarge": {
+      "text": "Try three offices",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.outage": {
+      "text": "Two teams, one draft",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.outageStory": {
+      "text": "If the studio loses internet access, both teams can keep editing their own copy. When the connection returns, two different versions may need comparing. Keeping both lets the teams decide which changes to combine.",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.localTeam": {
+      "text": "Design studio",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.otherTeam": {
+      "text": "Engineering team",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
+      "critical": false
+    },
+    "org.restoreTitle": {
+      "text": "Can you get yesterday’s files back?",
+      "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
     }
   }

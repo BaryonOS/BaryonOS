@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=12">
-  <link rel="stylesheet" href="/assets/organisation.css?v=c60f77cc">
+  <link rel="stylesheet" href="/assets/organisation.css?v=bd762b10">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Organizaciones","item":"https://baryonos.org/es/docs/organisations/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-organisations">
@@ -77,19 +77,31 @@
 <p>Haz una prueba con un estudio de diseño ficticio. Nada de lo que hagas aquí modifica tus dispositivos ni tu conexión.</p>
 <p id="org-lights" class="js-only" data-night="Los equipos de trabajo están apagados. El servidor sigue encendido. Solo el personal autorizado puede abrir los archivos compartidos. Los archivos privados siguen siendo privados." data-day="Al terminar la jornada, apaga las dos luces del edificio de arriba."><a href="#h1">Al terminar la jornada, apaga las dos luces del edificio de arriba.</a></p>
 </header>
+<div class="org-growth">
+<div>
+<p>Ocho diseñadores comparten una oficina. ¿Podrían guardar los bocetos en el mini PC que les sobra? Comprueba primero si soporta la hora de mayor actividad y si alguien puede recuperar los archivos de ayer.</p>
+<button type="button" class="btn soft" id="org-try-small" aria-controls="org-controls" hidden>Probar con una oficina</button>
+</div>
+<div>
+<p>Ahora trabajan 120 personas en tres oficinas. Un servidor dedicado podría gestionar ediciones simultáneas. Una copia local en cada oficina permitiría seguir trabajando si se corta la conexión.</p>
+<button type="button" class="btn soft" id="org-try-large" aria-controls="org-controls" hidden>Probar con tres oficinas</button>
+</div>
+</div>
 <noscript>
 <article class="org-card">
 <h3>Una posible configuración</h3>
 <p>Para el equipo más grande, considera un servidor dedicado. Prueba las ediciones simultáneas y el aumento de las necesidades de almacenamiento.</p>
 <p>Comprueba si cada sede adicional necesita una copia local en caso de avería. Un mini-PC adecuado podría ofrecer acceso a esa copia.</p>
 <p>Evalúa las necesidades de almacenamiento, potencia de cálculo y disponibilidad, y el consumo de energía. Designa a alguien para gestionar el acceso, las actualizaciones y la recuperación.</p>
-<p>Conectado. El estudio y la imprenta comparten un borrador.</p>
-<p>Sin conexión. El estudio puede abrir su copia local. La imprenta no ve los nuevos cambios.</p>
-<p>El estudio ha modificado el borrador sin conexión. La imprenta también ha editado su copia. Ambos cambios están pendientes.</p>
+<h3>Dos equipos, un boceto</h3>
+<p>Si el estudio pierde la conexión a internet, ambos equipos pueden seguir editando su propia copia. Cuando vuelva la conexión, quizá tengan que comparar dos versiones distintas. Si conservan ambas, podrán decidir qué cambios combinar.</p>
+<p>Conexión activa. El estudio y el equipo técnico comparten un boceto.</p>
+<p>Sin conexión. El estudio puede abrir su copia local. El equipo técnico no ve los nuevos cambios.</p>
+<p>El estudio ha cambiado el boceto sin conexión. El equipo técnico también ha editado su copia. Ambos cambios están pendientes.</p>
 <p>Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas.</p>
 </article>
 </noscript>
-<div id="org-controls" hidden>
+<div id="org-controls" role="group" aria-labelledby="org-plan-title" hidden>
 <div class="org-options">
 <label>Tamaño del equipo
 <select id="org-size" autocomplete="off">
@@ -120,9 +132,15 @@
 <p class="quiet">Evalúa las necesidades de almacenamiento, potencia de cálculo y disponibilidad, y el consumo de energía. Designa a alguien para gestionar el acceso, las actualizaciones y la recuperación.</p>
 </article>
 <div class="org-card">
+<h3>Dos equipos, un boceto</h3>
+<p>Si el estudio pierde la conexión a internet, ambos equipos pueden seguir editando su propia copia. Cuando vuelva la conexión, quizá tengan que comparar dos versiones distintas. Si conservan ambas, podrán decidir qué cambios combinar.</p>
+<dl id="org-versions" data-state="online">
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Estudio de diseño</dt><dd id="org-local-version">V1</dd></div>
+<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Equipo técnico</dt><dd id="org-other-version">V1</dd></div>
+</dl>
 <p id="org-status" role="status" aria-atomic="true" data-state="online"
- data-online="Conectado. El estudio y la imprenta comparten un borrador." data-offline="Sin conexión. El estudio puede abrir su copia local. La imprenta no ve los nuevos cambios." data-edited="El estudio ha modificado el borrador sin conexión. La imprenta también ha editado su copia. Ambos cambios están pendientes."
- data-synced="Conexión restablecida. Las copias coinciden. No había cambios pendientes." data-conflict="Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas." data-resolved="Sincronización completada. Ambas versiones están disponibles en las dos sedes. No se ha sobrescrito nada.">Conectado. El estudio y la imprenta comparten un borrador.</p>
+ data-online="Conexión activa. El estudio y el equipo técnico comparten un boceto." data-offline="Sin conexión. El estudio puede abrir su copia local. El equipo técnico no ve los nuevos cambios." data-edited="El estudio ha cambiado el boceto sin conexión. El equipo técnico también ha editado su copia. Ambos cambios están pendientes."
+ data-synced="Conexión restablecida. Las copias coinciden. No había cambios pendientes." data-conflict="Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas." data-resolved="Sincronización completada. Ambas versiones están disponibles en las dos sedes. No se ha sobrescrito nada.">Conexión activa. El estudio y el equipo técnico comparten un boceto.</p>
 <div class="row">
 <button type="button" class="btn" id="org-network" data-connect="Volver a conectar" data-disconnect="Simular un corte de Internet">Simular un corte de Internet</button>
 <button type="button" class="btn soft" id="org-edit" hidden>Editar el borrador local</button>
@@ -131,7 +149,10 @@
 </div>
 </div>
 </div>
-<p class="org-backup">La sincronización propaga los cambios, incluidas las eliminaciones. Una segunda copia activa puede ayudar en caso de avería. Una copia de seguridad independiente conserva las versiones anteriores. Prueba la restauración y comprueba los archivos antes de confiar en la copia de seguridad.</p>
+<div class="org-backup">
+<h3>¿Puedes recuperar los archivos de ayer?</h3>
+<p>La sincronización propaga los cambios, incluidas las eliminaciones. Una segunda copia activa puede ayudar en caso de avería. Una copia de seguridad independiente conserva las versiones anteriores. Prueba la restauración y comprueba los archivos antes de confiar en la copia de seguridad.</p>
+</div>
 </div>
 </section>
 <section id="second" class="chap wide" aria-labelledby="h-second">
@@ -230,8 +251,9 @@
 <div class="stick">
 <div class="wrap">
 <header class="say mid">
+<p class="year">Propuesta, no construida</p>
 <h2 id="h-road">El traslado, con vuelta atrás</h2>
-<p>¿Cómo puede seguir trabajando todo el mundo durante el cambio?<span class="js-only"> Desplázate o elige un paso.</span></p></header>
+<p>¿Cómo puede cambiar de sistema toda una empresa sin que nadie tenga que dejar de trabajar?<span class="js-only"> Desplázate por la página o desliza el dedo hacia arriba para seguir el cambio de cada equipo. También puedes elegir un paso.</span></p></header>
 <div class="bridge">
 <div class="before"><b>Ordenadores antiguos</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
 <li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Mirar</b></li>
@@ -245,10 +267,19 @@
 <p><b>1. Mirar:</b> ¿qué personas, carpetas, reglas y programas hay? No cambia nada.</p>
 <p><b>2. Probar.</b> Un equipo abre copias de algunos archivos y comprueba quién puede editarlos.</p>
 <p><b>3. Trasladar.</b> Copia las carpetas seleccionadas de un equipo a la vez. Compara los archivos y los permisos. Los originales se quedan en los ordenadores antiguos.</p>
-<p><b>4. Listo.</b> Si falla una comprobación, sigue trabajando en los ordenadores antiguos. Puedes volver atrás hasta que cierres el sistema anterior en el cuarto paso.</p>
+<p><b>4. Listo.</b> Si falla una comprobación, detén la migración. Mantén disponible el sistema anterior hasta que hayas probado la vuelta atrás.</p>
 <p>Los scripts y programas hechos para otro sistema no se trasladan. A veces hace falta una versión web o un servidor antiguo.</p>
 <p>Las contraseñas tampoco se trasladan. Una organización grande quizá necesite ambos entornos durante años.</p>
-<p class="label plan">Propuesta, no construida</p></div></details></div></div></section>
+</div></details></div></div></section>
+
+<section class="chap" aria-labelledby="h-return">
+<div class="wrap">
+<div class="say">
+<h2 id="h-return">¿Y si ya has hecho cambios en el ordenador nuevo?</h2>
+<p>En casa, piensa en el presupuesto que actualizas cada mes. Haz una copia de seguridad y prueba a restaurarla. Después abre una copia en el ordenador nuevo. ¿Siguen funcionando las fórmulas? ¿Cuadra el total?</p>
+<p>Si un cálculo falla, sigue trabajando en el original. Guarda primero los gastos nuevos por separado y compáralos con el original. No aparecerán allí automáticamente.</p>
+<p>En el trabajo, acordad qué copia va a editar cada equipo. Solo puedes volver directamente si el sistema anterior sigue funcionando y contiene los últimos cambios. Una vez retirado, la recuperación depende de las copias de seguridad y de los programas necesarios para abrirlas.</p>
+</div></div></section>
 
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
@@ -321,6 +352,6 @@
 <script type="application/json" id="words">{"count":"Páginas mostradas: #","light":"un punto de luz","lights":"# puntos de luz"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=be0a2e8c" defer></script>
+<script src="/assets/organisation.js?v=60320586" defer></script>
 </body>
 </html>
