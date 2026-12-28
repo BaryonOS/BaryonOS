@@ -39,16 +39,10 @@ impl KeyboardReport {
             3 => Some(KeyboardStatus::Undefined),
             _ => None,
         });
-        if status.is_none() {
-            for (index, key) in keys.iter().enumerate() {
-                if *key != 0 && keys[..index].contains(key) {
-                    return Err(Error::DuplicateKey(*key));
-                }
-            }
-        }
-        // HID 1.11 section 8.3 excludes modifier usages from the key array.
-        for key in keys {
-            if (0xe0..=0xe7).contains(&key) {
+        // A status in one slot cannot excuse a duplicate key in the others.
+        // HID 1.11 section 8.3 excludes modifiers from the array altogether.
+        for (index, &key) in keys.iter().enumerate() {
+            if (0xe0..=0xe7).contains(&key) || (key >= 4 && keys[..index].contains(&key)) {
                 return Err(Error::DuplicateKey(key));
             }
         }
@@ -106,10 +100,16 @@ impl KeyboardState {
         }
     }
 
-    /// Malformed reports leave state unchanged. A keyboard-reported error
-    /// preserves the last known key set but still updates modifiers (App. C).
+    /// Keyboard status preserves the last known key set. A partial rollover
+    /// also preserves modifiers. A parse error leaves all state unchanged.
     pub fn update(&mut self, bytes: &[u8]) -> Result<KeyboardChanges, Error> {
-        let report = KeyboardReport::parse(bytes)?;
+        let mut report = KeyboardReport::parse(bytes)?;
+        // HID 1.11 Appendix F requires rollover in every array slot. Keep
+        // reporting the status, but never take modifier edges from a torn array.
+        let keys = &bytes[2..];
+        if report.keys.is_err() && keys.contains(&1) && keys != [1; 6] {
+            report.modifiers = self.modifiers;
+        }
         Ok(self.apply(report))
     }
 

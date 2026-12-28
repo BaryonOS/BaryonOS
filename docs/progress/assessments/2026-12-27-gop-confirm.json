@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "ab6a86a51c53f0e240f7ee8a8a58e4e9f1e4e32a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-gop-confirm",
+  "task": "Verify the active GOP resolution after the mode switch",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The loader compares the active resolution with the selected preference and uses the shared mode definitions on both wire formats. Host tests and an ordinary KVM display probe passed. No firmware mismatch was injected into a physical machine."
+}

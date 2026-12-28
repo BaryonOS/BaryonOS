@@ -38,6 +38,59 @@ pub enum Error {
     ReservedDetection,
 }
 
+/// Negotiated SATA generation, not a transfer-rate measurement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Speed {
+    Gen1,
+    Gen2,
+    Gen3,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Power {
+    Active,
+    Partial,
+    Slumber,
+    DevSleep,
+}
+
+/// Fields from one PxSSTS sample. Neither link nor power proves disk readiness.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortStatus {
+    pub link: Link,
+    pub speed: Option<Speed>,
+    pub power: Option<Power>,
+}
+
+/// Read the same ports as [`probe`] under the same BAR5 and ordering contract.
+/// An absent entry is an unimplemented port. Report speed and power only on
+/// established links and leave unknown or reserved fields unset independently.
+pub fn probe_ports(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<[Option<PortStatus>; 32], Error> {
+    let mut ports = [None; 32];
+    scan(device, mapped_bytes, read, |index, link, status| {
+        // AHCI 1.3.1 section 3.3.10, SPD and IPM.
+        let speed = match (link, (status >> 4) & 0xf) {
+            (Link::Established, 1) => Some(Speed::Gen1),
+            (Link::Established, 2) => Some(Speed::Gen2),
+            (Link::Established, 3) => Some(Speed::Gen3),
+            _ => None,
+        };
+        let power = match (link, (status >> 8) & 0xf) {
+            (Link::Established, 1) => Some(Power::Active),
+            (Link::Established, 2) => Some(Power::Partial),
+            (Link::Established, 6) => Some(Power::Slumber),
+            (Link::Established, 8) => Some(Power::DevSleep),
+            _ => None,
+        };
+        ports[index] = Some(PortStatus { link, speed, power });
+    })?;
+    Ok(ports)
+}
+
 /// Sample the implemented links without changing controller state.
 ///
 /// The caller binds BAR5 to this function, keeps its device mapping valid for
@@ -48,8 +101,21 @@ pub enum Error {
 pub fn probe(
     device: &PciDeviceDescriptor,
     mapped_bytes: u64,
-    mut read: impl FnMut(u32) -> Option<u32>,
+    read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<Snapshot, Error> {
+    let mut ports = [None; 32];
+    let implemented = scan(device, mapped_bytes, read, |index, link, _| {
+        ports[index] = Some(link);
+    })?;
+    Ok(Snapshot { implemented, ports })
+}
+
+fn scan(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    mut read: impl FnMut(u32) -> Option<u32>,
+    mut record: impl FnMut(usize, Link, u32),
+) -> Result<u32, Error> {
     if matches!(device.vendor_id, 0 | u16::MAX)
         || (device.class, device.subclass, device.programming_interface) != (0x01, 0x06, 0x01)
     {
@@ -79,20 +145,21 @@ pub fn probe(
         return Err(Error::InvalidPorts);
     }
 
-    let mut ports = [None; 32];
-    for (index, link) in ports.iter_mut().enumerate() {
+    for index in 0..32 {
         if implemented & (1 << index) == 0 {
             continue;
         }
         let ssts = 0x100 + 0x80 * index as u32 + 0x28;
-        *link = Some(match register(ssts)? & 0x0f {
+        let status = register(ssts)?;
+        let link = match status & 0x0f {
             0 => Link::NoDevice,
             1 => Link::PresentNoLink,
             3 => Link::Established,
             4 => Link::Offline,
             _ => return Err(Error::ReservedDetection),
-        });
+        };
+        record(index, link, status);
     }
     register(GHC)?;
-    Ok(Snapshot { implemented, ports })
+    Ok(implemented)
 }

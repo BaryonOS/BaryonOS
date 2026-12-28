@@ -639,6 +639,19 @@ class MergeGroupTests(TestCase):
         first_label = min(i for i, url in enumerate(calls) if url.endswith("/labels"))
         self.assertGreater(first_label, last_poll)
 
+    def test_predecessor_hold_short_wait_is_bounded_and_still_reads_labels_last(self):
+        waiting = runs("completed", "completed", "in_progress")
+        fast = merge_hold.AHEAD_FAST_POLLS
+        short, normal = merge_hold.TAIL_POLL_SECONDS, merge_hold.POLL_SECONDS
+        self.assertEqual((fast, short, normal), (4, 15, 60))
+        for polls, seconds in (([waiting], short), ([waiting] * (fast + 2), fast * short + 2 * normal),
+                               ([{"check_runs": []}], normal)):
+            with self.subTest(seconds=seconds):
+                code, out, calls = self.run_group(self.QUEUE, ahead=polls + [DONE])
+                self.assertEqual(code, 0, out)
+                self.assertEqual((calls.count("sleep"), self.clock[0]), (len(polls), seconds))
+                self.assertLabelsReadAfterWait(calls)
+
     def test_waits_for_the_entry_ahead_before_reading_labels(self):
         # PR 7 ahead still runs merge-hold; a hold set on PR 8 meanwhile is seen.
         def add_hold(labels, comments, nodes):
@@ -1716,7 +1729,8 @@ class MergeGroupTests(TestCase):
                                                               E: listed})
                 self.assertEqual(code, 1, out)
                 self.assertIn(f"required checks did not complete in time: ['merge-hold on {E}']", out)
-                self.assertEqual(calls.count("sleep"), 77)
+                # Four 15 s waits replace the first minute. The deadline must not move.
+                self.assertEqual((calls.count("sleep"), self.clock[0]), (80, 77 * 60))
                 self.assertFalse([url for url in calls if url.endswith("/labels")
                                   or f"head_sha={E}&event=merge_group" in url])
 

@@ -897,9 +897,12 @@ fn a_free_map_that_disagrees_is_counted_again() {
             disk.durable.insert(at, *bytes);
         }
     }
+    let before = disk.changes;
     let mut store = open(&mut disk);
-    assert_eq!(store.health(), Health::Good, "nobody can see it");
     let changes = disk.changes;
+    assert_eq!(changes, before + 1, "only the flush on writable open");
+    assert!(disk.pending.is_empty());
+    assert_eq!(store.health(), Health::Damaged);
     let refused = save(&mut store, &mut disk, 0, 3, b"new");
     assert_eq!((refused, disk.changes), (Err(Status::Corrupt), changes));
     repair(&mut store, &mut disk).unwrap();
@@ -1666,11 +1669,11 @@ fn the_mark_of_the_installer_is_enough_for_a_new_volume() {
     assert_eq!(open(&mut disk).health(), Health::Good);
 }
 
-fn scattered(pages: u32) -> (Store, Sparse) {
+fn scattered(pages: u32, available: u32) -> (Store, Sparse) {
     let sectors = u64::from(pages + 3) * u64::from(BLOCKS_PER_PAGE) * 8;
     let mut disk = Sparse::default();
     let store = create_with(&mut disk, sectors, VOLUME).unwrap();
-    // As after many saves and removals: four free blocks under each of the first pages.
+    // As after many saves and removals: a few free blocks under each of the first pages.
     let mut old = *store.table();
     old.root.free = pages;
     let (generation, mut clocks) = (old.generation + 1, old.clocks);
@@ -1678,7 +1681,7 @@ fn scattered(pages: u32) -> (Store, Sparse) {
     for free in 0..pages {
         let mut map = [0; CHUNK];
         let first = free * BLOCKS_PER_PAGE;
-        (first + 4..first + BLOCKS_PER_PAGE).for_each(|block| mark(&mut map, block, true));
+        (first + available..first + BLOCKS_PER_PAGE).for_each(|block| mark(&mut map, block, true));
         let number = store.layout().record_pages() + free;
         seal(&mut map, Kind::Free, number, generation, &VOLUME);
         for second in [false, true] {
@@ -1701,8 +1704,61 @@ fn scattered(pages: u32) -> (Store, Sparse) {
 }
 
 #[test]
+fn failed_bitmap_load_cannot_reuse_the_previous_pages_cache_entry() {
+    struct Fault {
+        disk: Sparse,
+        first: u64,
+        second: u64,
+        armed: bool,
+        failures: u8,
+    }
+    impl volume_core::Disk for Fault {
+        fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+            self.armed |= sector == self.first;
+            // Both attempts replace the first sector of the cached bitmap before failing.
+            if self.armed && sector == self.second + 1 && self.failures < 2 {
+                self.failures += 1;
+                return Err(Status::Io);
+            }
+            self.disk.read(sector, out)
+        }
+        fn write(&mut self, _: u64, _: &[u8; SECTOR]) -> Result<(), Status> {
+            panic!("read-only mount")
+        }
+        fn flush(&mut self) -> Result<(), Status> {
+            panic!("read-only mount")
+        }
+    }
+
+    // In record order, documents 0 and 2 use the first bitmap. The map block
+    // of document 1 lies under the second. Its commit lists both bitmaps.
+    let (mut store, mut disk) = scattered(1, 6);
+    for id in [0, 2] {
+        save(&mut store, &mut disk, id, 0, b"x").unwrap();
+    }
+    save(&mut store, &mut disk, 1, 0, &[1; 6 * CHUNK]).unwrap();
+    let free = store.layout().record_pages();
+    let root = &store.table().root;
+    assert_eq!(root.free, 2);
+    assert!((free..free + 2).all(|page| root.listed(page).is_some()));
+    let sectors = root.sectors;
+    let mut fault = Fault {
+        disk,
+        first: place_now(&store, free),
+        second: place_now(&store, free + 1),
+        armed: false,
+        failures: 0,
+    };
+    store.open(&mut fault, sectors, true).unwrap();
+    assert_eq!(fault.failures, 2);
+    assert_eq!(store.health(), Health::Damaged);
+    store.open(&mut fault.disk, sectors, true).unwrap();
+    assert_eq!(store.health(), Health::Good);
+}
+
+#[test]
 fn losing_a_version_in_a_later_window_releases_its_earlier_blocks() {
-    let (mut store, mut disk) = scattered(1);
+    let (mut store, mut disk) = scattered(1, 4);
     save(&mut store, &mut disk, 0, 0, &[1; 6 * CHUNK]).unwrap();
     save(&mut store, &mut disk, 32, 0, b"").unwrap();
     // A stale free map lets the next document reuse two blocks in the second window.
@@ -1734,7 +1790,7 @@ fn losing_a_version_in_a_later_window_releases_its_earlier_blocks() {
 /// The free blocks at the start lie under more map pages than one commit can write.
 #[test]
 fn scattered_free_blocks_at_the_start_do_not_make_an_empty_volume_full() {
-    let (mut store, mut disk) = scattered(60);
+    let (mut store, mut disk) = scattered(60, 4);
     // Three versions stay and a fourth pushes one out, each as large as a save can be.
     for revision in 0..4 {
         let text = content(revision, ONE_COMMIT);

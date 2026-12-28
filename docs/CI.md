@@ -211,6 +211,17 @@ and M6c host tests from PR #249 remain included. New configuration regression
 tests guard runner selection, restricted permissions, pinned Action SHAs,
 required gates and preservation of the combined component checks.
 
+Within `host-quality`, the root Rust checks overlap the Python lanes on one runner.
+Python stays in the foreground with a 15-minute timeout. Both exit statuses must
+be zero. Cargo may reuse downloaded registry entries across lockfile changes.
+Build outputs retain their manifest-specific keys. Coverage still runs on all events.
+
+The component matrix groups suites with the same toolchain, features and scalar
+build requirements. A change to any member selects the group. During the transition
+from catalogue revision 58, a base plan that requests an old check name also
+runs that manifest separately. Once the base requests the groups, the extra
+executions disappear. The full component matrix then has ten entries.
+
 On pull requests and merge groups, `host-quality` also checks the licences of
 every Rust workspace whose `Cargo.lock` or a `Cargo.toml` inside it changed against the approved set in
 `deny.toml` (`tools/deny_licences.py`). A change to `deny.toml` or to that tool

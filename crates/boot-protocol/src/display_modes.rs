@@ -40,10 +40,30 @@ pub fn gop_mode_rank(
     mode_rank(preferences, width, height)
 }
 
+/// SetMode must activate the queried resolution, even when the profile allows
+/// several sizes. The active stride is checked separately by FramebufferInfo.
+pub fn matches_selected_mode(
+    preferences: &[(u32, u32)],
+    rank: usize,
+    width: u32,
+    height: u32,
+) -> bool {
+    preferences.get(rank) == Some(&(width, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::graphics::MAX_FRAMEBUFFER;
+
+    #[test]
+    fn active_resolution_must_match_the_selected_fallback() {
+        let rank = gop_mode_rank(&PRODUCT_MODES, 1280, 720, 1344).unwrap();
+        assert!(matches_selected_mode(&PRODUCT_MODES, rank, 1280, 720));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 800, 600));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 1920, 1080));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 1366, 768));
+    }
 
     #[test]
     fn unusable_stride_does_not_hide_a_working_mode() {
