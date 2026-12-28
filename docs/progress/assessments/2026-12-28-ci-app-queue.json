@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "dbaa8fd1720437b940a723c193a4379e0468f8f6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-queue-selection-28",
+  "task": "Require matching queue plans before leaving out an unaffected app package job.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Queue selection does not change product acceptance."
+}

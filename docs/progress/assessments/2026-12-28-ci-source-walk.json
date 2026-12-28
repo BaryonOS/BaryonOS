@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "f73474e78cbbbf40df353e88136873addef6148b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-source-walk-28",
+  "task": "Prune excluded directories during source fingerprinting in native gates.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host traversal efficiency does not establish native acceptance."
+}

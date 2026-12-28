@@ -21,6 +21,7 @@ struct Usb {
     speed: u32,
     device: [u8; 8],
     configuration: Vec<u8>,
+    short_header: Option<[u8; 9]>,
     /// Request and completion code: that request fails once for each entry. With code
     /// `SILENT` it is never answered.
     faults: Vec<(u8, u8)>,
@@ -41,6 +42,7 @@ fn usb(speed: u32, packet: u8, interfaces: &[Vec<u8>]) -> Usb {
         speed,
         device: [18, 1, 0, 2, 0, 0, 0, packet],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -65,6 +67,7 @@ fn hub(speed: u32) -> Usb {
         speed,
         device: [18, 1, 0, 2, 9, 0, 0, 64],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -108,6 +111,7 @@ struct Slot {
 }
 
 struct World {
+    forbid_writes: bool,
     registers: Vec<u32>,
     dma_pages: Vec<usize>,
     memory: Vec<[u32; PAGE_BYTES / 4]>,
@@ -119,6 +123,9 @@ struct World {
     race: usize,
     /// What a hub says about its number of ports.
     hub_count: u8,
+    /// Change the enabled port reply without changing the simulated wire.
+    reset_reply_xor: u32,
+    reset_reply_seen: bool,
     /// Bytes of a port status that arrive.
     status_bytes: usize,
     /// When a hub turned its last port on.
@@ -276,7 +283,12 @@ impl World {
             (0xa3, 0, _) => {
                 let ready = self.hub_power[&hub] + 150;
                 assert!(self.clock >= ready, "the power is not good yet");
-                let state = state.map_or(0, |state| *state).to_le_bytes();
+                let mut status = state.map_or(0, |state| *state);
+                if status & 2 != 0 {
+                    self.reset_reply_seen = true;
+                    status ^= self.reset_reply_xor;
+                }
+                let state = status.to_le_bytes();
                 return state[..self.status_bytes].to_vec();
             }
             (0x23, 3, 8) => {
@@ -448,6 +460,7 @@ impl World {
                     None => code = 4,
                 }
                 if let Some((hub, _)) = parent(state.port) {
+                    assert_eq!(self.reset_reply_xor & 1, 0, "address after disconnect");
                     let enabled = |port: &u32| port & 0x13 == 3;
                     if !self.hub_ports.get(&state.port).is_some_and(enabled) {
                         code = 4;
@@ -541,6 +554,9 @@ impl World {
                     let bytes = match setup[3] {
                         _ if setup[0] & 0x60 != 0 => self.hub_answer(state.port, setup),
                         1 => device.device.to_vec(),
+                        2 if length == 9 => device
+                            .short_header
+                            .map_or_else(|| device.configuration.clone(), |header| header.to_vec()),
                         _ => device.configuration.clone(),
                     };
                     let sent = bytes.len().min(length);
@@ -667,6 +683,7 @@ impl Model {
             set(port_register(port) * 4, &[1 << 9]);
         }
         Self(Rc::new(RefCell::new(World {
+            forbid_writes: false,
             registers,
             dma_pages: (0..40).collect(),
             memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 40],
@@ -675,6 +692,8 @@ impl Model {
             hub_resets: Vec::new(),
             race: 0,
             hub_count: HUB_PORTS as u8,
+            reset_reply_xor: 0,
+            reset_reply_seen: false,
             status_bytes: 4,
             hub_power: BTreeMap::new(),
             endless: 0,
@@ -713,6 +732,7 @@ impl Access for Model {
         self.set(|world| world.disturb(world.registers[offset as usize / 4]))
     }
     fn write32(&mut self, offset: u64, value: u32) {
+        assert!(!self.0.borrow().forbid_writes);
         assert!(offset.is_multiple_of(4) && offset < REGISTERS as u64);
         self.set(|world| world.write(offset as usize, value));
     }
@@ -728,6 +748,7 @@ impl Access for Model {
         self.set(|world| world.disturb(world.memory[page][offset / 4]))
     }
     fn store32(&mut self, page: usize, offset: usize, value: u32) {
+        assert!(!self.0.borrow().forbid_writes);
         assert!(offset.is_multiple_of(4));
         self.set(|world| world.memory[page][offset / 4] = value);
     }
@@ -986,6 +1007,53 @@ fn append_usb2(world: &mut World, first: u8, count: u8) {
     registers[USB2 + 8 + 2] = u32::from(count) << 8 | u32::from(first);
 }
 
+fn usb2_with_speed(world: &mut World, count: u32) {
+    let r = &mut world.registers;
+    r.copy_within(USB2..USB2 + 4, USB2 + 5);
+    r[USB2 + 7] = 1 << 8 | 4;
+    r[USB2] |= 5 << 8;
+    r[USB2 + 2] = count << 28 | 1 << 8 | 3;
+    r[USB2 + 4] = 480 << 16 | 2 << 4 | 3;
+}
+
+#[test]
+fn protocol_speed_table_fits_exactly_before_next_header() {
+    let model = Model::new();
+    model.set(|w| usb2_with_speed(w, 1));
+    assert!(Takeover::start(&mut model.clone(), 0).is_ok());
+    assert!(Controller::start(model, 7, 0).is_ok());
+}
+
+fn speed_table_refused(change: fn(&mut World)) {
+    let model = Model::new();
+    model.set(|w| {
+        change(w);
+        w.forbid_writes = true;
+    });
+    let controller = Controller::start(model.clone(), 7, 0);
+    let takeover = Takeover::start(&mut model.clone(), 0);
+    assert!(matches!(controller, Err(Error::Unsupported)));
+    assert!(matches!(takeover, Err(Error::Unsupported)));
+}
+
+#[test]
+fn protocol_speed_table_cannot_cover_next_header() {
+    speed_table_refused(|w| usb2_with_speed(w, 2));
+}
+
+#[test]
+fn protocol_speed_table_cannot_cross_mapping_end() {
+    speed_table_refused(|w| {
+        // Legacy support followed by exactly the four fixed protocol words.
+        let legacy = REGISTERS / 4 - 6;
+        let r = &mut w.registers;
+        r[0x10 / 4] = (legacy as u32) << 16 | 5;
+        r[legacy] = 1 << 16 | 2 << 8 | 1;
+        r.copy_within(USB2..USB2 + 4, legacy + 2);
+        r[legacy + 4] |= 1 << 28;
+    });
+}
+
 #[test]
 fn disjoint_usb2_ranges_each_admit_a_keyboard() {
     for port in [3, 4] {
@@ -1173,6 +1241,48 @@ fn a_device_gets_three_attempts_and_a_new_chance_when_it_is_plugged_in_again() {
     run.events(1);
     run.model.set(|world| world.plug(3, keyboard()));
     run.ready();
+}
+
+fn reject_changed_configuration_header(index: usize) {
+    let mut device = keyboard();
+    let mut header: [u8; 9] = device.configuration[..9].try_into().unwrap();
+    header[index] += 1;
+    device.short_header = Some(header);
+    let events = Run::with(3, device).events(5_000);
+    let reason = Reason::Descriptor;
+    assert_eq!(events, [Event::Refused { port: 3, reason }]);
+}
+
+#[test]
+fn configuration_header_must_keep_its_configuration_value() {
+    reject_changed_configuration_header(5);
+}
+
+#[test]
+fn configuration_header_cannot_shrink_a_valid_second_reply() {
+    reject_changed_configuration_header(2);
+}
+
+#[test]
+fn device_descriptor_length_must_cover_the_standard_fields() {
+    for length in [8, 17] {
+        let mut device = keyboard();
+        device.device[0] = length;
+        let events = Run::with(3, device).events(5_000);
+        let reason = Reason::Descriptor;
+        assert_eq!(
+            events,
+            [Event::Refused { port: 3, reason }],
+            "bLength={length}"
+        );
+    }
+}
+
+#[test]
+fn device_descriptor_length_may_include_extensions() {
+    let mut device = keyboard();
+    device.device[0] = 19;
+    Run::with(3, device).ready();
 }
 
 #[test]
@@ -1402,6 +1512,81 @@ fn removed(events: &[Event]) -> usize {
 fn ready(events: &[Event]) -> usize {
     let ready = |event: &&Event| matches!(event, Event::Ready(_));
     events.iter().filter(ready).count()
+}
+
+fn hub_reset_keyboard(mask: u32) -> Run {
+    let model = Model::new();
+    model.set(|w| {
+        w.reset_reply_xor = mask;
+        w.plug(3, hub(3));
+        w.plug(behind(3, 1), keyboard());
+    });
+    Run::new(model)
+}
+
+#[test]
+fn hub_reset_low_speed_takes_priority_over_high_speed() {
+    let mut run = hub_reset_keyboard(1 << 10);
+    assert_eq!(ready(&run.events(3000)), 1);
+    assert!(run.model.set(|w| w.report(behind(3, 1), 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn hub_reset_enabled_without_connection_never_addresses_the_child() {
+    let mut run = hub_reset_keyboard(1);
+    assert_eq!(ready(&run.events(3000)), 0);
+    assert!(run.model.set(|w| w.reset_reply_seen));
+}
+
+fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {
+    let model = Model::new();
+    let child = behind(3, 1);
+    model.set(|w| {
+        let mut device = hub(speed);
+        let config = &mut device.configuration;
+        config[22..24].copy_from_slice(&packet.to_le_bytes());
+        config[5] = value;
+        config.extend_from_slice(tail);
+        config[2] = u8::try_from(config.len()).unwrap();
+        w.plug(3, device);
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let events = run.events(3000);
+    if accepted {
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+    } else {
+        let reason = Reason::Descriptor;
+        assert_eq!(events, [Event::Refused { port: 3, reason }]);
+    }
+}
+
+#[test]
+fn hub_configuration_limits_packets_by_speed() {
+    hub_configuration(1, 64, 1, &[], true);
+    hub_configuration(3, 1024, 1, &[], true);
+    hub_configuration(3, 1025, 1, &[], false);
+    hub_configuration(1, 65, 1, &[], false);
+}
+
+#[test]
+fn hub_configuration_zero_cannot_enable_a_hub() {
+    hub_configuration(3, 1, 0, &[], false);
+}
+
+#[test]
+fn hub_configuration_checks_the_tail_but_keeps_alternate_zero() {
+    let alternate = [9, 4, 0, 1, 1, 9, 0, 0, 0, 7, 5, 0x82, 3, 1, 0, 12];
+    hub_configuration(3, 1, 1, &alternate, true);
+    hub_configuration(3, 1, 1, &[9, 4], false);
+    hub_configuration(3, 1, 1, &alternate[..9], false);
+    hub_configuration(3, 1, 1, &alternate[9..], false);
+    let mut duplicate = alternate;
+    duplicate[3] = 0;
+    hub_configuration(3, 1, 1, &duplicate, false);
 }
 
 #[test]

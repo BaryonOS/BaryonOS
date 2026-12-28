@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "ebd1074f555f9722a67ec7c209808d687f887173",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-native-d",
+  "task": "Distinguish focus from selection in the native Help list",
+  "previous_score": 49,
+  "summary": "FR-A10 and Horizon 1.6 focus return. All 32 host tests passed, including three appearance modes. The KVM app probe passed with raw exit 33. A separate native five-app desktop trial opened Diagnostics through Search, opened the second topic and returned to the same focused list with zero changed pixels. No installation, physical display or complete accessibility acceptance. No score change."
+}

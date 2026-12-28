@@ -66,6 +66,38 @@ class Gate(unittest.TestCase):
             self.assertEqual(main(["--package", str(package)]), 0)  # report-only
             self.assertEqual(main(["--package", str(package), "--enforce"]), 1)
 
+    def test_worktree_directory_record_retains_its_separator(self):
+        for leaf in ("src", "tools", "kernel"):
+            directory = "/".join(("worktrees", "fixture-user", leaf, ""))
+            with self.subTest(leaf=leaf):
+                package = self.package({directory: b"", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+                findings = check_package(package)
+                self.assertEqual([item["rule"] for item in findings], ["R-2"])
+                self.assertEqual(findings[0]["where"], "[redacted build path]")
+
+    def test_host_paths_in_names_fail_even_with_clean_contents(self):
+        for prefix, user in (("home", "fixture-user"), ("assets/Users", "fixture-user"), ("home", "équipe"),
+                             ("profiles/uSeRs", "fixture-user"), ("worktrees", "équipe")):
+            name = "/".join((prefix, user, "tools/file"))
+            with self.subTest(name=name):
+                esp = self.tree({name: b"clean"})
+                package = self.package({name: b"clean", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+                for findings in (check_esp(esp), check_package(package)):
+                    self.assertEqual([item["rule"] for item in findings], ["R-2"])
+                    self.assertNotIn(name, str(findings))
+
+    def test_host_names_are_private_in_all_reports_including_directory_entries(self):
+        windows = "\\".join(("C:", "users", "fixture-user", "app.efi"))
+        directory = "/".join(("home", "fixture-user", "cache", ""))
+        package = self.package({windows: b".debug_info", directory: b"",
+                                "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
+        rules = [item["rule"] for item in check_package(package)]
+        self.assertCountEqual(rules, ["scan", "R-1", "R-2", "R-2"])
+        for options, status in (([], 0), (["--json", "--enforce"], 1)):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(main(["--package", str(package), *options]), status)
+            self.assertNotIn("fixture-user", output.getvalue())
+
     def test_unsafe_member_names_are_findings(self):
         package = self.package({"../escape.txt": b"x", "THIRD-PARTY-NOTICES.txt": CLEAN_NOTICES.encode()})
         self.assertEqual(check_package(package), [{"rule": "scan", "where": "../escape.txt",

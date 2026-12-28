@@ -3553,6 +3553,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
         };
+        // Opening Settings from Search clears the query. Keep only the control identity.
+        let matched = match target {
+            SettingTarget::Category(index) => settings::matched_control(index, self.query()),
+            _ => None,
+        };
         if self.page == Page::Search {
             if !target.is_navigation() {
                 return Command::None;
@@ -3564,7 +3569,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::Category(index) => {
                 self.settings.select(index);
                 self.clear_query();
-                self.focus = settings::category_focus(index);
+                self.focus = matched
+                    .and_then(|target| self.settings.control_focus(target, self.settings_view()))
+                    .unwrap_or_else(|| settings::category_focus(index));
                 self.set_settings_notice("");
             }
             SettingTarget::About => {

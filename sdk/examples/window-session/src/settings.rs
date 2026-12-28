@@ -437,10 +437,12 @@ fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
     )
 }
 fn category_matches(index: usize, query: &str) -> bool {
-    // Match either language by stable category index. Display only the active locale.
+    // Keep the built-in names searchable when a language file supplies the visible text.
     const EN: [(&str, Icon); 11] = categories(&ENGLISH);
     const NL: [(&str, Icon); 11] = categories(&DUTCH);
-    matches(EN[index].0, query) || matches(NL[index].0, query)
+    matches(EN[index].0, query)
+        || matches(NL[index].0, query)
+        || matches(categories(&UI)[index].0, query)
 }
 /// Match the name of an action, independent of its current value.
 fn name_matches(label: &str, query: &str) -> bool {
@@ -480,31 +482,45 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         synonym_matches(index, query) && !named_matches(query).any(|named| named == index)
     }))
 }
+/// Resolve a name to the same control for navigation and keyboard focus.
+pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
+    if category_matches(category, query) {
+        return None;
+    }
+    [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
+        let actions: &[_] = match category {
+            DISPLAY => &[
+                (Target::BlankTimer, labels.blank_never),
+                (Target::LockTimer, labels.lock_5),
+                (Target::TextSize, labels.text_size_100),
+            ],
+            ACCESSIBILITY => {
+                if [labels.dark, labels.light, labels.contrast]
+                    .into_iter()
+                    .any(|label| matches(label, query))
+                {
+                    return Some(Target::Theme);
+                }
+                &[
+                    (Target::Motion, labels.reduce),
+                    (Target::PointerSize, labels.pointer_standard),
+                    (Target::KeepPointer, labels.keep_pointer),
+                    (Target::PrimaryButton, labels.primary_left),
+                    (Target::StickyKeys, labels.sticky_keys),
+                ]
+            }
+            _ => return None,
+        };
+        actions
+            .iter()
+            .find_map(|&(target, name)| name_matches(name, query).then_some(target))
+    })
+}
+
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
-    let extra_display = !category_matches(DISPLAY, query)
-        && [&ENGLISH, &DUTCH]
-            .into_iter()
-            .flat_map(|labels| [labels.blank_never, labels.lock_5])
-            .any(|label| name_matches(label, query));
-    let extra_accessibility = !category_matches(ACCESSIBILITY, query)
-        && [&ENGLISH, &DUTCH].into_iter().any(|labels| {
-            // Search the action, independent of the current toggle or size.
-            let theme_matches = [labels.dark, labels.light, labels.contrast]
-                .into_iter()
-                .map(|label| label.split_once(" · ").map_or(label, |(_, name)| name))
-                .any(|name| matches(name, query));
-            theme_matches
-                || [
-                    labels.reduce,
-                    labels.pointer_standard,
-                    labels.keep_pointer,
-                    labels.primary_left,
-                    labels.sticky_keys,
-                ]
-                .into_iter()
-                .any(|label| name_matches(label, query))
-        });
+    let extra_display = matched_control(DISPLAY, query).is_some();
+    let extra_accessibility = matched_control(ACCESSIBILITY, query).is_some();
     (0..CATEGORIES)
         .map(move |row| {
             if query.is_empty() {
@@ -533,6 +549,8 @@ fn about_matches(query: &str) -> bool {
         DUTCH.about,
         ENGLISH.about_alias,
         DUTCH.about_alias,
+        UI.about,
+        UI.about_alias,
     ]
     .into_iter()
     .any(|label| matches(label, query))
@@ -1033,6 +1051,11 @@ impl Settings {
             end = y + height as i32;
             Rect::new(first.x, y, first.width, height)
         })
+    }
+    pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
+        self.items(false, view)
+            .position(|item| item == target)
+            .map(|row| 1 + navigation_targets(view.query).count() + row)
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
@@ -1606,6 +1629,13 @@ impl Client {
         .with_right_primary(input.right_primary)
         .with_sticky_keys(input.sticky_keys)
         .with_timers(timers);
+        // A binary control cannot distinguish Reduced from None. Preserve
+        // the confirmed profile unless the user toggled that control.
+        let desired = if reduced_motion == committed.reduced_motion() {
+            desired.with_motion(committed.motion())
+        } else {
+            desired
+        };
         self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }
