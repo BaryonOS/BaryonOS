@@ -1,9 +1,9 @@
 {
   "date": "2026-12-28",
-  "source_commit": "4a8e3638d9c2f2d2e916f770380ddb2b37bdd86b",
+  "source_commit": "812f63fb8be35ea34c1e945c0151695a062667f5",
   "assessment_basis": "parent_commit",
   "branch": "codex/e-ps2-recovery",
   "task": "Recover a late PS2 keyboard within the existing input session",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Delayed real PS2 input with no USB keyboard, normal startup and four existing input-loss controls passed in QEMU on the current main integration. Host regressions cover USB coexistence, stale tickets/epochs and admission liveness. The issue readiness-bound interpretation is pending interface-owner review; physical and SMP acceptance remain unverified."
+  "summary": "49/100 unchanged. Delayed real PS2 input without USB, normal start and four existing input-loss controls pass in QEMU. The broker and complete app frames appear before the background retry; hardware-ready remains genuine. Host permanent-absence and USB-coexistence models, including a failing pre-fix emission control, pass. Physical and SMP acceptance remain unverified."
 }
