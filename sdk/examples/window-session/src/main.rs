@@ -246,6 +246,46 @@ fn present(
         )
         .map_err(|_| ())
 }
+// Everything on the working screen except the amount completed. Only Stop
+// can have focus or be pressed here. Unknown totals have no progress bar.
+#[derive(PartialEq)]
+struct ProgressFrame {
+    stage: install::Stage,
+    total: u64,
+    scale: u32,
+    focused: bool,
+    pressed: bool,
+}
+
+impl ProgressFrame {
+    fn current(installer: &install::Installer, scale: u32) -> Option<Self> {
+        let install::Screen::Working(progress) = installer.screen() else {
+            return None;
+        };
+        (progress.total != 0 && !installer.stopping()).then_some(Self {
+            stage: progress.stage,
+            total: progress.total,
+            scale,
+            focused: installer.focus().is_some(),
+            pressed: installer.pressed().is_some(),
+        })
+    }
+
+    fn mark(view: install::render::View<'_>, damage: &mut Damage) {
+        use install::render::Kind;
+        // The amount can wrap. Mark all its lines between the bar and the steps.
+        let mut amount = false;
+        view.items(&mut |item| match item.kind {
+            Kind::Progress { .. } => {
+                damage.mark(item.bounds);
+                amount = true;
+            }
+            Kind::Text { .. } if amount => damage.mark(item.bounds),
+            _ => amount = false,
+        });
+    }
+}
+
 fn repaint(
     scene: &Scene,
     backing: &[u32],
@@ -468,6 +508,7 @@ fn run() -> ! {
     if boot.installer.is_some() {
         scene.shell.connect_installer(geometry.height, boot.scale);
     }
+    let mut progress_frame = None;
     let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
     // A start that installs reads those of its own service.
@@ -1223,13 +1264,33 @@ fn run() -> ! {
                 }
             }
         }
-        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+        if let Some(installer) = scene.shell.installer() {
+            let now = installer.generation();
+            let frame = ProgressFrame::current(installer, scene.scale);
+            // Pending tiles can already show a different control state, even
+            // if it changes back before this frame completes.
+            if frame != progress_frame {
+                progress_frame = None;
+            }
             // Progress waits for the frame that is being drawn: reports that come
             // faster would keep every frame, and so every control, from counting.
-            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
+            let (drawn, previous) = installer_drawn;
+            if now.1 != drawn.1 || now != drawn && !damage.has_pending() {
                 let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
-                damage.mark(installer_drawn.1);
-                damage.mark(panel);
+                let progress = scene.shell.installer().and_then(|i| {
+                    (progress_frame.is_some() && now.1 == drawn.1 && previous == panel)
+                        .then(|| {
+                            install::render::view(i, geometry.width, geometry.height, scene.scale)
+                        })
+                        .flatten()
+                });
+                if let Some(view) = progress {
+                    ProgressFrame::mark(view, &mut damage);
+                } else {
+                    damage.mark(previous);
+                    damage.mark(panel);
+                }
+                progress_frame = frame;
                 installer_drawn = (now, panel);
             }
         }

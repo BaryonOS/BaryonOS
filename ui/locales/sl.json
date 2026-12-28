@@ -1843,6 +1843,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Razveljavi zadnjo spremembo",
+   "source": "1095dd19",
+   "status": "machine-translated"
+  },
   "settings_already_default": {
    "text": "Privzete nastavitve so že v uporabi.",
    "source": "066830b2",

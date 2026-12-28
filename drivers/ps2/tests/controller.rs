@@ -34,6 +34,8 @@ struct Io {
     no_second_port: bool,
     silent_mouse: bool,
     aux_at_keyboard_enable: Option<(usize, bool)>,
+    stray_aux: Option<u8>,
+    aux_fault_before_ack: Option<(u8, Option<ReplyFault>)>,
     keyboard_prefix_after_ack: bool,
     /// A device needs time after its reset; `held` has the bytes that it gives then.
     slow: bool,
@@ -133,9 +135,16 @@ impl Ports for Io {
         }
         if !mouse && v == 0xf4 {
             if let Some((prefix, complete)) = self.aux_at_keyboard_enable.take() {
+                if let Some(stray) = self.stray_aux {
+                    self.byte(true, stray);
+                }
                 let packet = [0x08, 0x09, 0x00];
                 for &byte in &packet[..prefix] {
                     self.byte(true, byte);
+                }
+                if let Some((fault, ack_fault)) = self.aux_fault_before_ack.take() {
+                    self.queue.back_mut().unwrap().0 |= fault;
+                    self.reply_fault = ack_fault.map(|error| (self.replies + 1, error));
                 }
                 self.byte(false, 0xfa);
                 if self.keyboard_prefix_after_ack {
@@ -425,6 +434,22 @@ fn aux_at_ack(prefix: usize, complete: bool) {
         );
     }
     assert_eq!(c.read_sample(&mut io), Ok(None));
+}
+
+#[test]
+fn unsynchronised_aux_at_ack_cannot_start_a_mouse_epoch() {
+    for prefix in 0..=3 {
+        let mut c = Controller::new();
+        let mut io = Io {
+            aux_at_keyboard_enable: Some((prefix, true)),
+            stray_aux: Some(0x01),
+            ..Io::default()
+        };
+        let ticket = c.begin_reset(0).unwrap();
+        let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+        assert!(!report.mouse, "prefix length {prefix}");
+        keyboard_alone(&mut c, &mut io, report);
+    }
 }
 
 #[test]
@@ -1042,6 +1067,40 @@ fn waiting_for_mouse_tail() -> (Controller, Io, u64, u64) {
 }
 
 #[test]
+fn aux_error_before_keyboard_ack_still_requires_a_valid_reply() {
+    for fault in [0x40, 0x80] {
+        for (ack_fault, prefix, expected) in [
+            (None, false, None),
+            (Some(ReplyFault::Missing), false, Some(Fault::Timeout)),
+            (Some(ReplyFault::Corrupt), false, Some(Fault::Response)),
+            (Some(ReplyFault::Parity), false, Some(Fault::Controller)),
+            (None, true, Some(Fault::Response)),
+        ] {
+            let mut c = Controller::new();
+            let mut io = Io {
+                aux_at_keyboard_enable: Some((1, false)),
+                aux_fault_before_ack: Some((fault, ack_fault)),
+                keyboard_prefix_after_ack: prefix,
+                ..Io::default()
+            };
+            let ticket = c.begin_reset(0).unwrap();
+            let result = finish(&mut c, &mut io, ticket, 0);
+            assert!(io.aux_fault_before_ack.is_none());
+            if let Some(error) = expected {
+                assert_eq!(
+                    result,
+                    Err(error),
+                    "{fault:#x} {ack_fault:?} prefix={prefix}"
+                );
+                assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+            } else {
+                keyboard_alone(&mut c, &mut io, result.unwrap());
+            }
+        }
+    }
+}
+
+#[test]
 fn mouse_tail_errors_only_disable_the_mouse_for_aux_data() {
     for fault in [0x40, 0x80] {
         for mouse in [false, true] {
@@ -1091,4 +1150,23 @@ fn aux_at_ack_must_not_split_an_extended_keyboard_code() {
     assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
     assert!(c.try_again(ticket, 100));
     assert!(finish(&mut c, &mut io, ticket, 100).unwrap().mouse);
+}
+
+#[test]
+fn aux_fault_with_live_keyboard_prefix_requires_retry() {
+    for fault in [0x40, 0x80] {
+        let (mut c, mut io, ticket, ack) = waiting_for_mouse_tail();
+        io.byte(true, 0x08);
+        io.queue.back_mut().unwrap().0 |= fault;
+        io.byte(false, 0xe0);
+        assert_eq!(
+            finish(&mut c, &mut io, ticket, ack + 1),
+            Err(Fault::Response)
+        );
+        assert_eq!(io.queue.front().unwrap().1, 0xe0);
+        assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+        let retry = ack + STEP_TICKS;
+        assert!(c.try_again(ticket, retry));
+        assert!(finish(&mut c, &mut io, ticket, retry).unwrap().mouse);
+    }
 }
