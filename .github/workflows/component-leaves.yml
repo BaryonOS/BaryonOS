@@ -111,7 +111,7 @@ jobs:
         with:
           persist-credentials: false
         env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain and target
         run: |
@@ -160,7 +160,7 @@ jobs:
         with:
           persist-credentials: false
         env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.100.0 --profile minimal
