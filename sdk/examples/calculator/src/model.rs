@@ -128,7 +128,7 @@ pub struct Model {
     failures: u64,
     exhausted: bool,
     selecting: bool,
-    space_activated: bool,
+    blocked_repeats: [u8; 32],
     recent: Recent,
     history_focus: Option<usize>,
     clearing_history: bool,
@@ -390,7 +390,7 @@ impl Model {
             failures: 0,
             exhausted: false,
             selecting: false,
-            space_activated: false,
+            blocked_repeats: [0; 32],
             recent: Recent::new(),
             history_focus: None,
             clearing_history: false,
@@ -1421,14 +1421,21 @@ impl Model {
     }
     pub fn keyboard(&mut self, event: KeyboardEvent) {
         let space_activates = self.focus != 0 || self.history_focus.is_some();
-        if event.key == PhysicalKey::Space {
-            // Closing History returns focus to text before the held key is released.
-            match event.action {
-                KeyAction::Press => self.space_activated = space_activates,
-                KeyAction::Release => self.space_activated = false,
-                KeyAction::Repeat if self.space_activated => return,
-                _ => {}
+        // A panel can close while several keys are still down. Their repeats
+        // must never reach the formula. PhysicalKey has an eight-bit representation.
+        let key = event.key as u8;
+        let byte = &mut self.blocked_repeats[usize::from(key / 8)];
+        let bit = 1 << (key % 8);
+        match event.action {
+            KeyAction::Press
+                if self.history_focus.is_some()
+                    || (event.key == PhysicalKey::Space && space_activates) =>
+            {
+                *byte |= bit;
             }
+            KeyAction::Press | KeyAction::Release => *byte &= !bit,
+            KeyAction::Repeat if self.history_focus.is_none() && *byte & bit != 0 => return,
+            KeyAction::Repeat | KeyAction::Pulse => {}
         }
         let m = event.modifiers;
         if event.key == PhysicalKey::H && m.control() && m.alt() && !m.shift() && !m.super_key() {

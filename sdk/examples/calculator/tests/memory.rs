@@ -361,3 +361,55 @@ fn eviction_never_splits_a_memory_step() {
         assert!(!m.can_redo());
     }
 }
+
+#[test]
+fn held_panel_keys_cannot_edit_the_formula_after_close() {
+    use PhysicalKey::*;
+    for panel in [M, H] {
+        let mut model = Model::new();
+        write(&mut model, "123");
+        model.command(Command::Evaluate);
+        press(&mut model, M, true);
+        press(&mut model, Home, false);
+        press(&mut model, panel, false);
+        // Panel navigation takes one step per press, even when held.
+        for (key, row) in [(Down, 1), (Up, 0)] {
+            press(&mut model, key, false);
+            model.keyboard(KeyboardEvent {
+                key,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers::default(),
+            });
+            assert_eq!(model.history_focus(), Some(row));
+        }
+        press(&mut model, Delete, false);
+        press(&mut model, Digit4, false);
+        press(&mut model, Escape, false);
+        assert!(model.history_focus().is_none());
+        for key in [Delete, Digit4] {
+            model.keyboard(KeyboardEvent {
+                key,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers::default(),
+            });
+            assert_eq!(model.expression(), "123");
+        }
+        if panel == M {
+            assert!(values(&model).is_empty());
+            press(&mut model, Z, true);
+            assert_eq!(values(&model), ["123"]);
+        }
+        model.keyboard(KeyboardEvent {
+            key: Digit4,
+            action: KeyAction::Release,
+            modifiers: KeyboardModifiers::default(),
+        });
+        press(&mut model, Digit4, false);
+        model.keyboard(KeyboardEvent {
+            key: Digit4,
+            action: KeyAction::Repeat,
+            modifiers: KeyboardModifiers::default(),
+        });
+        assert_eq!(model.expression(), "44123");
+    }
+}
