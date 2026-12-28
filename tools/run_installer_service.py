@@ -11,6 +11,7 @@ runner makes the disk of that moment, with only a part of the writes since the l
 same keys must then complete the installation, or the disk must already be complete.
 Every target saves a note and reopens it after shutdown. The separate --account case installs
 the signed release with sign-in, creates a disposable account, then signs in on both starts.
+It then boots the signed recovery copy after damaging the release on a clone.
 Use --account for both the build and the run. It does not replace the power-cut trial.
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
@@ -27,7 +28,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 from common import environment, firmware, save_json, source_hash, tpm_args
@@ -36,7 +37,9 @@ import install_disk
 import run_disk_layouts as layouts
 import run_installer_kernel as medium
 import run_product_boot as rpb
+import run_signed_desktop as signed
 import run_tpm
+import tpm_seed
 import run_window_session_net as net
 
 FEATURE = "native-window-session-net"
@@ -403,7 +406,10 @@ class Bench:
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
-        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        if log and with_medium:
+            evidence["medium_sha256"] = initial_medium
+        return evidence
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
@@ -472,7 +478,20 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
+def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> None:
+    """Compare the entire firmware partition, including its padding, before first boot."""
+    first, count = firmware
+    with source_path.open("rb") as source, disk.open("rb") as target:
+        source.seek(install_disk.esp.PART_START * 512)
+        target.seek(first * 512)
+        for offset in range(0, count, 2048):
+            size = min(2048, count - offset) * 512
+            block = source.read(size)
+            if len(block) != size or target.read(size) != block:
+                raise ValueError("the installed firmware differs from the installation medium")
+
+
+def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = False) -> str:
     """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
     if not layout["token"]:
         raise ValueError("the installed disk has no token")
@@ -494,6 +513,8 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
     if (end > len(expected) or any(expected[disk.MANIFEST_LEN:image]) or any(expected[end:])
             or hashlib.sha256(memoryview(expected)[image:end]).hexdigest() != manifest["image_sha256"]):
         raise ValueError("invalid installed recovery image or padding")
+    if account and manifest["image_sha256"] != release["image_sha256"]:
+        raise ValueError("the account recovery kernel differs from the installed release")
     if any(previous) and previous != expected:
         raise ValueError("the initial recovery slot differs from the inbox")
 
@@ -513,6 +534,7 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
             installed = install_disk._read(file, recovery, count)
         if installed != expected or checked() != (False, wanted):
             raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
+    return release["image_sha256"]
 
 
 def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
@@ -625,12 +647,75 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
         state = layouts.stored(one.target, layout["data"], before, state, text)
         saves.append(dict(acks=acks, status=status))
         if account:
-            import tpm_seed
             failures = tpm_seed.snapshot(*run_tpm.swtpm(one.env), one.tpm)["lockout_counter"]
             if failures != number - 1:
                 raise ValueError("the virtual TPM did not count exactly the expected password failures")
             saves[-1]["failed_attempts"] = failures
     return saves
+
+
+def final_writes(machine: layouts.Machine, drives) -> list[str]:
+    """Freeze the guest before sampling. The final hash cannot detect an identical rewrite."""
+    machine.control.command("stop")
+    if machine.control.command("query-status")["status"] != "paused":
+        raise ValueError("the guest is not paused for the final write check")
+    writes = layouts.written(machine, drives)
+    layouts.quit_now(machine)
+    return writes
+
+
+def recovery_slot(serial: bytes, *, version: int) -> int:
+    """The first installation has one matching recovery image and no fallback release."""
+    if serial.splitlines().count(signed.SIGNED.rstrip()) != 1:
+        raise ValueError("expected one signed recovery handover")
+    for slot, empty in enumerate((rpb.EMPTY_R1, rpb.EMPTY_R0)):
+        expected = [rpb.LOST_A, rpb.EMPTY_B, empty, f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD",
+                    "BOOT:FAIL:NO_VALID_SLOT", f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:{version}"]
+        if signed.split(serial)[0] == expected:
+            passed, error = signed.verdict(serial, expected, tpm="swtpm-crb")
+            if not passed:
+                raise ValueError(error)
+            return slot
+    raise ValueError("the installed recovery image did not replace the damaged release")
+
+
+@contextmanager
+def unchanged_registration(directory: Path, state: Path, env: dict):
+    """Compare Baryon OS variable histories and observable persistent TPM state, not volatile PCRs."""
+    firmware = medium.records(directory)
+    swtpm = run_tpm.swtpm(env)
+    facts = tpm_seed.snapshot(*swtpm, state)
+    yield
+    if medium.records(directory) != firmware:
+        raise ValueError("recovery changed firmware registration records")
+    if tpm_seed.snapshot(*swtpm, state) != facts:
+        raise ValueError("recovery changed persistent TPM state")
+
+
+def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
+    """Fault a disposable clone, retaining the installed firmware and TPM identity."""
+    directory = one.directory / "recovery"
+    directory.mkdir()
+    for name in ("target.img", "OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
+        shutil.copyfile(one.directory / name, directory / name)
+    disk = directory / "target.img"
+    medium.change_byte(disk, layout["store"][0] + rpb.disk.REGIONS["A"][1] + 1)
+    before = install_disk.digest(disk)
+    state = run_tpm.fresh_state()
+    shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
+    devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
+               *target_device(one.transport, False), *tpm_args(state / one.control, directory)]
+    with unchanged_registration(directory, state, one.env), \
+            run_tpm.backend({}, state, base_env=one.env), layouts.started(
+            directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
+        machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
+                      or (signed.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))
+        machine.pause(3)
+        writes = final_writes(machine, [("target",)])
+        raw = machine.lines()
+    if writes or install_disk.digest(disk) != before:
+        raise ValueError("recovery wrote to the installed disk")
+    return recovery_slot(raw, version=version)
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,
@@ -647,7 +732,9 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     first.empty()
     report["install"] = first.start("install", installed, log=True, bus="usb" if account else "virtio")
     report["disk"] = install_disk.check(first.target, store)
-    first_starts(first, report["disk"])
+    if account:
+        check_firmware(medium.OUT / "medium.img", first.target, report["disk"]["firmware"])
+    report["release_sha256"] = first_starts(first, report["disk"], account=account)
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
@@ -665,6 +752,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         report["tpm_evidence"] = "TEST: disposable virtual TPM with password sessions"
     report["cold_edits"] = cold_edits(first, report["disk"], account=account)
     if account:
+        report["recovery_slot"] = check_recovery(first, report["disk"], version=2)
         return
     if target != "virtio":
         # The same computer refuses before scanning. A fresh one (occupied

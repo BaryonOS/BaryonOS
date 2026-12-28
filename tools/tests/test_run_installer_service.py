@@ -241,11 +241,14 @@ class InstalledDisk(unittest.TestCase):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
-            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix=""):
+            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix="",
+                       account=False, different=False):
                 content = bytearray(60 * 512)
                 content[13 * 512] = token
                 release = bytearray(manifest)
                 struct.pack_into("<I", release, 12, 1)
+                if different:
+                    release[36:68] = runner.hashlib.sha256(b"alt").digest()
                 content[2 * 512:2 * 512 + len(release)] = release
                 content[16 * 512:25 * 512] = expected if source is None else source
                 if preseed:
@@ -271,10 +274,8 @@ class InstalledDisk(unittest.TestCase):
                             file.write(b"x")
 
                 one.start.side_effect = boot
-                if prefix:
-                    runner.first_starts(one, layout, prefix=prefix)
-                else:
-                    runner.first_starts(one, layout)
+                digest = runner.first_starts(one, layout, prefix=prefix, account=account)
+                self.assertEqual(digest, runner.hashlib.sha256(b"alt" if different else image).hexdigest())
                 self.assertEqual(seen, [token, False])
                 self.assertEqual(list(retained), [prefix + "disk", prefix + "disk-again"])
                 if prefix:
@@ -286,6 +287,10 @@ class InstalledDisk(unittest.TestCase):
             starts()
             starts(token=False)
             starts(preseed=True)
+            starts(account=True)
+            starts(different=True)  # The standalone installer probe has its own recovery kernel.
+            with self.assertRaisesRegex(ValueError, "recovery kernel"):
+                starts(account=True, different=True)
             starts(prefix="token-ready-")
             for name in ("disk", "disk-again"):
                 for position in (13 * 512 - 1, 14 * 512 - 1, 14 * 512, 16 * 512,
