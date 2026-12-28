@@ -1435,3 +1435,92 @@ fn large_text_distinguishes_restart_refusals_in_the_window() {
         );
     }
 }
+
+#[test]
+fn calculator_can_fill_the_desktop_and_return_with_five_live_windows() {
+    use PhysicalKey::{Down, Up};
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65]);
+    let original = desk.scene.windows[1].body;
+    desk.scene.select(1).unwrap();
+    desk.arrow(Up);
+    let full = desk.asked(1);
+    assert_eq!(full, (1272, 586));
+    desk.scene.refuse_size(1);
+    assert_eq!(desk.scene.windows[1].body, original);
+    for index in 0..5 {
+        desk.is_all(index, OLD);
+    }
+
+    desk.scene.minimize(0, &mut desk.damage).unwrap();
+    desk.arrow(Up);
+    assert_eq!(desk.asked(1), full);
+    desk.bind(1);
+    desk.arrow(Down);
+    desk.fill(1, full.0, full.1);
+    assert_eq!(desk.scene.frame(1).width, 1280);
+    desk.is_all(0, OLD);
+    assert_eq!(desk.follow(1), (original.width, original.height));
+    assert_eq!(desk.scene.windows[1].body, original);
+    for index in 0..5 {
+        desk.is_all(index, if index == 1 { NEW } else { OLD });
+    }
+    desk.repaint();
+}
+
+#[test]
+fn a_smaller_files_window_must_leave_room_for_its_return() {
+    use PhysicalKey::{Left, Up};
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65]);
+    let files = desk.scene.windows[0].body;
+    desk.scene.select(1).unwrap();
+    desk.arrow(Up);
+    desk.follow(1);
+    desk.scene.select(0).unwrap();
+    // Even this reduction cannot share the store with both complete pictures.
+    desk.arrow(Left);
+    assert_eq!(desk.scene.coming_body(0), files);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    desk.is_all(0, OLD);
+    // A small enough reduction fits. Its replacement by the default size
+    // must fit as well, even with Calculator still maximized.
+    shrink_files(&mut desk);
+    assert_eq!(desk.follow(0), (400, 300));
+    desk.scene.arrange(&mut desk.damage);
+    assert_eq!(desk.follow(0), (files.width, files.height));
+    desk.is_all(0, NEW);
+    assert_eq!(desk.scene.frame(1).width, 1280);
+    desk.follow(1);
+    desk.is_all(1, NEW);
+    desk.repaint();
+}
+
+fn shrink_files(desk: &mut Desk) {
+    let frame = desk.scene.frame(0);
+    let x = frame.x + frame.width as i32 - 1;
+    let y = frame.y + frame.height as i32 - 1;
+    desk.pointer(x, y, true, true);
+    desk.pointer(x - 480, y - 210, false, true);
+    desk.pointer(x - 480, y - 210, false, false);
+}
+
+#[test]
+fn an_unfinished_files_resize_keeps_its_live_picture_and_restore_space() {
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65]);
+    desk.scene.select(0).unwrap();
+    shrink_files(&mut desk);
+    assert_eq!(desk.asked(0), (400, 300));
+    desk.bind(0);
+    desk.scene.select(1).unwrap();
+    let before = desk.scene.windows[1].body;
+    desk.arrow(PhysicalKey::Up);
+    assert_eq!(desk.scene.coming_body(1), before);
+    desk.is_all(0, OLD);
+    desk.fill(0, 400, 300);
+    desk.arrow(PhysicalKey::Up);
+    desk.follow(1);
+    assert_eq!(desk.scene.frame(1).width, 1280);
+    desk.is_all(0, NEW);
+    for index in 2..5 {
+        desk.is_all(index, OLD);
+    }
+}
