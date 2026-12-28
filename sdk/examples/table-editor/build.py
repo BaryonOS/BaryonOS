@@ -34,8 +34,7 @@ def main() -> int:
     script = ["-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}"]
     if action == "build":
         action = "rustc"
-    else:
-        flags += script
+
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(
@@ -44,7 +43,9 @@ def main() -> int:
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features",
                "native,sample" if arguments.sample else "native",
                "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
-    command += ["--"] + (script if action == "rustc" else ["-D", "warnings"])
+    command += ["--", *script]
+    if action == "clippy":
+        command += ["-D", "warnings"]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
                       "ignored_ambient_rustflags": ignored_ambient}), flush=True)
     result = subprocess.run(command, cwd=ROOT, env=environment, check=False)

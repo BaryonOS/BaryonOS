@@ -33,15 +33,16 @@ def main() -> int:
     script = ["-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}"]
     if action == "build":
         action = "rustc"
-    else:
-        flags += script
+
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-image-viewer"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native,test-picture" if arguments.test_picture else "native",
                "--bin", "image-viewer-app", "--target", "x86_64-unknown-none"]
-    command += ["--"] + (script if action == "rustc" else ["-D", "warnings"])
+    command += ["--", *script]
+    if action == "clippy":
+        command += ["-D", "warnings"]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
     result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
     if result.returncode or action == "clippy":

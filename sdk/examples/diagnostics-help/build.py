@@ -29,15 +29,16 @@ def main() -> int:
     script = ["-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}"]
     if action == "build":
         action = "rustc"
-    else:
-        flags += script
+
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-diagnostics-help"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
                "--bin", "diagnostics-help-app", "--target", "x86_64-unknown-none"]
-    command += ["--"] + (script if action == "rustc" else ["-D", "warnings"])
+    command += ["--", *script]
+    if action == "clippy":
+        command += ["-D", "warnings"]
     # Report names only: caller flags may contain private paths or values.
     # The pinned native ABI/scalar flags above deliberately remain authoritative.
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
