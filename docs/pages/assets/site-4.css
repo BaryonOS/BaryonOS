@@ -121,7 +121,7 @@ body {
     1.0625rem/1.55 Inter,
     system-ui,
     sans-serif;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 h1,
 h2,
@@ -1760,7 +1760,7 @@ main {
     grid-row: span 2;
   }
   .plates.small {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     gap: 10px;
   }
   .plates.small li {
