@@ -4,6 +4,7 @@
 //! A link observation does not identify a disk or grant access to it.
 
 pub mod command;
+pub mod reader;
 
 use driver_core::{PciAddress, PciDeviceDescriptor};
 
