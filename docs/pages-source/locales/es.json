@@ -288,8 +288,8 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla.",
-      "source": "d00df345",
+      "text": "¿Qué puede ver una aplicación? El objetivo es que la aplicación pueda abrir el archivo que elijas sin acceder al resto de la carpeta.",
+      "source": "57fa2e75",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
@@ -298,8 +298,8 @@
       "status": "ai-verified"
     },
     "topic.byuf.summary": {
-      "text": "Por qué Baryon OS tiene su propio formato de archivo y qué ganas con él.",
-      "source": "22287359",
+      "text": "¿Qué contiene un archivo .byuf? ¿Cómo podrían una tabla, un gráfico y sus notas seguir siendo editables dentro del mismo archivo?",
+      "source": "3ce175b0",
       "status": "ai-verified"
     },
     "topic.haven.title": {
@@ -413,8 +413,8 @@
       "status": "ai-verified"
     },
     "topic.try.title": {
-      "text": "La compilación de desarrollo",
-      "source": "4273b9f9",
+      "text": "¿Puedo instalar Baryon OS?",
+      "source": "4f985e67",
       "status": "ai-verified"
     },
     "topic.try.summary": {

@@ -293,8 +293,8 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Een app hoort alleen te krijgen wat jij geeft, ook nadat je hem hebt geïnstalleerd.",
-      "source": "d00df345",
+      "text": "Wat kan een app zien? We willen dat je één bestand kunt openen zonder de app toegang te geven tot de hele map.",
+      "source": "57fa2e75",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
@@ -303,8 +303,8 @@
       "status": "ai-verified"
     },
     "topic.byuf.summary": {
-      "text": "Waarom Baryon OS een eigen soort bestand heeft, en wat jij eraan hebt.",
-      "source": "22287359",
+      "text": "Wat zit er in een .byuf-bestand? Bekijk hoe je een tabel, een grafiek en de bijbehorende notities samen zou kunnen blijven bewerken.",
+      "source": "3ce175b0",
       "status": "ai-verified"
     },
     "topic.haven.title": {
@@ -418,8 +418,8 @@
       "status": "ai-verified"
     },
     "topic.try.title": {
-      "text": "De ontwikkelbuild",
-      "source": "4273b9f9",
+      "text": "Kan ik Baryon OS installeren?",
+      "source": "4f985e67",
       "status": "ai-verified"
     },
     "topic.try.summary": {

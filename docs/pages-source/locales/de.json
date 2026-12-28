@@ -288,8 +288,8 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Eine App soll nur bekommen, was du ihr gibst, auch nachdem du sie installiert hast.",
-      "source": "d00df345",
+      "text": "Was kann eine App sehen? Sie soll die ausgewählte Datei öffnen können, ohne Zugriff auf den ganzen Ordner zu erhalten.",
+      "source": "57fa2e75",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
@@ -298,8 +298,8 @@
       "status": "ai-verified"
     },
     "topic.byuf.summary": {
-      "text": "Warum Baryon OS ein eigenes Dateiformat hat und was es dir bringt.",
-      "source": "22287359",
+      "text": "Was steckt in einer .byuf-Datei? Sieh dir an, wie du eine Tabelle, ein Diagramm und die dazugehörigen Notizen zusammen weiterbearbeiten könntest.",
+      "source": "3ce175b0",
       "status": "ai-verified"
     },
     "topic.haven.title": {
@@ -413,8 +413,8 @@
       "status": "ai-verified"
     },
     "topic.try.title": {
-      "text": "Der Entwicklungs-Build",
-      "source": "4273b9f9",
+      "text": "Kann ich Baryon OS installieren?",
+      "source": "4f985e67",
       "status": "ai-verified"
     },
     "topic.try.summary": {

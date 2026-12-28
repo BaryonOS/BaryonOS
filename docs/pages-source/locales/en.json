@@ -308,7 +308,7 @@
       "critical": false
     },
     "topic.apps.summary": {
-      "text": "An app should get only what you give it, even after you have installed it.",
+      "text": "What can an app see? The aim is to let it open the file you choose without giving it access to the whole folder.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -318,7 +318,7 @@
       "critical": false
     },
     "topic.byuf.summary": {
-      "text": "Why Baryon OS has its own file format, and what you gain from it.",
+      "text": "What is inside a .byuf file? Explore how a table, a chart and the notes behind them could stay editable together.",
       "context": "One sentence below the title and in search results.",
       "critical": false
     },
@@ -431,7 +431,7 @@
       "critical": false
     },
     "topic.try.title": {
-      "text": "The development build",
+      "text": "Can I install Baryon OS?",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
