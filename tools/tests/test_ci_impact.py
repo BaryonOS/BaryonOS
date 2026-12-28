@@ -2323,6 +2323,27 @@ class SelectOutputTests(TestCase):
                 out = self.outputs(garbage)
                 self.assertEqual((out["narrowed"], out["run-quality"]), ("false", "true"))
 
+    def test_leaf_transition_adds_real_checks_only_for_old_plan(self):
+        catalogue = tomllib.loads(REAL_CATALOGUE.read_text())
+        workflow = ".github/workflows/component-leaves.yml"
+        def matrix(names):
+            plan = {"selected": [{"id": f"component-leaves#component-quality/{name}"} for name in names],
+                    "excluded": []}
+            out = ci_impact.select_outputs(plan, catalogue, workflow, "a" * 40)
+            return json.loads(out["matrix-component-quality"])["include"]
+
+        current = matrix([])
+        old = ["ai-model-reader", "ai-reference-forward", "power-lifecycle-core", "acpi-power",
+               "virtio-snd", "usb", "document-import", "document-export", "table-editor",
+               "spreadsheet", "image-crop", "image-export", "audio-clip", "presentation"]
+        both = matrix(old + ["usb", "bad", "diagnostics-help"])
+        self.assertEqual(both[:len(current)], current)
+        self.assertCountEqual([row["component"] for row in both[len(current):]], old)
+        self.assertEqual(matrix([row["component"] for row in current]), current)
+        for row in both[len(current):]:
+            parent, = [g for g in current if row["manifest"] in g["manifest"].split()]
+            self.assertEqual(row, dict(parent, manifest=row["manifest"], component=row["component"]))
+
     def test_variants_and_jobs_unknown_to_the_base_plan_always_run(self):
         catalogue = self.catalogue()
         catalogue["workflow"][1]["job"][0]["variant"].append(

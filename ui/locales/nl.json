@@ -588,6 +588,16 @@
    "source": "1b268440",
    "status": "ai-verified"
   },
+  "editor_column": {
+   "text": "Kolom",
+   "source": "3fdc9a58",
+   "status": "machine-translated"
+  },
+  "editor_characters": {
+   "text": "Tekens",
+   "source": "6fac39e2",
+   "status": "machine-translated"
+  },
   "editor_back": {
    "text": "Terug",
    "source": "76900f1b",
@@ -2673,6 +2683,26 @@
    "source": "f6b0718e",
    "status": "ai-verified"
   },
+  "move_up": {
+   "text": "Naar boven",
+   "source": "c66feb5e",
+   "status": "machine-translated"
+  },
+  "move_down": {
+   "text": "Naar beneden",
+   "source": "40bb50da",
+   "status": "machine-translated"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "machine-translated"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
+   "status": "machine-translated"
+  },
   "move_left": {
    "text": "Naar links",
    "source": "6c94221e",
@@ -2914,9 +2944,9 @@
    "status": "ai-verified"
   },
   "sheets_gone_reference": {
-   "text": "verwijzing naar een verwijderde cel",
+   "text": "verwijzing naar verwijderde cel",
    "source": "0cab132f",
-   "status": "ai-verified"
+   "status": "machine-translated"
   },
   "sheets_unclear_comma": {
    "text": "onduidelijke komma; gebruik ;",

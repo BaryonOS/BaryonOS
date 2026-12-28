@@ -5,11 +5,9 @@
 //! Documents above 1 MiB and removal in steps are not here yet. A volume that needs a
 //! repair is only read until `Store::repair`.
 //!
-//! shortcut: two lost writes of one free map page leave an old page that looks right. A save
-//! that meets the disagreement stops, but only this store knows it: the caller repairs at
-//! once. After a power cut in between, a later save can take a block that is in use. Its
-//! checksum then refuses it, so wrong content is never shown. Upgrade: the generation of
-//! every page in the root.
+//! Before reuse after a restart, check the free map against the blocks named by live
+//! versions. Two lost writes can leave both copies intact but stale, even when the
+//! total number of allocated blocks is unchanged.
 //!
 //! A version that uses a reserved field must raise the table version, because a repair marks
 //! a record that it cannot read as lost.
@@ -242,6 +240,21 @@ impl Store {
         self.epoch = next_epoch();
     }
 
+    fn initial_record_pages() -> u32 {
+        record_at(FIRST_NEW).0 + 1
+    }
+
+    /// Only the page after the last used one can be new. Check before creating
+    /// the first root as well as when staging on an existing volume.
+    pub(crate) fn can_stage(&self, document: u32, formatted: bool) -> bool {
+        let pages = if formatted {
+            self.table.root.records
+        } else {
+            Self::initial_record_pages()
+        };
+        record_at(document).0 <= pages
+    }
+
     /// Make an empty volume. The caller knows that the range may be overwritten.
     pub fn create(
         &mut self,
@@ -274,7 +287,7 @@ impl Store {
         Making::Writing.write(disk)?;
         // The records up to the first new document, and one free map page.
         let mut change = Change::new(&self.table.root);
-        for page in 0..=record_at(FIRST_NEW).0 {
+        for page in 0..Self::initial_record_pages() {
             self.page = [0; CHUNK];
             self.write_page(disk, &mut change, page, false)?;
         }
@@ -395,6 +408,8 @@ impl Store {
     /// The answer is whether a page did not fit.
     fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<bool, Status> {
         let (mut unclean, mut damaged) = (false, false);
+        let mut cached = None;
+        let [mut bitmap, mut other] = [[0; CHUNK]; 2];
         let repair = self.needs_repair();
         let free = self.layout.record_pages();
         let root = &self.table.root;
@@ -415,9 +430,63 @@ impl Store {
             }
             // A valid page checksum does not guarantee that each record can be decoded.
             if !damaged && number < self.table.root.records {
+                let root = &self.table.root;
                 damaged = (0..RECORDS_PER_PAGE).any(|slot| {
                     let bytes = &self.page[record_at(slot).1];
-                    Record::decode(bytes, self.table.clocks[0], self.layout.blocks).is_err()
+                    let Ok(record) =
+                        Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
+                    else {
+                        return true;
+                    };
+                    for version in record.versions() {
+                        if !version.damaged
+                            && version.remaining != version.length
+                            && !(0..root.free).all(|index| root.listed(free + index).is_some())
+                        {
+                            return true;
+                        }
+                        if !version.damaged && version.remaining == version.length {
+                            // Read only maps. Adjacent versions usually share an allocation page.
+                            let mut mismatch = false;
+                            let check = self.walk(disk, version, |disk, (block, _), _| {
+                                let index = block / BLOCKS_PER_PAGE;
+                                if index >= root.free {
+                                    mismatch = true;
+                                    return Err(Status::Corrupt);
+                                }
+                                if cached != Some(index) {
+                                    cached = None;
+                                    let found = page::load(
+                                        disk,
+                                        &self.layout,
+                                        root,
+                                        self.table.generation,
+                                        free + index,
+                                        &mut bitmap,
+                                        &mut other,
+                                    )
+                                    .inspect_err(|_| mismatch = true)?;
+                                    if !matches!(found, Found::Current | Found::CurrentUnclean) {
+                                        mismatch = true;
+                                        return Err(Status::Corrupt);
+                                    }
+                                    cached = Some(index);
+                                }
+                                mismatch |= !in_use(&bitmap, block);
+                                Ok(())
+                            });
+                            // A root-confirmed allocation map retains even the blocks of
+                            // an unreadable old version. Otherwise its ownership is unknown.
+                            if mismatch
+                                || check.is_err()
+                                    && !(0..root.free)
+                                        .all(|index| root.listed(free + index).is_some())
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    false
                 });
             }
         }
@@ -458,10 +527,51 @@ impl Store {
             Ok(_) => Status::Io,
             Err(status) => status,
         };
+        Err(self.record_error(status))
+    }
+
+    fn record_error(&mut self, status: Status) -> Status {
         if self.health != Health::Uncertain {
             self.health = Health::Damaged;
         }
-        Err(status)
+        status
+    }
+
+    /// A collection can be removed only after checking the current personal records.
+    pub(crate) fn collection_in_use(
+        &mut self,
+        disk: &mut impl Disk,
+        index: usize,
+    ) -> Result<bool, Status> {
+        if !(1..=COLLECTIONS).contains(&index) {
+            return Err(Status::Range);
+        }
+        match self.health {
+            Health::Uncertain => return Err(Status::Unknown),
+            Health::Damaged => return Err(Status::Corrupt),
+            Health::Good | Health::Unclean => {}
+        }
+        for page in 0..self.table.root.records {
+            match self.load(disk, page) {
+                Ok(Found::Current) => {}
+                Ok(Found::CurrentUnclean) => self.health = Health::Unclean,
+                Ok(Found::Recovered | Found::Unread) => return Err(self.record_error(Status::Io)),
+                Err(status) => return Err(self.record_error(status)),
+            }
+            let first = page * RECORDS_PER_PAGE;
+            for document in first..(first + RECORDS_PER_PAGE).min(self.layout.documents) {
+                if (PER_DOMAIN as u32..FIRST_NEW).contains(&document) {
+                    continue;
+                }
+                let bytes = &self.page[record_at(document).1];
+                let record = Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
+                    .map_err(|status| self.record_error(status))?;
+                if usize::from(record.collection) == index {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// `true`: from the place that the root does not name.
@@ -604,8 +714,7 @@ impl Store {
             return Err(Status::Range);
         }
         self.ready(disk)?;
-        // Only the page after the last used one can be new.
-        if record_at(document).0 > self.table.root.records {
+        if !self.can_stage(document, true) {
             return Err(Status::Range);
         }
         let record = self.record_to_change(disk, document)?;

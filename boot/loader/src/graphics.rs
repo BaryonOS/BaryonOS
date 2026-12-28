@@ -1,5 +1,6 @@
 //! GOP is used only in live firmware preparation, before final memory-map freeze.
 use super::{aligned, check, Failure, Firmware, Result};
+use boot_protocol::display_modes;
 use boot_protocol::graphics::{FramebufferInfo, FRAMEBUFFER_MAGIC};
 use core::{ffi::c_void, mem::size_of, ptr};
 use r_efi::{efi, protocols::graphics_output as gop};
@@ -28,11 +29,11 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         return Err(b"GOP_MODE_COUNT");
     }
     let preferences: &[(u32, u32)] = if cfg!(feature = "desktop-hidpi") {
-        &boot_protocol::graphics::HIDPI_MODES
+        &display_modes::HIDPI_MODES
     } else if cfg!(feature = "desktop-product") {
-        &boot_protocol::graphics::PRODUCT_MODES
+        &display_modes::PRODUCT_MODES
     } else if cfg!(feature = "desktop-mode") {
-        &boot_protocol::graphics::DESKTOP_MODES
+        &display_modes::DESKTOP_MODES
     } else {
         &[(800, 600)]
     };
@@ -62,10 +63,11 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         if copy.version != 0 || copy.pixel_format > 1 {
             continue;
         }
-        let rank = boot_protocol::graphics::mode_rank(
+        let rank = display_modes::gop_mode_rank(
             preferences,
             copy.horizontal_resolution,
             copy.vertical_resolution,
+            copy.pixels_per_scan_line,
         );
         if let Some(rank) = rank {
             if selected.is_none_or(|(best, _)| rank < best) {
@@ -76,7 +78,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
             }
         }
     }
-    let (_, selected) = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
+    let (rank, selected) = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
     // SAFETY: Mode came from bounded QueryMode, still before final map capture.
     check(
         unsafe { ((*protocol).set_mode)(protocol, selected) },
@@ -97,7 +99,15 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         }
         ((*mode), *info)
     };
-    if mode.mode != selected || information.version != 0 {
+    if mode.mode != selected
+        || information.version != 0
+        || !display_modes::matches_selected_mode(
+            preferences,
+            rank,
+            information.horizontal_resolution,
+            information.vertical_resolution,
+        )
+    {
         return Err(b"GOP_MODE_CHANGED");
     }
     let result = FramebufferInfo {

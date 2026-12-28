@@ -305,25 +305,17 @@ impl ControllerCapabilities {
         }
 
         let operational_offset = capability_length;
-        let operational_bytes = PORT_REGISTER_OFFSET
-            .checked_add(
-                u64::from(max_ports)
-                    .checked_mul(PORT_REGISTER_LENGTH)
-                    .ok_or(Error::InvalidRegister)?,
-            )
-            .ok_or(Error::InvalidRegister)?
-            .max(MINIMUM_OPERATIONAL_LENGTH);
-        let doorbell_bytes = (u64::from(max_slots) + 1)
-            .checked_mul(4)
-            .ok_or(Error::InvalidRegister)?;
-        let runtime_bytes = RUNTIME_INTERRUPTER_OFFSET
-            .checked_add(
-                u64::from(max_interrupters)
-                    .checked_mul(RUNTIME_INTERRUPTER_LENGTH)
-                    .ok_or(Error::InvalidRegister)?,
-            )
-            .ok_or(Error::InvalidRegister)?;
-
+        let caps = Self {
+            version,
+            operational_offset,
+            max_slots,
+            max_interrupters,
+            max_ports,
+            doorbell_offset,
+            runtime_offset,
+            extended_capability_offset,
+        };
+        let (operational_bytes, doorbell_bytes, runtime_bytes) = caps.register_lengths()?;
         validate_region(bar_size, operational_offset, operational_bytes)?;
         validate_region(bar_size, doorbell_offset, doorbell_bytes)?;
         validate_region(bar_size, runtime_offset, runtime_bytes)?;
@@ -353,33 +345,47 @@ impl ControllerCapabilities {
         }
 
         if let Some(offset) = extended_capability_offset {
-            if offset < MINIMUM_CAPABILITY_LENGTH {
-                return Err(Error::InvalidRegister);
-            }
-            validate_region(bar_size, offset, 4)?;
-            // CAPLENGTH locates operational registers; the gap after the fixed
-            // capability header may contain extended capabilities (QEMU puts
-            // Supported Protocol headers at 0x20/0x30 before CAPLENGTH=0x40).
-            // It is not part of the architected fixed-register footprint.
-            if ranges_overlap(offset, 4, 0, MINIMUM_CAPABILITY_LENGTH)?
-                || ranges_overlap(offset, 4, operational_offset, operational_bytes)?
-                || ranges_overlap(offset, 4, doorbell_offset, doorbell_bytes)?
-                || ranges_overlap(offset, 4, runtime_offset, runtime_bytes)?
-            {
-                return Err(Error::InvalidRegister);
-            }
+            caps.validate_extended(bar_size, offset, 4)?;
         }
+        Ok(caps)
+    }
 
-        Ok(Self {
-            version,
-            operational_offset,
-            max_slots,
-            max_interrupters,
-            max_ports,
-            doorbell_offset,
-            runtime_offset,
-            extended_capability_offset,
-        })
+    fn register_lengths(&self) -> Result<(u64, u64, u64), Error> {
+        let operational_bytes = PORT_REGISTER_OFFSET
+            .checked_add(
+                u64::from(self.max_ports)
+                    .checked_mul(PORT_REGISTER_LENGTH)
+                    .ok_or(Error::InvalidRegister)?,
+            )
+            .ok_or(Error::InvalidRegister)?
+            .max(MINIMUM_OPERATIONAL_LENGTH);
+        let doorbell_bytes = (u64::from(self.max_slots) + 1)
+            .checked_mul(4)
+            .ok_or(Error::InvalidRegister)?;
+        let runtime_bytes = RUNTIME_INTERRUPTER_OFFSET
+            .checked_add(
+                u64::from(self.max_interrupters)
+                    .checked_mul(RUNTIME_INTERRUPTER_LENGTH)
+                    .ok_or(Error::InvalidRegister)?,
+            )
+            .ok_or(Error::InvalidRegister)?;
+
+        Ok((operational_bytes, doorbell_bytes, runtime_bytes))
+    }
+
+    // CAPLENGTH locates operational registers. Extended capabilities may occupy
+    // the gap after the fixed header (QEMU uses 0x20 and 0x30 before 0x40).
+    fn validate_extended(&self, bar_size: u64, offset: u64, bytes: u64) -> Result<(), Error> {
+        validate_region(bar_size, offset, bytes)?;
+        let (operational, doorbells, runtime) = self.register_lengths()?;
+        if offset < MINIMUM_CAPABILITY_LENGTH
+            || ranges_overlap(offset, bytes, self.operational_offset, operational)?
+            || ranges_overlap(offset, bytes, self.doorbell_offset, doorbells)?
+            || ranges_overlap(offset, bytes, self.runtime_offset, runtime)?
+        {
+            return Err(Error::InvalidRegister);
+        }
+        Ok(())
     }
 
     /// Reads only the xHCI capability registers required to validate the

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "50ade519dbd8f1c6bc67e8c80faa686ea0422da9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-usb-rollover",
+  "task": "Preserve held modifiers on incomplete USB keyboard rollover reports",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. USB boot reports with duplicate ordinary usages are rejected even when a status code is present. Partial rollover reports keep the held state. All 62 partial masks were tested with empty and ordinary neighbours. Eight native QEMU USB cases passed. Physical input remains unverified."
+}

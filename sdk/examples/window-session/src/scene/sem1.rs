@@ -6,9 +6,8 @@
 //! - Ids are fixed per shell element, so one element keeps its id.
 //! - Shell nodes advertise no action: there is no ACT path for trusted shell
 //!   nodes before S3, and advertising one would promise input nobody checks.
-//! - A workspace overlay this producer does not model (palette, switcher,
-//!   window menu, notifications panel, keyboard move) refuses the whole tree
-//!   instead of describing a screen without the overlay that is on top.
+//! - A keyboard move or resize, an unpainted switcher or a stale overlay
+//!   refuses the whole tree instead of describing the wrong screen.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{app_name, work_names, Scene};
@@ -56,17 +55,37 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
-/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
-pub const STICKY: u32 = 70;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
-/// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
+/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
+pub const STICKY: u32 = 70;
+// Settings controls use 80 plus their action offset.
+pub const WINDOW_MENU: u32 = 800;
+/// Five rows in the order of the window menu.
+pub const WINDOW_MENU_ITEM: u32 = 801;
+pub const WINDOW_MENU_HINT: u32 = 806;
+pub const NOTIFICATIONS: u32 = 810;
+pub const CLOSE_NOTIFICATIONS: u32 = 811;
+pub const DISMISS: u32 = 812;
+pub const NEXT_NOTIFICATION: u32 = 813;
+/// Add the message source, not its changing position in the panel.
+pub const MESSAGE: u32 = 820;
+pub const SWITCHER: u32 = 830;
+/// Add the app slot, even when a closed window leaves a gap.
+pub const SWITCHER_CARD: u32 = 831;
+pub const PALETTE: u32 = 840;
+pub const PALETTE_FIELD: u32 = 841;
+/// Add the app slot, independent of how many preceding rows match.
+pub const PALETTE_ROW: u32 = 842;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
+/// Controls use offsets 0–9, with 10–16 for app modifiers and navigation.
+/// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes the Search panel, its results and up to 47 keyboard buttons,
-/// and four keys that stay down.
-pub const MAX_SHELL_NODES: usize = 68;
+/// The desktop can show root, clock and status, four sticky indicators,
+/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// Search and private panels replace the desktop and have fewer keys.
+pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -111,6 +130,10 @@ impl<'a> Out<'_, 'a> {
                 Key::Device => (1, UI.system_keyboard),
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
+                Key::Up => (13, UI.move_up),
+                Key::Down => (14, UI.move_down),
+                Key::Tab => (15, UI.tab_key),
+                Key::Escape => (16, UI.escape_key),
                 Key::Shift => (4, UI.shift),
                 Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
@@ -156,12 +179,16 @@ impl<'a> Out<'_, 'a> {
 impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
-        if self.palette_is_open()
-            || self.switcher_is_open()
-            || self.window_menu_is_open()
+        if (self.palette_is_open()
+            && (self.shell.blocks_apps() || self.notifications_are_open() || self.window_menu_is_open()))
+            || self.switcher.is_some_and(|chooser| {
+                chooser.pending_since.is_some() || self.shell.blocks_apps() || self.overlay_is_open()
+            })
+            || (self.window_menu_is_open()
+                && (self.shell.blocks_apps() || !self.visible(self.window_menu_target)))
             || self.keyboard_move_is_active()
             || self.keyboard_size_is_active()
-            || self.notifications_are_open()
+            || (self.notifications_are_open() && (self.shell.blocks_apps() || self.window_menu_is_open()))
             // `install::render::View::semantics` has its nodes; no broker reads them yet.
             || self.shell.page() == Page::Installer
         {
@@ -208,7 +235,206 @@ impl Scene {
             })?;
         }
         let shell = &self.shell;
-        if !shell.blocks_apps() {
+        if let Some(chooser) = self.switcher {
+            out.push(Node {
+                id: SWITCHER,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: if chooser.selected.is_none() {
+                    States::ENABLED | States::MODAL | States::FOCUSED
+                } else {
+                    States::ENABLED | States::MODAL
+                },
+                label: chooser.heading(),
+                description: Some(chooser.hint()),
+                bounds: rect(self.switcher_bounds())?,
+                ..Node::default()
+            })?;
+            // Only shell-owned labels. No preview pixels or document titles.
+            for index in 0..self.active_count {
+                let card = self.switcher_card(index);
+                if card.width == 0 {
+                    continue;
+                }
+                out.push(Node {
+                    id: SWITCHER_CARD + index as u32,
+                    parent: SWITCHER,
+                    role: Role::Button,
+                    states: if chooser.selected == Some(index) {
+                        States::ENABLED | States::SELECTED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
+                    label: app_name(index),
+                    description: Some(chooser.status(index, self.retired[index])),
+                    bounds: rect(card)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.palette_is_open() {
+            let panel = self.palette_bounds();
+            out.push(Node {
+                id: PALETTE,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.resume_work,
+                description: Some(UI.esc_back),
+                bounds: rect(panel)?,
+                ..Node::default()
+            })?;
+            let query = self.palette_query();
+            let end = query.len() as u32;
+            out.push(Node {
+                id: PALETTE_FIELD,
+                parent: PALETTE,
+                role: Role::TextField,
+                states: States::ENABLED | States::FOCUSED,
+                label: UI.find_window,
+                description: Some(if self.first_palette_match().is_none() {
+                    UI.no_matching_window
+                } else {
+                    UI.choose_window
+                }),
+                value: Some(query),
+                selection: Some((end, end)),
+                bounds: rect(self.palette_field(panel))?,
+                ..Node::default()
+            })?;
+            for (index, label) in work_names().into_iter().take(self.active_count).enumerate() {
+                let Some(row) = self.palette_row(index) else {
+                    continue;
+                };
+                out.push(Node {
+                    id: PALETTE_ROW + index as u32,
+                    parent: PALETTE,
+                    role: Role::Button,
+                    states: if self.palette_selected() == Some(index) {
+                        States::ENABLED | States::SELECTED
+                    } else {
+                        States::ENABLED
+                    },
+                    label,
+                    bounds: rect(row)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.window_menu_is_open() {
+            // The menu owns focus even over the fallback of a stopped app.
+            out.push(Node {
+                id: WINDOW_MENU,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.menu,
+                description: Some(app_name(self.window_menu_target)),
+                bounds: rect(self.window_menu_bounds())?,
+                ..Node::default()
+            })?;
+            for (index, (label, description, enabled)) in
+                self.window_menu_labels().into_iter().enumerate()
+            {
+                let mut states = if enabled {
+                    States::ENABLED
+                } else {
+                    States::NONE
+                };
+                if index == self.window_menu_selected {
+                    states = states | States::FOCUSED;
+                }
+                out.push(Node {
+                    id: WINDOW_MENU_ITEM + index as u32,
+                    parent: WINDOW_MENU,
+                    role: Role::MenuItem,
+                    states,
+                    label,
+                    description,
+                    bounds: rect(self.window_menu_row(index))?,
+                    ..Node::default()
+                })?;
+            }
+            for (index, (label, area)) in self.window_menu_hints().enumerate() {
+                out.push(Node {
+                    id: WINDOW_MENU_HINT + index as u32,
+                    parent: WINDOW_MENU,
+                    role: Role::Text,
+                    label,
+                    bounds: rect(area)?,
+                    ..Node::default()
+                })?;
+            }
+        } else if self.notifications_are_open() {
+            let close = self.notification_close_has_focus();
+            out.push(Node {
+                id: NOTIFICATIONS,
+                parent: ROOT,
+                role: Role::Dialog,
+                states: States::ENABLED | States::MODAL,
+                label: UI.system_notifications,
+                description: Some(UI.notice_hint),
+                value: (!self.notification_is_present()).then_some(UI.no_notifications),
+                bounds: rect(self.notifications_bounds())?,
+                ..Node::default()
+            })?;
+            let button = |id, label, focused, bounds, described_by| Node {
+                id,
+                parent: NOTIFICATIONS,
+                role: Role::Button,
+                states: if focused {
+                    States::ENABLED | States::FOCUSED
+                } else {
+                    States::ENABLED
+                },
+                label,
+                bounds,
+                described_by,
+                ..Node::default()
+            };
+            out.push(button(
+                CLOSE_NOTIFICATIONS,
+                UI.close,
+                close,
+                rect(self.notification_close_button())?,
+                None,
+            ))?;
+            if let Some(bounds) = self.notification_next_button() {
+                out.push(button(
+                    NEXT_NOTIFICATION,
+                    UI.setup_next,
+                    false,
+                    rect(bounds)?,
+                    None,
+                ))?;
+            }
+            let mut selected = None;
+            for (area, notice) in self.visible_notices() {
+                let id = MESSAGE + notice.source;
+                let mut states = States::ENABLED;
+                if notice.selected {
+                    states = states | States::SELECTED;
+                    selected = Some(id);
+                }
+                out.push(Node {
+                    id,
+                    parent: NOTIFICATIONS,
+                    role: Role::ListItem,
+                    states,
+                    label: notice.from,
+                    description: Some(notice.text),
+                    bounds: rect(area)?,
+                    ..Node::default()
+                })?;
+            }
+            if self.notification_is_present() {
+                out.push(button(
+                    DISMISS,
+                    UI.dismiss_notice,
+                    !close,
+                    rect(self.notification_dismiss_button())?,
+                    selected,
+                ))?;
+            }
+        } else if !shell.blocks_apps() {
             out.push(Node {
                 id: HEADER_STATUS,
                 parent: ROOT,

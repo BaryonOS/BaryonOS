@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "99e8608899130c65b15a93156a84c3bfb26c1c20",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/volume-capacity-1658",
+  "task": "Serve personal documents beyond the eight original slots on an existing v7 volume (#1658)",
+  "previous_score": 49,
+  "summary": "The full personal binding can save and reopen additional document numbers through the service. Host tests cover a ninth document, history, restart, the last slot, refusal without formatting, sender isolation and simulated power cuts. The native service builds. Desktop mount, discovery, large document transfers and native fault acceptance remain open. No score change."
+}
