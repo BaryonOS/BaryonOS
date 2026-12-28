@@ -242,6 +242,68 @@ class MarkTests(unittest.TestCase):
     START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
     RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
 
+    def test_incomplete_preview_does_not_authorise_preparation(self):
+        machine = unittest.mock.Mock()
+        machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        # Finish the line only after the wait has yielded once.
+        machine.lines.side_effect = [medium.READY, ready, ready + medium.CONTINUE + b"\n"]
+        machine.pause.side_effect = lambda _: machine.keys.assert_not_called()
+        ri.prepare_medium(machine)
+        machine.pause.assert_called_once()
+        machine.keys.assert_called_once_with("f8")
+
+    def test_complete_preview_is_checked_on_the_observed_lines(self):
+        machine = unittest.mock.Mock()
+        machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        continued = ready + medium.CONTINUE + b"\n"
+        machine.lines.return_value = ready
+        # The next boot message starts just after the complete CONTINUE line.
+        machine.keys.side_effect = lambda key: setattr(machine.lines, "side_effect",
+                                                      [continued, continued + b"BOOT:"])
+        ri.prepare_medium(machine)
+        machine.keys.assert_called_once_with("f8")
+
+    def test_prepare_requires_complete_continue_before_exit_boot_services(self):
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        continued = medium.CONTINUE + b"\n"
+        ebs = b"BOOT:EBS_OK\n"
+        for tail in (ebs + continued, b"trace " + continued + ebs + continued,
+                     continued + continued + ebs, continued + ebs):
+            with self.subTest(tail=tail):
+                machine = unittest.mock.Mock()
+                machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+                machine.lines.side_effect = [ready, ready + tail]
+                if tail == continued + ebs:
+                    ri.prepare_medium(machine)
+                else:
+                    with self.assertRaises(ValueError):
+                        ri.prepare_medium(machine)
+                machine.keys.assert_called_once_with("f8")
+
+    def test_prepare_requires_one_explicit_preview(self):
+        medium = ri.service.medium
+        refused = "the loader did not allow installation preparation"
+        unexpected = "unexpected installation preview sequence"
+        for first, reason in ((medium.READY + b" later", unexpected),
+                              (medium.CANCELLED, unexpected),
+                              (medium.CONTINUE, unexpected),
+                              (medium.READY + b"\n" + medium.READY, unexpected),
+                              (medium.READY + b"\nBOOT:FAIL:DISK", refused),
+                              (medium.READY + b"\nBOOT:EBS_OK", refused)):
+            with self.subTest(first=first):
+                machine = unittest.mock.Mock()
+                machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+                machine.lines.side_effect = [b"\n", first + b"\n"]
+                with self.assertRaisesRegex(ValueError, reason):
+                    ri.prepare_medium(machine)
+                machine.pause.assert_called_once()
+                machine.keys.assert_not_called()
+
     def test_confirmation_waits_for_a_changed_screen_or_a_fresh_list(self):
         machine = unittest.mock.Mock()
         target = b"INSTALLER:TARGET:00000000000000524288\n"

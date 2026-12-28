@@ -63,7 +63,7 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
         for x in range(52, 884):
             at = (y * width + x) * 3
             pixels[at:at + 3] = bytes((x % 64,) * 3)
-    for x, y, color in ((60, 615, app["pane"]), (884, 615, app["pane"])):
+    for x, y, color in ((48 if editor else 60, 615, app["pane"]), (884, 615, app["pane"])):
         fill(x, y, 1, 1, color)
     if editor:
         for x, y, color in ((780, 148, app["bar"]), (870, 148, app["bar"]), (300, 350, app["surface"])):
@@ -820,7 +820,7 @@ class ProductBundleTests(unittest.TestCase):
         width, height = 1280, 720
         row = b"".join(bytes((x % 256, 90, 50)) for x in range(width))
         pixels = bytearray(row * height)
-        for x, y, color in ((60, 615, b"\x0d\x10\x20"), (884, 615, b"\x0d\x10\x20"),
+        for x, y, color in ((48, 615, b"\x0d\x10\x20"), (884, 615, b"\x0d\x10\x20"),
                             (780, 148, b"\xee\xf1\xf8"), (870, 148, b"\xee\xf1\xf8"),
                             (300, 350, b"\x12\x16\x2a")):
             at = (y * width + x) * 3
@@ -1785,7 +1785,7 @@ class ProductSaveEvidenceTests(unittest.TestCase):
             pixels[at:at + 3] = b"\x11\x14\x1d"
         result = runner.product_frame(header + pixels)
         self.assertGreaterEqual(result["material_control_varied_pixels"], 4000)
-        for x in (60, 884):
+        for x in (48, 884):
             at = (615 * width + x) * 3
             pixels[at:at + 3] = b"\x0d\x10\x20"
         with self.assertRaisesRegex(ValueError, "controls/body"):
@@ -1797,6 +1797,16 @@ class ProductSaveEvidenceTests(unittest.TestCase):
         for y in range(344, 376):
             at = (y * width + 72) * 3
             pixels[at:at + 160 * 3] = b"\x12\x16\x2a" * 160
+        # The position line can put ink on the old list probe.
+        at = (615 * width + 60) * 3
+        pixels[at:at + 3] = b"\xa9\xb2\xcb"
+        runner.product_frame(header + pixels, editor=True)
+        for x in (48, 884):
+            stale = pixels.copy()
+            at = (615 * width + x) * 3
+            stale[at:at + 3] = b"\x11\x14\x1d"
+            with self.assertRaisesRegex(ValueError, "partially painted"):
+                runner.product_frame(header + stale, editor=True)
         with self.assertRaisesRegex(ValueError, "text has not painted"):
             runner.product_frame(header + pixels, editor=True, content=True)
 

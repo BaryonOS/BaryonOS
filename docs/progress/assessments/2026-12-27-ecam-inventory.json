@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "0e21363520d248ca49ec27700402a0c4705256f9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ecam-inventory",
+  "task": "Read the PCI inventory through a bounded ECAM window",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a bare-metal AArch64 QEMU virt experiment, the PCI library distinguished a host bridge alone from the bridge and an emulated xHCI device using the first bus of the ECAM window. Existing x86 inventory cases passed. No physical target, complete ARM system boot or new kernel mapping was tested."
+}

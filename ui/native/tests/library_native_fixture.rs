@@ -158,7 +158,7 @@ fn snapshot(ui: &Controller<'_, Port>, name: &str, directory: Option<&Path>) {
     assert!(view.desktop.is_none());
     assert!(!view.draw_pointer);
     let (width, height) = (view.viewport.width(), view.viewport.height());
-    let frame = Frame::new(view);
+    let frame = Frame::for_files(view);
     let mut pixels = vec![0; (width * height * 3) as usize];
     let mut tile = [0; TILE_PIXELS];
     for y in (0..height).step_by(TILE_HEIGHT as usize) {
