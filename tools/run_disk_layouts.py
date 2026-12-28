@@ -30,6 +30,7 @@ import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
+from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
@@ -593,7 +594,15 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
         before = volume_baseline(path, data[target])
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
-        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        try:
+            result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        except TimeoutError:
+            # QEMU has stopped. A missing or partial frame must never mask the timeout.
+            if target:
+                with contextlib.suppress(Exception):
+                    frame = directory / f"pending-save-{number}.ppm"
+                    (directory / "failed-screen.png").write_bytes(encode_png(frame.read_bytes()))
+            raise
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:

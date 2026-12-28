@@ -70,6 +70,27 @@ class SaveTests(unittest.TestCase):
         control.command.return_value = {"status": "shutdown"}
         return machine
 
+    def test_only_the_timed_out_layout_boot_can_supply_the_failure_screen(self):
+        frame = b"P6\n1 1\n255\n\x00\x22\x44"
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            unittest.mock.patch.object(layouts, "prepare"),
+            unittest.mock.patch.dict(layouts.CASES, one=([("disk", 1, 1, lambda path: {})], None, None, "disk")),
+            unittest.mock.patch.object(layouts, "volume_baseline"),
+            unittest.mock.patch.object(layouts, "boot", side_effect=TimeoutError("pending")),
+        ):
+            root = Path(folder)
+            screen = root / "failed-screen.png"
+            (root / "pending-save-2.ppm").write_bytes(frame)
+            for raw in (b"partial", frame):
+                (root / "pending-save-1.ppm").write_bytes(raw)
+                with self.assertRaisesRegex(TimeoutError, "pending"):
+                    layouts.run("one", root, (), "qemu", 1, {})
+                if raw == frame:
+                    self.assertTrue(screen.read_bytes().startswith(b"\x89PNG"))
+                else:
+                    self.assertFalse(screen.exists())
+
     def test_layout_timeout_names_the_start_and_phase_only_for_layouts(self):
         with tempfile.TemporaryDirectory() as folder, (
             unittest.mock.patch.object(layouts.subprocess, "Popen")
