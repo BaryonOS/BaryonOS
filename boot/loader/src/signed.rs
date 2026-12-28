@@ -1007,8 +1007,14 @@ fn first_recovery(
     file_address: u64,
 ) -> core::result::Result<(), &'static [u8]> {
     let minimum = minimum.max(MIN_RECOVERY_VERSION);
-    let mut slots =
-        core::array::from_fn(|slot| verified(store, slot as u8, true, scratch, file_address).ok());
+    let mut slots = [None; 2];
+    for slot in 0..2u8 {
+        match verified(store, slot, true, scratch, file_address) {
+            Ok(manifest) => slots[usize::from(slot)] = Some(manifest),
+            Err(Reject::Read) => return Err(b"READ"),
+            Err(_) => {}
+        }
+    }
     if update_core::trial::select_recovery(&views(&slots), Some(minimum), MIN_RECOVERY_VERSION)
         .is_none()
     {

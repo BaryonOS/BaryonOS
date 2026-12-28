@@ -27,7 +27,9 @@ Loss of A before such an update therefore left no independent recovery image.
    `max(registration.minimum, MIN_RECOVERY_VERSION)`. It preserves a suitable existing
    copy or uses the existing recovery-install operation: verify the inbox, write and
    flush the image, write and flush the manifest, then read and verify the whole slot.
-4. Failure stops registration with `PENDING` retained. A cut after either write is
+4. Failure stops registration with `PENDING` retained. An unreadable recovery slot
+   is uncertain, not empty: it stops provisioning before a replacement write.
+   A cut after either write is
    retried at the next boot. A qualifying copy is reused without another disk write.
    Existing release, TPM identity, token and floor checks remain required. Preview
    and cancellation perform none of these writes. Ordinary registered boots do not

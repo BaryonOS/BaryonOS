@@ -19,6 +19,7 @@ import run_installer_kernel as ik
 import run_product_boot as rpb
 import run_tpm
 import tpm_seed
+import install_order
 
 OUT = rpb.OUT / "first-start"
 TOKEN = hashlib.sha256(b"the token of this disk").digest()
@@ -125,7 +126,7 @@ LATER = {
 RECOVERY = {"recovery-old": (1, 1), "recovery-floor-2": (2, 2),
             "recovery-floor-3": (3, 3), "recovery-below-3": (3, 2)}
 CASES = [*RECOVERY, "new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
-         "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
+         "recovery-read-manifest", "recovery-read-image", "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
 class Computer:
@@ -167,15 +168,33 @@ class Computer:
     def facts(self) -> dict | None:
         return self.tpm and tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm)
 
-    def start(self, code: int, *said: str, loader: str = "strict", cut: str | None = None, recovery: str = "none") -> str:
+    def start(self, code: int, *said: str, loader: str = "strict", cut: str | None = None,
+              recovery: str = "none", read_fault: int | None = None) -> str:
         before = (self.state / "store.img").read_bytes()
         found = {}
+        options = {}
+        if read_fault is not None:
+            log = self.state / f"read-fault-{len(self.report['starts'])}.log"
+            log.touch(exist_ok=False)
+            options["store"] = (
+                "if=none,id=store,cache=writeback,rerror=report,driver=blkdebug,"
+                "inject-error.0.event=none,inject-error.0.iotype=read,inject-error.0.errno=5,"
+                f"inject-error.0.sector={read_fault},inject-error.0.once=on,"
+                f"image.driver=blklogwrites,image.file.driver=file,image.file.filename={self.state.resolve()}/store.img,"
+                f"image.log.driver=file,image.log.filename={log.resolve()}")
         with run_tpm.backend(found, self.tpm) if self.tpm else nullcontext() as control:
             found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, rng=True, cut=cut,
-                                  enrollment=self.enrollment))
+                                  enrollment=self.enrollment, **options))
+        if read_fault is not None:
+            with log.open("rb") as file:
+                writes = list(install_order.entries(file)) if log.stat().st_size else []
+            found.update(read_fault_sector=read_fault, store_write_requests=sum(bool(length) or bool(flags & install_order.DISCARD)
+                         for _, length, flags, _ in writes))
         text = found.pop("stdout")
         markers = [line for line in text.splitlines() if line.startswith("BOOT:")]
         self.report["starts"].append(dict(found, markers=markers))
+        if found.get("store_write_requests"):
+            raise ValueError("a recovery read failure caused a disk write or discard")
         if found["timed_out"] or found["raw_qemu_exit"] != code or any(line not in markers for line in said):
             raise ValueError(f"exit {found['raw_qemu_exit']}, expected {code} with {said}: {markers}")
         # A person sees what to do; the console of the firmware is also on the serial port.
@@ -263,6 +282,20 @@ def run(name: str, computer: Computer) -> None:
         # Only a medium uses that number for a moment: the first start goes on and leaves the index there.
         tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "probe-taken")
     computer.pose(pending(minimum=computer.minimum, marked=int(name == "marked")), REQUEST)
+    if name in ("recovery-read-manifest", "recovery-read-image"):
+        computer.start(37, "BOOT:CUT", loader="cut", cut=";P", recovery="whole")
+        computer.complete(waiting=True)
+        waiting = computer.firmware()[1]
+        sector = rpb.disk.REGIONS["recovery-0"][name == "recovery-read-image"]
+        computer.start(35, "BOOT:REGISTRATION:RECOVERY:REJECTED", "BOOT:REGISTRATION:STOPPED:7", read_fault=sector)
+        if computer.firmware()[1] != waiting:
+            raise ValueError("PENDING changed after a temporary recovery read failure")
+        computer.complete(waiting=True)
+        text = computer.start(33, DONE, *computer.normal, recovery="whole")
+        if "BOOT:RECOVERY:0:INSTALLED" in text:
+            raise ValueError("a verified recovery slot was installed again after a read failure")
+        computer.complete()
+        return
     if name in ("recovery-old", "recovery-below-3"):
         computer.start(35, "BOOT:REGISTRATION:RECOVERY:REJECTED", "BOOT:REGISTRATION:STOPPED:7")
         computer.complete(waiting=True)

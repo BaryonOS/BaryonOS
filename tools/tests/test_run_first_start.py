@@ -5,7 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_first_start as runner
@@ -96,6 +96,58 @@ class RecoveryWrites(unittest.TestCase):
                                 (self.manifest[:12] + struct.pack("<I", 1) + self.manifest[16:], self.image)]:
             with self.assertRaises(ValueError):
                 runner.recovery_writes(manifest, image, "whole")
+
+    def test_temporary_read_fault_counts_even_an_identical_write_or_discard(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner.rpb, "screen"):
+            computer = runner.Computer.__new__(runner.Computer)
+            computer.state = Path(folder)
+            (computer.state / "store.img").write_bytes(self.blank)
+            computer.name, computer.env, computer.qemu = "host", {}, "unused"
+            computer.tpm, computer.enrollment, computer.report = None, None, {"starts": []}
+            computer.manifest, computer.image = self.manifest, self.image
+            for kind in ("none", "identical", "discard", "malformed"):
+                def boot(*args, **options):
+                    drive = options["store"]
+                    self.assertIn("driver=blkdebug", drive)
+                    self.assertIn("inject-error.0.sector=9,inject-error.0.once=on", drive)
+                    self.assertIn("inject-error.0.iotype=read", drive)
+                    self.assertIn("image.driver=blklogwrites", drive)
+                    log = Path(drive.split("image.log.filename=")[1])
+                    if kind != "none":
+                        payload = (struct.pack("<QQQI", runner.install_order.MAGIC, 1, 1, 512).ljust(512, b"\0")
+                                   + struct.pack("<QQQQ", 9, 1, 4 if kind == "discard" else 0, 0).ljust(512, b"\0"))
+                        log.write_bytes(b"bad" if kind == "malformed" else payload + (bytes(512) if kind != "discard" else b""))
+                    return dict(stdout="what you can do.\nBOOT:REGISTRATION:STOPPED:7\n",
+                                timed_out=False, raw_qemu_exit=35)
+                with self.subTest(kind=kind), patch.object(runner.rpb, "boot", side_effect=boot):
+                    if kind == "none":
+                        computer.start(35, "BOOT:REGISTRATION:STOPPED:7", read_fault=9)
+                        self.assertEqual(computer.report["starts"][-1]["store_write_requests"], 0)
+                    else:
+                        with self.assertRaises(ValueError):
+                            computer.start(35, "BOOT:REGISTRATION:STOPPED:7", read_fault=9)
+
+    def test_each_read_failure_preserves_pending_then_reuses_the_filled_slot(self):
+        for name, sector in (("recovery-read-manifest", 2), ("recovery-read-image", 9)):
+            computer = Mock(minimum=1, normal=runner.NORMAL)
+            computer.firmware.return_value = [[], [b"pending"], []]
+            computer.start.return_value = ""
+            runner.run(name, computer)
+            starts = computer.start.call_args_list
+            self.assertEqual([call.args[0] for call in starts], [37, 35, 33])
+            self.assertEqual(starts[0].kwargs, dict(loader="cut", cut=";P", recovery="whole"))
+            self.assertEqual(starts[1].kwargs, dict(read_fault=sector))
+            self.assertEqual(starts[2].kwargs, dict(recovery="whole"))
+            self.assertEqual([call.kwargs for call in computer.complete.call_args_list],
+                             [dict(waiting=True), dict(waiting=True), {}])
+            computer.reset_mock()
+            computer.start.return_value = "BOOT:RECOVERY:0:INSTALLED"
+            with self.assertRaises(ValueError):
+                runner.run(name, computer)
+            computer.start.return_value = ""
+            computer.firmware.side_effect = [[[], [b"pending"], []], [[], [b"changed"], []]]
+            with self.assertRaises(ValueError):
+                runner.run(name, computer)
 
 
 if __name__ == "__main__":

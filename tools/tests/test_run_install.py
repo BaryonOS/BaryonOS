@@ -25,6 +25,7 @@ class FinalWriteTests(unittest.TestCase):
                 return {"status": "paused"}
             if name == "query-blockstats":
                 return [{"device": "target", "stats": counters.copy()}]
+            return None
 
         machine.control.command.side_effect = command
         self.assertEqual(ri.final_writes(machine, [("target",)]), ["target"])
