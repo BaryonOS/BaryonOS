@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6958074df7ef3391914bafbcc2aca09bfa41ef2a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-steps87",
+  "task": "Check Sheets transitions against one capture and preserve desktop timeout evidence (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files and Sheets report the remaining time at each confirmed step and reject late observations. Fifteen targeted host tests passed. Local KVM completed four native desktop Sheets starts and fifteen protected Files test starts. The captured resize, restore and return to Files were checked again. Hosted scheduling and physical behaviour remain unverified."
+}
