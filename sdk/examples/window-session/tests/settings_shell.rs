@@ -436,6 +436,68 @@ fn tab_wraps_without_trap_and_no_match_search_retains_a_working_close_control() 
 }
 
 #[test]
+fn timer_review_exposes_both_choices_and_defaults_to_keep_at_double_text_size() {
+    use nieuw_os_settings_core::{Settings as Record, Theme as RecordTheme};
+    use nieuw_os_settings_volume_example::{encode, proto};
+    use PhysicalKey::*;
+    let initial = Record::new(RecordTheme::Light, 200, false).unwrap();
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell.connect_settings(77, 9, 300, 0);
+        let frame = scene.shell.take_settings_request().unwrap();
+        let mut get = proto::parse_request(&frame).unwrap();
+        assert_eq!(get.op, proto::OP_GET);
+        get.op |= proto::REPLY;
+        get.value = encode(initial);
+        assert!(scene.shell.settings_reply(77, 0, proto::TAG, &get.encode()));
+        assert_eq!(scene.shell.text_percent(), 200);
+        let timers = scene.shell.settings().timers;
+        for k in [
+            F3, S, C, R, E, E, N, Space, O, F, F, Space, A, F, T, E, R, Space, Digit5, Space, M, I,
+            N, Enter,
+        ] {
+            key(&mut scene.shell, d, k);
+        }
+        assert_eq!(scene.shell.heading(), UI.blank_proposal);
+        for focus in [1, 2] {
+            if focus == 2 {
+                key(&mut scene.shell, d, Tab);
+            }
+            assert_eq!(scene.shell.focus(), focus);
+            let mut nodes = [Node::default(); MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let rows = controls(&scene.shell, d);
+            for (index, label) in [(1, UI.keep_blank_never), (2, UI.apply_blank_5)] {
+                let id = scene.shell.control_id(index);
+                let node = nodes[..count]
+                    .iter()
+                    .find(|n| n.id == id)
+                    .unwrap_or_else(|| panic!("missing {label} at {d:?}"));
+                assert_eq!(node.role, Role::Button);
+                assert_eq!(node.label, label);
+                assert!(node.states.contains(States::ENABLED));
+                assert_eq!(node.states.contains(States::FOCUSED), index == focus);
+                assert_eq!(node.states.contains(States::SELECTED), index == focus);
+                let b = node.bounds;
+                assert!(
+                    b.width > 0 && b.height > 0 && b.x + b.width <= d.0 && b.y + b.height <= d.1
+                );
+                assert_eq!(
+                    Rect::new(b.x as i32, b.y as i32, b.width, b.height),
+                    rows[index].bounds
+                );
+            }
+            assert_eq!(scene.shell.settings().timers, timers);
+            assert!(scene.shell.take_settings_request().is_none());
+        }
+        key(&mut scene.shell, d, Escape);
+        assert_eq!(scene.shell.heading(), UI.search_actions);
+        assert_eq!(scene.shell.settings().timers, timers);
+        assert!(scene.shell.take_settings_request().is_none());
+    }
+}
+
+#[test]
 fn actual_scene_semantics_describe_settings_search_focus_and_notices_without_id_collisions() {
     for d in DISPLAYS {
         let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
