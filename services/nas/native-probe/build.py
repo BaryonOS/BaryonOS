@@ -36,14 +36,19 @@ def main() -> int:
         ]
         target = args.target_dir.resolve() / binary
         features = ["native"]
-        if binary == "nas-volume" and args.volume_fault:
-            features.append("test-volume-fault")
+        profile = {}
+        if binary == "nas-volume":
+            # Build the same service as sdk/examples/volume-docs within its 128 KiB text limit.
+            profile["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = "s"
+            if args.volume_fault:
+                features.append("test-volume-fault")
         run_logged(
             ["cargo", "build", "--offline", "--locked", "--release",
              "--manifest-path", str(HERE / "Cargo.toml"), "--features", ",".join(features),
              "--bin", binary, "--target", "x86_64-unknown-none"],
             f"build-{binary}",
             extra_env={
+                **profile,
                 "CARGO_TARGET_DIR": str(target),
                 "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags),
             },

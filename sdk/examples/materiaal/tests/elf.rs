@@ -49,6 +49,13 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
     let data = image.segments[3];
     assert!(data.memory_size >= 3 * 65536 && data.memory_size <= 512 * 1024);
     assert!(data.memory_size - data.file_size >= 3 * 65536);
+    // The initial heap belongs to the window tile cache, outside the ELF.
+    use nieuw_os_sdk_runtime::memory::{HEAP_BASE, INITIAL_HEAP_BYTES};
+    let cache_bytes = 8 * nieuw_os_materiaal_app::DAMAGE_TILES as u64;
+    assert!(cache_bytes <= INITIAL_HEAP_BYTES);
+    for segment in &image.segments[..image.count] {
+        assert!(segment.va + segment.memory_size <= HEAP_BASE);
+    }
     assert!(image.segments[4].memory_size <= 192 * 1024);
     assert!(image.pages + 32 <= kernel_core::USER_QUOTA);
     // Inspect actual symbols to bind the BSS storage, rather than inferring it
@@ -60,6 +67,7 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
         .expect("nm available");
     assert!(symbols.status.success());
     let symbols = std::str::from_utf8(&symbols.stdout).unwrap();
+    assert!(!symbols.contains("MATERIAAL_DAMAGE"));
     let line = symbols
         .lines()
         .find(|line| line.ends_with(" materiaal_document_buffers"))

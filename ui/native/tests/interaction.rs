@@ -97,6 +97,8 @@ fn real_ps2_edit_stream_commit_list_and_reopen_impl() {
     assert_eq!(ui.view().objects.len(), 1);
     ui.open(0).unwrap();
     assert_eq!(ui.view().contents, Some("hi\nCafé op dit apparaat."));
+    let end = "hi\nCafé op dit apparaat.".len();
+    assert_eq!((ui.view().caret, ui.view().anchor), (end, end));
     let mut h = host.borrow_mut();
     assert_eq!(h.bytes(0), "hi\nCafé op dit apparaat.".as_bytes());
     assert_eq!(h.recover().entries[0].revision, 1);
@@ -1430,7 +1432,7 @@ fn editor_damage_covers_wrapping_selection_and_superseded_rows_impl() {
         }
         ui.presented(ui.view().generation, 2);
         fn snapshot(view: nieuw_os_materiaal::controller::View<'_>) -> Vec<[u32; TILE_PIXELS]> {
-            let frame = Frame::new(view);
+            let frame = Frame::for_files(view);
             let mut pixels = Vec::new();
             for y in (0..view.viewport.height()).step_by(8) {
                 for x in (0..view.viewport.width()).step_by(32) {
@@ -1457,6 +1459,9 @@ fn editor_damage_covers_wrapping_selection_and_superseded_rows_impl() {
                 );
             }
             assert!(!ui.presented(old, 2));
+            if value.is_none() && height == 600 && scale == Scale::Percent100 {
+                assert!(!ui.paint_damage().intersects(0, 450, width, 8));
+            }
             let after = snapshot(ui.view());
             for (index, (a, b)) in before.iter().zip(&after).enumerate() {
                 if a != b {
@@ -3131,4 +3136,241 @@ fn scaled_click_after_resize_impl() {
     }
     assert_eq!(ui.view().caret, 4);
     assert_eq!(ui.view().contents, Some("one\nCafé\nthree"));
+}
+
+scenario!(
+    mixed_endings_are_atomic_and_undo_restores_the_original_bytes,
+    mixed_endings_impl
+);
+
+fn mixed_endings_impl() {
+    use PhysicalKey::*;
+    let original = "café\r\nwerk\nnaïef\r\n";
+    for (input, events, expected) in [
+        (
+            original,
+            &[key(End), key(Right), key(X)][..],
+            "café\r\nxwerk\nnaïef\r\n",
+        ),
+        (
+            original,
+            &[key(End), key(Right), key(Backspace)],
+            "caféwerk\nnaïef\r\n",
+        ),
+        (
+            original,
+            &[key(End), key(Right), key(Left), key(Delete)],
+            "caféwerk\nnaïef\r\n",
+        ),
+        (original, &[key(Enter)], "\r\ncafé\r\nwerk\nnaïef\r\n"),
+        ("a\rb\rc\nd", &[key(KeypadEnter)], "\ra\rb\rc\nd"),
+        ("a\rb\r\nc\nd", &[key(Enter)], "\na\rb\r\nc\nd"),
+        ("a\rb\r\nc", &[key(Enter)], "\r\na\rb\r\nc"),
+        (
+            "a\rb\nc\nd",
+            &[key(End), key(Right), key(Enter)],
+            "a\r\r\nb\nc\nd",
+        ),
+        ("a\nb\rc\rd", &[key(End), key(Enter)], "a\r\n\nb\rc\rd"),
+    ] {
+        let host = Host::new();
+        host.borrow_mut().seed(0, input.as_bytes());
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.deliver(envelope(1, 1, control(Home))).unwrap();
+        for (i, event) in events.iter().enumerate() {
+            ui.deliver(envelope(i as u64 + 2, 1, *event)).unwrap();
+            let at = ui.view().caret;
+            let bytes = ui.view().contents.unwrap().as_bytes();
+            assert!(
+                at == 0 || bytes.get(at - 1..=at) != Some(b"\r\n"),
+                "{event:?} split a line ending"
+            );
+        }
+        assert_eq!(ui.view().contents, Some(expected));
+        ui.deliver(envelope(events.len() as u64 + 2, 1, control(Z)))
+            .unwrap();
+        assert_eq!(ui.view().contents, Some(input));
+        ui.deliver(envelope(events.len() as u64 + 3, 1, control(Y)))
+            .unwrap();
+        assert_eq!(ui.view().contents, Some(expected));
+        ui.deliver(envelope(events.len() as u64 + 4, 1, control(S)))
+            .unwrap();
+        while !ui.advance_save().unwrap() {}
+        ui.request_back().unwrap();
+        ui.open(0).unwrap();
+        assert_eq!(ui.view().contents, Some(expected));
+    }
+}
+
+scenario!(
+    files_resume_checks_the_document_before_restoring_only_the_caret,
+    files_resume_impl
+);
+
+fn files_resume_impl() {
+    use PhysicalKey::*;
+    #[derive(Debug)]
+    enum Reopen {
+        Changed,
+        Other,
+        Refused(volume_core::Status),
+        Same,
+    }
+    const TEXT: &str = "café\r\nnext";
+    for case in [
+        Reopen::Changed,
+        Reopen::Other,
+        Reopen::Refused(volume_core::Status::Io),
+        Reopen::Refused(volume_core::Status::Access),
+        Reopen::Same,
+    ] {
+        let host = Host::new();
+        host.borrow_mut().seed(0, TEXT.as_bytes());
+        host.borrow_mut().seed(1, TEXT.as_bytes());
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.deliver(envelope(1, 1, control(Home))).unwrap();
+        ui.deliver(envelope(2, 1, key(End))).unwrap();
+        ui.deliver(envelope(
+            3,
+            1,
+            Event::Key(KeyboardEvent {
+                key: Right,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_shift: true,
+                    ..Default::default()
+                },
+            }),
+        ))
+        .unwrap();
+        let place = "café\r\n".len();
+        assert_eq!((ui.view().anchor, ui.view().caret), ("café".len(), place));
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().screen, Screen::Material);
+        match case {
+            // Same bytes and name, but a different revision or object.
+            Reopen::Changed => host.borrow_mut().seed(0, TEXT.as_bytes()),
+            Reopen::Other => {
+                ui.open(1).unwrap();
+                assert_eq!((ui.view().caret, ui.view().anchor), (0, 0));
+                ui.request_back().unwrap();
+            }
+            Reopen::Refused(status) => {
+                host.borrow_mut().refuse.push((wire::READ, 0, status));
+                assert_eq!(
+                    ui.open(0),
+                    Err(Error::Storage(StorageError::Service(status)))
+                );
+                assert_eq!(ui.view().screen, Screen::Material);
+                host.borrow_mut().refuse.clear();
+            }
+            Reopen::Same => {}
+        }
+        host.borrow_mut().requests.clear();
+        ui.open(0).unwrap();
+        let h = host.borrow();
+        assert_eq!(h.requests[0].operation, wire::STAT);
+        let read = h
+            .requests
+            .iter()
+            .find(|r| r.operation == wire::READ)
+            .unwrap();
+        assert_eq!(
+            read.revision,
+            if matches!(case, Reopen::Changed) {
+                2
+            } else {
+                1
+            }
+        );
+        assert_eq!(ui.view().contents, Some(TEXT));
+        let expected = if matches!(case, Reopen::Same) {
+            place
+        } else {
+            0
+        };
+        assert_eq!(
+            (ui.view().caret, ui.view().anchor),
+            (expected, expected),
+            "{case:?}"
+        );
+        drop(h);
+        if matches!(case, Reopen::Same) {
+            ui.insert("x").unwrap();
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+            assert_eq!(ui.view().status, Status::Saved { revision: 2 });
+            ui.request_back().unwrap();
+            ui.open(0).unwrap();
+            assert_eq!((ui.view().caret, ui.view().anchor), (place + 1, place + 1));
+        }
+        assert!(!ui.document().is_dirty());
+    }
+}
+
+scenario!(
+    files_resume_does_not_transfer_an_open_text_position_to_a_replacement_volume,
+    files_resume_replacement_impl
+);
+
+fn files_resume_replacement_impl() {
+    let host = Host::new();
+    let text = "café\r\nnext";
+    host.borrow_mut().seed(0, text.as_bytes());
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    ui.open(0).unwrap();
+    ui.deliver(envelope(1, 1, control(PhysicalKey::Home)))
+        .unwrap();
+    ui.deliver(envelope(2, 1, key(PhysicalKey::End))).unwrap();
+    let at = "café".len();
+    assert_eq!((ui.view().caret, ui.view().anchor), (at, at));
+    assert!(!ui.document().is_dirty());
+
+    // The disk has the very same object, revision and content. Back must
+    // not record a position from before the storage connection changed.
+    let next = replacement(&host);
+    ui.replace_volume(volume(&next)).unwrap();
+    assert_eq!(ui.view().screen, Screen::Editor);
+    ui.request_back().unwrap();
+    assert_eq!(ui.view().screen, Screen::Material);
+    next.borrow_mut().requests.clear();
+    ui.open(0).unwrap();
+    let h = next.borrow();
+    assert_eq!(h.requests[0].operation, wire::STAT);
+    assert!(h
+        .requests
+        .iter()
+        .any(|r| r.operation == wire::READ && r.revision == 1));
+    assert_eq!(ui.view().contents, Some(text));
+    assert_eq!((ui.view().caret, ui.view().anchor), (0, 0));
+    assert!(!ui.document().is_dirty());
 }

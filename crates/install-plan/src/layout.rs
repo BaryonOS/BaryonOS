@@ -338,7 +338,11 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
         return Err(Failure::Disk);
     }
     let (mut ids, mut done, mut complete) = (None, 0, false);
-    let (mut have, mut want) = ([0; CHUNK * SECTOR], [0; CHUNK * SECTOR]);
+    // Keep each read on one user page without dynamically realigning the stack.
+    let mut buffer = [0u8; CHUNK * SECTOR + 4095];
+    let offset = buffer.as_ptr().align_offset(4096);
+    let have = &mut buffer[offset..offset + CHUNK * SECTOR];
+    let mut want = [0; CHUNK * SECTOR];
     for range in ranges {
         for first in range.clone().step_by(CHUNK) {
             let count = (range.end - first).min(CHUNK as u64);
@@ -351,6 +355,8 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
             if !copy {
                 // A byte that the read does not fill must not pass for zero.
                 have.fill(0xff);
+                #[cfg(test)]
+                assert!(have.as_ptr().addr().is_multiple_of(4096));
                 exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
             }
             if !copy && (complete || has_nonzero_byte(have)) {

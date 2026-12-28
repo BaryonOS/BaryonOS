@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "953f8571013249745f093cfe0b4f18cec6b691bd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-nightly-install",
+  "task": "Check empty virtio and USB-to-NVMe signed desktop installations in nightly CI.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Disposable VM installs and detached cold edits leave physical acceptance open."
+}

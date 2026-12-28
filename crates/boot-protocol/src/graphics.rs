@@ -75,8 +75,7 @@ impl FramebufferInfo {
             || self.width > 1920
             || self.height == 0
             || self.height > 1080
-            || self.stride < self.width
-            || self.stride > 4096
+            || !crate::display_modes::valid_stride(self.width, self.stride)
         {
             return Err(Error::Range);
         }

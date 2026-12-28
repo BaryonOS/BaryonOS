@@ -1216,6 +1216,45 @@ fn extra_copy_time_needs_an_answer_and_does_not_store_an_account() {
 }
 
 #[test]
+fn a_queued_extension_is_checked_at_the_new_deadline() {
+    for ticks_left in [1, 0] {
+        let mut computer = new(Model::default());
+        assert_eq!(computer.list(), Ok(vec![]));
+        let key = computer.enrol();
+        let id = computer.next_id();
+        let until = computer.world.borrow().now + 2 * OFFER_SECS * HZ;
+        {
+            let mut world = computer.world.borrow_mut();
+            world.now += (OFFER_SECS - 30) * HZ;
+            world.screen_full = until - ticks_left;
+            world.send(wire::request(wire::EXTEND, id, &key.id.to_le_bytes()));
+        }
+        computer.turns(1);
+        assert!(computer.world.borrow().to_service.is_empty());
+        assert!(computer.answers().is_empty());
+
+        // Clock::wait advances one tick before the queued reply is retried.
+        computer.world.borrow_mut().now = until - ticks_left - 1;
+        computer.turns(1);
+        let answers = computer.answers();
+        assert_eq!(answers.len(), 1);
+        let answer = &answers[0];
+        assert_eq!(answer.id, id);
+        if ticks_left == 1 {
+            assert_eq!(answer.status, wire::GRANTED);
+            assert_eq!(answer.extra[0], 1);
+            assert_eq!(answer.extra[1..], until.to_le_bytes());
+        } else {
+            assert_eq!(answer.status, wire::LOCKED);
+            assert!(answer.extra.is_empty());
+        }
+        assert_eq!(computer.confirm(&key.extra).status, wire::LOCKED);
+        assert_eq!(computer.world.borrow().writes, 0);
+        assert!(computer.world.borrow().opened.is_empty());
+    }
+}
+
+#[test]
 fn a_recovery_key_never_reaches_the_screen_after_its_first_use_ended() {
     let mut computer = new(Model::default());
     computer.list().unwrap();
