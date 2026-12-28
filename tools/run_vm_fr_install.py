@@ -8,6 +8,7 @@ This checks the target and display, not installation or release acceptance.
 """
 import argparse
 import hashlib
+import itertools
 import json
 import re
 import shutil
@@ -105,6 +106,24 @@ def check_cancelled(raw: bytes) -> None:
         raise ValueError("unexpected handover or preparation during cancellation")
 
 
+def check_cancel_frames(ready: bytes, cancelled: bytes) -> None:
+    """Check the OVMF text layout, without assuming the kernel resolution or a font bitmap."""
+    def lines(raw):
+        width, height, pixels = preview.ppm(raw)
+        stride = width * 3
+        # The console clears to black. Consecutive rows of ink form one line.
+        ends = (len(pixels[i:i + stride].rstrip(b"\0")) for i in range(0, len(pixels), stride))
+        return (width, height), [max(rows) for visible, rows in itertools.groupby(ends, bool) if visible]
+
+    size, before = lines(ready)
+    final_size, after = lines(cancelled)
+    # Title, optional storage notice, F8, Esc and two warnings. The single
+    # shutdown instruction extends beyond the title in this fixed-width console.
+    if (size != final_size or len(before) not in (5, 6) or len(after) != 1
+            or after[0] <= before[0]):
+        raise ValueError("unexpected installer preview or cancellation text layout")
+
+
 def cancel_preview(machine: layouts.Machine, directory: Path) -> None:
     def observed(expected: list[bytes]) -> bool:
         raw = machine.lines()
@@ -188,6 +207,7 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False, cancel: bool 
         check_cancelled(serial_log.read_bytes())
         if medium.records(directory) != before or medium.probes(control.parent, env):
             raise ValueError("cancellation changed firmware records or left trial TPM indices")
+        check_cancel_frames((directory / "preview.ppm").read_bytes(), frame.read_bytes())
         report["preview_sha256"] = digest(directory / "preview.ppm")
         if report["preview_sha256"] == report["frame_sha256"]:
             raise ValueError("no visible change after cancellation")

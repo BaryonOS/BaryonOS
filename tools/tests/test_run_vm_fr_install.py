@@ -55,6 +55,24 @@ class VmFrPreviewCancellation(unittest.TestCase):
     ready = STAGES[0] + b"\n"
     cancelled = b"BOOT:INSTALLER_PREVIEW:CANCELLED\n"
 
+    def test_cancel_requires_visible_instructions_then_a_new_message(self):
+        from run_vm_fr_install import check_cancel_frames
+
+        def frame(*widths):
+            rows = [b"abc" * n + bytes(3 * (80 - n)) + bytes(240) for n in widths]
+            return b"P6\n80 20\n255\n" + b"".join(rows).ljust(4800, b"\0")
+
+        ready = frame(28, 25, 20, 49, 46)
+        stopped = frame(46)
+        check_cancel_frames(ready, stopped)
+        check_cancel_frames(frame(28, 31, 25, 20, 49, 46), stopped)
+        for before, after in ((frame(), stopped), (ready, frame()), (ready, frame(1)),
+                              (frame(28, 25, 20, 49), stopped), (ready, frame(28)),
+                              (ready, frame(46, 25)), (ready, stopped[:-1]),
+                              (ready, stopped.replace(b"80 20", b"40 40"))):
+            with self.subTest(length=len(after)), self.assertRaises(ValueError):
+                check_cancel_frames(before, after)
+
     def test_complete_preview_then_cancellation(self):
         for newline in (b"\n", b"\r\n"):
             with self.subTest(newline=newline):
