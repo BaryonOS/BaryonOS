@@ -409,6 +409,42 @@ pub fn negotiated_matches(saved: Negotiated, now: Negotiated) -> Result<(), Erro
     }
     Ok(())
 }
+/// Non-copy ownership evidence for an identity-mapped two-page READ bounce buffer.
+/// No Drop releases memory; retain both pages on every initialization result.
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+pub struct ReadPairPages {
+    layout: virtio_core::ReadPairLayout,
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+impl ReadPairPages {
+    /// # Safety
+    /// Both physical pages and CPU mappings must be exclusive normal RAM, pinned
+    /// and DMA-authorized for this endpoint for its full lifetime. Retain them
+    /// after every error or unacknowledged reset; bounds do not grant ownership.
+    pub unsafe fn new(
+        pool: DmaPool,
+        first_cpu: u64,
+        second_physical: u64,
+        second_cpu: u64,
+    ) -> Result<Self, Error> {
+        let layout = virtio_core::ReadPairLayout::new(pool, second_physical, RAM_END)?;
+        if first_cpu != pool.bounce
+            || second_cpu != second_physical
+            || first_cpu.checked_add(4096) != Some(second_cpu)
+        {
+            return Err(Error::Range);
+        }
+        Ok(Self { layout })
+    }
+}
 #[cfg(any(
     target_arch = "x86",
     target_arch = "x86_64",
@@ -420,6 +456,8 @@ pub struct Device {
     notify: u64,
     config: u64,
     pool: DmaPool,
+    read_pair: Option<ReadPairPages>,
+    pair_active: bool,
     pub capacity: u64,
     available: u16,
     used: u16,
@@ -467,6 +505,36 @@ impl Device {
         writable: bool,
         no_flush: bool,
     ) -> Result<Self, Error> {
+        // SAFETY: Same caller-owned permanent mappings and pinned default pool.
+        unsafe { Self::initialize_inner(info, mapped, pool, writable, no_flush, None) }
+    }
+    /// Initialize an opt-in exact 8192-byte READ path. Ordinary operations are unchanged.
+    /// # Safety
+    /// The contracts of initialize_profile and ReadPairPages::new must hold together
+    /// for this endpoint, including retention of all six pages on any failure.
+    pub unsafe fn initialize_profile_read_pair(
+        info: Discovery,
+        mapped: [u64; 6],
+        pool: DmaPool,
+        pages: ReadPairPages,
+        writable: bool,
+        no_flush: bool,
+    ) -> Result<Self, Error> {
+        if pages.layout.pool() != pool {
+            return Err(Error::Range);
+        }
+        virtio_core::ReadPairLayout::new(pool, pages.layout.second(), RAM_END)?;
+        // SAFETY: Caller owns both contiguous mapped pages and the unchanged transport.
+        unsafe { Self::initialize_inner(info, mapped, pool, writable, no_flush, Some(pages)) }
+    }
+    unsafe fn initialize_inner(
+        info: Discovery,
+        mapped: [u64; 6],
+        pool: DmaPool,
+        writable: bool,
+        no_flush: bool,
+        read_pair: Option<ReadPairPages>,
+    ) -> Result<Self, Error> {
         pool.validate(RAM_END)?;
         #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
         if info.function != Function::Primary
@@ -505,6 +573,8 @@ impl Device {
             notify: 0,
             config: device,
             pool,
+            read_pair,
+            pair_active: false,
             capacity: 0,
             available: 0,
             used: 0,
@@ -630,9 +700,10 @@ impl Device {
         if !self.ready {
             return Err(Error::Offline);
         }
-        if self.pending {
+        if self.pending || self.prepared {
             return Err(Error::Busy);
         }
+        self.pair_active = false;
         if sector >= self.capacity {
             return Err(Error::Range);
         }
@@ -717,12 +788,41 @@ impl Device {
             chain.entries[1].address = 0x02000000;
         }
         virtio_core::validate_descriptors_for(&chain, operation, self.pool, RAM_END)?;
-        let header = virtio_core::header_for(operation);
+        self.prepare_chain(virtio_core::header_for(operation), chain, input, 4096);
+        self.operation = operation;
+        self.pair_active = false;
+        Ok(())
+    }
+    /// Prepare exactly 16 sectors for READ using the separately authorized pair.
+    pub fn prepare_read_pair(&mut self, sector: u64) -> Result<(), Error> {
+        if !self.ready {
+            return Err(Error::Offline);
+        }
+        if self.pending || self.prepared {
+            return Err(Error::Busy);
+        }
+        let pages = self.read_pair.as_ref().ok_or(Error::Unsupported)?;
+        if sector.checked_add(16).is_none_or(|end| end > self.capacity) {
+            return Err(Error::Range);
+        }
+        let chain = virtio_core::read_pair_plan(pages.layout, RAM_END)?;
+        virtio_core::validate_read_pair_descriptors(&chain, pages.layout, RAM_END)?;
+        self.prepare_chain(virtio_core::read_header(sector), chain, None, 8192);
+        self.pair_active = true;
+        Ok(())
+    }
+    fn prepare_chain(
+        &mut self,
+        header: [u8; 16],
+        chain: virtio_core::DescriptorChain,
+        input: Option<&[u8]>,
+        bounce_bytes: usize,
+    ) {
         // SAFETY: No outstanding/exposed chain. Distinct exclusive pinned pages
         // are supervisor-only RAM. All writes finish before any avail publication.
         unsafe {
             ptr::write_bytes(self.pool.request as *mut u8, 0, 4096);
-            ptr::write_bytes(self.pool.bounce as *mut u8, 0, 4096);
+            ptr::write_bytes(self.pool.bounce as *mut u8, 0, bounce_bytes);
             for (i, b) in header.into_iter().enumerate() {
                 write8(self.pool.request + i as u64, b);
             }
@@ -742,9 +842,7 @@ impl Device {
                 0,
             );
         }
-        self.operation = operation;
         self.prepared = true;
-        Ok(())
     }
     /// Kernel must first mark its matching policy ticket Published. Even a
     /// suppressed notify can be observed by a polling device after avail.idx.
@@ -780,6 +878,31 @@ impl Device {
         injection: u8,
         data: &mut [u8],
     ) -> Result<Option<Completion>, Error> {
+        self.poll_data(injection, data, false)
+    }
+    /// Copy exactly 8192 bytes only after a validated pair completion.
+    pub fn poll_read_pair_into(
+        &mut self,
+        injection: u8,
+        data: &mut [u8],
+    ) -> Result<Option<Completion>, Error> {
+        self.poll_data(injection, data, true)
+    }
+    fn poll_data(
+        &mut self,
+        injection: u8,
+        data: &mut [u8],
+        pair: bool,
+    ) -> Result<Option<Completion>, Error> {
+        if (self.pending || self.prepared) && self.pair_active != pair {
+            return Err(Error::Invalid);
+        }
+        if pair && !self.ready {
+            return Err(Error::Offline);
+        }
+        if pair && data.len() < 8192 {
+            return Err(Error::Range);
+        }
         if !self.pending {
             return Ok(None);
         }
@@ -808,19 +931,27 @@ impl Device {
                 }
                 _ => {}
             }
-            let outcome = virtio_core::validate_used_for(
-                self.operation,
-                0,
-                self.used,
-                next,
-                id,
-                length,
-                status,
-            )?;
-            if outcome == Completion::Success && !self.operation.is_mutating() {
-                let length = self.operation.transfer() as usize;
+            let outcome = if pair {
+                virtio_core::validate_read_pair_used(0, self.used, next, id, length, status)?
+            } else {
+                virtio_core::validate_used_for(
+                    self.operation,
+                    0,
+                    self.used,
+                    next,
+                    id,
+                    length,
+                    status,
+                )?
+            };
+            if outcome == Completion::Success && (pair || !self.operation.is_mutating()) {
+                let length = if pair {
+                    8192
+                } else {
+                    self.operation.transfer() as usize
+                };
                 let data = data.get_mut(..length).ok_or(Error::Range)?;
-                // DmaPool validated page alignment and transfer() fits one page.
+                // Default transfers fit one page; the opt-in pair proves two contiguous pages.
                 read_bounce(self.pool.bounce, data);
             }
             self.used = next;
@@ -882,7 +1013,7 @@ impl Device {
         unsafe { read8(self.common + 20) }
     }
 }
-/// The caller supplies an aligned, pinned DMA page disjoint from the output
+/// The caller supplies aligned, pinned DMA memory disjoint from the output
 /// and an output length bounded by the validated transfer.
 #[cfg(any(
     test,
@@ -892,7 +1023,7 @@ impl Device {
 ))]
 unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
     let (words, tail) = data.as_chunks_mut::<8>();
-    // SAFETY: Each volatile load stays within that page. Only the source
+    // SAFETY: Each volatile load stays within the validated transfer. Only the source
     // requires alignment. The 20-byte identity has a partial final word.
     unsafe {
         for word in words {
@@ -1001,6 +1132,8 @@ mod tests {
                 request: RAM_END + 12288,
                 bounce: RAM_END + 16384,
             },
+            read_pair: None,
+            pair_active: false,
             capacity: 16384,
             available: 0,
             used: 0,
@@ -1316,3 +1449,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod read_pair_tests;

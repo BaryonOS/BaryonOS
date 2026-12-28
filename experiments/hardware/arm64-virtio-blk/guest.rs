@@ -112,6 +112,13 @@ pub extern "C" fn check() -> ! {
         };
         assert!(d.unchanged() && d.capacity == 16384 && rd(4) & 0x407 == 0x406);
         report(b"INIT\n");
+        let before = pool_bytes(pool);
+        assert_eq!(d.prepare_read_pair(32), Err(Error::Unsupported));
+        assert_eq!(pool_bytes(pool), before);
+        assert_eq!(d.queue_indices(), [0; 3]);
+        assert!(!d.pending());
+        assert_eq!(d.publish_prepared(false), Err(Error::Invalid));
+        report(b"PAIR_DEFAULT_REFUSED\n");
         d.submit(7, false, false).unwrap();
         assert!(done(&mut d) == [0x6d; 512]);
         report(b"READ\n");
@@ -170,6 +177,8 @@ pub extern "C" fn check() -> ! {
     report(b"READ2\n");
     reset(&mut d);
     report(b"RESET2\n");
+    drop(d);
+    read_pair(info, mapped, pool);
     poweroff()
 }
 
@@ -232,4 +241,123 @@ fn readonly(info: Discovery, mapped: [u64; 6], pool: DmaPool) -> ! {
     reset(&mut d);
     report(b"READONLY_RESET\n");
     poweroff()
+}
+
+// One owned allocation provides both identity-mapped bounce pages; its tail is not DMA-authorized.
+#[repr(C, align(4096))]
+struct BouncePair {
+    bytes: [u8; 8192],
+    guard: [u8; 4096],
+}
+#[repr(C)]
+struct PairOutput {
+    before: [u8; 16],
+    bytes: [u8; 8192],
+    after: [u8; 16],
+}
+fn pair_read(d: &mut Device, pool: DmaPool) {
+    let mut output = PairOutput {
+        before: [0x51; 16],
+        bytes: [0xcc; 8192],
+        after: [0x72; 16],
+    };
+    d.prepare_read_pair(32).unwrap();
+    d.publish_prepared(false).unwrap();
+    let mut completed = false;
+    for _ in 0..5_000_000 {
+        if let Some(result) = d.poll_read_pair_into(0, &mut output.bytes).unwrap() {
+            assert_eq!(result, Completion::Success);
+            completed = true;
+            break;
+        }
+        core::hint::spin_loop();
+    }
+    assert!(completed);
+    for (i, &byte) in output.bytes.iter().enumerate() {
+        assert_eq!(byte, (i * 17 + (i / 512) * 29 + 0x3b) as u8);
+    }
+    assert_eq!(output.before, [0x51; 16]);
+    assert_eq!(output.after, [0x72; 16]);
+    for page in [pool.descriptors, pool.available, pool.used, pool.request] {
+        for offset in 4080..4096 {
+            // SAFETY: owned pinned page tails lie beyond every queue/request field; completion acquired.
+            assert_eq!(
+                unsafe { ((page + offset) as *const u8).read_volatile() },
+                0x93
+            );
+        }
+    }
+    for offset in 0..4096 {
+        // SAFETY: owned guard page follows the bounce allocation, outside the granted DMA aperture.
+        assert_eq!(
+            unsafe { ((pool.bounce + 8192 + offset) as *const u8).read_volatile() },
+            0x94
+        );
+    }
+    assert_eq!(d.queue_indices(), [1; 3]);
+}
+fn pair_canaries(pool: DmaPool) {
+    for page in [pool.descriptors, pool.available, pool.used, pool.request] {
+        for offset in 4080..4096 {
+            // SAFETY: no pending operation; these owned page tails contain no transport fields.
+            unsafe { ((page + offset) as *mut u8).write_volatile(0x93) };
+        }
+    }
+}
+fn read_pair(info: Discovery, mapped: [u64; 6], pool: DmaPool) {
+    let allocation = pool.bounce as *mut BouncePair;
+    // SAFETY: the sole guest reserves the complete aligned object at 0x42004000..0x42007000,
+    // outside image and stack; no old DMA remains after RESET2. Both bounce pages and the
+    // ungranted guard remain owned and pinned through poweroff, including any panic/reset failure.
+    unsafe {
+        allocation.write(BouncePair {
+            bytes: [0xcc; 8192],
+            guard: [0x94; 4096],
+        })
+    };
+    for second in [false, true] {
+        // SAFETY: reset acknowledged before each initialization; the same sole ECAM, device,
+        // disjoint queue pages and whole bounce allocation remain owned through poweroff.
+        let pages = unsafe {
+            ReadPairPages::new(
+                pool,
+                allocation as u64,
+                pool.bounce + 4096,
+                allocation as u64 + 4096,
+            )
+        }
+        .unwrap();
+        // SAFETY: both checked identity mappings belong to that single pinned allocation;
+        // only its first two pages are granted to the endpoint, with no external devices.
+        let mut d =
+            unsafe { Device::initialize_profile_read_pair(info, mapped, pool, pages, true, false) }
+                .unwrap();
+        assert!(d.unchanged() && rd(4) & 0x407 == 0x406);
+        assert_eq!(d.queue_indices(), [0; 3]);
+        report(if second {
+            b"PAIR_REINIT\n"
+        } else {
+            b"PAIR_INIT\n"
+        });
+        pair_canaries(pool);
+        pair_read(&mut d, pool);
+        report(if second {
+            b"PAIR_READ2\n"
+        } else {
+            b"PAIR_READ\n"
+        });
+        if !second {
+            report(b"PAIR_CANARIES\n");
+        }
+        reset(&mut d);
+        report(if second {
+            b"PAIR_RESET2\n"
+        } else {
+            b"PAIR_RESET\n"
+        });
+        drop(d);
+        // SAFETY: reset acknowledged, exclusive original discovery and mappings retained.
+        assert!(unsafe { rediscover(&info) }.is_ok());
+        assert_eq!(rd(4) & 0x407, 0x402);
+    }
 }
