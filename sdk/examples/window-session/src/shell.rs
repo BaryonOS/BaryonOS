@@ -2939,6 +2939,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         height: u32,
         scale: u32,
     ) -> [Option<Control<'_>>; settings::MAX_CONTROLS] {
+        let ui = &*UI;
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
             return self
@@ -3005,10 +3006,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     bounds: Rect::new(
                         p.x + 12 * s,
                         p.y + p.height as i32 - 24 * s - high as i32,
-                        (font.measure(UI.sign_in) + sign).max(112 * scale),
+                        (font.measure(ui.sign_in) + sign).max(112 * scale),
                         high,
                     ),
-                    label: UI.sign_in,
+                    label: ui.sign_in,
                     icon: Icon::ChevronRight,
                     action: 1,
                 });
@@ -3017,20 +3018,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let mut first = 0;
                 match self.listing {
                     Listing::Fixed => {
-                        add(0, 112, UI.guest_entry, Icon::User, 2);
+                        add(0, 112, ui.guest_entry, Icon::User, 2);
                         first = 1;
                         if self.profiles().next().is_none() {
                             // Kept at index 1: the native session route (K) reaches the
                             // unavailable personal sign-in with Tab, Enter.
-                            add(1, 168, UI.no_linked_user, Icon::User, 3);
-                            add(2, 224, UI.new_profile, Icon::Add, 15);
+                            add(1, 168, ui.no_linked_user, Icon::User, 3);
+                            add(2, 224, ui.new_profile, Icon::Add, 15);
                         }
                     }
-                    Listing::Unread => add(0, 112, UI.read_again, Icon::Refresh, 35),
+                    Listing::Unread => add(0, 112, ui.read_again, Icon::Refresh, 35),
                     Listing::Read
                         if self.profiles().next().is_none() && self.enrolment.available() =>
                     {
-                        add(0, 112, UI.new_profile, Icon::Add, 15);
+                        add(0, 112, ui.new_profile, Icon::Add, 15);
                     }
                     _ => {}
                 }
@@ -3046,24 +3047,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(
                     self.user_rows(),
                     self.users_back_y(),
-                    UI.back_to_lock,
+                    ui.back_to_lock,
                     Icon::ChevronLeft,
                     4,
                 );
             }
             Page::Auth if self.sign_in_form() => {
-                add(0, 100, UI.password, Icon::Key, 23);
-                add(1, 102, UI.show_password, Icon::Lock, 33);
-                add(2, 264, UI.unlock, Icon::Lock, 22);
+                add(0, 100, ui.password, Icon::Key, 23);
+                add(1, 102, ui.show_password, Icon::Lock, 33);
+                add(2, 264, ui.unlock, Icon::Lock, 22);
                 // The board lies over the last row.
                 if self.keyboard.is_none() {
-                    add(3, 320, UI.another_user, Icon::User, 1);
-                    add(4, 320, UI.on_screen_keyboard, Icon::Key, 34);
+                    add(3, 320, ui.another_user, Icon::User, 1);
+                    add(4, 320, ui.on_screen_keyboard, Icon::Key, 34);
                 }
                 let body = self.font(Size::Body, Weight::Regular, scale);
                 let [_, first, .., button, last] = self.form_rows(scale);
                 let board = self.wide(192) * scale;
-                let other = body.measure(UI.another_user) + (28 + self.wide(20)) * scale;
+                let other = body.measure(ui.another_user) + (28 + self.wide(20)) * scale;
                 for (index, x, width, down, less) in [
                     // The eye lies in the box of the field, but not in its target.
                     (0, 0, field - 48 * scale, first, 0),
@@ -3083,66 +3084,66 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth => {
                 if self.ended() {
                     // Between the places of the field and of its button.
-                    add(0, 152, UI.restart, Icon::Refresh, 13);
-                    add(1, 208, UI.shutdown, Icon::Power, 12);
+                    add(0, 152, ui.restart, Icon::Refresh, 13);
+                    add(1, 208, ui.shutdown, Icon::Power, 12);
                 } else if self.flow.selected_account() == Some(Account::VmGuest) {
-                    add(0, 168, UI.open_guest, Icon::ChevronRight, 5);
-                    add(1, 232, UI.switch_user, Icon::User, 1);
+                    add(0, 168, ui.open_guest, Icon::ChevronRight, 5);
+                    add(1, 232, ui.switch_user, Icon::User, 1);
                 } else {
                     // Enter in the field submits; rows 2 and 3 stay on this
                     // page, which the native session route relies on.
-                    add(0, 112, UI.password, Icon::Key, 23);
-                    add(1, 168, UI.sign_in, Icon::ChevronRight, 22);
+                    add(0, 112, ui.password, Icon::Key, 23);
+                    add(1, 168, ui.sign_in, Icon::ChevronRight, 22);
                     if self.text_percent() > 100 && height / scale < 600 {
                         // No room for the two ways that do not exist yet.
-                        add(2, 224, UI.switch_user, Icon::ChevronLeft, 1);
+                        add(2, 224, ui.switch_user, Icon::ChevronLeft, 1);
                     } else {
-                        add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
-                        add(3, 280, UI.fido_missing, Icon::Key, 8);
-                        add(4, 336, UI.switch_user, Icon::ChevronLeft, 1);
+                        add(2, 224, ui.fingerprint_missing, Icon::Fingerprint, 7);
+                        add(3, 280, ui.fido_missing, Icon::Key, 8);
+                        add(4, 336, ui.switch_user, Icon::ChevronLeft, 1);
                     }
                 }
             }
             Page::Welcome => {
-                add(0, 112, UI.setup_next, Icon::ChevronRight, 16);
-                add(1, 168, UI.editor_back, Icon::ChevronLeft, 17);
-                add(2, 224, UI.editor_cancel, Icon::Close, 18);
+                add(0, 112, ui.setup_next, Icon::ChevronRight, 16);
+                add(1, 168, ui.editor_back, Icon::ChevronLeft, 17);
+                add(2, 224, ui.editor_cancel, Icon::Close, 18);
             }
             Page::Language | Page::Storage => {
-                add(0, 200, UI.setup_next, Icon::ChevronRight, 16);
-                add(1, 256, UI.editor_back, Icon::ChevronLeft, 17);
-                add(2, 312, UI.editor_cancel, Icon::Close, 18);
+                add(0, 200, ui.setup_next, Icon::ChevronRight, 16);
+                add(1, 256, ui.editor_back, Icon::ChevronLeft, 17);
+                add(2, 312, ui.editor_cancel, Icon::Close, 18);
             }
             Page::ProfileName => {
-                add(0, 112, UI.profile_name, Icon::User, 24);
-                add(1, 168, UI.setup_next, Icon::ChevronRight, 16);
-                add(2, 224, UI.editor_back, Icon::ChevronLeft, 17);
-                add(3, 280, UI.editor_cancel, Icon::Close, 18);
+                add(0, 112, ui.profile_name, Icon::User, 24);
+                add(1, 168, ui.setup_next, Icon::ChevronRight, 16);
+                add(2, 224, ui.editor_back, Icon::ChevronLeft, 17);
+                add(3, 280, ui.editor_cancel, Icon::Close, 18);
             }
             Page::Password => {
-                add(0, 112, UI.password, Icon::Key, 25);
-                add(1, 168, UI.confirm_password, Icon::Key, 26);
-                add(2, 224, UI.setup_next, Icon::ChevronRight, 16);
-                add(3, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(4, 280, UI.editor_cancel, Icon::Close, 18);
+                add(0, 112, ui.password, Icon::Key, 25);
+                add(1, 168, ui.confirm_password, Icon::Key, 26);
+                add(2, 224, ui.setup_next, Icon::ChevronRight, 16);
+                add(3, 280, ui.editor_back, Icon::ChevronLeft, 17);
+                add(4, 280, ui.editor_cancel, Icon::Close, 18);
                 halve(&mut out, 3, scale);
             }
             Page::Summary => {
-                add(0, 232, UI.create_profile, Icon::Check, 19);
-                add(1, 288, UI.editor_back, Icon::ChevronLeft, 17);
-                add(2, 344, UI.editor_cancel, Icon::Close, 18);
+                add(0, 232, ui.create_profile, Icon::Check, 19);
+                add(1, 288, ui.editor_back, Icon::ChevronLeft, 17);
+                add(2, 344, ui.editor_cancel, Icon::Close, 18);
                 if over > 0 {
                     action_row(&mut out, scale);
                 }
             }
             Page::RecoveryKey => {
-                add(0, 232, UI.setup_next, Icon::ChevronRight, 16);
-                add(1, 288, UI.editor_cancel, Icon::Close, 18);
+                add(0, 232, ui.setup_next, Icon::ChevronRight, 16);
+                add(1, 288, ui.editor_cancel, Icon::Close, 18);
             }
             Page::RecoveryCopy => {
-                add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
-                add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(GROUPS + 2, 280, UI.editor_cancel, Icon::Close, 18);
+                add(GROUPS, 224, ui.setup_next, Icon::ChevronRight, 16);
+                add(GROUPS + 1, 280, ui.editor_back, Icon::ChevronLeft, 17);
+                add(GROUPS + 2, 280, ui.editor_cancel, Icon::Close, 18);
                 let last = out[GROUPS + 2].unwrap().bounds;
                 if last.y + last.height as i32 > self.notice_bounds(p, scale).y {
                     action_row(&mut out[GROUPS..], scale);
@@ -3185,7 +3186,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 out[0] = Some(Control {
                     bounds: row(field, step.max(48)),
-                    label: UI.search_apps,
+                    label: ui.search_apps,
                     icon: Icon::Search,
                     action: 14,
                 });
@@ -3204,22 +3205,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {} // Returned above from the shared settings layout.
             Page::Session => {
-                add(0, 96, UI.cover_preview, Icon::Lock, 4);
-                add(1, 152, UI.switch_user, Icon::User, 1);
-                add(2, 208, UI.settings, Icon::Settings, 11);
-                add(3, 264, UI.shutdown, Icon::Power, 12);
-                add(4, 320, UI.restart, Icon::Refresh, 13);
+                add(0, 96, ui.cover_preview, Icon::Lock, 4);
+                add(1, 152, ui.switch_user, Icon::User, 1);
+                add(2, 208, ui.settings, Icon::Settings, 11);
+                add(3, 264, ui.shutdown, Icon::Power, 12);
+                add(4, 320, ui.restart, Icon::Refresh, 13);
             }
             Page::Capability => {
-                add(0, 296, UI.editor_cancel, Icon::Close, 0);
-                add(1, 352, UI.broker_missing, Icon::Shield, 10);
+                add(0, 296, ui.editor_cancel, Icon::Close, 0);
+                add(1, 352, ui.broker_missing, Icon::Shield, 10);
             }
             Page::Question => {
-                add(0, 232, UI.editor_cancel, Icon::Close, REFUSE);
+                add(0, 232, ui.editor_cancel, Icon::Close, REFUSE);
                 let allow = match self.asked() {
-                    Some(Ask::Recover) => UI.ask_allow_recover,
-                    Some(Ask::Export) => UI.ask_allow_export,
-                    _ => UI.ask_allow_restore,
+                    Some(Ask::Recover) => ui.ask_allow_recover,
+                    Some(Ask::Export) => ui.ask_allow_export,
+                    _ => ui.ask_allow_restore,
                 };
                 add(1, 288, allow, Icon::Check, ALLOW);
             }
@@ -3256,7 +3257,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             row_width,
                             row,
                         ),
-                        label: UI.quantum_run,
+                        label: ui.quantum_run,
                         icon: Icon::Apps,
                         action: 136,
                     });
@@ -3268,7 +3269,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         row_width,
                         high,
                     ),
-                    label: UI.back_desktop,
+                    label: ui.back_desktop,
                     icon: Icon::ChevronLeft,
                     action: 0,
                 });
@@ -3307,7 +3308,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 out[next + 1..].rotate_right(1);
                 out[next + 1] = Some(Control {
                     bounds,
-                    label: UI.on_screen_keyboard,
+                    label: ui.on_screen_keyboard,
                     icon: Icon::Key,
                     action: 34,
                 });
@@ -3318,7 +3319,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let at = out.iter().flatten().count();
             out[at] = Some(Control {
                 bounds: Rect::new(p.x + 28 * s, p.y + 6 * s, p.width - 56 * scale, high),
-                label: UI.recovery_extend,
+                label: ui.recovery_extend,
                 icon: Icon::Key,
                 action: EXTEND,
             });
@@ -3358,31 +3359,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
+        let ui = &*UI;
         let mut out = [None; 5];
         if let Some((old, new)) = self.reviewing_blank {
             out[0] = Some((
                 match old.blank_minutes() {
-                    1 => UI.keep_blank_1,
-                    5 => UI.keep_blank_5,
-                    15 => UI.keep_blank_15,
-                    60 => UI.keep_blank_60,
-                    _ => UI.keep_blank_never,
+                    1 => ui.keep_blank_1,
+                    5 => ui.keep_blank_5,
+                    15 => ui.keep_blank_15,
+                    60 => ui.keep_blank_60,
+                    _ => ui.keep_blank_never,
                 },
                 Icon::ChevronLeft,
                 KEEP_BLANK,
             ));
             let label = match new.blank_minutes() {
-                1 => UI.apply_blank_1,
-                5 => UI.apply_blank_5,
-                15 => UI.apply_blank_15,
-                60 => UI.apply_blank_60,
+                1 => ui.apply_blank_1,
+                5 => ui.apply_blank_5,
+                15 => ui.apply_blank_15,
+                60 => ui.apply_blank_60,
                 _ => return out,
             };
             out[1] = Some((label, Icon::Check, APPLY_BLANK));
             return out;
         }
         if self.blank_offer().is_some() {
-            out[0] = Some((UI.review_blank, Icon::Settings, REVIEW_BLANK));
+            out[0] = Some((ui.review_blank, Icon::Settings, REVIEW_BLANK));
             return out;
         }
         let mut at = 0;
@@ -3390,31 +3392,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let matches = |terms: &str| settings::matches(terms, q);
         for (label, terms, icon, action) in [
             (
-                UI.files,
+                ui.files,
                 "files projects documents folders materiaal documenten bestanden projecten mappen nebula",
                 Icon::Folder,
                 20,
             ),
             (
-                UI.calculator,
+                ui.calculator,
                 "rekenmachine calculator rekenen",
                 Icon::Apps,
                 21,
             ),
             (
-                UI.open_documents,
+                ui.open_documents,
                 "open files mijn materiaal document openen",
                 Icon::Material,
                 20,
             ),
             (
-                UI.settings,
+                ui.settings,
                 "settings display storage instellingen beeld verbinding opslag",
                 Icon::Settings,
                 11,
             ),
             (
-                UI.cover_screen,
+                ui.cover_screen,
                 "cover screen vergrendelen afschermen lock",
                 Icon::Lock,
                 4,
@@ -3429,7 +3431,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // launcher's manifest actions, independent of the filtered row.
         if !q.is_empty() {
             use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
-            let alternate = if UI.language_tag == "en" {
+            let alternate = if ui.language_tag == "en" {
                 DUTCH
             } else {
                 ENGLISH
