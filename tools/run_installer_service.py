@@ -514,6 +514,21 @@ def first_starts(one: Bench, layout: dict) -> None:
             raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
 
 
+def prepare_token_fault(one: Bench, layout: dict) -> None:
+    """Provision recovery through the loader, then re-arm only the TEST token."""
+    token = layout["store"][0] + install_disk.INBOX_MANIFEST
+    with one.target.open("rb") as file:
+        original = install_disk._read(file, token)
+    if not any(original):
+        raise ValueError("the token-fault fixture has no token")
+    first_starts(one, layout)
+    # Recovery writes must finish before an all-flush fault targets kernel erasure.
+    with one.target.open("r+b") as file:
+        if any(install_disk._read(file, token)):
+            raise ValueError("the token-fault prerequisite did not erase the token")
+        file.seek(token * install_disk.SECTOR)
+        file.write(original)
+
 def sign_in(machine: layouts.Machine, number: int) -> None:
     """Only on a new disposable VM. No captures during enrolment, key logs or TEST orders."""
     import run_window_sign_in as auth
@@ -717,6 +732,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         one.start("install", installed)
         layout = install_disk.check(one.target, store)
+        prepare_token_fault(one, layout)
         held, sector = medium.digest(one.target), layout["store"][0] + install_disk.INBOX_MANIFEST
         fault = f"iotype={kind}" + (f",inject-error.0.sector={sector}" if kind == "write" else "")
         result = one.start("broken", kept(kind), with_medium=False, person=Text, fault=fault)

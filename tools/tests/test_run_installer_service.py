@@ -301,6 +301,39 @@ class InstalledDisk(unittest.TestCase):
                     starts(source=changed)
                 one.start.assert_not_called()
 
+    def test_token_fault_rearms_only_original_token_after_loader_provisioning(self):
+        layout = dict(token=True, store=(1, 45), data=(50, 2))
+        token = (1 + runner.install_disk.INBOX_MANIFEST) * 512
+        content = bytearray(token + 1024)
+        content[token:token + 512] = bytes(range(256)) * 2
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "target.img"
+            one = unittest.mock.Mock(target=path)
+            expected = bytearray(content)
+            expected[512:516] = b"slot"
+            def provision(given, plan):
+                self.assertIs(given, one)
+                self.assertIs(plan, layout)
+                self.assertEqual(path.read_bytes(), content)
+                changed = bytearray(expected)
+                changed[token:token + 512] = bytes(512)
+                path.write_bytes(changed)
+            path.write_bytes(content)
+            with unittest.mock.patch.object(runner, "first_starts", side_effect=provision) as start:
+                runner.prepare_token_fault(one, layout)
+                start.assert_called_once_with(one, layout)
+            self.assertEqual(path.read_bytes(), expected)
+            for empty in (True, False):
+                path.write_bytes(bytes(len(content)) if empty else content)
+                with unittest.mock.patch.object(runner, "first_starts") as start:
+                    with self.assertRaises(ValueError):
+                        runner.prepare_token_fault(one, layout)
+                    if empty:
+                        start.assert_not_called()
+                    else:
+                        start.assert_called_once()
+                self.assertEqual(path.read_bytes(), bytes(len(content)) if empty else content)
+
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
