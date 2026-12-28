@@ -2297,9 +2297,9 @@ class AppQueueSelectionTests(FixtureTestCase):
         with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
             for result in ((1, b""), (0, f"{self.base}\n{head}\n".encode())):
                 with mock.patch.object(ci_impact, "git", side_effect=[(0, (head + "\n").encode()), result]):
-                    self.assertFalse(ci_impact.queue_excludes_app(self.repo.root, plan, head))
+                    self.assertFalse(ci_impact.queue_exclusions(self.repo.root, plan, head))
             os.environ["GITHUB_SHA"] = self.base
-            self.assertFalse(ci_impact.queue_excludes_app(self.repo.root, plan, head))
+            self.assertFalse(ci_impact.queue_exclusions(self.repo.root, plan, head))
 
     def test_full_policy_rollback_keeps_the_job(self):
         self.base = self.repo.commit(files={".github/ci-impact.toml":
@@ -2329,6 +2329,35 @@ class AppQueueSelectionTests(FixtureTestCase):
                 self.branch({path: "changed"})
                 head = self.repo.commit(files={"docs/guide.md": "later"})
                 self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+
+class LeafQueueSelectionTests(FixtureTestCase):
+    workflow = ".github/workflows/component-leaves.yml"
+    catalogue = MERGE_GROUP_SELECT.replace('mode = "shadow"', 'mode = "select"', 1).replace(
+        ".github/workflows/leaves.yml", workflow).replace(
+        'events = ["pull_request", "push", "workflow_dispatch"]',
+        'events = ["pull_request", "merge_group", "push", "workflow_dispatch"]').replace(
+        'id = "quality"', 'id = "component-quality"').replace('id = "viewer"', 'id = "image-viewer"').replace(
+        'id = "crop"', 'id = "media-tools"')
+
+    def test_only_reviewed_unaffected_variants_can_skip(self):
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        head = self.branch({"apps/viewer/src/lib.rs": "// changed"})
+        head = self.repo.commit(files={"docs/guide.md": "later"})
+        plan = self.plan(head, event="merge_group", base_ref="refs/heads/main")
+        catalogue = tomllib.loads(self.catalogue)
+        for variant in catalogue["workflow"][1]["job"][0]["variant"]:
+            variant["matrix"] = {"component": variant["id"], "manifest": variant["cargo"][0]}
+
+        def components():
+            out = ci_impact.select_outputs(plan, catalogue, self.workflow, head, "select",
+                                           "refs/heads/main", repo=self.repo.root)
+            return [row["component"] for row in json.loads(out["matrix-component-quality"])["include"]]
+
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
+            self.assertEqual(components(), ["image-viewer", "sheet", "deck", "solo", "config"])
+            plan["excluded"] = []
+            self.assertIn("media-tools", components())
 
 
 class SelectOutputTests(TestCase):
