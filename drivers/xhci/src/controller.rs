@@ -414,11 +414,11 @@ pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
 }
 
 /// Check the complete list before allowing the caller to write any register.
-/// Only the fixed fields used by the driver are inspected (7.1 and 7.2).
+/// Pass the validated Supported Protocol port word to the visitor (7.2).
 fn extended<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-    mut visit: impl FnMut(u64, u32) -> Result<(), Error>,
+    mut visit: impl FnMut(u64, u32, Option<u32>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let Some(mut offset) = caps.extended_capability_offset else {
         return Ok(());
@@ -429,19 +429,31 @@ fn extended<A: Access>(
             .map_err(|_| Error::Unsupported)?;
         let value = access.read32(offset);
         let next = u64::from(value >> 8 & 0xff) * 4;
-        let size = match value & 0xff {
-            1 => 8,  // Legacy Support and Control/Status
-            2 => 16, // Supported Protocol
-            _ => 4,
-        };
-        if next != 0 && next < size {
-            return Err(Error::Unsupported);
-        }
-        if size > 4 {
+        let check_extent = |size| {
+            if next != 0 && next < size {
+                return Err(Error::Unsupported);
+            }
             caps.validate_extended(bytes, offset, size)
-                .map_err(|_| Error::Unsupported)?;
-        }
-        visit(offset, value)?;
+                .map_err(|_| Error::Unsupported)
+        };
+        let ports = match value & 0xff {
+            1 => {
+                check_extent(8)?; // Legacy Support and Control/Status
+                None
+            }
+            2 => {
+                check_extent(16)?;
+                let ports = access.read32(offset + 8);
+                // PSIC counts speed dwords following the fixed protocol header.
+                let count = ports >> 28;
+                if count != 0 {
+                    check_extent(16 + 4 * u64::from(count))?;
+                }
+                Some(ports)
+            }
+            _ => None,
+        };
+        visit(offset, value, ports)?;
         if next == 0 {
             return Ok(());
         }
@@ -456,11 +468,11 @@ fn usb2_slot_types<A: Access>(
     caps: &ControllerCapabilities,
     slots: &mut [Option<u8>; 256],
 ) -> Result<(), Error> {
-    extended(access, caps, |offset, value| {
-        if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
+    extended(access, caps, |offset, value, ports| {
+        let Some(ports) = ports else { return Ok(()) };
+        if value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
             return Ok(());
         }
-        let ports = access.read32(offset + 8);
         let first = usize::from(ports as u8);
         let count = usize::from((ports >> 8) as u8);
         if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
