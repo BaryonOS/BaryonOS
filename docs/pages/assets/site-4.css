@@ -6596,6 +6596,32 @@ body[data-page="home"] .sky {
   font-size: 0.9rem;
   color: var(--muted);
 }
+.overview-text.wrap, .research-story.wrap {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+.research-story {
+  padding-top: clamp(8rem, 11vw, 11rem);
+}
+.research-story h1 {
+  margin-block: 0.4em;
+  font-size: clamp(2.4rem, 5vw, 4.5rem);
+}
+.research-story h2 {
+  margin-top: 2em;
+  font-size: clamp(1.5rem, 2.2vw, 2.1rem);
+}
+.research-story p:not(.label) {
+  margin-top: 1em;
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  line-height: 1.6;
+}
+.research-story .study {
+  color: var(--act);
+  font-size: 0.88em;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .overview-text section {
   border-top: 1px solid var(--hair);
   display: grid;
@@ -6606,7 +6632,7 @@ body[data-page="home"] .sky {
   font-size: clamp(1.5rem, 2.2vw, 2.1rem);
 }
 .overview-text p {
-  max-width: 62ch;
+  line-height: 1.6;
 }
 .examples > summary {
   display: grid;
@@ -6621,7 +6647,7 @@ body[data-page="home"] .sky {
   color: var(--act);
 }
 @media (min-width: 60em) {
-  .overview, .overview-text section {
+  .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     column-gap: 5vw;
   }

@@ -1,18 +1,109 @@
-<!-- source: 3477ea5c status: ai-verified -->
-<section class="open o-future" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-future-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-future-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-future-light.webp">
-<img src="/assets/stage-future-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
-<button type="button" class="spark blue" data-spark="1"><span class="sr">Blauer Lichtpunkt</span></button></div>
-<div class="wrap front-say"><h1 id="h1">Dein Computer in 5, 10 und 25 Jahren</h1>
-<p class="lead">Ein Computer wird wahrscheinlich mehr von selbst tun. Du behältst das letzte Wort.</p>
-<p class="label plan">Eine Richtung, kein Versprechen</p>
-<nav class="years" aria-label="Drei Zeitpunkte"><a href="#y2031">2031</a><a href="#y2036">2036</a><a href="#y2051">2051</a></nav></div></div></section>
+<!-- source: 78bbb6c0 status: ai-verified -->
+<article class="wrap research-story" aria-labelledby="h1">
+<header>
+<p class="label plan">Baryon OS in Europa · Forschung</p>
+<h1 id="h1">Wo war ich stehen geblieben?</h1>
+<p class="lead">Du prüfst die Zahlen in einem Bericht, als das Telefon klingelt. Zwanzig Minuten später ist der Bericht noch offen. Aber welche Zahl hast du gerade geprüft? Und mit welcher Quelle hast du sie verglichen?</p>
+</header>
+<h2>Was bei einer Unterbrechung verloren geht</h2>
+<p>In drei Experimenten brauchten Menschen länger, um eine Aufgabe wieder aufzunehmen, wenn die Unterbrechung länger dauerte oder mehr Aufmerksamkeit erforderte. Die Forschenden untersuchten Unterbrechungen von bis zu einer Minute. Das Telefonat in unserem Beispiel dauert viel länger. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
+<p>Was wäre, wenn dein Desktop auch die Frage zurückholen könnte, an der du gerade gearbeitet hast? In unserem Entwurf kannst du einen Absatz, die passende Tabellenzeile und eine Notiz als eine Aktivität speichern. Du bestimmst, was dazugehört.</p>
+<h2>Wenn der Computer falschliegt</h2>
+<p>In einem Experiment mit 199 Teilnehmenden sollten diese die wichtigste Kohlenhydratquelle einer Mahlzeit bestimmen. Lag die KI falsch, folgten sie ihrem Rat bei einfachen Erklärungen in schätzungsweise 64 % der Fälle. Bei Anregungen zum eigenen Nachdenken waren es 48 %. <a class="study" href="https://zbucinca.github.io/assets/pdf/publications/bucinca2021trust.pdf#page=11">Buçinca, Malaya &amp; Gajos (2021)</a></p>
+<p>Beim Erkennen des Lebensmittels war der Unterschied statistisch signifikant. Bei der gesamten Aufgabe, zu der auch die Wahl eines Ersatzes gehörte, war er es nicht. Die Studie untersuchte keinen Desktop. Für uns stellt sich die Frage, ob du zuerst die Quelle sehen solltest, bevor der Computer eine Korrektur vorschlägt.</p>
+<h2>Was Unabhängigkeit hier bedeutet</h2>
+<p>Für ein europäisches Betriebssystem beginnt Unabhängigkeit mit einer praktischen Frage. Kannst du den Bericht fertigstellen, ohne einem Anbieter Zugriff auf deine Notizen zu geben? Im Entwurf bleibt dieser Kontext auf deinem Gerät. Du entscheidest, ob du den Bericht teilst. Deine Notizen bleiben privat.</p>
+<h2>Wie wir das untersuchen würden</h2>
+<p>Nach derselben Unterbrechung öffnet eine Gruppe nur den Bericht. Die andere sieht auch die ausgewählten Quellen. Wir würden die Zeit bis zur ersten richtigen Korrektur messen und zählen, wie viele Fehler beide Gruppen übersehen. Wenn Menschen schneller weiterarbeiten, aber mehr Fehler übersehen, spricht das gegen den Entwurf.</p>
+<p>Das sind Forschungsfragen. Ein Nutzen von Baryon OS wurde bislang in keiner Nutzerstudie nachgewiesen.</p>
+</article>
 
+<section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-local-reply">Was verlässt dein Gerät?</h2>
+<p class="label plan">Entwurfsregeln für den Assistenten. Die folgenden Beispiele sind Simulationen.</p></header>
+<div class="line3 two">
+<div class="may"><h3>Auf deinem Gerät</h3>
+<ul><li>[[i-assistent]]Mit deiner Erlaubnis lernt der Assistent deinen Schreibstil und deine Vorlieben lokal kennen. Mit diesem Wissen sagt er deinen nächsten Schritt voraus und entwirft Antworten. Er wechselt nie zu einem KI-Dienst in der Cloud.</li></ul></div>
+<div class="may"><h3>Beim Senden</h3>
+<ul><li>[[i-web]]Dein Nachrichtendienst erhält die Antwort, die du freigibst. Dein privater Kalender und das Gedächtnis des Assistenten bleiben auf deinem Gerät.</li></ul></div>
+</div></div></section>
+
+<section id="patterns" class="chap wide" aria-labelledby="h-patterns">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-patterns">Was immer wiederkehrt</h2>
+<p>Wie viel musst du über die Maschine wissen, um etwas zu erledigen?</p></header>
+<div class="asks">
+<details class="fold big">
+<summary>[[i-list]]<span>Feste Plätze geben Halt</span>[[i-plus]]</summary>
+<div>
+<p class="k is"><b>Die Forschung stützt</b>Menschen waren mit einem festen Menü schneller als mit einem, das sich von selbst veränderte. (<a href="https://doi.org/10.1145/985692.985704">Findlater &amp; McGrenere, 2004</a>)</p>
+<p class="k may"><b>Grenze</b>27 Personen, eine Art von Menü.</p>
+<p class="k dot"><b>Wir entscheiden</b>Was du jeden Tag benutzt, bleibt an seinem Platz.</p></div></details>
+<details class="fold big">
+<summary>[[i-zoeken]]<span>Schwache Hinweise bremsen</span>[[i-plus]]</summary>
+<div>
+<p class="k is"><b>Die Forschung stützt</b>Schwache visuelle Hinweise bremsten Menschen, die etwas zum Anklicken suchten. (<a href="https://www.nngroup.com/articles/flat-ui-less-attention-cause-uncertainty/">Moran, 2017</a>)</p>
+<p class="k may"><b>Grenze</b>71 Personen und neun Webseiten.</p>
+<p class="k dot"><b>Wir entscheiden</b>Ein Knopf muss wie ein Knopf aussehen.</p></div></details>
+<details class="fold big">
+<summary>[[i-klok]]<span>Arbeit wird unterbrochen</span>[[i-plus]]</summary>
+<div>
+<p class="k is"><b>Die Forschung stützt</b>57 % der Dinge, an denen Menschen arbeiteten, wurden unterbrochen. (<a href="https://doi.org/10.1145/1054972.1055017">Mark et al., 2005</a>)</p>
+<p class="k may"><b>Grenze</b>24 Personen, die mit Informationen arbeiten.</p>
+<p class="k dot"><b>Wir entscheiden</b>Du musst dort weitermachen können, wo du warst.</p></div></details>
+<details class="fold big">
+<summary>[[i-assistent]]<span>Zusammen mit KI ist nicht immer besser</span>[[i-plus]]</summary>
+<div>
+<p class="k is"><b>Die Forschung stützt</b>Im Durchschnitt schnitten Menschen zusammen mit KI schlechter ab als der bessere der beiden allein. (<a href="https://doi.org/10.1038/s41562-024-02024-1">Vaccaro et al., 2024</a>)</p>
+<p class="k may"><b>Grenze</b>106 Experimente. Schlechter beim Entscheiden, besser, wenn etwas Neues entstehen soll.</p>
+<p class="k dot"><b>Wir entscheiden</b>Das System soll dich dort zum Nachdenken auffordern, wo das Risiko hoch ist, nicht bei jedem Schritt.</p></div></details>
+<details class="fold big">
+<summary>[[i-toegang]]<span>Wenige lesen eine Wand aus Berech­tigungen</span>[[i-plus]]</summary>
+<div>
+<p class="k is"><b>Die Forschung stützt</b>Nur 17 % achteten beim Installieren einer App auf die Berechtigungen. (<a href="https://doi.org/10.1145/2335356.2335360">Felt et al., 2012</a>)</p>
+<p class="k may"><b>Grenze</b>Es ging nur um eine Art von Smartphone, im Jahr 2012.</p>
+<p class="k dot"><b>Wir entscheiden</b>Darum kommt eine Frage in dem Moment, in dem sie zählt, für eine Aufgabe.</p></div></details>
+<details class="fold big">
+<summary>[[i-warn]]<span>Manche Online-Shops lenken deine Wahl</span>[[i-plus]]</summary>
+<div>
+<p class="k is"><b>Die Forschung stützt</b>In Online-Shops wurde manipulative Gestaltung gefunden. (<a href="https://doi.org/10.1145/3359183">Mathur et al., 2019</a>)</p>
+<p class="k may"><b>Grenze</b>Es ging um Online-Shops. Wie oft es auf PCs vorkommt, ist unbekannt.</p>
+<p class="k dot"><b>Wir entscheiden</b>Aufhören, ablehnen und weggehen müssen so einfach sein wie anfangen.</p></div></details></div></div></section>
+
+<section id="today" class="chap wide" data-p aria-labelledby="h-today">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-today">Was funktioniert schon?</h2>
+<p>Nichts davon wurde mit Nutzern ausprobiert.</p></header>
+<div class="line3 two">
+<div class="is"><h3>Funktioniert in einem Testcomputer</h3>
+<ul>
+<li>[[i-versies]]Eine frühere Version zurückholen</li>
+<li>[[v-wifi]]Zwei Test-Apps ohne Berechtigung kamen nicht ins Netzwerk</li>
+<li>[[i-doc]]Zwischen Dateien und Rechner einfügen. Erst dann sieht eine App deinen Text</li></ul></div>
+<div class="may"><h3>Nur entworfen</h3>
+<ul>
+<li>[[i-check]]Einen Vorschlag einer KI ändern</li>
+<li>[[i-coll]]Dort weitermachen, wo du warst, mit allem noch an seinem Platz</li>
+<li>[[i-toegang]]Fenster, die dich um Erlaubnis fragen, bisher nur in Versuchen</li></ul></div></div>
+<details class="fold">
+<summary>Grenze[[i-plus]]</summary>
+<div>
+<p>Die App Dateien kommt noch an alle Dokumente heran.</p></div></details>
+<details class="fold">
+<summary>Was würde unsere Meinung ändern?[[i-plus]]</summary>
+<div>
+<p>Wenn Menschen in einem Versuch einen Vorschlag nicht als Vorschlag erkennen oder Fehler öfter übersehen als ohne Hilfe, ist unser Entwurf falsch.</p></div></details>
+<details class="fold">
+<summary>Wie wurde die Forschung gelesen?[[i-plus]]</summary>
+<div>
+<p>Der Text von Moran wurde vollständig gelesen; bei den anderen Studien wurde die veröffentlichte Zusammenfassung gelesen. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf">Den Bericht hinter dieser Seite</a> erörterten zwei KI-Sprachmodelle unter der Leitung des Projektinhabers. Dass sie übereinstimmen, ist kein Beweis. Zwei der Studien stammen aus <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/CONSUMER-VALUE-2026-10-28.md">einer früheren Marktstudie</a>.</p>
+<p><a href="/docs/research/#rejected">Welche Ideen wir verworfen haben</a></p></div></details></div></section>
+<details class="examples">
+<summary class="wrap">Entwürfe und Zukunftsszenarien ansehen · 2031, 2036, 2051</summary>
 <section id="y2031" class="chap wide" aria-labelledby="h-y2031">
 <div class="wrap">
 <header class="say mid">
@@ -122,90 +213,7 @@
 <p>Mäßig sicher, dass Menschen diese Kontrolle brauchen werden. Kaum sicher bei den Geräten.</p></div></details></div></div></section>
 
 
-<section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-local-reply">Was verlässt dein Gerät?</h2>
-<p class="label plan">Entwurfsregeln für den Assistenten. Die folgenden Beispiele sind Simulationen.</p></header>
-<div class="line3 two">
-<div class="may"><h3>Auf deinem Gerät</h3>
-<ul><li>[[i-assistent]]Mit deiner Erlaubnis lernt der Assistent deinen Schreibstil und deine Vorlieben lokal kennen. Mit diesem Wissen sagt er deinen nächsten Schritt voraus und entwirft Antworten. Er wechselt nie zu einem KI-Dienst in der Cloud.</li></ul></div>
-<div class="may"><h3>Beim Senden</h3>
-<ul><li>[[i-web]]Dein Nachrichtendienst erhält die Antwort, die du freigibst. Dein privater Kalender und das Gedächtnis des Assistenten bleiben auf deinem Gerät.</li></ul></div>
-</div></div></section>
-
-<section id="patterns" class="chap wide" aria-labelledby="h-patterns">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-patterns">Was immer wiederkehrt</h2>
-<p>Wie viel musst du über die Maschine wissen, um etwas zu erledigen?</p></header>
-<div class="asks">
-<details class="fold big">
-<summary>[[i-list]]<span>Feste Plätze geben Halt</span>[[i-plus]]</summary>
-<div>
-<p class="k is"><b>Die Forschung stützt</b>Menschen waren mit einem festen Menü schneller als mit einem, das sich von selbst veränderte. (<a href="https://doi.org/10.1145/985692.985704">Findlater &amp; McGrenere, 2004</a>)</p>
-<p class="k may"><b>Grenze</b>27 Personen, eine Art von Menü.</p>
-<p class="k dot"><b>Wir entscheiden</b>Was du jeden Tag benutzt, bleibt an seinem Platz.</p></div></details>
-<details class="fold big">
-<summary>[[i-zoeken]]<span>Schwache Hinweise bremsen</span>[[i-plus]]</summary>
-<div>
-<p class="k is"><b>Die Forschung stützt</b>Schwache visuelle Hinweise bremsten Menschen, die etwas zum Anklicken suchten. (<a href="https://www.nngroup.com/articles/flat-ui-less-attention-cause-uncertainty/">Moran, 2017</a>)</p>
-<p class="k may"><b>Grenze</b>71 Personen und neun Webseiten.</p>
-<p class="k dot"><b>Wir entscheiden</b>Ein Knopf muss wie ein Knopf aussehen.</p></div></details>
-<details class="fold big">
-<summary>[[i-klok]]<span>Arbeit wird unterbrochen</span>[[i-plus]]</summary>
-<div>
-<p class="k is"><b>Die Forschung stützt</b>57 % der Dinge, an denen Menschen arbeiteten, wurden unterbrochen. (<a href="https://doi.org/10.1145/1054972.1055017">Mark et al., 2005</a>)</p>
-<p class="k may"><b>Grenze</b>24 Personen, die mit Informationen arbeiten.</p>
-<p class="k dot"><b>Wir entscheiden</b>Du musst dort weitermachen können, wo du warst.</p></div></details>
-<details class="fold big">
-<summary>[[i-assistent]]<span>Zusammen mit KI ist nicht immer besser</span>[[i-plus]]</summary>
-<div>
-<p class="k is"><b>Die Forschung stützt</b>Im Durchschnitt schnitten Menschen zusammen mit KI schlechter ab als der bessere der beiden allein. (<a href="https://doi.org/10.1038/s41562-024-02024-1">Vaccaro et al., 2024</a>)</p>
-<p class="k may"><b>Grenze</b>106 Experimente. Schlechter beim Entscheiden, besser, wenn etwas Neues entstehen soll.</p>
-<p class="k dot"><b>Wir entscheiden</b>Das System soll dich dort zum Nachdenken auffordern, wo das Risiko hoch ist, nicht bei jedem Schritt.</p></div></details>
-<details class="fold big">
-<summary>[[i-toegang]]<span>Wenige lesen eine Wand aus Berech­tigungen</span>[[i-plus]]</summary>
-<div>
-<p class="k is"><b>Die Forschung stützt</b>Nur 17 % achteten beim Installieren einer App auf die Berechtigungen. (<a href="https://doi.org/10.1145/2335356.2335360">Felt et al., 2012</a>)</p>
-<p class="k may"><b>Grenze</b>Es ging nur um eine Art von Smartphone, im Jahr 2012.</p>
-<p class="k dot"><b>Wir entscheiden</b>Darum kommt eine Frage in dem Moment, in dem sie zählt, für eine Aufgabe.</p></div></details>
-<details class="fold big">
-<summary>[[i-warn]]<span>Manche Online-Shops lenken deine Wahl</span>[[i-plus]]</summary>
-<div>
-<p class="k is"><b>Die Forschung stützt</b>In Online-Shops wurde manipulative Gestaltung gefunden. (<a href="https://doi.org/10.1145/3359183">Mathur et al., 2019</a>)</p>
-<p class="k may"><b>Grenze</b>Es ging um Online-Shops. Wie oft es auf PCs vorkommt, ist unbekannt.</p>
-<p class="k dot"><b>Wir entscheiden</b>Aufhören, ablehnen und weggehen müssen so einfach sein wie anfangen.</p></div></details></div></div></section>
-
-<section id="today" class="chap wide" data-p aria-labelledby="h-today">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-today">Was funktioniert schon?</h2>
-<p>Nichts davon wurde mit Nutzern ausprobiert.</p></header>
-<div class="line3 two">
-<div class="is"><h3>Funktioniert in einem Testcomputer</h3>
-<ul>
-<li>[[i-versies]]Eine frühere Version zurückholen</li>
-<li>[[v-wifi]]Zwei Test-Apps ohne Berechtigung kamen nicht ins Netzwerk</li>
-<li>[[i-doc]]Zwischen Dateien und Rechner einfügen. Erst dann sieht eine App deinen Text</li></ul></div>
-<div class="may"><h3>Nur entworfen</h3>
-<ul>
-<li>[[i-check]]Einen Vorschlag einer KI ändern</li>
-<li>[[i-coll]]Dort weitermachen, wo du warst, mit allem noch an seinem Platz</li>
-<li>[[i-toegang]]Fenster, die dich um Erlaubnis fragen, bisher nur in Versuchen</li></ul></div></div>
-<details class="fold">
-<summary>Grenze[[i-plus]]</summary>
-<div>
-<p>Die App Dateien kommt noch an alle Dokumente heran.</p></div></details>
-<details class="fold">
-<summary>Was würde unsere Meinung ändern?[[i-plus]]</summary>
-<div>
-<p>Wenn Menschen in einem Versuch einen Vorschlag nicht als Vorschlag erkennen oder Fehler öfter übersehen als ohne Hilfe, ist unser Entwurf falsch.</p></div></details>
-<details class="fold">
-<summary>Wie wurde die Forschung gelesen?[[i-plus]]</summary>
-<div>
-<p>Der Text von Moran wurde vollständig gelesen; bei den anderen Studien wurde die veröffentlichte Zusammenfassung gelesen. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf">Den Bericht hinter dieser Seite</a> erörterten zwei KI-Sprachmodelle unter der Leitung des Projektinhabers. Dass sie übereinstimmen, ist kein Beweis. Zwei der Studien stammen aus <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/CONSUMER-VALUE-2026-10-28.md">einer früheren Marktstudie</a>.</p>
-<p><a href="/docs/research/#rejected">Welche Ideen wir verworfen haben</a></p></div></details></div></section>
+</details>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Weiter</p>

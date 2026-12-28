@@ -116,7 +116,7 @@ class PagesSiteTests(unittest.TestCase):
                 page = self.pages[SITE / prefix / "index.html"]
                 image = page.index('src="/assets/native-desktop.png"')
                 examples = page.index('<details class="examples">')
-                self.assertIn("Europ", page[page.index('<h1 id="h1">'):image])
+                self.assertIn("europ", page[page.index('<h1 id="h1">'):image].casefold())
                 if prefix == "nl":
                     promise = "Zodat we samen ongestoord in verbinding kunnen blijven."
                     self.assertEqual(page.count(promise), 1)
@@ -124,6 +124,19 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertLess(image, examples)
                 self.assertIn('/commit/', page[image:examples])
                 self.assertLess(examples, page.index('id="panes"'))
+
+    def test_future_research_precedes_optional_scenarios_in_every_language(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                page = self.pages[SITE / prefix / "docs/future/index.html"]
+                story, examples = page.split('<details class="examples">', 1)
+                article, activities = story.split("</article>", 1)
+                self.assertIn("pubmed.ncbi.nlm.nih.gov/19102614/", article)
+                self.assertIn("bucinca2021trust.pdf#page=11", article)
+                for section in ("day", "assistant", "resume", "gravity"):
+                    self.assertIn(f'id="{section}"', activities)
+                for year in (2031, 2036, 2051):
+                    self.assertIn(f'id="y{year}"', examples)
 
     def test_homepage_story_works_without_scripts(self):
         """What you can choose is made of ordinary choices, one of each already made."""

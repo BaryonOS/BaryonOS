@@ -6,9 +6,13 @@
   const time = get("time"), tone = get("tone");
   const status = get("status"), confirm = get("confirm"), decline = get("decline");
 
+  const draft = get("draft"), review = get("review");
+
   function updateDraft() {
     const replies = tone.value === "short" ? tone : source;
-    get("draft").textContent = replies.selectedOptions[0].dataset[time.value];
+    draft.value = review.hidden ? "" : replies.selectedOptions[0].dataset[time.value];
+    get("suggestion").textContent = draft.value;
+    confirm.disabled = !draft.value.trim();
   }
 
   function propose() {
@@ -19,7 +23,7 @@
     get("message").textContent = source.selectedOptions[0].dataset.message;
     get("hint").textContent = scenario.selectedOptions[0].dataset.hint;
     correct.hidden = !wrong;
-    get("review").hidden = wrong || kind === "missing";
+    review.hidden = wrong || kind === "missing";
 
     const lateOnly = kind === "busy" || kind === "changed";
     time.options[0].disabled = lateOnly;
@@ -30,17 +34,25 @@
 
     status.dataset.state = "pending";
     status.textContent = "";
-    time.disabled = tone.disabled = confirm.disabled = decline.disabled = get("review").hidden;
+    time.disabled = tone.disabled = draft.disabled = decline.disabled = review.hidden;
+    draft.readOnly = false;
   }
 
   function finish(state) {
-    if (get("review").hidden || status.dataset.state !== "pending") return;
+    if (review.hidden || status.dataset.state !== "pending") return;
+    if (state === "sent" && !draft.value.trim()) return;
+    if (state === "declined") draft.value = "";
+    draft.readOnly = true;
     status.dataset.state = state;
     status.textContent = status.dataset[state];
     time.disabled = tone.disabled = confirm.disabled = decline.disabled = true;
     get("reset").focus();
   }
 
+  draft.oninput = () => {
+    get("suggestion").textContent = "";
+    confirm.disabled = !draft.value.trim();
+  };
   source.onchange = scenario.onchange = propose;
   time.onchange = tone.onchange = updateDraft;
   correct.onclick = () => {

@@ -14,7 +14,8 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   align-items: end;
 }
-.assistant-options select {
+.assistant-options select,
+#assistant-draft {
   min-height: 48px;
   min-width: 0;
   width: 100%;
@@ -41,8 +42,10 @@
   border-block-start: 1px solid var(--rim);
 }
 #assistant-draft {
-  margin-top: 12px;
-  border-radius: 20px 20px 2px;
+  box-sizing: border-box;
+  min-height: 6rem;
+  padding: 12px;
+  resize: vertical;
 }
 #assistant .btn {
   white-space: normal;

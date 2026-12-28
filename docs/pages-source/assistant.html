@@ -44,10 +44,9 @@
 <option value="short" data-early="${assistant.shortEarly}" data-late="${assistant.shortLate}">${assistant.short}</option>
 </select></label>
 </div>
-<div aria-live="polite" aria-atomic="true">
-<h3>${assistant.draft}</h3>
-<blockquote id="assistant-draft"></blockquote>
-</div>
+<h3><label for="assistant-draft">${assistant.draft}</label></h3>
+<textarea id="assistant-draft" rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-consent"></textarea>
+<span class="sr" id="assistant-suggestion" aria-live="polite" aria-atomic="true"></span>
 <p id="assistant-consent">${assistant.consent}</p>
 <div class="row">
 <button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">${assistant.confirm}</button>
