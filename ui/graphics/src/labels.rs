@@ -903,6 +903,8 @@ catalog! {
     apply_blank_5: "Apply · 5 min", "Kies · 5 min";
     apply_blank_15: "Apply · 15 min", "Kies · 15 min";
     apply_blank_60: "Apply · 60 min", "Kies · 60 min";
+    show_desktop: "Show desktop", "Bureaublad tonen";
+    restore_windows: "Restore windows", "Vensters herstellen";
 }
 
 /// The words of the current language. Read them again for every frame.

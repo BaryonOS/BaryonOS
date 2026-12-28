@@ -445,6 +445,8 @@ const KEEP_BLANK: u8 = 38;
 const APPLY_BLANK: u8 = 39;
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
+const SHOW_DESKTOP: u8 = 42;
+const RESTORE_WINDOWS: u8 = 43;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -3458,6 +3460,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            let (label, other, icon, action) = if self.desktop_restore.is_some() {
+                (
+                    ui.restore_windows,
+                    alternate.restore_windows,
+                    Icon::Maximize,
+                    RESTORE_WINDOWS,
+                )
+            } else {
+                (
+                    ui.show_desktop,
+                    alternate.show_desktop,
+                    Icon::Minimize,
+                    SHOW_DESKTOP,
+                )
+            };
+            if at < out.len()
+                && (matches(label)
+                    || matches(other)
+                    || matches(ui.desktop)
+                    || matches(alternate.desktop))
+                && (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
+            {
+                out[at] = Some((label, icon, action));
+                at += 1;
+            }
             // Search opens the matching page. Only Settings can apply a change.
             for (row, target) in out[at..]
                 .iter_mut()
@@ -3553,6 +3580,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Auth);
                     }
                 }
+            }
+            SHOW_DESKTOP | RESTORE_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                self.toggle_desktop();
             }
             REVIEW_BLANK if self.page == Page::Search => {
                 self.reviewing_blank = self.blank_offer();
