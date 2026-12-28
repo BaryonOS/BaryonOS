@@ -58,8 +58,7 @@ STOPPED = b"SESSION:STOPPED:RESTART_LIMIT"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
 LATER = {"step": DONE[3].encode(), "done": DONE[-1].encode()}
-# Every process of the session reported, and the new volume served the settings.
-DESKTOP = {b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:SETTINGS:SERVED:%020d" % 1}
+SETTINGS_SERVED = b"WINDOW:SETTINGS:SERVED:%020d" % 1
 
 
 class Person(net.RelinkFault):
@@ -204,7 +203,10 @@ def gave_up(_case, serial, evidence):
 
 
 def desktop(serial: bytes) -> bool:
-    return DESKTOP.issubset(serial.replace(b"\r", b"").split(b"\n")) and b"INSTALLER:" not in serial
+    # Settings can serve requests before INIT has started the applications.
+    return (b"INSTALLER:" not in serial
+            and SETTINGS_SERVED in serial.splitlines()
+            and layouts.cold.product_ready(serial, viewer=True))
 
 
 def installed(_case, serial, evidence):
