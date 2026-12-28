@@ -56,7 +56,7 @@ mod services;
 #[cfg(feature = "native-window-session-settings")]
 #[path = "window_settings.rs"]
 mod settings;
-#[cfg(feature = "test-window-session-sign-in")]
+#[cfg(feature = "native-sign-in")]
 #[path = "window_sign_in.rs"]
 pub(super) mod sign_in;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
@@ -404,10 +404,7 @@ const PLACE: u64 = 1000;
 fn place(s: &State, slot: usize, pid: u64, send: u64) {
     place_at(s, slot, PLACE, pid, send);
 }
-#[cfg(any(
-    feature = "test-window-session-projects",
-    feature = "test-window-session-sign-in"
-))]
+#[cfg(any(feature = "test-window-session-projects", feature = "native-sign-in"))]
 fn place_at(s: &State, slot: usize, at: u64, pid: u64, send: u64) {
     let changing = word(s, slot, at) | 1;
     put(s, slot, at, changing);
@@ -829,7 +826,7 @@ pub(super) fn manifest(s: &mut State) {
     if !installer::installing() {
         #[cfg(feature = "native-window-session-net")]
         net::start(s, net::EPOCH).unwrap();
-        #[cfg(feature = "test-window-session-sign-in")]
+        #[cfg(feature = "native-sign-in")]
         sign_in::manifest(s);
         services::manifest(s);
     }
@@ -986,7 +983,7 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
-        #[cfg(feature = "test-window-session-sign-in")]
+        #[cfg(feature = "native-sign-in")]
         sign_in::link(s, comp, answers);
         // The links took the engine themselves.
         m4::engine().close(comp, answers).unwrap();
@@ -1172,7 +1169,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
-    #[cfg(feature = "test-window-session-sign-in")]
+    #[cfg(feature = "native-sign-in")]
     sign_in::unlink(s);
     // The unlinks took the engine themselves: take it again.
     let e = m4::engine();
@@ -1355,11 +1352,8 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
-    // TEST: the sign-in service ends between the gates, or is replaced.
-    #[cfg(any(
-        feature = "test-window-session-key-gates",
-        feature = "test-window-session-sign-in"
-    ))]
+    // The sign-in service is replaced (window_services.rs), or ends between the gates (TEST).
+    #[cfg(any(feature = "test-window-session-key-gates", feature = "native-sign-in"))]
     if slot == AUTH_SLOT {
         return true;
     }
@@ -1676,7 +1670,7 @@ pub(super) fn poll(s: &mut State) {
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
             // Otherwise an update that nobody can sign in to is kept, without a way back.
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }
