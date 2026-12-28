@@ -730,16 +730,28 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if person is Physical:
+        command[command.index("-cpu") + 1] += ",-hypervisor"
 
     def check(_case, serial, evidence):
         return bool(evidence) and evidence["done"], "the steps did not finish"
 
+    # Let the refusal finish through the exit device. Stopping QEMU as soon as
+    # the marker appears would make a later failure indistinguishable from it.
+    physical = person is Physical
     result = net.stopped_boot("sign-in", command, directory, env, timeout, check,
-                              lambda serial: net.FAILURE.search(rsd.split(serial)[1]), hook=person)
-    report.update(loader=rsd.split(result["serial"])[0], actions=result["evidence"]["actions"],
-                  duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+                              lambda serial: not physical and net.FAILURE.search(rsd.split(serial)[1]),
+                              hook=None if physical else person)
     if result["control_error"]:
         raise ValueError(result["control_error"])
+    loader, kernel = rsd.split(result["serial"])
+    report.update(loader=loader, actions=[] if physical else result["evidence"]["actions"],
+                  duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+    if physical:
+        if (result["returncode"] != 35 or b"KS-01:" in kernel
+                or kernel.splitlines().count(b"WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE") != 1):
+            raise ValueError("the kernel did not stop before its own start")
+        return state, volume
     passed, error = check(None, None, result["evidence"])
     if not passed or not result["settle_completed"]:
         failure = net.FAILURE.search(rsd.split(result["serial"])[1])
@@ -757,10 +769,16 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
         (directory / "volume.img").read_bytes()
 
 
+class Physical:
+    """A processor that names no hypervisor: the kernel stops before it makes any process."""
+    tpm = True
+
+
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
     "extend": (MoreTime, Second),
+    "physical": (Physical,),
     "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),

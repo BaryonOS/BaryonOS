@@ -82,7 +82,7 @@ SETTINGS_BOOT_3 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
 # Keep pointer visible, then return to Theme and advance once per boot.
 SETTINGS_OPEN = ("f3", "i", "n", "s", "ret")
 SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
-SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
+SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
 SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
 # Shell::panel at 1280x720, scale 1. Settings uses the same Horizon background

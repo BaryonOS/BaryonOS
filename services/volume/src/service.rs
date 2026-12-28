@@ -1412,6 +1412,7 @@ impl Service {
         let mutating = !matches!(
             request.operation,
             wire::STAT
+                | wire::SPACE
                 | wire::READ
                 | wire::LIST
                 | wire::COLLECTION_STAT
@@ -1494,6 +1495,7 @@ impl Service {
                 wire::COLLECTION => self.collection(domain, &request, body, disk),
                 wire::SHUTDOWN => self.shutdown(&request, disk),
                 wire::DOMAIN_STAT => Ok(self.domain_stat(domain, &request)),
+                wire::SPACE => self.personal_space(&request),
                 wire::VERSION_STAT => self.version_stat(&request, disk),
                 #[cfg(feature = "l2-install")]
                 wire::INSTALL_BEGIN => self.install_begin(domain, &request, body, disk),
@@ -2098,6 +2100,35 @@ impl Service {
         );
         body[48..52].copy_from_slice(&(collection.name_length as u32).to_le_bytes());
         body
+    }
+
+    fn personal_space(&self, request: &Header) -> Outcome {
+        if !self.is_large(0) {
+            // The physical legacy pool is shared. Never disclose another domain's use.
+            let used = self.store.table.domain_chunks(0);
+            return Ok(reply(
+                request,
+                self.epoch,
+                used as u64,
+                quota(0) as u64,
+                0,
+                &[],
+            ));
+        }
+        let (used, capacity) = if self.format_initialized {
+            self.store.allocation().ok_or((Status::Io, 0))?
+        } else {
+            // A blank range stays unformatted until the first change.
+            (0, self.store.layout().blocks)
+        };
+        Ok(reply(
+            request,
+            self.epoch,
+            used.into(),
+            capacity.into(),
+            1,
+            &[],
+        ))
     }
 
     /// The caller's own clock and generation only: never `table.generation`,

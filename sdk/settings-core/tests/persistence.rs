@@ -1,7 +1,7 @@
 use nieuw_os_settings_core::{
-    Contrast, Error, Language, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore,
-    Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT,
-    MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
+    Contrast, Error, Language, MediaError, Motion, PointerSize, Settings, SettingsMedia,
+    SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES,
+    MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
 
@@ -806,6 +806,11 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
         (SCHEMA_VERSION, 38, 4 << 5),
         (SCHEMA_VERSION, 39, 25),
         (SCHEMA_VERSION, 31, 0x80 | 25),
+        (9, 25, 0x80),
+        (9, 33, 0x80),
+        (9, 25, 0x81 | 6 << 1),
+        (8, 25, 0x81),
+        (8, 33, 0x81),
         (SCHEMA_VERSION, 25, 6 << 1),
         (SCHEMA_VERSION, 33, 6 << 1),
         (7, 25, 1 << 1),
@@ -839,6 +844,38 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
             "schema {schema} offset {offset} value {value}"
         );
     }
+}
+
+#[test]
+fn no_motion_survives_recovery_and_undo_until_both_values_use_older_profiles() {
+    let (mut media, mut store) = initialized();
+    assert_eq!(original().motion(), Motion::Normal);
+    assert!(!original().reduced_motion());
+    assert_eq!(changed().motion(), Motion::Reduced);
+    assert!(changed().reduced_motion());
+    let off = original()
+        .with_motion(Motion::None)
+        .with_zone(Zone::Eastern);
+    assert!(off.reduced_motion());
+    assert_eq!(store.set(&mut media, off), Ok(2));
+    assert_eq!(&media.slots[1][8..12], &9u32.to_le_bytes());
+    assert_eq!(media.slots[1][25], 0x81 | Zone::Eastern.number() << 1);
+    let mut store = SettingsStore::new();
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.get(), Ok(off));
+    assert_eq!(store.revert(&mut media), Ok(3));
+    assert_eq!(store.get(), Ok(original()));
+    assert_eq!(&media.slots[0][8..12], &9u32.to_le_bytes());
+    assert_eq!(media.slots[0][33], media.slots[1][25]);
+    let mut store = SettingsStore::new();
+    assert_eq!(store.recover(&mut media), Ok(3));
+    assert_eq!(store.revert(&mut media), Ok(4));
+    assert_eq!(store.get(), Ok(off));
+    let reduced = off.with_motion(Motion::Reduced);
+    assert_eq!(store.set(&mut media, reduced), Ok(5));
+    assert_eq!(&media.slots[0][8..12], &9u32.to_le_bytes());
+    assert_eq!(store.set(&mut media, original()), Ok(6));
+    assert_eq!(&media.slots[1][8..12], &8u32.to_le_bytes());
 }
 
 #[test]

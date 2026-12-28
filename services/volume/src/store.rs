@@ -180,6 +180,8 @@ pub struct Store {
     pub change_lost: bool,
     /// The free map and the documents did not agree, so a repair counts every block.
     recount: bool,
+    /// Set bits in the committed free map, valid while the store is healthy.
+    allocated: u32,
     page: Block,
     spare: Block,
     /// No other open store has this number. It changes after a failed flush, because the
@@ -228,6 +230,7 @@ impl Store {
             health: Health::Uncertain,
             change_lost: false,
             recount: false,
+            allocated: 0,
             page: [0; CHUNK],
             spare: [0; CHUNK],
             epoch: 0,
@@ -236,6 +239,7 @@ impl Store {
 
     fn reset(&mut self, layout: Layout) {
         self.table = table::EMPTY_TABLE;
+        self.allocated = 0;
         (self.layout, self.health, self.recount) = (layout, Health::Uncertain, false);
         self.epoch = next_epoch();
     }
@@ -346,6 +350,13 @@ impl Store {
         self.health
     }
 
+    /// Committed blocks (including maps and history) and total blocks in the personal pool.
+    /// Staged uploads are not committed, so the difference is not a promise of writable space.
+    pub fn allocation(&self) -> Option<(u32, u32)> {
+        (self.table.format == VERSION_V7 && self.health == Health::Good && !self.needs_repair())
+            .then_some((self.allocated, self.layout.blocks))
+    }
+
     fn load(&mut self, disk: &mut impl Disk, number: u32) -> Result<Found, Status> {
         let (root, generation) = (&self.table.root, self.table.generation);
         page::load(
@@ -408,6 +419,7 @@ impl Store {
     /// The answer is whether a page did not fit.
     fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<bool, Status> {
         let (mut unclean, mut damaged) = (false, false);
+        let mut allocated = 0;
         let mut cached = None;
         let [mut bitmap, mut other] = [[0; CHUNK]; 2];
         let repair = self.needs_repair();
@@ -488,11 +500,21 @@ impl Store {
                     }
                     false
                 });
+            } else if !damaged && number >= free {
+                // The disjoint ranges together cover at most layout.blocks.
+                let first = (number - free) * BLOCKS_PER_PAGE;
+                let valid = self
+                    .layout
+                    .blocks
+                    .saturating_sub(first)
+                    .min(BLOCKS_PER_PAGE);
+                allocated += page::allocated(&self.page, valid).ok_or(Status::Corrupt)?;
             }
         }
         if unclean && clean {
             self.flush(disk)?;
         }
+        self.allocated = allocated;
         self.health = if damaged || repair {
             Health::Damaged
         } else if unclean && !clean {
@@ -1115,17 +1137,18 @@ impl Store {
         request_id: u64,
     ) -> Result<(), Status> {
         let mut change = Change::new(&self.table.root);
-        let written = self
+        let allocated = self
             .write_records(disk, &mut change, records)
-            .and_then(|()| self.write_free(disk, &mut change, new, dropped));
-        if let Err(status) = written {
-            // Pages above the root may be on the disk now.
-            if self.health == Health::Good {
-                self.health = Health::Unclean;
-            }
-            return Err(status);
-        }
-        self.publish(disk, &change, request_id)
+            .and_then(|()| self.write_free(disk, &mut change, new, dropped))
+            .inspect_err(|_| {
+                // Pages above the root may be on the disk now.
+                if self.health == Health::Good {
+                    self.health = Health::Unclean;
+                }
+            })?;
+        self.publish(disk, &change, request_id)?;
+        self.allocated = allocated;
+        Ok(())
     }
 
     /// Make a `Damaged` volume writable again. Afterwards every page is good, every version
@@ -1493,15 +1516,25 @@ impl Store {
         change: &mut Change,
         new: &Blocks,
         dropped: &Dropped,
-    ) -> Result<(), Status> {
+    ) -> Result<u32, Status> {
         let mut from = 0;
+        let mut allocated = self.allocated;
+        let total = self.layout.blocks;
         while let Some(free) = self.next_free(disk, from, new, dropped)? {
             self.free_page(disk, free)?;
             let mut page = self.page;
             let mut agree = true;
             let mut set = |block: u32, used: bool| {
                 if block / BLOCKS_PER_PAGE == free {
-                    agree &= in_use(&page, block) != used;
+                    if block >= total || in_use(&page, block) == used {
+                        agree = false;
+                        return;
+                    }
+                    match used {
+                        true if allocated < total => allocated += 1,
+                        false if allocated > 0 => allocated -= 1,
+                        _ => agree = false,
+                    }
                     mark(&mut page, block, used);
                 }
             };
@@ -1519,7 +1552,7 @@ impl Store {
             self.write_page(disk, change, self.layout.record_pages() + free, false)?;
             from = free + 1;
         }
-        Ok(())
+        Ok(allocated)
     }
 
     /// The free map and the documents name different blocks.

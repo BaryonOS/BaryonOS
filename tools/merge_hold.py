@@ -480,6 +480,12 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     done = completed_runs(token, repo, sha)
     pending = [f"{name} on {sha}" for name in WAIT_CHECKS if name not in done]
     if pending:
+        # Only a full report can reject early. Never advance on its success.
+        if plan.get("policy_mode") != "shadow":
+            blocking = {name: check for name, check in done.items()
+                        if check.get("conclusion") in BLOCKING_CONCLUSIONS}
+            if blocking:
+                end_on_failed_gate(token, repo, sha, plan, queue_branch, blocking, {}, judged)
         return pending
     nodes = queue_nodes(token, repo)
     _, position = own_position(nodes, sha, number)

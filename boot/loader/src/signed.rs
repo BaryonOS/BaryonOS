@@ -769,7 +769,7 @@ fn product(
     // Only the registration of an installation; a test build also takes a signed
     // `ENROLL` when there is none.
     let releases = manifests.map(|m| m.map(|m| m.version));
-    let enrollment = match first_start::registered(fw, &store, releases, scratch)? {
+    let enrollment = match first_start::registered(fw, &store, releases, scratch, file_address)? {
         Some(record) => Some(Ok(record)),
         #[cfg(feature = "enroll-file-test")]
         None => enrollment(fw, device, file_address)?,
@@ -995,6 +995,35 @@ const MIN_RECOVERY_VERSION: u64 = 2;
 #[cfg(feature = "product-boot-test")]
 fn views(slots: &[Option<Manifest>; 2]) -> [Option<update_core::trial::SlotView>; 2] {
     slots.map(|m| m.as_ref().map(update_core::trial::SlotView::of))
+}
+
+/// A pending first registration cannot complete without a recovery image at its
+/// floor. A cut leaves PENDING intact, so the verified copy is reused on retry.
+#[cfg(feature = "product-boot-test")]
+fn first_recovery(
+    store: &Store,
+    minimum: u64,
+    scratch: u64,
+    file_address: u64,
+) -> core::result::Result<(), &'static [u8]> {
+    let minimum = minimum.max(MIN_RECOVERY_VERSION);
+    let mut slots = [None; 2];
+    for slot in 0..2u8 {
+        match verified(store, slot, true, scratch, file_address) {
+            Ok(manifest) => slots[usize::from(slot)] = Some(manifest),
+            Err(Reject::Read) => return Err(b"READ"),
+            Err(_) => {}
+        }
+    }
+    if update_core::trial::select_recovery(&views(&slots), Some(minimum), MIN_RECOVERY_VERSION)
+        .is_none()
+    {
+        let slot = install(store, &mut slots, minimum, minimum, scratch, file_address)?;
+        serial::write(b"BOOT:RECOVERY:");
+        serial::decimal(slot.into());
+        serial::write(b":INSTALLED\n");
+    }
+    Ok(())
 }
 
 /// Install (ADR-B03-PRODUCT-TPM-20261217 item 2): copy the signed recovery image
