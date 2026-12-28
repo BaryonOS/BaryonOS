@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6916c85d021c38b7072661252eb32207e6ec78f4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-static-pr-28",
+  "task": "Isolate documentation-only PR inputs before native smoke runs on the queue.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. PR scope decisions are not native evidence. Full merge group coverage retained."
+}

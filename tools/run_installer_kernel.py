@@ -32,8 +32,10 @@ from run_signed_desktop import TABLE_USED, table_machine
 import run_window_session_net as net
 import tpm_seed
 
-FEATURE = "test-window-session-installer"
+PROBE_FEATURE = "test-window-session-installer"
+FEATURE = PROBE_FEATURE
 PROJECTS_FEATURE = "test-window-session-key-gates"
+RELEASE_FEATURE = "native-window-session-product"  # What the medium installs.
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
@@ -94,6 +96,9 @@ SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisi
 # The power goes after this write of the loader: the five trial indices, then the two of the firmware.
 CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
+# Installers whose kernel has a service that no installer start may have.
+SERVICES = {"projects": "p2", "sign-in": "p3"}
+
 
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
 CASES = {
@@ -139,8 +144,8 @@ CASES = {
     **dict.fromkeys(CUTS, (KNOWN, "", "MEDIUM", GIVEN)),
     # The loader starts nothing.
     **dict.fromkeys(HALTS, (KNOWN, "", "MEDIUM", [])),
-    # An image with a sign-in, key and project service stops before it makes any process.
-    "projects": (KNOWN, "", "MEDIUM", []),
+    # An image with a sign-in, key or project service stops before it makes any process.
+    **dict.fromkeys(SERVICES, (KNOWN, "", "MEDIUM", [])),
 }
 
 
@@ -261,6 +266,15 @@ HOOKS = {"changed": Resize, "screen": Screen, "usb-gone": Unplug}
 
 def lines(serial: bytes) -> list[str]:
     return [line.decode("ascii", "replace") for line in LINE.findall(serial)]
+
+
+def services_refused(serial: bytes) -> bool:
+    """KS-01 marks kernel startup, well before the first process."""
+    markers = [line for line in serial.splitlines()
+               if line.startswith((b"BOOT:INSTALLER:", b"BOOT:EBS_OK", b"BOOT:FAIL:", b"TEST:INSTALLER_"))
+               or LINE.match(line) or FAILURE.match(line)]
+    return b"KS-01:" not in serial and markers == [
+        b"BOOT:INSTALLER:TOKEN", b"BOOT:EBS_OK", b"WINDOW:FAIL:SERVICES_ON_MEDIUM"]
 
 
 def digest(path: Path, skip: int | None = None) -> str:
@@ -391,7 +405,7 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         rpb.place(store, "recovery-0", "r2")
         rpb.place(store, "recovery-1", "i2")
     else:
-        rpb.place(store, "recovery-0", {"old-release": "s3", "older-release": "s3", "projects": "p2"}.get(name, "s2"))
+        rpb.place(store, "recovery-0", {"old-release": "s3", "older-release": "s3", **SERVICES}.get(name, "s2"))
     normal = name == "installer-on-disk"
     if not normal and name != "release-only":
         start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
@@ -402,18 +416,29 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
                        medium=not normal)
 
 
-def prepare(env: dict, qemu: str) -> None:
+def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     from build import SIGNED_DESKTOP_LOADER, build
     rpb.prepare(env)
     build(SIGNED_DESKTOP_LOADER, FEATURE, "signed-installer")
     shutil.copytree(BUILD / "esp", rpb.OUT / "esp-installer")
-    for image, version, role in (("i1", 1, "release"), ("i2", 2, "release"), ("s2", 2, "installer"),
-                                 ("s3", 3, "installer")):
-        shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / f"{image}.elf")
-        rpb.sign(env, image, version, role)
+    kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
+    for image, version in (("s2", 2), ("s3", 3)):
+        shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
+        rpb.sign(env, image, version, "installer")
+    # Keep the existing disk and power-cut cases on their original release.
+    if account:
+        build(SIGNED_DESKTOP_LOADER, RELEASE_FEATURE, "signed-release")
+    for image, version in (("i1", 1), ("i2", 2)):
+        shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
+        rpb.sign(env, image, version, "release")
+    # The kernel probe also checks that a sign-in kernel refuses the installer role.
+    if FEATURE == PROBE_FEATURE:
+        build(SIGNED_DESKTOP_LOADER, RELEASE_FEATURE, "signed-release")
+        shutil.copy2(kernel, rpb.OUT / "p3.elf")
+        rpb.sign(env, "p3", 2, "installer")
     # The same installer with a kernel that has a sign-in, key and project service.
     build(SIGNED_DESKTOP_LOADER, PROJECTS_FEATURE, "signed-key-gates")
-    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "p2.elf")
+    shutil.copy2(kernel, rpb.OUT / "p2.elf")
     rpb.sign(env, "p2", 2, "installer")
     rpb.pack(env, rpb.OUT / "store.img", (), "A")
     shutil.rmtree(OUT, ignore_errors=True)
@@ -431,13 +456,16 @@ def prepare(env: dict, qemu: str) -> None:
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
     install_disk.write(OUT / "installed.img", bytes(store), esp_image.build_image(rpb.OUT / "esp-installer"), SIZE)
-    save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE))
+    save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE,
+                                          release_feature=RELEASE_FEATURE if account else FEATURE))
 
 
-def require_build(frozen: str, feature: str) -> None:
+def require_build(frozen: str, feature: str, *, account: bool = False) -> None:
     """Different installer kernels can share the same source fingerprint."""
     build = json.loads((OUT / "build.json").read_text(encoding="utf-8"))
-    if build.get("source_sha256") != frozen or build.get("kernel_feature") != feature:
+    release = RELEASE_FEATURE if account else feature
+    if (build.get("source_sha256") != frozen or build.get("kernel_feature") != feature
+            or build.get("release_feature") != release):
         raise RuntimeError("run --build for this source and installer profile first")
 
 
@@ -490,7 +518,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     medium = directory / "medium.img"
-    if name in (*SIGNED_CASES, "old-release", "older-release", "projects", *HALTS):
+    if name in (*SIGNED_CASES, "old-release", "older-release", *SERVICES, *HALTS):
         write_medium(medium, name)
     elif name.startswith("cut-"):
         write_medium(medium, name, name)
@@ -652,14 +680,14 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
-        if name == "projects":
-            # KS-01 is the first line of the kernel's own start, long before the first process.
-            good = b"WINDOW:FAIL:PROJECTS_ON_MEDIUM" in serial and b"KS-01:" not in serial
+        if name in SERVICES:
+            good = good and services_refused(serial)
         if name == "long-step":
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
-        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check,
+                                  (lambda _: False) if name in SERVICES else FAILURE.search,
                                   hook=preparing(HOOKS.get(name)))
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
@@ -673,7 +701,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         progress = re.findall(rb"Reading the installation drive: (\d+) %", result["serial"])
         if [int(n) for n in progress] != list(range(0, 101, 10)) or "read_observed_s" not in report:
             raise ValueError("missing installation drive progress")
-    if name != "projects" and not (result["alive"] and result["settle_completed"]):
+    if name in SERVICES and result["returncode"] != 35:
+        raise ValueError("the forbidden service profile did not exit with the refusal code")
+    if name not in SERVICES and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
     if digest(directory / "medium.img") != before[0]:
         raise ValueError("the medium was written")

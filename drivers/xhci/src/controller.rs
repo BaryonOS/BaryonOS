@@ -210,15 +210,17 @@ enum Phase {
 #[derive(Clone, Copy, Debug)]
 struct Ring {
     page: usize,
-    offset: usize,
-    next: usize,
+    offset: u16,
+    next: u16,
     cycle: u32,
 }
 impl Ring {
     const fn new(page: usize, offset: usize) -> Self {
+        assert!(offset + RING_BYTES <= PAGE_BYTES);
+        assert!(RING_ENTRIES <= u16::MAX as usize);
         Self {
             page,
-            offset,
+            offset: offset as u16,
             next: 0,
             cycle: 1,
         }
@@ -234,7 +236,7 @@ impl Ring {
         status: u32,
         control: u32,
     ) -> u64 {
-        let at = self.offset + index * 16;
+        let at = usize::from(self.offset) + index * 16;
         access.store32(self.page, at, parameter as u32);
         access.store32(self.page, at + 4, (parameter >> 32) as u32);
         access.store32(self.page, at + 8, status);
@@ -256,11 +258,11 @@ impl Ring {
     /// The ring cannot overflow: at most three entries are in progress, because the
     /// caller waits for the result of each command and each transfer.
     fn push<A: Access>(&mut self, access: &mut A, parameter: u64, status: u32, kind: u32) -> u64 {
-        let address = self.put(access, self.next, parameter, status, kind);
+        let address = self.put(access, usize::from(self.next), parameter, status, kind);
         self.next += 1;
-        if self.next == RING_ENTRIES - 1 {
+        if usize::from(self.next) == RING_ENTRIES - 1 {
             let start = self.start(access);
-            self.put(access, self.next, start, 0, LINK | 1 << 1);
+            self.put(access, usize::from(self.next), start, 0, LINK | 1 << 1);
             self.next = 0;
             self.cycle ^= 1;
         }
@@ -308,7 +310,7 @@ enum Step {
     Head,
     Packet,
     Header,
-    Configuration,
+    Configuration([u8; 9]),
     Endpoints,
     Configured,
     Protocol(usize),
@@ -414,11 +416,11 @@ pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
 }
 
 /// Check the complete list before allowing the caller to write any register.
-/// Only the fixed fields used by the driver are inspected (7.1 and 7.2).
+/// Pass the validated Supported Protocol port word to the visitor (7.2).
 fn extended<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-    mut visit: impl FnMut(u64, u32) -> Result<(), Error>,
+    mut visit: impl FnMut(u64, u32, Option<u32>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let Some(mut offset) = caps.extended_capability_offset else {
         return Ok(());
@@ -429,19 +431,31 @@ fn extended<A: Access>(
             .map_err(|_| Error::Unsupported)?;
         let value = access.read32(offset);
         let next = u64::from(value >> 8 & 0xff) * 4;
-        let size = match value & 0xff {
-            1 => 8,  // Legacy Support and Control/Status
-            2 => 16, // Supported Protocol
-            _ => 4,
-        };
-        if next != 0 && next < size {
-            return Err(Error::Unsupported);
-        }
-        if size > 4 {
+        let check_extent = |size| {
+            if next != 0 && next < size {
+                return Err(Error::Unsupported);
+            }
             caps.validate_extended(bytes, offset, size)
-                .map_err(|_| Error::Unsupported)?;
-        }
-        visit(offset, value)?;
+                .map_err(|_| Error::Unsupported)
+        };
+        let ports = match value & 0xff {
+            1 => {
+                check_extent(8)?; // Legacy Support and Control/Status
+                None
+            }
+            2 => {
+                check_extent(16)?;
+                let ports = access.read32(offset + 8);
+                // PSIC counts speed dwords following the fixed protocol header.
+                let count = ports >> 28;
+                if count != 0 {
+                    check_extent(16 + 4 * u64::from(count))?;
+                }
+                Some(ports)
+            }
+            _ => None,
+        };
+        visit(offset, value, ports)?;
         if next == 0 {
             return Ok(());
         }
@@ -456,11 +470,11 @@ fn usb2_slot_types<A: Access>(
     caps: &ControllerCapabilities,
     slots: &mut [Option<u8>; 256],
 ) -> Result<(), Error> {
-    extended(access, caps, |offset, value| {
-        if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
+    extended(access, caps, |offset, value, ports| {
+        let Some(ports) = ports else { return Ok(()) };
+        if value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
             return Ok(());
         }
-        let ports = access.read32(offset + 8);
         let first = usize::from(ports as u8);
         let count = usize::from((ports >> 8) as u8);
         if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
@@ -1239,17 +1253,21 @@ impl<A: Access> Controller<A> {
                 let mut header = [0; 12];
                 load(&self.access, DATA, 0, &mut header);
                 let total = usize::from(u16::from_le_bytes([header[2], header[3]]));
-                if done.value != 9 || header[1] != 2 || !(9..=MAX_CONFIGURATION).contains(&total) {
+                if done.value != 9
+                    || header[..2] != [9, 2]
+                    || !(9..=MAX_CONFIGURATION).contains(&total)
+                {
                     return Ok(Next::Fail(Reason::Descriptor));
                 }
                 self.descriptor(job, now, 2, total);
-                job.step = Step::Configuration;
+                // Only nine bytes came from the device. Ignore the word padding.
+                job.step = Step::Configuration(core::array::from_fn(|i| header[i]));
             }
-            Step::Configuration => {
+            Step::Configuration(header) => {
                 if !good {
                     return Ok(Next::Fail(Reason::Transfer));
                 }
-                return Ok(self.configure(job, done.value, now));
+                return Ok(self.configure(job, header, done.value, now));
             }
             Step::Endpoints => {
                 if !good {
@@ -1386,13 +1404,15 @@ impl<A: Access> Controller<A> {
     }
 
     /// Selects the first boot keyboard and the first boot mouse and adds their endpoints.
-    fn configure(&mut self, job: &mut Job, length: usize, now: u64) -> Next {
+    fn configure(&mut self, job: &mut Job, header: [u8; 9], length: usize, now: u64) -> Next {
         let mut bytes = [0; MAX_CONFIGURATION];
         load(&self.access, DATA, 0, &mut bytes);
-        let bytes = &bytes[..length];
-        if length < 9 || usize::from(u16::from_le_bytes([bytes[2], bytes[3]])) != length {
+        if length != usize::from(u16::from_le_bytes([header[2], header[3]]))
+            || !bytes.starts_with(&header)
+        {
             return Next::Fail(Reason::Descriptor);
         }
+        let bytes = &bytes[..length];
         let index = usize::from(job.slot) - 1;
         let Some(device) = &mut self.devices[index] else {
             return Next::Fail(Reason::Transfer);

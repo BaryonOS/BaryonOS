@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6916c85d021c38b7072661252eb32207e6ec78f4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-priority-28",
+  "task": "Keep queue priority and overdue resumption available when a run listing is short.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Scheduling only. No change to acceptance checks or native evidence."
+}
