@@ -56,6 +56,8 @@ pub struct Observation {
     /// 4 Rename, 5 Organize, 6 History, 7 Filter, 8 Deleted, 9 ConfirmPurge.
     /// The recovery probe requires 8 and 9 with no loaded draft.
     pub screen: u64,
+    /// Diagnostic only. The current frame is complete and the catalogue has loaded.
+    pub ready_with_list: bool,
     pub dirty: bool,
     pub draft_length: u64,
     pub draft_checksum: u64,
@@ -350,6 +352,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let view = self.controller.view();
         let draft = self.controller.document().draft();
         Observation {
+            // evidence() already rejects dirty and superseded generations.
+            ready_with_list: view.list_loaded && self.evidence().ready,
             screen: match view.screen {
                 Screen::Material => 1,
                 Screen::Editor => 2,

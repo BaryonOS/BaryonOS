@@ -189,7 +189,13 @@ pub extern "C" fn table_main() -> ! {
     };
     // Again when the kernel replaced the service between the two reads.
     let (mut storage, session) = loop {
-        let (storage, session) = (Storage::read(support::word), volume());
+        let storage = Storage::read(support::word);
+        // Wait for the first publication in the event loop. Connecting the
+        // bootstrap pair now would make reconnect close those same handles.
+        if storage.there.is_none() && (storage.configured() || storage.epoch() != 1) {
+            break (storage, None);
+        }
+        let session = volume();
         if Storage::read(support::word) == storage {
             break (storage, session);
         }

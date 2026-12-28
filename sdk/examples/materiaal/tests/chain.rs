@@ -2233,7 +2233,10 @@ fn independent_ready_requires_current_complete_frame() {
             staging: &mut s,
         },
     );
+    assert!(a.controller().view().list_loaded);
+    assert!(!a.observation().ready_with_list);
     finish_paint(&mut a);
+    assert!(a.observation().ready_with_list);
     assert!(a.evidence().ready);
     let old = a.controller().view().generation;
     assert_eq!(a.evidence().presented_generation, old);
@@ -2242,6 +2245,7 @@ fn independent_ready_requires_current_complete_frame() {
     assert!(a.controller().view().dirty);
     assert!(a.controller().view().generation > old);
     assert_eq!(a.evidence().frames, 1);
+    assert!(!a.observation().ready_with_list);
     assert!(
         !a.evidence().ready,
         "Ready remained true while current generation has only its first tile ACK"
@@ -2249,6 +2253,8 @@ fn independent_ready_requires_current_complete_frame() {
     assert_eq!(a.evidence().presented_generation, old);
     finish_paint(&mut a);
     assert!(a.evidence().ready);
+    assert_eq!(a.observation().screen, 2);
+    assert!(a.observation().ready_with_list);
     assert_eq!(
         a.evidence().presented_generation,
         a.controller().view().generation

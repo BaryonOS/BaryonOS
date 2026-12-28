@@ -530,11 +530,45 @@ to 984, the settings service at 200 to 224.
 | 976 | the handle to send to it |
 | 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
 
-The kernel publishes the initial link before the clients run. Files and Sheets
-can therefore confirm the open table in epoch 1, before the first replacement.
+Before the clients run, the kernel records the handles after all manifest links
+are final and publishes a pending descriptor: process number 0 with the retained
+handles. It publishes the process number only when the storage service reaches
+its receive loop. A failed mount can reach the existing refusal-only loop without
+making volume data available. The existing display readiness and start deadline
+release the local UI independently of storage. Init defers document IPC and
+project-key restore until storage publication; Settings also defers its volume
+transport. This follows the optional-party rule in SERVICE-STATE-CONTRACT.md.
+Settings refreshes that transport before serving AUTH. An initial configured,
+unpublished descriptor yields SIR1 read status `PENDING` (7), not evidence of an
+absent account. A read transport timeout has the same retryable meaning; an
+actual failed, damaged or malformed record reply does not. AUTH retains its
+initial reading state and resumes on its existing readiness cadence, with a
+bounded deadline for each attempt. Only successful reads of both copies can
+establish absence. Mutation `Unknown` settlement and lock rules are unchanged.
+Files retains its initial binding with `VolumeSession::defer_initial`: requests
+return locally with `Busy`, without transport, handle closure or request-ID use.
+`activate_initial` requires the same epoch, process number and both handles.
+`DocumentSession::activate_volume` exposes that activation without replacing the
+document. Sheets keeps no volume client until the first publication. A real later
+replacement still uses the existing close-and-reconcile path. Explicit stop or
+exit still closes the handles and cannot be undone by activation.
+Files and Sheets can then confirm the open table in epoch 1. A reopened document
+client is refused while the service is not receiving. Publication uses the
+kernel's retained handles, not later startup-page contents supplied by a client.
 The epoch of the new service is half the number of the change plus 1, so a request
-for an older service is refused. When the last attempt failed, process number and
-handles are 0 or closed: nothing stores until the next start.
+for an older service is refused. When the last attempt failed, the kernel closes
+the old handles and publishes process number and both handles as 0. This terminal
+offline descriptor ends deferred storage work through the existing offline
+path. An empty stable descriptor does not
+require a storage wait; a partial or changing descriptor does. Descriptor-free
+test profiles retain their existing bootstrap path. Nothing stores through a
+closed link until the next start.
+The closed init snapshot reports `WINDOW:STORAGE_STATE`: 0 for an absent or
+terminally offline participant, 1 for pending publication, and 2 for a receiving
+service. State changes produce a fresh snapshot even when the init mask and
+`INIT_STARTED` do not change. State 2 includes the refusal-only receive loop: it
+does not prove usable, verified or authorized document contents. Persistence
+tests wait past state 1 and retain their separate save and disk-content oracles.
 
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
@@ -548,6 +582,31 @@ A failure at any step leaves the place empty. A second notice for a number that
 is already gone changes nothing. The service itself may start again only with a
 new epoch in word 32, so that no request or answer of the time before can be
 mistaken for a new one.
+
+### 5.4 First Files action and presentation
+
+Backend publication and INIT startup do not establish that Files has processed
+its initial list or completed the current paint. During deferred activation,
+Files shows Loading and disables New, including hit-testing and semantics.
+An early request is not silently replayed after activation.
+
+Files startup word 704 reports a loaded catalogue with a fully presented
+current view, with no deferred mount. Word 712 reports the storage epoch that
+the app processed. Both are advisory observations, published under the existing
+word-400 guard: zero before updating the group, existing `e.ready` last.
+They grant no authority and do not verify document contents.
+
+The separate `WINDOW:FILES:SNAPSHOT` contains PID, BINDING_EPOCH, READY, SCREEN
+and PRESENTED_GENERATION, in that order. The kernel checks the private current
+app identity and volume epoch; it reads no startup words of a dead, dying or
+replaced app. Each new INIT observation invalidates the Files observation cache.
+No field is added to the existing INIT frame.
+
+The usable-layout first-save check waits for the current Files list and paint,
+sends New once, then requires a newer presented editor of the same PID and
+epoch before typing. The original boot deadline, ACK, protected-region,
+content/history, refusal and shutdown checks remain unchanged. A missing,
+stale, malformed or partial observation cannot certify readiness.
 
 ## 6. Residual risks (accepted, not I3 violations)
 

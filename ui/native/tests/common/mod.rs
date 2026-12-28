@@ -287,18 +287,16 @@ impl Transport for Port {
             .map_err(|e| RuntimeError::Kernel(e.code()))
     }
 }
-pub fn volume(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+pub fn volume_endpoints(host: &Rc<RefCell<Host>>) -> (SendEndpoint, ReceiveEndpoint) {
     let h = host.borrow();
-    VolumeSession::new(
-        Port(Rc::clone(host)),
-        EPOCH,
-        2,
-        0,
+    (
         SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
         ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
-        4,
     )
-    .unwrap()
+}
+pub fn volume(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+    let (send, receive) = volume_endpoints(host);
+    VolumeSession::new(Port(Rc::clone(host)), EPOCH, 2, 0, send, receive, 4).unwrap()
 }
 /// A new service that knows only what is on the disk of the old one.
 #[allow(dead_code)]
