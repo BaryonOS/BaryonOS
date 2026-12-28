@@ -61,6 +61,10 @@ pub enum Progress {
     Open {
         ticket: u64,
     },
+    /// The broker works, but the first completed reset found no PS/2 keyboard.
+    Degraded {
+        ticket: u64,
+    },
     Ready {
         raw_epoch: u64,
     },
@@ -112,6 +116,7 @@ pub struct Source {
     config: Configuration,
     next_request: u64,
     raw_epoch: u64,
+    degraded_announced: bool,
     resetting: Option<Resetting>,
     last_tick: u64,
     state: State,
@@ -131,6 +136,7 @@ impl Source {
             config,
             next_request: 1,
             raw_epoch: 0,
+            degraded_announced: false,
             resetting: None,
             last_tick: 0,
             state: State::Begin,
@@ -290,6 +296,12 @@ impl Source {
                     self.state =
                         self.exchange(now, Operation::Sync, wire::PS2_PROFILE, 0, false)?;
                     return Ok(Progress::Pending);
+                }
+                if reset.done.is_some_and(|report| report.absent) && !self.degraded_announced {
+                    self.degraded_announced = true;
+                    return Ok(Progress::Degraded {
+                        ticket: reset.ticket,
+                    });
                 }
                 let (ticket, known) = (reset.ticket, reset.usb);
                 match self.forward_change(now, raw) {

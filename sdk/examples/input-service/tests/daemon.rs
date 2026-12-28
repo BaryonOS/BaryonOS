@@ -876,3 +876,94 @@ scenario!(
     absent_ps2_refuses_old_ticket_or_epoch,
     absent_ps2_refuses_old_ticket_or_epoch_impl
 );
+
+fn absent_broker_registers_once_without_claiming_keyboard_impl() {
+    for late_usb in [false, true] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            waiting: true,
+            absent: true,
+            without_usb: true,
+            ..Raw::default()
+        };
+        let mut degraded = 0;
+        let mut open = 0;
+        let mut registered_at = None;
+        for _ in 0..8 {
+            let progress = s.step(0, &mut raw, &mut m.ports[0]).unwrap();
+            assert!(!matches!(
+                progress,
+                Progress::Degraded { .. } | Progress::Ready { .. } | Progress::Open { .. }
+            ));
+            m.step();
+        }
+        raw.waiting = false;
+        for cycle in 0..=16 {
+            let now = 1 + cycle * source::RESET_TICKS;
+            if cycle == 1 && late_usb {
+                raw.without_usb = false;
+            }
+            for _ in 0..8 {
+                let progress = s.step(now, &mut raw, &mut m.ports[0]).unwrap();
+                match progress {
+                    Progress::Degraded { ticket } => {
+                        assert_eq!(ticket, 1);
+                        degraded += 1;
+                        registered_at.get_or_insert(now);
+                    }
+                    Progress::Open { .. } => {
+                        assert!(late_usb && cycle >= 1);
+                        open += 1;
+                        registered_at.get_or_insert(now);
+                    }
+                    Progress::Ready { .. } => panic!("absent keyboard was reported ready"),
+                    _ => {}
+                }
+                m.step();
+            }
+            if cycle == 0 {
+                assert_eq!(
+                    degraded, 1,
+                    "completed absence must end initial registry waiting"
+                );
+                assert_eq!(registered_at, Some(1));
+                assert!(registered_at.unwrap() <= source::EXCHANGE_TICKS);
+                assert_eq!(
+                    number(m.call(1, request(Operation::Focus, 1, 101)).payload(), 24),
+                    0
+                );
+            }
+            if late_usb && cycle >= 1 {
+                raw.changes.push_back([1, 4, 1, 0]); // held USB A, duplicates stay suppressed
+                pump(&mut m, &mut s, &mut raw, now);
+            }
+            assert_eq!(degraded, 1);
+            assert_eq!(raw.resets, cycle + 1);
+            assert_eq!(
+                (
+                    s.counts().reset_ready,
+                    s.counts().sync_acked,
+                    s.counts().samples_read
+                ),
+                (0, 0, 0)
+            );
+            assert!(!m.policy.core().is_online());
+            assert_eq!(m.policy.core().focus().unwrap().owner().identity(), 101);
+        }
+        assert_eq!(open, u64::from(late_usb));
+        if late_usb {
+            let event = m.call(3, request(Operation::Peek, 1, 0));
+            assert_eq!((event.payload()[40], event.payload()[41]), (1, 1));
+            m.call(3, request(Operation::Ack, 2, number(event.payload(), 48)));
+            raw.changes.push_back([1, 4, 0, 0]);
+            pump(&mut m, &mut s, &mut raw, 1 + 16 * source::RESET_TICKS);
+            let release = m.call(3, request(Operation::Peek, 3, 0));
+            assert_eq!((release.payload()[40], release.payload()[41]), (1, 3));
+        }
+    }
+}
+scenario!(
+    absent_broker_registers_once_without_claiming_keyboard,
+    absent_broker_registers_once_without_claiming_keyboard_impl
+);
