@@ -1957,6 +1957,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if page != Page::Settings {
+            self.settings.leave_quick(
+                matches!(
+                    page,
+                    Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer
+                ) || onboarding(page),
+            );
             self.settings.undo = None;
             self.settings.changed = None;
             self.before_edit = None;
@@ -3504,7 +3510,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=97 => return self.activate_setting(action),
+            64..=111 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3583,6 +3589,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.select(settings::CATEGORIES);
                 self.clear_query();
                 self.focus = settings::CATEGORIES + 1;
+                self.set_settings_notice("");
+            }
+            SettingTarget::Quick | SettingTarget::EditPins | SettingTarget::Pin(_) => {
+                self.settings.quick_action(target);
+                if !matches!(target, SettingTarget::Pin(_)) {
+                    self.focus = self
+                        .settings
+                        .control_focus(SettingTarget::EditPins, self.settings_view())
+                        .unwrap_or(0);
+                }
                 self.set_settings_notice("");
             }
             SettingTarget::Theme => {

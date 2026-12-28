@@ -175,6 +175,9 @@ pub enum Target {
     Theme,
     Motion,
     StopMotion,
+    Quick,
+    EditPins,
+    Pin(usize),
     TextSize,
     PointerSize,
     KeepPointer,
@@ -205,6 +208,9 @@ impl Target {
             Self::Theme => 77,
             Self::Motion => 78,
             Self::StopMotion => 97,
+            Self::Quick => 98,
+            Self::EditPins => 99,
+            Self::Pin(i) => 100 + i as u8,
             Self::TextSize => 79,
             Self::Lock => 81,
             Self::Users => 82,
@@ -233,6 +239,9 @@ impl Target {
             77 => Self::Theme,
             78 => Self::Motion,
             97 => Self::StopMotion,
+            98 => Self::Quick,
+            99 => Self::EditPins,
+            100..=111 => Self::Pin((action - 100) as usize),
             79 => Self::TextSize,
             81 => Self::Lock,
             82 => Self::Users,
@@ -262,6 +271,9 @@ impl Target {
     ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
+            Self::Quick => UI.quick_controls,
+            Self::EditPins => UI.edit_pins,
+            Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
             Self::Category(i) => categories(&UI)[i].0,
             Self::About => UI.about,
             Self::Theme => match theme {
@@ -302,6 +314,9 @@ impl Target {
             Self::Search => Icon::Search,
             Self::Category(i) => categories(&UI)[i].1,
             Self::About
+            | Self::Quick
+            | Self::EditPins
+            | Self::Pin(_)
             | Self::Theme
             | Self::Motion
             | Self::StopMotion
@@ -494,6 +509,7 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
     }
     [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
         let actions: &[_] = match category {
+            0 if query.len() >= 3 => &[(Target::Quick, labels.quick_controls)],
             DISPLAY => &[
                 (Target::BlankTimer, labels.blank_never),
                 (Target::LockTimer, labels.lock_5),
@@ -526,6 +542,7 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
 
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    let extra_system = matched_control(0, query).is_some();
     let extra_display = matched_control(DISPLAY, query).is_some();
     let extra_accessibility = matched_control(ACCESSIBILITY, query).is_some();
     (0..CATEGORIES)
@@ -540,6 +557,7 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .chain(about_matches(query).then_some(CATEGORIES))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
+        .chain(extra_system.then_some(0))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
@@ -609,8 +627,32 @@ impl Region {
     }
 }
 
+// Only value controls can be pinned. Keep their order stable for the pin buttons' SEM1 IDs.
+const PINNABLE: [Target; 12] = [
+    Target::Theme,
+    Target::Motion,
+    Target::StopMotion,
+    Target::TextSize,
+    Target::PointerSize,
+    Target::KeepPointer,
+    Target::PrimaryButton,
+    Target::StickyKeys,
+    Target::BlankTimer,
+    Target::LockTimer,
+    Target::Language,
+    Target::TimeZone,
+];
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Quick {
+    Closed,
+    Controls,
+    Editing,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    quick: Quick,
+    pins: [u8; PINNABLE.len()],
     pub(super) motion_stopped: bool,
     pub input: Input,
     pub timers: Timers,
@@ -636,6 +678,8 @@ impl Default for Settings {
 impl Settings {
     pub const fn new() -> Self {
         Self {
+            quick: Quick::Closed,
+            pins: [0; PINNABLE.len()],
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
@@ -663,10 +707,44 @@ impl Settings {
     pub fn set_focus_visible(&mut self, visible: bool) {
         self.focus_visible = visible;
     }
+    /// Session-local action IDs in the order chosen, without values or rights.
+    pub fn pins(&self) -> &[u8] {
+        &self.pins[..self
+            .pins
+            .iter()
+            .position(|&id| id == 0)
+            .unwrap_or(self.pins.len())]
+    }
+    pub(super) fn leave_quick(&mut self, forget: bool) {
+        if forget {
+            self.pins.fill(0);
+        }
+        self.quick = Quick::Closed;
+    }
+    pub(super) fn quick_action(&mut self, target: Target) {
+        match (self.quick, target) {
+            (Quick::Closed, Target::Quick) if self.category == 0 => self.quick = Quick::Controls,
+            (Quick::Controls, Target::EditPins) => self.quick = Quick::Editing,
+            (Quick::Editing, Target::EditPins) => self.quick = Quick::Controls,
+            (Quick::Editing, Target::Pin(i)) => {
+                let id = PINNABLE[i].action();
+                if let Some(at) = self.pins.iter().position(|&pin| pin == id) {
+                    self.pins.copy_within(at + 1.., at);
+                    self.pins[PINNABLE.len() - 1] = 0;
+                } else if let Some(slot) = self.pins.iter_mut().find(|pin| **pin == 0) {
+                    *slot = id;
+                }
+                return;
+            }
+            _ => return,
+        }
+        self.show_start();
+    }
     pub fn select(&mut self, category: usize) {
         if category <= CATEGORIES {
             // The button with the name of the page opens the list.
             self.list = self.compact && category == self.category && !self.list;
+            self.quick = Quick::Closed;
             self.category = category;
             self.first = 0;
         }
@@ -680,6 +758,8 @@ impl Settings {
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
             UI.find_settings
+        } else if self.quick != Quick::Closed {
+            UI.quick_controls
         } else if self.category == CATEGORIES {
             UI.about
         } else {
@@ -692,6 +772,8 @@ impl Settings {
             return UI.choose_category;
         }
         match self.category {
+            0 if self.quick == Quick::Editing => UI.choose_pins,
+            0 if self.quick == Quick::Controls => UI.pins_scope,
             0 => UI.session_controls,
             DISPLAY => UI.display_scope,
             4 => UI.apps_scope,
@@ -1083,14 +1165,31 @@ impl Settings {
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
-    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 10] {
-        let mut out = [None; 10];
+    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; ROWS] {
+        let mut out = [None; ROWS];
+        if self.quick != Quick::Closed {
+            out[0] = Some(Target::EditPins);
+            if self.quick == Quick::Editing {
+                for (i, slot) in out[1..].iter_mut().take(PINNABLE.len()).enumerate() {
+                    *slot = Some(Target::Pin(i));
+                }
+            } else {
+                for (slot, &id) in out[1..].iter_mut().zip(self.pins()) {
+                    *slot = Target::from_action(id);
+                }
+                if self.changed.is_some() {
+                    out[1 + self.pins().len()] = Some(Target::UndoChange);
+                }
+            }
+            return out;
+        }
         let items: &[Target] = match self.category {
             0 => &[
                 Target::Lock,
                 Target::Users,
                 Target::Shutdown,
                 Target::Restart,
+                Target::Quick,
             ],
             DISPLAY => &[
                 Target::Theme,
@@ -1142,10 +1241,13 @@ impl Settings {
     }
     /// The pages whose last change can go back.
     fn can_undo_change(&self) -> bool {
-        matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
+        self.quick == Quick::Controls
+            || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
     }
     fn label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
+            Target::EditPins if self.quick == Quick::Editing => UI.finish_pins,
+            Target::Pin(i) => self.label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right,
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
             Target::StopMotion if self.motion_stopped => UI.motion_stopped,
@@ -1198,8 +1300,17 @@ impl Settings {
                 } else {
                     physical(area, scale, bounds)
                 },
-                label: self.label(target, view),
+                label: if target == Target::Category(0)
+                    && self.quick != Quick::Closed
+                    && flow.l.nav == 0
+                    && !flow.list
+                {
+                    UI.quick_controls
+                } else {
+                    self.label(target, view)
+                },
                 icon: match target {
+                    Target::Pin(i) if self.pins().contains(&PINNABLE[i].action()) => Icon::Check,
                     Target::Motion if view.reduced_motion => Icon::Check,
                     Target::StopMotion if self.motion_stopped => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
@@ -1355,6 +1466,9 @@ impl Settings {
             let icon_y = b.y + (b.height as i32 - sign as i32) / 2;
             let symbol = match entry.target {
                 _ if entry.icon == Icon::Check => Symbol::Check,
+                Target::Pin(_) => Symbol::Add,
+                Target::Quick => Symbol::Always,
+                Target::EditPins if self.quick == Quick::Editing => Symbol::Check,
                 Target::StickyKeys => Symbol::Keyboard,
                 Target::KeepPointer => Symbol::Visible,
                 Target::TextSize => Symbol::Accessibility,

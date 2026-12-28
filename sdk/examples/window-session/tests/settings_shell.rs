@@ -862,3 +862,87 @@ fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
         }
     }
 }
+
+#[test]
+fn quick_controls_use_real_settings_and_forget_the_selection_at_lock() {
+    fn choose(shell: &mut Shell, d: Display, label: &str) {
+        focus(shell, d, label);
+        assert!(by_label(shell, d, label).bounds.width > 0);
+        assert_eq!(key(shell, d, PhysicalKey::Enter), Command::None);
+    }
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        choose(&mut shell, d, UI.system);
+        choose(&mut shell, d, UI.quick_controls);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, UI.keep_pointer);
+        choose(&mut shell, d, UI.dark);
+        assert_eq!(shell.settings().theme(), Theme::Dark);
+        choose(&mut shell, d, UI.finish_pins);
+        let entries = controls(&shell, d);
+        let at = |label| entries.iter().position(|c| c.label == label).unwrap();
+        assert_eq!(at(UI.keep_pointer) + 1, at(UI.dark));
+        choose(&mut shell, d, UI.dark);
+        assert_eq!(shell.settings().theme(), Theme::Light);
+        choose(&mut shell, d, UI.display);
+        choose(&mut shell, d, UI.light);
+        choose(&mut shell, d, UI.system);
+        choose(&mut shell, d, UI.quick_controls);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, UI.keep_pointer);
+        choose(&mut shell, d, UI.finish_pins);
+        assert!(!controls(&shell, d)
+            .iter()
+            .any(|c| c.label == UI.keep_pointer));
+        shell.lock();
+        assert_eq!(shell.page(), Page::Lock);
+        assert!(shell.settings().pins().is_empty());
+    }
+}
+
+#[test]
+fn pin_buttons_report_selection_and_share_the_text_size_control_at_two_hundred_percent() {
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell = enter(d);
+        let activate = |shell: &mut Shell, label| {
+            focus(shell, d, label);
+            assert!(by_label(shell, d, label).bounds.width > 0);
+            assert_eq!(click(shell, d, label), Command::None);
+        };
+        activate(&mut scene.shell, UI.system);
+        activate(&mut scene.shell, UI.quick_controls);
+        activate(&mut scene.shell, UI.edit_pins);
+        let identity = |shell: &Shell, label: &str| {
+            shell.control_id(
+                controls(shell, d)
+                    .iter()
+                    .position(|c| c.label == label)
+                    .unwrap(),
+            )
+        };
+        let pin = identity(&scene.shell, UI.text_size_100);
+        activate(&mut scene.shell, UI.text_size_100);
+        let mut nodes = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut nodes).unwrap();
+        let pressed = nodes[..count].iter().find(|n| n.id == pin).unwrap();
+        assert!(pressed.states.contains(States::PRESSED));
+        activate(&mut scene.shell, UI.finish_pins);
+        for label in [UI.text_size_100, UI.text_size_125, UI.text_size_150] {
+            assert_ne!(identity(&scene.shell, label), pin);
+            activate(&mut scene.shell, label);
+        }
+        assert_eq!(scene.shell.text_percent(), 200);
+        let size = by_label(&scene.shell, d, UI.text_size_200);
+        assert!(size.bounds.width > 0);
+        let id = identity(&scene.shell, UI.text_size_200);
+        activate(&mut scene.shell, UI.quick_controls);
+        activate(&mut scene.shell, UI.display);
+        assert_eq!(identity(&scene.shell, UI.text_size_200), id);
+        activate(&mut scene.shell, UI.text_size_200);
+        assert_eq!(scene.shell.text_percent(), 100);
+        activate(&mut scene.shell, UI.system);
+        activate(&mut scene.shell, UI.quick_controls);
+        assert_eq!(identity(&scene.shell, UI.text_size_100), id);
+    }
+}

@@ -2358,6 +2358,31 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Snelknoppen",
+   "source": "4b79a9d9",
+   "status": "machine-translated"
+  },
+  "edit_pins": {
+   "text": "Knoppen kiezen",
+   "source": "1f6956ed",
+   "status": "machine-translated"
+  },
+  "finish_pins": {
+   "text": "Klaar",
+   "source": "11a6767d",
+   "status": "machine-translated"
+  },
+  "pins_scope": {
+   "text": "Vastgezet tot je het scherm vergrendelt of je afmeldt.",
+   "source": "6835cd69",
+   "status": "machine-translated"
+  },
+  "choose_pins": {
+   "text": "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.",
+   "source": "c5782d40",
+   "status": "machine-translated"
+  },
   "about": {
    "text": "Over Baryon OS",
    "source": "4195dcee",

@@ -1572,6 +1572,21 @@
   "find_settings": {
    "text": "Search settings"
   },
+  "quick_controls": {
+   "text": "Quick controls"
+  },
+  "edit_pins": {
+   "text": "Edit pins"
+  },
+  "finish_pins": {
+   "text": "Done"
+  },
+  "pins_scope": {
+   "text": "Pins last until you lock or sign out."
+  },
+  "choose_pins": {
+   "text": "Choose settings to pin or unpin. Values stay unchanged."
+  },
   "about": {
    "text": "About Baryon OS"
   },

@@ -887,6 +887,11 @@ catalog! {
     move_down: "Move down", "Naar beneden";
     tab_key: "Tab", "Tab";
     escape_key: "Escape", "Escape";
+    quick_controls: "Quick controls", "Snelknoppen";
+    edit_pins: "Edit pins", "Knoppen kiezen";
+    finish_pins: "Done", "Klaar";
+    pins_scope: "Pins last until you lock or sign out.", "Vastgezet tot je het scherm vergrendelt of je afmeldt.";
+    choose_pins: "Choose settings to pin or unpin. Values stay unchanged.", "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.";
 }
 
 /// The words of the current language. Read them again for every frame.
