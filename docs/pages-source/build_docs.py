@@ -666,13 +666,12 @@ def localized_examples(language):
         extra = {"measurement": byuf_measurement(language)} if name == "project" else {}
         keys = set(demo.get_identifiers()) - extra.keys()
         if language.translated.keys() >= keys:
-            examples[name] = demo.substitute({key: language.html(key) for key in keys}, **extra)
+            fragment = demo.substitute({key: language.html(key) for key in keys}, **extra)
+            examples[name] = PAGE_LINK.sub(lambda link: link[1] + language.url(link[2]), fragment)
     if "day" in examples:
         # Never offer a shortcut to a missing local example.
         targets = {"adaptive", "resume", "assistant", "gravity", "project", "organisation", "xray"}
-        if targets <= examples.keys():
-            examples["day"] = PAGE_LINK.sub(lambda link: link[1] + language.url(link[2]), examples["day"])
-        else:
+        if not targets <= examples.keys():
             del examples["day"]
     return examples
 

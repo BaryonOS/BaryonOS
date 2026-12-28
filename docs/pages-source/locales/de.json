@@ -2586,6 +2586,21 @@
       "text": "Was muss ich prüfen?",
       "source": "334058e9",
       "status": "ai-verified"
+    },
+    "horizons.test": {
+      "text": "Findest du am nächsten Tag die richtige Zeile im Budget schneller wieder, ohne mehr Fehler zu machen?",
+      "source": "caf6c13c",
+      "status": "ai-verified"
+    },
+    "horizons.method": {
+      "text": "Wie würden wir das testen?",
+      "source": "c51dac3c",
+      "status": "ai-verified"
+    },
+    "horizons.windows": {
+      "text": "Fenstergestaltung",
+      "source": "387455d8",
+      "status": "ai-verified"
     }
   }
 }

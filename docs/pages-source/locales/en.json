@@ -2576,6 +2576,21 @@
       "text": "What should I check?",
       "context": "Visitor guide",
       "critical": false
+    },
+    "horizons.test": {
+      "text": "Can you find the right budget row faster the next day without making more mistakes?",
+      "context": "Research question and links after the 2051 scenario.",
+      "critical": false
+    },
+    "horizons.method": {
+      "text": "How would we test this?",
+      "context": "Research question and links after the 2051 scenario.",
+      "critical": false
+    },
+    "horizons.windows": {
+      "text": "Window design",
+      "context": "Research question and links after the 2051 scenario.",
+      "critical": false
     }
   }
 }

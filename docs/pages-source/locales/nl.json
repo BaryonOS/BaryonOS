@@ -2586,6 +2586,21 @@
       "text": "Wat moet ik controleren?",
       "source": "334058e9",
       "status": "ai-verified"
+    },
+    "horizons.test": {
+      "text": "Vind je de juiste begrotingsrij de volgende dag sneller terug zonder meer fouten te maken?",
+      "source": "caf6c13c",
+      "status": "ai-verified"
+    },
+    "horizons.method": {
+      "text": "Hoe toetsen we dit?",
+      "source": "c51dac3c",
+      "status": "ai-verified"
+    },
+    "horizons.windows": {
+      "text": "Het ontwerp van de vensters",
+      "source": "387455d8",
+      "status": "ai-verified"
     }
   }
 }

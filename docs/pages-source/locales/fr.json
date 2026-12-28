@@ -2586,6 +2586,21 @@
       "text": "Que dois-je vérifier ?",
       "source": "334058e9",
       "status": "ai-verified"
+    },
+    "horizons.test": {
+      "text": "Le lendemain, retrouvez-vous plus vite la bonne ligne du budget sans faire plus d’erreurs ?",
+      "source": "caf6c13c",
+      "status": "ai-verified"
+    },
+    "horizons.method": {
+      "text": "Comment le tester ?",
+      "source": "c51dac3c",
+      "status": "ai-verified"
+    },
+    "horizons.windows": {
+      "text": "La conception des fenêtres",
+      "source": "387455d8",
+      "status": "ai-verified"
     }
   }
 }

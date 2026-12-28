@@ -2586,6 +2586,21 @@
       "text": "¿Qué debo comprobar?",
       "source": "334058e9",
       "status": "ai-verified"
+    },
+    "horizons.test": {
+      "text": "¿Encuentras más rápido la fila correcta del presupuesto al día siguiente sin cometer más errores?",
+      "source": "caf6c13c",
+      "status": "ai-verified"
+    },
+    "horizons.method": {
+      "text": "¿Cómo lo comprobaríamos?",
+      "source": "c51dac3c",
+      "status": "ai-verified"
+    },
+    "horizons.windows": {
+      "text": "El diseño de las ventanas",
+      "source": "387455d8",
+      "status": "ai-verified"
     }
   }
 }

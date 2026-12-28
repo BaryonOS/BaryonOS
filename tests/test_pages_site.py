@@ -631,6 +631,16 @@ class PagesSiteTests(unittest.TestCase):
             self.assertNotIn(language.text("adaptive.intro"), text)
             self.assertNotIn(language.text("day.intro"), text)
 
+    def test_future_scenario_links_directly_to_local_method_and_design(self):
+        for language in self.builder.active_languages():
+            with self.subTest(lang=language.code):
+                root = SITE / language.prefix.strip("/") / "docs"
+                scenario = self.pages[root / "future/index.html"].split('id="y2051"', 1)[1].split("</section>", 1)[0]
+                destinations = re.findall(r'<a href="([^"]+)"', scenario)
+                self.assertEqual(destinations, [f"{language.prefix}/docs/research/#method", f"{language.prefix}/docs/design/"])
+                self.assertIn('id="method"', self.pages[root / "research/index.html"])
+                self.assertIn(root / "design/index.html", self.pages)
+
     def test_day_links_reach_local_examples_and_require_a_complete_route(self):
         languages = self.builder.active_languages()
         for language in languages:
