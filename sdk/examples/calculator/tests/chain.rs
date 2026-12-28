@@ -557,6 +557,13 @@ fn app(h: &Rc<RefCell<Host>>, scale: u32) -> App<Port, Port> {
         8,
     )
     .unwrap();
+    app_with_input(h, scale, input)
+}
+fn app_with_input<I: Transport>(
+    h: &Rc<RefCell<Host>>,
+    scale: u32,
+    input: Input<I>,
+) -> App<I, Port> {
     let p = h.borrow().pairs[1];
     let mut surface = Surface::new(
         Port(h.clone(), 1),
@@ -710,6 +717,28 @@ fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() 
     keys(&h, &mut a, &[0x2a, 0xaa]);
     assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
     assert!(h.borrow().engine.check_invariants());
+}
+
+#[test]
+fn keyboard_panels_cover_and_uncover_the_expression_under_the_pointer() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().mouse(x, y, 0);
+    finish(&mut a);
+    keys(&h, &mut a, &[0x23, 0xa3]); // H opens History without a mouse event.
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    keys(&h, &mut a, &[0x32, 0xb2]); // M switches to Memory.
+    h.borrow_mut().mouse(x + 4, y, 0);
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    keys(&h, &mut a, &[0x01, 0x81]); // Escape uncovers the field.
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
 }
 
 #[test]
@@ -2001,4 +2030,119 @@ fn short_windows_keep_the_result_clear_of_the_keys_and_notice() {
             }
         }
     }
+}
+
+// The standalone input service has no PeekLook. Supply one window event per
+// step while exercising the normal input client, acknowledgement and SUR1.
+#[test]
+fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
+    use input::Event;
+    struct LookPort {
+        next: Rc<RefCell<Option<(Event, u16)>>>,
+        request: Option<Request>,
+        seq: u64,
+    }
+    impl Transport for LookPort {
+        fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+            let m = Message::decode(message.as_bytes()).unwrap();
+            self.request = Some(Request::decode_window(&m.data[..m.len as usize], IE).unwrap());
+            Ok(())
+        }
+        fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+            let request = self.request.take().unwrap();
+            let offer = self.next.borrow();
+            let mut payload = match (request.operation, *offer) {
+                (Operation::PeekLook, Some((event, _))) => {
+                    iw::response(request, 101, Some((self.seq, 1, event)))
+                }
+                (Operation::PeekLook, None) => iw::response(request, 101, None),
+                (Operation::Ack, Some(_)) => {
+                    assert_eq!(request.arg0, self.seq);
+                    drop(offer);
+                    self.next.take();
+                    self.seq += 1;
+                    iw::response(request, 101, None)
+                }
+                _ => panic!(),
+            };
+            if let Some((Event::Appearance { .. }, percent)) = *self.next.borrow() {
+                payload[iw::Look::AT].copy_from_slice(
+                    &iw::Look {
+                        text_percent: percent,
+                        ..Default::default()
+                    }
+                    .encode(),
+                );
+            }
+            let mut m = Message::new();
+            m.sender_pid = POLICY;
+            m.tag = iw::TAG;
+            m.len = iw::SIZE as u32;
+            m.data[..iw::SIZE].copy_from_slice(&payload);
+            Received::from_bytes(m.encode(), m.len as u64)
+        }
+        fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn yield_now(&mut self) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+    }
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let next = Rc::new(RefCell::new(None));
+    let p = h.borrow().pairs[0];
+    let input = Input::new(
+        LookPort {
+            next: next.clone(),
+            request: None,
+            seq: 1,
+        },
+        Binding {
+            epoch: IE,
+            service_pid: POLICY,
+            client_id: 101,
+            width: 800,
+            height: 600,
+            send: send(p.send),
+            receive: recv(p.receive),
+        },
+        8,
+    )
+    .unwrap()
+    .with_window_look();
+    let mut a = app_with_input(&h, 1, input);
+    a.enable_cursor().unwrap();
+    let mut step = |event, percent| {
+        next.replace(Some((event, percent)));
+        a.step().unwrap();
+        assert!(next.borrow().is_none());
+    };
+    let mouse = |x| Event::Mouse {
+        input: ui_core::MouseEvent {
+            dx: 0,
+            dy: 0,
+            buttons: ui_core::MouseButtons::checked(0).unwrap(),
+            changed: ui_core::MouseButtons::checked(0).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        },
+        x: geometry().assigned.x + x,
+        y: geometry().assigned.y + 30,
+    };
+    let scale = Event::Appearance {
+        high_contrast: false,
+    };
+    step(mouse(380), 100);
+    step(scale, 200);
+    assert_eq!(h.borrow().cursors, [1]);
+    step(mouse(100), 200);
+    step(scale, 100);
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    step(scale, 200);
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
+    step(Event::PointerLeave, 200);
+    step(scale, 100);
+    step(scale, 200);
+    assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
 }

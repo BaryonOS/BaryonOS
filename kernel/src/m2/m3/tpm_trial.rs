@@ -87,7 +87,7 @@ pub fn take(info: &BootInfo) {
 }
 
 /// Whether the loader started this release as a trial, whatever became of it.
-#[cfg(feature = "test-window-session-sign-in")]
+#[cfg(feature = "native-sign-in")]
 pub fn is_trial() -> bool {
     trial().is_some()
 }

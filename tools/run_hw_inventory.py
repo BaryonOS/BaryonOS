@@ -40,7 +40,7 @@ from evidence_paths import qemu_report_command, report_error
 from hw_evidence import EvidenceError, _inventory, pci_log_problem
 from hw_inventory_image import write_image
 from hw_inventory import FAILURES, InventoryLogError, hwinv_lines, inventory_from_log
-from run_graphics import Qmp, run_reference
+from run_graphics import open_paused_qmp as open_qmp, run_reference
 
 IOMMU = "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"
 CASES = {
@@ -89,22 +89,6 @@ def qmp_functions(buses: list) -> set[tuple[str, str, str, str, str]]:
     for bus in buses:
         walk(bus["devices"])
     return found
-
-
-def open_qmp(path: Path, deadline: float, process) -> tuple[Qmp, int]:
-    """Open QMP while QEMU is still paused by -S.
-
-    The QEMU 8.2 runner occasionally answers an immediate connection without
-    a greeting. No guest instruction has run yet, so one bounded reconnect
-    cannot hide guest behaviour; every other failure is raised unchanged.
-    """
-    for attempt in (1, 2):
-        try:
-            return Qmp(path, deadline, process), attempt
-        except (ValueError, RuntimeError):
-            if attempt == 2 or process.poll() is not None:
-                raise
-    raise AssertionError("unreachable")
 
 
 def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> tuple[dict, dict | None, str | None]:

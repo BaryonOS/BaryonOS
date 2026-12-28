@@ -9,10 +9,7 @@
 //! Only the configured compositor PID is served. Anything malformed or from
 //! anyone else gets no reply and changes no state; the drop is only counted.
 
-use nieuw_os_settings_core::{
-    Contrast, Error, Language, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore,
-    Theme, Timers, Zone,
-};
+use nieuw_os_settings_core::{Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme};
 
 use crate::encode;
 
@@ -35,8 +32,6 @@ pub const REJECTED: u64 = 3;
 /// SET was not confirmed durable; `value` is what is still reported.
 pub const FAILED: u64 = 4;
 
-const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32 | 0xff << 40 | 0xffff << 48;
-
 /// Reduced motion is on by default everywhere (ADR-OWNER-BUILDER-20261216 item 2);
 /// the shell's built-in fallback must match (pinned in window-session tests).
 pub fn defaults() -> Settings {
@@ -46,42 +41,7 @@ pub fn defaults() -> Settings {
 /// Strict inverse of `encode`: unknown enum values, an out-of-range scale or
 /// any set unused bit is refused.
 pub fn decode(value: u64) -> Option<Settings> {
-    if value & !VALUE_MASK != 0 {
-        return None;
-    }
-    let theme = match value & 0xff {
-        0 => Theme::System,
-        1 => Theme::Light,
-        2 => Theme::Dark,
-        _ => return None,
-    };
-    let motion = value >> 8 & 1 != 0;
-    let zone = Zone::from_number((value >> 9 & 0x7f) as u8)?;
-    let contrast = if value >> 32 & 1 == 1 {
-        Contrast::High
-    } else {
-        Contrast::Standard
-    };
-    let pointer_size = match value >> 40 & 0xff {
-        0 => PointerSize::Standard,
-        1 => PointerSize::Large,
-        2 => PointerSize::ExtraLarge,
-        _ => return None,
-    };
-    let timers = Timers::from_bits((value >> 50 & 0x3f) as u8)?;
-    let language = Language::from_number((value >> 56 & 0x7f) as u8)?;
-    Settings::new(theme, (value >> 16 & 0xffff) as u16, motion)
-        .ok()
-        .map(|settings| {
-            settings
-                .with_contrast(contrast)
-                .with_pointer(pointer_size, value >> 48 & 1 != 0)
-                .with_right_primary(value >> 49 & 1 != 0)
-                .with_sticky_keys(value >> 63 != 0)
-                .with_timers(timers)
-                .with_language(language)
-                .with_zone(zone)
-        })
+    Settings::from_word(value)
 }
 
 /// A decoded, fully validated request.

@@ -5,17 +5,24 @@
 //! No caller supplies a bus/device/function number. No user address enters here.
 //! Caller retains five exclusive, identity-mapped kernel DMA pages until reboot.
 //! Protocol-conforming QEMU is trusted; this is not a malicious-device IOMMU.
+//! The x86 transport owns port and DMA access. Saved identity, BAR and
+//! negotiated-state checks can also run without an active device.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use core::{
     arch::asm,
     ptr,
     sync::atomic::{fence, Ordering},
 };
-use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors, QUEUE_SIZE};
+use virtio_core::QUEUE_SIZE;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors};
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
 /// VIRTIO_BLK_F_BLK_SIZE
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 const BLOCK_SIZE: u64 = 1 << 6;
 // VIRTIO 1.3 §2.5.1. A truncated optional field is not an absent feature.
 // Read both fields again if the device changes either during the snapshot.
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 fn geometry(
     offered: u64,
     length: u32,
@@ -38,6 +45,7 @@ fn geometry(
     Err(Error::Protocol)
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 const RAM_END: u64 = 256 * 1024 * 1024;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -66,6 +74,7 @@ pub struct Discovery {
     pub bars: [Bar; 6],
     pub regions: Regions,
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn cfg_read(function: Function, offset: u16) -> u32 {
     let value: u32;
     let bdf = function.bdf();
@@ -78,6 +87,7 @@ fn cfg_read(function: Function, offset: u16) -> u32 {
     }
     value
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn cfg_write(function: Function, offset: u16, value: u32) {
     let bdf = function.bdf();
     // SAFETY: Same closed fixed-function exclusive config-I/O contract as cfg_read.
@@ -86,6 +96,7 @@ fn cfg_write(function: Function, offset: u16, value: u32) {
         asm!("out dx,eax",in("dx") 0xcfcu16,in("eax") value,options(nomem,nostack));
     }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn command(function: Function, value: u16) {
     let bdf = function.bdf();
     // Use 16-bit config access: writing the status upper half could clear W1C.
@@ -97,11 +108,13 @@ fn command(function: Function, value: u16) {
     }
 }
 /// Discover the primary function 00:05.0; unchanged for every existing caller.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn discover() -> Result<Discovery, Error> {
     discover_function(Function::Primary)
 }
 /// Discover one function of the closed set. An absent or non-virtio-blk
 /// function fails closed with `Offline` before any BAR is probed.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn discover_function(function: Function) -> Result<Discovery, Error> {
     let cfg_read = |offset| cfg_read(function, offset);
     let cfg_write = |offset, value| cfg_write(function, offset, value);
@@ -167,6 +180,7 @@ pub fn discover_function(function: Function) -> Result<Discovery, Error> {
 
 /// Disable MSI/MSI-X as well as INTx; the driver polls without IRQ routing.
 /// Walks the bounded capability list of the snapshot `config`.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn quiesce_interrupts(function: Function, config: &[u8; 256]) -> Result<(), Error> {
     let mut at = config[0x34] as usize;
     let mut count = 0;
@@ -268,6 +282,7 @@ pub fn identity_matches(saved: &[u8; 256], now: [u32; 4]) -> Result<(), Error> {
 /// memory decode with INTx disabled and no bus mastering, the capability
 /// regions (equal to `saved`) and the MSI/MSI-X quiesce of discovery. No MMIO;
 /// DMA stays impossible until `Device::initialize_profile`.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn rediscover(saved: &Discovery) -> Result<BarState, Error> {
     let function = saved.function;
     if function != Function::Primary {
@@ -346,6 +361,7 @@ pub fn negotiated_matches(saved: Negotiated, now: Negotiated) -> Result<(), Erro
     }
     Ok(())
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub struct Device {
     function: Function,
     common: u64,
@@ -361,6 +377,7 @@ pub struct Device {
     prepared: bool,
     negotiated: Negotiated,
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Device {
     /// Kernel passes only supervisor UC mappings corresponding to the validated
     /// BARs, and exclusive normal-RAM DMA pages. These lifetimes last to reboot.
@@ -781,6 +798,7 @@ impl Device {
 }
 /// The caller supplies an aligned, pinned DMA page disjoint from the output
 /// and an output length bounded by the validated transfer.
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
     let (words, tail) = data.as_chunks_mut::<8>();
     // SAFETY: Each volatile load stays within that page. Only the source
@@ -799,33 +817,41 @@ unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
 
 // Callers establish mappings, ownership, field bounds and alignment. These raw
 // scalar accesses never construct a reference to concurrently DMA-updated RAM.
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn read8(a: u64) -> u8 {
     unsafe { (a as *const u8).read_volatile() }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn read16(a: u64) -> u16 {
     unsafe { (a as *const u16).read_volatile() }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn read32(a: u64) -> u32 {
     unsafe { (a as *const u32).read_volatile() }
 }
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn read64(a: u64) -> u64 {
     unsafe { (a as *const u64).read_volatile() }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn write8(a: u64, v: u8) {
     unsafe {
         (a as *mut u8).write_volatile(v);
     }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn write16(a: u64, v: u16) {
     unsafe {
         (a as *mut u16).write_volatile(v);
     }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn write32(a: u64, v: u32) {
     unsafe {
         (a as *mut u32).write_volatile(v);
     }
 }
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 unsafe fn write64(a: u64, v: u64) {
     unsafe {
         (a as *mut u64).write_volatile(v);

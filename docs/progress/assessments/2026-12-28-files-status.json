@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "185c685a4ecd1546d7bed0720f045d61fdebc811",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-share-status",
+  "task": "Share Files status semantics between the document menu and the window",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files text size fell from 196046 to 195810 bytes in the native window session net build. English and Dutch host checks exercised the semantic tree. A KVM interaction checked menu opening and dismissal. Screen reader acceptance remains open."
+}

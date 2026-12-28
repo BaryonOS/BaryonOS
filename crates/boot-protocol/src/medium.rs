@@ -13,7 +13,7 @@ pub const MEDIUM_OFFSET: u64 = INSTALL_OFFSET + INSTALL_SIZE as u64;
 /// Bytes of the record.
 pub const MEDIUM_SIZE: usize = 24;
 /// The copy in sectors of 512 bytes; the loader checks that `install-plan` agrees.
-pub const MEDIUM_SECTORS: u64 = 163_849;
+pub const MEDIUM_SECTORS: u64 = 196_624;
 const MAGIC: [u8; 8] = *b"BOSMEDI\0";
 const _: () = {
     assert!(MEDIUM_OFFSET.is_multiple_of(8));
@@ -27,7 +27,8 @@ pub struct Medium {
 }
 
 impl Medium {
-    pub const PAGES: u64 = (MEDIUM_SECTORS * 512).div_ceil(PAGE_SIZE);
+    // A firmware read may start seven sectors after a page boundary.
+    pub const PAGES: u64 = (MEDIUM_SECTORS * 512 + PAGE_SIZE - 512).div_ceil(PAGE_SIZE);
 
     /// `None` unless `start` is the first of so many whole pages.
     pub fn new(start: u64) -> Option<Self> {
@@ -101,6 +102,14 @@ mod tests {
             assert_eq!(dst, START + first * 512);
             assert!(buf >= dst && buf + (MEDIUM_SECTORS - first) * 512 <= END);
         }
+        assert!(copy.pages().end - START - MEDIUM_SECTORS * 512 >= PAGE_SIZE - 512);
+        assert_eq!(
+            copy.transfer(MEDIUM_SECTORS - 1, 1),
+            Some((
+                START + MEDIUM_SECTORS * 512,
+                START + (MEDIUM_SECTORS - 1) * 512
+            ))
+        );
         assert_eq!(copy.transfer(0, 0), None);
         assert_eq!(copy.transfer(MEDIUM_SECTORS, 1), None);
         assert_eq!(copy.transfer(1, u64::MAX), None);
@@ -192,7 +201,8 @@ mod tests {
         assert_eq!(medium.sector(0), Some((START, 0)));
         assert_eq!(medium.sector(9), Some((START + PAGE_SIZE, 512)));
         let (page, at) = medium.sector(MEDIUM_SECTORS - 1).unwrap();
-        assert!(page + at as u64 + 512 <= END && page >= END - PAGE_SIZE);
+        assert_eq!(page + at as u64 + 512, START + MEDIUM_SECTORS * 512);
+        assert!(page + PAGE_SIZE <= medium.pages().end);
         assert_eq!(medium.sector(MEDIUM_SECTORS), None);
         assert_eq!(medium.sector(u64::MAX), None);
     }
