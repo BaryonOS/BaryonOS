@@ -555,10 +555,6 @@ fn run() -> ! {
         let seen = tick();
         #[cfg(feature = "test-document-close")]
         let before = tick();
-        #[cfg(not(feature = "document-apps"))]
-        let storage_ready = true;
-        #[cfg(feature = "document-apps")]
-        let mut storage_ready = true;
         // Also for an app that never reported ready. A display replacement waits for
         // no other service (recovery contract), so the right ends after it.
         #[cfg(feature = "document-apps")]
@@ -579,8 +575,7 @@ fn run() -> ! {
             }
             // The first link can already have handles while the volume is
             // mounting. Even an early app exit must not start an exchange yet.
-            storage_ready = running || !now.configured() || now.there.is_some();
-            if storage_ready {
+            if now.there.is_some() {
                 documents.end_rights(gone, tick());
             }
             if running && !stopping {
@@ -617,18 +612,23 @@ fn run() -> ! {
         }
         // Apps that are not ready yet will find [2] in their queues.
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
-        let display_ready = mask & group == group;
-        if !running && !recovering && display_ready && storage_ready {
-            // Restoring project keys is itself a volume request.
-            #[cfg(feature = "project-keys")]
-            {
-                projects = Some(projects::Projects::start());
-            }
+        if !running && !recovering && mask & group == group {
             for app in &boot.apps[..boot.app_count] {
                 let _ = send_once(*app, &[2]);
             }
             running = true;
             support::put(440, 1);
+        }
+        // Restoring project keys needs the volume. Starting the desktop does not.
+        #[cfg(feature = "project-keys")]
+        if running && !recovering && !stopping && projects.is_none() {
+            #[cfg(feature = "document-apps")]
+            let ready = storage.there.is_some();
+            #[cfg(not(feature = "document-apps"))]
+            let ready = true;
+            if ready {
+                projects = Some(projects::Projects::start());
+            }
         }
         if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
@@ -778,7 +778,7 @@ fn run() -> ! {
                 fail(22);
             }
             // A group that does not report ready is a failure of the step itself.
-            if (recovering || !display_ready) && tick().saturating_sub(waiting) > READY_TICKS {
+            if tick().saturating_sub(waiting) > READY_TICKS {
                 fail(15);
             }
         }
@@ -872,7 +872,8 @@ fn run() -> ! {
                         fail(6)
                     }
                     #[cfg(feature = "document-apps")]
-                    if let Some(documents) = &mut documents {
+                    if let Some(documents) = documents.as_mut().filter(|_| storage.there.is_some())
+                    {
                         documents.close();
                     }
                     lock_before_exit();
