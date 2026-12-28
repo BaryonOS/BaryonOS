@@ -5,9 +5,10 @@ from pathlib import Path
 import tempfile
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_vm_fr_install import check_cancelled, check_frame, check_serial, copy_medium, panel_hash
+from run_vm_fr_install import ROOT, PLAN, DRIVES, inspect_drives, check_cancelled, check_frame, check_serial, copy_medium, panel_hash
 
 STAGES = (
     b"BOOT:INSTALLER_PREVIEW:READY",
@@ -21,6 +22,33 @@ STAGES = (
     b"INSTALLER:TARGET:00000000000067108864",
 )
 SERIAL = b"\n".join(STAGES) + b"\n"
+
+
+class DriveInspection(unittest.TestCase):
+    def test_escape_requires_restored_pixels_outside_the_panel(self):
+        for restored in (True, False):
+            with self.subTest(restored=restored), tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                machine = Mock()
+                machine.lines.return_value = b""
+                frames = iter([b"plan", b"list", b"partial", b"plan" if restored else b"partial"])
+
+                def dump(command, args):
+                    self.assertEqual(command, "screendump")
+                    (ROOT / args["filename"]).write_bytes(next(frames))
+
+                def until(visible):
+                    if not visible() and not visible():
+                        raise TimeoutError
+
+                machine.control.command.side_effect = dump
+                machine.until.side_effect = until
+                with patch("run_vm_fr_install.panel_hash", side_effect=[PLAN, DRIVES, PLAN, PLAN]):
+                    if restored:
+                        inspect_drives(machine, Path(tmp), full_hd=True)
+                        self.assertEqual((Path(tmp) / "back.ppm").read_bytes(), b"plan")
+                    else:
+                        with self.assertRaises(TimeoutError):
+                            inspect_drives(machine, Path(tmp), full_hd=True)
 
 
 class VmFrPreviewCancellation(unittest.TestCase):

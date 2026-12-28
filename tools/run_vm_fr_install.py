@@ -56,14 +56,17 @@ def panel_hash(raw: bytes, half_height: int, *, full_hd: bool = False) -> str:
 
 
 def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) -> dict:
-    def capture(name: str, half_height: int, expected: str) -> str:
+    def capture(name: str, half_height: int, expected: str, *, frame: str | None = None) -> str:
         path = directory / name
 
         def visible():
             if b":FAIL" in machine.lines():
                 raise ValueError("guest failed during drive inspection")
             machine.control.command("screendump", {"filename": path.relative_to(ROOT).as_posix()})
-            return panel_hash(path.read_bytes(), half_height, full_hd=full_hd) == expected
+            if panel_hash(path.read_bytes(), half_height, full_hd=full_hd) != expected:
+                return False
+            # The taller drive list can still be visible below the restored plan.
+            return frame is None or digest(path) == frame
 
         machine.until(visible)
         return digest(path)
@@ -76,8 +79,7 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
     listing = capture("drives.ppm", 190, DRIVES)
     machine.pause(install.service.PAUSE_S)
     machine.keys("esc")
-    if capture("back.ppm", 108, PLAN) != initial:
-        raise ValueError("the installer plan changed after Escape")
+    capture("back.ppm", 108, PLAN, frame=initial)
     return dict(plan_sha256=initial, drives_sha256=listing)
 
 
