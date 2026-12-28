@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "2cc78df6145fe3f77bb91e97d0a88fd2c971a0d3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-qmp-phase",
+  "task": "Require a valid monitor greeting before starting the paused guest.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Ten native QEMU probes verify the test harness and do not establish physical support."
+}

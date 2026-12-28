@@ -176,11 +176,17 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
-    // An installer start has no sign-in, key or project service: a TEST image with
-    // projects stops before it makes any process.
-    #[cfg(feature = "test-window-session-projects")]
+    // An installer start has no sign-in, key or project service: an image with
+    // one of them stops before it makes any process.
+    #[cfg(any(feature = "native-sign-in", feature = "test-window-session-projects"))]
     if from_medium() {
-        serial::fail_in(b"WINDOW", b"PROJECTS_ON_MEDIUM");
+        serial::fail_in(b"WINDOW", b"SERVICES_ON_MEDIUM");
+    }
+    // The sign-in runs only in a virtual machine. This stop may go when the conditions for a
+    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet.
+    #[cfg(feature = "native-sign-in")]
+    if !arch::hypervisor_bit() {
+        serial::fail_in(b"WINDOW", b"NOT_A_VIRTUAL_MACHINE");
     }
     #[cfg(feature = "framebuffer")]
     boot_protocol::graphics::validate_graphics_memory_map(info, map_bytes)

@@ -567,6 +567,9 @@ fn filtered_app_click_uses_manifest_identity_at_both_scales() {
 fn menu_search_empty_result_does_not_activate_a_stale_row() {
     let mut shell = Shell::new(false);
     super_a(&mut shell);
+    // A single x now matches Text size. The second x removes that result.
+    press(&mut shell, PhysicalKey::X);
+    assert!(shell.controls(1280, 720, 1).iter().flatten().count() > 1);
     press(&mut shell, PhysicalKey::X);
     assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::None);
     assert_eq!(shell.page(), Page::Search);
@@ -574,6 +577,7 @@ fn menu_search_empty_result_does_not_activate_a_stale_row() {
     assert_eq!(shell.controls(1280, 720, 1).iter().flatten().count(), 1);
     press(&mut shell, PhysicalKey::Backspace);
     assert!(shell.notice().is_empty());
+    press(&mut shell, PhysicalKey::Backspace);
     assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::Activate(0));
     super_a(&mut shell);
     assert!(shell.query().is_empty());
