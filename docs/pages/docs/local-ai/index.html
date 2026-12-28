@@ -61,7 +61,7 @@
 <summary>On this page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
 <li><a href="#part-1">What is local AI meant to do?</a></li>
-<li><a href="#part-2">Can inference use the cloud?</a></li>
+<li><a href="#part-2">When do you need an internet connection?</a></li>
 <li><a href="#part-3">What is the first experiment?</a></li>
 <li><a href="#part-4">What has not been established?</a></li>
 </ol>
@@ -72,7 +72,7 @@
 <nav class="rail" aria-label="On this page">
 <ol>
 <li><a href="#part-1">What is local AI meant to do?</a></li>
-<li><a href="#part-2">Can inference use the cloud?</a></li>
+<li><a href="#part-2">When do you need an internet connection?</a></li>
 <li><a href="#part-3">What is the first experiment?</a></li>
 <li><a href="#part-4">What has not been established?</a></li>
 </ol>
@@ -84,8 +84,10 @@
 <p>The product direction treats AI as an optional tool for explicitly selected work, such as clarifying, summarising, comparing or translating material. Normal editing must remain useful without AI. A model output does not create a permission or authorise a system action.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">Can inference use the cloud?</h2>
-<p>No. System AI inference is required to run on the user's device without inference network permission, NAS fallback or silent provider request. Model download is a separate, explicitly authorised process that must not receive document context, history, indexes or content keys.</p>
+<h2 id="h-2">When do you need an internet connection?</h2>
+<p>In the proposed design, you can summarise selected text offline once the model is on your computer. The system assistant has no network access, even if memory runs short.</p>
+<p>Downloading a model requires separate permission. The downloader has no access to your documents, history, indexes or content keys. Other apps can have their own network permissions.</p>
+<p><a href="/docs/privacy/">Who can see your data? <span aria-hidden="true">→</span></a></p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
 <h2 id="h-3">What is the first experiment?</h2>
