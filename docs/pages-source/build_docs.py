@@ -857,6 +857,10 @@ def render_language(language, languages, assets):
         if route not in language.routes:
             continue
         body = search_page(language) if name == "search" else language.bodies[route]
+        if name == "status" and '<figure><img src="/assets/native-desktop.png"' in language.bodies["/"]:
+            intro, rest = body.split("</header>", 1)
+            intro = intro.replace('class="wrap app-intro">', 'class="wrap app-intro study-opening"><div>')
+            body = f'{intro}</div><div class="proof-view">{native_figure(language)}</div></header>{rest}'
         scripts = []
         if name == "search":
             filename = search_script(language)

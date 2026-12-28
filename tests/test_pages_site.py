@@ -273,6 +273,11 @@ class PagesSiteTests(unittest.TestCase):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 base = SITE / prefix / "docs"
+                status = self.pages[base.parent / "status/index.html"].split('<h1 id="h1">', 1)[1]
+                intro = status.split("</header>", 1)[0]
+                self.assertLess(intro.index('class="lead"'), intro.index('src="/assets/native-desktop.png"'))
+                self.assertIn('href="/assets/native-desktop.png"', intro)
+                self.assertIn("QEMU", intro)
                 trial = self.pages[base / "try/index.html"]
                 opening = trial.split('<h1 id="h1">', 1)[1].split('</section>', 1)[0]
                 self.assertIn('src="/assets/native-desktop.png"', opening)
