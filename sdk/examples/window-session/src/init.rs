@@ -555,6 +555,10 @@ fn run() -> ! {
         let seen = tick();
         #[cfg(feature = "test-document-close")]
         let before = tick();
+        #[cfg(not(feature = "document-apps"))]
+        let storage_ready = true;
+        #[cfg(feature = "document-apps")]
+        let mut storage_ready = true;
         // Also for an app that never reported ready. A display replacement waits for
         // no other service (recovery contract), so the right ends after it.
         #[cfg(feature = "document-apps")]
@@ -573,7 +577,12 @@ fn run() -> ! {
                     documents.rebind(store(link, now.epoch()));
                 }
             }
-            documents.end_rights(gone, tick());
+            // The first link can already have handles while the volume is
+            // mounting. Even an early app exit must not start an exchange yet.
+            storage_ready = running || !now.configured() || now.there.is_some();
+            if storage_ready {
+                documents.end_rights(gone, tick());
+            }
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
                 documents.pass_on(gone, |place, bytes| {
@@ -606,10 +615,10 @@ fn run() -> ! {
             support::put(736, ending + tick() - before);
             support::put(728, if closed { 1 } else { 2 });
         }
-        // The start waits for the display group only. An app that is not ready yet
-        // finds [2] in its queue when it is.
+        // Apps that are not ready yet will find [2] in their queues.
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
-        if !running && !recovering && mask & group == group {
+        let display_ready = mask & group == group;
+        if !running && !recovering && display_ready && storage_ready {
             for app in &boot.apps[..boot.app_count] {
                 let _ = send_once(*app, &[2]);
             }
@@ -764,7 +773,7 @@ fn run() -> ! {
                 fail(22);
             }
             // A group that does not report ready is a failure of the step itself.
-            if tick().saturating_sub(waiting) > READY_TICKS {
+            if (recovering || !display_ready) && tick().saturating_sub(waiting) > READY_TICKS {
                 fail(15);
             }
         }
