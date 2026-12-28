@@ -300,8 +300,11 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     if start <= complete.index(manifest) or current.count(end) != 1:
         return False
     mask = 255 if viewer else 31
-    masks = [line for line in current[:current.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
+    # All roles can be present while INIT is still waiting to start the apps.
+    snapshot = current[:current.index(end)]
+    masks = [line for line in snapshot if line.startswith(b"WINDOW:INITMASK:")]
+    started = [line for line in snapshot if line.startswith(b"WINDOW:INIT_STARTED:")]
+    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()] and started == [b"WINDOW:INIT_STARTED:00000000000000000001"]
 
 
 def settings_markers(raw: bytes) -> tuple[list[int], int]:
