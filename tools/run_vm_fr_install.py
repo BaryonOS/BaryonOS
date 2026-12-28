@@ -73,8 +73,11 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
         return digest(path)
 
     initial = capture("plan.ppm", 108, PLAN)
-    # Rendering can precede the acknowledgement that enables keyboard input.
-    machine.pause(install.service.PAUSE_S)
+    # The panel can appear before the guest finishes painting all tiles.
+    # Allow the larger frame to settle within the same deadline. Never retry Enter.
+    machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
+    if full_hd and capture("settled.ppm", 108, PLAN) != initial:
+        raise ValueError("installer plan changed before drive inspection")
     machine.keys("tab")
     machine.keys("ret")  # Choose is focused. Never press Enter in the drive list.
     listing = capture("drives.ppm", 190, DRIVES)

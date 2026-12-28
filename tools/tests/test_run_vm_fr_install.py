@@ -25,12 +25,28 @@ SERIAL = b"\n".join(STAGES) + b"\n"
 
 
 class DriveInspection(unittest.TestCase):
+    def test_changed_full_hd_plan_blocks_input(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            machine = Mock()
+            machine.lines.return_value = b""
+            frames = iter([b"plan", b"changed outside the panel"])
+
+            def dump(command, args):
+                (ROOT / args["filename"]).write_bytes(next(frames))
+
+            machine.control.command.side_effect = dump
+            machine.until.side_effect = lambda visible: self.assertTrue(visible())
+            with patch("run_vm_fr_install.panel_hash", return_value=PLAN):
+                with self.assertRaisesRegex(ValueError, "plan changed"):
+                    inspect_drives(machine, Path(tmp), full_hd=True)
+            machine.keys.assert_not_called()
+
     def test_escape_requires_restored_pixels_outside_the_panel(self):
         for restored in (True, False):
             with self.subTest(restored=restored), tempfile.TemporaryDirectory(dir=ROOT) as tmp:
                 machine = Mock()
                 machine.lines.return_value = b""
-                frames = iter([b"plan", b"list", b"partial", b"plan" if restored else b"partial"])
+                frames = iter([b"plan", b"plan", b"list", b"partial", b"plan" if restored else b"partial"])
 
                 def dump(command, args):
                     self.assertEqual(command, "screendump")
@@ -42,7 +58,7 @@ class DriveInspection(unittest.TestCase):
 
                 machine.control.command.side_effect = dump
                 machine.until.side_effect = until
-                with patch("run_vm_fr_install.panel_hash", side_effect=[PLAN, DRIVES, PLAN, PLAN]):
+                with patch("run_vm_fr_install.panel_hash", side_effect=[PLAN, PLAN, DRIVES, PLAN, PLAN]):
                     if restored:
                         inspect_drives(machine, Path(tmp), full_hd=True)
                         self.assertEqual((Path(tmp) / "back.ppm").read_bytes(), b"plan")
