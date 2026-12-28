@@ -428,8 +428,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Deux ordinateurs de la même série peuvent avoir des cartes réseau différentes. Vérifiez quel composant a été testé et comment.",
-      "source": "a42cbc42",
+      "text": "Même deux ordinateurs portables de la même série peuvent avoir des cartes réseau différentes. Vérifiez la référence exacte du composant et les essais réalisés avec celui-ci.",
+      "source": "dd4b6ce6",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -3198,8 +3198,8 @@
       "status": "ai-verified"
     },
     "study.camera": {
-      "text": "Quelle application veut utiliser la caméra et pendant combien de temps ?",
-      "source": "58f58131",
+      "text": "La demande précise le nom de l’application et la durée pendant laquelle vous pouvez lui accorder l’accès à la caméra.",
+      "source": "800ad4f5",
       "status": "ai-verified"
     },
     "study.motion": {
@@ -3313,8 +3313,8 @@
       "status": "ai-verified"
     },
     "reading.hardware": {
-      "text": "Mon ordinateur portable pourra-t-il faire tourner Baryon OS ?",
-      "source": "cf6d3d7c",
+      "text": "Mon ordinateur portable pourra-t-il lui aussi faire tourner Baryon OS ?",
+      "source": "fab84414",
       "status": "ai-verified"
     },
     "reading.progress": {
@@ -3480,6 +3480,96 @@
     "study.checkLead": {
       "text": "On retrouve cette idée dans les applications. Ces images sont des études de conception. Les commandes et la disponibilité peuvent encore changer.",
       "source": "67dec589",
+      "status": "ai-verified"
+    },
+    "study.checkTag": {
+      "text": "Exemple de vérification",
+      "source": "ee74d742",
+      "status": "ai-verified"
+    },
+    "study.machineCheckTitle": {
+      "text": "Du démarrage au retour à la maison",
+      "source": "c5c1e2f8",
+      "status": "ai-verified"
+    },
+    "study.screen": {
+      "text": "Écran",
+      "source": "34e108c0",
+      "status": "ai-verified"
+    },
+    "study.screenQ": {
+      "text": "Pouvez-vous utiliser la bonne résolution et un deuxième écran ?",
+      "source": "33064615",
+      "status": "ai-verified"
+    },
+    "study.connection": {
+      "text": "Connexion",
+      "source": "639a40e8",
+      "status": "ai-verified"
+    },
+    "study.connectionQ": {
+      "text": "Le Wi-Fi se reconnecte-t-il à la sortie de veille ?",
+      "source": "81af8fff",
+      "status": "ai-verified"
+    },
+    "study.recoveryLabel": {
+      "text": "Récupération",
+      "source": "48f6a8d5",
+      "status": "ai-verified"
+    },
+    "study.recoveryQ": {
+      "text": "Pouvez-vous retrouver votre travail après l’échec d’une mise à jour ?",
+      "source": "26c6c558",
+      "status": "ai-verified"
+    },
+    "study.limits": {
+      "text": "Voir les limites des tests",
+      "source": "8d1ccba8",
+      "status": "ai-verified"
+    },
+    "study.list": {
+      "text": "Créer votre propre liste",
+      "source": "099ee8cf",
+      "status": "ai-verified"
+    },
+    "study.askTitle": {
+      "text": "Voici comment nous comptons vous le demander",
+      "source": "6f89e69d",
+      "status": "ai-verified"
+    },
+    "study.askLead": {
+      "text": "Baryon OS vous demandera de choisir un seul document pour l’application. Vous pourrez refuser immédiatement. Si vous préférez décider plus tard, seule la demande sera conservée.",
+      "source": "212cea69",
+      "status": "ai-verified"
+    },
+    "study.fiction": {
+      "text": "Maquette avec des fichiers fictifs. Votre ordinateur ne partage rien ici.",
+      "source": "e596965e",
+      "status": "ai-verified"
+    },
+    "study.examples": {
+      "text": "Autres exemples de ce type de demande",
+      "source": "f1c9b43f",
+      "status": "ai-verified"
+    },
+    "study.document": {
+      "text": "Baryon OS demande un seul document au nom de l’éditeur de texte. Vous voyez le fichier proposé et ce que l’application est autorisée à en faire.",
+      "source": "2cd21a60",
+      "status": "ai-verified"
+    },
+    "study.seePrivacy": {
+      "text": "Qui voit quoi ?",
+      "source": "c1a78da3",
+      "status": "ai-verified"
+    },
+    "study.seeArchitecture": {
+      "text": "Comment l’accès est-il vérifié ?",
+      "source": "aab6b07b",
+      "status": "ai-verified"
+    },
+    "study.wait": {
+      "text": "Une seconde pour réfléchir. Vous pouvez refuser ou reporter la décision immédiatement.",
+      "source": "282752d7",
       "status": "ai-verified"
     }
   }

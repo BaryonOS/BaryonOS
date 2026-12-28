@@ -428,8 +428,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Selbst zwei Laptops derselben Serie können unterschiedliche Netzwerkkarten haben. Prüfe, welche Komponente wie getestet wurde.",
-      "source": "a42cbc42",
+      "text": "Selbst zwei Laptops derselben Serie können unterschiedliche Netzwerkkarten haben. Prüfe, welches Bauteil genau verwendet und was damit getestet wurde.",
+      "source": "dd4b6ce6",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -3198,8 +3198,8 @@
       "status": "ai-verified"
     },
     "study.camera": {
-      "text": "Welche App möchte die Kamera wie lange verwenden?",
-      "source": "58f58131",
+      "text": "Die Anfrage nennt die App und zeigt, wie lange du ihr Zugriff auf die Kamera gewähren kannst.",
+      "source": "800ad4f5",
       "status": "ai-verified"
     },
     "study.motion": {
@@ -3313,8 +3313,8 @@
       "status": "ai-verified"
     },
     "reading.hardware": {
-      "text": "Wird Baryon OS auf meinem Laptop laufen?",
-      "source": "cf6d3d7c",
+      "text": "Wird Baryon OS auch auf meinem Laptop laufen?",
+      "source": "fab84414",
       "status": "ai-verified"
     },
     "reading.progress": {
@@ -3480,6 +3480,96 @@
     "study.checkLead": {
       "text": "Diesen Gedanken findest du auch in den Apps wieder. Die Bilder zeigen Designstudien. Bedienung und Verfügbarkeit können sich noch ändern.",
       "source": "67dec589",
+      "status": "ai-verified"
+    },
+    "study.checkTag": {
+      "text": "Beispiel für eine Prüfung",
+      "source": "ee74d742",
+      "status": "ai-verified"
+    },
+    "study.machineCheckTitle": {
+      "text": "Vom Hochfahren bis zur Rückkehr nach Hause",
+      "source": "c5c1e2f8",
+      "status": "ai-verified"
+    },
+    "study.screen": {
+      "text": "Bildschirm",
+      "source": "34e108c0",
+      "status": "ai-verified"
+    },
+    "study.screenQ": {
+      "text": "Kannst du die passende Auflösung und einen zweiten Bildschirm nutzen?",
+      "source": "33064615",
+      "status": "ai-verified"
+    },
+    "study.connection": {
+      "text": "Verbindung",
+      "source": "639a40e8",
+      "status": "ai-verified"
+    },
+    "study.connectionQ": {
+      "text": "Verbindet sich der Laptop nach dem Aufwachen wieder mit dem WLAN?",
+      "source": "81af8fff",
+      "status": "ai-verified"
+    },
+    "study.recoveryLabel": {
+      "text": "Wiederherstellung",
+      "source": "48f6a8d5",
+      "status": "ai-verified"
+    },
+    "study.recoveryQ": {
+      "text": "Kannst du nach einem fehlgeschlagenen Update wieder auf deine Arbeit zugreifen?",
+      "source": "26c6c558",
+      "status": "ai-verified"
+    },
+    "study.limits": {
+      "text": "Grenzen der Tests ansehen",
+      "source": "8d1ccba8",
+      "status": "ai-verified"
+    },
+    "study.list": {
+      "text": "Eigene Liste erstellen",
+      "source": "099ee8cf",
+      "status": "ai-verified"
+    },
+    "study.askTitle": {
+      "text": "So möchten wir dich fragen",
+      "source": "6f89e69d",
+      "status": "ai-verified"
+    },
+    "study.askLead": {
+      "text": "Baryon OS soll dich künftig im Namen der App bitten, ein einzelnes Dokument auszuwählen. Du kannst sofort ablehnen. Entscheidest du dich für später, bleibt nur die Anfrage gespeichert.",
+      "source": "212cea69",
+      "status": "ai-verified"
+    },
+    "study.fiction": {
+      "text": "Entwurfsbeispiel mit fiktiven Dateien. Dein Computer gibt hier nichts frei.",
+      "source": "e596965e",
+      "status": "ai-verified"
+    },
+    "study.examples": {
+      "text": "Weitere Beispiele für solche Anfragen",
+      "source": "f1c9b43f",
+      "status": "ai-verified"
+    },
+    "study.document": {
+      "text": "Baryon OS fragt im Namen der Textverarbeitung nach einem einzelnen Dokument. Du siehst die vorgeschlagene Datei und was die App damit tun darf.",
+      "source": "2cd21a60",
+      "status": "ai-verified"
+    },
+    "study.seePrivacy": {
+      "text": "Wer sieht was?",
+      "source": "c1a78da3",
+      "status": "ai-verified"
+    },
+    "study.seeArchitecture": {
+      "text": "Wie wird der Zugriff geprüft?",
+      "source": "aab6b07b",
+      "status": "ai-verified"
+    },
+    "study.wait": {
+      "text": "Eine Sekunde Bedenkzeit. Ablehnen oder verschieben kannst du sofort.",
+      "source": "282752d7",
       "status": "ai-verified"
     }
   }

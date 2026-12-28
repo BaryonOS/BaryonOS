@@ -446,7 +446,7 @@
       "critical": false
     },
     "topic.hardware.summary": {
-      "text": "Even two laptops from the same series can have different network cards. Check exactly which component was tested and how.",
+      "text": "Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it.",
       "context": "Visitor question or introductory answer for /docs/hardware/",
       "critical": false
     },
@@ -3184,7 +3184,7 @@
       "critical": false
     },
     "study.camera": {
-      "text": "Which app wants to use the camera, and for how long?",
+      "text": "The request names the app and shows how long you can grant it access to the camera.",
       "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
       "critical": false
     },
@@ -3299,7 +3299,7 @@
       "critical": false
     },
     "reading.hardware": {
-      "text": "Will my laptop run Baryon OS?",
+      "text": "Will my laptop run Baryon OS too?",
       "context": "Visitor question or introductory answer for /docs/hardware/",
       "critical": false
     },
@@ -3466,6 +3466,96 @@
     "study.checkLead": {
       "text": "The same idea runs through the apps. These images are design studies. How the apps work and which ones are available may change.",
       "context": "Design study application gallery",
+      "critical": false
+    },
+    "study.checkTag": {
+      "text": "Example checklist",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.machineCheckTitle": {
+      "text": "From starting up to getting home",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.screen": {
+      "text": "Display",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.screenQ": {
+      "text": "Can you use the right resolution and a second display?",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.connection": {
+      "text": "Connection",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.connectionQ": {
+      "text": "Does Wi-Fi reconnect when the laptop wakes up?",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.recoveryLabel": {
+      "text": "Recovery",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.recoveryQ": {
+      "text": "Can you get back to your work after a failed update?",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.limits": {
+      "text": "See the limits of the tests",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.list": {
+      "text": "Make your own checklist",
+      "context": "Laptop compatibility questions",
+      "critical": false
+    },
+    "study.askTitle": {
+      "text": "How we plan to ask",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.askLead": {
+      "text": "We plan for Baryon OS to ask you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.fiction": {
+      "text": "Design example with fictional files. Your computer shares nothing here.",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.examples": {
+      "text": "Other examples of these requests",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.document": {
+      "text": "Baryon OS asks for one document on behalf of the text editor. You can see the suggested file and what the app may do with it.",
+      "context": "Fictional permission request design",
+      "critical": false
+    },
+    "study.seePrivacy": {
+      "text": "Who sees what?",
+      "context": "App permission design example",
+      "critical": false
+    },
+    "study.seeArchitecture": {
+      "text": "How is access checked?",
+      "context": "App permission design example",
+      "critical": false
+    },
+    "study.wait": {
+      "text": "Take a second to decide. You can decline or postpone immediately.",
+      "context": "App permission design example",
       "critical": false
     }
   }

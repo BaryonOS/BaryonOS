@@ -433,8 +433,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Zelfs twee laptops uit dezelfde serie kunnen verschillende netwerkkaarten hebben. Kijk welk onderdeel precies is getest en hoe.",
-      "source": "a42cbc42",
+      "text": "Zelfs twee laptops uit dezelfde serie kunnen verschillende netwerkkaarten hebben. Controleer het precieze onderdeel en wat ermee is getest.",
+      "source": "dd4b6ce6",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -3198,8 +3198,8 @@
       "status": "ai-verified"
     },
     "study.camera": {
-      "text": "Welke app wil de camera gebruiken en voor hoelang?",
-      "source": "58f58131",
+      "text": "Je ziet welke app om toegang tot de camera vraagt en hoelang je die toegang kunt geven.",
+      "source": "800ad4f5",
       "status": "ai-verified"
     },
     "study.motion": {
@@ -3313,8 +3313,8 @@
       "status": "ai-verified"
     },
     "reading.hardware": {
-      "text": "Zal mijn laptop werken met Baryon OS?",
-      "source": "cf6d3d7c",
+      "text": "Werkt mijn laptop straks ook?",
+      "source": "fab84414",
       "status": "ai-verified"
     },
     "reading.progress": {
@@ -3480,6 +3480,96 @@
     "study.checkLead": {
       "text": "Dezelfde gedachte komt terug in de apps. Deze beelden zijn ontwerpstudies. De bediening en beschikbaarheid kunnen nog veranderen.",
       "source": "67dec589",
+      "status": "ai-verified"
+    },
+    "study.checkTag": {
+      "text": "Voorbeeld van een controle",
+      "source": "ee74d742",
+      "status": "ai-verified"
+    },
+    "study.machineCheckTitle": {
+      "text": "Van opstarten tot thuiskomen",
+      "source": "c5c1e2f8",
+      "status": "ai-verified"
+    },
+    "study.screen": {
+      "text": "Scherm",
+      "source": "34e108c0",
+      "status": "ai-verified"
+    },
+    "study.screenQ": {
+      "text": "Werken de juiste resolutie en een tweede scherm?",
+      "source": "33064615",
+      "status": "ai-verified"
+    },
+    "study.connection": {
+      "text": "Verbinding",
+      "source": "639a40e8",
+      "status": "ai-verified"
+    },
+    "study.connectionQ": {
+      "text": "Komt wifi terug na de slaapstand?",
+      "source": "81af8fff",
+      "status": "ai-verified"
+    },
+    "study.recoveryLabel": {
+      "text": "Herstel",
+      "source": "48f6a8d5",
+      "status": "ai-verified"
+    },
+    "study.recoveryQ": {
+      "text": "Kom je na een mislukte update weer bij je werk?",
+      "source": "26c6c558",
+      "status": "ai-verified"
+    },
+    "study.limits": {
+      "text": "Bekijk de testgrenzen",
+      "source": "8d1ccba8",
+      "status": "ai-verified"
+    },
+    "study.list": {
+      "text": "Maak je eigen lijst",
+      "source": "099ee8cf",
+      "status": "ai-verified"
+    },
+    "study.askTitle": {
+      "text": "Zo willen we het vragen",
+      "source": "6f89e69d",
+      "status": "ai-verified"
+    },
+    "study.askLead": {
+      "text": "Baryon OS laat je straks namens de app één document kiezen. Weigeren kan meteen. Kies je voor later, dan blijft alleen de vraag bewaard.",
+      "source": "212cea69",
+      "status": "ai-verified"
+    },
+    "study.fiction": {
+      "text": "Ontwerpvoorbeeld met fictieve bestanden. Je computer deelt hier niets.",
+      "source": "e596965e",
+      "status": "ai-verified"
+    },
+    "study.examples": {
+      "text": "Andere voorbeelden van zo’n vraag",
+      "source": "f1c9b43f",
+      "status": "ai-verified"
+    },
+    "study.document": {
+      "text": "Baryon OS vraagt namens de tekstapp om één document. Je ziet het voorgestelde bestand en wat de app ermee mag doen.",
+      "source": "2cd21a60",
+      "status": "ai-verified"
+    },
+    "study.seePrivacy": {
+      "text": "Wie ziet wat?",
+      "source": "c1a78da3",
+      "status": "ai-verified"
+    },
+    "study.seeArchitecture": {
+      "text": "Hoe werkt de controle?",
+      "source": "aab6b07b",
+      "status": "ai-verified"
+    },
+    "study.wait": {
+      "text": "Een seconde bedenktijd. Weigeren of uitstellen kan direct.",
+      "source": "282752d7",
       "status": "ai-verified"
     }
   }

@@ -122,6 +122,24 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertEqual(route, "/contribute/")
 
+    def test_hardware_checklist_and_fictional_app_choice(self):
+        for language in self.builder.active_languages():
+            docs = SITE / language.prefix.strip("/") / "docs"
+            hardware = self.pages[docs / "hardware/index.html"]
+            self.assertIn(f'href="{language.url("/status/")}"', hardware)
+            self.assertIn(f'href="{language.url("/docs/fit/")}#priorities"', hardware)
+            for question in ("screenQ", "connectionQ", "recoveryQ"):
+                self.assertIn(language.html("study." + question), hardware)
+            apps = self.pages[docs / "apps/index.html"]
+            self.assertLess(apps.index(language.html("study.fiction")), apps.index('id="h-confirm"'))
+            self.assertIn(f'id="h-choice" aria-live="polite">{language.html("horizons.budget")}</p>', apps)
+            self.assertIn(language.html("study.wait"), apps)
+            for route in ("/docs/privacy/", "/docs/architecture/"):
+                self.assertIn(f'href="{language.url(route)}"', apps.split('class="study-grid"', 1)[1].split('class="wrap read"', 1)[0])
+            for name in ("document", "camera"):
+                self.assertIn(f'href="/assets/study-{name}.webp"', apps)
+                self.assertIn(language.html("study." + name), apps)
+
     def test_switching_and_design_routes(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):

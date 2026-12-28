@@ -446,6 +446,16 @@ def with_studies(language, slug, body):
         return body.replace("<!-- test capture -->", proof_view(language, native_figure(language)))
     if slug == "recovery" and "<!-- interrupted installation -->" in body:
         return body.replace("<!-- interrupted installation -->", study(language, "power"))
+    if slug == "hardware":
+        checks = "".join(
+            f'<p><strong>{language.html("study." + label)}</strong><br>{language.html("study." + question)}</p>'
+            for label, question in (("screen", "screenQ"), ("connection", "connectionQ"), ("recoveryLabel", "recoveryQ"))
+        )
+        return beside_heading(body, f"""<div class="budget-card">
+<p>{language.html("study.checkTag")}</p><h2>{language.html("study.machineCheckTitle")}</h2>
+{checks}
+<div class="row"><a href="{language.url('/status/')}">{language.html('study.limits')}</a>
+<a href="{language.url('/docs/fit/')}#priorities">{language.html('study.list')}</a></div></div>""")
     if slug == "fit":
         tasks = "".join(
             f'<label><input type="checkbox" autocomplete="off">{language.html("study." + task)}</label>'
@@ -459,9 +469,17 @@ def with_studies(language, slug, body):
 <div class="row"><a href="{language.url('/docs/hardware/')}">{language.html('study.hardware')}</a>
 <a href="{language.url('/docs/byuf/')}#check-parts">{language.html('study.damage')}</a></div></div>""")
     pictures = {
-        "functions": ("writer",), "apps": ("camera",), "profiles": ("motion",),
+        "functions": ("writer",), "profiles": ("motion",),
         "haven": ("haven",), "mobile": ("resume", "motion"),
     }
+    if slug == "apps":
+        gallery = f"""<div class="wrap studies">
+<h2>{language.html("study.examples")}</h2>
+<div class="study-grid">{study(language, "document", size="wide")}{study(language, "camera")}</div>
+<div class="row"><a href="{language.url('/docs/privacy/')}">{language.html('study.seePrivacy')}</a>
+<a href="{language.url('/docs/architecture/')}">{language.html('study.seeArchitecture')}</a></div>
+</div>"""
+        return body.replace('<div class="wrap read">', gallery + '\n<div class="wrap read">', 1)
     if slug == "design":
         heading, article = body.split('<div class="wrap read">', 1)
         film = language.html("study.film")
@@ -556,7 +574,9 @@ def chapter(language, slug):
     after = ""
     if slug == "apps":
         after = f'<div class="wrap">{why}{inpage}</div>'
-        why = inpage = ""
+        inpage = ""
+        why = f"""<h2>{language.html("study.askTitle")}</h2>
+<p>{language.html("study.askLead")}</p><p><strong>{language.html("study.fiction")}</strong></p>"""
     return f"""<section class="head" aria-labelledby="h1">
 <div class="wrap">
 <h1 id="h1">{language.html(f"reading.{slug}" if f"reading.{slug}" in language.messages else f"topic.{slug}.title")}</h1>
@@ -848,7 +868,10 @@ def render_language(language, languages, assets):
             if slug == "apps" and name == "horizons":
                 # Reuse the same fictional document choice as the 2031 chapter.
                 sheet = examples[name].split('<div class="horizon-sheet">', 1)[1].split("</section>", 1)[0]
-                sheet = sheet.replace("<h4 ", "<h2 ").replace("</h4>", "</h2>")
+                sheet = sheet.replace("<h4 ", "<h3 ").replace("</h4>", "</h3>")
+                choice = '<p id="h-choice" aria-live="polite">'
+                sheet = sheet.replace(choice + language.html("horizons.travel"), choice + language.html("horizons.budget"))
+                sheet = sheet.replace(language.html("horizons.pause"), language.html("study.wait"))
                 body = beside_heading(body, f'<div id="horizons"><div class="horizon-sheet">{sheet}</div>')
             elif slug == topic:
                 before, marker, after = body.partition(f'<section id="{anchor}"')

@@ -428,8 +428,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Incluso dos portátiles de la misma serie pueden tener tarjetas de red distintas. Comprueba qué componente se probó y cómo.",
-      "source": "a42cbc42",
+      "text": "Incluso dos portátiles de la misma serie pueden tener tarjetas de red distintas. Comprueba qué componente se utilizó exactamente y qué se probó con él.",
+      "source": "dd4b6ce6",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -3198,8 +3198,8 @@
       "status": "ai-verified"
     },
     "study.camera": {
-      "text": "¿Qué aplicación quiere usar la cámara y durante cuánto tiempo?",
-      "source": "58f58131",
+      "text": "La solicitud indica el nombre de la aplicación y durante cuánto tiempo puedes darle acceso a la cámara.",
+      "source": "800ad4f5",
       "status": "ai-verified"
     },
     "study.motion": {
@@ -3313,8 +3313,8 @@
       "status": "ai-verified"
     },
     "reading.hardware": {
-      "text": "¿Funcionará Baryon OS en mi portátil?",
-      "source": "cf6d3d7c",
+      "text": "¿Funcionará Baryon OS también en mi portátil?",
+      "source": "fab84414",
       "status": "ai-verified"
     },
     "reading.progress": {
@@ -3480,6 +3480,96 @@
     "study.checkLead": {
       "text": "La misma idea se repite en las aplicaciones. Estas imágenes son estudios de diseño. Los controles y la disponibilidad aún pueden cambiar.",
       "source": "67dec589",
+      "status": "ai-verified"
+    },
+    "study.checkTag": {
+      "text": "Ejemplo de comprobación",
+      "source": "ee74d742",
+      "status": "ai-verified"
+    },
+    "study.machineCheckTitle": {
+      "text": "Desde que enciendes el equipo hasta que vuelves a casa",
+      "source": "c5c1e2f8",
+      "status": "ai-verified"
+    },
+    "study.screen": {
+      "text": "Pantalla",
+      "source": "34e108c0",
+      "status": "ai-verified"
+    },
+    "study.screenQ": {
+      "text": "¿Puedes usar la resolución adecuada y una segunda pantalla?",
+      "source": "33064615",
+      "status": "ai-verified"
+    },
+    "study.connection": {
+      "text": "Conexión",
+      "source": "639a40e8",
+      "status": "ai-verified"
+    },
+    "study.connectionQ": {
+      "text": "¿Se restablece la conexión wifi al salir del modo de suspensión?",
+      "source": "81af8fff",
+      "status": "ai-verified"
+    },
+    "study.recoveryLabel": {
+      "text": "Recuperación",
+      "source": "48f6a8d5",
+      "status": "ai-verified"
+    },
+    "study.recoveryQ": {
+      "text": "¿Puedes volver a acceder a tu trabajo si falla una actualización?",
+      "source": "26c6c558",
+      "status": "ai-verified"
+    },
+    "study.limits": {
+      "text": "Ver los límites de las pruebas",
+      "source": "8d1ccba8",
+      "status": "ai-verified"
+    },
+    "study.list": {
+      "text": "Crea tu propia lista",
+      "source": "099ee8cf",
+      "status": "ai-verified"
+    },
+    "study.askTitle": {
+      "text": "Así queremos preguntártelo",
+      "source": "6f89e69d",
+      "status": "ai-verified"
+    },
+    "study.askLead": {
+      "text": "Baryon OS te pedirá que elijas un solo documento para la aplicación. Podrás negarte de inmediato. Si prefieres decidir más tarde, solo se guardará la solicitud.",
+      "source": "212cea69",
+      "status": "ai-verified"
+    },
+    "study.fiction": {
+      "text": "Ejemplo de diseño con archivos ficticios. Tu ordenador no comparte nada aquí.",
+      "source": "e596965e",
+      "status": "ai-verified"
+    },
+    "study.examples": {
+      "text": "Otros ejemplos de este tipo de solicitud",
+      "source": "f1c9b43f",
+      "status": "ai-verified"
+    },
+    "study.document": {
+      "text": "Baryon OS solicita un solo documento en nombre del editor de texto. Ves el archivo propuesto y lo que la aplicación tiene permiso para hacer con él.",
+      "source": "2cd21a60",
+      "status": "ai-verified"
+    },
+    "study.seePrivacy": {
+      "text": "¿Quién ve qué?",
+      "source": "c1a78da3",
+      "status": "ai-verified"
+    },
+    "study.seeArchitecture": {
+      "text": "¿Cómo se comprueba el acceso?",
+      "source": "aab6b07b",
+      "status": "ai-verified"
+    },
+    "study.wait": {
+      "text": "Un segundo para pensarlo. Puedes rechazar la solicitud o aplazar la decisión de inmediato.",
+      "source": "282752d7",
       "status": "ai-verified"
     }
   }
