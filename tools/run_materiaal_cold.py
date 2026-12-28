@@ -304,7 +304,12 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     snapshot = current[:current.index(end)]
     masks = [line for line in snapshot if line.startswith(b"WINDOW:INITMASK:")]
     started = [line for line in snapshot if line.startswith(b"WINDOW:INIT_STARTED:")]
-    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()] and started == [b"WINDOW:INIT_STARTED:00000000000000000001"]
+    # Storage publication can still be pending (1) after all apps start.
+    storage = [line for line in snapshot if line.startswith(b"WINDOW:STORAGE_STATE:")]
+    return (masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
+            and started == [b"WINDOW:INIT_STARTED:00000000000000000001"]
+            and storage in ([b"WINDOW:STORAGE_STATE:00000000000000000000"],
+                            [b"WINDOW:STORAGE_STATE:00000000000000000002"]))
 
 
 def settings_markers(raw: bytes) -> tuple[list[int], int]:

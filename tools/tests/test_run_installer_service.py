@@ -183,6 +183,7 @@ class InstalledDisk(unittest.TestCase):
         return b"\r\n".join((b"BOOT:EBS_OK", b"KERNEL:ENTRY", b"BOOTINFO:OK", *events,
                              b"WINDOW:MANIFEST:PASS", b"WINDOW:INIT:SNAPSHOT:BEGIN",
                              b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:INIT_STARTED:%020d" % started,
+                             b"WINDOW:STORAGE_STATE:%020d" % 2,
                              b"WINDOW:INIT:SNAPSHOT:END", b"WINDOW:SETTINGS:SERVED:%020d" % 1, b""))
 
     def test_settings_and_full_mask_can_precede_application_start(self):
