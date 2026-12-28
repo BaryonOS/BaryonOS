@@ -160,7 +160,7 @@ pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
         (labels.settings_updates, Icon::Refresh),
     ]
 }
-const DISPLAY: usize = 3;
+pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;

@@ -1651,6 +1651,39 @@
    "text": "Stays down until you press it again",
    "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
   },
+  "review_blank": {
+   "text": "Review screen timer"
+  },
+  "blank_proposal": {
+   "text": "Screen off"
+  },
+  "keep_blank_never": {
+   "text": "Keep · Never"
+  },
+  "keep_blank_1": {
+   "text": "Keep · 1 min"
+  },
+  "keep_blank_5": {
+   "text": "Keep · 5 min"
+  },
+  "keep_blank_15": {
+   "text": "Keep · 15 min"
+  },
+  "keep_blank_60": {
+   "text": "Keep · 60 min"
+  },
+  "apply_blank_1": {
+   "text": "Apply · 1 min"
+  },
+  "apply_blank_5": {
+   "text": "Apply · 5 min"
+  },
+  "apply_blank_15": {
+   "text": "Apply · 15 min"
+  },
+  "apply_blank_60": {
+   "text": "Apply · 60 min"
+  },
   "blank_never": {
    "text": "Blank screen · Never"
   },

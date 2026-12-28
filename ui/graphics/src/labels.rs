@@ -892,6 +892,17 @@ catalog! {
     finish_pins: "Done", "Klaar";
     pins_scope: "Pins last until you lock or sign out.", "Vastgezet tot je het scherm vergrendelt of je afmeldt.";
     choose_pins: "Choose settings to pin or unpin. Values stay unchanged.", "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.";
+    review_blank: "Review screen timer", "Schermtimer bekijken";
+    blank_proposal: "Screen off", "Scherm uit";
+    keep_blank_never: "Keep · Never", "Behoud · Nooit";
+    keep_blank_1: "Keep · 1 min", "Behoud · 1 min";
+    keep_blank_5: "Keep · 5 min", "Behoud · 5 min";
+    keep_blank_15: "Keep · 15 min", "Behoud · 15 min";
+    keep_blank_60: "Keep · 60 min", "Behoud · 60 min";
+    apply_blank_1: "Apply · 1 min", "Kies · 1 min";
+    apply_blank_5: "Apply · 5 min", "Kies · 5 min";
+    apply_blank_15: "Apply · 15 min", "Kies · 15 min";
+    apply_blank_60: "Apply · 60 min", "Kies · 60 min";
 }
 
 /// The words of the current language. Read them again for every frame.

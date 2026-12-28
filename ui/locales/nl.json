@@ -2483,6 +2483,61 @@
    "source": "64a7e51d",
    "status": "ai-verified"
   },
+  "review_blank": {
+   "text": "Schermtimer bekijken",
+   "source": "9ae436d8",
+   "status": "machine-translated"
+  },
+  "blank_proposal": {
+   "text": "Scherm uit",
+   "source": "d658cfab",
+   "status": "machine-translated"
+  },
+  "keep_blank_never": {
+   "text": "Behoud · Nooit",
+   "source": "6630225d",
+   "status": "machine-translated"
+  },
+  "keep_blank_1": {
+   "text": "Behoud · 1 min",
+   "source": "6abe9446",
+   "status": "machine-translated"
+  },
+  "keep_blank_5": {
+   "text": "Behoud · 5 min",
+   "source": "e15ddc65",
+   "status": "machine-translated"
+  },
+  "keep_blank_15": {
+   "text": "Behoud · 15 min",
+   "source": "bd9a5453",
+   "status": "machine-translated"
+  },
+  "keep_blank_60": {
+   "text": "Behoud · 60 min",
+   "source": "0176714a",
+   "status": "machine-translated"
+  },
+  "apply_blank_1": {
+   "text": "Kies · 1 min",
+   "source": "3afdaa05",
+   "status": "machine-translated"
+  },
+  "apply_blank_5": {
+   "text": "Kies · 5 min",
+   "source": "3c894fe8",
+   "status": "machine-translated"
+  },
+  "apply_blank_15": {
+   "text": "Kies · 15 min",
+   "source": "683d463a",
+   "status": "machine-translated"
+  },
+  "apply_blank_60": {
+   "text": "Kies · 60 min",
+   "source": "4f8ddef8",
+   "status": "machine-translated"
+  },
   "blank_never": {
    "text": "Zwart scherm · Nooit",
    "source": "c32ef2fe",

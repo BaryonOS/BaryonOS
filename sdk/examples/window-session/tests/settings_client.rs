@@ -1795,6 +1795,86 @@ fn existing_settings_calls_keep_the_confirmed_primary_button() {
     assert_eq!(desired.text_scale_percent(), 125);
 }
 
+fn search_blank(shell: &mut Shell, minutes: PhysicalKey) {
+    use PhysicalKey::*;
+    shell.open(Page::Search);
+    for k in [
+        S, C, R, E, E, N, Space, O, F, F, Space, A, F, T, E, R, Space, minutes, Space, M, I, N,
+    ] {
+        key(shell, k);
+    }
+}
+
+#[test]
+fn search_timer_needs_a_complete_sentence_then_explicit_confirmation() {
+    use PhysicalKey::{Backspace, Digit5, Digit7, Enter};
+    let light = committed_light();
+    let mut shell = connected(COMMITTED, light);
+    search_blank(&mut shell, Digit7);
+    key(&mut shell, Enter);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    search_blank(&mut shell, Digit5);
+    click(&mut shell, UI.review_blank);
+    assert_eq!(shell.heading(), UI.blank_proposal);
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.keep_blank_never
+    );
+    assert!(shell.take_settings_request().is_none());
+    key(&mut shell, Enter);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    key(&mut shell, Enter);
+    key(&mut shell, Backspace);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    search_blank(&mut shell, Digit5);
+    key(&mut shell, Enter);
+    click(&mut shell, UI.apply_blank_5);
+    assert_eq!(shell.page(), Page::Settings);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, light | 2 << 50));
+    assert_eq!(shell.settings().timers.blank_minutes(), 0);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings().timers.blank_minutes(), 5);
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.blank_5
+    );
+    assert!(shell.take_settings_request().is_none());
+    click(&mut shell, UI.undo_change);
+    let (undo, _) = request(&mut shell);
+    assert_eq!(undo.value, light);
+}
+
+#[test]
+fn timer_proposals_reject_extra_input_and_stale_reviews() {
+    use PhysicalKey::{Digit5, Enter, Escape, Period, Tab};
+    let mut shell = connected(COMMITTED, committed_light());
+    search_blank(&mut shell, Digit5);
+    key(&mut shell, Period);
+    key(&mut shell, Enter);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    search_blank(&mut shell, Digit5);
+    key(&mut shell, Enter);
+    key(&mut shell, Escape);
+    assert_eq!(shell.heading(), UI.search_actions);
+    key(&mut shell, Enter);
+    key(&mut shell, Tab);
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.apply_blank_5
+    );
+    shell.connect_settings(PID, EPOCH + 1, TIMEOUT, 1);
+    let (get, _) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    key(&mut shell, Enter);
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.settings().timers.blank_minutes(), 0);
+}
+
 #[test]
 fn timers_require_confirmation_and_survive_other_edits() {
     let light = committed_light();

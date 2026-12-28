@@ -3,6 +3,8 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
+mod blank;
+
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
 use crate::keyboard::{Key, Keyboard, Layout};
@@ -438,6 +440,9 @@ impl<const N: usize> Drop for TextBuf<N> {
 fn capability_lines() -> [&'static str; 4] {
     [UI.app_files, UI.selected_file, UI.read_action, UI.once]
 }
+const REVIEW_BLANK: u8 = 37;
+const KEEP_BLANK: u8 = 38;
+const APPLY_BLANK: u8 = 39;
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -536,6 +541,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Init did not open the session for this display yet: only pages that cover it.
     held: bool,
     focus: usize,
+    reviewing_blank: Option<(settings::Timers, settings::Timers)>,
     query: [u8; 64],
     query_len: usize,
     caret: usize,
@@ -667,6 +673,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             page: if preview { Page::Lock } else { Page::Desktop },
             held: false,
             focus: 0,
+            reviewing_blank: None,
             query: [0; 64],
             query_len: 0,
             caret: 0,
@@ -1670,6 +1677,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth if self.sign_in_form() => self.account_name(),
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
+            Page::Search if self.reviewing_blank.is_some() => UI.blank_proposal,
             Page::Search => UI.search_actions,
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
@@ -2010,6 +2018,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn clear_query(&mut self) {
+        self.reviewing_blank = None;
         self.query.fill(0);
         self.query_len = 0;
         self.caret = 0;
@@ -3339,8 +3348,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let shutdown = place(UI.shutdown, Icon::Power, 12);
         [place(UI.restart, Icon::Refresh, 13), shutdown]
     }
+    fn blank_offer(&self) -> Option<(settings::Timers, settings::Timers)> {
+        let client = self.service.as_ref()?;
+        if client.busy() || !client.has_record() || self.unsaved || self.wanted.is_some() {
+            return None;
+        }
+        let current = client.timers();
+        Some((current, blank::proposed(self.query(), current)?))
+    }
+
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
         let mut out = [None; 5];
+        if let Some((old, new)) = self.reviewing_blank {
+            out[0] = Some((
+                match old.blank_minutes() {
+                    1 => UI.keep_blank_1,
+                    5 => UI.keep_blank_5,
+                    15 => UI.keep_blank_15,
+                    60 => UI.keep_blank_60,
+                    _ => UI.keep_blank_never,
+                },
+                Icon::ChevronLeft,
+                KEEP_BLANK,
+            ));
+            let label = match new.blank_minutes() {
+                1 => UI.apply_blank_1,
+                5 => UI.apply_blank_5,
+                15 => UI.apply_blank_15,
+                60 => UI.apply_blank_60,
+                _ => return out,
+            };
+            out[1] = Some((label, Icon::Check, APPLY_BLANK));
+            return out;
+        }
+        if self.blank_offer().is_some() {
+            out[0] = Some((UI.review_blank, Icon::Settings, REVIEW_BLANK));
+            return out;
+        }
         let mut at = 0;
         let q = self.query();
         let matches = |terms: &str| settings::matches(terms, q);
@@ -3504,6 +3548,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
+            REVIEW_BLANK if self.page == Page::Search => {
+                self.reviewing_blank = self.blank_offer();
+                self.keyboard = None;
+                self.focus = usize::from(self.reviewing_blank.is_some());
+            }
+            KEEP_BLANK | APPLY_BLANK if self.page == Page::Search => {
+                self.focus = 0;
+                let Some(reviewed) = self.reviewing_blank.take() else {
+                    return Command::None;
+                };
+                if action == APPLY_BLANK {
+                    if self.blank_offer() != Some(reviewed) {
+                        self.set_settings_notice(UI.settings_not_saved);
+                        return Command::None;
+                    }
+                    self.open(Page::Settings);
+                    self.settings.select(settings::DISPLAY);
+                    self.focus = self
+                        .settings
+                        .control_focus(SettingTarget::BlankTimer, self.settings_view())
+                        .unwrap_or(0);
+                    self.change_timers(reviewed.1);
+                }
+            }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
             64..=111 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
@@ -3554,6 +3622,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Command::Activate(index);
         }
         Command::None
+    }
+    fn change_timers(&mut self, timers: settings::Timers) {
+        self.change_setting(
+            None,
+            self.settings.theme(),
+            self.motion(),
+            self.pointer,
+            self.settings.input,
+            timers,
+            self.settings.region,
+            UI.temporary,
+        );
     }
     fn activate_setting(&mut self, action: u8) -> Command {
         let Some(target) = SettingTarget::from_action(action) else {
@@ -3698,20 +3778,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ),
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
                 let timers = self.settings.timers;
-                self.change_setting(
-                    None,
-                    self.settings.theme(),
-                    self.motion(),
-                    self.pointer,
-                    self.settings.input,
-                    if target == SettingTarget::BlankTimer {
-                        timers.next_blank()
-                    } else {
-                        timers.next_lock()
-                    },
-                    self.settings.region,
-                    UI.temporary,
-                );
+                self.change_timers(if target == SettingTarget::BlankTimer {
+                    timers.next_blank()
+                } else {
+                    timers.next_lock()
+                });
             }
             SettingTarget::Language => self.change_setting(
                 None,
@@ -3894,6 +3965,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if key.key == PhysicalKey::Escape {
             match self.page {
+                Page::Search if self.reviewing_blank.is_some() => {
+                    self.reviewing_blank = None;
+                    self.focus = 0;
+                }
                 Page::Users | Page::Auth => {
                     // The person of a locked session stays chosen.
                     if self.flow.context().purpose() == AuthPurpose::Login {
@@ -3993,8 +4068,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.edit_query(Key::Backspace);
                 }
                 _ => {
-                    if let Some(byte) = character(key.key) {
-                        self.edit_query(Key::Text(char::from(byte)));
+                    // Do not silently drop punctuation from a sentence before matching it.
+                    if let Some(byte) = ui_core::us_character(key.key, key.modifiers.shift(), false)
+                    {
+                        self.edit_query(Key::Text(char::from(byte.to_ascii_lowercase())));
                     }
                 }
             }
@@ -4516,6 +4593,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn edit_query(&mut self, key: Key) {
+        self.reviewing_blank = None;
         self.settings.show_start();
         let at = self.caret;
         match key {
