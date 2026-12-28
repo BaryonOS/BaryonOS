@@ -354,18 +354,48 @@ class Machine:
             self.pause(1)
             self.keys("end")
             self.keys("x")
+        # Resolve only an ambiguous prefix of the marker, not unrelated live lines.
+        marker = b"SAVE:ACK:"
+        before = self.kernel()
+        while marker not in before:
+            tail = cold.normalise_serial(before).rpartition(b"\n")[2]
+            if not tail or not marker.startswith(tail):
+                break
+            self.pause(0.1)
+            current = self.kernel()
+            if not current.startswith(before):
+                raise ValueError("the serial transcript changed before Ctrl+S")
+            before = current
+        else:
+            raise ValueError("the desktop began acknowledging a save before Ctrl+S")
         self.keys("ctrl", "s")
         if usable:
             self.until(lambda: cold.product_acks(self.kernel()))
         self.pause(1 if usable else 5)  # Time for a write that must not come.
-        return cold.product_acks(self.kernel())
+        saved = self.kernel()
+        if not saved.startswith(before):
+            raise ValueError("the serial transcript changed during the save")
+        return cold.product_acks(saved)
 
     def save_and_shutdown(self, number: int, usable: bool = True) -> tuple[list[dict], str]:
         acks = self.save(number, usable)
+        # F10 normally emits EXIT_SLOT. Finish the live checks before those exits.
+        saved = self.kernel()
+        while saved and not cold.normalise_serial(saved).endswith(b"\n"):
+            self.pause(0.1)
+            saved = self.kernel()
+        if cold.product_acks(saved, final=True) != acks:
+            raise ValueError("save acknowledgements changed before shutdown")
         self.keys("f10")
         self.until(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel())
         self.pause(1)
-        return acks, self.control.command("query-status")["status"]
+        status = self.control.command("query-status")["status"]
+        final = self.kernel()
+        shutdown = cold.normalise_serial(final[len(saved):])
+        if (not final.startswith(saved) or b"SAVE:ACK:" in shutdown
+                or any(line and b"SAVE:ACK:".startswith(line) for line in shutdown.splitlines())):
+            raise ValueError("save acknowledgements changed during shutdown")
+        return acks, status
 
 
 @contextlib.contextmanager

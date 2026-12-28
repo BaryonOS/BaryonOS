@@ -41,7 +41,7 @@ execution result.
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
 | Nightly at 01:17 UTC, and by hand before a release (`main-round.yml`, optional commit SHA) | The full round: everything left out on the newest `main` commit runs there. A failure opens or updates the issue "Full test round on main failed" with the landings since the last round that passed |
-| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, every installer case including power cuts, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
+| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, installer refusals and power cuts, signed desktop installation on empty virtio and USB-to-NVMe test systems with cold document checks after removing the medium, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
 | Merge group in which no changed file can affect the Rust scan | `Analyze (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
@@ -210,6 +210,17 @@ experiments with their own lock file, including quantum. The additional existing
 and M6c host tests from PR #249 remain included. New configuration regression
 tests guard runner selection, restricted permissions, pinned Action SHAs,
 required gates and preservation of the combined component checks.
+
+Within `host-quality`, the root Rust checks overlap the Python lanes on one runner.
+Python stays in the foreground with a 15-minute timeout. Both exit statuses must
+be zero. Cargo may reuse downloaded registry entries across lockfile changes.
+Build outputs retain their manifest-specific keys. Coverage still runs on all events.
+
+The component matrix groups suites with the same toolchain, features and scalar
+build requirements. A change to any member selects the group. During the transition
+from catalogue revision 58, a base plan that requests an old check name also
+runs that manifest separately. Once the base requests the groups, the extra
+executions disappear. The full component matrix then has ten entries.
 
 On pull requests and merge groups, `host-quality` also checks the licences of
 every Rust workspace whose `Cargo.lock` or a `Cargo.toml` inside it changed against the approved set in

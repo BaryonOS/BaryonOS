@@ -191,6 +191,14 @@ impl Font {
         };
         ((advance * em + base / 2) / base).saturating_sub(tracking)
     }
+    /// Whether this character draws from the active set without the replacement glyph.
+    pub fn supports(self, character: char) -> bool {
+        character != '\u{fffd}'
+            && match Face::of(self).set {
+                Some(set) => set.has(character),
+                None => index(character) != atlas::GLYPH_COUNT - 1,
+            }
+    }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
     /// Consumers must accumulate before rounding; summing rounded character
     /// widths would make selection and caret drift from rendered text.
@@ -756,6 +764,9 @@ mod tests {
     #[test]
     fn missing_characters_use_visible_fixed_replacement() {
         let f = Font::new(Size::Body, Weight::Regular, false);
+        assert!(f.supports('é'));
+        assert!(!f.supports('漢'));
+        assert!(!f.supports('\u{fffd}'));
         assert_eq!(f.measure("漢"), f.measure("\u{fffd}"));
     }
     #[cfg(not(feature = "inter-atlas"))]

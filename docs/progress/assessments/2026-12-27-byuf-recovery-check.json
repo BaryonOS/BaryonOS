@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a66a1f10f2c7959a3b04b96663f8b9967fc5b936",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-byuf-check",
+  "task": "Check the contents recovered by the BYUF host comparison and interrupt small saves before they finish.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic host recovery checks do not establish native storage or power-loss acceptance."
+}

@@ -136,6 +136,8 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    editor_column: "Column", "Kolom";
+    editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";
     editor_read: "Read", "Lezen";
     editor_write: "Write", "Schrijven";
@@ -810,7 +812,7 @@ catalog! {
     sheets_cycle: "circular cell reference", "circulaire celverwijzing";
     sheets_unknown_name: "unknown name", "onbekende naam";
     sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
-    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar verwijderde cel";
     sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
     sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
     sheets_no_numbers: "no numbers", "geen getallen";
@@ -862,10 +864,17 @@ catalog! {
     text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
     text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
     text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
+    recovery_extend: "Time low. F3: +10 min", "Time low. F3: +10 min";
+    recovery_extended: "10 minutes added.", "10 minutes added.";
+    recovery_retry: "No extra time. Try again.", "No extra time. Try again.";
     ins_d2_do: "Use another drive with 512-byte logical sectors. Do not format this drive.", "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.";
     ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
     ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";
     ins_d3_why: "Another drive has the same ID as the installation drive. Copies share this ID.", "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.";
+    move_up: "Move up", "Naar boven";
+    move_down: "Move down", "Naar beneden";
+    tab_key: "Tab", "Tab";
+    escape_key: "Escape", "Escape";
 }
 
 /// The words of the current language. Read them again for every frame.

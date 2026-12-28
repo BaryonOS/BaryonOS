@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "d06e31a7f6fc555c022f81273d3f699ec93027cb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-precision-visible",
+  "task": "Retain the Calculator rounding sign during result selection and copying",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native product VM the value rounded from 0.0000000001 retained its rounding sign after selection. Exact zero had none. Host checks covered long negative values, fractions and clipboard contents. No human accessibility result is inferred."
+}

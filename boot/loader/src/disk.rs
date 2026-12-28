@@ -86,11 +86,39 @@ struct RootBridge {
     segment: u32,
 }
 
+/// Firmware observations for the preview only. No handle or identifier crosses the handoff.
+#[derive(Default)]
+pub struct OtherStorage {
+    nvme: bool,
+    sata: bool,
+}
+
+impl OtherStorage {
+    fn observe(&mut self, nodes: &[u8], last: usize) {
+        // UEFI 2.11 section 10.3, SATA messaging device path. Keep this
+        // separate from locate: the kernel cannot open a SATA drive yet.
+        if matches!(&nodes[last..], [device_path::TYPE_MESSAGING, 18, 10, 0, _, _, _, _, _, _]) {
+            self.sata = true;
+        } else if matches!(locate(nodes), Some((_, Kind::Nvme { .. }))) {
+            self.nvme = true;
+        }
+    }
+
+    pub fn label(&self) -> Option<&'static [u8]> {
+        match (self.nvme, self.sata) {
+            (true, true) => Some(b"NVMe and SATA"),
+            (true, false) => Some(b"NVMe"),
+            (false, true) => Some(b"SATA"),
+            (false, false) => None,
+        }
+    }
+}
+
 /// The record for the kernel. `store` is the handle that the store was found
 /// on, `boot` the one that this loader was read from, `scratch` one page of our own.
 /// The caller has offered every device to every driver, so that a copy of this disk is seen
 /// when the firmware can use it.
-pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> Result<BootDisk> {
+pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> Result<(BootDisk, OtherStorage)> {
     // SAFETY: Live boot services at application level. Events at TPL_CALLBACK, where
     // firmware usually handles a device that comes or goes, wait until the data is
     // read. Events at TPL_NOTIFY and above still run.
@@ -106,7 +134,7 @@ pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) 
         serial::write(b"BOOT:DISK:REJECTED:");
         serial::write(reason);
         serial::write(b"\n");
-        return Ok(BootDisk::Rejected);
+        return Ok((BootDisk::Rejected, OtherStorage::default()));
     }
     disk
 }
@@ -116,7 +144,7 @@ fn ranges(
     store: efi::Handle,
     boot: efi::Handle,
     scratch: u64,
-) -> Result<BootDisk> {
+) -> Result<(BootDisk, OtherStorage)> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
@@ -154,7 +182,7 @@ fn scan(
     store: efi::Handle,
     boot: efi::Handle,
     scratch: u64,
-) -> Result<BootDisk> {
+) -> Result<(BootDisk, OtherStorage)> {
     let whole = path(fw, store).ok_or(b"DEVICE_PATH" as Failure)?;
     let Some((disk, node)) = hard_drive(whole) else {
         return if media(fw, store)?.logical_partition {
@@ -168,7 +196,7 @@ fn scan(
             // whose absolute sectors belong to its partitions.
             Err(b"PARTITIONED")
         } else {
-            Ok(BootDisk::Unavailable)
+            Ok((BootDisk::Unavailable, OtherStorage::default()))
         };
     };
     let (kind, store) = partition(fw, store, &node)?;
@@ -211,7 +239,7 @@ fn scan(
     if kind == STORE_TYPE && media(fw, whole)?.removable_media {
         return Err(b"MEDIA");
     }
-    let sectors = sectors(fw, whole, false)?;
+    let sectors = sectors(&media(fw, whole)?, false)?;
     let guid = match guid(fw, whole, scratch)? {
         Some(guid) => guid,
         None => return Err(b"TABLE"),
@@ -219,11 +247,22 @@ fn scan(
     // A missing or invalid GPT cannot match. A failed read leaves identity unknown.
     // A confirmed copy takes priority regardless of the firmware's enumeration order.
     let mut unreadable = false;
+    let mut storage = OtherStorage::default();
     for &handle in handles {
-        if handle == whole
-            || path(fw, handle).is_some_and(|path| path.0 == disk)
-            || self::sectors(fw, handle, false) != Ok(sectors)
-        {
+        if handle == whole {
+            continue;
+        }
+        let route = path(fw, handle);
+        if route.is_some_and(|(nodes, _)| nodes == disk) {
+            continue;
+        }
+        let Ok(info) = media(fw, handle) else { continue };
+        if kind == MEDIUM_STORE_TYPE && info.media_present && !info.logical_partition {
+            if let Some((nodes, last)) = route {
+                storage.observe(nodes, last);
+            }
+        }
+        if self::sectors(&info, false) != Ok(sectors) {
             continue;
         }
         match self::guid(fw, handle, scratch) {
@@ -251,7 +290,7 @@ fn scan(
     };
     match record {
         BootDisk::Rejected => Err(b"RANGES"),
-        disk => Ok(disk),
+        disk => Ok((disk, storage)),
     }
 }
 
@@ -263,8 +302,8 @@ fn is_kernel_disk(disk: &[u8]) -> bool {
 /// The GUID in the partition table of a whole disk with the block size of the store. `None`:
 /// the disk was read and has no table.
 fn guid(fw: &Firmware, handle: efi::Handle, scratch: u64) -> Result<Option<Guid>> {
-    let sectors = sectors(fw, handle, false)?;
     let media = media(fw, handle)?;
+    let sectors = sectors(&media, false)?;
     let protocol = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)?;
     // SAFETY: Live protocol of this handle; `sectors` checked that a block is one sector, and
     // the scratch page is our own and larger than that.
@@ -440,7 +479,7 @@ fn partition(
         .and_then(|more| range.first.checked_add(more));
     if entry.starting_lba != range.first
         || Some(entry.ending_lba) != last
-        || sectors(fw, handle, true)? != range.count
+        || sectors(&media(fw, handle)?, true)? != range.count
     {
         return Err(b"PARTITION_RANGE");
     }
@@ -449,8 +488,7 @@ fn partition(
 
 /// The size of a partition or of a whole disk that has the block
 /// size of the store.
-fn sectors(fw: &Firmware, handle: efi::Handle, partition: bool) -> Result<u64> {
-    let media = media(fw, handle)?;
+fn sectors(media: &block_io::Media, partition: bool) -> Result<u64> {
     if !media.media_present
         || media.block_size != SECTOR as u32
         || media.logical_partition != partition

@@ -85,8 +85,18 @@ impl Access for Mapped {
         // this memory, which the controller may change, is made.
         unsafe { self.at(page, offset, 4).cast::<u32>().read_volatile() }
     }
-    fn load(&self, page: Page, offset: usize, bytes: &mut [u8]) {
-        let from = self.at(page, offset, bytes.len());
+    fn load(&self, page: Page, offset: usize, mut bytes: &mut [u8]) {
+        let mut from = self.at(page, offset, bytes.len());
+        if from.cast::<u64>().is_aligned() {
+            let (words, tail) = bytes.as_chunks_mut::<8>();
+            for word in words {
+                // SAFETY: Each complete word is aligned and within the DMA RAM range
+                // checked by `at`. No reference to the page is made.
+                *word = unsafe { from.cast::<u64>().read_volatile() }.to_ne_bytes();
+                from = from.wrapping_add(8);
+            }
+            bytes = tail;
+        }
         for (i, byte) in bytes.iter_mut().enumerate() {
             // SAFETY: `at` checked the whole length; no reference to the page is made.
             *byte = unsafe { from.wrapping_add(i).read_volatile() };
@@ -109,5 +119,47 @@ impl Access for Mapped {
     fn barrier(&self) {
         // Enough on x86_64 with uncached registers.
         fence(Ordering::SeqCst);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(align(4096))]
+    struct Data([u8; PAGE_BYTES]);
+
+    fn load(data: &mut Data, offset: usize, bytes: &mut [u8]) {
+        let mut mapped = Mapped {
+            registers: core::ptr::null_mut(),
+            register_bytes: 0,
+            pages: [(core::ptr::null_mut(), 0); DMA_PAGES],
+        };
+        mapped.pages[Page::Data as usize].0 = data.0.as_mut_ptr();
+        mapped.load(Page::Data, offset, bytes);
+    }
+
+    #[test]
+    fn load_copies_exact_range_between_canaries() {
+        let mut data = Data(core::array::from_fn(|i| (i % 251) as u8));
+        for (start, len) in [
+            (0, PAGE_BYTES),
+            (512, 512),
+            (PAGE_BYTES - 16, 15),
+            (PAGE_BYTES - 15, 15),
+            (PAGE_BYTES - 8, 7),
+            (PAGE_BYTES, 0),
+        ] {
+            let mut out = [0xff; PAGE_BYTES + 2];
+            load(&mut data, start, &mut out[1..1 + len]);
+            assert_eq!(out[1..1 + len], data.0[start..start + len]);
+            assert_eq!((out[0], out[1 + len]), (0xff, 0xff));
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn load_rejects_tail_past_page() {
+        load(&mut Data([0; PAGE_BYTES]), PAGE_BYTES - 8, &mut [0; 9]);
     }
 }
