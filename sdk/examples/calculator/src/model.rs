@@ -1483,6 +1483,8 @@ impl Model {
             Escape => Command::Cancel,
             C => Command::Reset,
             Tab => Command::Tab(m.shift()),
+            // Shift may still be held after navigating from Close to Clear.
+            Enter | KeypadEnter | Space if self.clearing_history && m.shift() => return,
             Enter | KeypadEnter => Command::Activate,
             Space if space_activates => Command::Activate,
             Backspace => Command::Backspace,
