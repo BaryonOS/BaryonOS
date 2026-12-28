@@ -1633,11 +1633,33 @@ pub fn retire(disk: &mut impl Disk, slot: u64) -> Result<(), Status> {
     disk.write(address(slot, 0), &sector)
 }
 
+// The first mount can inspect the whole partition. Compare eight bytes at a
+// time without requiring the service's scratch buffer to be word-aligned.
+fn zero_run(bytes: &[u8]) -> bool {
+    let (words, tail) = bytes.as_chunks::<8>();
+    words.iter().all(|word| u64::from_ne_bytes(*word) == 0) && tail.iter().all(|byte| *byte == 0)
+}
+
+#[test]
+fn a_single_occupied_byte_prevents_first_format() {
+    let mut buffer = [0xff; CHUNK + 2];
+    for length in [7, SECTOR, CHUNK - 1, CHUNK] {
+        let run = &mut buffer[1..=length];
+        run.fill(0);
+        assert!(zero_run(run));
+        for offset in 0..length {
+            run[offset] = 0x80;
+            assert!(!zero_run(run));
+            run[offset] = 0;
+        }
+    }
+}
+
 /// Whether the sectors hold only zeros. The first one with content decides, also
 /// when a sector after it cannot be read.
 fn blank(disk: &mut impl Disk, first: u64, bytes: &mut [u8]) -> Result<bool, Status> {
     if disk.read_run(first, bytes).is_ok() {
-        return Ok(bytes.iter().all(|byte| *byte == 0));
+        return Ok(zero_run(bytes));
     }
     let mut sector = [0; SECTOR];
     for at in first..first + (bytes.len() / SECTOR) as u64 {

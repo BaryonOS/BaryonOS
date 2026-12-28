@@ -22,10 +22,61 @@ pub fn mode_rank(preferences: &[(u32, u32)], width: u32, height: u32) -> Option<
     preferences.iter().position(|&mode| mode == (width, height))
 }
 
+pub(crate) fn valid_stride(width: u32, stride: u32) -> bool {
+    (width..=4096).contains(&stride)
+}
+
+/// Rank a queried GOP mode before switching to it. Firmware reports the
+/// actual framebuffer address and length only after the switch.
+pub fn gop_mode_rank(
+    preferences: &[(u32, u32)],
+    width: u32,
+    height: u32,
+    stride: u32,
+) -> Option<usize> {
+    if !valid_stride(width, stride) {
+        return None;
+    }
+    mode_rank(preferences, width, height)
+}
+
+/// SetMode must activate the queried resolution, even when the profile allows
+/// several sizes. The active stride is checked separately by FramebufferInfo.
+pub fn matches_selected_mode(
+    preferences: &[(u32, u32)],
+    rank: usize,
+    width: u32,
+    height: u32,
+) -> bool {
+    preferences.get(rank) == Some(&(width, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::graphics::MAX_FRAMEBUFFER;
+
+    #[test]
+    fn active_resolution_must_match_the_selected_fallback() {
+        let rank = gop_mode_rank(&PRODUCT_MODES, 1280, 720, 1344).unwrap();
+        assert!(matches_selected_mode(&PRODUCT_MODES, rank, 1280, 720));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 800, 600));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 1920, 1080));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 1366, 768));
+    }
+
+    #[test]
+    fn unusable_stride_does_not_hide_a_working_mode() {
+        let modes = [(1920, 1080, 8192), (1920, 1080, 1919), (1280, 720, 1344)];
+        let best = modes
+            .into_iter()
+            .filter_map(|(w, h, s)| gop_mode_rank(&PRODUCT_MODES, w, h, s))
+            .min();
+        assert_eq!(best, Some(1));
+        assert_eq!(gop_mode_rank(&HIDPI_MODES, 1920, 1080, 4097), None);
+        assert_eq!(gop_mode_rank(&PRODUCT_MODES, 1920, 1080, 4096), Some(0));
+        assert_eq!(gop_mode_rank(&PRODUCT_MODES, 1920, 1080, 1920), Some(0));
+    }
 
     #[test]
     fn mode_rank_prefers_the_profile_mode_and_falls_back_in_order() {

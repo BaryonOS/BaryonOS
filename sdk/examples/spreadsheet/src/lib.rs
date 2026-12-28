@@ -204,18 +204,16 @@ impl Shift {
     }
 }
 
-/// Writes `formula` to `out` with its references moved along with `shift`, and
-/// says whether that changed anything; if not, `out` is empty and `formula` still
-/// holds. All other bytes stay as typed. This goes by
-/// the words of a formula, so it also works in one with a spelling mistake.
-/// `out` allocates nothing if it held the result for this formula before.
-pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<bool, Error> {
-    out.clear();
-    // The two bytes of `A1` can become the five of `#REF!`; nothing grows more.
-    out.try_reserve(3 * formula.len())?;
-    let rows = matches!(shift, Shift::InsertRow(_) | Shift::DeleteRow(_));
-    let place = |at: Address| if rows { at.row() - 1 } else { at.column() };
-    let mut copied = 0;
+/// Direct local references as written, including both ends of each range.
+/// This is syntax, not the set of cells read by a particular evaluation.
+pub fn reference_ranges(formula: &str, mut visit: impl FnMut(Address, Address)) {
+    scan_references(formula, |_, a, _, b, _| visit(a, b));
+}
+
+fn scan_references(
+    formula: &str,
+    mut visit: impl FnMut((usize, &str), Address, (usize, &str), Address, usize),
+) {
     let mut at = formula.find('=').map_or(0, |at| at + 1);
     while let Some(next) = formula[at..].chars().next() {
         let rest = &formula[at..];
@@ -253,12 +251,29 @@ pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<
         if formula[..first.0].ends_with('!') || formula[at..].starts_with('!') {
             continue;
         }
+        visit(first, a, last, b, at);
+    }
+}
+
+/// Writes `formula` to `out` with its references moved along with `shift`, and
+/// says whether that changed anything; if not, `out` is empty and `formula` still
+/// holds. All other bytes stay as typed. This goes by
+/// the words of a formula, so it also works in one with a spelling mistake.
+/// `out` allocates nothing if it held the result for this formula before.
+pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<bool, Error> {
+    out.clear();
+    // The two bytes of `A1` can become the five of `#REF!`; nothing grows more.
+    out.try_reserve(3 * formula.len())?;
+    let rows = matches!(shift, Shift::InsertRow(_) | Shift::DeleteRow(_));
+    let place = |at: Address| if rows { at.row() - 1 } else { at.column() };
+    let mut copied = 0;
+    scan_references(formula, |first, a, last, b, at| {
         let (p, q) = (place(a), place(b));
         let Some((low, high)) = shift.ends(p.min(q), p.max(q)) else {
             out.push_str(&formula[copied..first.0]);
             out.push_str(GONE);
             copied = at;
-            continue;
+            return;
         };
         let (new_p, new_q) = if p <= q { (low, high) } else { (high, low) };
         for ((start, name), old, new) in [(first, p, new_p), (last, q, new_q)] {
@@ -281,7 +296,7 @@ pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<
                 out.write_char(char::from(first + new as u8))
             };
         }
-    }
+    });
     if copied == 0 {
         return Ok(false);
     }

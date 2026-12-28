@@ -40,14 +40,20 @@ fn every_text_is_whole_and_readable() {
         .collect();
     let mut wrong = BTreeSet::new();
     probe::in_every_language(|tag| {
-        // The size of its window, larger with the text, and what a low screen has room for.
-        for ((scale, percent), high) in SCALES.into_iter().flat_map(|s| [(s, 260), (s, 183)]) {
-            // Letters and room grow together, so between the steps only the rounding
-            // differs: every language at one step, English and German at all.
-            let one = percent == 100 || (scale, percent) == (1, 150);
-            if !one && !["en", "de"].contains(&tag) {
-                continue;
-            }
+        // Language is process-wide. Join every worker before changing it.
+        // Each worker owns its apps and the probe records per thread.
+        let mut cases: Vec<_> = SCALES
+            .into_iter()
+            .filter(|&(scale, percent)| {
+                percent == 100 || (scale, percent) == (1, 150) || ["en", "de"].contains(&tag)
+            })
+            .flat_map(|s| [(s, 260), (s, 183)])
+            .collect();
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(4);
+        let check = |((scale, percent), high): ((u16, u16), u16)| {
+            let mut wrong = BTreeSet::new();
             let grown = |length: u16| (length * scale * (percent / 25)).div_ceil(4);
             let (width, height) = (grown(320), grown(high));
             let geometry = Geometry {
@@ -154,7 +160,26 @@ fn every_text_is_whole_and_readable() {
                 press(&mut app, PhysicalKey::Tab);
                 look("system", &mut app);
             }
-        }
+            wrong
+        };
+        // Start larger frames first, then take the next case as workers finish.
+        cases.sort_by_key(|&((scale, percent), high)| {
+            std::cmp::Reverse(u32::from(scale * percent).pow(2) * u32::from(high))
+        });
+        let pending = std::sync::Mutex::new(cases.into_iter());
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for _ in 0..workers {
+                handles.push(scope.spawn(|| {
+                    std::iter::from_fn(|| pending.lock().unwrap().next())
+                        .flat_map(check)
+                        .collect::<BTreeSet<_>>()
+                }));
+            }
+            for handle in handles {
+                wrong.extend(handle.join().unwrap());
+            }
+        });
     });
     assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }

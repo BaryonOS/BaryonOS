@@ -24,8 +24,9 @@ pub(super) struct Notices {
     core: NotificationCore<{ WINDOWS + 1 }>,
     /// The id of the last message, and the clock: messages do not expire.
     pub(super) last: u64,
-    /// A row, or Close after the last one.
+    /// Absolute newest-first index, or Close after the last available message.
     focus: usize,
+    first: usize,
 }
 impl Notices {
     pub(super) fn new() -> Self {
@@ -33,6 +34,7 @@ impl Notices {
             core: NotificationCore::new(1, 1).expect("nonzero limits"),
             last: 0,
             focus: 0,
+            first: 0,
         }
     }
     fn withdraw(&mut self, message: u32) {
@@ -118,6 +120,16 @@ impl Scene {
             height,
         )
     }
+    pub(super) fn notification_next_button(&self) -> Option<Rect> {
+        (self.notification_count() > self.notification_rows()).then(|| {
+            let panel = self.notifications_bounds();
+            Rect {
+                x: panel.x + (24 * self.scale) as i32,
+                ..self.notification_dismiss_button()
+            }
+        })
+    }
+
     pub(super) fn open_notifications(&mut self, damage: &mut Damage) {
         if !self.overlay_is_open() {
             self.cancel_pointer();
@@ -136,20 +148,60 @@ impl Scene {
     }
     /// The newest message has the focus, or Close when there is none.
     pub(super) fn focus_newest_notification(&mut self) {
-        self.notices.focus = 0;
+        self.set_notification_focus(0);
+    }
+    fn notification_count(&self) -> usize {
+        if self.shell.blocks_apps() {
+            // Only the clipboard is public. Do not reveal private messages
+            // through the size of the list or its controls.
+            usize::from(self.notification_is_present())
+        } else {
+            self.notices.core.len()
+        }
     }
     pub(super) fn notification_close_has_focus(&self) -> bool {
-        self.notices.focus >= self.notification_rows()
+        self.notices.focus >= self.notification_count()
     }
-    /// Over the messages and Close, and round.
+    /// Stay put when a visible row gets focus. Clamp again at presentation
+    /// time because changing the text size can change how many rows fit.
+    fn first_notification(&self) -> usize {
+        let count = self.notification_count();
+        let focus = self.notices.focus;
+        if focus >= count {
+            return 0;
+        }
+        let rows = self.notification_rows();
+        self.notices
+            .first
+            .clamp((focus + 1).saturating_sub(rows), focus.min(count - rows))
+    }
+    fn set_notification_focus(&mut self, index: usize) {
+        self.notices.focus = index;
+        self.notices.first = self.first_notification();
+    }
+    /// Over all messages and Close, and round.
     pub(super) fn next_notification(&mut self, back: bool) {
-        let stops = self.notification_rows() + 1;
-        self.notices.focus = (self.notices.focus + if back { stops - 1 } else { 1 }) % stops;
+        let stops = self.notification_count() + 1;
+        self.set_notification_focus(
+            (self.notices.focus + if back { stops - 1 } else { 1 }) % stops,
+        );
     }
     pub(super) fn press_notification(&mut self, x: i32, y: i32) {
+        if self
+            .notification_next_button()
+            .is_some_and(|r| r.contains(x, y))
+        {
+            let next = if self.notification_close_has_focus() {
+                0
+            } else {
+                (self.notices.focus + 1) % self.notification_count()
+            };
+            self.set_notification_focus(next);
+            return;
+        }
         let pressed = |&row: &usize| self.notification_row(row).contains(x, y);
         if let Some(row) = (0..self.notification_rows()).find(pressed) {
-            self.notices.focus = row;
+            self.set_notification_focus(self.first_notification() + row);
         }
     }
     /// The message with the focus goes, or the newest one from Close.
@@ -165,21 +217,22 @@ impl Scene {
             });
         }
     }
-    /// The focus stays at its source or at Close, whatever comes and goes. Close gets
-    /// the focus when that message moves out of view.
+    /// Keep the focused source visible as other messages arrive or disappear.
     fn change_notices(&mut self, change: impl FnOnce(&mut Notices)) {
         let locked = self.shell.blocks_apps();
         let source = |notices: &Notices, row| Some(notices.core.newest(row, locked)?.message);
         let close = self.notification_close_has_focus();
         let at = source(&self.notices, self.notices.focus);
         change(&mut self.notices);
-        let rows = self.notification_rows();
-        let row = (0..=WINDOWS).find(|&row| at.is_some() && source(&self.notices, row) == at);
-        self.notices.focus = match row {
-            _ if close => rows,
-            Some(row) => row.min(rows),
-            None => self.notices.focus.min(rows.saturating_sub(1)),
+        let count = self.notification_count();
+        let focus = if close {
+            count
+        } else {
+            (0..count)
+                .find(|&row| source(&self.notices, row) == at)
+                .unwrap_or_else(|| self.notices.focus.min(count.saturating_sub(1)))
         };
+        self.set_notification_focus(focus);
     }
     /// Set the clipboard notice and report whether its visible state changed.
     pub fn set_clipboard_notice(&mut self, notice: ClipboardNotice) -> bool {
@@ -232,19 +285,19 @@ impl Scene {
         })
     }
     pub(super) fn visible_notices(&self) -> impl Iterator<Item = (Rect, NoticeRow)> + '_ {
-        (0..self.notification_rows())
-            .map_while(|row| Some((self.notification_row(row), self.notification(row)?)))
+        let first = self.first_notification();
+        (0..self.notification_rows()).map_while(move |row| {
+            Some((self.notification_row(row), self.notification(first + row)?))
+        })
     }
-    /// Older messages come into view when a newer one goes.
+    /// Bound the viewport independently of the current selection.
     fn notification_rows(&self) -> usize {
         // Keep Dismiss and the keyboard hint below the last visible message.
         let fixed =
             56 + self.notice_header() + 58 + 30 + 2 * self.shell.taller(Size::Small, self.scale);
         let room = (self.height / self.scale).saturating_sub(fixed);
         let limit = (room / self.notice_row_height()).max(1) as usize;
-        (0..ROWS.min(limit))
-            .take_while(|&row| self.notification(row).is_some())
-            .count()
+        ROWS.min(limit).min(self.notification_count())
     }
     fn more_rows(&self) -> u32 {
         self.notification_rows().saturating_sub(1) as u32
@@ -317,6 +370,17 @@ impl Scene {
                 c.text(x, area.y + 6 * s as i32, notice.from, small, p.muted);
                 let y = area.y + ((36 + self.shell.taller(Size::Small, s)) * s) as i32;
                 c.text(x, y, notice.text, body, p.text);
+            }
+            if let Some(next) = self.notification_next_button() {
+                c.rounded_rect(next, 4 * s, p.background);
+                c.stroke_rounded_rect(next, 4 * s, s, p.border);
+                c.text(
+                    next.x + 14 * s as i32,
+                    next.y + 8 * s as i32,
+                    UI.setup_next,
+                    small,
+                    p.text,
+                );
             }
             let dismiss = self.notification_dismiss_button();
             c.rounded_rect(dismiss, 4 * s, p.accent_soft);

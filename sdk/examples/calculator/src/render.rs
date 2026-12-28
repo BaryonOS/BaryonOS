@@ -93,6 +93,7 @@ pub struct Layout {
     /// The row with the buttons of the history and the memory, which cover the whole
     /// window: the lowest row, or in a low window the first, in the place of the title.
     panel: Rect,
+    scale: Scale,
     /// Where the keys start, and how wide they are together.
     keys: (u32, u32),
     /// The height that the rows of the history and the memory share.
@@ -171,6 +172,7 @@ impl Layout {
             expression,
             history,
             panel,
+            scale: view.scale,
             keys,
             rows: h - if low { panel.height } else { 2 * panel.height },
             low,
@@ -261,11 +263,27 @@ impl Layout {
             ..row
         }
     }
+    /// Share the warning's line breaks between painting, hit testing and damage.
+    fn warning(self, text: &str, mut draw: impl FnMut(u32, &str)) -> Rect {
+        let font = self.scale.font(Size::Small, Weight::Regular);
+        let mut y = 44;
+        wrap(text, font, (self.width - 16) * self.scale, |line| {
+            draw(y, line);
+            y += 18;
+        });
+        // Stay clear of both the warning and a second click on the original button.
+        Rect {
+            y: 112.max(y + 4),
+            ..self.panel
+        }
+    }
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
         let count = model.panel_rows();
         if index >= model.history_actions() {
             Rect::default()
-        } else if index < count {
+        } else if model.clearing_history() && index == 0 {
+            self.warning(UI.sheets_no_undo, |_, _| {})
+        } else if !model.clearing_history() && index < count {
             let height = (self.rows / count as u32).min(70);
             Rect {
                 y: self.panel.height + index as u32 * height,
@@ -274,7 +292,8 @@ impl Layout {
             }
         } else if model.memory_open() && index + 1 < model.history_actions() {
             self.memory_action(index - count)
-        } else if index == count && count != 0 && !model.memory_open() {
+        } else if index == count && count != 0 && !model.memory_open() && !model.clearing_history()
+        {
             self.actions()
         } else {
             Rect {
@@ -468,12 +487,16 @@ pub fn render_tile(
         let room = layout.width * view.scale;
         let fraction = answer.fraction.map(|(n, d)| (n.format(), d.format()));
         // `=` marks the exact value and `~`, as in History, the rounded one.
-        let exact = fraction
+        let parts = fraction
             .as_ref()
-            .map_or([""; 5], |(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+            .map(|(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+        let mut exact = parts.as_ref().map_or(&[][..], |p| p.as_slice());
         let mut exact_width = exact.iter().map(|part| small.measure(part)).sum();
-        if body.measure(result) + exact_width > room {
-            exact_width = 0; // Never cut: without room there is no fraction.
+        // Selection and notices replace the status hint. Keep the rounding
+        // sign beside the value even when the fraction is absent or too wide.
+        if answer.rounded && (exact_width == 0 || body.measure(result) + exact_width > room) {
+            exact = &["~ "];
+            exact_width = small.measure(exact[0]);
         }
         let font = if title.measure(result) + exact_width <= room {
             title
@@ -814,6 +837,20 @@ impl Paint<'_> {
         if !layout.low || model.history_actions() == 1 {
             self.heading(layout.x, 1, title);
         }
+        if model.clearing_history() {
+            let clear = layout.warning(UI.sheets_no_undo, |y, line| {
+                self.small(layout.x + 8, y, line, p.text);
+            });
+            let close = layout.history_action(model, 1);
+            for (id, (r, label)) in [(clear, UI.calculator_history_clear), (close, UI.close)]
+                .into_iter()
+                .enumerate()
+            {
+                self.history_row(r, model, id);
+                self.small(r.x + 12, r.y + 3, label, p.text);
+            }
+            return;
+        }
         if count == 0 {
             self.heading(layout.x + 8, 44, empty);
             // Longer than one line in some languages.
@@ -1061,5 +1098,21 @@ mod tests {
         );
         assert_eq!(fitting_notice("Saved.", font, width - 1, height), "");
         assert_eq!(fitting_notice("Saved.", font, width, height - 1), "");
+    }
+
+    #[test]
+    fn four_line_warning_moves_clear_below_the_last_line() {
+        let layout = Layout::new(Viewport::new(320, LOW, 1).unwrap());
+        let mut lines = 0;
+        let clear = layout.warning(
+            concat!(
+                "This change cannot be undone. This change cannot be undone. ",
+                "This change cannot be undone. This change cannot be undone."
+            ),
+            |_, _| lines += 1,
+        );
+        assert_eq!(lines, 4);
+        assert!(clear.y >= 44 + 4 * 18);
+        assert!(clear.y + clear.height <= LOW);
     }
 }

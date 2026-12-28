@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "dc8f6937072ba170ddcd9dedb5157f047d225ab8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-pci-port",
+  "task": "Separate x86 PCI port access from portable PCI and xHCI discovery",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The AArch64 portability check now builds pci-core and the xHCI driver. A bare-metal AArch64 VM exercised the PCI scanner against synthetic configuration data. This does not demonstrate physical PCI access or an independent AArch64 operating system boot."
+}

@@ -214,10 +214,17 @@ impl Swtpm {
 }
 impl Drop for Swtpm {
     fn drop(&mut self) {
-        // CMD_SHUTDOWN: a sandbox may refuse signals.
-        let _ =
-            UnixStream::connect(self.dir.join("ctrl")).and_then(|mut c| c.write_all(&[0, 0, 0, 3]));
+        // Keep the socket open for the four-byte CMD_SHUTDOWN reply until swtpm exits.
+        let control = UnixStream::connect(self.dir.join("ctrl")).and_then(|mut c| {
+            c.write_all(&[0, 0, 0, 3])?;
+            Ok(c)
+        });
+        if let Err(error) = &control {
+            let _ = writeln!(std::io::stderr(), "swtpm shutdown failed: {error}");
+            let _ = self.child.kill();
+        }
         let _ = self.child.wait();
+        drop(control);
     }
 }
 impl Tpm for Swtpm {
