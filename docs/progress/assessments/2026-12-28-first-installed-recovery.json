@@ -1,9 +1,9 @@
 {
   "date": "2026-12-28",
-  "source_commit": "0a452be7dd5dfe6e4800babe9944f6afc2107632",
+  "source_commit": "ec60156a5409a077256ca1aeead213d838e0ab92",
   "assessment_basis": "parent_commit",
   "branch": "codex/first-installed-recovery-20261228",
   "task": "Provision independently verified recovery before first registration completes",
   "previous_score": 49,
-  "summary": "The loader copies an authenticated recovery inbox and provisions a qualifying recovery slot before clearing pending registration. Host transport152 and update-core152 tests, 44 installer-host tests, six registration-host tests and eight startup privacy checks passed. Native registration44 cases passed on source05df07e9, including image/manifest cuts, retained pending state and low-version refusals. Ordinary virtio and USB-to-NVMe installation, two cold6/7-byte saves and independent recovery after release corruption passed on that source. An oracle-only follow-up additionally compares three firmware histories and persistent TPM snapshot facts; its integrated native rerun is pending. No physical deployment, real keys, recovery-key login, encryption or full-release acceptance is claimed. No score change."
+  "summary": "The authenticated installation copies a role-2 recovery inbox under the role-4 proof. The loader provisions and fully verifies recovery before clearing pending registration; uncertain slot reads stop without replacement. Host transport 152 and update-core 152 tests, installer 44, registration 10 and startup privacy 8 passed. On source a03ee4f0, all 46 native registration cases and ordinary virtio/USB-to-NVMe installation with cold 6/7-byte saves and independent damaged-release recovery passed; the recovery oracle preserves three Baryon OS UEFI histories and observed persistent TPM facts. The later test-only evidence-retention change passed both READ-fault cases on source 72883cac, preserving raw logs and firmware copies. Independent AI review closed the READ finding and independently checked empty raw logs and identical PENDING. No physical deployment, real keys, recovery-key login, encryption or full-release acceptance. No score change."
 }
