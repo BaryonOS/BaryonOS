@@ -692,6 +692,15 @@ impl Scene {
     pub fn focused_visible(&self) -> bool {
         !self.retired[self.focused] && self.visible(self.focused)
     }
+    /// Visual state only. The app receives no input or clipboard authority.
+    pub fn keyboard_focus_visible(&self, index: usize) -> bool {
+        index == self.focused
+            && self.focused_visible()
+            && matches!(self.shell.run[index], crate::shell::Run::Running)
+            && !self.shell.blocks_apps()
+            && !self.overlay_is_open()
+            && !self.switcher_is_open()
+    }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
             return Err(Invalid);
@@ -4247,6 +4256,25 @@ mod tests {
             PhysicalKey::A,
             KeyAction::Press
         ));
+    }
+    #[test]
+    fn visual_focus_returns_only_to_the_uncovered_live_window() {
+        let mut scene = opened(false);
+        let index = scene.focused;
+        assert!(scene.keyboard_focus_visible(index));
+        assert!(!scene.keyboard_focus_visible(1 - index));
+        scene.shell.open(crate::shell::Page::Settings);
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.open(crate::shell::Page::Desktop);
+        assert!(scene.keyboard_focus_visible(index));
+        scene.window_menu_open = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.window_menu_open = false;
+        scene.shell.hidden[index] = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.hidden[index] = false;
+        scene.shell.lock();
+        assert!(!scene.keyboard_focus_visible(index));
     }
     #[test]
     fn full_hd_at_scale_one_holds_every_app_count() {

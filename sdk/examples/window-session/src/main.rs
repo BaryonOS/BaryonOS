@@ -104,7 +104,7 @@ type PendingReply = Option<ReplyWork>;
 struct ReplyContext<'a> {
     boot: &'a Bootstrap,
     clipboard: &'a mut Clipboard,
-    focused: usize,
+    scene: &'a Scene,
 }
 const INPUT_POLL_TICKS: u64 = 2;
 /// Unanswered settings requests count as failed after this many ticks.
@@ -378,7 +378,9 @@ fn flush_reply(
                 if u64::from_le_bytes(message.as_bytes()[8..16].try_into().unwrap()) == wire::TAG {
                     let mut prepared = [0u8; wire::SIZE];
                     prepared.copy_from_slice(&message.as_bytes()[64..64 + wire::SIZE]);
-                    let reply = queue.refresh(&prepared).unwrap_or_else(|_| fail(34));
+                    let reply = queue
+                        .refresh_for_window(&prepared, context.scene.keyboard_focus_visible(index))
+                        .unwrap_or_else(|_| fail(34));
                     *message = Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(35));
                 }
                 io.send(*to, message)
@@ -386,7 +388,9 @@ fn flush_reply(
             ReplyWork::Clipboard(to, request, _) => {
                 // Retain no plaintext while a reply queue is full. Every retry
                 // obtains a fresh bodyless denial if focus/offer was revoked.
-                let reply = context.clipboard.reply(request, context.focused, queue);
+                let reply = context
+                    .clipboard
+                    .reply(request, context.scene.focused, queue);
                 let status = reply.status;
                 let message = reply.outgoing().unwrap_or_else(|_| fail(38));
                 let result = io.send(*to, &message);
@@ -1346,7 +1350,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
@@ -1603,7 +1607,7 @@ fn run() -> ! {
                     &mut ReplyContext {
                         boot: &boot,
                         clipboard: &mut clipboard,
-                        focused: scene.focused,
+                        scene,
                     },
                 ) {
                     retire_rejected(
@@ -1708,7 +1712,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
