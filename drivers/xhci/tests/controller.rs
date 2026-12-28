@@ -21,6 +21,7 @@ struct Usb {
     speed: u32,
     device: [u8; 8],
     configuration: Vec<u8>,
+    short_header: Option<[u8; 9]>,
     /// Request and completion code: that request fails once for each entry. With code
     /// `SILENT` it is never answered.
     faults: Vec<(u8, u8)>,
@@ -41,6 +42,7 @@ fn usb(speed: u32, packet: u8, interfaces: &[Vec<u8>]) -> Usb {
         speed,
         device: [18, 1, 0, 2, 0, 0, 0, packet],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -65,6 +67,7 @@ fn hub(speed: u32) -> Usb {
         speed,
         device: [18, 1, 0, 2, 9, 0, 0, 64],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -551,6 +554,9 @@ impl World {
                     let bytes = match setup[3] {
                         _ if setup[0] & 0x60 != 0 => self.hub_answer(state.port, setup),
                         1 => device.device.to_vec(),
+                        2 if length == 9 => device
+                            .short_header
+                            .map_or_else(|| device.configuration.clone(), |header| header.to_vec()),
                         _ => device.configuration.clone(),
                     };
                     let sent = bytes.len().min(length);
@@ -1235,6 +1241,26 @@ fn a_device_gets_three_attempts_and_a_new_chance_when_it_is_plugged_in_again() {
     run.events(1);
     run.model.set(|world| world.plug(3, keyboard()));
     run.ready();
+}
+
+fn reject_changed_configuration_header(index: usize) {
+    let mut device = keyboard();
+    let mut header: [u8; 9] = device.configuration[..9].try_into().unwrap();
+    header[index] += 1;
+    device.short_header = Some(header);
+    let events = Run::with(3, device).events(5_000);
+    let reason = Reason::Descriptor;
+    assert_eq!(events, [Event::Refused { port: 3, reason }]);
+}
+
+#[test]
+fn configuration_header_must_keep_its_configuration_value() {
+    reject_changed_configuration_header(5);
+}
+
+#[test]
+fn configuration_header_cannot_shrink_a_valid_second_reply() {
+    reject_changed_configuration_header(2);
 }
 
 #[test]
