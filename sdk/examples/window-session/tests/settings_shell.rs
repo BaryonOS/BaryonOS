@@ -842,6 +842,7 @@ fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
                 (&[L, I, G, H, T], expected("Theme · Dark", "Thema · Donker")),
             ] {
                 let mut shell = enter(d);
+                let before = *shell.settings();
                 if global {
                     shell.open(Page::Search);
                 }
@@ -850,6 +851,9 @@ fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
                 }
                 key(&mut shell, d, Enter);
                 assert_eq!(shell.page(), Page::Settings, "{query:?} {global}");
+                assert_eq!(shell.settings().timers, before.timers);
+                assert_eq!(shell.settings().input, before.input);
+                assert_eq!(shell.settings().theme(), before.theme());
                 assert!(shell.query().is_empty());
                 let focused = controls(&shell, d)[shell.focus()];
                 assert_eq!(focused.label, label, "{query:?} {global}");
