@@ -1566,6 +1566,26 @@ fn hub_overcurrent_releases_input_and_blocks_children_until_recovery() {
     assert_eq!(run.events(1).len(), 2);
 }
 
+#[test]
+fn replacement_during_hub_overcurrent_gets_its_own_attempts() {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults = vec![(6, 6); 3]);
+    let events = run.events(5_000);
+    assert!(matches!(events[..], [Event::Refused { .. }]), "{events:?}");
+
+    run.model.set(|w| w.hub_status.insert(3, 1 << 1 | 1 << 17));
+    assert!(run.events(2_000).is_empty());
+    run.model.set(|w| w.plug(child, keyboard()));
+    assert!(run.events(2_000).is_empty());
+    run.model.set(|w| {
+        assert_eq!(w.hub_ports[&child] & (1 << 16), 0);
+        w.hub_status.insert(3, 1 << 17);
+    });
+    assert_eq!(ready(&run.events(3_000)), 1);
+}
+
 fn check_repower(hub_wide: bool) {
     let child = behind(3, 1);
     let mut run = hub_reset_keyboard(0);

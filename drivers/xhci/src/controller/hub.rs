@@ -508,6 +508,15 @@ impl<A: Access> Controller<A> {
             }
             return Next::Done;
         }
+        let connected = status & STATUS_CONNECTED != 0;
+        let gone = !connected || status & STATUS_CONNECT_CHANGE != 0;
+        if let Some(failures) = hub
+            .failures
+            .get_mut(usize::from(place.port))
+            .filter(|_| gone)
+        {
+            *failures = 0;
+        }
         if hub.over_current {
             return Next::Done;
         }
@@ -526,11 +535,6 @@ impl<A: Access> Controller<A> {
                 job.step = Step::Hub(HubStep::Repower);
                 return Next::Wait;
             }
-        }
-        let connected = status & STATUS_CONNECTED != 0;
-        let gone = !connected || status & STATUS_CONNECT_CHANGE != 0;
-        if let Some(failures) = self.failures(place).filter(|_| gone) {
-            *failures = 0;
         }
         let mut devices = self.devices.iter_mut().flatten();
         if let Some(device) = devices.find(|device| device.place == place) {
