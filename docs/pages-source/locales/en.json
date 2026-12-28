@@ -590,31 +590,6 @@
       "context": "Announced after typing a question; the question that fits best follows.",
       "critical": false
     },
-    "words.shown": {
-      "text": "Already shown:",
-      "context": "In the 2051 example; a list of photos follows.",
-      "critical": false
-    },
-    "words.over": {
-      "text": "Finished by itself. Nothing is running any more.",
-      "context": "In the 2051 example, when the guided tour ends.",
-      "critical": false
-    },
-    "words.yours": {
-      "text": "You have taken over.",
-      "context": "In the 2051 example, when the visitor stops the tour.",
-      "critical": false
-    },
-    "words.time": {
-      "text": "16:#",
-      "context": "Clock in the 2051 example; # becomes the minutes.",
-      "critical": false
-    },
-    "words.until": {
-      "text": "until 17:00",
-      "context": "After the clock in the 2051 example.",
-      "critical": false
-    },
     "words.none": {
       "text": "No answer here yet.",
       "context": "Announced when no question fits what was typed.",
@@ -831,12 +806,6 @@
     },
     "memory.forget": {
       "text": "Forget"
-    },
-    "words.photo": {
-      "text": "your photo"
-    },
-    "words.document": {
-      "text": "your document"
     },
     "words.light": {
       "text": "one point of light"
@@ -1215,19 +1184,14 @@
       "critical": false
     },
     "assistant.title": {
-      "text": "Lunch with a friend or a meeting at work?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "text": "How would your computer know which calendar to use?",
+      "context": "Research question introducing a local personal assistant concept.",
       "critical": false
     },
     "assistant.intro": {
       "text": "These fictional messages stay on this page. No calendar is connected. Nothing is booked or sent.",
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": true
-    },
-    "assistant.source": {
-      "text": "Incoming message",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
     },
     "assistant.friend": {
       "text": "Phone message from a friend",
@@ -1239,24 +1203,9 @@
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": false
     },
-    "assistant.study": {
-      "text": "Chat with a fellow student",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
     "assistant.friendMessage": {
-      "text": "Fancy lunch together tomorrow around 12:30?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.workMessage": {
-      "text": "Could we meet tomorrow at 12:30 to review the budget?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.studyMessage": {
-      "text": "Shall we practise our presentation tomorrow at 12:30?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
+      "text": "Shall we go out for lunch tomorrow around half past twelve?",
+      "context": "Personal chat on a phone, inviting a close friend to lunch.",
       "critical": false
     },
     "assistant.private": {
@@ -1266,11 +1215,6 @@
     },
     "assistant.office": {
       "text": "Work calendar",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.course": {
-      "text": "Study calendar",
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": false
     },
@@ -1284,133 +1228,13 @@
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": false
     },
-    "assistant.workEarly": {
-      "text": "Thank you. I can join the budget meeting tomorrow at 12:30.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.workLate": {
-      "text": "Would 13:00 tomorrow suit you for the budget meeting?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.studyEarly": {
-      "text": "Let’s practise tomorrow at 12:30. I’ll bring the slides.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.studyLate": {
-      "text": "Can we rehearse tomorrow at 13:00 instead?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.shortEarly": {
-      "text": "Tomorrow at 12:30?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.shortLate": {
-      "text": "Tomorrow at 13:00?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.case": {
-      "text": "What changes?",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.normal": {
-      "text": "As proposed",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.busy": {
-      "text": "Double booking",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.unclear": {
-      "text": "Unclear time",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.changed": {
-      "text": "New time",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.wrong": {
-      "text": "Wrong calendar",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.preference": {
-      "text": "Personal preference",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.missing": {
-      "text": "Missing permission",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.normalHint": {
-      "text": "The Assistant suggests a calendar based on the message. Both times are free.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.busyHint": {
-      "text": "You are busy at 12:30. Only the busy slot is shared across calendars. The appointment details stay private.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": true
-    },
-    "assistant.unclearHint": {
-      "text": "The sender now says “around lunchtime”. Pick a time to suggest. The calendar entry stays tentative.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.changedHint": {
-      "text": "The sender has moved the meeting to 13:00. The earlier proposal no longer applies.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.wrongHint": {
-      "text": "The Assistant picked the wrong calendar. Correct it before continuing.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.preferenceHint": {
-      "text": "You prefer short replies and a later start. Change either suggestion if you like.",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
     "assistant.missingHint": {
       "text": "The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.",
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": true
     },
-    "assistant.correct": {
-      "text": "Correct the calendar",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
     "assistant.time": {
       "text": "Tomorrow",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.tone": {
-      "text": "Reply style",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.usual": {
-      "text": "Usual style",
-      "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
-      "critical": false
-    },
-    "assistant.short": {
-      "text": "Brief",
       "context": "Local Assistant. Fictional appointment proposals. Early 12:30, late 13:00.",
       "critical": false
     },
@@ -2451,167 +2275,37 @@
     },
     "history.label": {
       "text": "A short history of interaction",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.title": {
-      "text": "Five ways to hang one photo",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.intro": {
-      "text": "Put the dune photo on a small exhibition wall. Try another method to start again. These sketches illustrate ideas from different periods. They are not replicas or working Baryon OS features.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.method": {
-      "text": "How would you do it?",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.command": {
-      "text": "Command line",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.commandHint": {
-      "text": "At a terminal you might have to recall a command and a file name. Here is a fictional example.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.run": {
-      "text": "Run the example",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.desktop": {
-      "text": "Desktop windows",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.desktopHint": {
-      "text": "Graphical desktops made familiar objects visible in windows. Select the framed photo, then choose its destination.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.select": {
-      "text": "Select the dune photo",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.place": {
-      "text": "Place on the wall",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.touch": {
-      "text": "Touchscreen",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.touchHint": {
-      "text": "A flat design can leave more room for the picture. Can you tell where to tap? Here a single tap adds the photo.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.tap": {
-      "text": "Add the dune photo",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.spatial": {
-      "text": "Layers and depth",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.spatialHint": {
-      "text": "Overlapping objects suggest depth but can hide what you need. Bring the photo forward before you pin it.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.front": {
-      "text": "Bring to front",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.pin": {
-      "text": "Pin to the wall",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.assist": {
-      "text": "Local suggestion",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.assistHint": {
-      "text": "Imagine giving a local assistant permission to use this exhibition. It suggests the dune photo because you just framed it. Only you can approve the change.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.accept": {
-      "text": "Accept the suggestion",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.reject": {
-      "text": "Decline",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.ready": {
-      "text": "The wall is empty.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.selected": {
-      "text": "Photo selected. The wall is still empty.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.placed": {
-      "text": "The dune photo is on the wall.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.rejected": {
-      "text": "Suggestion declined. The wall is still empty.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
-      "critical": false
-    },
-    "history.undo": {
-      "text": "Undo",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "history.lesson": {
       "text": "New methods often sit alongside older ones. A visible action, a predictable result and a way back still matter. The studies below helped shape three possible directions for Baryon OS.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "history.horizons": {
       "text": "These years mark research horizons, not release dates.",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "history.first": {
       "text": "Preview the change",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "history.second": {
       "text": "Keep one activity together",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "history.third": {
       "text": "Choose how much help you want",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "history.source": {
       "text": "Read the eleven patterns behind the design",
-      "context": "A fictional exhibition task across interaction styles. Research horizons are not deadlines.",
+      "context": "Interaction history and research horizons, not release dates.",
       "critical": false
     },
     "measure.title": {
@@ -2692,6 +2386,106 @@
     "measure.regular": {
       "text": "Standard reads",
       "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
+      "critical": false
+    },
+    "assistant.link": {
+      "text": "In this design, you pair your phone with your PC and choose which conversations the local assistant may read. Only the selected message and sender details would reach the PC. You grant calendar access separately.",
+      "context": "Hypothetical permission boundary for a paired phone, no access on this website.",
+      "critical": false
+    },
+    "assistant.friendContext": {
+      "text": "A lunch invitation from your best friend in a personal chat. You usually reply briefly, so the assistant suggests a short message in the same chat.",
+      "context": "Why a private chat and earlier preferences suggest a brief reply.",
+      "critical": false
+    },
+    "assistant.free": {
+      "text": "Tomorrow at 12:30 is free. Does “around half past twelve” mean 12:30, or would you prefer to suggest 13:00?",
+      "context": "The assistant asks for clarification before committing to a time.",
+      "critical": false
+    },
+    "assistant.mail": {
+      "text": "Could we go over the budget tomorrow at 10:00? If you’re busy, 10:30 or 11:00 would also work for me.",
+      "context": "A colleague offers three meeting times via work email.",
+      "critical": false
+    },
+    "assistant.workContext": {
+      "text": "A colleague writes to your work address about the budget. With your permission, the assistant checks your work calendar and drafts an email in the same thread.",
+      "context": "Why the assistant consults the work calendar and drafts a professional email.",
+      "critical": false
+    },
+    "assistant.busyBlock": {
+      "text": "10:00 · Busy until 10:30",
+      "context": "Only time and availability cross the private calendar boundary.",
+      "critical": false
+    },
+    "assistant.separation": {
+      "text": "You allowed your personal calendar to show busy times only. The meeting can start at 10:30 or 11:00. Neither your employer nor your colleague would see what you’re doing at 10:00.",
+      "context": "Availability only. No private appointment details enter the email or work calendar.",
+      "critical": false
+    },
+    "assistant.mailEarly": {
+      "text": "Thank you. I can join the budget meeting tomorrow at 10:30.",
+      "context": "Work email accepting the first available alternative.",
+      "critical": false
+    },
+    "assistant.mailLate": {
+      "text": "Thank you. I can join the budget meeting tomorrow at 11:00.",
+      "context": "Work email accepting the second available alternative.",
+      "critical": false
+    },
+    "assistant.save": {
+      "text": "Save to calendar only",
+      "context": "Simulate a calendar change without sending a reply.",
+      "critical": false
+    },
+    "assistant.saved": {
+      "text": "Simulation complete. Tentative appointment saved. No reply sent.",
+      "context": "Simulated result of saving only.",
+      "critical": false
+    },
+    "assistant.noAccess": {
+      "text": "What if you withhold calendar access?",
+      "context": "Question explaining the missing-permission case.",
+      "critical": false
+    },
+    "history.title": {
+      "text": "Who decides what opens again tomorrow?",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.intro": {
+      "text": "You have found the right passage in a paper. After a call, can you find it again?",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.command": {
+      "text": "Remember the file name",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.commandHint": {
+      "text": "At the command line you can open a document by typing its name. What if you remember only the reasoning in the paper?",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.desktop": {
+      "text": "Recognise the page",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.desktopHint": {
+      "text": "With a mouse, you can put two windows side by side. On a phone, you can swipe through the same pages. Neither tells you why you stopped here.",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.assist": {
+      "text": "Recover the question",
+      "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "history.assistHint": {
+      "text": "A shared link can take you back to the paper. Could a local assistant also bring back the question you wrote beside it, without sharing that note with the people who sent the link?",
+      "context": "A reader returns to an interrupted task across interface generations.",
       "critical": false
     }
   }

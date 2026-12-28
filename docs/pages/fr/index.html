@@ -29,7 +29,7 @@
   <title>Baryon OS · Un système d’exploitation européen pour PC</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=10">
+  <link rel="stylesheet" href="/assets/site-4.css?v=11">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/fr/","inLanguage":"fr"}</script>
 </head>
 <body data-page="home">
@@ -47,266 +47,60 @@
 <p class="name glass" role="status" data-name="Trois particules forment ensemble un baryon. C’est de là que vient le nom."></p>
 </header>
 <main id="main" tabindex="-1" class="pg-home">
-<section class="overview wrap" aria-labelledby="h1">
-<header>
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">Un système d’exploitation européen en développement</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="lead">Un système d’exploitation européen pour PC, conçu pour le monde entier. Baryon OS dispose de son propre noyau, le logiciel qui pilote l’ordinateur. Le système démarre déjà dans une machine virtuelle et affiche le bureau que vous voyez ici.</p>
-<p class="label plan">En développement, pas encore installable</p>
-<div class="row"><a href="/fr/docs/apps/">Découvrir les applications</a><a href="/fr/status/">État du projet</a></div>
-</header>
+<p class="home-lead">Pourquoi dépendre de quelques grands groupes technologiques américains pour utiliser votre ordinateur au quotidien ?</p>
+<p>C’est pour cette raison que nous développons en Europe notre propre système d’exploitation pour PC. Nous étudions comment votre ordinateur pourrait vous aider tout en vous laissant décider de ce qu’il peut retenir à votre sujet.</p>
+</div>
+<button type="button" class="spark red" data-spark="0"><span class="sr">Point lumineux rouge</span></button>
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" fetchpriority="high">
-<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
+<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure>
+</header>
+
+<section class="home-activity wrap" id="story">
+<div>
+<h2>Je reprendrai demain</h2>
+<p class="home-lead">Cela fait des semaines que vous travaillez sur votre mémoire. Douze onglets sont encore ouverts. D’où venaient déjà ces 42 minutes ?</p>
+<p>Imaginez que vous puissiez enregistrer une question avec le paragraphe et le tableau qui s’y rapportent. Le lendemain, un assistant sur votre ordinateur pourrait les afficher à nouveau côte à côte. À vous de décider s’il doit garder ce lien en mémoire ou l’oublier.</p>
+</div>
+<figure class="home-pair" data-p>
+<figcaption class="label plan">Piste de conception</figcaption>
+<div class="home-sources">
+<div><strong>Mémoire · Temps de trajet</strong><p>Le trajet dure en moyenne <mark>42</mark> minutes.</p></div>
+<div><strong>Source · Tableau 3</strong>
+<dl><dt>Aller simple</dt><dd>21 min</dd><dt>Aller-retour</dt><dd><mark>42</mark> min</dd></dl>
+</div>
+</div>
+<div class="home-note"><strong>Question en suspens</strong><p>Ce paragraphe porte-t-il sur un trajet ou sur la journée entière ?</p></div>
+</figure>
 </section>
-<div class="overview-text wrap">
-<section><h2>Qu’est-ce qui fonctionne déjà ?</h2><div><p>Dans Fichiers, recherchez un nom ou du contenu. Gardez la calculatrice ouverte à côté de vos documents et passez d’une fenêtre à l’autre avec Alt+Tab.</p></div></section>
-<section><h2>Que signifie pour vous l’indépendance numérique ?</h2><div><p>Vous terminez vos études et votre compte universitaire expire. Vous aimeriez pouvoir retravailler votre mémoire plus tard. Pourquoi cela devrait-il dépendre du logiciel choisi par votre université ?</p><p>Pour Baryon OS, l’indépendance numérique européenne commence par cette question. Nous poursuivons deux objectifs. Vous devriez pouvoir travailler sans compte auprès du fournisseur et transférer vos propres documents vers une autre application dans un format courant.</p><div class="row"><a href="/fr/docs/independence/">Les choix qui guident Baryon OS</a><a href="/fr/docs/byuf/">Fichiers et le format .byuf</a></div></div></section>
-<section><h2>Où en étiez-vous ?</h2><div><p>Vous vérifiez les chiffres d’un rapport quand le téléphone sonne. Après l’appel, toutes vos fenêtres sont encore ouvertes. Mais quel chiffre étiez-vous en train de comparer et avec quelle source ?</p><p>Nous cherchons à savoir si un assistant local pourrait afficher de nouveau le bon paragraphe à côté de la ligne correspondante du tableau. Vous choisissez ce qu’il peut retenir. Le traitement doit rester sur votre ordinateur, même lorsque vous êtes en ligne.</p><a href="/fr/docs/future/">Vision du projet <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<section><h2>Confidentialité et contrôle</h2><div><p>Fichiers a encore accès à tous les documents. À terme, vous pourrez limiter l’accès d’une autre application au seul document choisi.</p><p>Pour que nous puissions garder le contact en toute tranquillité.</p><div class="row"><a href="/fr/docs/privacy/">Confidentialité</a><a href="/fr/docs/architecture/">Architecture</a></div></div></section>
-<section id="far"><h2>Ce que montrent les tests</h2><div><p>Le projet teste le démarrage, l’installation et la récupération sur des disques virtuels. Il n’existe pas encore de version pour un usage quotidien sur un PC physique.</p><a href="/fr/docs/try/">Options de test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-</div>
-<details class="examples"><summary class="wrap">Explorer les concepts interactifs</summary>
-<section class="open o-home" data-p aria-labelledby="h-demo">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
-<fieldset class="world" id="panes"><legend class="sr">Choisissez ce que vous donnez</legend>
-<label class="pane p1" data-w="trou noir espace étoiles etoiles nuit fiche de paie bulletin salaire"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
-<img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Fiche de paie</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Trou noir</span><span class="work">Fiche de paie</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p2" data-w="vagues ressac surf plage mer contrat travail"><input type="radio" name="photo" value="2"><span class="turn"><span class="face front">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Contrat</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h30M8 22h44M8 27h44M8 32h44M8 37h30"/><path d="M32 52q4-9 6-2t6-3 8 1"/></svg></span></span></span><span class="sr"><span class="home">Vagues</span><span class="work">Contrat</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p3" data-w="aurore boréale boreale glace neige ciel planning horaires semaine"><input type="radio" name="photo" value="3"><span class="turn"><span class="face front">
-<img src="/assets/foto-3.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Planning</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span></span></span><span class="sr"><span class="home">Aurore boréale</span><span class="work">Planning</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p4" data-w="village colline lune nuit lumières lumieres liste de clients clientèle clientele"><input type="radio" name="photo" value="4"><span class="turn"><span class="face front">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Liste de clients</b><svg viewBox="0 0 60 62" aria-hidden="true"><circle cx="13" cy="18" r="4"/><circle cx="13" cy="33" r="4"/><circle cx="13" cy="48" r="4"/><path d="M23 18h29M23 33h24M23 48h29"/></svg></span></span></span><span class="sr"><span class="home">Village sur la colline</span><span class="work">Liste de clients</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p5" data-w="dunes plage mer herbe été ete plan dessin cuisine"><input type="radio" name="photo" value="5" checked><span class="turn"><span class="face front">
-<img src="/assets/foto-5.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Plan</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span></span></span><span class="sr"><span class="home">Dunes</span><span class="work">Plan</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p6" data-w="collines montagnes brume brouillard gris devis prix"><input type="radio" name="photo" value="6"><span class="turn"><span class="face front">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Devis</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span></span></span><span class="sr"><span class="home">Collines dans la brume</span><span class="work">Devis</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p7" data-w="jetée jetee ponton soir mer coucher de soleil arrêt arret maladie malade"><input type="radio" name="photo" value="7"><span class="turn"><span class="face front">
-<img src="/assets/foto-7.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Arrêt maladie</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h24M8 24h44M8 30h44M8 36h26"/><path d="M42 42v12M36 48h12"/></svg></span></span></span><span class="sr"><span class="home">Jetée au couchant</span><span class="work">Arrêt maladie</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label>
-<label class="pane p8" data-w="maison eau lune nuit lac compte rendu réunion reunion"><input type="radio" name="photo" value="8"><span class="turn"><span class="face front">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Compte rendu</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span></span></span><span class="sr"><span class="home">Maison au bord de l’eau</span><span class="work">Compte rendu</span></span><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span></label></fieldset>
-<div class="ring" id="ring">
-<div class="q">
-<p><span class="home">L’application de cartes de vœux demande une photo</span><span class="work">L’imprimeur demande un document</span></p>
-<button type="button" class="btn" id="give"><span class="home">Donner juste cette photo</span><span class="work">Donner juste ce document</span></button>
-<div class="out">
-<button type="button" class="btn soft" id="another">Choisir autre chose</button>
-<button type="button" class="btn soft" id="no">Non</button></div></div>
-<div class="choice">
-<p id="which">Choisissez, ou cherchez</p><input id="find-photo" type="search" aria-label="Chercher dans vos affaires" placeholder="plage" autocomplete="off" spellcheck="false" maxlength="30">
-<p class="hush">L’application ne regarde pas</p>
-<button type="button" class="btn soft" id="anyway">Finalement, ceci</button></div>
-<div class="a">
-<p id="got"></p>
-<button type="button" class="btn soft" id="back"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg>Reprendre</button></div></div>
-<button type="button" class="spark red" data-spark="0"><span class="sr">Point lumineux rouge</span></button></div>
-<div class="wrap front-say"><h2 id="h-demo">Essayer de partager un seul fichier</h2>
-<p class="lead"><span>Donnez une photo, pas tout votre album.</span> <span>Un plan, pas tout le dossier du client.</span></p>
-<div class="seg" role="group" aria-label="Point de vue">
-<label><input type="radio" name="place" value="home" checked><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>À la maison</span></label>
-<label><input type="radio" name="place" value="work"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Au travail</span></label></div>
-</div>
-<p class="sr" role="status" id="said"></p></div></section>
 
-<section id="signs" class="chap signs" aria-labelledby="h-signs">
-<div class="wrap">
-<h2 id="h-signs">Le bord d’une photo montre son état</h2>
-<ul>
-<li><span class="t-may">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Vous attend</li>
-<li><span class="t-is">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Fait</li>
-<li><span class="t-locked"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></span>Sous clé</li></ul></div></section>
-<section id="doors" class="chap doors" aria-label="Pour qui">
-<div class="wrap two"><a class="door d1" href="#story"><span class="pics" aria-hidden="true">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Pour vous</b><span>Vos photos, votre choix.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a class="door d2" href="/fr/docs/organisations/"><span class="pics" aria-hidden="true"><i class="building"></i></span><b>Pour votre organisation</b><span>Votre propre serveur, vos propres clés.</span><em class="label plan">Proposition, pas réalisée</em><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<section id="story" class="chap tall" data-p aria-labelledby="h-story">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-regret-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-regret-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-regret-light.webp">
-<img src="/assets/stage-regret-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo">
-<header class="say">
-<h2 id="h-story">Changé d’avis ? Revenez en arrière</h2>
-<p>Vous avez changé par erreur l’heure de votre propre invitation. Un geste, et la bonne heure revient.</p>
-<p class="label plan">Conception, simulée</p>
-<p class="sr" role="status" id="restored"></p>
-<details class="fold">
-<summary>Comment ça marche ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Les versions antérieures sont censées être gardées automatiquement. Dans l’ordinateur de test, vous enregistrez encore vous-même, avec deux versions antérieures au maximum.</p>
-<p>Un e-mail déjà parti ne peut pas être récupéré ainsi.</p></div></details></header>
-<div class="stack3" id="sheets">
-<div class="sheet s2" aria-hidden="true"><span class="tag">Comme c’était au début</span>
-<p>Samedi à <b data-old>trois heures</b></p></div>
-<div class="sheet s1"><span class="tag"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Votre invitation, à la famille</span>
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<p>Mamie fête ses 80 ans !<br>Samedi à <b data-now>quatre heures</b></p><small id="oops">Oups, la fête est à trois heures.</small>
-<button type="button" class="btn" id="restore"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg><span>Remettre trois heures</span></button></div></div></div></div></section>
+<section class="home-study wrap">
+<h2>Les effets d’une interruption</h2>
+<p>Dans trois expériences, les participants ont mis plus de temps à reprendre une tâche après une interruption plus longue ou plus exigeante. Les interruptions duraient au maximum une minute. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
+<p>Une interruption qui dure toute la nuit, c’est autre chose. Retrouver la question serait-il utile ? Pour le savoir, nous souhaitons mesurer le temps nécessaire pour retrouver la bonne source et la fréquence des erreurs de sélection.</p>
+<div class="row"><a class="go1" href="/fr/docs/future/#resume">Découvrez comment l’assistant pourrait vous aider à reprendre votre travail <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</section>
 
-<section id="pc" class="chap wide" data-p aria-labelledby="h-pc">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-pc">Cela reste un ordinateur ordinaire</h2>
-<p>Des fenêtres, des dossiers et une barre des tâches. La nouveauté : une réponse que votre ordinateur prépare pour vous. Rowan ne reçoit rien tant que vous n’appuyez pas sur Envoyer.</p></header>
-<div class="desk" id="desk">
-<div class="d-top" aria-hidden="true"><b>Mercredi 23 décembre</b><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg>Nouvelle note</span><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg>Trouver un fichier</span></div>
-<div class="d-work" aria-hidden="true">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy">
-<div><small>Vous écriviez</small><b>Exposition de photos</b>
-<p>Les photos sont accrochées dans la salle. Commencez à gauche, près de la mer.</p></div></div>
-<section class="d-card" aria-label="Message de Rowan">
-<p class="d-from"><i aria-hidden="true">RV</i><span><b>Rowan</b> Peux-tu aller chercher les photos encadrées à l’atelier mardi à 14:00 ?</span></p>
-<div class="d-may"><small id="d-head"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><span>Rowan recevra ceci</span></small><blockquote id="d-text">Bonjour Rowan, oui, j’irai chercher les photos encadrées à l’atelier mardi à 14:00.</blockquote>
-<p class="d-day"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg><span id="d-agenda">Dans votre calendrier : chercher les photos, mardi 14:00, atelier</span></p>
-<div class="d-time" role="group" aria-label="Une autre heure" hidden>
-<button type="button" data-t="10:00">10:00</button>
-<button type="button" data-t="14:00" aria-pressed="true">14:00</button>
-<button type="button" data-t="16:00">16:00</button></div>
-<div class="d-do">
-<button type="button" class="btn" id="d-send">Envoyer</button>
-<button type="button" class="btn soft" id="d-other" aria-expanded="false">Une autre heure</button>
-<button type="button" class="btn soft" id="d-no">Non</button></div></div>
-<p class="sr" role="status" id="d-said"></p></section>
-<div class="d-bar" aria-hidden="true"><span class="playing"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Bureau</span><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-bestanden"/></svg>Fichiers</span><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg>Notes</span><span class="clock">19:42</span></div></div>
-<div class="under">
-<p class="label plan">Une maquette. Vous pouvez l’essayer ici</p>
-<details class="fold">
-<summary>Quelles applications y aura-t-il ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>La première version complète pour PC doit comprendre un navigateur, le courrier, un calendrier, des documents, des photos, de la vidéo et de la musique. Pour l’instant, cinq applications simples démarrent dans un ordinateur de test.</p>
-<p><a href="/fr/docs/functions/">Ce que fait chaque application</a></p></div></details></div></div></section>
+<section class="home-freedom wrap">
+<h2>Votre mémoire vous appartient</h2>
+<p>Après vos études, vous souhaitez pouvoir poursuivre votre travail même si votre compte universitaire expire. Notre objectif est de vous permettre de travailler sans compte obligatoire auprès d’un fournisseur et d’emporter vos documents dans des formats courants.</p>
+<p>L’indépendance européenne passe aussi par la coopération internationale. Les standards ouverts permettent à d’autres logiciels de lire votre travail. L’assistant doit traiter vos données sur votre appareil sans les transmettre à un tiers pour analyse.</p>
+<div class="row"><a href="/fr/docs/independence/">Les choix qui guident Baryon OS</a><a href="/fr/docs/byuf/">Fichiers et le format .byuf</a><a href="/fr/docs/privacy/">Confidentialité</a></div>
+</section>
 
-<section id="core" class="chap tall" data-p aria-labelledby="h-core">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-core-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-core-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-core-light.webp">
-<img src="/assets/stage-core-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo flip">
-<header class="say">
-<h2 id="h-core">Notre propre travail, jusqu’au noyau</h2>
-<p>Le noyau est le gardien de votre ordinateur. Une application n’a accès qu’à ce qu’elle a reçu. Nous avons écrit le noyau nous-mêmes.</p>
-<p class="label is">Fonctionne dans un ordinateur de test</p>
-<details class="fold">
-<summary>Est-ce plus sûr ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Notre propre noyau ne prouve pas que le système soit plus sûr. Cela reste à montrer.</p>
-<p>Les fenêtres qui vous demandent une autorisation n’existent que dans des essais. L’application Fichiers a encore accès à tous les documents.</p>
-<p>Le noyau est écrit en Rust, avec des processus séparés, et tourne aujourd’hui dans un ordinateur de test (QEMU). Nous utilisons toutefois des standards publics et des bibliothèques examinées.</p>
-<p>Dans la version de test, Tableur ouvre un seul tableau CSV depuis Fichiers. L’accès prend fin à la fermeture du tableau.</p>
-<p><a href="/fr/docs/architecture/">Comment les éléments s’assemblent</a></p></div></details></header>
-<div class="layers"><ol>
-<li class="l0"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Vous</span></li>
-<li class="l1"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg>Applications</span></li>
-<li class="l2"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-swap"/></svg>Fichiers</span></li>
-<li class="l3"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg>Le gardien</span></li>
-<li class="l4"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-chip"/></svg>Votre ordinateur</span></li></ol><i class="drop yes"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><b>Donné</b></i><i class="drop no"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Non donné</b></i></div></div></div></section>
+<section class="home-proof wrap" id="far">
+<h2>Ce qui fonctionne déjà</h2>
+<p>Baryon OS démarre dans une machine virtuelle avec son propre noyau, le logiciel qui pilote l’ordinateur. L’image ci-dessus montre ce bureau. Vous pouvez effectuer une recherche dans Fichiers et utiliser la Calculatrice à côté.</p>
+<p>L’assistant présenté ici est à l’étude. Il n’existe pas encore de version à installer sur votre PC pour un usage quotidien.</p>
+<div class="row"><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a><a href="/fr/docs/apps/">Découvrir les applications</a><a href="/fr/docs/architecture/">Comment les éléments s’assemblent</a><a href="/fr/docs/try/">Options de test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/fr/status/">Où en est le projet</a></div>
+</section>
 
-</details>
-<section id="ask-all" class="chap wide" aria-labelledby="h-ask">
-<div class="wrap">
-<h2 id="h-ask">Questions fréquentes</h2>
-<div class="asks">
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg><span>Puis-je l’utiliser aujourd’hui ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Pas encore. Il tourne dans un ordinateur de test, pas sur le vôtre. Ne lui confiez pas encore votre travail ni vos photos. <a href="/fr/status/">Où en est le projet</a></p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><span>Qu’est-ce qui changera pour moi ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>La conception vous montre ce qui va changer avant que cela arrive, vous laisse retrouver ce qui était là, et montre qui a accès à vos affaires. <a href="/fr/docs/choices/">Les choix derrière tout cela</a></p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-loc"/></svg><span>Où vont mes fichiers ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Ils doivent rester sur votre propre appareil, jusqu’à ce que vous décidiez d’en mettre une copie ailleurs. <a href="/fr/docs/storage/">Voir comment ça marche</a></p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Et au travail ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Le PC passe en premier, à la maison comme au travail. Gérer sans regarder dans les fichiers privés reste une proposition. <a href="/fr/docs/organisations/">Pour les organisations</a></p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><span>À quoi ressemblera un PC en 2051 ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Personne ne le sait. Nous avons cherché ce que la recherche permet vraiment d’affirmer. <a href="/fr/docs/future/">Faites le parcours</a></p></div></details>
-<details class="fold big">
-<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-near"/></svg><span>Comment puis-je aider ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Dites-nous quelle page n’est pas claire, ou ce qui ne marche pas avec votre lecteur d’écran ou votre clavier. <a href="/fr/contribute/">Comment aider</a></p></div></details></div></div></section>
-<section class="chap next" aria-labelledby="h-next">
-<div class="wrap">
-<p class="year">Ensuite</p>
-<a class="go1" href="/fr/docs/functions/">
-<h2 id="h-next">Les applications de Baryon OS</h2><span>Cinq s’ouvrent déjà. Voyez les limites de chacune.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<script type="application/json" id="say">{
-"docs": [
-"fiche de paie",
-"contrat",
-"planning",
-"liste de clients",
-"plan",
-"devis",
-"arrêt maladie",
-"compte rendu"
-],
-"gave": "La carte de Mamie n’a que cette photo.",
-"gavework": "L’imprimeur n’a que votre {doc}.",
-"kept": "Retenu pendant cette visite.",
-"took": "L’application n’y a plus accès. Une carte déjà envoyée ne revient pas.",
-"tookwork": "L’imprimeur n’y a plus accès. Ce qui est déjà imprimé reste chez lui.",
-"refused": "Rien n’a été donné.",
-"home": "plage",
-"work": "devis",
-"search": "Choisissez, ou cherchez",
-"found": "Résultats : {n}. Choisissez",
-"none": "Rien trouvé. Rien n’a été donné",
-"look": "Choisissez, ou cherchez. L’application ne regarde pas.",
-"wrong": [
-"Comme c’était au début",
-"Oups, la fête est à trois heures.",
-"Remettre trois heures"
-],
-"right": [
-"Conservée aussi",
-"C’est de nouveau juste. L’autre heure n’est pas perdue.",
-"Finalement, quatre heures"
-],
-"swapped": "Votre invitation indique maintenant {text}.",
-"desk": {
-"first": {
-"yes": "Bonjour Rowan, oui, j’irai chercher les photos encadrées à l’atelier mardi à 14:00.",
-"other": "Bonjour Rowan, mardi me convient. Serait-ce possible à {t} ?",
-"no": "Bonjour Rowan, mardi ne me convient pas. Un autre jour est-il possible ?"
-},
-"again": {
-"yes": "Bonjour Rowan, finalement, ça change : j’irai chercher les photos encadrées à l’atelier mardi à 14:00.",
-"other": "Bonjour Rowan, finalement, ça change : serait-ce possible mardi à {t} ?",
-"no": "Bonjour Rowan, finalement, ça change : mardi ne me convient pas. Un autre jour est-il possible ?"
-},
-"agenda": {
-"yes": "Dans votre calendrier : chercher les photos, mardi {t}, atelier",
-"other": "Dans votre calendrier jusqu’à la réponse de Rowan : peut-être mardi {t}",
-"no": "Rien n’est ajouté à votre calendrier"
-},
-"will": "Rowan recevra ceci",
-"sent": "Envoyé à Rowan",
-"send": "Envoyer",
-"change": "Changer d’avis",
-"decline": "Non",
-"accept": "Finalement, oui",
-"follow": "Rowan a déjà votre premier message. Choisissez une autre heure, ou « Non ».",
-"same": "Rowan a déjà cette réponse. Choisissez une autre heure, ou « Non »."
-}
-}</script>
+<p class="home-promise wrap">Pour que nous puissions garder le contact en toute tranquillité.</p>
+</article>
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Retenu pendant cette visite :</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Oublier</button></div>
@@ -342,8 +136,8 @@
 <li><a href="/fr/" lang="fr" hreflang="fr" aria-current="true">Français</a></li>
 <li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
-<script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
-<script src="/assets/site-4.js?v=6" defer></script>
+<script type="application/json" id="words">{"count":"Pages affichées : #","light":"un point lumineux","lights":"# points lumineux"}</script>
+<script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

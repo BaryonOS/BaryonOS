@@ -572,31 +572,6 @@
       "source": "61176d1e",
       "status": "ai-verified"
     },
-    "words.shown": {
-      "text": "Déjà montrées :",
-      "source": "b1f57b5e",
-      "status": "ai-verified"
-    },
-    "words.over": {
-      "text": "Terminé de lui-même. Plus rien n’est en cours.",
-      "source": "a4374bcb",
-      "status": "ai-verified"
-    },
-    "words.yours": {
-      "text": "Vous avez pris la main.",
-      "source": "e58b613b",
-      "status": "ai-verified"
-    },
-    "words.time": {
-      "text": "16:#",
-      "source": "ccbb1e63",
-      "status": "ai-verified"
-    },
-    "words.until": {
-      "text": "jusqu’à 17:00",
-      "source": "c381424d",
-      "status": "ai-verified"
-    },
     "words.none": {
       "text": "Pas encore de réponse ici.",
       "source": "0f1237e3",
@@ -820,16 +795,6 @@
     "memory.forget": {
       "text": "Oublier",
       "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "words.photo": {
-      "text": "votre photo",
-      "source": "aceda1b4",
-      "status": "ai-verified"
-    },
-    "words.document": {
-      "text": "votre document",
-      "source": "320e5e47",
       "status": "ai-verified"
     },
     "words.light": {
@@ -1440,136 +1405,6 @@
     "history.label": {
       "text": "Petite histoire de l’interaction",
       "source": "66f37005",
-      "status": "ai-verified"
-    },
-    "history.title": {
-      "text": "Cinq façons d’accrocher une photo",
-      "source": "ed2b8465",
-      "status": "ai-verified"
-    },
-    "history.intro": {
-      "text": "Accrochez la photo de la dune sur un petit mur d’exposition. Choisissez une autre méthode pour recommencer. Ces esquisses illustrent des idées de différentes époques. Ce ne sont ni des reproductions ni des fonctions opérationnelles de Baryon OS.",
-      "source": "0bb189b1",
-      "status": "ai-verified"
-    },
-    "history.method": {
-      "text": "Comment feriez-vous ?",
-      "source": "f03ae9b0",
-      "status": "ai-verified"
-    },
-    "history.command": {
-      "text": "Ligne de commande",
-      "source": "c925a118",
-      "status": "ai-verified"
-    },
-    "history.commandHint": {
-      "text": "Dans un terminal, il faut parfois se souvenir d’une commande et d’un nom de fichier. Voici un exemple fictif.",
-      "source": "a710be14",
-      "status": "ai-verified"
-    },
-    "history.run": {
-      "text": "Exécuter l’exemple",
-      "source": "6a94edd8",
-      "status": "ai-verified"
-    },
-    "history.desktop": {
-      "text": "Fenêtres du bureau",
-      "source": "632624c8",
-      "status": "ai-verified"
-    },
-    "history.desktopHint": {
-      "text": "Les bureaux graphiques ont rendu visibles des objets familiers dans des fenêtres. Sélectionnez la photo encadrée, puis choisissez son emplacement.",
-      "source": "c3268e74",
-      "status": "ai-verified"
-    },
-    "history.select": {
-      "text": "Sélectionner la photo de la dune",
-      "source": "879a7319",
-      "status": "ai-verified"
-    },
-    "history.place": {
-      "text": "Accrocher au mur",
-      "source": "5dd0bb89",
-      "status": "ai-verified"
-    },
-    "history.touch": {
-      "text": "Écran tactile",
-      "source": "160d81e0",
-      "status": "ai-verified"
-    },
-    "history.touchHint": {
-      "text": "Un design plat peut laisser plus de place à l’image. Voyez-vous où appuyer ? Ici, une seule pression suffit pour ajouter la photo.",
-      "source": "fea0729a",
-      "status": "ai-verified"
-    },
-    "history.tap": {
-      "text": "Ajouter la photo de la dune",
-      "source": "04053fa1",
-      "status": "ai-verified"
-    },
-    "history.spatial": {
-      "text": "Plans et profondeur",
-      "source": "6eb67e82",
-      "status": "ai-verified"
-    },
-    "history.spatialHint": {
-      "text": "Les objets qui se chevauchent suggèrent la profondeur, mais peuvent cacher ce dont vous avez besoin. Passez la photo au premier plan avant de l’épingler.",
-      "source": "8acf164b",
-      "status": "ai-verified"
-    },
-    "history.front": {
-      "text": "Mettre au premier plan",
-      "source": "520cdb7e",
-      "status": "ai-verified"
-    },
-    "history.pin": {
-      "text": "Épingler au mur",
-      "source": "38ea6930",
-      "status": "ai-verified"
-    },
-    "history.assist": {
-      "text": "Suggestion locale",
-      "source": "8d12eecc",
-      "status": "ai-verified"
-    },
-    "history.assistHint": {
-      "text": "Imaginez que vous autorisez un assistant local à utiliser cette exposition. Il vous suggère la photo de la dune parce que vous venez de l’encadrer. Vous seul pouvez approuver la modification.",
-      "source": "d179d1df",
-      "status": "ai-verified"
-    },
-    "history.accept": {
-      "text": "Accepter la suggestion",
-      "source": "a2122886",
-      "status": "ai-verified"
-    },
-    "history.reject": {
-      "text": "Refuser",
-      "source": "a2d285b3",
-      "status": "ai-verified"
-    },
-    "history.ready": {
-      "text": "Le mur est vide.",
-      "source": "a7019515",
-      "status": "ai-verified"
-    },
-    "history.selected": {
-      "text": "Photo sélectionnée. Le mur est encore vide.",
-      "source": "8841043b",
-      "status": "ai-verified"
-    },
-    "history.placed": {
-      "text": "La photo de la dune est accrochée au mur.",
-      "source": "030de5bc",
-      "status": "ai-verified"
-    },
-    "history.rejected": {
-      "text": "Suggestion refusée. Le mur est encore vide.",
-      "source": "fc650e9e",
-      "status": "ai-verified"
-    },
-    "history.undo": {
-      "text": "Annuler",
-      "source": "a8283ade",
       "status": "ai-verified"
     },
     "history.lesson": {
@@ -2243,18 +2078,13 @@
       "status": "ai-verified"
     },
     "assistant.title": {
-      "text": "Un déjeuner entre amis ou une réunion de travail ?",
-      "source": "81a0ef38",
+      "text": "Comment votre ordinateur saurait-il quel agenda consulter ?",
+      "source": "e8f667d7",
       "status": "ai-verified"
     },
     "assistant.intro": {
       "text": "Ces messages fictifs restent sur cette page. Aucun agenda n’est connecté. Rien n’est planifié ni envoyé.",
       "source": "0ab2cf8a",
-      "status": "ai-verified"
-    },
-    "assistant.source": {
-      "text": "Message reçu",
-      "source": "a5d66c6e",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -2267,24 +2097,9 @@
       "source": "5ce519dd",
       "status": "ai-verified"
     },
-    "assistant.study": {
-      "text": "Discussion avec un camarade de classe",
-      "source": "33a62c02",
-      "status": "ai-verified"
-    },
     "assistant.friendMessage": {
-      "text": "Ça te dit de déjeuner ensemble demain vers 12 h 30 ?",
-      "source": "d68abadd",
-      "status": "ai-verified"
-    },
-    "assistant.workMessage": {
-      "text": "Pourrions-nous nous voir demain à 12 h 30 pour examiner le budget ?",
-      "source": "c3362526",
-      "status": "ai-verified"
-    },
-    "assistant.studyMessage": {
-      "text": "On répète notre présentation demain à 12 h 30 ?",
-      "source": "8637e02b",
+      "text": "Ça te dit de déjeuner ensemble demain vers midi et demi ?",
+      "source": "8b5c2249",
       "status": "ai-verified"
     },
     "assistant.private": {
@@ -2297,11 +2112,6 @@
       "source": "b9de9b6e",
       "status": "ai-verified"
     },
-    "assistant.course": {
-      "text": "Agenda des études",
-      "source": "a4794c71",
-      "status": "ai-verified"
-    },
     "assistant.friendEarly": {
       "text": "Avec plaisir ! À demain à 12 h 30.",
       "source": "898b12d2",
@@ -2312,134 +2122,14 @@
       "source": "d2707595",
       "status": "ai-verified"
     },
-    "assistant.workEarly": {
-      "text": "Merci. Je pourrai participer à la réunion sur le budget demain à 12 h 30.",
-      "source": "57f05fd2",
-      "status": "ai-verified"
-    },
-    "assistant.workLate": {
-      "text": "Demain à 13 h, cela vous conviendrait-il pour la réunion sur le budget ?",
-      "source": "e640951a",
-      "status": "ai-verified"
-    },
-    "assistant.studyEarly": {
-      "text": "Répétons demain à 12 h 30. J’apporterai les diapositives.",
-      "source": "39d77293",
-      "status": "ai-verified"
-    },
-    "assistant.studyLate": {
-      "text": "On pourrait plutôt répéter demain à 13 h ?",
-      "source": "c1840c19",
-      "status": "ai-verified"
-    },
-    "assistant.shortEarly": {
-      "text": "Demain à 12 h 30 ?",
-      "source": "48442f33",
-      "status": "ai-verified"
-    },
-    "assistant.shortLate": {
-      "text": "Demain à 13 h ?",
-      "source": "603a4df6",
-      "status": "ai-verified"
-    },
-    "assistant.case": {
-      "text": "Qu’est-ce qui change ?",
-      "source": "84671649",
-      "status": "ai-verified"
-    },
-    "assistant.normal": {
-      "text": "Comme proposé",
-      "source": "5184aad4",
-      "status": "ai-verified"
-    },
-    "assistant.busy": {
-      "text": "Deux rendez-vous en même temps",
-      "source": "abd18083",
-      "status": "ai-verified"
-    },
-    "assistant.unclear": {
-      "text": "Heure imprécise",
-      "source": "d6970d09",
-      "status": "ai-verified"
-    },
-    "assistant.changed": {
-      "text": "Nouvel horaire",
-      "source": "70231ba0",
-      "status": "ai-verified"
-    },
-    "assistant.wrong": {
-      "text": "Mauvais agenda",
-      "source": "f06ebb22",
-      "status": "ai-verified"
-    },
-    "assistant.preference": {
-      "text": "Préférence personnelle",
-      "source": "c8da2beb",
-      "status": "ai-verified"
-    },
-    "assistant.missing": {
-      "text": "Autorisation manquante",
-      "source": "8af29748",
-      "status": "ai-verified"
-    },
-    "assistant.normalHint": {
-      "text": "L’assistant suggère un agenda en fonction du message. Les deux créneaux sont libres.",
-      "source": "076ca099",
-      "status": "ai-verified"
-    },
-    "assistant.busyHint": {
-      "text": "Vous n’êtes pas disponible à 12 h 30. Seul le créneau occupé est partagé entre les agendas. Les détails du rendez-vous restent privés.",
-      "source": "bdd09866",
-      "status": "ai-verified"
-    },
-    "assistant.unclearHint": {
-      "text": "Le message indique maintenant « vers l’heure du déjeuner ». Choisissez une heure à proposer. Le rendez-vous reste provisoire.",
-      "source": "533c5b74",
-      "status": "ai-verified"
-    },
-    "assistant.changedHint": {
-      "text": "La personne qui vous a écrit a décalé le rendez-vous à 13 h. La proposition précédente ne s’applique plus.",
-      "source": "c040b1db",
-      "status": "ai-verified"
-    },
-    "assistant.wrongHint": {
-      "text": "L’assistant s’est trompé d’agenda. Corrigez ce choix avant de continuer.",
-      "source": "d21ac861",
-      "status": "ai-verified"
-    },
-    "assistant.preferenceHint": {
-      "text": "Vous préférez répondre brièvement et commencer plus tard. Vous pouvez modifier chacune de ces suggestions.",
-      "source": "5d6e7eb8",
-      "status": "ai-verified"
-    },
     "assistant.missingHint": {
       "text": "L’assistant ne peut pas consulter vos disponibilités. Vérifiez vous-même votre agenda. Aucune prise de rendez-vous ni réponse ne vous est proposée.",
       "source": "184f1f66",
       "status": "ai-verified"
     },
-    "assistant.correct": {
-      "text": "Corriger le choix de l’agenda",
-      "source": "3260177a",
-      "status": "ai-verified"
-    },
     "assistant.time": {
       "text": "Demain",
       "source": "456a73bb",
-      "status": "ai-verified"
-    },
-    "assistant.tone": {
-      "text": "Style de réponse",
-      "source": "b6acf482",
-      "status": "ai-verified"
-    },
-    "assistant.usual": {
-      "text": "Style habituel",
-      "source": "88268806",
-      "status": "ai-verified"
-    },
-    "assistant.short": {
-      "text": "Bref",
-      "source": "ac40ae1e",
       "status": "ai-verified"
     },
     "assistant.draft": {
@@ -2710,6 +2400,106 @@
     "measure.regular": {
       "text": "Lecture standard",
       "source": "bd8e44ec",
+      "status": "ai-verified"
+    },
+    "assistant.link": {
+      "text": "Dans ce scénario, vous associez votre téléphone à votre ordinateur et choisissez les conversations que l’assistant local peut lire. Seuls le message choisi et les coordonnées de la personne qui l’envoie passent sur l’ordinateur. Vous autorisez séparément l’accès à l’agenda.",
+      "source": "b8616873",
+      "status": "ai-verified"
+    },
+    "assistant.friendContext": {
+      "text": "Votre meilleure amie vous invite à déjeuner dans une conversation privée. Comme vous lui répondez en général en quelques mots, l’assistant propose une réponse courte dans la même conversation.",
+      "source": "9dfe9a53",
+      "status": "ai-verified"
+    },
+    "assistant.free": {
+      "text": "Vous êtes libre demain à 12 h 30. L’heure est approximative. Préférez-vous confirmer 12 h 30 ou proposer 13 h ?",
+      "source": "cd3d52c4",
+      "status": "ai-verified"
+    },
+    "assistant.mail": {
+      "text": "Pouvons-nous faire le point sur le budget demain à 10 h ? Si vous êtes pris, 10 h 30 ou 11 h me conviennent aussi.",
+      "source": "d3b5c0e6",
+      "status": "ai-verified"
+    },
+    "assistant.workContext": {
+      "text": "Un collègue vous écrit à votre adresse professionnelle au sujet du budget. Avec votre accord, l’assistant consulte votre agenda professionnel et prépare une réponse à ce courriel.",
+      "source": "3c8e9e9a",
+      "status": "ai-verified"
+    },
+    "assistant.busyBlock": {
+      "text": "10 h · Indisponible jusqu’à 10 h 30",
+      "source": "3c328128",
+      "status": "ai-verified"
+    },
+    "assistant.separation": {
+      "text": "Vous avez autorisé votre agenda personnel à indiquer uniquement vos indisponibilités. La réunion peut commencer à 10 h 30 ou à 11 h. Ni votre employeur ni votre collègue ne sauraient ce que vous faites à 10 h.",
+      "source": "bbe1b0b6",
+      "status": "ai-verified"
+    },
+    "assistant.mailEarly": {
+      "text": "Merci pour votre message. Je serai disponible demain à 10 h 30 pour faire le point sur le budget.",
+      "source": "e676b090",
+      "status": "ai-verified"
+    },
+    "assistant.mailLate": {
+      "text": "Merci pour votre message. Je serai disponible demain à 11 h pour faire le point sur le budget.",
+      "source": "72aefac2",
+      "status": "ai-verified"
+    },
+    "assistant.save": {
+      "text": "Ajouter à l’agenda uniquement",
+      "source": "131b1ced",
+      "status": "ai-verified"
+    },
+    "assistant.saved": {
+      "text": "Simulation terminée. Rendez-vous provisoire enregistré. Aucune réponse envoyée.",
+      "source": "49bf6bfd",
+      "status": "ai-verified"
+    },
+    "assistant.noAccess": {
+      "text": "Et si vous refusez l’accès à l’agenda ?",
+      "source": "7aa21e02",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Qui décide de ce qui se rouvrira demain ?",
+      "source": "bcfd683a",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Vous avez trouvé le bon passage dans un article. Le retrouverez-vous après un appel ?",
+      "source": "cd89c6de",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Retenir le nom du fichier",
+      "source": "34b7a513",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "En ligne de commande, on peut ouvrir un document en tapant son nom. Et si vous ne vous souvenez que du raisonnement ?",
+      "source": "30db700f",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Reconnaître la page",
+      "source": "490b0a0e",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Avec la souris, vous placez deux fenêtres côte à côte. Sur le téléphone, vous faites défiler les mêmes pages du doigt. Rien ne dit pourquoi vous vous êtes arrêté là.",
+      "source": "a44d98cc",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Retrouver la question",
+      "source": "4c615a7a",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Un lien partagé vous ramène à l’article. Un assistant local pourrait-il aussi retrouver votre question en marge sans la communiquer aux personnes qui ont envoyé le lien ?",
+      "source": "1ba22716",
       "status": "ai-verified"
     }
   }

@@ -1,5 +1,5 @@
 // Everything here is extra: without it each page is complete and shows the end of every scene.
-// Remembered: the photo, the document and the points of light. In sessionStorage, for this visit only. Nothing is sent.
+// Remembered: the points of light. In sessionStorage, for this visit only. Nothing is sent.
 const root = document.documentElement,
   $ = (s, e = document) => e.querySelector(s),
   all = (s, e = document) => [...e.querySelectorAll(s)],
@@ -16,7 +16,8 @@ if (navigator.userAgentData?.brands.some((b) => b.brand === "Chromium")) root.cl
 
 let visit = {};
 try {
-  visit = JSON.parse(sessionStorage.getItem(VISIT)) || {};
+  const lights = JSON.parse(sessionStorage.getItem(VISIT))?.lights;
+  if (Array.isArray(lights)) visit.lights = lights;
 } catch {}
 const keep = () => {
   try {
@@ -25,33 +26,12 @@ const keep = () => {
   paint();
 };
 
-// What you did comes back on every page.
-const picture = (n) => `/assets/foto-${n}.webp`;
 function paint() {
-  const n = visit.photo || 5,
-    lights = visit.lights || [];
-  for (const e of all("img.mine")) if (e.getAttribute("src") !== picture(n)) e.src = picture(n);
-  // In the exhibition your photo hangs first; photo 8 may not be shown there.
-  const first = $(".wall .art");
-  if (first && !first.closest("[data-touched]") && n !== 8 && +first.dataset.photo !== n) {
-    const other = $(`.wall .art[data-photo="${n}"]`),
-      was = +first.dataset.photo;
-    for (const [frame, k] of [
-      [first, n],
-      [other, was],
-    ]) {
-      frame.dataset.photo = k;
-      $("img", frame).src = picture(k);
-      $("img", frame).alt = W.photos[k - 1];
-    }
-  }
-  const why = $(".why");
-  if (why) why.hidden = !visit.photo || visit.photo === 8;
+  const lights = visit.lights || [];
   const known = $("#known");
   if (known) {
-    const what = [visit.photo && W.photo, visit.doc && W.document, lights.length && W.lights].filter(Boolean);
-    known.textContent = what.length ? W.tab.replace("{x}", what.join(W.join)) : W.nothing;
-    $("#empty").hidden = !what.length;
+    known.textContent = lights.length ? W.tab.replace("{x}", W.lights) : W.nothing;
+    $("#empty").hidden = !lights.length;
   }
   all(".mark i").forEach((e, k) => e.classList.toggle("on", lights.includes(k)));
   for (const e of all("[data-spark]")) {
@@ -59,17 +39,15 @@ function paint() {
     e.classList.toggle("on", on);
     e.setAttribute("aria-pressed", String(on));
   }
-  const kept = [visit.photo && T.photo, visit.doc && T.document, lights.length && (lights.length > 1 ? T.lights.replace("#", lights.length) : T.light)].filter(Boolean),
-    text = kept.join(", ") + ".";
+  const text = lights.length > 1 ? T.lights.replace("#", lights.length) : T.light;
   for (const box of all(".mem")) {
-    box.hidden = !kept.length;
-    $("span", box).textContent = text;
+    box.hidden = !lights.length;
+    $("span", box).textContent = lights.length ? text + "." : "";
   }
 }
 for (const e of all(".forget"))
   e.onclick = () => {
     visit = {};
-    if ($(".o-home")) given(false);
     keep();
     $("#main").focus({ preventScroll: true });
   };
@@ -164,276 +142,6 @@ addEventListener(
   },
   { passive: true },
 );
-
-// Home: give one thing, take it back. While it is given, nothing else can be picked, not by keyboard either.
-const given = (yes) => {
-  $(".o-home .stage").toggleAttribute("data-given", yes);
-  for (const e of all("[name=photo]")) e.disabled = yes;
-};
-if ($(".o-home")) {
-  const pick = () => +$("[name=photo]:checked").value,
-    work = () => $("[name=place]:checked").value === "work",
-    told = () => say("got", work() ? W.gavework.replace("{doc}", W.docs[pick() - 1]) : W.gave);
-  // Home remembers a photo and work a document. Each has its own answer.
-  const what = () => (work() ? "doc" : "photo"),
-    asked = $(".ring .q p"),
-    question = [...asked.childNodes],
-    show = () => {
-      const n = visit[what()];
-      asked.replaceChildren(...question);
-      if (!n) return given(false);
-      $(`[name=photo][value="${n}"]`).checked = true;
-      given(true);
-      told();
-    };
-  if (visit.photo || visit.doc) {
-    $(`[name=place][value=${visit.photo ? "home" : "work"}]`).checked = true;
-    show();
-  }
-  for (const e of all("[name=place]"))
-    e.onchange = () => {
-      show();
-    };
-  $("#give").onclick = () => {
-    visit[what()] = pick();
-    given(true);
-    told();
-    say("said", `${$("#got").textContent} ${W.kept}`);
-    keep();
-    $("#back").focus({ preventScroll: true });
-  };
-  $("#back").onclick = () => {
-    const text = work() ? W.tookwork : W.took;
-    given(false);
-    delete visit[what()];
-    keep();
-    say("said", text);
-    asked.textContent = text;
-    $("#give").focus({ preventScroll: true });
-  };
-  $("#no").onclick = () => {
-    say("said", W.refused);
-    asked.textContent = W.refused;
-  };
-  // The proposal is not the only way: pick another on the same wall, or search. The app learns nothing of it.
-  const field = $("#find-photo"),
-    search = () => {
-      const words = field.value.trim().toLowerCase().split(/\s+/).filter(Boolean),
-        found = all(".pane", stage).filter((e) => {
-          const fits = words.every((w) => e.dataset.w.includes(w));
-          e.classList.toggle("away", !fits);
-          return fits;
-        }).length;
-      say("which", !words.length ? W.search : found ? W.found.replace("{n}", found) : W.none);
-    },
-    chosen = () => {
-      delete stage.dataset.choosing;
-      field.value = "";
-      search();
-      $("#give").focus({ preventScroll: true });
-    };
-  $("#another").onclick = () => {
-    stage.dataset.choosing = "";
-    field.placeholder = work() ? W.work : W.home;
-    say("said", W.look);
-    field.focus({ preventScroll: true });
-  };
-  field.oninput = search;
-  $("#anyway").onclick = chosen;
-  // A real pointer has detail; the arrow keys only move the choice.
-  stage.addEventListener("click", (e) => {
-    if (e.detail && e.target.closest(".pane") && "choosing" in stage.dataset) setTimeout(chosen);
-  });
-  stage.addEventListener("keydown", (e) => {
-    if (!("choosing" in stage.dataset)) return;
-    if (e.key === "Escape") chosen();
-    if (e.key !== "Enter") return;
-    const pane = e.target === field ? $(".pane:not(.away) input", stage) : e.target.name === "photo" && e.target;
-    if (!pane) return;
-    e.preventDefault();
-    pane.checked = true;
-    chosen();
-  });
-  $("#restore").onclick = () => {
-    const sheets = $("#sheets"),
-      now = $("[data-now]"),
-      old = $("[data-old]"),
-      right = sheets.toggleAttribute("data-right"),
-      [tag, note, button] = right ? W.right : W.wrong;
-    [now.textContent, old.textContent] = [old.textContent, now.textContent];
-    $(".s2 .tag").textContent = tag;
-    $("#oops").textContent = note;
-    $("#restore span").textContent = button;
-    sheets.classList.remove("swap");
-    sheets.offsetWidth; // starts the movement again
-    sheets.classList.add("swap");
-    say("restored", W.swapped.replace("{text}", now.textContent));
-  };
-}
-
-// The desktop: an answer lies ready. Send it, choose another time, or say no. What was sent stays sent: a change is a new message.
-const desk = $("#desk");
-if (desk) {
-  const X = W.desk,
-    row = $(".d-time"),
-    other = $("#d-other"),
-    decline = $("#d-no"),
-    usual = "14:00";
-  let time = usual,
-    no = false,
-    sent = false,
-    earlier = false,
-    last = "";
-  row.id = "d-times";
-  other.setAttribute("aria-controls", row.id);
-  const times = (open) => {
-      row.hidden = !open;
-      other.setAttribute("aria-expanded", String(open));
-      // The choices precede the trigger, so Tab would otherwise skip them.
-      if (open) $("button", row).focus();
-    },
-    draw = (spoken) => {
-      const kind = no ? "no" : time === usual ? "yes" : "other";
-      say("d-text", (earlier ? X.again : X.first)[kind].replace("{t}", time));
-      say("d-agenda", X.agenda[kind].replace("{t}", time));
-      $("#d-head span").textContent = sent ? X.sent : X.will;
-      $("#d-send").textContent = sent ? X.change : X.send;
-      other.hidden = decline.hidden = sent;
-      if (sent) last = kind + time;
-      $("#d-send").toggleAttribute("data-same", !sent && kind + time === last);
-      decline.textContent = no ? X.accept : X.decline;
-      desk.dataset.st = sent ? "sent" : no ? "no" : "";
-      for (const b of all("[data-t]", row)) b.setAttribute("aria-pressed", String(!no && b.dataset.t === time));
-      say("d-said", spoken || `${sent ? X.sent : X.will}: ${$("#d-text").textContent}`);
-    };
-  $("#d-send").onclick = () => {
-    times(sent);
-    if (sent) {
-      sent = false;
-      earlier = true;
-      return draw(X.follow);
-    }
-    // The same message does not go out twice.
-    if ("same" in $("#d-send").dataset) {
-      times(true);
-      say("d-agenda", X.same);
-      return say("d-said", X.same);
-    }
-    sent = true;
-    draw();
-  };
-  other.onclick = () => {
-    times(row.hidden);
-    if (!no) return;
-    no = false;
-    draw();
-  };
-  row.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    times(false);
-    other.focus();
-  });
-  row.onclick = (e) => {
-    const b = e.target.closest("[data-t]");
-    if (!b) return;
-    time = b.dataset.t;
-    no = false;
-    draw();
-  };
-  decline.onclick = () => {
-    no = !no;
-    times(false);
-    draw();
-  };
-}
-
-// Future: a wall of photos, and help that stops by itself.
-const hall = $("#hall");
-if (hall) {
-  const count = () => all('.art[aria-pressed="true"]', hall).length,
-    cast = $(".cast img"),
-    next = $("#next"),
-    level = (v) => all("[name=help]").forEach((e) => (e.checked = +e.value === v)),
-    rest = () => {
-      clearInterval(timer);
-      timer = 0;
-      next.textContent = W.next;
-    },
-    order = () => [...new Set([visit.photo || 5, 2, 6, 7])],
-    // German writes its nouns with a capital letter.
-    name = (n) => (root.lang === "de" ? W.photos[n - 1] : W.photos[n - 1].toLowerCase()),
-    coming = () => say("then", W.then.replace("{x}", name(order()[(at + 1) % order().length]))),
-    show = () => {
-      cast.src = picture(order()[++at % order().length]);
-      coming();
-    },
-    album = $("#album"),
-    clear = $("#clear"),
-    ready = () => {
-      const n = count();
-      album.textContent = W.hang;
-      album.disabled = clear.hidden = !n;
-      say("album-said", !n ? W.empty : n === 1 ? W.one : W.many.replace("{n}", n));
-    };
-  let at = 0,
-    timer = 0;
-  for (const e of all(".art", hall))
-    e.onclick = () => {
-      hall.dataset.touched = "";
-      delete hall.dataset.saved;
-      flip(e);
-      ready();
-    };
-  album.onclick = () => {
-    if ("saved" in hall.dataset) {
-      delete hall.dataset.saved;
-      ready();
-      return say("album-said", W.down);
-    }
-    hall.dataset.saved = hall.dataset.touched = "";
-    album.textContent = W.takedown;
-    clear.hidden = true;
-    say("album-said", W.album);
-  };
-  clear.onclick = () => {
-    hall.dataset.touched = "";
-    for (const e of all(".art", hall)) e.setAttribute("aria-pressed", "false");
-    ready();
-    $(".art", hall).focus({ preventScroll: true });
-  };
-  coming();
-  $("#forget-photo").onclick = () => {
-    delete visit.photo;
-    keep();
-    coming();
-    say("album-said", "touched" in hall.dataset ? W.forgotkept : W.forgot);
-    all(".art", hall)[0].focus({ preventScroll: true });
-  };
-  next.onclick = () => {
-    if (timer) {
-      rest();
-      level(0);
-      return say("help-said", W.yours);
-    }
-    show();
-    say("help-said", W.picked);
-  };
-  for (const e of all("[name=help]"))
-    e.onchange = () => {
-      rest();
-      say("help-said", W.levels[+e.value]);
-      if (e.value !== "2") return;
-      next.textContent = W.take;
-      let turns = 0;
-      timer = setInterval(() => {
-        show();
-        if (++turns < 3) return;
-        rest();
-        level(1);
-        say("help-said", W.done);
-      }, 2600);
-    };
-}
 
 // Organisations: the lights, the second place and the three locks.
 const house = $(".house");
@@ -551,16 +259,6 @@ if (send) {
 }
 
 // The other main pages: one thing to do on each.
-const unshare = $("#unshare");
-if (unshare)
-  unshare.onclick = () => {
-    const stopped = $("#shared").toggleAttribute("data-out");
-    unshare.textContent = stopped ? W.again : W.stop;
-    for (const e of all(".ahead")) e.hidden = stopped;
-    $(".noor em").textContent = stopped ? W.nothing : W.sees;
-    $(".press em").textContent = stopped ? W.keeps : W.copy;
-    say("shared-said", stopped ? W.gone : W.both);
-  };
 const paste = $("#paste");
 if (paste)
   for (const b of all("button", paste))

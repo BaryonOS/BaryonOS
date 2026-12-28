@@ -296,7 +296,7 @@ def json_text(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
-WORDS = ("found", "shown", "over", "yours", "time", "until", "none", "nothing", "kept", "language", "count", "still", "photo", "document", "light", "lights")
+WORDS = ("count", "light", "lights")
 
 
 def render_page(template, language, languages, *, route, title, heading, description, body,
@@ -306,7 +306,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=6", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=7", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -595,7 +595,7 @@ def render_assets():
     return {
         **searches,
         **{SITE / "assets" / f"{name}.{ext}": (SOURCE / f"{name}.{ext}").read_text(encoding="utf-8")
-           for name in INTERACTIVE_TOPICS for ext in ("js", "css")},
+           for name in INTERACTIVE_TOPICS for ext in ("js", "css") if ext != "js" or name != "history"},
         SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
@@ -690,9 +690,10 @@ def render_language(language, languages, assets):
             if not marker:
                 raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
             body = before + examples[name] + marker + after
-            script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
             style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
-            scripts.append(f"{name}.js?v={script}")
+            if name != "history":
+                script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
+                scripts.append(f"{name}.js?v={script}")
             stylesheet += f'  <link rel="stylesheet" href="/assets/{name}.css?v={style}">\n'
         pages[output / route.strip("/") / "index.html"] = render_page(
             template, language, languages,

@@ -6,79 +6,66 @@
 <p>${assistant.intro}</p>
 </header>
 <div class="assistant-panel">
-<div id="assistant-interactive" hidden>
-<div class="assistant-options">
-<label>${assistant.source}
-<select id="assistant-source" autocomplete="off">
-<option value="friend" data-message="${assistant.friendMessage}" data-early="${assistant.friendEarly}" data-late="${assistant.friendLate}">${assistant.friend}</option>
-<option value="work" data-message="${assistant.workMessage}" data-early="${assistant.workEarly}" data-late="${assistant.workLate}">${assistant.work}</option>
-<option value="study" data-message="${assistant.studyMessage}" data-early="${assistant.studyEarly}" data-late="${assistant.studyLate}">${assistant.study}</option>
-</select></label>
-<label>${assistant.case}
-<select id="assistant-case" autocomplete="off">
-<option value="normal" data-hint="${assistant.normalHint}">${assistant.normal}</option>
-<option value="busy" data-hint="${assistant.busyHint}">${assistant.busy}</option>
-<option value="unclear" data-hint="${assistant.unclearHint}">${assistant.unclear}</option>
-<option value="changed" data-hint="${assistant.changedHint}">${assistant.changed}</option>
-<option value="wrong" data-hint="${assistant.wrongHint}">${assistant.wrong}</option>
-<option value="preference" data-hint="${assistant.preferenceHint}">${assistant.preference}</option>
-<option value="missing" data-hint="${assistant.missingHint}">${assistant.missing}</option>
-</select></label>
-</div>
-<blockquote id="assistant-message"></blockquote>
-<div role="status" aria-atomic="true">
-<p id="assistant-calendar" data-friend="${assistant.private}" data-work="${assistant.office}" data-study="${assistant.course}"></p>
-<p id="assistant-hint"></p>
-</div>
-<button type="button" class="btn" id="assistant-correct" hidden>${assistant.correct}</button>
-<div id="assistant-review">
-<div class="assistant-options">
-<label>${assistant.time}
-<select id="assistant-time" autocomplete="off">
-<option value="early">12:30</option>
-<option value="late">13:00</option>
-</select></label>
-<label>${assistant.tone}
-<select id="assistant-tone" autocomplete="off">
-<option value="normal">${assistant.usual}</option>
-<option value="short" data-early="${assistant.shortEarly}" data-late="${assistant.shortLate}">${assistant.short}</option>
-</select></label>
-</div>
-<h3><label for="assistant-draft">${assistant.draft}</label></h3>
-<textarea id="assistant-draft" rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-consent"></textarea>
-<span class="sr" id="assistant-suggestion" aria-live="polite" aria-atomic="true"></span>
-<p id="assistant-consent">${assistant.consent}</p>
-<div class="row">
-<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">${assistant.confirm}</button>
-<button type="button" class="btn soft" id="assistant-decline">${assistant.decline}</button>
-</div>
-</div>
-<p id="assistant-status" role="status" data-sent="${assistant.sent}" data-declined="${assistant.declined}"></p>
-<button type="button" class="btn soft" id="assistant-reset">${assistant.reset}</button>
-</div>
-<noscript>
-<article>
-<h3>${assistant.friend}</h3>
+<p>${assistant.link}</p>
+<article id="assistant-friend" tabindex="-1" aria-labelledby="assistant-friend-title">
+<h3 id="assistant-friend-title">${assistant.friend}</h3>
 <blockquote>${assistant.friendMessage}</blockquote>
-<p>${assistant.private}</p>
-<p>${assistant.friendEarly}</p>
+<p>${assistant.friendContext}</p>
+<div class="assistant-check">
+<h4>${assistant.private}</h4>
+<p>${assistant.free}</p>
+</div>
+<p data-preview><b>${assistant.draft}</b> · ${assistant.friendEarly}</p>
+<div data-review hidden>
+<fieldset>
+<legend>${assistant.time} · ${assistant.private}</legend>
+<label><input type="radio" name="assistant-friend" data-time data-reply="${assistant.friendEarly}" value="12:30" checked autocomplete="off">12:30</label>
+<label><input type="radio" name="assistant-friend" data-time data-reply="${assistant.friendLate}" value="13:00" autocomplete="off">13:00</label>
+</fieldset>
+<label>${assistant.draft}
+<textarea data-draft rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-friend-consent"></textarea></label>
+<span class="sr" data-suggestion aria-live="polite" aria-atomic="true"></span>
+<p id="assistant-friend-consent">${assistant.consent}</p>
+<div class="row">
+<button type="button" class="btn" data-confirm aria-describedby="assistant-friend-consent">${assistant.confirm}</button>
+<button type="button" class="btn soft" data-save>${assistant.save}</button>
+<button type="button" class="btn soft" data-decline>${assistant.decline}</button>
+</div>
+<p data-status role="status" aria-atomic="true" data-sent="${assistant.sent}" data-saved="${assistant.saved}" data-declined="${assistant.declined}"></p>
+<button type="button" class="btn soft" data-reset hidden>${assistant.reset}</button>
+</div>
 </article>
-<article>
-<h3>${assistant.work}</h3>
-<blockquote>${assistant.workMessage}</blockquote>
-<p>${assistant.office}</p>
-<p>${assistant.workEarly}</p>
+<article id="assistant-work" tabindex="-1" aria-labelledby="assistant-work-title">
+<h3 id="assistant-work-title">${assistant.work}</h3>
+<blockquote>${assistant.mail}</blockquote>
+<p>${assistant.workContext}</p>
+<div class="assistant-check">
+<h4>${assistant.office}</h4>
+<p><strong>${assistant.busyBlock}</strong></p>
+<p>${assistant.separation}</p>
+</div>
+<p data-preview><b>${assistant.draft}</b> · ${assistant.mailEarly}</p>
+<div data-review hidden>
+<fieldset>
+<legend>${assistant.time} · ${assistant.office}</legend>
+<label><input type="radio" name="assistant-work" data-time data-reply="${assistant.mailEarly}" value="10:30" checked autocomplete="off">10:30</label>
+<label><input type="radio" name="assistant-work" data-time data-reply="${assistant.mailLate}" value="11:00" autocomplete="off">11:00</label>
+</fieldset>
+<label>${assistant.draft}
+<textarea data-draft rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-work-consent"></textarea></label>
+<span class="sr" data-suggestion aria-live="polite" aria-atomic="true"></span>
+<p id="assistant-work-consent">${assistant.consent}</p>
+<div class="row">
+<button type="button" class="btn" data-confirm aria-describedby="assistant-work-consent">${assistant.confirm}</button>
+<button type="button" class="btn soft" data-save>${assistant.save}</button>
+<button type="button" class="btn soft" data-decline>${assistant.decline}</button>
+</div>
+<p data-status role="status" aria-atomic="true" data-sent="${assistant.sent}" data-saved="${assistant.saved}" data-declined="${assistant.declined}"></p>
+<button type="button" class="btn soft" data-reset hidden>${assistant.reset}</button>
+</div>
 </article>
-<article>
-<h3>${assistant.study}</h3>
-<blockquote>${assistant.studyMessage}</blockquote>
-<p>${assistant.course}</p>
-<p>${assistant.studyEarly}</p>
-</article>
-<p>${assistant.busyHint}</p>
+<h3>${assistant.noAccess}</h3>
 <p>${assistant.missingHint}</p>
-<p>${assistant.consent}</p>
-</noscript>
 </div>
 </div>
 </section>

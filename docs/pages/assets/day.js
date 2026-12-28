@@ -28,11 +28,10 @@
       if ((event.detail === 0 || event.pointerType === "") && history.state === null) {
         history.replaceState({ dayShortcut: index }, "");
       }
-      if (!link.dataset.activity && !link.dataset.source) return;
-      const key = link.dataset.activity ? "activity" : "source";
-      const choice = document.getElementById(link.hash.slice(1) + "-" + key);
-      if (!choice || choice.disabled || choice.value === link.dataset[key]) return;
-      choice.value = link.dataset[key];
+      if (!link.dataset.activity) return;
+      const choice = document.getElementById(link.hash.slice(1) + "-activity");
+      if (!choice || choice.disabled || choice.value === link.dataset.activity) return;
+      choice.value = link.dataset.activity;
       choice.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }

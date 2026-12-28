@@ -577,31 +577,6 @@
       "source": "61176d1e",
       "status": "ai-verified"
     },
-    "words.shown": {
-      "text": "Al getoond:",
-      "source": "b1f57b5e",
-      "status": "ai-verified"
-    },
-    "words.over": {
-      "text": "Vanzelf klaar. Er loopt niets meer.",
-      "source": "a4374bcb",
-      "status": "ai-verified"
-    },
-    "words.yours": {
-      "text": "Jij hebt het overgenomen.",
-      "source": "e58b613b",
-      "status": "ai-verified"
-    },
-    "words.time": {
-      "text": "16.#",
-      "source": "ccbb1e63",
-      "status": "ai-verified"
-    },
-    "words.until": {
-      "text": "tot 17.00",
-      "source": "c381424d",
-      "status": "ai-verified"
-    },
     "words.none": {
       "text": "Hier staat nog geen antwoord.",
       "source": "0f1237e3",
@@ -825,16 +800,6 @@
     "memory.forget": {
       "text": "Vergeet",
       "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "words.photo": {
-      "text": "je foto",
-      "source": "aceda1b4",
-      "status": "ai-verified"
-    },
-    "words.document": {
-      "text": "je document",
-      "source": "320e5e47",
       "status": "ai-verified"
     },
     "words.light": {
@@ -1440,136 +1405,6 @@
     "history.label": {
       "text": "Een korte geschiedenis van interactie",
       "source": "66f37005",
-      "status": "ai-verified"
-    },
-    "history.title": {
-      "text": "Vijf manieren om één foto op te hangen",
-      "source": "ed2b8465",
-      "status": "ai-verified"
-    },
-    "history.intro": {
-      "text": "Hang de duinfoto aan een kleine tentoonstellingswand. Kies een andere methode om opnieuw te beginnen. Deze schetsen laten ideeën uit verschillende tijden zien. Het zijn geen replica’s of werkende functies van Baryon OS.",
-      "source": "0bb189b1",
-      "status": "ai-verified"
-    },
-    "history.method": {
-      "text": "Hoe zou je het doen?",
-      "source": "f03ae9b0",
-      "status": "ai-verified"
-    },
-    "history.command": {
-      "text": "Opdrachtregel",
-      "source": "c925a118",
-      "status": "ai-verified"
-    },
-    "history.commandHint": {
-      "text": "In een terminal moet je soms een opdracht en een bestandsnaam uit je hoofd kennen. Hier zie je een verzonnen voorbeeld.",
-      "source": "a710be14",
-      "status": "ai-verified"
-    },
-    "history.run": {
-      "text": "Voorbeeld uitvoeren",
-      "source": "6a94edd8",
-      "status": "ai-verified"
-    },
-    "history.desktop": {
-      "text": "Vensters op het bureaublad",
-      "source": "632624c8",
-      "status": "ai-verified"
-    },
-    "history.desktopHint": {
-      "text": "Grafische bureaubladen maakten vertrouwde voorwerpen zichtbaar in vensters. Selecteer de ingelijste foto en kies daarna waar die moet komen.",
-      "source": "c3268e74",
-      "status": "ai-verified"
-    },
-    "history.select": {
-      "text": "Duinfoto selecteren",
-      "source": "879a7319",
-      "status": "ai-verified"
-    },
-    "history.place": {
-      "text": "Aan de wand hangen",
-      "source": "5dd0bb89",
-      "status": "ai-verified"
-    },
-    "history.touch": {
-      "text": "Aanraakscherm",
-      "source": "160d81e0",
-      "status": "ai-verified"
-    },
-    "history.touchHint": {
-      "text": "Een vlak ontwerp kan meer ruimte laten voor de afbeelding. Zie je waar je moet tikken? Hier voeg je de foto met één tik toe.",
-      "source": "fea0729a",
-      "status": "ai-verified"
-    },
-    "history.tap": {
-      "text": "Duinfoto toevoegen",
-      "source": "04053fa1",
-      "status": "ai-verified"
-    },
-    "history.spatial": {
-      "text": "Lagen en diepte",
-      "source": "6eb67e82",
-      "status": "ai-verified"
-    },
-    "history.spatialHint": {
-      "text": "Overlappende voorwerpen suggereren diepte, maar kunnen verbergen wat je nodig hebt. Haal de foto naar voren voordat je die vastprikt.",
-      "source": "8acf164b",
-      "status": "ai-verified"
-    },
-    "history.front": {
-      "text": "Helemaal naar voren halen",
-      "source": "520cdb7e",
-      "status": "ai-verified"
-    },
-    "history.pin": {
-      "text": "Aan de wand prikken",
-      "source": "38ea6930",
-      "status": "ai-verified"
-    },
-    "history.assist": {
-      "text": "Lokaal voorstel",
-      "source": "8d12eecc",
-      "status": "ai-verified"
-    },
-    "history.assistHint": {
-      "text": "Stel dat je een lokale assistent toestemming geeft om met deze tentoonstelling te werken. Die stelt de duinfoto voor omdat je die net hebt ingelijst. Alleen jij kunt de wijziging goedkeuren.",
-      "source": "d179d1df",
-      "status": "ai-verified"
-    },
-    "history.accept": {
-      "text": "Voorstel accepteren",
-      "source": "a2122886",
-      "status": "ai-verified"
-    },
-    "history.reject": {
-      "text": "Weigeren",
-      "source": "a2d285b3",
-      "status": "ai-verified"
-    },
-    "history.ready": {
-      "text": "De wand is leeg.",
-      "source": "a7019515",
-      "status": "ai-verified"
-    },
-    "history.selected": {
-      "text": "Foto geselecteerd. De wand is nog leeg.",
-      "source": "8841043b",
-      "status": "ai-verified"
-    },
-    "history.placed": {
-      "text": "De duinfoto hangt aan de wand.",
-      "source": "030de5bc",
-      "status": "ai-verified"
-    },
-    "history.rejected": {
-      "text": "Voorstel geweigerd. De wand is nog leeg.",
-      "source": "fc650e9e",
-      "status": "ai-verified"
-    },
-    "history.undo": {
-      "text": "Ongedaan maken",
-      "source": "a8283ade",
       "status": "ai-verified"
     },
     "history.lesson": {
@@ -2243,18 +2078,13 @@
       "status": "ai-verified"
     },
     "assistant.title": {
-      "text": "Lunchen met een vriendin of overleggen op het werk?",
-      "source": "81a0ef38",
+      "text": "Hoe weet je computer welke agenda je bedoelt?",
+      "source": "e8f667d7",
       "status": "ai-verified"
     },
     "assistant.intro": {
       "text": "Deze fictieve berichten blijven op deze pagina. Er is geen agenda gekoppeld. Er wordt niets ingepland of verstuurd.",
       "source": "0ab2cf8a",
-      "status": "ai-verified"
-    },
-    "assistant.source": {
-      "text": "Binnenkomend bericht",
-      "source": "a5d66c6e",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -2267,24 +2097,9 @@
       "source": "5ce519dd",
       "status": "ai-verified"
     },
-    "assistant.study": {
-      "text": "Chat met een medestudent",
-      "source": "33a62c02",
-      "status": "ai-verified"
-    },
     "assistant.friendMessage": {
-      "text": "Heb je morgen rond half één zin om samen ergens te lunchen?",
-      "source": "d68abadd",
-      "status": "ai-verified"
-    },
-    "assistant.workMessage": {
-      "text": "Kunnen we morgen om 12.30 uur het budget bespreken?",
-      "source": "c3362526",
-      "status": "ai-verified"
-    },
-    "assistant.studyMessage": {
-      "text": "Zullen we morgen om 12.30 uur onze presentatie oefenen?",
-      "source": "8637e02b",
+      "text": "Zullen we morgen rond half één ergens gaan lunchen?",
+      "source": "8b5c2249",
       "status": "ai-verified"
     },
     "assistant.private": {
@@ -2297,11 +2112,6 @@
       "source": "b9de9b6e",
       "status": "ai-verified"
     },
-    "assistant.course": {
-      "text": "Studieagenda",
-      "source": "a4794c71",
-      "status": "ai-verified"
-    },
     "assistant.friendEarly": {
       "text": "Leuk! Tot morgen om half één.",
       "source": "898b12d2",
@@ -2312,134 +2122,14 @@
       "source": "d2707595",
       "status": "ai-verified"
     },
-    "assistant.workEarly": {
-      "text": "Dank je. Ik kan morgen om 12.30 uur bij het budgetoverleg zijn.",
-      "source": "57f05fd2",
-      "status": "ai-verified"
-    },
-    "assistant.workLate": {
-      "text": "Schikt het je om morgen om 13.00 uur het budget te bespreken?",
-      "source": "e640951a",
-      "status": "ai-verified"
-    },
-    "assistant.studyEarly": {
-      "text": "Laten we morgen om 12.30 uur oefenen. Ik neem de dia’s mee.",
-      "source": "39d77293",
-      "status": "ai-verified"
-    },
-    "assistant.studyLate": {
-      "text": "Kunnen we in plaats daarvan morgen om 13.00 uur oefenen?",
-      "source": "c1840c19",
-      "status": "ai-verified"
-    },
-    "assistant.shortEarly": {
-      "text": "Morgen om 12.30 uur?",
-      "source": "48442f33",
-      "status": "ai-verified"
-    },
-    "assistant.shortLate": {
-      "text": "Morgen om 13.00 uur?",
-      "source": "603a4df6",
-      "status": "ai-verified"
-    },
-    "assistant.case": {
-      "text": "Wat verandert er?",
-      "source": "84671649",
-      "status": "ai-verified"
-    },
-    "assistant.normal": {
-      "text": "Zoals voorgesteld",
-      "source": "5184aad4",
-      "status": "ai-verified"
-    },
-    "assistant.busy": {
-      "text": "Dubbele afspraak",
-      "source": "abd18083",
-      "status": "ai-verified"
-    },
-    "assistant.unclear": {
-      "text": "Onduidelijk tijdstip",
-      "source": "d6970d09",
-      "status": "ai-verified"
-    },
-    "assistant.changed": {
-      "text": "Nieuw tijdstip",
-      "source": "70231ba0",
-      "status": "ai-verified"
-    },
-    "assistant.wrong": {
-      "text": "Verkeerde agenda",
-      "source": "f06ebb22",
-      "status": "ai-verified"
-    },
-    "assistant.preference": {
-      "text": "Persoonlijke voorkeur",
-      "source": "c8da2beb",
-      "status": "ai-verified"
-    },
-    "assistant.missing": {
-      "text": "Toestemming ontbreekt",
-      "source": "8af29748",
-      "status": "ai-verified"
-    },
-    "assistant.normalHint": {
-      "text": "De assistent stelt op basis van het bericht een agenda voor. Beide tijden zijn vrij.",
-      "source": "076ca099",
-      "status": "ai-verified"
-    },
-    "assistant.busyHint": {
-      "text": "Om 12.30 uur ben je bezet. Je agenda’s delen alleen wanneer je bezet bent. De afspraakgegevens blijven privé.",
-      "source": "bdd09866",
-      "status": "ai-verified"
-    },
-    "assistant.unclearHint": {
-      "text": "De afzender zegt nu ‘rond lunchtijd’. Kies een tijd om voor te stellen. De afspraak blijft voorlopig.",
-      "source": "533c5b74",
-      "status": "ai-verified"
-    },
-    "assistant.changedHint": {
-      "text": "De afzender heeft de afspraak verplaatst naar 13.00 uur. Het eerdere voorstel vervalt.",
-      "source": "c040b1db",
-      "status": "ai-verified"
-    },
-    "assistant.wrongHint": {
-      "text": "De assistent koos de verkeerde agenda. Corrigeer die keuze voordat je verdergaat.",
-      "source": "d21ac861",
-      "status": "ai-verified"
-    },
-    "assistant.preferenceHint": {
-      "text": "Je geeft de voorkeur aan korte antwoorden en een later tijdstip. Je kunt beide voorstellen aanpassen.",
-      "source": "5d6e7eb8",
-      "status": "ai-verified"
-    },
     "assistant.missingHint": {
       "text": "De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.",
       "source": "184f1f66",
       "status": "ai-verified"
     },
-    "assistant.correct": {
-      "text": "Agendakeuze corrigeren",
-      "source": "3260177a",
-      "status": "ai-verified"
-    },
     "assistant.time": {
       "text": "Morgen",
       "source": "456a73bb",
-      "status": "ai-verified"
-    },
-    "assistant.tone": {
-      "text": "Antwoordstijl",
-      "source": "b6acf482",
-      "status": "ai-verified"
-    },
-    "assistant.usual": {
-      "text": "Gebruikelijke stijl",
-      "source": "88268806",
-      "status": "ai-verified"
-    },
-    "assistant.short": {
-      "text": "Kort",
-      "source": "ac40ae1e",
       "status": "ai-verified"
     },
     "assistant.draft": {
@@ -2710,6 +2400,106 @@
     "measure.regular": {
       "text": "Met de standaardlezer",
       "source": "bd8e44ec",
+      "status": "ai-verified"
+    },
+    "assistant.link": {
+      "text": "In dit ontwerp koppel je je telefoon aan je pc. Je kiest welke gesprekken de lokale assistent mag lezen. Alleen het gekozen bericht en de afzendergegevens gaan naar de pc. Toegang tot je agenda geef je apart.",
+      "source": "b8616873",
+      "status": "ai-verified"
+    },
+    "assistant.friendContext": {
+      "text": "Je beste vriendin nodigt je in een privéchat uit voor de lunch. Je antwoordt haar meestal kort. Daarom stelt de assistent een kort bericht in dezelfde chat voor.",
+      "source": "9dfe9a53",
+      "status": "ai-verified"
+    },
+    "assistant.free": {
+      "text": "Morgen om 12.30 uur ben je vrij. Bedoel je met ‘rond half één’ 12.30 uur of stel je liever 13.00 uur voor?",
+      "source": "cd3d52c4",
+      "status": "ai-verified"
+    },
+    "assistant.mail": {
+      "text": "Kunnen we morgen om 10.00 uur het budget bespreken? Als je dan niet kunt, schikt 10.30 of 11.00 uur mij ook.",
+      "source": "d3b5c0e6",
+      "status": "ai-verified"
+    },
+    "assistant.workContext": {
+      "text": "Een collega mailt je op je werkadres over het budget. Met jouw toestemming bekijkt de assistent je werkagenda en zet een antwoord op die e-mail klaar.",
+      "source": "3c8e9e9a",
+      "status": "ai-verified"
+    },
+    "assistant.busyBlock": {
+      "text": "10.00 uur · Bezet tot 10.30 uur",
+      "source": "3c328128",
+      "status": "ai-verified"
+    },
+    "assistant.separation": {
+      "text": "Je privéagenda mag alleen laten zien wanneer je bezet bent. Het overleg kan om 10.30 of 11.00 uur beginnen. Je werkgever en je collega zien niet wat je om 10.00 uur doet.",
+      "source": "bbe1b0b6",
+      "status": "ai-verified"
+    },
+    "assistant.mailEarly": {
+      "text": "Dank voor je bericht. Morgen om 10.30 uur kan ik bij het budgetoverleg zijn.",
+      "source": "e676b090",
+      "status": "ai-verified"
+    },
+    "assistant.mailLate": {
+      "text": "Dank voor je bericht. Morgen om 11.00 uur kan ik bij het budgetoverleg zijn.",
+      "source": "72aefac2",
+      "status": "ai-verified"
+    },
+    "assistant.save": {
+      "text": "Alleen in de agenda zetten",
+      "source": "131b1ced",
+      "status": "ai-verified"
+    },
+    "assistant.saved": {
+      "text": "Simulatie voltooid. Voorlopige afspraak opgeslagen. Geen antwoord verstuurd.",
+      "source": "49bf6bfd",
+      "status": "ai-verified"
+    },
+    "assistant.noAccess": {
+      "text": "Wat als je geen toegang tot je agenda geeft?",
+      "source": "7aa21e02",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Wie bepaalt wat er morgen weer opengaat?",
+      "source": "bcfd683a",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Je hebt in een artikel precies de passage gevonden die je zocht. Vind je die na een telefoontje weer terug?",
+      "source": "cd89c6de",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "De bestandsnaam onthouden",
+      "source": "34b7a513",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "Op de opdrachtregel kun je een document openen door de naam te typen. Maar wat als je alleen de redenering nog weet?",
+      "source": "30db700f",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "De pagina herkennen",
+      "source": "490b0a0e",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Met de muis zet je twee vensters naast elkaar. Op je telefoon veeg je door dezelfde pagina’s. Waarom je hier stopte, zie je daar niet aan.",
+      "source": "a44d98cc",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "De vraag terugvinden",
+      "source": "4c615a7a",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Een gedeelde link brengt je terug bij het artikel. Kan een lokale assistent ook je kanttekening terughalen zonder je vraag te delen met de mensen die de link stuurden?",
+      "source": "1ba22716",
       "status": "ai-verified"
     }
   }

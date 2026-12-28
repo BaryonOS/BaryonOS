@@ -1,73 +1,61 @@
 (() => {
   "use strict";
-  const get = name => document.getElementById("assistant-" + name);
-  const source = get("source"), scenario = get("case");
-  const calendar = get("calendar"), correct = get("correct");
-  const time = get("time"), tone = get("tone");
-  const status = get("status"), confirm = get("confirm"), decline = get("decline");
+  for (const article of document.querySelectorAll("#assistant article")) {
+    const get = name => article.querySelector("[data-" + name + "]");
+    const times = article.querySelectorAll("[data-time]");
+    const draft = get("draft"), status = get("status"), confirm = get("confirm");
+    const save = get("save"), decline = get("decline"), reset = get("reset");
+    // A personal edit for one time must not silently follow a different time.
+    const edits = new Map();
 
-  const draft = get("draft"), review = get("review");
+    function suggest() {
+      const time = article.querySelector("[data-time]:checked");
+      draft.value = edits.get(time) ?? time.dataset.reply;
+      get("suggestion").textContent = draft.value;
+      confirm.disabled = !draft.value.trim();
+    }
 
-  function updateDraft() {
-    const replies = tone.value === "short" ? tone : source;
-    draft.value = review.hidden ? "" : replies.selectedOptions[0].dataset[time.value];
-    get("suggestion").textContent = draft.value;
-    confirm.disabled = !draft.value.trim();
+    function start() {
+      edits.clear();
+      status.dataset.state = "pending";
+      status.textContent = "";
+      times[0].checked = true;
+      for (const time of times) time.disabled = false;
+      draft.readOnly = save.disabled = decline.disabled = false;
+      reset.hidden = true;
+      suggest();
+    }
+
+    function finish(state) {
+      if (status.dataset.state !== "pending") return;
+      if (state === "sent" && !draft.value.trim()) return;
+      edits.clear();
+      if (state !== "sent") draft.value = "";
+      get("suggestion").textContent = "";
+      for (const time of times) time.disabled = true;
+      draft.readOnly = confirm.disabled = save.disabled = decline.disabled = true;
+      status.dataset.state = state;
+      const time = article.querySelector("[data-time]:checked");
+      status.textContent = (state === "declined" ? "" : time.value + " · ") + status.dataset[state];
+      reset.hidden = false;
+      reset.focus();
+    }
+
+    for (const time of times) time.onchange = suggest;
+    draft.oninput = () => {
+      edits.set(article.querySelector("[data-time]:checked"), draft.value);
+      get("suggestion").textContent = "";
+      confirm.disabled = !draft.value.trim();
+    };
+    confirm.onclick = () => finish("sent");
+    save.onclick = () => finish("saved");
+    decline.onclick = () => finish("declined");
+    reset.onclick = () => {
+      start();
+      times[0].focus();
+    };
+    start();
+    get("preview").hidden = true;
+    get("review").hidden = false;
   }
-
-  function propose() {
-    const kind = scenario.value;
-    const wrong = kind === "wrong";
-    const fallback = source.value === "work" ? "friend" : "work";
-    calendar.textContent = calendar.dataset[wrong ? fallback : source.value];
-    get("message").textContent = source.selectedOptions[0].dataset.message;
-    get("hint").textContent = scenario.selectedOptions[0].dataset.hint;
-    correct.hidden = !wrong;
-    review.hidden = wrong || kind === "missing";
-
-    const lateOnly = kind === "busy" || kind === "changed";
-    time.options[0].disabled = lateOnly;
-    time.value = lateOnly || kind === "preference" ? "late" : "early";
-    tone.options[0].disabled = kind === "unclear";
-    tone.value = kind === "unclear" || kind === "preference" ? "short" : "normal";
-    updateDraft();
-
-    status.dataset.state = "pending";
-    status.textContent = "";
-    time.disabled = tone.disabled = draft.disabled = decline.disabled = review.hidden;
-    draft.readOnly = false;
-  }
-
-  function finish(state) {
-    if (review.hidden || status.dataset.state !== "pending") return;
-    if (state === "sent" && !draft.value.trim()) return;
-    if (state === "declined") draft.value = "";
-    draft.readOnly = true;
-    status.dataset.state = state;
-    status.textContent = status.dataset[state];
-    time.disabled = tone.disabled = confirm.disabled = decline.disabled = true;
-    get("reset").focus();
-  }
-
-  draft.oninput = () => {
-    get("suggestion").textContent = "";
-    confirm.disabled = !draft.value.trim();
-  };
-  source.onchange = scenario.onchange = propose;
-  time.onchange = tone.onchange = updateDraft;
-  correct.onclick = () => {
-    scenario.value = "normal";
-    propose();
-    time.focus();
-  };
-  confirm.onclick = () => finish("sent");
-  decline.onclick = () => finish("declined");
-  get("reset").onclick = () => {
-    source.value = "friend";
-    scenario.value = "normal";
-    propose();
-    source.focus();
-  };
-  propose();
-  get("interactive").hidden = false;
 })();

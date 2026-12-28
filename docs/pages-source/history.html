@@ -6,53 +6,32 @@
 <p>${history.intro}</p>
 </header>
 <div class="history-panel">
-<label id="history-picker" hidden>${history.method}
-<select id="history-mode" autocomplete="off">
-<option value="command">${history.command}</option>
-<option value="desktop">${history.desktop}</option>
-<option value="touch">${history.touch}</option>
-<option value="spatial">${history.spatial}</option>
-<option value="assist">${history.assist}</option>
-</select></label>
-<div data-method="command">
+<ol class="history-path" data-p>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="14" y="12" width="132" height="66" rx="6"/>
+<path d="m27 30 7 6-7 6m14 0h18"/></svg>
 <h3>${history.command}</h3>
 <p>${history.commandHint}</p>
-<div hidden>
-<code>&gt; hang dunes.jpg</code>
-<button type="button" class="btn" id="history-run">${history.run}</button>
-</div></div>
-<div data-method="desktop">
+</li>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="6" y="10" width="74" height="70" rx="6"/>
+<rect x="86" y="10" width="58" height="70" rx="6"/>
+<path d="M6 24h74m6 0h58M20 39h40m-40 9h30m48-9h30m-30 9h24"/>
+<path class="ink" d="m44 57 19 6-9 3-4 9Z"/></svg>
 <h3>${history.desktop}</h3>
 <p>${history.desktopHint}</p>
-<div hidden>
-<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">${history.select}</button>
-<button type="button" class="btn" id="history-place">${history.place}</button>
-</div></div>
-<div data-method="touch">
-<h3>${history.touch}</h3>
-<p>${history.touchHint}</p>
-<div hidden>
-<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">${history.tap}</button>
-</div></div>
-<div data-method="spatial">
-<h3>${history.spatial}</h3>
-<p>${history.spatialHint}</p>
-<div hidden>
-<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">${history.front}</button>
-<button type="button" class="btn" id="history-pin">${history.pin}</button>
-</div></div>
-<div data-method="assist">
+</li>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="14" y="10" width="84" height="70" rx="6"/>
+<path d="M26 26h54M26 36h41M26 56h55M26 66h31"/>
+<path class="ink" d="M26 46h50m6 0h25m-2-9h41v28h-41Z"/></svg>
 <h3>${history.assist}</h3>
 <p>${history.assistHint}</p>
-<div hidden>
-<button type="button" class="btn" id="history-accept">${history.accept}</button>
-<button type="button" class="btn soft" id="history-reject">${history.reject}</button>
-</div></div>
-<div id="history-output" hidden>
-<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
-<p id="history-status" role="status" data-ready="${history.ready}" data-selected="${history.selected}" data-placed="${history.placed}" data-rejected="${history.rejected}"></p>
-<button type="button" class="btn soft" id="history-undo">${history.undo}</button>
-</div>
+</li>
+</ol>
 <p>${history.lesson}</p>
 <p>${history.horizons}</p>
 <ul>

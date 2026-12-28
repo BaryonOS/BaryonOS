@@ -29,10 +29,10 @@
   <title>De toekomst van de pc · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=10">
+  <link rel="stylesheet" href="/assets/site-4.css?v=11">
   <link rel="stylesheet" href="/assets/day.css?v=e8eda031">
-  <link rel="stylesheet" href="/assets/history.css?v=83c801a7">
-  <link rel="stylesheet" href="/assets/assistant.css?v=4dc2209e">
+  <link rel="stylesheet" href="/assets/history.css?v=c59573ac">
+  <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
   <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
   <link rel="stylesheet" href="/assets/gravity.css?v=78596531">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"De toekomst van de pc","item":"https://baryonos.org/nl/docs/future/"}],"inLanguage":"nl"}</script>
@@ -86,9 +86,9 @@
 <ol role="list">
 <li><a href="/nl/autoference/#adaptive"><time datetime="07:30">07:30</time>Grotere tekst behouden bij het uitproberen van een instelling<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="#resume" data-activity="thesis"><time datetime="08:00">08:00</time>Verdergaan met je scriptie waar je was gebleven<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
-<li><a href="#assistant" data-source="work"><time datetime="09:30">09:30</time>Een vergaderverzoek van een collega bekijken<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant-work"><time datetime="09:30">09:30</time>Een vergaderverzoek van een collega bekijken<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="#gravity"><time datetime="11:00">11:00</time>Een keukenofferte vergelijken met het gezinsbudget<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
-<li><a href="#assistant" data-source="friend"><time datetime="12:30">12:30</time>Een tijd voorstellen om met een vriend te lunchen<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant-friend"><time datetime="12:30">12:30</time>Een tijd voorstellen om met een vriend te lunchen<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="/nl/docs/byuf/#project"><time datetime="14:00">14:00</time>Van een schoolverslag twee dia’s maken<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="/nl/docs/organisations/#org-demo"><time datetime="16:30">16:30</time>De studio voorbereiden op morgen terwijl het netwerk uitgevallen is<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="/nl/docs/privacy/#xray"><time datetime="18:00">18:00</time>Controleren wie een vakantiefoto van het gezin kan zien<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
@@ -98,6 +98,7 @@
 </div>
 </nav>
 <section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">
+<button type="button" class="spark blue" data-spark="1"><span class="sr">Blauw lichtpunt</span></button>
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-local-reply">Wat verlaat je apparaat?</h2>
@@ -113,57 +114,36 @@
 <div class="wrap">
 <header class="say mid">
 <p class="label plan">Een korte geschiedenis van interactie</p>
-<h2 id="history-title">Vijf manieren om één foto op te hangen</h2>
-<p>Hang de duinfoto aan een kleine tentoonstellingswand. Kies een andere methode om opnieuw te beginnen. Deze schetsen laten ideeën uit verschillende tijden zien. Het zijn geen replica’s of werkende functies van Baryon OS.</p>
+<h2 id="history-title">Wie bepaalt wat er morgen weer opengaat?</h2>
+<p>Je hebt in een artikel precies de passage gevonden die je zocht. Vind je die na een telefoontje weer terug?</p>
 </header>
 <div class="history-panel">
-<label id="history-picker" hidden>Hoe zou je het doen?
-<select id="history-mode" autocomplete="off">
-<option value="command">Opdrachtregel</option>
-<option value="desktop">Vensters op het bureaublad</option>
-<option value="touch">Aanraakscherm</option>
-<option value="spatial">Lagen en diepte</option>
-<option value="assist">Lokaal voorstel</option>
-</select></label>
-<div data-method="command">
-<h3>Opdrachtregel</h3>
-<p>In een terminal moet je soms een opdracht en een bestandsnaam uit je hoofd kennen. Hier zie je een verzonnen voorbeeld.</p>
-<div hidden>
-<code>&gt; hang dunes.jpg</code>
-<button type="button" class="btn" id="history-run">Voorbeeld uitvoeren</button>
-</div></div>
-<div data-method="desktop">
-<h3>Vensters op het bureaublad</h3>
-<p>Grafische bureaubladen maakten vertrouwde voorwerpen zichtbaar in vensters. Selecteer de ingelijste foto en kies daarna waar die moet komen.</p>
-<div hidden>
-<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Duinfoto selecteren</button>
-<button type="button" class="btn" id="history-place">Aan de wand hangen</button>
-</div></div>
-<div data-method="touch">
-<h3>Aanraakscherm</h3>
-<p>Een vlak ontwerp kan meer ruimte laten voor de afbeelding. Zie je waar je moet tikken? Hier voeg je de foto met één tik toe.</p>
-<div hidden>
-<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Duinfoto toevoegen</button>
-</div></div>
-<div data-method="spatial">
-<h3>Lagen en diepte</h3>
-<p>Overlappende voorwerpen suggereren diepte, maar kunnen verbergen wat je nodig hebt. Haal de foto naar voren voordat je die vastprikt.</p>
-<div hidden>
-<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Helemaal naar voren halen</button>
-<button type="button" class="btn" id="history-pin">Aan de wand prikken</button>
-</div></div>
-<div data-method="assist">
-<h3>Lokaal voorstel</h3>
-<p>Stel dat je een lokale assistent toestemming geeft om met deze tentoonstelling te werken. Die stelt de duinfoto voor omdat je die net hebt ingelijst. Alleen jij kunt de wijziging goedkeuren.</p>
-<div hidden>
-<button type="button" class="btn" id="history-accept">Voorstel accepteren</button>
-<button type="button" class="btn soft" id="history-reject">Weigeren</button>
-</div></div>
-<div id="history-output" hidden>
-<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
-<p id="history-status" role="status" data-ready="De wand is leeg." data-selected="Foto geselecteerd. De wand is nog leeg." data-placed="De duinfoto hangt aan de wand." data-rejected="Voorstel geweigerd. De wand is nog leeg."></p>
-<button type="button" class="btn soft" id="history-undo">Ongedaan maken</button>
-</div>
+<ol class="history-path" data-p>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="14" y="12" width="132" height="66" rx="6"/>
+<path d="m27 30 7 6-7 6m14 0h18"/></svg>
+<h3>De bestandsnaam onthouden</h3>
+<p>Op de opdrachtregel kun je een document openen door de naam te typen. Maar wat als je alleen de redenering nog weet?</p>
+</li>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="6" y="10" width="74" height="70" rx="6"/>
+<rect x="86" y="10" width="58" height="70" rx="6"/>
+<path d="M6 24h74m6 0h58M20 39h40m-40 9h30m48-9h30m-30 9h24"/>
+<path class="ink" d="m44 57 19 6-9 3-4 9Z"/></svg>
+<h3>De pagina herkennen</h3>
+<p>Met de muis zet je twee vensters naast elkaar. Op je telefoon veeg je door dezelfde pagina’s. Waarom je hier stopte, zie je daar niet aan.</p>
+</li>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="14" y="10" width="84" height="70" rx="6"/>
+<path d="M26 26h54M26 36h41M26 56h55M26 66h31"/>
+<path class="ink" d="M26 46h50m6 0h25m-2-9h41v28h-41Z"/></svg>
+<h3>De vraag terugvinden</h3>
+<p>Een gedeelde link brengt je terug bij het artikel. Kan een lokale assistent ook je kanttekening terughalen zonder je vraag te delen met de mensen die de link stuurden?</p>
+</li>
+</ol>
 <p>Nieuwe methoden bestaan vaak naast oudere. Het blijft belangrijk dat je ziet wat je kunt doen, het resultaat kunt voorspellen en terug kunt. De onderzoeken hieronder droegen bij aan drie mogelijke richtingen voor Baryon OS.</p>
 <p>Deze jaartallen geven aan hoe ver het onderzoek vooruitkijkt. Het zijn geen releasedatums.</p>
 <ul>
@@ -179,83 +159,70 @@
 <div class="wrap">
 <header class="say mid">
 <p class="label plan">Lokale assistent · Ontwerpvoorstel</p>
-<h2 id="assistant-title">Lunchen met een vriendin of overleggen op het werk?</h2>
+<h2 id="assistant-title">Hoe weet je computer welke agenda je bedoelt?</h2>
 <p>Deze fictieve berichten blijven op deze pagina. Er is geen agenda gekoppeld. Er wordt niets ingepland of verstuurd.</p>
 </header>
 <div class="assistant-panel">
-<div id="assistant-interactive" hidden>
-<div class="assistant-options">
-<label>Binnenkomend bericht
-<select id="assistant-source" autocomplete="off">
-<option value="friend" data-message="Heb je morgen rond half één zin om samen ergens te lunchen?" data-early="Leuk! Tot morgen om half één." data-late="Gezellig, samen lunchen! Zullen we morgen om één uur afspreken?">Telefoonbericht van een vriendin</option>
-<option value="work" data-message="Kunnen we morgen om 12.30 uur het budget bespreken?" data-early="Dank je. Ik kan morgen om 12.30 uur bij het budgetoverleg zijn." data-late="Schikt het je om morgen om 13.00 uur het budget te bespreken?">E-mail van een collega</option>
-<option value="study" data-message="Zullen we morgen om 12.30 uur onze presentatie oefenen?" data-early="Laten we morgen om 12.30 uur oefenen. Ik neem de dia’s mee." data-late="Kunnen we in plaats daarvan morgen om 13.00 uur oefenen?">Chat met een medestudent</option>
-</select></label>
-<label>Wat verandert er?
-<select id="assistant-case" autocomplete="off">
-<option value="normal" data-hint="De assistent stelt op basis van het bericht een agenda voor. Beide tijden zijn vrij.">Zoals voorgesteld</option>
-<option value="busy" data-hint="Om 12.30 uur ben je bezet. Je agenda’s delen alleen wanneer je bezet bent. De afspraakgegevens blijven privé.">Dubbele afspraak</option>
-<option value="unclear" data-hint="De afzender zegt nu ‘rond lunchtijd’. Kies een tijd om voor te stellen. De afspraak blijft voorlopig.">Onduidelijk tijdstip</option>
-<option value="changed" data-hint="De afzender heeft de afspraak verplaatst naar 13.00 uur. Het eerdere voorstel vervalt.">Nieuw tijdstip</option>
-<option value="wrong" data-hint="De assistent koos de verkeerde agenda. Corrigeer die keuze voordat je verdergaat.">Verkeerde agenda</option>
-<option value="preference" data-hint="Je geeft de voorkeur aan korte antwoorden en een later tijdstip. Je kunt beide voorstellen aanpassen.">Persoonlijke voorkeur</option>
-<option value="missing" data-hint="De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.">Toestemming ontbreekt</option>
-</select></label>
+<p>In dit ontwerp koppel je je telefoon aan je pc. Je kiest welke gesprekken de lokale assistent mag lezen. Alleen het gekozen bericht en de afzendergegevens gaan naar de pc. Toegang tot je agenda geef je apart.</p>
+<article id="assistant-friend" tabindex="-1" aria-labelledby="assistant-friend-title">
+<h3 id="assistant-friend-title">Telefoonbericht van een vriendin</h3>
+<blockquote>Zullen we morgen rond half één ergens gaan lunchen?</blockquote>
+<p>Je beste vriendin nodigt je in een privéchat uit voor de lunch. Je antwoordt haar meestal kort. Daarom stelt de assistent een kort bericht in dezelfde chat voor.</p>
+<div class="assistant-check">
+<h4>Privéagenda</h4>
+<p>Morgen om 12.30 uur ben je vrij. Bedoel je met ‘rond half één’ 12.30 uur of stel je liever 13.00 uur voor?</p>
 </div>
-<blockquote id="assistant-message"></blockquote>
-<div role="status" aria-atomic="true">
-<p id="assistant-calendar" data-friend="Privéagenda" data-work="Werkagenda" data-study="Studieagenda"></p>
-<p id="assistant-hint"></p>
-</div>
-<button type="button" class="btn" id="assistant-correct" hidden>Agendakeuze corrigeren</button>
-<div id="assistant-review">
-<div class="assistant-options">
-<label>Morgen
-<select id="assistant-time" autocomplete="off">
-<option value="early">12:30</option>
-<option value="late">13:00</option>
-</select></label>
-<label>Antwoordstijl
-<select id="assistant-tone" autocomplete="off">
-<option value="normal">Gebruikelijke stijl</option>
-<option value="short" data-early="Morgen om 12.30 uur?" data-late="Morgen om 13.00 uur?">Kort</option>
-</select></label>
-</div>
-<h3><label for="assistant-draft">Voorgesteld antwoord</label></h3>
-<textarea id="assistant-draft" rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-consent"></textarea>
-<span class="sr" id="assistant-suggestion" aria-live="polite" aria-atomic="true"></span>
-<p id="assistant-consent">Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.</p>
+<p data-preview><b>Voorgesteld antwoord</b> · Leuk! Tot morgen om half één.</p>
+<div data-review hidden>
+<fieldset>
+<legend>Morgen · Privéagenda</legend>
+<label><input type="radio" name="assistant-friend" data-time data-reply="Leuk! Tot morgen om half één." value="12:30" checked autocomplete="off">12:30</label>
+<label><input type="radio" name="assistant-friend" data-time data-reply="Gezellig, samen lunchen! Zullen we morgen om één uur afspreken?" value="13:00" autocomplete="off">13:00</label>
+</fieldset>
+<label>Voorgesteld antwoord
+<textarea data-draft rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-friend-consent"></textarea></label>
+<span class="sr" data-suggestion aria-live="polite" aria-atomic="true"></span>
+<p id="assistant-friend-consent">Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.</p>
 <div class="row">
-<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Inplannen en antwoorden simuleren</button>
-<button type="button" class="btn soft" id="assistant-decline">Afwijzen</button>
+<button type="button" class="btn" data-confirm aria-describedby="assistant-friend-consent">Inplannen en antwoorden simuleren</button>
+<button type="button" class="btn soft" data-save>Alleen in de agenda zetten</button>
+<button type="button" class="btn soft" data-decline>Afwijzen</button>
 </div>
+<p data-status role="status" aria-atomic="true" data-sent="Simulatie voltooid. In de gekozen agenda staat een voorlopige afspraak en de afzender krijgt het antwoord hierboven." data-saved="Simulatie voltooid. Voorlopige afspraak opgeslagen. Geen antwoord verstuurd." data-declined="Voorstel afgewezen. Geen afspraak of antwoord."></p>
+<button type="button" class="btn soft" data-reset hidden>Opnieuw proberen</button>
 </div>
-<p id="assistant-status" role="status" data-sent="Simulatie voltooid. In de gekozen agenda staat een voorlopige afspraak en de afzender krijgt het antwoord hierboven." data-declined="Voorstel afgewezen. Geen afspraak of antwoord."></p>
-<button type="button" class="btn soft" id="assistant-reset">Opnieuw proberen</button>
+</article>
+<article id="assistant-work" tabindex="-1" aria-labelledby="assistant-work-title">
+<h3 id="assistant-work-title">E-mail van een collega</h3>
+<blockquote>Kunnen we morgen om 10.00 uur het budget bespreken? Als je dan niet kunt, schikt 10.30 of 11.00 uur mij ook.</blockquote>
+<p>Een collega mailt je op je werkadres over het budget. Met jouw toestemming bekijkt de assistent je werkagenda en zet een antwoord op die e-mail klaar.</p>
+<div class="assistant-check">
+<h4>Werkagenda</h4>
+<p><strong>10.00 uur · Bezet tot 10.30 uur</strong></p>
+<p>Je privéagenda mag alleen laten zien wanneer je bezet bent. Het overleg kan om 10.30 of 11.00 uur beginnen. Je werkgever en je collega zien niet wat je om 10.00 uur doet.</p>
 </div>
-<noscript>
-<article>
-<h3>Telefoonbericht van een vriendin</h3>
-<blockquote>Heb je morgen rond half één zin om samen ergens te lunchen?</blockquote>
-<p>Privéagenda</p>
-<p>Leuk! Tot morgen om half één.</p>
+<p data-preview><b>Voorgesteld antwoord</b> · Dank voor je bericht. Morgen om 10.30 uur kan ik bij het budgetoverleg zijn.</p>
+<div data-review hidden>
+<fieldset>
+<legend>Morgen · Werkagenda</legend>
+<label><input type="radio" name="assistant-work" data-time data-reply="Dank voor je bericht. Morgen om 10.30 uur kan ik bij het budgetoverleg zijn." value="10:30" checked autocomplete="off">10:30</label>
+<label><input type="radio" name="assistant-work" data-time data-reply="Dank voor je bericht. Morgen om 11.00 uur kan ik bij het budgetoverleg zijn." value="11:00" autocomplete="off">11:00</label>
+</fieldset>
+<label>Voorgesteld antwoord
+<textarea data-draft rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-work-consent"></textarea></label>
+<span class="sr" data-suggestion aria-live="polite" aria-atomic="true"></span>
+<p id="assistant-work-consent">Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.</p>
+<div class="row">
+<button type="button" class="btn" data-confirm aria-describedby="assistant-work-consent">Inplannen en antwoorden simuleren</button>
+<button type="button" class="btn soft" data-save>Alleen in de agenda zetten</button>
+<button type="button" class="btn soft" data-decline>Afwijzen</button>
+</div>
+<p data-status role="status" aria-atomic="true" data-sent="Simulatie voltooid. In de gekozen agenda staat een voorlopige afspraak en de afzender krijgt het antwoord hierboven." data-saved="Simulatie voltooid. Voorlopige afspraak opgeslagen. Geen antwoord verstuurd." data-declined="Voorstel afgewezen. Geen afspraak of antwoord."></p>
+<button type="button" class="btn soft" data-reset hidden>Opnieuw proberen</button>
+</div>
 </article>
-<article>
-<h3>E-mail van een collega</h3>
-<blockquote>Kunnen we morgen om 12.30 uur het budget bespreken?</blockquote>
-<p>Werkagenda</p>
-<p>Dank je. Ik kan morgen om 12.30 uur bij het budgetoverleg zijn.</p>
-</article>
-<article>
-<h3>Chat met een medestudent</h3>
-<blockquote>Zullen we morgen om 12.30 uur onze presentatie oefenen?</blockquote>
-<p>Studieagenda</p>
-<p>Laten we morgen om 12.30 uur oefenen. Ik neem de dia’s mee.</p>
-</article>
-<p>Om 12.30 uur ben je bezet. Je agenda’s delen alleen wanneer je bezet bent. De afspraakgegevens blijven privé.</p>
+<h3>Wat als je geen toegang tot je agenda geeft?</h3>
 <p>De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.</p>
-<p>Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.</p>
-</noscript>
 </div>
 </div>
 </section>
@@ -505,155 +472,11 @@
 <div>
 <p>Moran is helemaal gelezen, van de andere onderzoeken de gepubliceerde samenvatting. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf">Het rapport achter deze pagina</a> is besproken door twee AI-taalmodellen, onder leiding van de projecteigenaar. Dat ze het eens zijn, is geen bewijs. Twee van de onderzoeken komen uit <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/CONSUMER-VALUE-2026-10-28.md">een eerder marktonderzoek</a>.</p>
 <p><a href="/nl/docs/research/#rejected">Welke ideeën we verwierpen</a></p></div></details></div></section>
-<details class="examples">
-<summary class="wrap">Bekijk de ontwerpvoorbeelden en toekomstscenario’s · 2031, 2036, 2051</summary>
-<section id="example-2031" class="chap wide" aria-labelledby="h-y2031">
-<div class="wrap">
-<header class="say mid">
-<p class="year">2031</p>
-<h2 id="h-y2031">Eerst het voorstel</h2>
-<p>Voor je tentoonstelling heeft de computer vier foto’s klaargehangen. <span class="needs">Tik op een foto om hem erbij te hangen of weg te halen.</span></p></header>
-<div class="hall" id="hall">
-<ul class="wall">
-<li>
-<button type="button" class="art" data-photo="5" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-5.webp" alt="Duinen" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="2" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-2.webp" alt="Branding" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="6" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-6.webp" alt="Heuvels in de mist" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="7" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-7.webp" alt="Pier bij zonsondergang" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="3" aria-pressed="false"><i class="lamp"></i>
-<img src="/assets/foto-3.webp" alt="Noorderlicht" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="1" aria-pressed="false"><i class="lamp"></i>
-<img src="/assets/foto-1.webp" alt="Zwart gat" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="4" aria-pressed="false"><i class="lamp"></i>
-<img src="/assets/foto-4.webp" alt="Dorp op de heuvel" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="8" aria-pressed="false" disabled><i class="lamp"></i>
-<img src="/assets/foto-8.webp" alt="Huis aan het water" width="420" height="280" loading="lazy" decoding="async"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></button></li></ul></div>
-<p class="why" hidden><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>De eerste hangt er omdat je hem net zelf koos. <button type="button" id="forget-photo">Vergeet dat</button></p>
-<div class="under">
-<div class="row">
-<button type="button" class="btn" id="album">Zo ophangen</button>
-<button type="button" class="btn soft" id="clear">Geen van deze</button>
-<p id="album-said" role="status" class="res">Vier foto’s staan klaar.</p></div>
-<p class="label plan">Ontwerp met een bedacht voorbeeld</p>
-<details class="fold sure">
-<summary>Hoe zeker is dit?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Onderzoek steunt</b>Eerst zelf nadenken hielp tegen fout advies, maar niet bij elke taak (<a href="https://doi.org/10.1145/3449287">Buçinca e.a., 2021</a>).</p>
-<p class="k may"><b>Wij verwachten</b>De computer stelt voor, jij past aan.</p>
-<p class="k dot"><b>Wij kiezen</b>Iets kleins dat terug kan, gebeurt meteen. Iets groots of blijvends, en nieuwe toegang, zie je eerst.</p>
-<p>Vrij zeker over de richting, minder over de stijl.</p></div></details></div></div></section>
-
-<section id="example-2036" class="chap" aria-labelledby="h-y2036">
-<div class="wrap duo flip">
-<header class="say">
-<p class="year">2036</p>
-<h2 id="h-y2036">Alles bij elkaar op één tafel</h2>
-<p>Je werkt aan een tentoonstelling. Wie mag er meekijken? Kies iemand en bekijk wat diegene ziet. Iedereen ziet alleen het eigen deel.</p>
-<div class="seg col" role="group" aria-label="Wie er kijkt">
-<label><input type="radio" name="who" value="you" checked><span>Jij</span></label>
-<label><input type="radio" name="who" value="printer"><span>De drukker</span></label>
-<label><input type="radio" name="who" value="builder"><span>De timmerman</span></label>
-<label><input type="radio" name="who" value="guest"><span>Een bezoeker</span></label></div>
-<p class="label plan">Ontwerp met een bedacht voorbeeld</p>
-<details class="fold sure">
-<summary>Hoe zeker is dit?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Onderzoek steunt</b>Een computer die programma’s per bezigheid groepeert, is gebouwd en geprobeerd (<a href="https://doi.org/10.1145/1124772.1124805">Bardram e.a., 2006</a>). Het was een testsysteem.</p>
-<p class="k may"><b>Wij verwachten</b>Je wisselt van apparaat en alles is er nog.</p>
-<p class="k dot"><b>Wij kiezen</b>Mappen, vensters en de taakbalk blijven.</p>
-<p>Redelijk zeker over samenwerken. Onzeker of makers van software meedoen.</p></div></details></header>
-<div class="table">
-<ul>
-<li class="th-photo"><span class="top3">
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Foto’s</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>kan er niet bij</span></span></li>
-<li class="th-plan"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span><b>Plattegrond</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>kan er niet bij</span></span></li>
-<li class="th-captions"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span><b>Bijschriften</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>kan er niet bij</span></span></li>
-<li class="th-rota"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span><b>Planning</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>kan er niet bij</span></span></li>
-<li class="th-private"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span><b>Privéarchief</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>kan er niet bij</span></span></li></ul></div></div></section>
-
-<section id="example-2051" class="chap wide" aria-labelledby="h-y2051">
-<div class="wrap">
-<header class="say mid">
-<p class="year">2051</p>
-<h2 id="h-y2051">Hulp op jouw voorwaarden</h2>
-<p>Je laat je familie foto’s zien. Hoeveel wil je aan de computer overlaten? Dat bepaal je zelf.</p>
-<div class="seg" role="group" aria-label="Waar ben je">
-<label><input type="radio" name="where" value="home"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Thuis</span></label>
-<label><input type="radio" name="where" value="away"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-volume"/></svg>Onderweg</span></label>
-<label><input type="radio" name="where" value="hall" checked><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Op het feest</span></label></div></header>
-<div class="hall big" id="light51">
-<div class="cast">
-<img class="mine" src="/assets/foto-5.webp" alt="Jouw foto, als licht op de muur" width="420" height="280" loading="lazy"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
-<p class="note glass"><span class="sr">Alleen jij ziet: </span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><span id="then">Hierna: branding</span></p></div>
-<div class="under">
-<fieldset class="help"><legend>Hoeveel hulp?</legend>
-<label><input type="radio" name="help" value="0"><span>Ik doe het zelf</span></label>
-<label><input type="radio" name="help" value="1" checked><span>Stelt voor</span></label>
-<label><input type="radio" name="help" value="2"><span>Gaat drie foto’s verder</span></label></fieldset>
-<div class="row">
-<button type="button" class="btn soft" id="next">Volgende foto</button>
-<p class="res" role="status" id="help-said">De volgende foto staat klaar. Jij zegt wanneer.</p></div>
-<p class="label plan">Bedacht voorbeeld. Dit bestaat nog niet</p>
-<details class="fold sure">
-<summary>Hoe zeker is dit?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Onderzoek steunt</b>Signalen bij de pols zijn nu al te meten (<a href="https://doi.org/10.1038/s41586-025-09255-w">Kaifosh e.a., 2025</a>). De maker van de polsband deed dit onderzoek zelf.</p>
-<p class="k may"><b>Wij verwachten</b>Schermen, brillen, licht en gebaren naast elkaar. Welke blijven, weten we niet.</p>
-<p class="k dot"><b>Wij kiezen</b>Het moet werken met toetsenbord, aanraken of spraak. Een bril of polsband beloven we niet.</p>
-<p>Matig zeker dat mensen deze controle nodig hebben. Nauwelijks zeker over apparaten.</p></div></details></div></div></section>
-
-
-</details>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Hierna</p>
 <a class="go1" href="/nl/docs/research/">
 <h2 id="h-next">Hoe we dit weten, en wat we niet weten</h2><span>Vijf vragen, en wat de antwoorden veranderden.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<script type="application/json" id="say">{
-"forgot": "Vergeten. De gewone vier staan klaar.",
-"forgotkept": "Vergeten. Wat je zelf hebt opgehangen, blijft zo.",
-"photos": [
-"Zwart gat",
-"Branding",
-"Noorderlicht",
-"Dorp op de heuvel",
-"Duinen",
-"Heuvels in de mist",
-"Pier bij zonsondergang",
-"Huis aan het water"
-],
-"many": "{n} foto’s staan klaar.",
-"one": "Eén foto staat klaar.",
-"empty": "Er hangt niets. Tik zelf foto’s aan.",
-"hang": "Zo ophangen",
-"takedown": "Haal ze er weer af",
-"down": "Ze zijn er weer af. Je keuze staat nog klaar.",
-"then": "Hierna: {x}",
-"album": "Ze hangen. Alleen jij ziet ze nu.",
-"next": "Volgende foto",
-"picked": "Jij koos de volgende foto.",
-"yours": "Jij bent weer aan zet. De hulp is gestopt.",
-"levels": [
-"De hulp doet niets, tot jij het vraagt.",
-"De volgende foto staat klaar. Jij zegt wanneer.",
-"Er komen drie foto’s. Daarna stopt de hulp."
-],
-"take": "Ik neem het over",
-"done": "Klaar na drie foto’s. Jij bent weer aan zet."
-}</script>
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Onthouden tijdens dit bezoek:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergeet</button></div>
@@ -689,12 +512,11 @@
 <li><a href="/fr/docs/future/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
-<script type="application/json" id="words">{"found":"Beste antwoord:","shown":"Al getoond:","over":"Vanzelf klaar. Er loopt niets meer.","yours":"Jij hebt het overgenomen.","time":"16.#","until":"tot 17.00","none":"Hier staat nog geen antwoord.","nothing":"niets","kept":"Alleen in deze browser bewaard.","language":"Dat je de vraag over de taal hebt beantwoord","count":"Getoonde pagina’s: #","still":"Dat je de beweging stilzette, tot je dit tabblad sluit","photo":"je foto","document":"je document","light":"één lichtpunt","lights":"# lichtpunten"}</script>
-<script src="/assets/site-4.js?v=6" defer></script>
+<script type="application/json" id="words">{"count":"Getoonde pagina’s: #","light":"één lichtpunt","lights":"# lichtpunten"}</script>
+<script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/day.js?v=669d58b6" defer></script>
-<script src="/assets/history.js?v=383be25e" defer></script>
-<script src="/assets/assistant.js?v=06989b02" defer></script>
+<script src="/assets/day.js?v=3a483ef2" defer></script>
+<script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=24819372" defer></script>
 <script src="/assets/gravity.js?v=76f61dcd" defer></script>
 </body>

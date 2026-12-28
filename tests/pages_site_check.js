@@ -81,16 +81,37 @@ expect("a match shows only that page, also from the longer list, and says how ma
   filter("device"), [false, true, false, true, "Pages shown: 1"]);
 expect("without a match the whole list is there", filter("zzz"), [true, true, true, true, "No page matches."]);
 
-// The time choices precede their trigger in reading order. Tab would skip them.
+// A personal reply belongs to one proposed time. Declining must clear it.
 let focused;
-const first = element({ focus() { focused = "time"; } });
-const row = element({ hidden: true, querySelector: () => first });
-const other = element({ setAttribute() {}, focus() { focused = "trigger"; } });
-open({ found: { "#desk": element(), ".d-time": row, "#d-other": other, "#d-send": element(), "#d-no": element() } });
-other.onclick();
-expect("opening moves focus into the choices", [row.hidden, focused], [false, "time"]);
-row.fire("keydown", { key: "Escape" });
-expect("Escape closes without sending", [row.hidden, focused], [true, "trigger"]);
+{
+  const controls = {};
+  for (const id of ["status", "draft", "suggestion", "preview", "review", "confirm", "save", "decline", "reset"]) {
+    controls[id] = element({ focus() { focused = id; } });
+  }
+  const times = ["12:30", "13:00"].map(value => element({
+    value, dataset: { reply: "Lunch at " + value }, focus() { focused = value; },
+  }));
+  const article = element({
+    querySelectorAll: () => times,
+    querySelector: key => key === "[data-time]:checked" ? times.find(t => t.checked) : controls[key.slice(6, -1)],
+  });
+  const script = require("path").join(require("path").dirname(process.argv[3]), "assistant.js");
+  new Function("document", require("fs").readFileSync(script, "utf8"))({
+    querySelectorAll: () => [article],
+  });
+  controls.draft.value = "Personal edit";
+  controls.draft.oninput();
+  times[0].checked = false;
+  times[1].checked = true;
+  times[1].onchange();
+  expect("a new time has a separate reply", controls.draft.value, "Lunch at 13:00");
+  controls.decline.onclick();
+  expect("declining clears the reply", [controls.draft.value, controls.status.dataset.state, focused],
+    ["", "declined", "reset"]);
+  controls.reset.onclick();
+  expect("reset restores focus and the original suggestion", [focused, controls.draft.value],
+    ["12:30", "Lunch at 12:30"]);
+}
 
 // A corrected choice can change a second field without firing another change event.
 const choices = ["Morning", "Work"].map(textContent => element({

@@ -110,45 +110,41 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertEqual(route, "/contribute/")
 
-    def test_homepages_show_the_native_desktop_before_optional_examples(self):
+    def test_homepages_explain_origin_and_show_native_evidence_before_design(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "index.html"]
-                image = page.index('src="/assets/native-desktop.png"')
-                examples = page.index('<details class="examples">')
-                self.assertIn("europ", page[page.index('<h1 id="h1">'):image].casefold())
+                lead, story = page.split('id="story"', 1)
+                self.assertIn("europ", lead.split('class="home-kicker"', 1)[1].casefold())
+                self.assertIn('src="/assets/native-desktop.png"', lead)
+                self.assertIn('href="/assets/native-desktop.png"', lead)
+                self.assertIn('/commit/', story)
+                self.assertIn('/docs/future/#resume', story)
+                self.assertGreaterEqual(story.count("<mark>42</mark>"), 2)
+                self.assertIn("19102614", story)
                 if prefix == "nl":
-                    promise = "Zodat we samen ongestoord in verbinding kunnen blijven."
-                    self.assertEqual(page.count(promise), 1)
-                    self.assertIn(promise, page[image:examples])
-                self.assertLess(image, examples)
-                self.assertIn('/commit/', page[image:examples])
-                self.assertLess(examples, page.index('id="panes"'))
+                    self.assertEqual(story.count("Zodat we samen ongestoord in verbinding kunnen blijven."), 1)
 
-    def test_future_research_precedes_optional_scenarios_in_every_language(self):
+    def test_future_research_precedes_readable_scenarios_in_every_language(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "docs/future/index.html"]
-                story, examples = page.split('<details class="examples">', 1)
-                article, activities = story.split("</article>", 1)
+                article, activities = page.split("</article>", 1)
                 self.assertIn("pubmed.ncbi.nlm.nih.gov/19102614/", article)
                 self.assertIn("bucinca2021trust.pdf#page=11", article)
-                for section in ("day", "assistant", "resume", "gravity"):
+                for section in ("day", "assistant", "assistant-friend", "assistant-work", "resume", "gravity", "history"):
                     self.assertIn(f'id="{section}"', activities)
+                for context in ("friend", "work"):
+                    self.assertIn(f'href="#assistant-{context}"', activities)
                 for year in (2031, 2036, 2051):
                     self.assertIn(f'id="y{year}"', article)
-                    self.assertIn(f'id="example-{year}"', examples)
                     self.assertIn(f'href="#y{year}"', activities)
 
-    def test_homepage_story_works_without_scripts(self):
-        """What you can choose is made of ordinary choices, one of each already made."""
-        page = self.pages[SITE / "index.html"]
-        for name, count in (("photo", 8), ("place", 2)):
-            choices = re.findall(rf'<input[^>]* name="{name}"[^>]*>', page)
-            self.assertEqual(len(choices), count)
-            self.assertEqual(sum(" checked" in choice for choice in choices), 1)
-        self.assertIn('id="story"', page)
-        self.assertIn("In development, cannot be installed yet", page)
+    def test_retired_scenarios_are_absent_including_collapsed_examples(self):
+        for path, page in self.pages.items():
+            with self.subTest(path=path):
+                self.assertNotRegex(page, r'(?:name="(?:photo|place)"|id="(?:history-wall|example-20[0-9]+|assistant-source)")')
+                self.assertNotRegex(page.casefold(), r"photo exhibition|fototentoonstelling|fotoausstellung|exposition photo|exposición fotográfica")
 
     def test_nothing_is_loaded_from_elsewhere_and_every_drawing_exists(self):
         """The footer says so, and the content security policy has no exception."""
@@ -351,7 +347,7 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=6", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=7", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     scripts = [f"search{suffix}.js"]
@@ -361,7 +357,7 @@ class PagesSiteTests(unittest.TestCase):
                         "byuf": ["project.js"],
                         "organisations": ["organisation.js"],
                         "privacy": ["xray.js"],
-                        "future": ["day.js", "history.js", "assistant.js", "resume.js", "gravity.js"],
+                        "future": ["day.js", "assistant.js", "resume.js", "gravity.js"],
                     }.get(path.parent.name, [])
                 for filename in scripts:
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()

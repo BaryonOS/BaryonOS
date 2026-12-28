@@ -29,10 +29,10 @@
   <title>The future of the PC · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=10">
+  <link rel="stylesheet" href="/assets/site-4.css?v=11">
   <link rel="stylesheet" href="/assets/day.css?v=e8eda031">
-  <link rel="stylesheet" href="/assets/history.css?v=83c801a7">
-  <link rel="stylesheet" href="/assets/assistant.css?v=4dc2209e">
+  <link rel="stylesheet" href="/assets/history.css?v=c59573ac">
+  <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
   <link rel="stylesheet" href="/assets/resume.css?v=586e2674">
   <link rel="stylesheet" href="/assets/gravity.css?v=78596531">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"The future of the PC","item":"https://baryonos.org/docs/future/"}]}</script>
@@ -86,9 +86,9 @@
 <ol role="list">
 <li><a href="/autoference/#adaptive"><time datetime="07:30">07:30</time>Keep larger text during a settings trial<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="#resume" data-activity="thesis"><time datetime="08:00">08:00</time>Pick up a thesis where you left off<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
-<li><a href="#assistant" data-source="work"><time datetime="09:30">09:30</time>Check a colleague’s meeting request<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant-work"><time datetime="09:30">09:30</time>Check a colleague’s meeting request<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="#gravity"><time datetime="11:00">11:00</time>Compare a kitchen quote with the family budget<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
-<li><a href="#assistant" data-source="friend"><time datetime="12:30">12:30</time>Suggest a time for lunch with a friend<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
+<li><a href="#assistant-friend"><time datetime="12:30">12:30</time>Suggest a time for lunch with a friend<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="/docs/byuf/#project"><time datetime="14:00">14:00</time>Turn a school report into two slides<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="/docs/organisations/#org-demo"><time datetime="16:30">16:30</time>Prepare the studio for tomorrow while the network is down<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
 <li><a href="/docs/privacy/#xray"><time datetime="18:00">18:00</time>Check who can see a family holiday photo<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></li>
@@ -98,6 +98,7 @@
 </div>
 </nav>
 <section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">
+<button type="button" class="spark blue" data-spark="1"><span class="sr">Blue point of light</span></button>
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-local-reply">What leaves your device?</h2>
@@ -113,57 +114,36 @@
 <div class="wrap">
 <header class="say mid">
 <p class="label plan">A short history of interaction</p>
-<h2 id="history-title">Five ways to hang one photo</h2>
-<p>Put the dune photo on a small exhibition wall. Try another method to start again. These sketches illustrate ideas from different periods. They are not replicas or working Baryon OS features.</p>
+<h2 id="history-title">Who decides what opens again tomorrow?</h2>
+<p>You have found the right passage in a paper. After a call, can you find it again?</p>
 </header>
 <div class="history-panel">
-<label id="history-picker" hidden>How would you do it?
-<select id="history-mode" autocomplete="off">
-<option value="command">Command line</option>
-<option value="desktop">Desktop windows</option>
-<option value="touch">Touchscreen</option>
-<option value="spatial">Layers and depth</option>
-<option value="assist">Local suggestion</option>
-</select></label>
-<div data-method="command">
-<h3>Command line</h3>
-<p>At a terminal you might have to recall a command and a file name. Here is a fictional example.</p>
-<div hidden>
-<code>&gt; hang dunes.jpg</code>
-<button type="button" class="btn" id="history-run">Run the example</button>
-</div></div>
-<div data-method="desktop">
-<h3>Desktop windows</h3>
-<p>Graphical desktops made familiar objects visible in windows. Select the framed photo, then choose its destination.</p>
-<div hidden>
-<button type="button" id="history-select"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Select the dune photo</button>
-<button type="button" class="btn" id="history-place">Place on the wall</button>
-</div></div>
-<div data-method="touch">
-<h3>Touchscreen</h3>
-<p>A flat design can leave more room for the picture. Can you tell where to tap? Here a single tap adds the photo.</p>
-<div hidden>
-<button type="button" id="history-tap"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Add the dune photo</button>
-</div></div>
-<div data-method="spatial">
-<h3>Layers and depth</h3>
-<p>Overlapping objects suggest depth but can hide what you need. Bring the photo forward before you pin it.</p>
-<div hidden>
-<button type="button" id="history-front"><img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">Bring to front</button>
-<button type="button" class="btn" id="history-pin">Pin to the wall</button>
-</div></div>
-<div data-method="assist">
-<h3>Local suggestion</h3>
-<p>Imagine giving a local assistant permission to use this exhibition. It suggests the dune photo because you just framed it. Only you can approve the change.</p>
-<div hidden>
-<button type="button" class="btn" id="history-accept">Accept the suggestion</button>
-<button type="button" class="btn soft" id="history-reject">Decline</button>
-</div></div>
-<div id="history-output" hidden>
-<div id="history-wall"><img src="/assets/foto-5.webp" width="420" height="280" alt="" loading="lazy" hidden></div>
-<p id="history-status" role="status" data-ready="The wall is empty." data-selected="Photo selected. The wall is still empty." data-placed="The dune photo is on the wall." data-rejected="Suggestion declined. The wall is still empty."></p>
-<button type="button" class="btn soft" id="history-undo">Undo</button>
-</div>
+<ol class="history-path" data-p>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="14" y="12" width="132" height="66" rx="6"/>
+<path d="m27 30 7 6-7 6m14 0h18"/></svg>
+<h3>Remember the file name</h3>
+<p>At the command line you can open a document by typing its name. What if you remember only the reasoning in the paper?</p>
+</li>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="6" y="10" width="74" height="70" rx="6"/>
+<rect x="86" y="10" width="58" height="70" rx="6"/>
+<path d="M6 24h74m6 0h58M20 39h40m-40 9h30m48-9h30m-30 9h24"/>
+<path class="ink" d="m44 57 19 6-9 3-4 9Z"/></svg>
+<h3>Recognise the page</h3>
+<p>With a mouse, you can put two windows side by side. On a phone, you can swipe through the same pages. Neither tells you why you stopped here.</p>
+</li>
+<li>
+<svg viewBox="0 0 160 90" aria-hidden="true">
+<rect x="14" y="10" width="84" height="70" rx="6"/>
+<path d="M26 26h54M26 36h41M26 56h55M26 66h31"/>
+<path class="ink" d="M26 46h50m6 0h25m-2-9h41v28h-41Z"/></svg>
+<h3>Recover the question</h3>
+<p>A shared link can take you back to the paper. Could a local assistant also bring back the question you wrote beside it, without sharing that note with the people who sent the link?</p>
+</li>
+</ol>
 <p>New methods often sit alongside older ones. A visible action, a predictable result and a way back still matter. The studies below helped shape three possible directions for Baryon OS.</p>
 <p>These years mark research horizons, not release dates.</p>
 <ul>
@@ -179,83 +159,70 @@
 <div class="wrap">
 <header class="say mid">
 <p class="label plan">Local Assistant · Design proposal</p>
-<h2 id="assistant-title">Lunch with a friend or a meeting at work?</h2>
+<h2 id="assistant-title">How would your computer know which calendar to use?</h2>
 <p>These fictional messages stay on this page. No calendar is connected. Nothing is booked or sent.</p>
 </header>
 <div class="assistant-panel">
-<div id="assistant-interactive" hidden>
-<div class="assistant-options">
-<label>Incoming message
-<select id="assistant-source" autocomplete="off">
-<option value="friend" data-message="Fancy lunch together tomorrow around 12:30?" data-early="Love to! See you tomorrow at 12:30." data-late="Lunch sounds great! How about 13:00 tomorrow?">Phone message from a friend</option>
-<option value="work" data-message="Could we meet tomorrow at 12:30 to review the budget?" data-early="Thank you. I can join the budget meeting tomorrow at 12:30." data-late="Would 13:00 tomorrow suit you for the budget meeting?">Email from a colleague</option>
-<option value="study" data-message="Shall we practise our presentation tomorrow at 12:30?" data-early="Let’s practise tomorrow at 12:30. I’ll bring the slides." data-late="Can we rehearse tomorrow at 13:00 instead?">Chat with a fellow student</option>
-</select></label>
-<label>What changes?
-<select id="assistant-case" autocomplete="off">
-<option value="normal" data-hint="The Assistant suggests a calendar based on the message. Both times are free.">As proposed</option>
-<option value="busy" data-hint="You are busy at 12:30. Only the busy slot is shared across calendars. The appointment details stay private.">Double booking</option>
-<option value="unclear" data-hint="The sender now says “around lunchtime”. Pick a time to suggest. The calendar entry stays tentative.">Unclear time</option>
-<option value="changed" data-hint="The sender has moved the meeting to 13:00. The earlier proposal no longer applies.">New time</option>
-<option value="wrong" data-hint="The Assistant picked the wrong calendar. Correct it before continuing.">Wrong calendar</option>
-<option value="preference" data-hint="You prefer short replies and a later start. Change either suggestion if you like.">Personal preference</option>
-<option value="missing" data-hint="The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.">Missing permission</option>
-</select></label>
+<p>In this design, you pair your phone with your PC and choose which conversations the local assistant may read. Only the selected message and sender details would reach the PC. You grant calendar access separately.</p>
+<article id="assistant-friend" tabindex="-1" aria-labelledby="assistant-friend-title">
+<h3 id="assistant-friend-title">Phone message from a friend</h3>
+<blockquote>Shall we go out for lunch tomorrow around half past twelve?</blockquote>
+<p>A lunch invitation from your best friend in a personal chat. You usually reply briefly, so the assistant suggests a short message in the same chat.</p>
+<div class="assistant-check">
+<h4>Personal calendar</h4>
+<p>Tomorrow at 12:30 is free. Does “around half past twelve” mean 12:30, or would you prefer to suggest 13:00?</p>
 </div>
-<blockquote id="assistant-message"></blockquote>
-<div role="status" aria-atomic="true">
-<p id="assistant-calendar" data-friend="Personal calendar" data-work="Work calendar" data-study="Study calendar"></p>
-<p id="assistant-hint"></p>
-</div>
-<button type="button" class="btn" id="assistant-correct" hidden>Correct the calendar</button>
-<div id="assistant-review">
-<div class="assistant-options">
-<label>Tomorrow
-<select id="assistant-time" autocomplete="off">
-<option value="early">12:30</option>
-<option value="late">13:00</option>
-</select></label>
-<label>Reply style
-<select id="assistant-tone" autocomplete="off">
-<option value="normal">Usual style</option>
-<option value="short" data-early="Tomorrow at 12:30?" data-late="Tomorrow at 13:00?">Brief</option>
-</select></label>
-</div>
-<h3><label for="assistant-draft">Proposed reply</label></h3>
-<textarea id="assistant-draft" rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-consent"></textarea>
-<span class="sr" id="assistant-suggestion" aria-live="polite" aria-atomic="true"></span>
-<p id="assistant-consent">One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.</p>
+<p data-preview><b>Proposed reply</b> · Love to! See you tomorrow at 12:30.</p>
+<div data-review hidden>
+<fieldset>
+<legend>Tomorrow · Personal calendar</legend>
+<label><input type="radio" name="assistant-friend" data-time data-reply="Love to! See you tomorrow at 12:30." value="12:30" checked autocomplete="off">12:30</label>
+<label><input type="radio" name="assistant-friend" data-time data-reply="Lunch sounds great! How about 13:00 tomorrow?" value="13:00" autocomplete="off">13:00</label>
+</fieldset>
+<label>Proposed reply
+<textarea data-draft rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-friend-consent"></textarea></label>
+<span class="sr" data-suggestion aria-live="polite" aria-atomic="true"></span>
+<p id="assistant-friend-consent">One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.</p>
 <div class="row">
-<button type="button" class="btn" id="assistant-confirm" aria-describedby="assistant-consent">Simulate booking and replying</button>
-<button type="button" class="btn soft" id="assistant-decline">Decline</button>
+<button type="button" class="btn" data-confirm aria-describedby="assistant-friend-consent">Simulate booking and replying</button>
+<button type="button" class="btn soft" data-save>Save to calendar only</button>
+<button type="button" class="btn soft" data-decline>Decline</button>
 </div>
+<p data-status role="status" aria-atomic="true" data-sent="Simulation complete. The selected calendar shows a tentative appointment and the sender gets the reply above." data-saved="Simulation complete. Tentative appointment saved. No reply sent." data-declined="Proposal declined. No appointment or reply."></p>
+<button type="button" class="btn soft" data-reset hidden>Try again</button>
 </div>
-<p id="assistant-status" role="status" data-sent="Simulation complete. The selected calendar shows a tentative appointment and the sender gets the reply above." data-declined="Proposal declined. No appointment or reply."></p>
-<button type="button" class="btn soft" id="assistant-reset">Try again</button>
+</article>
+<article id="assistant-work" tabindex="-1" aria-labelledby="assistant-work-title">
+<h3 id="assistant-work-title">Email from a colleague</h3>
+<blockquote>Could we go over the budget tomorrow at 10:00? If you’re busy, 10:30 or 11:00 would also work for me.</blockquote>
+<p>A colleague writes to your work address about the budget. With your permission, the assistant checks your work calendar and drafts an email in the same thread.</p>
+<div class="assistant-check">
+<h4>Work calendar</h4>
+<p><strong>10:00 · Busy until 10:30</strong></p>
+<p>You allowed your personal calendar to show busy times only. The meeting can start at 10:30 or 11:00. Neither your employer nor your colleague would see what you’re doing at 10:00.</p>
 </div>
-<noscript>
-<article>
-<h3>Phone message from a friend</h3>
-<blockquote>Fancy lunch together tomorrow around 12:30?</blockquote>
-<p>Personal calendar</p>
-<p>Love to! See you tomorrow at 12:30.</p>
+<p data-preview><b>Proposed reply</b> · Thank you. I can join the budget meeting tomorrow at 10:30.</p>
+<div data-review hidden>
+<fieldset>
+<legend>Tomorrow · Work calendar</legend>
+<label><input type="radio" name="assistant-work" data-time data-reply="Thank you. I can join the budget meeting tomorrow at 10:30." value="10:30" checked autocomplete="off">10:30</label>
+<label><input type="radio" name="assistant-work" data-time data-reply="Thank you. I can join the budget meeting tomorrow at 11:00." value="11:00" autocomplete="off">11:00</label>
+</fieldset>
+<label>Proposed reply
+<textarea data-draft rows="3" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="assistant-work-consent"></textarea></label>
+<span class="sr" data-suggestion aria-live="polite" aria-atomic="true"></span>
+<p id="assistant-work-consent">One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.</p>
+<div class="row">
+<button type="button" class="btn" data-confirm aria-describedby="assistant-work-consent">Simulate booking and replying</button>
+<button type="button" class="btn soft" data-save>Save to calendar only</button>
+<button type="button" class="btn soft" data-decline>Decline</button>
+</div>
+<p data-status role="status" aria-atomic="true" data-sent="Simulation complete. The selected calendar shows a tentative appointment and the sender gets the reply above." data-saved="Simulation complete. Tentative appointment saved. No reply sent." data-declined="Proposal declined. No appointment or reply."></p>
+<button type="button" class="btn soft" data-reset hidden>Try again</button>
+</div>
 </article>
-<article>
-<h3>Email from a colleague</h3>
-<blockquote>Could we meet tomorrow at 12:30 to review the budget?</blockquote>
-<p>Work calendar</p>
-<p>Thank you. I can join the budget meeting tomorrow at 12:30.</p>
-</article>
-<article>
-<h3>Chat with a fellow student</h3>
-<blockquote>Shall we practise our presentation tomorrow at 12:30?</blockquote>
-<p>Study calendar</p>
-<p>Let’s practise tomorrow at 12:30. I’ll bring the slides.</p>
-</article>
-<p>You are busy at 12:30. Only the busy slot is shared across calendars. The appointment details stay private.</p>
+<h3>What if you withhold calendar access?</h3>
 <p>The Assistant cannot read availability. Check your calendar yourself. No booking or reply is offered.</p>
-<p>One confirmation would add a tentative appointment and send the reply shown here. Declining would do neither.</p>
-</noscript>
 </div>
 </div>
 </section>
@@ -505,155 +472,11 @@
 <div>
 <p>Moran was read in full; for the other studies, the published summary was read. <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf">The report behind this page</a> was discussed by two AI language models, led by the project owner. Their agreement is not proof. Two of the studies come from <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/CONSUMER-VALUE-2026-10-28.md">an earlier market study</a>.</p>
 <p><a href="/docs/research/#rejected">Which ideas we rejected</a></p></div></details></div></section>
-<details class="examples">
-<summary class="wrap">Explore the design examples and scenarios · 2031, 2036, 2051</summary>
-<section id="example-2031" class="chap wide" aria-labelledby="h-y2031">
-<div class="wrap">
-<header class="say mid">
-<p class="year">2031</p>
-<h2 id="h-y2031">First the proposal</h2>
-<p>The computer has hung four photos ready for your exhibition. <span class="needs">Tap a photo to add it or take it down.</span></p></header>
-<div class="hall" id="hall">
-<ul class="wall">
-<li>
-<button type="button" class="art" data-photo="5" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-5.webp" alt="Dunes" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="2" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-2.webp" alt="Surf" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="6" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-6.webp" alt="Hills in the mist" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="7" aria-pressed="true"><i class="lamp"></i>
-<img src="/assets/foto-7.webp" alt="Pier at sunset" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="3" aria-pressed="false"><i class="lamp"></i>
-<img src="/assets/foto-3.webp" alt="Northern lights" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="1" aria-pressed="false"><i class="lamp"></i>
-<img src="/assets/foto-1.webp" alt="Black hole" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="4" aria-pressed="false"><i class="lamp"></i>
-<img src="/assets/foto-4.webp" alt="Village on the hill" width="420" height="280" loading="lazy" decoding="async"></button></li>
-<li>
-<button type="button" class="art" data-photo="8" aria-pressed="false" disabled><i class="lamp"></i>
-<img src="/assets/foto-8.webp" alt="House by the water" width="420" height="280" loading="lazy" decoding="async"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg></button></li></ul></div>
-<p class="why" hidden><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>The first one is there because you just chose it yourself. <button type="button" id="forget-photo">Forget that</button></p>
-<div class="under">
-<div class="row">
-<button type="button" class="btn" id="album">Hang them like this</button>
-<button type="button" class="btn soft" id="clear">None of these</button>
-<p id="album-said" role="status" class="res">Four photos are ready.</p></div>
-<p class="label plan">Design with a made-up example</p>
-<details class="fold sure">
-<summary>How sure is this?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>Thinking first helped against wrong advice, though not on every task (<a href="https://doi.org/10.1145/3449287">Buçinca et al., 2021</a>).</p>
-<p class="k may"><b>We expect</b>The computer proposes, you change it.</p>
-<p class="k dot"><b>We choose</b>Something small that can be undone happens at once. Something large or permanent, and new access, is shown first.</p>
-<p>Fairly sure of the direction, less of the style.</p></div></details></div></div></section>
-
-<section id="example-2036" class="chap" aria-labelledby="h-y2036">
-<div class="wrap duo flip">
-<header class="say">
-<p class="year">2036</p>
-<h2 id="h-y2036">Everything together on one table</h2>
-<p>You are making an exhibition. Choose who looks along: everyone sees only their own part.</p>
-<div class="seg col" role="group" aria-label="Who is looking">
-<label><input type="radio" name="who" value="you" checked><span>You</span></label>
-<label><input type="radio" name="who" value="printer"><span>The printer</span></label>
-<label><input type="radio" name="who" value="builder"><span>The carpenter</span></label>
-<label><input type="radio" name="who" value="guest"><span>A visitor</span></label></div>
-<p class="label plan">Design with a made-up example</p>
-<details class="fold sure">
-<summary>How sure is this?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>A computer that groups programs by activity has been built and tried (<a href="https://doi.org/10.1145/1124772.1124805">Bardram et al., 2006</a>). It was a test system.</p>
-<p class="k may"><b>We expect</b>You switch devices and everything is still there.</p>
-<p class="k dot"><b>We choose</b>Folders, windows and the taskbar stay.</p>
-<p>Reasonably sure about working together. Unsure whether software makers will join in.</p></div></details></header>
-<div class="table">
-<ul>
-<li class="th-photo"><span class="top3">
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Photos</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>out of reach</span></span></li>
-<li class="th-plan"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span><b>Floor plan</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>out of reach</span></span></li>
-<li class="th-captions"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span><b>Captions</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>out of reach</span></span></li>
-<li class="th-rota"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span><b>Schedule</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>out of reach</span></span></li>
-<li class="th-private"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span><b>Private archive</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>out of reach</span></span></li></ul></div></div></section>
-
-<section id="example-2051" class="chap wide" aria-labelledby="h-y2051">
-<div class="wrap">
-<header class="say mid">
-<p class="year">2051</p>
-<h2 id="h-y2051">Help on your terms</h2>
-<p>You are showing your photos to family. You choose how much the computer does.</p>
-<div class="seg" role="group" aria-label="Where are you">
-<label><input type="radio" name="where" value="home"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>At home</span></label>
-<label><input type="radio" name="where" value="away"><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-volume"/></svg>On the move</span></label>
-<label><input type="radio" name="where" value="hall" checked><span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>At the party</span></label></div></header>
-<div class="hall big" id="light51">
-<div class="cast">
-<img class="mine" src="/assets/foto-5.webp" alt="Your photo, as light on the wall" width="420" height="280" loading="lazy"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
-<p class="note glass"><span class="sr">Only you see: </span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><span id="then">Next: surf</span></p></div>
-<div class="under">
-<fieldset class="help"><legend>How much help?</legend>
-<label><input type="radio" name="help" value="0"><span>I do it myself</span></label>
-<label><input type="radio" name="help" value="1" checked><span>Suggests</span></label>
-<label><input type="radio" name="help" value="2"><span>Moves on by three photos</span></label></fieldset>
-<div class="row">
-<button type="button" class="btn soft" id="next">Next photo</button>
-<p class="res" role="status" id="help-said">The next photo is ready. You say when.</p></div>
-<p class="label plan">Made-up example. This does not exist yet</p>
-<details class="fold sure">
-<summary>How sure is this?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p class="k is"><b>Research supports</b>Signals at the wrist can already be measured (<a href="https://doi.org/10.1038/s41586-025-09255-w">Kaifosh et al., 2025</a>). The maker of the wristband carried out this study itself.</p>
-<p class="k may"><b>We expect</b>Screens, glasses, light and gestures side by side. We do not know which will last.</p>
-<p class="k dot"><b>We choose</b>It has to work with a keyboard, touch or speech. We do not promise glasses or wristbands.</p>
-<p>Moderately sure that people will need this control. Hardly sure about devices.</p></div></details></div></div></section>
-
-
-</details>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Next</p>
 <a class="go1" href="/docs/research/">
 <h2 id="h-next">How we know this, and what we do not know</h2><span>Five questions, and what the answers changed.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<script type="application/json" id="say">{
-"forgot": "Forgotten. The usual four are ready.",
-"forgotkept": "Forgotten. The photos you arranged yourself stay.",
-"photos": [
-"Black hole",
-"Surf",
-"Northern lights",
-"Village on the hill",
-"Dunes",
-"Hills in the mist",
-"Pier at sunset",
-"House by the water"
-],
-"many": "{n} photos are ready.",
-"one": "One photo is ready.",
-"empty": "Nothing is hanging. Tap the photos you want.",
-"hang": "Hang them like this",
-"takedown": "Take them down again",
-"down": "They are down again. Your choice is still ready.",
-"then": "Next: {x}",
-"album": "They are hanging. Only you can see them now.",
-"next": "Next photo",
-"picked": "You chose the next photo.",
-"yours": "It is yours again. The help has stopped.",
-"levels": [
-"The help does nothing until you ask.",
-"The next photo is ready. You say when.",
-"Three photos will follow. Then the help stops."
-],
-"take": "I take over",
-"done": "Finished after three photos. It is yours again."
-}</script>
 </main>
 <footer class="wrap">
 <div class="mem" hidden><p><b>Remembered during this visit:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Forget</button></div>
@@ -689,12 +512,11 @@
 <li><a href="/fr/docs/future/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
-<script type="application/json" id="words">{"found":"Best answer:","shown":"Already shown:","over":"Finished by itself. Nothing is running any more.","yours":"You have taken over.","time":"16:#","until":"until 17:00","none":"No answer here yet.","nothing":"nothing","kept":"Kept in this browser only.","language":"That you answered the question about the language","count":"Pages shown: #","still":"That you stopped the movement, until you close this tab","photo":"your photo","document":"your document","light":"one point of light","lights":"# points of light"}</script>
-<script src="/assets/site-4.js?v=6" defer></script>
+<script type="application/json" id="words">{"count":"Pages shown: #","light":"one point of light","lights":"# points of light"}</script>
+<script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/day.js?v=669d58b6" defer></script>
-<script src="/assets/history.js?v=383be25e" defer></script>
-<script src="/assets/assistant.js?v=06989b02" defer></script>
+<script src="/assets/day.js?v=3a483ef2" defer></script>
+<script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=24819372" defer></script>
 <script src="/assets/gravity.js?v=76f61dcd" defer></script>
 </body>

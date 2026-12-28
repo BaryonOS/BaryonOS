@@ -572,31 +572,6 @@
       "source": "61176d1e",
       "status": "ai-verified"
     },
-    "words.shown": {
-      "text": "Schon gezeigt:",
-      "source": "b1f57b5e",
-      "status": "ai-verified"
-    },
-    "words.over": {
-      "text": "Von selbst beendet. Es läuft nichts mehr.",
-      "source": "a4374bcb",
-      "status": "ai-verified"
-    },
-    "words.yours": {
-      "text": "Du hast übernommen.",
-      "source": "e58b613b",
-      "status": "ai-verified"
-    },
-    "words.time": {
-      "text": "16:#",
-      "source": "ccbb1e63",
-      "status": "ai-verified"
-    },
-    "words.until": {
-      "text": "bis 17:00",
-      "source": "c381424d",
-      "status": "ai-verified"
-    },
     "words.none": {
       "text": "Hier noch keine Antwort.",
       "source": "0f1237e3",
@@ -820,16 +795,6 @@
     "memory.forget": {
       "text": "Vergessen",
       "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "words.photo": {
-      "text": "dein Foto",
-      "source": "aceda1b4",
-      "status": "ai-verified"
-    },
-    "words.document": {
-      "text": "dein Dokument",
-      "source": "320e5e47",
       "status": "ai-verified"
     },
     "words.light": {
@@ -1440,136 +1405,6 @@
     "history.label": {
       "text": "Eine kurze Geschichte der Interaktion",
       "source": "66f37005",
-      "status": "ai-verified"
-    },
-    "history.title": {
-      "text": "Fünf Möglichkeiten, ein Foto aufzuhängen",
-      "source": "ed2b8465",
-      "status": "ai-verified"
-    },
-    "history.intro": {
-      "text": "Hänge das Dünenfoto an eine kleine Ausstellungswand. Wähle eine andere Methode, um neu anzufangen. Diese Skizzen zeigen Ideen aus verschiedenen Zeiten. Sie sind weder Nachbildungen noch funktionierende Bestandteile von Baryon OS.",
-      "source": "0bb189b1",
-      "status": "ai-verified"
-    },
-    "history.method": {
-      "text": "Wie würdest du es machen?",
-      "source": "f03ae9b0",
-      "status": "ai-verified"
-    },
-    "history.command": {
-      "text": "Befehlszeile",
-      "source": "c925a118",
-      "status": "ai-verified"
-    },
-    "history.commandHint": {
-      "text": "Im Terminal musst du dich vielleicht an einen Befehl und einen Dateinamen erinnern. Hier siehst du ein erfundenes Beispiel.",
-      "source": "a710be14",
-      "status": "ai-verified"
-    },
-    "history.run": {
-      "text": "Beispiel ausführen",
-      "source": "6a94edd8",
-      "status": "ai-verified"
-    },
-    "history.desktop": {
-      "text": "Fenster auf dem Desktop",
-      "source": "632624c8",
-      "status": "ai-verified"
-    },
-    "history.desktopHint": {
-      "text": "Grafische Desktops machten vertraute Gegenstände in Fenstern sichtbar. Wähle das gerahmte Foto aus und bestimme dann, wo es hin soll.",
-      "source": "c3268e74",
-      "status": "ai-verified"
-    },
-    "history.select": {
-      "text": "Dünenfoto auswählen",
-      "source": "879a7319",
-      "status": "ai-verified"
-    },
-    "history.place": {
-      "text": "An die Wand hängen",
-      "source": "5dd0bb89",
-      "status": "ai-verified"
-    },
-    "history.touch": {
-      "text": "Touchscreen",
-      "source": "160d81e0",
-      "status": "ai-verified"
-    },
-    "history.touchHint": {
-      "text": "Ein flaches Design kann mehr Platz für das Bild lassen. Erkennst du, wo du tippen musst? Hier fügst du das Foto mit einem Fingertipp hinzu.",
-      "source": "fea0729a",
-      "status": "ai-verified"
-    },
-    "history.tap": {
-      "text": "Dünenfoto hinzufügen",
-      "source": "04053fa1",
-      "status": "ai-verified"
-    },
-    "history.spatial": {
-      "text": "Ebenen und Tiefe",
-      "source": "6eb67e82",
-      "status": "ai-verified"
-    },
-    "history.spatialHint": {
-      "text": "Überlappende Objekte vermitteln Tiefe, können aber verdecken, was du brauchst. Hole das Foto nach vorne, bevor du es anheftest.",
-      "source": "8acf164b",
-      "status": "ai-verified"
-    },
-    "history.front": {
-      "text": "In den Vordergrund holen",
-      "source": "520cdb7e",
-      "status": "ai-verified"
-    },
-    "history.pin": {
-      "text": "An die Wand heften",
-      "source": "38ea6930",
-      "status": "ai-verified"
-    },
-    "history.assist": {
-      "text": "Lokaler Vorschlag",
-      "source": "8d12eecc",
-      "status": "ai-verified"
-    },
-    "history.assistHint": {
-      "text": "Stell dir vor, du erlaubst einem lokalen Assistenten, diese Ausstellung zu verwenden. Er schlägt das Dünenfoto vor, weil du es gerade gerahmt hast. Nur du kannst die Änderung genehmigen.",
-      "source": "d179d1df",
-      "status": "ai-verified"
-    },
-    "history.accept": {
-      "text": "Vorschlag annehmen",
-      "source": "a2122886",
-      "status": "ai-verified"
-    },
-    "history.reject": {
-      "text": "Ablehnen",
-      "source": "a2d285b3",
-      "status": "ai-verified"
-    },
-    "history.ready": {
-      "text": "Die Wand ist leer.",
-      "source": "a7019515",
-      "status": "ai-verified"
-    },
-    "history.selected": {
-      "text": "Foto ausgewählt. Die Wand ist noch leer.",
-      "source": "8841043b",
-      "status": "ai-verified"
-    },
-    "history.placed": {
-      "text": "Das Dünenfoto hängt an der Wand.",
-      "source": "030de5bc",
-      "status": "ai-verified"
-    },
-    "history.rejected": {
-      "text": "Vorschlag abgelehnt. Die Wand ist noch leer.",
-      "source": "fc650e9e",
-      "status": "ai-verified"
-    },
-    "history.undo": {
-      "text": "Rückgängig",
-      "source": "a8283ade",
       "status": "ai-verified"
     },
     "history.lesson": {
@@ -2243,18 +2078,13 @@
       "status": "ai-verified"
     },
     "assistant.title": {
-      "text": "Mittagessen mit einer Freundin oder Besprechung im Büro?",
-      "source": "81a0ef38",
+      "text": "Woher weiß dein Computer, welcher Kalender gemeint ist?",
+      "source": "e8f667d7",
       "status": "ai-verified"
     },
     "assistant.intro": {
       "text": "Diese fiktiven Nachrichten bleiben auf dieser Seite. Es ist kein Kalender verbunden. Es wird nichts eingetragen oder verschickt.",
       "source": "0ab2cf8a",
-      "status": "ai-verified"
-    },
-    "assistant.source": {
-      "text": "Eingehende Nachricht",
-      "source": "a5d66c6e",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -2267,24 +2097,9 @@
       "source": "5ce519dd",
       "status": "ai-verified"
     },
-    "assistant.study": {
-      "text": "Chat mit einem Kommilitonen",
-      "source": "33a62c02",
-      "status": "ai-verified"
-    },
     "assistant.friendMessage": {
-      "text": "Lust, morgen gegen 12:30 Uhr zusammen essen zu gehen?",
-      "source": "d68abadd",
-      "status": "ai-verified"
-    },
-    "assistant.workMessage": {
-      "text": "Können wir uns morgen um 12:30 Uhr treffen, um das Budget durchzugehen?",
-      "source": "c3362526",
-      "status": "ai-verified"
-    },
-    "assistant.studyMessage": {
-      "text": "Wollen wir morgen um 12:30 Uhr unsere Präsentation üben?",
-      "source": "8637e02b",
+      "text": "Wollen wir morgen so gegen halb eins zusammen essen gehen?",
+      "source": "8b5c2249",
       "status": "ai-verified"
     },
     "assistant.private": {
@@ -2297,11 +2112,6 @@
       "source": "b9de9b6e",
       "status": "ai-verified"
     },
-    "assistant.course": {
-      "text": "Studienkalender",
-      "source": "a4794c71",
-      "status": "ai-verified"
-    },
     "assistant.friendEarly": {
       "text": "Sehr gern! Bis morgen um 12:30 Uhr.",
       "source": "898b12d2",
@@ -2312,134 +2122,14 @@
       "source": "d2707595",
       "status": "ai-verified"
     },
-    "assistant.workEarly": {
-      "text": "Danke. Ich kann morgen um 12:30 Uhr an der Budgetbesprechung teilnehmen.",
-      "source": "57f05fd2",
-      "status": "ai-verified"
-    },
-    "assistant.workLate": {
-      "text": "Passt dir morgen um 13:00 Uhr für die Budgetbesprechung?",
-      "source": "e640951a",
-      "status": "ai-verified"
-    },
-    "assistant.studyEarly": {
-      "text": "Lass uns morgen um 12:30 Uhr üben. Ich bringe die Folien mit.",
-      "source": "39d77293",
-      "status": "ai-verified"
-    },
-    "assistant.studyLate": {
-      "text": "Können wir stattdessen morgen um 13:00 Uhr proben?",
-      "source": "c1840c19",
-      "status": "ai-verified"
-    },
-    "assistant.shortEarly": {
-      "text": "Morgen um 12:30 Uhr?",
-      "source": "48442f33",
-      "status": "ai-verified"
-    },
-    "assistant.shortLate": {
-      "text": "Morgen um 13:00 Uhr?",
-      "source": "603a4df6",
-      "status": "ai-verified"
-    },
-    "assistant.case": {
-      "text": "Was ändert sich?",
-      "source": "84671649",
-      "status": "ai-verified"
-    },
-    "assistant.normal": {
-      "text": "Wie vorgeschlagen",
-      "source": "5184aad4",
-      "status": "ai-verified"
-    },
-    "assistant.busy": {
-      "text": "Terminüberschneidung",
-      "source": "abd18083",
-      "status": "ai-verified"
-    },
-    "assistant.unclear": {
-      "text": "Unklare Uhrzeit",
-      "source": "d6970d09",
-      "status": "ai-verified"
-    },
-    "assistant.changed": {
-      "text": "Neue Uhrzeit",
-      "source": "70231ba0",
-      "status": "ai-verified"
-    },
-    "assistant.wrong": {
-      "text": "Falscher Kalender",
-      "source": "f06ebb22",
-      "status": "ai-verified"
-    },
-    "assistant.preference": {
-      "text": "Persönliche Vorliebe",
-      "source": "c8da2beb",
-      "status": "ai-verified"
-    },
-    "assistant.missing": {
-      "text": "Fehlende Berechtigung",
-      "source": "8af29748",
-      "status": "ai-verified"
-    },
-    "assistant.normalHint": {
-      "text": "Der Assistent schlägt anhand der Nachricht einen Kalender vor. Beide Zeiten sind frei.",
-      "source": "076ca099",
-      "status": "ai-verified"
-    },
-    "assistant.busyHint": {
-      "text": "Um 12:30 Uhr hast du schon etwas vor. Deine Kalender teilen nur den belegten Zeitraum miteinander. Die Termindetails bleiben privat.",
-      "source": "bdd09866",
-      "status": "ai-verified"
-    },
-    "assistant.unclearHint": {
-      "text": "Der Absender schreibt jetzt „gegen Mittag“. Wähle eine Uhrzeit für deinen Vorschlag. Der Kalendereintrag bleibt vorläufig.",
-      "source": "533c5b74",
-      "status": "ai-verified"
-    },
-    "assistant.changedHint": {
-      "text": "Der Absender hat das Treffen auf 13:00 Uhr verschoben. Der frühere Vorschlag gilt nicht mehr.",
-      "source": "c040b1db",
-      "status": "ai-verified"
-    },
-    "assistant.wrongHint": {
-      "text": "Der Assistent hat den falschen Kalender gewählt. Korrigiere die Auswahl, bevor du fortfährst.",
-      "source": "d21ac861",
-      "status": "ai-verified"
-    },
-    "assistant.preferenceHint": {
-      "text": "Du bevorzugst kurze Antworten und einen späteren Beginn. Du kannst beide Vorschläge ändern.",
-      "source": "5d6e7eb8",
-      "status": "ai-verified"
-    },
     "assistant.missingHint": {
       "text": "Der Assistent kann nicht sehen, wann du Zeit hast. Schau selbst in deinen Kalender. Du bekommst weder einen Terminvorschlag noch einen Antwortvorschlag.",
       "source": "184f1f66",
       "status": "ai-verified"
     },
-    "assistant.correct": {
-      "text": "Kalenderauswahl korrigieren",
-      "source": "3260177a",
-      "status": "ai-verified"
-    },
     "assistant.time": {
       "text": "Morgen",
       "source": "456a73bb",
-      "status": "ai-verified"
-    },
-    "assistant.tone": {
-      "text": "Antwortstil",
-      "source": "b6acf482",
-      "status": "ai-verified"
-    },
-    "assistant.usual": {
-      "text": "Gewohnter Stil",
-      "source": "88268806",
-      "status": "ai-verified"
-    },
-    "assistant.short": {
-      "text": "Kurz",
-      "source": "ac40ae1e",
       "status": "ai-verified"
     },
     "assistant.draft": {
@@ -2710,6 +2400,106 @@
     "measure.regular": {
       "text": "Mit dem Standardleser",
       "source": "bd8e44ec",
+      "status": "ai-verified"
+    },
+    "assistant.link": {
+      "text": "In diesem Entwurf koppelst du dein Handy mit deinem PC und wählst aus, welche Gespräche die lokale Assistenz lesen darf. Nur die ausgewählte Nachricht und die Angaben zum Absender gelangen zum PC. Den Kalender gibst du separat frei.",
+      "source": "b8616873",
+      "status": "ai-verified"
+    },
+    "assistant.friendContext": {
+      "text": "Deine beste Freundin lädt dich im privaten Chat zum Mittagessen ein. Meistens antwortest du ihr knapp. Deshalb schlägt die Assistenz eine kurze Antwort im selben Chat vor.",
+      "source": "9dfe9a53",
+      "status": "ai-verified"
+    },
+    "assistant.free": {
+      "text": "Morgen um 12:30 Uhr hast du Zeit. Passt dir 12:30 Uhr oder möchtest du lieber 13:00 Uhr vorschlagen?",
+      "source": "cd3d52c4",
+      "status": "ai-verified"
+    },
+    "assistant.mail": {
+      "text": "Können wir morgen um 10:00 Uhr das Budget besprechen? Falls du da schon etwas vorhast, passen mir auch 10:30 oder 11:00 Uhr.",
+      "source": "d3b5c0e6",
+      "status": "ai-verified"
+    },
+    "assistant.workContext": {
+      "text": "Eine Budgetanfrage aus deinem Team erreicht dich über die Firmenadresse. Mit deiner Erlaubnis prüft die Assistenz deinen Arbeitskalender und entwirft eine Antwort auf die E-Mail.",
+      "source": "3c8e9e9a",
+      "status": "ai-verified"
+    },
+    "assistant.busyBlock": {
+      "text": "10:00 Uhr · Belegt bis 10:30 Uhr",
+      "source": "3c328128",
+      "status": "ai-verified"
+    },
+    "assistant.separation": {
+      "text": "Dein privater Kalender darf nur belegte Zeiten anzeigen. Die Besprechung kann um 10:30 oder 11:00 Uhr beginnen. Was du um 10:00 Uhr machst, bleibt für deinen Arbeitgeber und dein Team privat.",
+      "source": "bbe1b0b6",
+      "status": "ai-verified"
+    },
+    "assistant.mailEarly": {
+      "text": "Danke für die Nachricht. Morgen um 10:30 Uhr kann ich an der Budgetbesprechung teilnehmen.",
+      "source": "e676b090",
+      "status": "ai-verified"
+    },
+    "assistant.mailLate": {
+      "text": "Danke für die Nachricht. Morgen um 11:00 Uhr kann ich an der Budgetbesprechung teilnehmen.",
+      "source": "72aefac2",
+      "status": "ai-verified"
+    },
+    "assistant.save": {
+      "text": "Nur im Kalender speichern",
+      "source": "131b1ced",
+      "status": "ai-verified"
+    },
+    "assistant.saved": {
+      "text": "Simulation abgeschlossen. Vorläufiger Termin gespeichert. Keine Antwort gesendet.",
+      "source": "49bf6bfd",
+      "status": "ai-verified"
+    },
+    "assistant.noAccess": {
+      "text": "Was passiert, wenn du den Kalender nicht freigibst?",
+      "source": "7aa21e02",
+      "status": "ai-verified"
+    },
+    "history.title": {
+      "text": "Wer entscheidet, was sich morgen wieder öffnet?",
+      "source": "bcfd683a",
+      "status": "ai-verified"
+    },
+    "history.intro": {
+      "text": "Du hast in einem Artikel die richtige Stelle gefunden. Findest du sie nach einem Anruf wieder?",
+      "source": "cd89c6de",
+      "status": "ai-verified"
+    },
+    "history.command": {
+      "text": "Sich den Dateinamen merken",
+      "source": "34b7a513",
+      "status": "ai-verified"
+    },
+    "history.commandHint": {
+      "text": "In der Befehlszeile öffnest du ein Dokument über seinen Namen. Was, wenn du dich nur an die Argumentation erinnerst?",
+      "source": "30db700f",
+      "status": "ai-verified"
+    },
+    "history.desktop": {
+      "text": "Die Seite erkennen",
+      "source": "490b0a0e",
+      "status": "ai-verified"
+    },
+    "history.desktopHint": {
+      "text": "Mit der Maus stellst du zwei Fenster nebeneinander. Auf dem Handy blätterst du mit dem Finger durch dieselben Seiten. Warum du hier aufgehört hast, siehst du in beiden Fällen nicht.",
+      "source": "a44d98cc",
+      "status": "ai-verified"
+    },
+    "history.assist": {
+      "text": "Die Frage wiederfinden",
+      "source": "4c615a7a",
+      "status": "ai-verified"
+    },
+    "history.assistHint": {
+      "text": "Ein geteilter Link führt dich zum Artikel zurück. Könnte ein lokaler Assistent auch deine Frage am Rand wieder anzeigen, ohne sie mit den Absendern des Links zu teilen?",
+      "source": "1ba22716",
       "status": "ai-verified"
     }
   }
