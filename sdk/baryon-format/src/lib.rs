@@ -244,15 +244,16 @@ fn inflate(d: &[u8], n: usize) -> Result<Bytes> {
     }
     Ok(out)
 }
-fn decrypt(key: &Secret, aad: &[u8], mut d: Bytes, n: usize) -> Result<Bytes> {
+// Borrow only from zeroizing storage, including on authentication failure.
+fn decrypt_in_place<'a>(key: &Secret, aad: &[u8], d: &'a mut [u8], n: usize) -> Result<&'a [u8]> {
     // Unused bytes in the final sector must be zero, so nothing can be hidden there.
     check(d[n..d.len().min(span(n, false))].iter().all(|&b| b == 0))?;
-    let nonce = Nonce::from(bytes::<12>(&d, 0));
-    let tag = Tag::from(bytes::<16>(&d, n - 16));
+    let nonce = Nonce::from(bytes::<12>(d, 0));
+    let tag = Tag::from(bytes::<16>(d, n - 16));
     ChaCha20Poly1305::new((&**key).into())
         .decrypt_inout_detached(&nonce, aad, (&mut d[12..n - 16]).into(), &tag)
         .map_err(|_| Error::Integrity)?;
-    Ok(Zeroizing::new(d[12..n - 16].to_vec()))
+    Ok(&d[12..n - 16])
 }
 
 #[derive(Clone)]
@@ -503,8 +504,9 @@ impl Project {
             repair(&mut d, digest, n)?;
             s.write(at, &d)?;
         }
-        let m = decrypt(&k.key(&id, &env, Domain::Metadata)?, &f[..104], d, n)?;
-        let rows = decode_manifest(&m)?;
+        let m = decrypt_in_place(&k.key(&id, &env, Domain::Metadata)?, &f[..104], &mut d, n)?;
+        let rows = decode_manifest(m)?;
+        drop(d);
         validate(&rows, rs, trusted.revision, at)?;
         Ok(Self {
             head: trusted,
@@ -588,16 +590,16 @@ impl Project {
         }
         Ok(h == old)
     }
-    fn decode(&self, k: &mut impl Keyring, r: &Row, data: Bytes) -> Result<Bytes> {
+    fn decode(&self, k: &mut impl Keyring, r: &Row, mut data: Bytes) -> Result<Bytes> {
         let key = k.key(&self.id, &self.env, domain(r.kind()))?;
         let mut aad = [0; 64];
         aad[..32].copy_from_slice(&self.header);
         aad[32..].copy_from_slice(&r.0[..32]);
-        let d = decrypt(&key, &aad, data, r.stored())?;
+        let payload = decrypt_in_place(&key, &aad, &mut data, r.stored())?;
         let out = if r.0[2] == 1 {
-            inflate(&d, r.plain())?
+            inflate(payload, r.plain())?
         } else {
-            d
+            Zeroizing::new(payload.to_vec())
         };
         check(out.len() == r.plain())?;
         Ok(out)

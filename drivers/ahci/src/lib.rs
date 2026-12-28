@@ -165,12 +165,12 @@ pub fn validate_abar(
             _ => 4,
         };
     }
-    if offset != 0x24 {
+    // BAR5 must be a non-prefetchable 32-bit memory BAR.
+    if offset != 0x24 || config[0x24] & 0x0f != 0 {
         return Err(Error::WrongDevice);
     }
 
     let base = u32::from_le_bytes([config[0x24], config[0x25], config[0x26], config[0x27]]);
-    // The full 32-bit, non-prefetchable memory BAR must match, flags included.
     // Even port zero needs the generic registers and one 128-byte port block.
     let size = window
         .end

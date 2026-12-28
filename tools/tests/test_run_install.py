@@ -142,6 +142,17 @@ class InstallCasesTests(unittest.TestCase):
             with self.subTest(case=case), self.assertRaises(ValueError):
                 ri.judge(case, self.run_dir / "target.img", log, "", self.store)
 
+    def test_firmware_copy_includes_the_last_sector(self):
+        target = self.make("installed")
+        original = self.run_dir / "target.img"
+        span = (ri.FIRST, install_disk.FIRMWARE)
+        ri.check_firmware(original, target, span)
+        with target.open("r+b") as file:
+            file.seek(sum(span) * 512 - 1)
+            file.write(b"\x01")
+        with self.assertRaisesRegex(ValueError, "firmware"):
+            ri.check_firmware(original, target, span)
+
     def test_a_cut_disk_is_not_installed(self):
         for case in ("cut-content", "cut-table", "cut-second-table", "foreign-byte"):
             with self.subTest(case=case):
@@ -216,15 +227,82 @@ class MediumTests(unittest.TestCase):
         def place(store, region, name):
             store[slots[region]] = {"d3": 1, "s3": 2}[name]
 
-        with unittest.mock.patch.object(ri.rpb, "place", side_effect=place):
-            medium, installed = ri.stores(bytes(3))
-        self.assertEqual(medium, bytes([0, 1, 2]))
+        def sign(env, store, image, version):
+            self.assertEqual((env, bytes(store), image, version), ({}, bytes([0, 1, 2]), b"efi", 3))
+            store[0] = 3
+
+        with unittest.mock.patch.object(ri.rpb, "place", side_effect=place), \
+                unittest.mock.patch.object(ri.service.medium, "sign_copy", side_effect=sign):
+            medium, installed = ri.stores({}, bytes(3), b"efi")
+        self.assertEqual(medium, bytes([3, 1, 2]))
         self.assertEqual(installed, bytes([1, 0, 0]))
 
 
 class MarkTests(unittest.TestCase):
     START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
     RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
+
+    def test_incomplete_preview_does_not_authorise_preparation(self):
+        machine = unittest.mock.Mock()
+        machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        # Finish the line only after the wait has yielded once.
+        machine.lines.side_effect = [medium.READY, ready, ready + medium.CONTINUE + b"\n"]
+        machine.pause.side_effect = lambda _: machine.keys.assert_not_called()
+        ri.prepare_medium(machine)
+        machine.pause.assert_called_once()
+        machine.keys.assert_called_once_with("f8")
+
+    def test_complete_preview_is_checked_on_the_observed_lines(self):
+        machine = unittest.mock.Mock()
+        machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        continued = ready + medium.CONTINUE + b"\n"
+        machine.lines.return_value = ready
+        # The next boot message starts just after the complete CONTINUE line.
+        machine.keys.side_effect = lambda key: setattr(machine.lines, "side_effect",
+                                                      [continued, continued + b"BOOT:"])
+        ri.prepare_medium(machine)
+        machine.keys.assert_called_once_with("f8")
+
+    def test_prepare_requires_complete_continue_before_exit_boot_services(self):
+        medium = ri.service.medium
+        ready = medium.READY + b"\n"
+        continued = medium.CONTINUE + b"\n"
+        ebs = b"BOOT:EBS_OK\n"
+        for tail in (ebs + continued, b"trace " + continued + ebs + continued,
+                     continued + continued + ebs, continued + ebs):
+            with self.subTest(tail=tail):
+                machine = unittest.mock.Mock()
+                machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+                machine.lines.side_effect = [ready, ready + tail]
+                if tail == continued + ebs:
+                    ri.prepare_medium(machine)
+                else:
+                    with self.assertRaises(ValueError):
+                        ri.prepare_medium(machine)
+                machine.keys.assert_called_once_with("f8")
+
+    def test_prepare_requires_one_explicit_preview(self):
+        medium = ri.service.medium
+        refused = "the loader did not allow installation preparation"
+        unexpected = "unexpected installation preview sequence"
+        for first, reason in ((medium.READY + b" later", unexpected),
+                              (medium.CANCELLED, unexpected),
+                              (medium.CONTINUE, unexpected),
+                              (medium.READY + b"\n" + medium.READY, unexpected),
+                              (medium.READY + b"\nBOOT:FAIL:DISK", refused),
+                              (medium.READY + b"\nBOOT:EBS_OK", refused)):
+            with self.subTest(first=first):
+                machine = unittest.mock.Mock()
+                machine.until.side_effect = lambda ready: ri.layouts.Machine.until(machine, ready)
+                machine.lines.side_effect = [b"\n", first + b"\n"]
+                with self.assertRaisesRegex(ValueError, reason):
+                    ri.prepare_medium(machine)
+                machine.pause.assert_called_once()
+                machine.keys.assert_not_called()
 
     def test_confirmation_waits_for_a_changed_screen_or_a_fresh_list(self):
         machine = unittest.mock.Mock()

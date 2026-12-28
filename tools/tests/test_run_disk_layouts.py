@@ -49,6 +49,90 @@ class DiskTests(unittest.TestCase):
         self.assertEqual(self.rows(layouts.store_with_table), [(other, disk.STORE, disk.STORE + 4095)])
 
 
+class SaveTests(unittest.TestCase):
+    ACK = b"SAVE:ACK:COUNT:1\nSAVE:ACK:OBJECT:0\nSAVE:ACK:LENGTH:6\n"
+
+    def machine(self, before=b"", saved=b"", late=b"", tail=b""):
+        control = unittest.mock.Mock()
+        machine = layouts.Machine(None, None, control, 0)
+        serial = bytearray(before)
+        machine.kernel = lambda: bytes(serial)
+        machine.pause = unittest.mock.Mock()
+        machine.until = lambda ready: self.assertTrue(ready())
+
+        def keys(*codes):
+            if codes == ("ctrl", "s"):
+                serial.extend(saved)
+            if codes == ("f10",):
+                serial.extend(late + b"WINDOW:EXIT_SLOT:10\nPOWER:S5:WRITE\n" + tail)
+
+        machine.keys = unittest.mock.Mock(side_effect=keys)
+        control.command.return_value = {"status": "shutdown"}
+        return machine
+
+    def test_save_cannot_claim_an_earlier_ack(self):
+        for split in (len(self.ACK), self.ACK.index(b"OBJECT")):
+            with self.subTest(split=split):
+                machine = self.machine(self.ACK[:split], self.ACK[split:])
+                with self.assertRaises(ValueError):
+                    machine.save(1)
+                self.assertNotIn(unittest.mock.call("ctrl", "s"), machine.keys.call_args_list)
+
+    def test_shutdown_cannot_add_a_save(self):
+        second = self.ACK.replace(b"COUNT:1", b"COUNT:2")
+        for usable, late in ((True, second), (False, self.ACK)):
+            with self.subTest(usable=usable):
+                machine = self.machine(saved=self.ACK if usable else b"", late=late)
+                with self.assertRaises(ValueError):
+                    machine.save_and_shutdown(1, usable)
+
+    def test_partial_marker_must_resolve_before_ctrl_s(self):
+        for split in range(1, len(b"SAVE:ACK:")):
+            with self.subTest(split=split):
+                machine = self.machine()
+                machine.kernel = unittest.mock.Mock(side_effect=[b"READY\r\n" + self.ACK[:split],
+                                                                 b"READY\r\n" + self.ACK])
+                with self.assertRaises(ValueError):
+                    machine.save(1)
+                self.assertNotIn(unittest.mock.call("ctrl", "s"), machine.keys.call_args_list)
+
+    def test_partial_marker_can_resolve_to_an_unrelated_line(self):
+        machine = self.machine()
+        machine.kernel = unittest.mock.Mock(side_effect=[b"S", b"SYST", b"SYSTEM\n" + self.ACK,
+                                                         b"SYSTEM\n" + self.ACK])
+        self.assertEqual(machine.save(1), [dict(count=1, object=0, length=6)])
+
+    def test_save_cannot_replace_the_serial_prefix(self):
+        machine = self.machine()
+        machine.kernel = unittest.mock.Mock(side_effect=[b"READY\n", self.ACK, self.ACK])
+        with self.assertRaises(ValueError):
+            machine.save(1)
+
+    def test_live_partial_line_and_no_save_are_allowed(self):
+        machine = self.machine(b"WINDOW:INI", b"T\n" + self.ACK)
+        self.assertEqual(machine.save_and_shutdown(1), ([dict(count=1, object=0, length=6)], "shutdown"))
+        self.assertEqual(self.machine().save_and_shutdown(1, False), ([], "shutdown"))
+
+    def test_shutdown_rejects_an_unfinished_ack(self):
+        for tail in (b"SAVE:ACK:COUNT:2\n", b"SAVE:ACK:COUNT:2", b"SAVE:A", b"SAVE:AC\r\n"):
+            with self.subTest(tail=tail), self.assertRaises(ValueError):
+                self.machine(saved=self.ACK, tail=tail).save_and_shutdown(1)
+
+    def test_exit_before_shutdown_is_not_a_normal_exit(self):
+        with self.assertRaises(ValueError):
+            self.machine(saved=self.ACK + b"WINDOW:EXIT_SLOT:10\n").save_and_shutdown(1)
+
+    def test_shutdown_cannot_replace_the_serial_prefix(self):
+        machine = self.machine(saved=self.ACK)
+        machine.control.command.side_effect = lambda _: self.replace_serial(machine)
+        with self.assertRaises(ValueError):
+            machine.save_and_shutdown(1)
+
+    def replace_serial(self, machine):
+        machine.kernel = lambda: b"POWER:S5:WRITE\n"
+        return {"status": "shutdown"}
+
+
 class VerdictTests(unittest.TestCase):
     def test_uncertain_disk_identity_stops_before_handover(self):
         for case, reason in (("clone", "COPY"), ("unreadable-peer", "OTHER_UNREAD"),

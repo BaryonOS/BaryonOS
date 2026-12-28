@@ -181,6 +181,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          # Only downloaded registry entries. Cargo resolves against the current lockfile.
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore host Rust build intermediates
         id: host-build-cache
         # Restore on every event; only a push to main saves (#494 B2): PR and merge-queue
@@ -203,15 +206,42 @@ jobs:
         run: |
           cargo +1.100.0 fetch --locked --manifest-path Cargo.toml
           cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
-      - name: Python syntax and DocumentSession host tests
-        # A hung lane fails this step well inside the 30-minute job (244-363 s measured),
-        # so the next step can still print the unprinted lane logs.
-        timeout-minutes: 15
+      - name: Root Rust host tests
+        # Run independent suites on one VM. Keep Python in front for signal tests.
+        # Its 15 minute deadline still leaves time to print interrupted lane logs.
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-          # Use CPython sys.monitoring for the line coverage in .coveragerc.
           COVERAGE_CORE: sysmon
         run: |
+          mkdir -p build/coverage-raw
+          (
+            set -eo pipefail
+            export CARGO_BUILD_JOBS=2
+            # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
+            CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+            # Over a third of the report is indentation, and it had grown to its size limit below.
+            sed -i 's/^ *//' build/coverage-raw/rust-cobertura.xml
+            # Thread contention for coverage counters made these crash tests take most of this step (#494).
+            CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.100.0 test --locked -p volume-core --test crash
+            cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
+            # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
+            cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
+            # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
+            cargo +1.100.0 test --locked -p destination-native --features test-dest-id
+            cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
+            cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
+            # The loader (#494): the parts of it that no other check compiles broke unseen.
+            for features in "" desktop-mode desktop-phase-test signed-desktop-test product-cut-test product-tpm-fault-test \
+              policy-ingress-test signed-policy-probe-test tpm-loader-probe-test tpm-hauth-provision-test graphics-g0,test-ebs-retry; do
+              cargo +1.100.0 clippy --locked -p os-loader --target x86_64-unknown-uefi --features "$features" -- -D warnings
+            done
+            cargo +1.100.0 fmt --all -- --check
+          ) &
+          rust_pid=$!
+          python_status=0
+          timeout --kill-after=30s 15m bash -eo pipefail <<'PYTHON_LANES' || python_status=$?
           mkdir -p build/coverage-raw/python
           python3 -m compileall -q tools tests userspace/tests experiments/quantum/native experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev
           # #494: independent lanes run concurrently. tools/tests n-z stays in the foreground:
@@ -255,6 +285,11 @@ jobs:
             echo "::endgroup::"
           done
           exit "$rc"
+          PYTHON_LANES
+          rust_status=0
+          wait "$rust_pid" || rust_status=$?
+          echo "Python exit $python_status, Rust exit $rust_status"
+          test "$python_status" -eq 0 && test "$rust_status" -eq 0
       # #494: a lane log still present was never printed (step timeout or cancellation).
       - name: Python lane logs left by an interrupted run
         if: ${{ always() }}
@@ -279,29 +314,6 @@ jobs:
         run: |
           coverage combine
           coverage xml
-      - name: Root Rust host tests
-        run: |
-          # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
-          # Over a third of the report is indentation, and it had grown to its size limit below.
-          sed -i 's/^ *//' build/coverage-raw/rust-cobertura.xml
-          # Thread contention for coverage counters made these crash tests take most of this step (#494).
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 test --locked -p volume-core --test crash
-          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
-          # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
-          cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
-          # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
-          cargo +1.100.0 test --locked -p destination-native --features test-dest-id
-          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
-          cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
-          # The loader (#494): the parts of it that no other check compiles broke unseen.
-          for features in "" desktop-mode desktop-phase-test signed-desktop-test product-cut-test product-tpm-fault-test \
-            policy-ingress-test signed-policy-probe-test tpm-loader-probe-test tpm-hauth-provision-test graphics-g0,test-ebs-retry; do
-            cargo +1.100.0 clippy --locked -p os-loader --target x86_64-unknown-uefi --features "$features" -- -D warnings
-          done
-          cargo +1.100.0 fmt --all -- --check
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
         # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.
@@ -527,6 +539,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          # Only downloaded registry entries. Cargo resolves against the current lockfile.
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore host Rust build intermediates
         id: host-build-cache
         # Restore on every event; only a push to main saves (#494 B2): PR and merge-queue
@@ -651,6 +666,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          # Only downloaded registry entries. Cargo resolves against the current lockfile.
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Record CI toolchain diagnostics

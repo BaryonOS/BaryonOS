@@ -2,7 +2,7 @@
 use nieuw_os_calculator::{
     decimal,
     model::{Command, Model, Notice, LABELS},
-    render::{render_tile, Rect, Viewport},
+    render::{render_tile, Layout, Rect, Viewport},
 };
 use nieuw_os_graphics::probe;
 use std::collections::BTreeSet;
@@ -134,6 +134,11 @@ fn states() -> Vec<(String, Model)> {
         states.push((format!("history row {row}"), model.clone()));
         model.command(Command::Tab(false));
     }
+    let mut warning = model.clone();
+    warning.pointer(Some(warning.recent_count()), true, false);
+    warning.pointer(Some(warning.recent_count()), false, true);
+    assert!(warning.clearing_history());
+    states.push(("clear warning".into(), warning));
     // The memory: empty, one value, and full with the keyboard on every row and button.
     for count in [0, 1, 8] {
         let mut model = Model::new();
@@ -199,6 +204,19 @@ fn every_text_is_whole_and_readable() {
                     let mut model = model.clone();
                     for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
                         model.system_theme(*contrast, *light);
+                        if model.clearing_history() {
+                            let layout = Layout::new(view);
+                            let clear = layout.history_action(&model, 0);
+                            assert!(clear.y + clear.height <= *height);
+                            let mut history = model.clone();
+                            history.command(Command::Cancel);
+                            assert!(!history.clearing_history());
+                            let original = layout.history_action(&history, history.recent_count());
+                            assert!(
+                                clear.y >= original.y + original.height
+                                    || original.y >= clear.y + clear.height
+                            );
+                        }
                         let drawn = probe::record(|| draw(&model, view));
                         let mut faults = probe::faults(&drawn);
                         faults.extend(probe::overlaps(&drawn));
@@ -228,4 +246,55 @@ fn every_text_is_whole_and_readable() {
         }
     });
     assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
+}
+
+#[test]
+fn rounding_stays_visible_when_selection_and_copy_replace_the_status() {
+    for (expression, decimal) in [
+        ("0.0000000001", "0"),
+        ("9999999998/3", "3333333332,666666667"),
+        ("-9999999999.9999999989", "-9999999999,999999999"),
+    ] {
+        let mut model = typed(expression);
+        model.command(Command::Evaluate);
+        assert!(model.answer().unwrap().rounded);
+        model.command(Command::SelectResult);
+        assert_eq!(model.clipboard_selection(), decimal);
+        for copied in [false, true] {
+            if copied {
+                model.clipboard_notice(Notice::ClipboardCopied);
+            }
+            for (display, percent) in SCALES {
+                let grown = |length: u32| (length * display * u32::from(percent)).div_ceil(100);
+                let view = Viewport::with_text(grown(320), grown(360), display, percent).unwrap();
+                for (contrast, light) in THEMES {
+                    model.system_theme(contrast, light);
+                    let drawn = probe::record(|| draw(&model, view));
+                    assert!(
+                        probe::faults(&drawn).is_empty(),
+                        "{expression} at {display}x{percent}"
+                    );
+                    assert!(probe::overlaps(&drawn).is_empty());
+                    let area = Layout::new(view).result_bounds(view.text_scale());
+                    let result = |text: &str| {
+                        drawn
+                            .iter()
+                            .find(|t| {
+                                t.text.trim() == text
+                                    && t.ink.y >= (area.y * view.text_scale()) as i32
+                                    && t.ink.y < ((area.y + area.height) * view.text_scale()) as i32
+                            })
+                            .unwrap()
+                    };
+                    let marker = result("~");
+                    let value = result(decimal);
+                    assert!(marker.ink.x < value.ink.x);
+                    assert!(
+                        marker.ink.y >= value.ink.y
+                            && marker.ink.y < value.ink.y + value.ink.height as i32
+                    );
+                }
+            }
+        }
+    }
 }

@@ -516,6 +516,8 @@ pub struct Loaded {
     pub install: Option<Install>,
     #[cfg(not(feature = "smp-handoff"))]
     pub medium: Option<Medium>,
+    #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
+    pub framebuffer: boot_protocol::graphics::FramebufferInfo,
 }
 
 extern "efiapi" fn trampoline(context: *mut Context) {
@@ -742,7 +744,7 @@ fn product(
     let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
-    let disk = super::disk::find(fw, store.handle, device, scratch).unwrap_or_else(|reason| fail(reason));
+    let (disk, storage) = super::disk::find(fw, store.handle, device, scratch).unwrap_or_else(|reason| fail(reason));
     // Never an installation medium, also not to retire a recovery image on it.
     store.writable = matches!(disk, BootDisk::Unavailable | BootDisk::Captured { .. });
     if cfg!(feature = "product-cut-test") {
@@ -750,8 +752,10 @@ fn product(
     }
     // By its type alone, so a medium with a wrong layout starts nothing.
     if super::disk::is_medium(fw, store.handle) {
-        return installer::start(fw, &store, device, disk, scratch, file_address);
+        return installer::start(fw, &store, device, disk, storage, scratch, file_address);
     }
+    #[cfg(feature = "framebuffer")]
+    let framebuffer = super::graphics::prepare(fw)?;
     let header = header(&store, scratch);
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
@@ -977,6 +981,8 @@ fn product(
             disk: Some(disk),
             install: None,
             medium: None,
+            #[cfg(feature = "framebuffer")]
+            framebuffer,
         });
     }
 }

@@ -11,6 +11,15 @@ synthetic one of the earlier report: 59.6 MB of parts, 48 MB as BYUF.
 
 ## Recovery after an interrupted save
 
+For a new host run, use `bash measure.sh recovery-small recovery-large` in the
+prepared work directory. The small project uses its own table edit and interrupts the
+third save after 100 bytes because it can finish before the larger interruption point.
+The large case retains the original offset of twelve pages plus 100 bytes. After each
+read mode, the harness repeats recovery outside the timed interval and checks the
+confirmed table, text, image and index byte for byte. Discard the entire run if the
+command fails, even if it already printed timings. The historical results below
+predate this additional check.
+
 The earlier report measured 211 ms. The same program needs 197 ms here. `recover` ran the
 full `verify`, which reads the file twice: once per save for the digest, and once per part
 to hash it again, decrypt it and unpack it. Now it has two steps:
@@ -59,6 +68,18 @@ Milliseconds. Times include opening the files, with exceptions that favour BYUF 
 its file is already open for "Read 1000 parts" and for both rows after an interrupted save,
 as in the recovery table above. The save times were measured with one flush per save, before
 the extra flush of #1903.
+
+The historical plain-file saves and the folder text save rewrote unchanged bytes.
+The plain-file part read also assumed a fixed 5,123 bytes. Exclude these cells
+from comparisons of equivalent edits or reads.
+
+For a new host run, use `bash measure.sh everyday-small everyday-large` with
+the prepared fixtures. The plain file now reads the actual table length and
+alternates between two distinct tables of that length. The plain file and
+folder alternate the same middle text byte as BYUF. Both rewrites patch a
+temporary copy before flushing and renaming it. The harness checks the affected
+range before each timed rewrite and after the last one. This can warm the cache.
+The checks cover the rewritten range only. Discard all rows if the run fails.
 
 | Situation | Plain file | Folder | Packed archive | BYUF | BYUF, large reads |
 |---|---:|---:|---:|---:|---:|

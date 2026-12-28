@@ -357,6 +357,7 @@ fn drawn(
     let title = Font::new(Size::Title, Weight::Semibold, double);
     let parts = match fraction.split_once('/') {
         Some((n, d)) => vec!["= ", n, "/", d, " ~ "],
+        None if fraction == "~" => vec!["~ "],
         None => vec![],
     };
     let width = Layout::new(view).width * view.scale();
@@ -425,7 +426,8 @@ fn the_fraction_stands_beside_the_whole_answer_in_every_window_and_theme() {
                 calculate(&mut model, text);
                 let (value, rounded, fraction) = shown(model.answer().unwrap());
                 let beside = |size| drawn(view, size, &fraction, &value, colors);
-                let alone = |size| drawn(view, size, "", &value, colors);
+                let alone =
+                    |size| drawn(view, size, if rounded { "~" } else { "" }, &value, colors);
                 let expected = if fraction.is_empty() {
                     *if rounded { &mut hidden } else { &mut exact } += 1;
                     None

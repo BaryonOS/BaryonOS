@@ -205,13 +205,48 @@ def said(case: str, lines: list[str]) -> list[str]:
     return marks
 
 
-def stores(blank: bytes) -> tuple[bytes, bytes]:
+def check_firmware(medium: Path, disk: Path, firmware: tuple[int, int]) -> None:
+    """Compare the entire firmware partition, including its padding, before first boot."""
+    first, count = firmware
+    with medium.open("rb") as source, disk.open("rb") as target:
+        source.seek(FIRST * 512)
+        target.seek(first * 512)
+        for offset in range(0, count, 2048):
+            size = min(2048, count - offset) * 512
+            block = source.read(size)
+            if len(block) != size or target.read(size) != block:
+                raise ValueError("the installed firmware differs from the installation medium")
+
+
+def stores(env: dict, blank: bytes, image: bytes) -> tuple[bytes, bytes]:
     """The loader needs an installer in recovery and the release in the inbox."""
     medium, installed = bytearray(blank), bytearray(blank)
     rpb.place(medium, "recovery-0", "s3")
     rpb.place(medium, "inbox", "d3")
+    service.medium.sign_copy(env, medium, image, version=3)
     rpb.place(installed, "A", "d3")
     return bytes(medium), bytes(installed)
+
+
+def prepare_medium(machine: layouts.Machine) -> None:
+    """F8 authorises preparation, not a write to the installation target."""
+    medium = service.medium
+
+    def observed(expected: list[bytes]) -> bool:
+        # Validate the same complete snapshot that satisfied the wait.
+        lines = machine.lines()
+        if not lines.endswith(b"\n"):
+            return False
+        found = medium.preview_markers(lines)
+        if found is None:
+            raise ValueError("the loader did not allow installation preparation")
+        if found != expected[:len(found)]:
+            raise ValueError("unexpected installation preview sequence")
+        return found == expected
+
+    machine.until(lambda: observed([medium.READY]))
+    machine.keys(medium.Prepare.key)
+    machine.until(lambda: observed([medium.READY, medium.CONTINUE]))
 
 
 def choose_target(machine: layouts.Machine, offered: bool) -> None:
@@ -240,12 +275,13 @@ def choose_target(machine: layouts.Machine, offered: bool) -> None:
                 machine.until(lambda: machine.kernel().count(target) > before)
 
 
-def install(case: str, good: Path | None, one: service.Bench, images: tuple[bytes, bytes]) -> dict:
+def install(case: str, good: Path | None, one: service.Bench, stores: tuple[bytes, bytes],
+            boot_image: bytes) -> dict:
     """One installation. `good` is the directory of an earlier one that succeeded."""
     make, fail, _ = INSTALLS[case]
     directory, disk = one.directory, one.target
     medium, log = directory / "medium.img", directory / "target.log"
-    install_disk.write(medium, images[0], layouts.boot_image(), service.medium.MEDIUM, medium=True)
+    install_disk.write(medium, stores[0], boot_image, service.medium.MEDIUM, medium=True)
     make(good, disk)
     log.open("xb").close()
     before = {path: digest(path) for path in (medium, disk)}
@@ -261,6 +297,7 @@ def install(case: str, good: Path | None, one: service.Bench, images: tuple[byte
     with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
             directory, 0, (), one.qemu, one.timeout, devices=devices, memory=service.medium.MEMORY,
             base_env=one.env) as machine:
+        prepare_medium(machine)
         machine.until(lambda: b"INSTALLER:START" in machine.kernel() or b"BOOT:FAIL:" in machine.lines())
         if b"BOOT:FAIL:" in machine.lines():
             raise ValueError("the loader refused the installation medium")
@@ -282,7 +319,7 @@ def install(case: str, good: Path | None, one: service.Bench, images: tuple[byte
     # installation input separately and detach it before starting the target.
     medium.rename(directory / "installation.img")
     return dict(marks=said(case, lines), medium_sha256=before[medium],
-                **judge(case, disk, log, before[disk], images[1]))
+                **judge(case, disk, log, before[disk], stores[1]))
 
 
 def require_release(frozen: str) -> None:
@@ -308,7 +345,8 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
     rpb.sign(env, "s3", 3, "installer")
     blank = rpb.OUT / "install-blank.img"
     rpb.pack(env, blank, (), "A")
-    images = stores(blank.read_bytes())
+    boot_image = layouts.boot_image()
+    prepared = stores(env, blank.read_bytes(), boot_image)
     good, passed = None, True
     for case in ["empty", *(case for case in cases if case != "empty")]:
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
@@ -316,11 +354,12 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
         try:
             one = service.Bench(directory, env, qemu, roms, timeout,
                                 target="nvme" if case == "usb-nvme" else "virtio")
-            report["install"] = install(case, good, one, images)
+            report["install"] = install(case, good, one, prepared, boot_image)
             if case == "empty":
                 good = directory
             if INSTALLS[case][2] == "installed":
                 layout = report["install"]["layout"]
+                check_firmware(directory / "installation.img", one.target, layout["firmware"])
                 service.first_starts(one, layout)
                 report["alone"] = service.cold_edits(one, layout)
             report["passed"] = source_hash() == frozen

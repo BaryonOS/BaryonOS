@@ -24,12 +24,12 @@ class PortabilityTests(unittest.TestCase):
         self.assertIn("error in crates/kernel-core", message)
 
     def test_a_listed_library_that_compiles_must_leave_the_list(self):
-        message, = self.problems(check.X86_ONLY - {"drivers/xhci"})
-        self.assertIn("drivers/xhci: compiles", message)
+        message, = self.problems(check.X86_ONLY - {"drivers/virtio-net"})
+        self.assertIn("drivers/virtio-net: compiles", message)
 
     def test_a_listed_library_that_is_gone_must_leave_the_list(self):
-        message, = self.problems(check.X86_ONLY, [name for name in self.found if name != "drivers/xhci"])
-        self.assertIn("drivers/xhci: listed", message)
+        message, = self.problems(check.X86_ONLY, [name for name in self.found if name != "drivers/virtio-net"])
+        self.assertIn("drivers/virtio-net: listed", message)
 
     def test_every_listed_library_has_a_tracked_manifest_and_vendored_code_is_left_out(self):
         tracked = check.manifests()

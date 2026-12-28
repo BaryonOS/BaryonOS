@@ -337,6 +337,11 @@ class Bench:
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
                 shutil.copyfile(medium.OUT / own.name, own)
+                if name in medium.CHANGES:
+                    medium.change_byte(own, medium.CHANGES[name])
+                    initial_medium = medium.digest(own)
+                else:
+                    initial_medium = medium.digest(medium.OUT / own.name)
             source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
             command += ["-drive", f"if=none,id=medium,format=raw,{source}", *medium.medium_device(bus, "0x9", "NOS-MEDIUM")]
         source = "format=raw,file=target.img"
@@ -367,8 +372,9 @@ class Bench:
             (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
             return {}
         with run_tpm.backend({}, self.tpm, base_env=self.env) if tpm else nullcontext():
+            hook = medium.preparing(person or Person) if with_medium else (person or Picture)
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                      FAILURE.search, hook=person or (Person if with_medium else Picture))
+                                      FAILURE.search, hook=hook)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -388,7 +394,7 @@ class Bench:
             raise ValueError(f"{name}: {result['control_error'] or error}")
         if four_kn and (self.directory / "target.log").stat().st_size:
             raise ValueError("the refused 4Kn disk received a write or flush")
-        if log and medium.digest(own) != medium.digest(medium.OUT / own.name):
+        if log and with_medium and medium.digest(own) != initial_medium:
             raise ValueError(f"{name}: the medium was written")
         own.unlink(missing_ok=True)
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
@@ -553,7 +559,10 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def early(name: str, reason: int, **devices) -> dict:
         one = bench(name)
         one.empty()
-        result = unchanged(name, no_token(reason), one, person=Reader, **devices)
+        result = unchanged(name, no_token(reason), one, person=Reader, log=name in medium.CHANGES, **devices)
+        # blklogwrites leaves a zero-byte file until the first request.
+        if name in medium.CHANGES and (one.directory / "target.log").stat().st_size:
+            raise ValueError("the refused installation submitted a disk request")
         check_code_page(one.directory, name)
         return result
 
@@ -660,6 +669,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "medium-usb": pool.submit(other_bus, "usb"),
                 "medium-nvme": pool.submit(other_bus, "nvme"),
                 "content": pool.submit(content), "no-token": pool.submit(early, "no-token", 2, random=False),
+                "changed-firmware": pool.submit(early, "changed-firmware", 6, bus="usb"),
                 "no-tpm": pool.submit(early, "no-tpm", 1, tpm=False)}
         if target != "virtio":
             jobs["4kn"] = pool.submit(early, "4kn", 128, four_kn=True, bus="usb")

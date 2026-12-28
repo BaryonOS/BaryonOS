@@ -1,5 +1,5 @@
 //! Synthetic PCI configuration and firmware windows. No register access.
-use baryon_os_ahci::validate_abar;
+use baryon_os_ahci::{validate_abar, Error};
 use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const ADDRESS: PciAddress = PciAddress {
@@ -88,4 +88,19 @@ fn rejects_unassigned_mismatched_misaligned_or_unrepresentable_windows() {
             "BAR5={bar5:#x}, window={window:#x?}"
         );
     }
+}
+
+#[test]
+fn distinguishes_invalid_bar5_type_from_a_mismatched_window() {
+    let window = 0x8000_0000..0x8000_1000;
+    for flags in [1, 2, 4, 6, 8] {
+        assert_eq!(
+            validate_abar(ADDRESS, &config(0x8000_0000 | flags), window.clone()),
+            Err(Error::WrongDevice)
+        );
+    }
+    assert_eq!(
+        validate_abar(ADDRESS, &config(0x8000_1000), window),
+        Err(Error::OutOfBounds)
+    );
 }

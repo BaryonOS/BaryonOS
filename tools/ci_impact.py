@@ -2140,6 +2140,28 @@ def main(argv=None):
     return 0
 
 
+def carry_leaf_checks(matrix, requested):
+    """Keep running individual checks while the base plan still requires their names.
+
+    Only the checkout supplies manifests, flags and toolchains. A plan can add
+    actual executions, never remove a group or synthesize a passing result.
+    """
+    groups = {"ai-contracts", "power-devices", "document-tools", "media-tools"}
+    aliases = {"model-store-contract": "ai-model-reader", "reference-forward": "ai-reference-forward"}
+    present = {row["component"] for row in matrix}
+    extra = []
+    for row in matrix:
+        if row["component"] not in groups:
+            continue
+        for manifest in row["manifest"].split():
+            directory = posixpath.basename(posixpath.dirname(manifest))
+            name = aliases.get(directory, directory)
+            if name not in present and f"component-leaves#component-quality/{name}" in requested:
+                extra.append(dict(row, component=name, manifest=manifest))
+                present.add(name)
+    return matrix + extra
+
+
 def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref=""):
     """Outputs of a workflow's `select` job: run-<job> and, for variant jobs, matrix-<job>.
 
@@ -2191,7 +2213,10 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
         outputs[f"run-{job_id}"] = "true" if chosen else "false"
         variants = [x["variant"] for x in (chosen or execs) if x["variant"] is not None]
         if variants:
-            outputs[f"matrix-{job_id}"] = canonical({"include": [v["matrix"] for v in variants]})
+            matrix = [v["matrix"] for v in variants]
+            if workflow_path == ".github/workflows/component-leaves.yml" and job_id == "component-quality" and well_formed:
+                matrix = carry_leaf_checks(matrix, {row["id"] for row in plan["selected"]})
+            outputs[f"matrix-{job_id}"] = canonical({"include": matrix})
     return outputs
 
 
