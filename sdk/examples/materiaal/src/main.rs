@@ -347,14 +347,20 @@ fn replace_volume(
 }
 
 #[inline(never)]
-fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
+fn publish(
+    e: Evidence,
+    observation: Observation,
+    batch_ticks: u64,
+    deferred: bool,
+    storage_epoch: u64,
+) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
     // The offsets are data and not code, for the code budget; the values have their order.
-    static AT: [u64; 21] = [
+    static AT: [u64; 23] = [
         408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 504, UNSAVED, 520, 528, 536, 624,
-        632, 640, 680, 688,
+        632, 640, 680, 688, 704, 712,
     ];
     for (&offset, value) in AT.iter().zip([
         e.frames,
@@ -379,6 +385,9 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
         // R02 L1 B3: longest batched commit, in monotonic ticks.
         batch_ticks,
         e.saved_object,
+        // Advisory only. Neither word authorises access to the volume.
+        u64::from(!deferred && observation.ready_with_list),
+        storage_epoch,
     ]) {
         support::put(offset, value);
     }
@@ -641,7 +650,13 @@ pub extern "C" fn materiaal_main() -> ! {
             let _ = app.controller_mut().refresh();
             continue;
         }
-        publish(evidence, observation, app.surface_counts().max_batch_ticks);
+        publish(
+            evidence,
+            observation,
+            app.surface_counts().max_batch_ticks,
+            deferred,
+            storage.epoch(),
+        );
         let message = control(&config);
         let control_empty = message.is_none();
         if let Some(message) = message {
