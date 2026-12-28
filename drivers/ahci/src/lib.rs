@@ -3,7 +3,7 @@
 //! Read-only AHCI controller inventory (AHCI 1.3.1, sections 3.1 and 3.3).
 //! A link observation does not identify a disk or grant access to it.
 
-use driver_core::PciDeviceDescriptor;
+use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const CAP: u32 = 0x00;
 const GHC: u32 = 0x04;
@@ -110,17 +110,73 @@ pub fn probe(
     Ok(Snapshot { implemented, ports })
 }
 
+/// Check a type-0 snapshot against the complete firmware-assigned BAR5 range
+/// in PCI bus addresses (AHCI 1.3.1 §2.1.11). No sizing writes or MMIO.
+///
+/// The caller must independently bind the snapshot and range to the same PCI
+/// function, prove the extent and maintain ownership through the probe.
+/// Success grants no mapping. Pass only the mapped length to the reader.
+pub fn validate_abar(
+    address: PciAddress,
+    config: &[u8; 256],
+    window: core::ops::Range<u64>,
+) -> Result<PciDeviceDescriptor, Error> {
+    let device =
+        PciDeviceDescriptor::from_type0_config(address, config).map_err(|_| Error::WrongDevice)?;
+    check_controller(&device)?;
+    let command = u16::from_le_bytes([config[4], config[5]]);
+    if command == u16::MAX || command & 2 == 0 {
+        return Err(Error::Inactive);
+    }
+
+    // Walk the low words. A 64-bit BAR4 consumes the supposed ABAR.
+    let mut offset = 0x10;
+    while offset < 0x24 {
+        offset += match config[offset] & 7 {
+            4 => 8,
+            6 => return Err(Error::WrongDevice),
+            _ => 4,
+        };
+    }
+    // BAR5 must be a non-prefetchable 32-bit memory BAR.
+    if offset != 0x24 || config[0x24] & 0x0f != 0 {
+        return Err(Error::WrongDevice);
+    }
+
+    let base = u32::from_le_bytes([config[0x24], config[0x25], config[0x26], config[0x27]]);
+    // Even port zero needs the generic registers and one 128-byte port block.
+    let size = window
+        .end
+        .checked_sub(window.start)
+        .ok_or(Error::OutOfBounds)?;
+    if base == 0
+        || u64::from(base) != window.start
+        || window.end > 1 << 32
+        || size < 512
+        || !size.is_power_of_two()
+        || !window.start.is_multiple_of(size)
+    {
+        return Err(Error::OutOfBounds);
+    }
+    Ok(device)
+}
+
+fn check_controller(device: &PciDeviceDescriptor) -> Result<(), Error> {
+    if matches!(device.vendor_id, 0 | u16::MAX)
+        || (device.class, device.subclass, device.programming_interface) != (0x01, 0x06, 0x01)
+    {
+        return Err(Error::WrongDevice);
+    }
+    Ok(())
+}
+
 fn scan(
     device: &PciDeviceDescriptor,
     mapped_bytes: u64,
     mut read: impl FnMut(u32) -> Option<u32>,
     mut record: impl FnMut(usize, Link, u32),
 ) -> Result<u32, Error> {
-    if matches!(device.vendor_id, 0 | u16::MAX)
-        || (device.class, device.subclass, device.programming_interface) != (0x01, 0x06, 0x01)
-    {
-        return Err(Error::WrongDevice);
-    }
+    check_controller(device)?;
 
     let mut register = |offset: u32| {
         if u64::from(offset) + 4 > mapped_bytes {
