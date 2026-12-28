@@ -263,11 +263,13 @@ impl<I: Transport, S: Transport> App<I, S> {
                             input.changed.left() && !input.buttons.left(),
                         );
                         let split = layout.split(&self.model) && self.model.panel_visible();
-                        let panel = split && layout.in_panel(x);
+                        let panel = layout.panel_column(x);
                         if split && down {
-                            self.model.focus_column(panel);
+                            if let Some(panel) = panel {
+                                self.model.focus_column(panel);
+                            }
                         }
-                        if split && panel != self.model.history_focus().is_some() {
+                        if split && panel != Some(self.model.history_focus().is_some()) {
                             self.model.pointer(None, false, up);
                         } else if self.model.history_focus().is_some() {
                             let hit = (0..self.model.history_actions()).find(|&index| {

@@ -2176,9 +2176,24 @@ fn wide_panel_shares_input_with_the_keypad_but_confirmation_is_modal() {
     keys(&h, &mut a, &[0x02, 0x82, 0x0d, 0x8d, 0x23, 0xa3]); // 1 = H
     finish(&mut a);
     assert_eq!(a.model().history_focus(), Some(0));
+    let margins = [0, layout.expression.x + layout.expression.width + 1, 927];
+    let blank = |x| Rect {
+        x,
+        y: 120,
+        width: 1,
+        height: 1,
+    };
+    for x in margins {
+        click(&mut a, blank(x));
+        assert_eq!(a.model().history_focus(), Some(0), "margin {x}");
+    }
     let clear = layout.history_action(a.model(), 1);
     click(&mut a, layout.expression);
     assert_eq!(a.model().history_focus(), None);
+    for x in margins {
+        click(&mut a, blank(x));
+        assert_eq!(a.model().history_focus(), None, "margin {x}");
+    }
     click(&mut a, clear);
     assert!(a.model().clearing_history());
     keys(&h, &mut a, &[0x03, 0x83]);

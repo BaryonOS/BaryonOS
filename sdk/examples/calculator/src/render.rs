@@ -311,8 +311,14 @@ impl Layout {
         }
     }
 
-    pub(crate) fn in_panel(self, x: u32) -> bool {
-        self.side.is_some_and(|side| x >= side.x)
+    /// Margins and the gutter belong to neither column.
+    pub(crate) fn panel_column(self, x: u32) -> Option<bool> {
+        let side = self.side?;
+        if (self.x..self.x + self.width).contains(&x) {
+            Some(false)
+        } else {
+            (side.x..side.x + side.width).contains(&x).then_some(true)
+        }
     }
 
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
