@@ -706,7 +706,7 @@
       "critical": false
     },
     "topic.autoference.why": {
-      "text": "You’re exporting a video when a call comes in. The aim is to keep the conversation smooth while the export continues. You could override the adjustment.",
+      "text": "You don’t need Baryon OS. The Autoference development build lets you compare settings for a local AI model on Linux and Windows x86-64. Windows trials are short and require mains power. Automatic system-wide tuning is still a design proposal for Baryon OS.",
       "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
       "critical": false
     },

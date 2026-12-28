@@ -688,8 +688,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "Du exportierst ein Video und ein Anruf kommt herein. Das Gespräch soll störungsfrei laufen, während der Export weitergeht. Du könntest die automatische Einstellung selbst ändern.",
-      "source": "b1b23070",
+      "text": "Du brauchst dafür kein Baryon OS. Mit der Entwicklungsversion von Autoference kannst du unter Linux und Windows x86-64 Einstellungen für ein lokales KI-Modell vergleichen. Unter Windows sind nur kurze Tests im Netzbetrieb möglich. Die automatische Anpassung des gesamten Systems ist für Baryon OS bisher nur ein Entwurf.",
+      "source": "f79cdea6",
       "status": "ai-verified"
     },
     "topic.try.why": {

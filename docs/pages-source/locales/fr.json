@@ -688,8 +688,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "Vous exportez une vidéo quand vous recevez un appel. L’objectif est de garder une conversation fluide pendant que l’exportation se poursuit. Vous pourriez annuler ce réglage automatique.",
-      "source": "b1b23070",
+      "text": "Vous n’avez pas besoin de Baryon OS pour utiliser Autoference. La version de développement permet de comparer les réglages d’un modèle d’IA local sous Linux et Windows x86-64. Sous Windows, les essais sont courts et nécessitent une alimentation sur secteur. Pour Baryon OS, le réglage automatique de l’ensemble du système reste une proposition.",
+      "source": "f79cdea6",
       "status": "ai-verified"
     },
     "topic.try.why": {

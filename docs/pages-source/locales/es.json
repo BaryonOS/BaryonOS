@@ -688,8 +688,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "Estás exportando un vídeo cuando recibes una llamada. Queremos que la conversación siga siendo fluida mientras continúa la exportación. Podrías cambiar el ajuste automático.",
-      "source": "b1b23070",
+      "text": "No necesitas Baryon OS. Con la versión en desarrollo de Autoference puedes comparar ajustes de un modelo de IA local en Linux y Windows x86-64. En Windows, las pruebas son breves y requieren conexión a la red eléctrica. El ajuste automático de todo el sistema sigue siendo una propuesta para Baryon OS.",
+      "source": "f79cdea6",
       "status": "ai-verified"
     },
     "topic.try.why": {

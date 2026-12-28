@@ -593,6 +593,9 @@ def chapter(language, slug):
     rail = f'<nav class="rail" aria-label="{label}">\n<ol>\n{contents}\n</ol>\n</nav>' if parts else "<div></div>"
     inpage = f'\n<details class="fold inpage">\n<summary>{label}[[i-plus]]</summary>\n<ol>\n{contents}\n</ol>\n</details>' if parts else ""
     lead = f"topic.{slug}.summary"
+    if slug == "autoference":
+        lead = "topic.autoference.why"
+        why = ""
     after = ""
     if slug == "fit":
         why = f'<p>{language.html(lead)}</p>'

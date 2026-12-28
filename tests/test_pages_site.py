@@ -546,6 +546,9 @@ class PagesSiteTests(unittest.TestCase):
             for route in ("autoference", "docs/byuf", "docs/organisations"):
                 self.assertNotIn("<select", self.pages[root / route / "index.html"])
             page = self.pages[root / "autoference/index.html"]
+            intro = page.split('<h1 id="h1">', 1)[1].split("</section>", 1)[0]
+            self.assertIn(f'<p class="lead">{language.html("topic.autoference.why")}</p>', intro)
+            self.assertNotIn(language.html("topic.autoference.summary"), intro)
             self.assertIn(f'href="https://autoference.baryonos.org{language.prefix}/"', page)
             for reason in ("adaptive.callReason", "adaptive.exportReason"):
                 self.assertIn(language.html(reason), page.split('id="adaptive"', 1)[1].split("<details", 1)[0])

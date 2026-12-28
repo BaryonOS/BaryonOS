@@ -693,8 +693,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.why": {
-      "text": "Je exporteert een video en wordt gebeld. We willen dat het gesprek soepel verloopt terwijl de export doorgaat. Je zou de automatische keuze kunnen vervangen door je eigen instelling.",
-      "source": "b1b23070",
+      "text": "Je hebt Baryon OS niet nodig. Met de ontwikkelversie van Autoference kun je op Linux en Windows x86-64 instellingen voor een lokaal AI-model vergelijken. Op Windows zijn de proeven kort en is netstroom nodig. Automatische afstemming van het hele systeem is voor Baryon OS nog een voorstel.",
+      "source": "f79cdea6",
       "status": "ai-verified"
     },
     "topic.try.why": {
