@@ -700,11 +700,13 @@ impl<'a> Viewer<'a> {
                 }
                 let step = (32 * self.scale) as i32;
                 let command = match key.key {
-                    PhysicalKey::Tab => {
+                    // A held Tab must not skip the chosen button. Shift belongs
+                    // to reverse traversal, not to button activation.
+                    PhysicalKey::Tab if key.action == KeyAction::Press => {
                         return self.focus_control(self.next_control(key.modifiers.shift()));
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space
-                        if matches!(key.action, KeyAction::Press) =>
+                        if key.action == KeyAction::Press && !key.modifiers.shift() =>
                     {
                         self.control
                             .filter(|at| self.available(*at))
