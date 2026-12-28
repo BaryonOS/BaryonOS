@@ -3500,7 +3500,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.ensure_caret();
         self.invalidate()
     }
-    fn document_input_context(&self) -> bool {
+    pub fn document_input_context(&self) -> bool {
         self.screen == Screen::Editor
             && self.document_menu.is_none()
             && matches!(self.focus, Focus::Document)
