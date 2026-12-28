@@ -29,15 +29,13 @@
   <title>Apps en toestemmingen · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
-  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Apps en toestemmingen","item":"https://baryonos.org/nl/docs/apps/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-apps">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Naar de inhoud</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/nl/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -55,40 +53,10 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
-<div class="wrap study-opening"><div>
+<div class="wrap">
 <h1 id="h1">Welke tabel mag de app lezen?</h1>
-<p class="lead">In de testversie kan Bestanden één tabel aan Spreadsheets doorgeven. Spreadsheets krijgt dan alleen toegang tot die tabel.</p><h2>Zo willen we het vragen</h2>
-<p>Baryon OS laat je straks namens de app één document kiezen. Weigeren kan meteen. Kies je voor later, dan blijft alleen de vraag bewaard.</p><p><strong>Ontwerpvoorbeeld met fictieve bestanden. Je computer deelt hier niets.</strong></p>
-</div><div id="horizons"><div class="horizon-sheet">
-<h3 id="h-ask" tabindex="-1">Mag Spreadsheets deze tabel lezen?</h3>
-<div data-controls hidden id="h-question">
-<p id="h-wait" tabindex="-1">Een seconde bedenktijd. Weigeren of uitstellen kan direct.</p>
-<div id="h-picker" hidden>
-<label for="h-find">Zoek in de twee voorbeeldtabellen</label>
-<input id="h-find" type="search" autocomplete="off">
-<div class="row">
-<button type="button" class="btn soft" id="h-times">Reistijden</button>
-<button type="button" class="btn soft" id="h-budget">Reisbudget</button>
+<p class="lead">In de testversie kan Bestanden één tabel aan Spreadsheets doorgeven. Spreadsheets krijgt dan alleen toegang tot die tabel.</p><p>Baryon OS laat je straks namens de app één document kiezen. Weigeren kan meteen. Kies je voor later, dan blijft alleen de vraag bewaard.</p>
 </div>
-<p role="status" id="h-empty" hidden>Geen tabel gevonden</p>
-</div>
-<p id="h-choice" aria-live="polite">Reisbudget</p>
-<div class="row" id="h-options">
-<button type="button" class="btn" id="h-confirm">Lezen toestaan</button>
-<button type="button" class="btn soft" id="h-other">Kies een andere tabel</button>
-<button type="button" class="btn soft" id="h-deny">Geen tabel</button>
-<button type="button" class="btn soft" id="h-later">Later</button>
-</div>
-</div>
-<p role="status" id="h-right" data-read="Leestoegang tot" data-held="Alleen de herinnering blijft staan. Als je die opent, krijg je de vraag opnieuw.">Geen toegang</p>
-<div class="row" data-controls hidden>
-<button type="button" class="btn soft" id="h-revoke" hidden>Trek toegang in</button>
-<button type="button" class="btn soft" id="h-return" hidden>Open herinnering</button>
-<button type="button" class="btn soft" id="h-reset" hidden>Begin opnieuw</button>
-</div>
-<p>Met ‘Geen tabel’ en ‘Later’ geef je geen toegang. Na intrekken mag de app niet verder lezen. Wat de app al heeft gezien, kun je daarmee niet wissen.</p>
-</div>
-</div></div>
 </section><div class="wrap">
 <p class="why"><b>Waarom dat telt.</b> Veel mensen installeren een app zonder te weten wat die kan zien. Hier moet dat een aparte keuze zijn.</p>
 <details class="fold inpage">
@@ -148,9 +116,9 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Hierna</p>
-<a class="go1" href="/nl/docs/haven/">
-<h2 id="h-next">Appwinkel Haven</h2>
-<span>Stel dat je een app installeert. Welke bestanden mag die daarna openen?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a class="go1" href="/nl/docs/architecture/">
+<h2 id="h-next">Systeemarchitectuur</h2>
+<span>Volg één aanvraag van de app en zie waar de kernel, de kern van Baryon OS, de toegang moet controleren.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>Meer hierover</h3>
 <ul>
@@ -186,22 +154,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thema van de website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Systeem</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Licht</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Donker</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Beweging op deze pagina</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normaal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Verminderd</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Geen</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
@@ -241,8 +193,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=bdb54bf1" defer></script>
 </body>
 </html>

@@ -29,14 +29,13 @@
   <title>Baryon OS · Un système d’exploitation européen pour PC</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/fr/","inLanguage":"fr"}</script>
 </head>
 <body data-page="home">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Aller au contenu</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/fr/" aria-current="page"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -64,8 +63,8 @@
 </div><figure class="study">
 <picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Agrandir l’image</a>
-<span class="row scene-list" hidden><button type="button" aria-pressed="true" data-caption="Commencez sur un bureau vide. Sélectionnez Maintenant pour voir ce qui était resté ouvert." data-scene-file="desk-1366-licht.jpg">Bureau</button><button type="button" aria-pressed="false" data-caption="Retrouvez les tâches ouvertes et choisissez où reprendre." data-scene-file="now-1366-licht.jpg">Maintenant</button><button type="button" aria-pressed="false" data-caption="Baryon OS propose de regrouper deux fenêtres. Vous pouvez voir pourquoi et refuser." data-scene-file="vensters-met-reden-1366-licht.webp">Fenêtres</button></span><span class="description" aria-live="polite">Commencez sur un bureau vide. Sélectionnez Maintenant pour voir ce qui était resté ouvert.</span></figcaption></figure></header>
-<div class="wrap row quick-story"><a href="/fr/docs/design/">Bureau <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">Voir la capture du test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/fr/docs/progress/">Changements récents <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<span class="description">Le bureau avec la barre des tâches.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/fr/docs/design/">Bureau <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">Voir la capture du test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/fr/docs/architecture/">Architecture du système <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/fr/docs/progress/">Changements récents <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <section id="daily" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Au quotidien · maquette</p><h2>Le montant de votre rapport est-il juste ?</h2><p>Vous préparez le budget d’une exposition. Les dépenses s’élèvent à 1 729 €. Votre rapport indique 1 901,90 €. D’où vient la différence ?</p><p>La maquette du tableur montre les postes inclus. Les 172,90 € supplémentaires correspondent à la réserve de dix pour cent.</p><a href="/fr/docs/functions/#budget">Voir le calcul <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
@@ -73,28 +72,21 @@
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Agrandir l’image</a>
 <span class="description">Exemple de budget à cinq postes. 1 729 € + 172,90 € = 1 901,90 €.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Fichiers et confidentialité</p><h2>Qui peut lire le budget ?</h2><p>Vous confiez le budget à une application pour calculer le total. Peut-elle aussi lire les invitations du même dossier ?</p><p>Dans la version de test, Fichiers peut ouvrir tous les documents et transmettre un tableau à Tableur. Seul ce tableau est alors lisible par Tableur.</p><p>Dans cette maquette, Baryon OS vous demande quel document transmettre. Vous pouvez refuser ou décider plus tard.</p><a href="/fr/docs/apps/">Fichiers et confidentialité <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
-<div class="budget-card"><h3>Tableur demande à lire un seul tableau</h3>
-<p data-table>Budget</p>
-<div hidden data-choice>
-<div class="row"><button data-give>Partager ce tableau</button><button data-other>Choisir un autre tableau</button>
-<button data-outcome="none">Ne rien partager</button><button data-outcome="held">Plus tard</button></div>
-<div class="row" hidden><button>Budget</button><button>Frais de déplacement</button></div>
-<button data-again hidden>Recommencer</button></div>
-<p role="status" data-only="Lecture seule. Les invitations restent privées." data-none="Aucun accès. Vous n’avez rien partagé." data-held="Demande enregistrée. Aucun accès pour le moment."></p><small>Maquette avec des fichiers fictifs. Vous ne donnez ici aucun accès à votre ordinateur.</small></div></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
-<div><p class="home-kicker">Vision d’avenir · scénario</p><h2>Où en étiez-vous ?</h2><p>Le téléphone sonne pendant que vous vérifiez la réserve. Le lendemain matin, vous rouvrez le rapport. À quelle ligne du budget figurait ce montant ?</p><p>Nous cherchons à savoir s’il est utile de revoir ensemble le paragraphe et la ligne correspondante. Vous pouvez laisser le tableau de côté et ouvrir uniquement le rapport.</p><a class="go1" href="/fr/docs/future/#travel">Essayez avec les frais de déplacement <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study wide-art">
+<picture><img width="1366" height="768" src="/assets/study-document.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <span class="description">Baryon OS demande un seul document au nom de l’éditeur de texte. Vous voyez le fichier proposé et ce que l’application est autorisée à en faire.</span>
+<a href="/assets/study-document.webp" class="study-zoom">Agrandir l’image<span class="sr"> · Baryon OS demande un seul document au nom de l’éditeur de texte. Vous voyez le fichier proposé et ce que l’application est autorisée à en faire.</span></a></figcaption>
+</figure></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Vision d’avenir · scénario</p><h2>Où en étiez-vous ?</h2><p>Le téléphone sonne pendant que vous vérifiez la réserve. Le lendemain matin, vous rouvrez le rapport. À quelle ligne du budget figurait ce montant ?</p><p>Nous cherchons à savoir s’il est utile de revoir ensemble le paragraphe et la ligne correspondante. Vous pouvez laisser le tableau de côté et ouvrir uniquement le rapport.</p><a class="go1" href="/fr/docs/future/#travel">L’avenir du PC <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Agrandir l’image</a>
 <span class="description">Hier, quatre documents étaient ouverts. Desquels avez-vous besoin aujourd’hui ? Vérifiez la sélection avant de les rouvrir. Les droits d’accès doivent être vérifiés à nouveau.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Testé dans une machine virtuelle</p><h2>Qu’a montré la version de test ?</h2><p>Cette capture d’une ancienne version de test montre deux fenêtres sur le bureau de Baryon OS. Le logiciel QEMU simule l’ordinateur de test. La capture montre l’écran d’accueil de la calculatrice. Elle ne permet pas de savoir si la calculatrice graphique fonctionne sur votre PC.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Version du code source de la capture du bureau</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test associé à la capture et limites</a><br>
 La capture a été réalisée avant le test du menu. Lors de cet essai en thème clair, le nombre de flashs à l’écran dans le menu a dépassé la limite fixée.</p></div>
-<div class="proof-view" role="group" aria-label="Test QEMU · Bureau et deux détails">
-<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Bureau</button><button type="button" class="btn soft" aria-pressed="false">Fichiers</button><button type="button" class="btn soft" aria-pressed="false">Calculatrice</button></div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="Test QEMU · Bureau et deux détails">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" loading="lazy">
-<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Fichiers</strong> · Le dossier Documents est vide. En haut, vous pouvez créer ou rechercher un document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculatrice</strong> · La calculatrice reste à côté du document pendant que vous vérifiez un montant.</figcaption></figure>
-</div></div></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
-<div><p class="home-kicker">Calculatrice graphique · maquette</p><h2>Où les courbes se croisent-elles ?</h2><p>Suivez le point sur le graphique. Les nombres changent à mesure qu’il se déplace. Vous pouvez ainsi repérer les résultats égaux sans vous fier aux couleurs.</p><a href="/fr/docs/functions/#graph">Essayer le graphique <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Calculatrice graphique · maquette</p><h2>Où les courbes se croisent-elles ?</h2><p>Dans la maquette de la calculatrice, chaque formule figure à côté de sa courbe. À chaque point d’intersection, les deux formules donnent le même résultat pour une même valeur de départ.</p><a href="/fr/docs/functions/#graph">Voir le graphique et le tableau <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Agrandir l’image</a>
@@ -125,22 +117,6 @@ La capture a été réalisée avant le test du menu. Lors de cet essai en thème
 <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thème du site</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Système</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Clair</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Sombre</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Mouvement sur cette page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Réduit</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Aucun</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
@@ -180,7 +156,7 @@ La capture a été réalisée avant le test du menu. Lors de cet essai en thème
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

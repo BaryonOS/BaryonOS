@@ -29,14 +29,13 @@
   <title>Testen en bewijs · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Testen en bewijs","item":"https://baryonos.org/nl/docs/testing/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-testing">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Naar de inhoud</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/nl/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -87,8 +86,7 @@
 <h2 id="example-2">Wat bewijst een schermafbeelding?</h2>
 <p>Deze opname laat zien dat de testversie beide vensters tegelijk kon tonen. Aan een stilstaand beeld kun je niet zien hoe snel de apps reageren of wat er na een stroomstoring gebeurt. Om de proef te herhalen heb je de bronversie en dezelfde virtuele computer nodig. De naam van deze proef is <code>native-window-session-net</code>.</p>
 <div class="proof-view" role="group" aria-label="QEMU-test · Bureaublad en twee uitsneden">
-<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Bureaublad</button><button type="button" class="btn soft" aria-pressed="false">Bestanden</button><button type="button" class="btn soft" aria-pressed="false">Rekenmachine</button></div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-test · Bureaublad en twee uitsneden">
+<div class="proof-frames">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het native bureaublad" loading="lazy">
 <figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Bestanden</strong> · De map Documenten is leeg. Bovenaan kun je een document maken of zoeken.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rekenmachine</strong> · De rekenmachine blijft naast je document staan terwijl je een bedrag controleert.</figcaption></figure>
 </div></div>
@@ -121,9 +119,9 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Hierna</p>
-<a class="go1" href="/nl/docs/workflow/">
-<h2 id="h-next">Werkwijze voor ontwikkeling</h2>
-<span>Kun je een fout opnieuw laten optreden? Beschrijf de stappen zodat iemand anders ze kan herhalen.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a class="go1" href="/nl/docs/sources/">
+<h2 id="h-next">Bronnen en documentatie</h2>
+<span>Kijk altijd welke versie is getest. De code kan sindsdien veranderd zijn.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>Meer hierover</h3>
 <ul>
@@ -158,22 +156,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thema van de website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Systeem</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Licht</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Donker</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Beweging op deze pagina</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normaal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Verminderd</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Geen</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
@@ -213,7 +195,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

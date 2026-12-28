@@ -29,7 +29,7 @@
   <title>Privacy · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://baryonos.org/docs/privacy/"}]}</script>
 </head>
@@ -37,7 +37,6 @@
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Skip to content</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -54,17 +53,23 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-privacy">
-<section class="open o-head o-privacy" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
-<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Who can see my work?</h1>
+<section class="head" aria-labelledby="h1">
+<div class="wrap study-opening"><div>
+<h1 id="h1">Who can see my work?</h1>
 <p class="lead">You select one table for an app. What other documents can it read?</p>
-<p class="label plan">Requirements for the design. Only what is said about this website is already true</p></div></div></section>
+<div class="row"><a href="/docs/apps/">Apps and permissions</a></div>
+</div><div class="budget-card">
+<h2>What are the current limits?</h2>
+<p>In the test build, Files can open all documents. Files can pass one table to Spreadsheets. That app then has access only to that table.</p>
+<p><strong>Goal</strong><br>Decide which files and connections each app can use.</p>
+<p><strong>Limit</strong><br>A program may already have read the information by the time you revoke access.</p>
+<p><strong>Basis for the design</strong><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Read the data handling rules</a></p>
+</div></div>
+</section>
+<div class="wrap row">
+<a href="/docs/storage/">Where are the files stored?</a>
+<a href="/docs/architecture/">How does the access check work?</a></div>
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
@@ -101,7 +106,6 @@
 <header class="say mid">
 <p class="label plan">Privacy X-Ray · Design proposal</p>
 <h2 id="xray-title">Who can still open this file?</h2>
-<p>Open a file to see who can reach it. Try changing one connection. These examples use fictional data and never open your files.</p>
 </header>
 <div class="xray-panel">
 <details class="fold" id="xray-family" data-file="family" open>
@@ -200,20 +204,6 @@
 </dl>
 </div>
 </details>
-<template id="xray-actions">
-<div class="xray-actions">
-<div role="status" aria-atomic="true">
-<p data-access data-open="Shared access is open." data-limited="Access now lasts at most ten more minutes. An earlier expiry still applies." data-closed="Access ended. The shared copy can no longer be opened through this permission."></p>
-<p data-updates data-open="Your device sends changes to the server." data-closed="Updates stopped. The latest shared copy stays on the server."></p>
-</div>
-<div class="row">
-<button type="button" class="btn soft" data-action="limit">Limit access to ten minutes</button>
-<button type="button" class="btn" data-action="revoke">End access</button>
-<button type="button" class="btn soft" data-action="sync">Stop updates</button>
-<button type="button" class="btn soft" data-action="reset">Reset this example</button>
-</div>
-</div>
-</template>
 <p>Ending access leaves updates to the server unchanged. Stopping updates leaves access unchanged. Neither action deletes copies already saved elsewhere.</p>
 <p class="quiet">This view shows known permissions. It cannot tell who has forwarded a link or saved a separate copy.</p>
 </div>
@@ -235,8 +225,8 @@
 <p>Permission to use the internet is separate from permission to read a document.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Next</p><a class="go1" href="/contribute/">
-<h2 id="h-next">Get involved</h2><span>No programming needed.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="year">Next</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">System architecture</h2><span>Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>More about this</h3>
 <ul>
@@ -267,22 +257,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Website theme</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Light</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dark</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Motion on this page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduced</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">None</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
@@ -322,8 +296,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/xray.js?v=a15d1a3b" defer></script>
 </body>
 </html>

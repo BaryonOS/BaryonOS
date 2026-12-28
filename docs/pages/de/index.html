@@ -29,14 +29,13 @@
   <title>Baryon OS · Ein europäisches Betriebssystem für PCs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/de/","inLanguage":"de"}</script>
 </head>
 <body data-page="home">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/de/" aria-current="page"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -64,8 +63,8 @@
 </div><figure class="study">
 <picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Bild vergrößern</a>
-<span class="row scene-list" hidden><button type="button" aria-pressed="true" data-caption="Beginne mit einem leeren Desktop. Wähle Jetzt, um zu sehen, was noch offen war." data-scene-file="desk-1366-licht.jpg">Desktop</button><button type="button" aria-pressed="false" data-caption="Sieh dir an, was noch offen war, und entscheide, wo du weitermachst." data-scene-file="now-1366-licht.jpg">Jetzt</button><button type="button" aria-pressed="false" data-caption="Baryon OS schlägt vor, zwei Fenster zusammen anzuzeigen. Du siehst den Grund und kannst den Vorschlag ablehnen." data-scene-file="vensters-met-reden-1366-licht.webp">Fenster</button></span><span class="description" aria-live="polite">Beginne mit einem leeren Desktop. Wähle Jetzt, um zu sehen, was noch offen war.</span></figcaption></figure></header>
-<div class="wrap row quick-story"><a href="/de/docs/design/">Desktop <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">Testaufnahme ansehen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/de/docs/progress/">Letzte Änderungen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<span class="description">Der Desktop mit der Taskleiste.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/de/docs/design/">Desktop <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">Testaufnahme ansehen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/de/docs/architecture/">Systemarchitektur <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/de/docs/progress/">Letzte Änderungen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <section id="daily" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Alltag · Entwurf</p><h2>Stimmt der Betrag in deinem Bericht?</h2><p>Du planst das Budget für eine Ausstellung. Die Kosten ergeben 1.729 €. In deinem Bericht stehen 1.901,90 €. Woher kommt die Differenz?</p><p>Im Tabellenentwurf siehst du die einzelnen Posten. Die zusätzlichen 172,90 € sind die Reserve von zehn Prozent.</p><a href="/de/docs/functions/#budget">Zur Berechnung <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
@@ -73,28 +72,21 @@
 <figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Bild vergrößern</a>
 <span class="description">Rechenbeispiel mit fünf Posten. 1.729 € + 172,90 € = 1.901,90 €.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Dateien und Datenschutz</p><h2>Wer darf das Budget lesen?</h2><p>Eine App soll dein Budget zusammenrechnen. Darf sie auch die Einladungen im selben Ordner lesen?</p><p>Im Test kann Dateien alle Dokumente öffnen und eine Tabelle an die Tabellen-App weitergeben. Diese darf dann nur diese Tabelle lesen.</p><p>In diesem Entwurf fragt Baryon OS, welches Dokument du freigeben willst. Du kannst ablehnen oder später entscheiden.</p><a href="/de/docs/apps/">Dateien und Datenschutz <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
-<div class="budget-card"><h3>Die Tabellen-App möchte eine Tabelle lesen</h3>
-<p data-table>Budget</p>
-<div hidden data-choice>
-<div class="row"><button data-give>Diese freigeben</button><button data-other>Andere wählen</button>
-<button data-outcome="none">Nichts freigeben</button><button data-outcome="held">Später</button></div>
-<div class="row" hidden><button>Budget</button><button>Reisekosten</button></div>
-<button data-again hidden>Neu starten</button></div>
-<p role="status" data-only="Nur Lesezugriff. Die Einladungen bleiben privat." data-none="Kein Zugriff. Du hast nichts freigegeben." data-held="Anfrage gespeichert. Noch kein Zugriff."></p><small>Entwurfsbeispiel mit fiktiven Dateien. Du gewährst hier keinen Zugriff auf deinen Computer.</small></div></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
-<div><p class="home-kicker">Zukunftsvision · Szenario</p><h2>Wo warst du stehen geblieben?</h2><p>Während du die Reserve prüfst, klingelt das Telefon. Am nächsten Morgen öffnest du den Bericht wieder. In welcher Zeile des Budgets stand dieser Betrag noch mal?</p><p>Wir untersuchen, ob es hilft, den Absatz und die zugehörige Zeile wieder zusammen zu sehen. Du kannst die Tabelle weglassen und nur den Bericht öffnen.</p><a class="go1" href="/de/docs/future/#travel">Probiere es mit den Reisekosten aus <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study wide-art">
+<picture><img width="1366" height="768" src="/assets/study-document.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <span class="description">Baryon OS fragt im Namen der Textverarbeitung nach einem einzelnen Dokument. Du siehst die vorgeschlagene Datei und was die App damit tun darf.</span>
+<a href="/assets/study-document.webp" class="study-zoom">Bild vergrößern<span class="sr"> · Baryon OS fragt im Namen der Textverarbeitung nach einem einzelnen Dokument. Du siehst die vorgeschlagene Datei und was die App damit tun darf.</span></a></figcaption>
+</figure></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Zukunftsvision · Szenario</p><h2>Wo warst du stehen geblieben?</h2><p>Während du die Reserve prüfst, klingelt das Telefon. Am nächsten Morgen öffnest du den Bericht wieder. In welcher Zeile des Budgets stand dieser Betrag noch mal?</p><p>Wir untersuchen, ob es hilft, den Absatz und die zugehörige Zeile wieder zusammen zu sehen. Du kannst die Tabelle weglassen und nur den Bericht öffnen.</p><a class="go1" href="/de/docs/future/#travel">Die Zukunft des PCs <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Bild vergrößern</a>
 <span class="description">Gestern hattest du vier Dokumente offen. Welche brauchst du heute? Prüfe die Auswahl vor dem erneuten Öffnen. Der Zugriff muss erneut geprüft werden.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">In einer virtuellen Maschine getestet</p><h2>Was zeigte die Testversion?</h2><p>Diese Aufnahme aus einer früheren Testversion zeigt zwei Fenster auf dem eigenen Desktop von Baryon OS. QEMU bildet den Testcomputer nach. Zu sehen ist der Startbildschirm der Rechner-App. Ob der Grafikrechner auf deinem PC funktioniert, lässt sich daraus nicht ableiten.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
 Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p></div>
-<div class="proof-view" role="group" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
-<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Schreibtisch</button><button type="button" class="btn soft" aria-pressed="false">Dateien</button><button type="button" class="btn soft" aria-pressed="false">Rechner</button></div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
-<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Dateien</strong> · Der Ordner Dokumente ist leer. Oben kannst du ein Dokument erstellen oder suchen.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rechner</strong> · Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.</figcaption></figure>
-</div></div></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
-<div><p class="home-kicker">Grafikrechner · Entwurf</p><h2>Wo schneiden sich die Graphen?</h2><p>Folge dem Punkt im Diagramm. Die Zahlen ändern sich mit, sodass du auch ohne Farben erkennst, wann die Ergebnisse gleich sind.</p><a href="/de/docs/functions/#graph">Grafik ausprobieren <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafikrechner · Entwurf</p><h2>Wo schneiden sich die Graphen?</h2><p>Im Entwurf für den Rechner stehen die Formeln neben den zugehörigen Graphen. An jedem Schnittpunkt liefern beide Formeln für denselben Eingabewert dasselbe Ergebnis.</p><a href="/de/docs/functions/#graph">Graph und Tabelle ansehen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Bild vergrößern</a>
@@ -125,22 +117,6 @@ Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das 
 <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Darstellung der Website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Hell</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dunkel</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Bewegung auf dieser Seite</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduziert</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Keine</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
@@ -180,7 +156,7 @@ Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das 
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

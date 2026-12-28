@@ -1,4 +1,4 @@
-<!-- source: 9170f19a status: ai-verified -->
+<!-- source: f16ea29f status: ai-verified -->
 <article class="wrap research-story" aria-labelledby="h1">
 <header>
 <p class="label plan">Baryon OS in Europa · Forschung</p>
@@ -7,17 +7,8 @@
 <p>Was wäre, wenn dein Desktop auch die Frage zurückholen könnte, an der du gerade gearbeitet hast? In unserem Entwurf kannst du einen Absatz, die passende Tabellenzeile und eine Notiz als eine Aktivität speichern. Du bestimmst, was dazugehört.</p>
 <div class="row visitor-routes"><a href="#today">Was funktioniert schon?</a><a href="#study-plan">Wie wir das untersuchen würden</a><a href="#patterns">Was immer wiederkehrt</a></div>
 </header>
-<section id="travel" class="travel" aria-labelledby="travel-heading">
-<h2 id="travel-heading">Was möchtest du wiedersehen?</h2><p>Mögliche Szenarien. Die Jahreszahlen sind keine Veröffentlichungstermine.</p>
-<p><strong>2031</strong> · Zuerst vergleichen. Im Bericht stehen 120 €, im Budget 125 €. Du siehst beide Beträge vor jeder Änderung.</p>
-<p><strong>2036</strong> · Wieder einsteigen. Am nächsten Tag siehst du deine Frage und beide Stellen, an denen du gearbeitet hast, zusammen.</p>
-<p><strong>2051</strong> · Selbst entscheiden. Du kannst die Tabelle weglassen und nur den Bericht wieder öffnen. Beide Dokumente bleiben von Hand zugänglich.</p>
-<p>Die Beträge sind erfunden. Deine Auswahl gilt nur hier. Im echten Einsatz müsste das System deine Zugriffsrechte erneut prüfen.</p>
-<div hidden class="budget-card" data-travel>
-<label><input autocomplete="off" type="checkbox" checked> Bericht · Absatz zu Reisekosten · € 120</label>
-<label><input autocomplete="off" type="checkbox" checked> Budget · Zeile 8 · € 125</label>
-<div class="row"><button>Auswahl öffnen</button><button>Nichts öffnen</button></div>
-<p role="status">Nichts ist geöffnet.</p></div></section>
+<div id="travel">
+<section id="interruption">
 <h2>Was bei einer Unterbrechung verloren geht</h2>
 <p>In drei Experimenten brauchten Menschen länger, um eine Aufgabe wieder aufzunehmen, wenn die Unterbrechung länger dauerte oder mehr Aufmerksamkeit erforderte. Die Forschenden untersuchten Unterbrechungen von bis zu einer Minute. Das Telefonat in unserem Beispiel dauert viel länger. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
 <h2>Wenn der Computer falschliegt</h2>
@@ -28,6 +19,8 @@
 <h2 id="study-plan">Wie wir das untersuchen würden</h2>
 <p>Nach derselben Unterbrechung öffnet eine Gruppe nur den Bericht. Die andere sieht auch die ausgewählten Quellen. Wir würden die Zeit bis zur ersten richtigen Korrektur messen und zählen, wie viele Fehler beide Gruppen übersehen. Wenn Menschen schneller weiterarbeiten, aber mehr Fehler übersehen, spricht das gegen den Entwurf.</p>
 <p>Das sind Forschungsfragen. Ein Nutzen von Baryon OS wurde bislang in keiner Nutzerstudie nachgewiesen.</p>
+</section>
+</div>
 <section class="home-activity wrap" id="study-example">
 <div>
 <h2>Morgen mache ich weiter</h2>
@@ -45,16 +38,13 @@
 <div class="home-note"><strong>Offene Frage</strong><p>Geht es in diesem Absatz um eine Fahrt oder um den ganzen Tag?</p></div>
 </figure>
 </section>
-
 <section class="home-freedom wrap">
 <h2>Was passiert mit deiner Abschlussarbeit, wenn du das Betriebssystem wechselst?</h2>
 <p>Du hast deinen Abschluss und dein Hochschulkonto ist abgelaufen. Kannst du deine Arbeit noch öffnen, die Fußnoten prüfen und eine Tabelle bearbeiten?</p>
 <p>Das soll auch ohne Konto bei uns möglich sein. Deshalb wollen wir international entwickelte offene Standards nutzen. So könntest du deine Dokumente mitnehmen und in einem anderen Programm bearbeiten. Dein Assistent soll auf deinem Computer arbeiten, ohne deine Notizen zur Analyse weiterzuleiten.</p>
 <div class="row"><a href="/docs/independence/">Die Entscheidungen hinter Baryon OS</a><a href="/docs/byuf/">Dateien und das .byuf-Format</a><a href="/docs/privacy/">Datenschutz</a></div>
 </section>
-
 </article>
-
 <section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">
 <div class="wrap">
 <header class="say mid">
@@ -66,7 +56,6 @@
 <div class="may"><h3>Beim Senden</h3>
 <ul><li>[[i-web]]Dein Nachrichtendienst erhält die Antwort, die du freigibst. Dein privater Kalender und das Gedächtnis des Assistenten bleiben auf deinem Gerät.</li></ul></div>
 </div></div></section>
-
 <section id="patterns" class="chap wide" aria-labelledby="h-patterns">
 <div class="wrap">
 <header class="say mid">
@@ -109,7 +98,6 @@
 <div><p><b>Die Forschung stützt</b>In Online-Shops wurde manipulative Gestaltung gefunden. (<a href="https://doi.org/10.1145/3359183">Mathur et al., 2019</a>)</p>
 <p class="quiet"><b>Grenze</b>Es ging um Online-Shops. Wie oft es auf PCs vorkommt, ist unbekannt.</p></div>
 </section></div></div></section>
-
 <section id="today" class="chap wide" data-p aria-labelledby="h-today">
 <div class="wrap">
 <header class="say mid">

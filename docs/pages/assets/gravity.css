@@ -109,18 +109,3 @@
     font-size: .925rem;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  #gravity-board button {
-    transition: background-color .18s ease, border-color .18s ease;
-  }
-  #gravity-worksheet p {
-    animation: gravity-settle .22s ease-out;
-  }
-  #gravity-worksheet p + p {
-    --gravity-from: 8px;
-  }
-  @keyframes gravity-settle {
-    from { transform: translateX(var(--gravity-from, -8px)); }
-    to { transform: translateX(0); }
-  }
-}

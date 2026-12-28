@@ -29,14 +29,13 @@
   <title>Baryon OS · Een Europees besturingssysteem voor de pc</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/nl/","inLanguage":"nl"}</script>
 </head>
 <body data-page="home">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Naar de inhoud</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/nl/" aria-current="page"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -64,8 +63,8 @@
 </div><figure class="study">
 <picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Vergroot beeld</a>
-<span class="row scene-list" hidden><button type="button" aria-pressed="true" data-caption="Begin met een leeg bureaublad. Kies Nu om te zien wat er nog openstond." data-scene-file="desk-1366-licht.jpg">Bureaublad</button><button type="button" aria-pressed="false" data-caption="Bekijk wat er nog openstond en kies waar je verder wilt." data-scene-file="now-1366-licht.jpg">Nu</button><button type="button" aria-pressed="false" data-caption="Baryon OS stelt voor om twee vensters bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen." data-scene-file="vensters-met-reden-1366-licht.webp">Vensters</button></span><span class="description" aria-live="polite">Begin met een leeg bureaublad. Kies Nu om te zien wat er nog openstond.</span></figcaption></figure></header>
-<div class="wrap row quick-story"><a href="/nl/docs/design/">Bureaublad <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">Bekijk de testopname <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/nl/docs/progress/">Recente wijzigingen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<span class="description">Het bureaublad met de taakbalk.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/nl/docs/design/">Bureaublad <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="#far">Bekijk de testopname <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/nl/docs/architecture/">Systeemarchitectuur <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a><a href="/nl/docs/progress/">Recente wijzigingen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <section id="daily" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Je dagelijkse werk · ontwerp</p><h2>Klopt het bedrag in je verslag?</h2><p>Je maakt een begroting voor een tentoonstelling. De kosten tellen op tot € 1.729. In je verslag staat € 1.901,90. Waar komt het verschil vandaan?</p><p>In het ontwerp van Rekenblad zie je welke posten meetellen. De extra € 172,90 is de reserve van tien procent.</p><a href="/nl/docs/functions/#budget">Bekijk de berekening <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
@@ -73,28 +72,21 @@
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Vergroot beeld</a>
 <span class="description">Vijf posten vormen samen € 1.729,00. Met € 172,90 reserve wordt dat € 1.901,90. De bedragen zijn een rekenvoorbeeld.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Bestanden en privacy</p><h2>Wie mag de begroting lezen?</h2><p>Je geeft een app je begroting om de bedragen op te tellen. Mag die app dan ook de uitnodigingen in dezelfde map lezen?</p><p>In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app kan dan alleen die tabel lezen.</p><p>In dit ontwerp vraagt Baryon OS namens de app welk document je wilt geven. Je kunt weigeren of de vraag bewaren voor later.</p><a href="/nl/docs/apps/">Bestanden en privacy <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
-<div class="budget-card"><h3>Spreadsheets vraagt om één tabel te lezen</h3>
-<p data-table>Begroting</p>
-<div hidden data-choice>
-<div class="row"><button data-give>Deze geven</button><button data-other>Iets anders</button>
-<button data-outcome="none">Niets</button><button data-outcome="held">Later</button></div>
-<div class="row" hidden><button>Begroting</button><button>Reiskosten</button></div>
-<button data-again hidden>Opnieuw beginnen</button></div>
-<p role="status" data-only="Alleen lezen. De uitnodigingen blijven privé." data-none="Geen toegang. Je hebt niets gedeeld." data-held="Vraag bewaard. Nog geen toegang."></p><small>Ontwerpvoorbeeld · fictieve bestanden. Je geeft hier geen toegang tot je computer.</small></div></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
-<div><p class="home-kicker">Toekomstvisie · scenario</p><h2>Waar was je gebleven?</h2><p>Je wordt gebeld terwijl je de reserve controleert. De volgende ochtend open je het verslag weer. In welke rij van de begroting stond dat bedrag ook alweer?</p><p>We onderzoeken of het helpt om de alinea en de bijbehorende rij samen terug te zien. Je kunt de tabel weglaten en alleen het verslag openen.</p><a class="go1" href="/nl/docs/future/#travel">Probeer het met de reiskosten <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figure class="study wide-art">
+<picture><img width="1366" height="768" src="/assets/study-document.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <span class="description">Baryon OS vraagt namens de tekstapp om één document. Je ziet het voorgestelde bestand en wat de app ermee mag doen.</span>
+<a href="/assets/study-document.webp" class="study-zoom">Vergroot beeld<span class="sr"> · Baryon OS vraagt namens de tekstapp om één document. Je ziet het voorgestelde bestand en wat de app ermee mag doen.</span></a></figcaption>
+</figure></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Toekomstvisie · scenario</p><h2>Waar was je gebleven?</h2><p>Je wordt gebeld terwijl je de reserve controleert. De volgende ochtend open je het verslag weer. In welke rij van de begroting stond dat bedrag ook alweer?</p><p>We onderzoeken of het helpt om de alinea en de bijbehorende rij samen terug te zien. Je kunt de tabel weglaten en alleen het verslag openen.</p><a class="go1" href="/nl/docs/future/#travel">De toekomst van de pc <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Vergroot beeld</a>
 <span class="description">Gisteren had je vier documenten open. Welke heb je vandaag nodig? Controleer je keuze voordat je ze weer opent. De toegang moet opnieuw worden gecontroleerd.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
 <div><p class="home-kicker">Getest in een virtuele computer</p><h2>Wat liet de testversie zien?</h2><p>Dit is een opname van een eerdere testversie. Je ziet twee vensters op het eigen bureaublad van Baryon OS. QEMU is het programma dat de testcomputer nabootst. De opname toont het beginscherm van Rekenmachine. Of de grafische rekenmachine op jouw pc werkt, kun je er niet uit afleiden.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Broncode van het getoonde bureaublad</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Testverslag en beperkingen</a><br>
 De schermafbeelding is gemaakt vóór de proef met het menu. Tijdens die proef flitste het menu in het lichte thema vaker dan toegestaan.</p></div>
-<div class="proof-view" role="group" aria-label="QEMU-test · Bureaublad en twee uitsneden">
-<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Bureaublad</button><button type="button" class="btn soft" aria-pressed="false">Bestanden</button><button type="button" class="btn soft" aria-pressed="false">Rekenmachine</button></div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-test · Bureaublad en twee uitsneden">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het native bureaublad" loading="lazy">
-<figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Bestanden</strong> · De map Documenten is leeg. Bovenaan kun je een document maken of zoeken.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rekenmachine</strong> · De rekenmachine blijft naast je document staan terwijl je een bedrag controleert.</figcaption></figure>
-</div></div></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
-<div><p class="home-kicker">Grafische rekenmachine · ontwerp</p><h2>Waar kruisen de grafieken elkaar?</h2><p>Volg de stip in de grafiek. De getallen veranderen mee, zodat je ook zonder de kleuren ziet wanneer de uitkomsten gelijk zijn.</p><a href="/nl/docs/functions/#graph">Probeer de grafiek <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+<figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafische rekenmachine · ontwerp</p><h2>Waar kruisen de grafieken elkaar?</h2><p>In het ontwerp van Rekenmachine staan de formules naast hun grafiek. Op elk snijpunt hoort bij dezelfde invoer dezelfde uitkomst.</p><a href="/nl/docs/functions/#graph">Bekijk de grafiek en de tabel <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Vergroot beeld</a>
@@ -125,22 +117,6 @@ De schermafbeelding is gemaakt vóór de proef met het menu. Tijdens die proef f
 <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thema van de website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Systeem</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Licht</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Donker</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Beweging op deze pagina</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normaal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Verminderd</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Geen</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
@@ -180,7 +156,7 @@ De schermafbeelding is gemaakt vóór de proef met het menu. Tijdens die proef f
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

@@ -1,95 +1,56 @@
-<!-- source: 2f258ad0 status: ai-verified -->
-<section class="open o-organisations" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-organisations-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-organisations-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-organisations-light.webp">
-<img src="/assets/stage-organisations-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
-<div class="house" role="group" aria-label="Luces por planta">
-<button type="button" class="floor" aria-pressed="true"><span>Segunda planta <b aria-hidden="true" data-off="Luces apagadas">Luces encendidas</b></span></button>
-<button type="button" class="floor" aria-pressed="true"><span>Primera planta <b aria-hidden="true" data-off="Luces apagadas">Luces encendidas</b></span></button><svg class="lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="M45 48V82H8V262H22"/><path d="M142 48V82H8V262H22"/><path d="M238 48V82H8V262H22"/><path d="M335 48V82H8V262H22"/><path d="M45 148V182H8V262H22"/><path d="M142 148V182H8V262H22"/><path d="M238 148V182H8V262H22"/><path d="M335 148V182H8V262H22"/><path d="M142 250V284H60"/><path d="M238 250V284H60"/><path d="M335 250V284H60"/></svg><span class="keys">[[sys-key]]</span></div><i class="shine"></i>
-</div>
-<div class="wrap front-say"><h1 id="h1">Una prueba en tu organización</h1>
+<!-- source: bfd55c1d status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Una prueba en tu organización</h1>
 <p class="lead">Piensa en un día de trabajo normal. ¿Qué tareas deben poder realizarse también después del cambio?</p>
-<p class="res" role="status" id="lit">El servidor está en tu edificio.</p>
 <p class="label plan">Propuesta, no construida</p>
-<details class="fold">
-<summary>¿Qué necesita un servidor propio?[[i-plus]]</summary>
-<div>
-<p>Alguien que lo cuide, electricidad y una conexión para quienes trabajan en otro sitio. Así que prescindir por completo de otros no es posible.</p></div></details></div></div></section>
-
-<section id="second" class="chap wide" aria-labelledby="h-second">
+<p>Un docente comparte una tarea. Un estudiante entrega su trabajo. ¿Puede el docente encontrarlo a la mañana siguiente? Usa documentos ficticios y mantén disponible el sistema actual.</p>
+<p>Comprueba el acceso, la accesibilidad y la recuperación en ambos roles. Detén la prueba si un estudiante puede abrir el trabajo de otro o si se pierde una entrega. Antes de implantar el sistema, comprueba el soporte, las licencias y el funcionamiento en el equipo elegido.</p>
+<p><a href="/docs/hardware/">Comprobar los requisitos de hardware [[i-fwd]]</a></p>
+</header>
+<section id="road" class="chap" aria-labelledby="h-road">
+<div class="wrap"><div class="say">
+<h2 id="h-road">El traslado, con vuelta atrás</h2>
+<p class="year">Propuesta, no construida</p>
+<p><b>1. Mirar:</b> ¿qué personas, carpetas, reglas y programas hay? No cambia nada.</p>
+<p><b>2. Probar.</b> Un equipo abre copias de algunos archivos y comprueba quién puede editarlos.</p>
+<p><b>3. Trasladar.</b> Copia las carpetas seleccionadas de un equipo a la vez. Compara los archivos y los permisos. Los originales se quedan en los ordenadores antiguos.</p>
+<p><b>4. Listo.</b> Si falla una comprobación, detén la migración. Mantén disponible el sistema anterior hasta que hayas probado la vuelta atrás.</p>
+<p>Los scripts y programas hechos para otro sistema no se trasladan. A veces hace falta una versión web o un servidor antiguo.</p>
+<p>Las contraseñas tampoco se trasladan. Una organización grande quizá necesite ambos entornos durante años.</p>
+</div></div></section>
+<section class="chap" aria-labelledby="h-return">
 <div class="wrap">
-<header class="say mid">
+<div class="say">
+<h2 id="h-return">¿Y si ya has hecho cambios en el ordenador nuevo?</h2>
+<p>En casa, piensa en el presupuesto que actualizas cada mes. Haz una copia de seguridad y prueba a restaurarla. Después abre una copia en el ordenador nuevo. ¿Siguen funcionando las fórmulas? ¿Cuadra el total?</p>
+<p>Si un cálculo falla, sigue trabajando en el original. Guarda primero los gastos nuevos por separado y compáralos con el original. No aparecerán allí automáticamente.</p>
+<p>En el trabajo, acordad qué copia va a editar cada equipo. Solo puedes volver directamente si el sistema anterior sigue funcionando y contiene los últimos cambios. Una vez retirado, la recuperación depende de las copias de seguridad y de los programas necesarios para abrirlas.</p>
+</div></div></section>
+
+<section id="second" class="chap" aria-labelledby="h-second">
+<div class="wrap"><div class="say">
 <h2 id="h-second">Un servidor no basta</h2>
-<p>Incendio, robo o avería: guarda también una copia en un segundo lugar.</p></header>
-<div class="second" id="place2">
-<div class="tower"><b>Tu oficina</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20H300"/></svg>
-<p class="spare">[[sys-key]]<b>Llave de repuesto</b><span>guardada aparte</span></p>
-<div class="tower other"><b>Segundo lugar</b><span class="cube">[[i-lock]][[i-check]]</span></div></div>
-<div class="under">
-<div class="row">
-<button type="button" class="btn" id="out">Hacer fallar el servidor</button></div>
-<p class="res" role="status" id="out-said">La copia está bajo llave. La llave de repuesto no está en la oficina.</p>
 <p class="label plan">Propuesta, no construida</p>
-<details class="fold">
-<summary>¿A qué debes prestar atención?[[i-plus]]</summary>
-<div>
+<p>Alguien que lo cuide, electricidad y una conexión para quienes trabajan en otro sitio. Así que prescindir por completo de otros no es posible.</p>
+<p>Incendio, robo o avería: guarda también una copia en un segundo lugar.</p>
 <p>Sin las llaves, tampoco se puede abrir la copia. Guárdalas aparte y en un lugar seguro.</p>
-<p>El segundo lugar puede ser otra sede. Una copia de seguridad solo cuenta cuando se ha logrado restaurar.</p></div></details></div></div></section>
-
-<section id="two" class="chap wide" aria-labelledby="h-two">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-two">Lotte está enferma. El cliente espera</h2>
-<p>Solo juntos, y con un motivo, pueden sus compañeros acceder a su presupuesto. <span class="needs">Pulsa las tres tarjetas.</span></p></header>
-<div class="vault" id="vault"><ol class="locks">
-<li>
-<button type="button" class="lock" aria-pressed="false">[[i-notities]]<b>Un motivo</b><span>El cliente espera un precio</span>[[i-lock]][[i-check]]</button></li>
-<li>
-<button type="button" class="lock" aria-pressed="false">[[i-user]]<b>Noor lo pide</b><span>Ella se encarga ahora del trabajo</span>[[i-lock]][[i-check]]</button></li>
-<li>
-<button type="button" class="lock" aria-pressed="false">[[i-check]]<b>Sam lo aprueba</b><span>Una persona distinta de Noor</span>[[i-lock]][[i-check]]</button></li></ol>
-<div class="lockers">
-<div class="locker for-work"><span class="shutter"></span><span class="doc"><b>Presupuesto</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span><b>El trabajo de Lotte</b></div>
-<div class="locker for-self"><span class="shutter"></span>[[i-lock]]<b>Los archivos privados de Lotte</b><small>siempre siguen cerrados</small></div></div>
-<ul class="log">
-<li>[[v-mb-mail]]<span><b>Mensaje para Lotte</b>Noor y Sam han abierto tu presupuesto. El cliente esperaba un precio.</span></li>
-<li>[[i-list]]<span><b>En el registro</b>Presupuesto, abierto por dos personas</span></li></ul></div>
-<div class="under">
-<p class="res" role="status" id="vault-said">Tres cerraduras, todavía cerradas.</p>
+<p>El segundo lugar puede ser otra sede. Una copia de seguridad solo cuenta cuando se ha logrado restaurar.</p>
+</div></div></section>
+<section id="two" class="chap" aria-labelledby="h-two">
+<div class="wrap"><div class="say">
+<h2 id="h-two">¿Quién puede abrir el trabajo de un compañero?</h2>
 <p class="label plan">Decidido, aún no construido</p>
-<details class="fold">
-<summary>¿Cuáles son las reglas?[[i-plus]]</summary>
-<div>
 <p>Solo archivos de trabajo, siempre dos personas, siempre un motivo, y al empleado siempre se le informa.</p>
-<p>Todavía hay que diseñar cómo pueden las claves hacerlo posible.</p></div></details></div></div></section>
-
+<p>Todavía hay que diseñar cómo pueden las claves hacerlo posible.</p>
+</div></div></section>
 <section id="see" class="chap" aria-labelledby="h-see">
-<div class="wrap duo flip">
-<header class="say">
+<div class="wrap"><div class="say">
 <h2 id="h-see">Administrar no es mirar dentro</h2>
-<p>¿Quién ve qué del trabajo de Lotte?</p>
-<div class="seg col" role="group" aria-label="Con los ojos de quién">
-<label><input type="radio" name="eyes" value="employee" checked><span>La propia Lotte</span></label>
-<label><input type="radio" name="eyes" value="admin"><span>El administrador</span></label>
-<label><input type="radio" name="eyes" value="server"><span>El servidor</span></label></div>
 <p class="label plan">Propuesta, no construida</p>
-<details class="fold">
-<summary>¿Qué significa eso?[[i-plus]]</summary>
-<div>
 <p>El administrador ve si los ordenadores están en orden, no qué hay en los archivos de trabajo. Solo si un compañero no está disponible pueden abrirlos dos personas, con un motivo.</p>
-<p>Los archivos se cierran con llave antes de llegar al servidor. Este ve quién guarda algo, cuándo y cuánto, pero no puede buscar en los archivos ni comprobar si tienen contenido dañino.</p></div></details></header>
-<div class="table four">
-<ul>
-<li class="th-quote"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span><b>Presupuesto</b><span class="veil">[[i-lock]]<span class="by-rest">sin acceso</span><span class="by-server">solo quién, cuándo y cuánto</span></span></li>
-<li class="th-rota"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span><b>Turnos</b><span class="veil">[[i-lock]]<span class="by-rest">sin acceso</span><span class="by-server">solo quién, cuándo y cuánto</span></span></li>
-<li class="th-state"><span class="top3">[[i-device]]</span><b>¿Funciona su ordenador?</b><span class="veil">[[i-lock]]<span class="by-rest">sin acceso</span><span class="by-server">sin acceso</span></span></li>
-<li class="th-private"><span class="top3">[[i-user]]</span><b>Privado</b><span class="veil">[[i-lock]]<span class="by-rest">sin acceso</span><span class="by-server">solo quién, cuándo y cuánto</span></span></li></ul></div></div></section>
-
-<section id="admin" class="chap wide" data-p aria-labelledby="h-admin">
+<p>Los archivos se cierran con llave antes de llegar al servidor. Este ve quién guarda algo, cuándo y cuánto, pero no puede buscar en los archivos ni comprobar si tienen contenido dañino.</p>
+</div></div></section>
+<section id="admin" class="chap wide" aria-labelledby="h-admin">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-admin">Una acción y todo arreglado</h2>
@@ -111,41 +72,6 @@
 <summary><span class="mini" aria-hidden="true">[[i-versies]][[i-check]]</span><b>Copia de seguridad</b><span>Solo cuenta si se ha logrado restaurar</span>[[i-plus]]</summary>
 <div>
 <p>Ves la fecha de la última recuperación que funcionó, no solo que existe una copia de seguridad.</p></div></details></div></div></section>
-
-<section id="road" class="chap tall" data-p aria-labelledby="h-road">
-<div class="stick">
-<div class="wrap">
-<header class="say mid">
-<p class="year">Propuesta, no construida</p>
-<h2 id="h-road">El traslado, con vuelta atrás</h2>
-<p>¿Cómo puede cambiar de sistema toda una empresa sin que nadie tenga que dejar de trabajar?<span class="js-only"> Desplázate por la página o desliza el dedo hacia arriba para seguir el cambio de cada equipo. También puedes elegir un paso.</span></p></header>
-<div class="bridge">
-<div class="before"><b>Ordenadores antiguos</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
-<li>[[i-zoeken]]<b>Mirar</b></li>
-<li>[[i-user]]<b>Probar</b></li>
-<li>[[i-coll]]<b>Trasladar</b></li>
-<li>[[i-lock]]<b>Listo</b></li></ol>
-<div class="after"><b>Baryon OS</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-<details class="fold">
-<summary>¿Qué ocurre en cada paso?[[i-plus]]</summary>
-<div>
-<p><b>1. Mirar:</b> ¿qué personas, carpetas, reglas y programas hay? No cambia nada.</p>
-<p><b>2. Probar.</b> Un equipo abre copias de algunos archivos y comprueba quién puede editarlos.</p>
-<p><b>3. Trasladar.</b> Copia las carpetas seleccionadas de un equipo a la vez. Compara los archivos y los permisos. Los originales se quedan en los ordenadores antiguos.</p>
-<p><b>4. Listo.</b> Si falla una comprobación, detén la migración. Mantén disponible el sistema anterior hasta que hayas probado la vuelta atrás.</p>
-<p>Los scripts y programas hechos para otro sistema no se trasladan. A veces hace falta una versión web o un servidor antiguo.</p>
-<p>Las contraseñas tampoco se trasladan. Una organización grande quizá necesite ambos entornos durante años.</p>
-</div></details></div></div></section>
-
-<section class="chap" aria-labelledby="h-return">
-<div class="wrap">
-<div class="say">
-<h2 id="h-return">¿Y si ya has hecho cambios en el ordenador nuevo?</h2>
-<p>En casa, piensa en el presupuesto que actualizas cada mes. Haz una copia de seguridad y prueba a restaurarla. Después abre una copia en el ordenador nuevo. ¿Siguen funcionando las fórmulas? ¿Cuadra el total?</p>
-<p>Si un cálculo falla, sigue trabajando en el original. Guarda primero los gastos nuevos por separado y compáralos con el original. No aparecerán allí automáticamente.</p>
-<p>En el trabajo, acordad qué copia va a editar cada equipo. Solo puedes volver directamente si el sistema anterior sigue funcionando y contiene los últimos cambios. Una vez retirado, la recuperación depende de las copias de seguridad y de los programas necesarios para abrirlas.</p>
-</div></div></section>
-
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
 <header class="say mid">
@@ -157,25 +83,3 @@
 <p class="year">A continuación</p>
 <a class="go1" href="/docs/future/">
 <h2 id="h-next">Tu ordenador dentro de 5, 10 y 25 años</h2><span>De revisar una sugerencia a decidir cuándo debe retirarse el asistente.</span>[[i-fwd]]</a></div></section>
-<script type="application/json" id="say">{
-"lightsPrompt": "Tu jornada ha terminado. Apaga las luces.",
-"dark": "Luces apagadas. El servidor sigue encendido y los armarios privados siguen cerrados.",
-"lit": "Todo está encendido. Los armarios privados siguen cerrados.",
-"fail": "Hacer fallar el servidor",
-"failed": "Tu oficina no funciona",
-"out": [
-"Tu oficina deja de funcionar. La copia sigue bajo llave.",
-"Alguien lleva la llave de repuesto al segundo lugar.",
-"La copia se abre.",
-"Todo ha vuelto, desde tu propia copia. La llave de repuesto vuelve a estar guardada aparte."
-],
-"closed": "El presupuesto vuelve a estar cerrado. Lotte conserva su mensaje y el registro, su anotación.",
-"locks": {
-"none": "Tres cerraduras, todavía cerradas.",
-"one": "Quedan dos cerraduras.",
-"reason": "Noor y Sam están de acuerdo. Todavía falta el motivo.",
-"sam": "Noor no puede hacerlo sola. Sam también tiene que estar de acuerdo.",
-"noor": "Sam está de acuerdo, pero todavía no lo pide nadie.",
-"open": "Abierto: solo su presupuesto. Se informa a Lotte enseguida."
-}
-}</script>

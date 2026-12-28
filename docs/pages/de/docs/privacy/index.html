@@ -29,7 +29,7 @@
   <title>Datenschutz · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Datenschutz","item":"https://baryonos.org/de/docs/privacy/"}],"inLanguage":"de"}</script>
 </head>
@@ -37,7 +37,6 @@
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/de/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -54,17 +53,23 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-privacy">
-<section class="open o-head o-privacy" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
-<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Wer kann meine Arbeit sehen?</h1>
+<section class="head" aria-labelledby="h1">
+<div class="wrap study-opening"><div>
+<h1 id="h1">Wer kann meine Arbeit sehen?</h1>
 <p class="lead">Du wählst eine Tabelle für eine App aus. Welche anderen Dokumente kann die App dann noch lesen?</p>
-<p class="label plan">Anforderungen an den Entwurf. Nur was über diese Website gesagt wird, trifft schon zu</p></div></div></section>
+<div class="row"><a href="/de/docs/apps/">Apps und Berechtigungen</a></div>
+</div><div class="budget-card">
+<h2>Wo liegt derzeit die Grenze?</h2>
+<p>In der Testversion kann die App Dateien alle Dokumente öffnen. Dateien kann eine einzelne Tabelle an die App Tabellen übergeben. Diese erhält dann nur Zugriff auf diese Tabelle.</p>
+<p><strong>Ziel</strong><br>Für jede App festlegen, welche Dateien und Verbindungen sie nutzen darf.</p>
+<p><strong>Grenze</strong><br>Ein Programm kann Informationen bereits gelesen haben, bevor du den Zugriff entziehst.</p>
+<p><strong>Grundlage</strong><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Regeln zum Umgang mit Daten lesen</a></p>
+</div></div>
+</section>
+<div class="wrap row">
+<a href="/de/docs/storage/">Wo liegen die Dateien?</a>
+<a href="/de/docs/architecture/">Wie funktioniert die Zugriffskontrolle?</a></div>
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
@@ -101,7 +106,6 @@
 <header class="say mid">
 <p class="label plan">Privacy X-Ray · Entwurf</p>
 <h2 id="xray-title">Wer kann diese Datei noch öffnen?</h2>
-<p>Öffne eine Datei, um zu sehen, wer darauf zugreifen kann. Probiere aus, was sich an einer Verbindung ändern lässt. Diese Beispiele verwenden erfundene Daten und öffnen nie deine eigenen Dateien.</p>
 </header>
 <div class="xray-panel">
 <details class="fold" id="xray-family" data-file="family" open>
@@ -200,20 +204,6 @@
 </dl>
 </div>
 </details>
-<template id="xray-actions">
-<div class="xray-actions">
-<div role="status" aria-atomic="true">
-<p data-access data-open="Der gemeinsame Zugriff ist aktiv." data-limited="Der Zugriff gilt noch höchstens zehn Minuten. Ein früheres Ende bleibt bestehen." data-closed="Zugriff beendet. Mit dieser Berechtigung lässt sich die freigegebene Kopie nicht mehr öffnen."></p>
-<p data-updates data-open="Dein Gerät sendet Änderungen an den Server." data-closed="Die Übertragung von Änderungen wurde gestoppt. Die zuletzt freigegebene Kopie bleibt auf dem Server."></p>
-</div>
-<div class="row">
-<button type="button" class="btn soft" data-action="limit">Zugriff auf zehn Minuten begrenzen</button>
-<button type="button" class="btn" data-action="revoke">Zugriff beenden</button>
-<button type="button" class="btn soft" data-action="sync">Übertragung stoppen</button>
-<button type="button" class="btn soft" data-action="reset">Beispiel zurücksetzen</button>
-</div>
-</div>
-</template>
 <p>Wenn du den Zugriff beendest, bleibt die Übertragung von Änderungen an den Server unverändert. Wenn du die Übertragung stoppst, bleibt der Zugriff unverändert. Keine der beiden Aktionen löscht bereits anderswo gespeicherte Kopien.</p>
 <p class="quiet">Diese Ansicht zeigt bekannte Berechtigungen. Sie kann nicht anzeigen, wer einen Link weitergeleitet oder eine separate Kopie gespeichert hat.</p>
 </div>
@@ -235,8 +225,8 @@
 <p>Die Berechtigung, das Internet zu nutzen, ist getrennt von der Berechtigung, ein Dokument zu lesen.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Weiter</p><a class="go1" href="/de/contribute/">
-<h2 id="h-next">Mitwirken</h2><span>Ohne Programmieren.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="year">Weiter</p><a class="go1" href="/de/docs/architecture/">
+<h2 id="h-next">Systemarchitektur</h2><span>Verfolge eine Anfrage der App. An welcher Stelle muss der Kernel, der Kern von Baryon OS, den Zugriff prüfen?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>Mehr dazu</h3>
 <ul>
@@ -267,22 +257,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Darstellung der Website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Hell</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dunkel</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Bewegung auf dieser Seite</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduziert</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Keine</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
@@ -322,8 +296,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/xray.js?v=a15d1a3b" defer></script>
 </body>
 </html>

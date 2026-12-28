@@ -102,7 +102,7 @@ class PagesSiteTests(unittest.TestCase):
                     self.assertIn(f'popovertarget="{target}" popovertargetaction="hide">{close}</button>', panel)
 
     def test_every_page_has_one_heading_and_one_next_step_that_leads_on(self):
-        """The reading line: from every page one marked link leads on, and it ends at taking part."""
+        """Each page has a clear next step. Related topics can link back to each other."""
         follows = {}
         for path, content in self.pages.items():
             if '<html lang="en"' not in content:
@@ -114,15 +114,78 @@ class PagesSiteTests(unittest.TestCase):
                 route = "/" + path.parent.relative_to(SITE).as_posix().strip(".") + "/"
                 follows[route.replace("//", "/")] = steps[0] if steps else None
         self.assertEqual({route for route, step in follows.items() if step is None}, {"/docs/", "/docs/contribute/"})
+        for route, step in follows.items():
+            if step:
+                self.assertIn(step.split("#")[0], follows)
+                self.assertNotEqual(route, step)
+        # Visitors can reach the project directly even when two guides refer to each other.
         for slug in self.builder.TOPICS:
-            route, seen = self.builder.topic_route(slug), set()
-            while route != "/contribute/" and route not in seen:
-                seen.add(route)
-                route = follows[route]
-            with self.subTest(slug=slug):
-                self.assertEqual(route, "/contribute/")
+            page = self.pages[SITE / self.builder.topic_route(slug).strip("/") / "index.html"]
+            self.assertIn('href="/contribute/"', page)
 
-    def test_hardware_checklist_and_fictional_app_choice(self):
+    def test_visitor_routes_in_every_language(self):
+        destinations = {
+            "/": "/status/",
+            "/docs/fit/": "/docs/hardware/",
+            "/docs/faq/": "/status/",
+            "/docs/functions/": "/docs/testing/",
+            "/docs/design/": "/docs/profiles/",
+            "/docs/profiles/": "/docs/design/",
+            "/docs/apps/": "/docs/architecture/",
+            "/docs/byuf/": "/docs/recovery/",
+            "/docs/haven/": "/docs/packages/",
+            "/docs/storage/": "/docs/privacy/",
+            "/docs/privacy/": "/docs/architecture/",
+            "/docs/local-ai/": "/autoference/",
+            "/docs/organisations/": "/docs/hardware/",
+            "/docs/mobile/": "/docs/profiles/",
+            "/docs/future/": "/docs/research/",
+            "/docs/capabilities/": "/status/",
+            "/docs/research/": "/docs/sources/",
+            "/status/": "/docs/hardware/",
+            "/docs/try/": "/docs/testing/",
+            "/docs/hardware/": "/status/",
+            "/docs/progress/": "/status/",
+            "/docs/architecture/": "/docs/testing/",
+            "/docs/security/": "/docs/testing/",
+            "/docs/recovery/": "/docs/byuf/",
+            "/docs/packages/": "/docs/recovery/",
+            "/docs/testing/": "/docs/sources/",
+            "/docs/repository/": "/docs/sources/",
+            "/docs/workflow/": "/contribute/",
+            "/docs/project/": "/docs/architecture/",
+            "/docs/mission/": "/docs/independence/",
+            "/docs/independence/": "/docs/project/",
+            "/docs/choices/": "/docs/research/",
+            "/contribute/": "/docs/workflow/",
+            "/docs/": "/search/",
+            "/search/": "/docs/",
+            "/docs/sources/": "/docs/testing/",
+            "/docs/glossary/": "/search/",
+        }
+        for language in self.builder.active_languages():
+            for route, target in destinations.items():
+                with self.subTest(locale=language.code, route=route):
+                    path = SITE / language.url(route).strip("/") / "index.html"
+                    main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
+                    self.assertIn(f'href="{language.url(target)}"', main)
+
+    def test_current_access_limits_and_sources(self):
+        for language in self.builder.active_languages():
+            docs = SITE / language.prefix.strip("/") / "docs"
+            page = self.pages[docs / "privacy/index.html"]
+            self.assertLess(page.index(language.html("access.boundary")), page.index(language.html("access.goal")))
+            self.assertIn(language.html("access.limit"), page)
+            self.assertIn("docs/LOCAL-PRIVACY-CONTRACT.md", page)
+            for slug in ("apps", "architecture", "storage"):
+                self.assertIn(f'href="{language.url(self.builder.topic_route(slug))}"', page)
+            self.assertNotIn("stage-privacy-", page)
+            self.assertNotIn('id="appointment', page)
+            flow = self.pages[docs / "architecture/index.html"].split('id="example-3"', 1)[1].split('id="part-1"', 1)[0]
+            for slug in ("apps", "testing", "hardware", "repository"):
+                self.assertIn(f'href="{language.url(self.builder.topic_route(slug))}"', flow)
+
+    def test_hardware_questions_and_app_design_studies(self):
         for language in self.builder.active_languages():
             docs = SITE / language.prefix.strip("/") / "docs"
             hardware = self.pages[docs / "hardware/index.html"]
@@ -131,9 +194,9 @@ class PagesSiteTests(unittest.TestCase):
             for question in ("screenQ", "connectionQ", "recoveryQ"):
                 self.assertIn(language.html("study." + question), hardware)
             apps = self.pages[docs / "apps/index.html"]
-            self.assertLess(apps.index(language.html("study.fiction")), apps.index('id="h-confirm"'))
-            self.assertIn(f'id="h-choice" aria-live="polite">{language.html("horizons.budget")}</p>', apps)
-            self.assertIn(language.html("study.wait"), apps)
+            self.assertIn(language.html("study.examples"), apps)
+            self.assertNotIn('id="h-confirm"', apps)
+            self.assertNotIn('id="h-choice"', apps)
             for route in ("/docs/privacy/", "/docs/architecture/"):
                 self.assertIn(f'href="{language.url(route)}"', apps.split('class="study-grid"', 1)[1].split('class="wrap read"', 1)[0])
             for name in ("document", "camera"):
@@ -141,17 +204,21 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn(language.html("study." + name), apps)
 
     def test_switching_and_design_routes(self):
-        for prefix in ("", "nl", "de", "fr", "es"):
+        for language in self.builder.active_languages():
+            prefix = language.prefix.strip("/")
             with self.subTest(prefix=prefix):
                 docs = SITE / prefix / "docs"
                 fit = self.pages[docs / "fit/index.html"]
-                tasks = fit.split("data-priorities>", 1)[1].split("</div>", 1)[0]
-                self.assertEqual(tasks.count('<input type="checkbox" autocomplete="off">'), 3)
+                tasks = fit.split('id="priorities"', 1)[1].split("</div>", 1)[0]
+                for key in ("fitFiles", "fitDevices", "fitRecover"):
+                    self.assertIn(f'<p>{language.html("study." + key)}</p>', tasks)
                 for target in ("hardware/", "byuf/#check-parts"):
                     self.assertIn(f'href="/{prefix + "/" if prefix else ""}docs/{target}"', fit)
                 design = self.pages[docs / "design/index.html"]
-                self.assertLess(design.index("study-windows-small.webp"), design.index("<video"))
-                self.assertNotIn("autoplay", design.split("<video", 1)[1].split(">", 1)[0])
+                for mode in ("licht", "donker"):
+                    self.assertIn(f"h16-now-1366-{mode}.jpg", design)
+                self.assertLess(design.index("study-windows-small.webp"), design.index("h16-graph-390-donker.webp"))
+                self.assertNotIn("autoplay", design)
                 self.assertIn("h16-graph-390-donker.webp", design)
                 self.assertLess(design.index("h16-graph-390-donker.webp"), design.index("h16-data-390-licht.webp"))
                 self.assertIn('href="/assets/h16-data-390-licht.webp"', design)
@@ -182,7 +249,11 @@ class PagesSiteTests(unittest.TestCase):
                 sections = ['daily', 'permission', 'story', 'far', 'calculator']
                 offsets = [page.index(f'id="{key}"') for key in sections]
                 self.assertEqual(offsets, sorted(offsets))
-                self.assertEqual(opening.count('data-scene-file='), 3)
+                cover = opening.split('id="daily"', 1)[0]
+                self.assertEqual(cover.count("<picture>"), 1)
+                self.assertNotIn("h16-now-", opening)
+                self.assertNotIn("study-windows", opening)
+                self.assertNotIn("data-scene-file", page)
                 promise = story
                 story = self.pages[SITE / prefix / "docs/future/index.html"]
                 self.assertGreaterEqual(story.count("<mark>42</mark>"), 2)
@@ -200,7 +271,11 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn('srcset="/assets/study-power-small.webp"', recovery)
                 self.assertIn('class="study-zoom"', recovery)
                 self.assertNotIn('study-power', testing)
-                self.assertIn('src="/assets/native-desktop.png"', testing)
+                proof = testing.split('class="proof-frames"', 1)[1].split("</section>", 1)[0]
+                self.assertEqual(proof.count('src="/assets/native-desktop.png"'), 3)
+                for detail in ("files", "calculator"):
+                    self.assertIn(f'class="detail {detail}"', proof)
+                self.assertNotRegex(proof, r"<button|\shidden\b")
                 self.assertIn('<code>native-window-session-net</code>', testing)
                 self.assertIn('/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f', testing)
                 for page in (testing, recovery):
@@ -221,20 +296,26 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("bucinca2021trust.pdf#page=11", article)
                 for section in ("day", "assistant", "assistant-friend", "assistant-work", "resume", "gravity", "history"):
                     self.assertIn(f'id="{section}"', activities)
-                self.assertLess(activities.index('id="resume-thesis-scene"'), activities.index('id="resume-activity"'))
-                # Revisiting the thesis after music must select the original activity.
-                shortcuts = re.findall(r'<a href="#resume" data-activity="([^"]+)"><time datetime="([^"]+)"', activities)
-                self.assertEqual(shortcuts, [("thesis", "08:00"), ("music", "20:00"), ("thesis", "22:00")])
+                resume = activities.split('id="resume"', 1)[1].split("</section>", 1)[0]
+                self.assertIn('id="resume-thesis-scene"', resume)
+                self.assertEqual(resume.count("<article>"), 10)
+                self.assertNotRegex(resume, r"<details|\shidden\b")
+                shortcuts = re.findall(r'<a href="#resume"[^>]*><time datetime="([^"]+)"', activities)
+                self.assertEqual(shortcuts, ["08:00", "20:00", "22:00"])
                 for context in ("friend", "work"):
                     self.assertIn(f'href="#assistant-{context}"', activities)
                 for year in (2031, 2036, 2051):
-                    self.assertIn(f'id="y{year}"', activities.split('<nav id="day"', 1)[0])
+                    self.assertEqual(page.count(f'id="y{year}"'), 1)
+                    self.assertIn(f'id="y{year}"', article.split('id="interruption"', 1)[0])
                     self.assertIn(f'href="#y{year}"', activities)
 
     def test_retired_scenarios_are_absent_including_collapsed_examples(self):
         for path, page in self.pages.items():
             with self.subTest(path=path):
                 self.assertNotRegex(page, r'(?:name="(?:photo|place)"|id="(?:history-wall|example-20[0-9]+|assistant-source)")')
+                self.assertNotRegex(page, r'\b(?:site-theme|site-motion|scene-list|data-scene-file|data-priorities|data-choice|data-parts|data-travel)\b')
+                self.assertNotRegex(page, r'<(?:select|textarea)\b|<input\b(?![^>]*\btype="search")')
+                self.assertNotRegex(page, r'<button\b(?![^>]*(?:popovertarget=|type="submit"|autofocus))')
                 self.assertNotRegex(page.casefold(), r"photo exhibition|fototentoonstelling|fotoausstellung|exposition photo|exposición fotográfica")
 
     def test_nothing_is_loaded_from_elsewhere_and_every_drawing_exists(self):
@@ -427,6 +508,7 @@ class PagesSiteTests(unittest.TestCase):
         for path, content in self.pages.items():
             with self.subTest(path=path):
                 self.assertNotIn("data-spark=", content)
+                self.assertIn('href="/assets/site-4.css?v=24"', content)
                 head = Head()
                 head.feed(content)
                 self.assertTrue(head.title)
@@ -439,24 +521,15 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=13", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=14", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
-                    scripts = [f"search{suffix}.js"]
-                else:
-                    scripts = {
-                        "byuf": ["project.js"],
-                        "organisations": ["organisation.js"],
-                        "privacy": ["xray.js"],
-                        "apps": ["horizons.js"],
-                        "future": ["horizons.js", "day.js", "assistant.js", "resume.js", "gravity.js"],
-                    }.get(path.parent.name, [])
-                for filename in scripts:
+                    filename = f"search{suffix}.js"
                     digest = hashlib.sha256((SITE / "assets" / filename).read_bytes()).hexdigest()
                     expected.append(f"/assets/{filename}?v={digest[:8]}")
                 self.assertEqual([s["src"] for s in executable], expected)
 
-    def test_scenarios_explain_the_comparison_before_optional_controls(self):
+    def test_static_scenarios_explain_the_comparison(self):
         for language in self.builder.active_languages():
             root = SITE / language.prefix.strip("/")
             for route in ("autoference", "docs/byuf", "docs/organisations"):
@@ -466,32 +539,32 @@ class PagesSiteTests(unittest.TestCase):
             for reason in ("adaptive.callReason", "adaptive.exportReason"):
                 self.assertIn(language.html(reason), page.split('id="adaptive"', 1)[1].split("<details", 1)[0])
             offices = self.pages[root / "docs/organisations/index.html"]
+            growth, outage = offices.split('id="org-demo"', 1)[1].split('id="org-outage"', 1)
             for key in ("org.firstOffice", "org.threeOffices", "org.checks"):
-                self.assertIn(language.html(key), offices.split('id="org-controls"', 1)[0])
+                self.assertIn(language.html(key), growth)
+            for key in ("org.offline", "org.edited", "org.conflict", "org.recovery"):
+                self.assertIn(language.html(key), outage)
 
-    def test_project_keeps_one_preview_across_tools_before_comparisons(self):
+    def test_project_explains_the_evidence_before_measurements(self):
         for language in self.builder.active_languages():
             path = SITE / language.prefix.strip("/") / "docs/byuf/index.html"
             page = self.pages[path]
-            self.assertEqual(page.count('id="project-preview"'), 1)
-            self.assertLess(page.index('id="project-preview"'), page.index('class="fold project-measures"'))
-            tools = re.findall(r'name="project-tool"[^>]+value="(\w+)"', page)
-            panels = re.findall(r'data-editor="(\w+)"', page)
-            self.assertEqual(tools, panels)
-            self.assertEqual(len(tools), 7)
+            section = page.split('<section id="project"', 1)[1].split("</section>", 1)[0]
+            self.assertLess(section.index(language.html("project.evidence")), section.index('class="fold project-measures"'))
+            self.assertNotRegex(section, r'project-(?:tool|preview)|data-editor=')
 
     def test_scenarios_are_available_in_each_language_only_on_their_own_page(self):
         assets = self.builder.render_assets()
         for topic, name, section, keys in (
             ("autoference", "adaptive", "adaptive", ("adaptive.intro", "adaptive.limits")),
-            ("byuf", "project", "project", ("project.scope", "project.evidence")),
+            ("byuf", "project", "project", ("project.title", "project.evidence")),
             ("organisations", "organisation", "org-demo", ("org.label", "org.recovery")),
             ("privacy", "xray", "xray", ("xray.copies", "xray.limits")),
             ("future", "horizons", "horizons", ("horizons.source", "horizons.scope")),
             ("future", "history", "history", ("history.intro", "history.source")),
-            ("future", "assistant", "assistant", ("assistant.consent", "assistant.missingHint")),
-            ("future", "resume", "resume", ("resume.intro", "resume.scope")),
-            ("future", "gravity", "gravity", ("gravity.intro", "gravity.instructions")),
+            ("future", "assistant", "assistant", ("assistant.noAccess", "assistant.missingHint", "assistant.friendContext", "assistant.workContext")),
+            ("future", "resume", "resume", ("resume.scope", "resume.thesis", "resume.music")),
+            ("future", "gravity", "gravity", ("gravity.budgetDetail", "gravity.coincidence")),
         ):
             stylesheet = f"/assets/{name}.css"
             version = hashlib.sha256(assets[SITE / stylesheet[1:]].encode()).hexdigest()[:8]
@@ -500,12 +573,7 @@ class PagesSiteTests(unittest.TestCase):
             for path, content in self.pages.items():
                 with self.subTest(topic=topic, path=path):
                     self.assertEqual(content.count(f'<section id="{section}"'), int(path in pages))
-                    choice = name == "horizons" and path.parent.name == "apps"
-                    self.assertEqual(content.count(stylesheet), int(path in pages or choice))
-                    if choice:
-                        self.assertIn(f"{stylesheet}?v={version}", content)
-                        self.assertEqual(content.count('id="h-confirm"'), 1)
-                        self.assertNotIn('id="h-report"', content)
+                    self.assertEqual(content.count(stylesheet), int(path in pages))
                     if path in pages:
                         self.assertIn(f'{stylesheet}?v={version}', content)
                         for key in keys:
@@ -515,9 +583,9 @@ class PagesSiteTests(unittest.TestCase):
         for language in self.builder.active_languages():
             path = SITE / language.prefix.strip("/") / "docs/organisations/index.html"
             road = self.pages[path].split('<section id="road"', 1)[1].split("</section>", 1)[0]
-            labels = re.findall(r"<li>.*?<b>([^<]+)</b></li>", road)
+            labels = re.findall(r"<p><b>[0-9]+\. ([^<]+)</b>", road)
             notes = re.findall(r"<p><b>([0-9]+)\. [^<]+</b> ([^<]+)</p>", road)
-            self.assertEqual(len(labels), 4, path)
+            self.assertEqual(len(set(labels)), 4, path)
             self.assertEqual([n for n, text in notes if text.strip()], ["1", "2", "3", "4"], path)
 
     def test_byuf_times_distinguish_recovery_from_full_reads(self):
@@ -548,11 +616,12 @@ class PagesSiteTests(unittest.TestCase):
     def test_local_search_includes_only_available_example_introductions(self):
         for language in self.builder.active_languages():
             index = {entry["route"]: entry["text"] for entry in self.builder.search_entries(language)}
-            for name, (slug, _) in self.builder.INTERACTIVE_TOPICS.items():
+            for name, (slug, _) in self.builder.STUDY_TOPICS.items():
                 route = language.url(self.builder.topic_route(slug))
                 key = "org" if name == "organisation" else name
-                for field in ("title", "intro"):
-                    self.assertIn(language.text(f"{key}.{field}"), index[route], (language.code, key))
+                self.assertIn(language.text(f"{key}.title"), index[route], (language.code, key))
+                if key in ("adaptive", "day", "history", "horizons"):
+                    self.assertIn(language.text(f"{key}.intro"), index[route], (language.code, key))
             del language.translated["adaptive.proposal"]
             text = " ".join(entry["text"] for entry in self.builder.search_entries(language))
             self.assertNotIn(language.text("adaptive.intro"), text)
@@ -684,8 +753,7 @@ class PagesSiteTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs Node.js")
     def test_page_filter_and_visit_memory_behaviour(self):
         result = subprocess.run(
-            ["node", ROOT / "tests" / "pages_site_check.js", SITE / "assets" / "site-4.js",
-             SITE / "assets" / "organisation.js", SITE / "assets" / "resume.js"],
+            ["node", ROOT / "tests" / "pages_site_check.js", SITE / "assets" / "site-4.js"],
             capture_output=True, text=True, timeout=60,
         )
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))

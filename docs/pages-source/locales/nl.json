@@ -572,31 +572,6 @@
       "source": "11d164a2",
       "status": "ai-verified"
     },
-    "words.found": {
-      "text": "Beste antwoord:",
-      "source": "61176d1e",
-      "status": "ai-verified"
-    },
-    "words.none": {
-      "text": "Hier staat nog geen antwoord.",
-      "source": "0f1237e3",
-      "status": "ai-verified"
-    },
-    "words.nothing": {
-      "text": "niets",
-      "source": "1785cfc3",
-      "status": "ai-verified"
-    },
-    "words.kept": {
-      "text": "Alleen in deze browser bewaard.",
-      "source": "262642b2",
-      "status": "ai-verified"
-    },
-    "words.language": {
-      "text": "Dat je de vraag over de taal hebt beantwoord",
-      "source": "97f5ff8b",
-      "status": "ai-verified"
-    },
     "reading.contents": {
       "text": "Op deze pagina",
       "source": "b5658fc8",
@@ -767,11 +742,6 @@
       "source": "92415480",
       "status": "ai-verified"
     },
-    "words.still": {
-      "text": "Dat je de beweging stilzette, tot je dit tabblad sluit",
-      "source": "ccba0528",
-      "status": "ai-verified"
-    },
     "memory.still": {
       "text": "Zet de beweging stil",
       "source": "1e888126",
@@ -800,16 +770,6 @@
     "memory.forget": {
       "text": "Vergeet",
       "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "words.light": {
-      "text": "één lichtpunt",
-      "source": "ec4e8f0b",
-      "status": "ai-verified"
-    },
-    "words.lights": {
-      "text": "# lichtpunten",
-      "source": "386c84ab",
       "status": "ai-verified"
     },
     "search.heading": {
@@ -867,289 +827,14 @@
       "source": "3b3b1f8b",
       "status": "ai-verified"
     },
-    "org.intro": {
-      "text": "Probeer het uit met een fictieve ontwerpstudio. Hier verandert niets aan je apparaten of verbinding.",
-      "source": "d6238cba",
-      "status": "ai-verified"
-    },
-    "project.label": {
-      "text": "Interactief ontwerpvoorstel",
-      "source": "d11dc335",
-      "status": "ai-verified"
-    },
     "project.title": {
       "text": "Eén verslag, één project",
       "source": "3aed2fd0",
       "status": "ai-verified"
     },
-    "project.intro": {
-      "text": "Schrijf een verslag, tel wat je op het strand hebt gevonden en presenteer de resultaten. Waarom zou je voor elke stap een andere app openen?",
-      "source": "ee3590ff",
-      "status": "ai-verified"
-    },
-    "project.scope": {
-      "text": "Dit voorbeeld gebruikt verzonnen gegevens. Er wordt niets verstuurd of op schijf opgeslagen. Als je de pagina opnieuw laadt, verdwijnen je wijzigingen.",
-      "source": "49f067c0",
-      "status": "ai-verified"
-    },
     "project.evidence": {
       "text": "In een aparte testversie van Baryon OS kan Bestanden beveiligde tekst opslaan en met toestemming een eerdere versie herstellen. De editor hieronder combineert die hulpmiddelen als voorbeeld op de website. We willen ze ook samenbrengen op het bureaublad voor dagelijks gebruik.",
       "source": "d738c333",
-      "status": "ai-verified"
-    },
-    "project.name": {
-      "text": "Strand opruimen",
-      "source": "26a51480",
-      "status": "ai-verified"
-    },
-    "project.tool": {
-      "text": "Kies een hulpmiddel",
-      "source": "ced6bf7b",
-      "status": "ai-verified"
-    },
-    "project.text": {
-      "text": "Schrijven",
-      "source": "3f00927a",
-      "status": "ai-verified"
-    },
-    "project.table": {
-      "text": "Tabel en grafiek",
-      "source": "cc517aa8",
-      "status": "ai-verified"
-    },
-    "project.image": {
-      "text": "Foto",
-      "source": "d84eebad",
-      "status": "ai-verified"
-    },
-    "project.audio": {
-      "text": "Geluid",
-      "source": "46124e02",
-      "status": "ai-verified"
-    },
-    "project.slides": {
-      "text": "Presentatie",
-      "source": "5d5ee157",
-      "status": "ai-verified"
-    },
-    "project.history": {
-      "text": "Versies",
-      "source": "f89ea270",
-      "status": "ai-verified"
-    },
-    "project.share": {
-      "text": "Delen",
-      "source": "bbedc70e",
-      "status": "ai-verified"
-    },
-    "project.opening": {
-      "text": "Openingszin",
-      "source": "ab804877",
-      "status": "ai-verified"
-    },
-    "project.first": {
-      "text": "We hebben het strand naast de duinen opgeruimd.",
-      "source": "c93606df",
-      "status": "ai-verified"
-    },
-    "project.second": {
-      "text": "Bij eb zochten we langs de kust naar zwerfafval.",
-      "source": "1434d28b",
-      "status": "ai-verified"
-    },
-    "project.closing": {
-      "text": "Conclusie",
-      "source": "89db2ad8",
-      "status": "ai-verified"
-    },
-    "project.third": {
-      "text": "We vonden zwerfafval langs het pad.",
-      "source": "4e4ccfcf",
-      "status": "ai-verified"
-    },
-    "project.fourth": {
-      "text": "Bij de duinen hebben we nog een afvalbak nodig.",
-      "source": "991d8513",
-      "status": "ai-verified"
-    },
-    "project.addTable": {
-      "text": "Voeg de telling toe aan het verslag",
-      "source": "eb444978",
-      "status": "ai-verified"
-    },
-    "project.bottles": {
-      "text": "Flessen",
-      "source": "0acb0c16",
-      "status": "ai-verified"
-    },
-    "project.bags": {
-      "text": "Plastic zakken",
-      "source": "e76d82ec",
-      "status": "ai-verified"
-    },
-    "project.total": {
-      "text": "Totaal aantal",
-      "source": "8329046b",
-      "status": "ai-verified"
-    },
-    "project.chart": {
-      "text": "Toon een staafdiagram",
-      "source": "dc8c8a09",
-      "status": "ai-verified"
-    },
-    "project.addImage": {
-      "text": "Voeg de duinfoto toe",
-      "source": "04053fa1",
-      "status": "ai-verified"
-    },
-    "project.alt": {
-      "text": "Een duin aan zee",
-      "source": "3f08c4fd",
-      "status": "ai-verified"
-    },
-    "project.mono": {
-      "text": "Zwart-wit",
-      "source": "2944c285",
-      "status": "ai-verified"
-    },
-    "project.zoom": {
-      "text": "Bijsnijden tot het midden",
-      "source": "badcd08b",
-      "status": "ai-verified"
-    },
-    "project.addAudio": {
-      "text": "Voeg nagebootst golfgeluid toe",
-      "source": "a7b019c5",
-      "status": "ai-verified"
-    },
-    "project.length": {
-      "text": "Duur van het fragment in seconden",
-      "source": "8bba5f0a",
-      "status": "ai-verified"
-    },
-    "project.level": {
-      "text": "Volume (%)",
-      "source": "ead4fe15",
-      "status": "ai-verified"
-    },
-    "project.play": {
-      "text": "Speel het fragment af",
-      "source": "7892731c",
-      "status": "ai-verified"
-    },
-    "project.stop": {
-      "text": "Stop het afspelen",
-      "source": "19b81a94",
-      "status": "ai-verified"
-    },
-    "project.unavailable": {
-      "text": "Je kunt hier geen geluid afspelen.",
-      "source": "b121da54",
-      "status": "ai-verified"
-    },
-    "project.slide": {
-      "text": "Dia",
-      "source": "6bb4c117",
-      "status": "ai-verified"
-    },
-    "project.results": {
-      "text": "Resultaten",
-      "source": "219c4a6c",
-      "status": "ai-verified"
-    },
-    "project.empty": {
-      "text": "Voeg een telling in de tabel of een foto toe om de resultaten te illustreren.",
-      "source": "0bf37e83",
-      "status": "ai-verified"
-    },
-    "project.revision": {
-      "text": "Laatst opgeslagen versie",
-      "source": "1291fa55",
-      "status": "ai-verified"
-    },
-    "project.version": {
-      "text": "Bekijk een opgeslagen versie",
-      "source": "924797a6",
-      "status": "ai-verified"
-    },
-    "project.restore": {
-      "text": "Herstel als nieuwe versie",
-      "source": "5fa2e413",
-      "status": "ai-verified"
-    },
-    "project.warning": {
-      "text": "Bij herstel gaan niet-opgeslagen wijzigingen verloren. Eerder opgeslagen versies blijven beschikbaar. De instellingen voor delen blijven gelijk.",
-      "source": "47888d73",
-      "status": "ai-verified"
-    },
-    "project.grant": {
-      "text": "Laat een klasgenoot de laatst opgeslagen versie bekijken",
-      "source": "d6c551b1",
-      "status": "ai-verified"
-    },
-    "project.guest": {
-      "text": "Wat je klasgenoot ziet",
-      "source": "abf8637d",
-      "status": "ai-verified"
-    },
-    "project.private": {
-      "text": "Toegang staat uit. Je klasgenoot kan het verslag hier niet openen.",
-      "source": "906ae697",
-      "status": "ai-verified"
-    },
-    "project.rights": {
-      "text": "Je klasgenoot kan elke nieuw opgeslagen versie lezen. Conceptversies en oudere versies blijven privé. Als je de toegang intrekt, blijven al gemaakte kopieën bestaan.",
-      "source": "675d9390",
-      "status": "ai-verified"
-    },
-    "project.save": {
-      "text": "Versie opslaan",
-      "source": "9256c289",
-      "status": "ai-verified"
-    },
-    "project.interrupt": {
-      "text": "Boots een onderbreking tijdens het opslaan na",
-      "source": "fe84ac82",
-      "status": "ai-verified"
-    },
-    "project.resume": {
-      "text": "Ga verder met opslaan",
-      "source": "16a029bb",
-      "status": "ai-verified"
-    },
-    "project.saved": {
-      "text": "Opgeslagen in dit voorbeeld.",
-      "source": "b01ee34d",
-      "status": "ai-verified"
-    },
-    "project.edited": {
-      "text": "De conceptversie is gewijzigd.",
-      "source": "7b081e91",
-      "status": "ai-verified"
-    },
-    "project.interrupted": {
-      "text": "Het opslaan is gestopt. Je conceptversie staat klaar. De vorige versie is nog beschikbaar.",
-      "source": "e3ec6449",
-      "status": "ai-verified"
-    },
-    "project.restored": {
-      "text": "De eerdere inhoud staat nu in een nieuwe versie.",
-      "source": "9d8d8b01",
-      "status": "ai-verified"
-    },
-    "project.draft": {
-      "text": "Je conceptversie",
-      "source": "931ad336",
-      "status": "ai-verified"
-    },
-    "project.tools": {
-      "text": "Schakel JavaScript in om de hulpmiddelen te proberen. Het verslag hieronder gebruikt de voorbeeldcijfers.",
-      "source": "5db91652",
-      "status": "ai-verified"
-    },
-    "project.sentence": {
-      "text": "Voeg een zin toe met alleen verzonnen details. Vul geen persoonsgegevens in.",
-      "source": "f2374f9e",
       "status": "ai-verified"
     },
     "adaptive.label": {
@@ -1442,21 +1127,6 @@
       "source": "29e39e3f",
       "status": "ai-verified"
     },
-    "org.lights": {
-      "text": "Doe aan het eind van de dag beide lichten uit in het gebouw hierboven.",
-      "source": "5bb58ac4",
-      "status": "ai-verified"
-    },
-    "org.night": {
-      "text": "De werkstations staan uit. De server blijft aan. Alleen medewerkers met toestemming kunnen gedeelde bestanden openen. Privébestanden blijven privé.",
-      "source": "353bdf12",
-      "status": "ai-verified"
-    },
-    "org.size": {
-      "text": "Teamgrootte",
-      "source": "62bc7da1",
-      "status": "ai-verified"
-    },
     "org.small": {
       "text": "8 personen",
       "source": "a38b0a97",
@@ -1470,11 +1140,6 @@
     "org.sites": {
       "text": "Vestigingen",
       "source": "11e36f72",
-      "status": "ai-verified"
-    },
-    "org.kit": {
-      "text": "Beschikbare apparatuur",
-      "source": "8b014376",
       "status": "ai-verified"
     },
     "org.none": {
@@ -1527,36 +1192,6 @@
       "source": "7364b991",
       "status": "ai-verified"
     },
-    "org.disconnect": {
-      "text": "Simuleer een internetstoring",
-      "source": "67f7978a",
-      "status": "ai-verified"
-    },
-    "org.connect": {
-      "text": "Opnieuw verbinden",
-      "source": "bf8a9eab",
-      "status": "ai-verified"
-    },
-    "org.edit": {
-      "text": "Lokaal ontwerp bewerken",
-      "source": "b75617f8",
-      "status": "ai-verified"
-    },
-    "org.keep": {
-      "text": "Beide versies bewaren",
-      "source": "d5d32b13",
-      "status": "ai-verified"
-    },
-    "org.reset": {
-      "text": "Opnieuw beginnen",
-      "source": "962e64b7",
-      "status": "ai-verified"
-    },
-    "org.online": {
-      "text": "Verbonden. De studio en het technische team delen één ontwerp.",
-      "source": "637a6fc8",
-      "status": "ai-verified"
-    },
     "org.offline": {
       "text": "Offline. De studio kan de lokale kopie openen. Het technische team ziet nieuwe wijzigingen niet.",
       "source": "b01b5d5a",
@@ -1567,29 +1202,14 @@
       "source": "4751c549",
       "status": "ai-verified"
     },
-    "org.synced": {
-      "text": "Weer verbonden. De kopieën zijn gelijk. Er stonden geen wijzigingen meer in de wacht.",
-      "source": "7c262e01",
-      "status": "ai-verified"
-    },
     "org.conflict": {
       "text": "Synchronisatie gepauzeerd. Beide kopieën zijn gewijzigd. Bewaar beide versies om ze te vergelijken voordat je ze samenvoegt.",
       "source": "3053c2d2",
       "status": "ai-verified"
     },
-    "org.resolved": {
-      "text": "Synchronisatie voltooid. Beide versies zijn op beide locaties beschikbaar. Er is niets overschreven.",
-      "source": "c2728945",
-      "status": "ai-verified"
-    },
     "org.recovery": {
       "text": "Synchronisatie geeft wijzigingen door, ook als je iets verwijdert. Een tweede actieve kopie kan helpen bij een storing. Een aparte reservekopie bewaart eerdere versies. Test het terugzetten en controleer de bestanden voordat je op de reservekopie vertrouwt.",
       "source": "01656080",
-      "status": "ai-verified"
-    },
-    "org.spare": {
-      "text": "Gebruik de mini-pc voor een lokale kopie als hij dezelfde controles doorstaat.",
-      "source": "62a5f131",
       "status": "ai-verified"
     },
     "resume.label": {
@@ -1602,19 +1222,9 @@
       "source": "12461c44",
       "status": "ai-verified"
     },
-    "resume.intro": {
-      "text": "Probeer een fictieve ochtend met de assistent. Deze pagina volgt je werk niet en bewaart geen geschiedenis.",
-      "source": "990df9f5",
-      "status": "ai-verified"
-    },
     "resume.scope": {
       "text": "De toestemming geldt voor één activiteit. Privé- en werksuggesties blijven gescheiden. Er gaat geen activiteitenverslag naar een werkgever.",
       "source": "2742b93b",
-      "status": "ai-verified"
-    },
-    "resume.activity": {
-      "text": "Activiteit",
-      "source": "38da1505",
       "status": "ai-verified"
     },
     "resume.thesis": {
@@ -1767,146 +1377,6 @@
       "source": "c3dddcd5",
       "status": "ai-verified"
     },
-    "resume.permission": {
-      "text": "Mag de assistent in dit voorbeeld lokaal leren van de gekozen activiteit?",
-      "source": "3ae82ad7",
-      "status": "ai-verified"
-    },
-    "resume.allow": {
-      "text": "Toestaan voor deze activiteit",
-      "source": "27e82c05",
-      "status": "ai-verified"
-    },
-    "resume.disable": {
-      "text": "Leren uitgeschakeld houden",
-      "source": "9d919a60",
-      "status": "ai-verified"
-    },
-    "resume.disabled": {
-      "text": "Leren staat uit voor alle activiteiten. Het blijft uit tot je het zelf uitdrukkelijk inschakelt.",
-      "source": "c2fc0411",
-      "status": "ai-verified"
-    },
-    "resume.enable": {
-      "text": "Toestemmingsverzoeken inschakelen",
-      "source": "3f94f065",
-      "status": "ai-verified"
-    },
-    "resume.when": {
-      "text": "Terugkeer",
-      "source": "6b0143d0",
-      "status": "ai-verified"
-    },
-    "resume.morning": {
-      "text": "Morgenochtend",
-      "source": "ea64c9f1",
-      "status": "ai-verified"
-    },
-    "resume.weekend": {
-      "text": "Maandag na het weekend",
-      "source": "8566148d",
-      "status": "ai-verified"
-    },
-    "resume.device": {
-      "text": "Toegangscontrole",
-      "source": "f645c6f0",
-      "status": "ai-verified"
-    },
-    "resume.here": {
-      "text": "Dit apparaat",
-      "source": "d052579c",
-      "status": "ai-verified"
-    },
-    "resume.paired": {
-      "text": "Een ander goedgekeurd apparaat",
-      "source": "130819c1",
-      "status": "ai-verified"
-    },
-    "resume.expired": {
-      "text": "Toestemming verlopen",
-      "source": "7c115237",
-      "status": "ai-verified"
-    },
-    "resume.locked": {
-      "text": "Toegang geweigerd. Controleer de toestemming voordat je iets opnieuw opent.",
-      "source": "6babae38",
-      "status": "ai-verified"
-    },
-    "resume.allowed": {
-      "text": "Toegang tot het apparaat en de activiteit gecontroleerd.",
-      "source": "c2a8c89f",
-      "status": "ai-verified"
-    },
-    "resume.review": {
-      "text": "Wat de assistent onthoudt",
-      "source": "0b4726ad",
-      "status": "ai-verified"
-    },
-    "resume.prediction": {
-      "text": "Voorgestelde volgende stap",
-      "source": "78d74fd4",
-      "status": "ai-verified"
-    },
-    "resume.edit": {
-      "text": "Klopt een voorstel niet? Haal het vinkje weg. Als je de activiteit laat vergeten, verdwijnt die uit het voorbeeld.",
-      "source": "7a38ef49",
-      "status": "ai-verified"
-    },
-    "resume.resume": {
-      "text": "Verder met de gekozen onderdelen",
-      "source": "80922bec",
-      "status": "ai-verified"
-    },
-    "resume.decline": {
-      "text": "Voorstel afwijzen",
-      "source": "b225b78b",
-      "status": "ai-verified"
-    },
-    "resume.resumed": {
-      "text": "Opnieuw geopend in het voorbeeld",
-      "source": "ca057325",
-      "status": "ai-verified"
-    },
-    "resume.declined": {
-      "text": "Er is niets opnieuw geopend. De bewaarde context is niet gewijzigd.",
-      "source": "74575ba6",
-      "status": "ai-verified"
-    },
-    "resume.forget": {
-      "text": "Deze activiteit vergeten",
-      "source": "95d47ecc",
-      "status": "ai-verified"
-    },
-    "resume.forgotten": {
-      "text": "Deze activiteit is vergeten. Voor leren is opnieuw toestemming nodig.",
-      "source": "4d5820fc",
-      "status": "ai-verified"
-    },
-    "resume.pause": {
-      "text": "Leren pauzeren",
-      "source": "f78314e3",
-      "status": "ai-verified"
-    },
-    "resume.paused": {
-      "text": "Leren gepauzeerd. Er komt geen nieuwe activiteit bij. Je kunt de bewaarde context nog gebruiken.",
-      "source": "069d4870",
-      "status": "ai-verified"
-    },
-    "resume.continue": {
-      "text": "Verder leren",
-      "source": "26e5b147",
-      "status": "ai-verified"
-    },
-    "resume.limit": {
-      "text": "Alleen aantekeningen onthouden",
-      "source": "7bf578fe",
-      "status": "ai-verified"
-    },
-    "resume.limited": {
-      "text": "Alleen de aantekening blijft bewaard. De voorgestelde volgende stap is verwijderd.",
-      "source": "bd07286f",
-      "status": "ai-verified"
-    },
     "xray.label": {
       "text": "Privacy X-Ray · Ontwerpvoorstel",
       "source": "a4e055dc",
@@ -1915,11 +1385,6 @@
     "xray.title": {
       "text": "Wie kan dit bestand nog openen?",
       "source": "29d8457e",
-      "status": "ai-verified"
-    },
-    "xray.intro": {
-      "text": "Open een bestand om te zien wie erbij kan. Probeer één verbinding te wijzigen. Deze voorbeelden gebruiken verzonnen gegevens en openen nooit je eigen bestanden.",
-      "source": "a8123884",
       "status": "ai-verified"
     },
     "xray.family": {
@@ -2022,41 +1487,6 @@
       "source": "9925235d",
       "status": "ai-verified"
     },
-    "xray.access": {
-      "text": "De gedeelde toegang is actief.",
-      "source": "787c4782",
-      "status": "ai-verified"
-    },
-    "xray.revoked": {
-      "text": "Toegang beëindigd. Met deze toestemming kan de gedeelde kopie niet meer worden geopend.",
-      "source": "90b82090",
-      "status": "ai-verified"
-    },
-    "xray.sync": {
-      "text": "Je apparaat stuurt wijzigingen naar de server.",
-      "source": "147bcde6",
-      "status": "ai-verified"
-    },
-    "xray.stopped": {
-      "text": "Het doorgeven van wijzigingen is gestopt. De laatste gedeelde kopie blijft op de server staan.",
-      "source": "c7ad2896",
-      "status": "ai-verified"
-    },
-    "xray.stop": {
-      "text": "Wijzigingen niet meer doorgeven",
-      "source": "50d3c191",
-      "status": "ai-verified"
-    },
-    "xray.end": {
-      "text": "Toegang beëindigen",
-      "source": "ad0982c2",
-      "status": "ai-verified"
-    },
-    "xray.reset": {
-      "text": "Voorbeeld opnieuw instellen",
-      "source": "9f8dfd07",
-      "status": "ai-verified"
-    },
     "xray.copies": {
       "text": "Als je de toegang beëindigt, verandert er niets aan het doorgeven van wijzigingen aan de server. Als je het doorgeven stopt, blijft de toegang ongewijzigd. Geen van beide acties verwijdert kopieën die al ergens anders zijn opgeslagen.",
       "source": "6becf433",
@@ -2075,11 +1505,6 @@
     "assistant.title": {
       "text": "Hoe weet je computer welke agenda je bedoelt?",
       "source": "e8f667d7",
-      "status": "ai-verified"
-    },
-    "assistant.intro": {
-      "text": "Deze fictieve berichten blijven op deze pagina. Er is geen agenda gekoppeld. Er wordt niets ingepland of verstuurd.",
-      "source": "0ab2cf8a",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -2112,54 +1537,14 @@
       "source": "898b12d2",
       "status": "ai-verified"
     },
-    "assistant.friendLate": {
-      "text": "Gezellig, samen lunchen! Zullen we morgen om één uur afspreken?",
-      "source": "d2707595",
-      "status": "ai-verified"
-    },
     "assistant.missingHint": {
       "text": "De assistent kan je beschikbaarheid niet bekijken. Kijk zelf in je agenda. Je krijgt geen voorstel om iets in te plannen of te antwoorden.",
       "source": "184f1f66",
       "status": "ai-verified"
     },
-    "assistant.time": {
-      "text": "Morgen",
-      "source": "456a73bb",
-      "status": "ai-verified"
-    },
     "assistant.draft": {
       "text": "Voorgesteld antwoord",
       "source": "b5e27825",
-      "status": "ai-verified"
-    },
-    "assistant.consent": {
-      "text": "Met één bevestiging zou je een voorlopige afspraak toevoegen en het getoonde antwoord versturen. Als je afwijst, gebeurt geen van beide.",
-      "source": "6124d898",
-      "status": "ai-verified"
-    },
-    "assistant.confirm": {
-      "text": "Inplannen en antwoorden simuleren",
-      "source": "5fc8cd0c",
-      "status": "ai-verified"
-    },
-    "assistant.decline": {
-      "text": "Afwijzen",
-      "source": "a2d285b3",
-      "status": "ai-verified"
-    },
-    "assistant.sent": {
-      "text": "Simulatie voltooid. In de gekozen agenda staat een voorlopige afspraak en de afzender krijgt het antwoord hierboven.",
-      "source": "c0b10f29",
-      "status": "ai-verified"
-    },
-    "assistant.declined": {
-      "text": "Voorstel afgewezen. Geen afspraak of antwoord.",
-      "source": "6de84269",
-      "status": "ai-verified"
-    },
-    "assistant.reset": {
-      "text": "Opnieuw proberen",
-      "source": "d8b8392e",
       "status": "ai-verified"
     },
     "gravity.label": {
@@ -2170,26 +1555,6 @@
     "gravity.title": {
       "text": "Wat hoort bij elkaar?",
       "source": "25dd9110",
-      "status": "ai-verified"
-    },
-    "gravity.intro": {
-      "text": "Een keukenverbouwing vult dit fictieve bureaublad. Je acties in dit voorbeeld bepalen de suggesties. De inhoud van bestanden wordt niet gelezen.",
-      "source": "17eae454",
-      "status": "ai-verified"
-    },
-    "gravity.instructions": {
-      "text": "Kies een venster en lees waarom een ander venster een stippellijn krijgt. Sleep het ene op het andere of gebruik de knoppen eronder. Wil je een venster verplaatsen? Kies het en daarna de lege plek.",
-      "source": "3cd6ec9a",
-      "status": "ai-verified"
-    },
-    "gravity.layout": {
-      "text": "Keukenverbouwing",
-      "source": "cde0d22c",
-      "status": "ai-verified"
-    },
-    "gravity.space": {
-      "text": "Vrije plek",
-      "source": "64cd989e",
       "status": "ai-verified"
     },
     "gravity.budget": {
@@ -2225,56 +1590,6 @@
     "gravity.cost": {
       "text": "Je opende de offerte voor de kastjes vanuit de keukenbegroting.",
       "source": "306d71be",
-      "status": "ai-verified"
-    },
-    "gravity.join": {
-      "text": "Deze twee groeperen",
-      "source": "b99680e1",
-      "status": "ai-verified"
-    },
-    "gravity.joined": {
-      "text": "Gezamenlijk werkblad",
-      "source": "0602b4d8",
-      "status": "ai-verified"
-    },
-    "gravity.unlink": {
-      "text": "Losmaken",
-      "source": "c977ba71",
-      "status": "ai-verified"
-    },
-    "gravity.reject": {
-      "text": "Deze horen niet bij elkaar",
-      "source": "e87046bc",
-      "status": "ai-verified"
-    },
-    "gravity.rejected": {
-      "text": "Suggestie voor beide onderdelen afgewezen. Ze blijven op hun plek.",
-      "source": "82abeace",
-      "status": "ai-verified"
-    },
-    "gravity.off": {
-      "text": "Suggesties uitzetten",
-      "source": "f88b701b",
-      "status": "ai-verified"
-    },
-    "gravity.on": {
-      "text": "Suggesties aanzetten",
-      "source": "b156f362",
-      "status": "ai-verified"
-    },
-    "gravity.disabled": {
-      "text": "Suggesties staan uit. Je kunt nog steeds onderdelen verplaatsen.",
-      "source": "df6f9422",
-      "status": "ai-verified"
-    },
-    "gravity.moved": {
-      "text": "Onderdeel verplaatst. De rest bleef op zijn plek.",
-      "source": "94d56580",
-      "status": "ai-verified"
-    },
-    "gravity.reset": {
-      "text": "Voorbeeld herstellen",
-      "source": "a51b4989",
       "status": "ai-verified"
     },
     "measure.title": {
@@ -2395,21 +1710,6 @@
     "assistant.mailEarly": {
       "text": "Dank voor je bericht. Morgen om 10.30 uur kan ik bij het budgetoverleg zijn.",
       "source": "e676b090",
-      "status": "ai-verified"
-    },
-    "assistant.mailLate": {
-      "text": "Dank voor je bericht. Morgen om 11.00 uur kan ik bij het budgetoverleg zijn.",
-      "source": "72aefac2",
-      "status": "ai-verified"
-    },
-    "assistant.save": {
-      "text": "Alleen in de agenda zetten",
-      "source": "131b1ced",
-      "status": "ai-verified"
-    },
-    "assistant.saved": {
-      "text": "Simulatie voltooid. Voorlopige afspraak opgeslagen. Geen antwoord verstuurd.",
-      "source": "49bf6bfd",
       "status": "ai-verified"
     },
     "assistant.noAccess": {
@@ -2562,31 +1862,6 @@
       "source": "22c5283e",
       "status": "ai-verified"
     },
-    "gravity.manual": {
-      "text": "Zelf twee vensters kiezen",
-      "source": "377515d0",
-      "status": "ai-verified"
-    },
-    "gravity.pick": {
-      "text": "Kies een ander venster om met dit venster te groeperen. Kies hetzelfde venster om te annuleren.",
-      "source": "d6e05538",
-      "status": "ai-verified"
-    },
-    "gravity.cancel": {
-      "text": "Keuze annuleren",
-      "source": "ea08f67c",
-      "status": "ai-verified"
-    },
-    "xray.limit": {
-      "text": "Toegang beperken tot tien minuten",
-      "source": "07313002",
-      "status": "ai-verified"
-    },
-    "xray.limited": {
-      "text": "De toegang duurt nu nog hooguit tien minuten. Een eerdere eindtijd blijft gelden.",
-      "source": "5bf9fd1d",
-      "status": "ai-verified"
-    },
     "xray.familyApp": {
       "text": "Foto’s op je telefoon",
       "source": "fe31d713",
@@ -2728,158 +2003,43 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "Wie bepaalt wat een app ziet?",
-      "source": "d56fcc94",
+      "text": "Wat wil je er weer bij hebben?",
+      "source": "a8d758a3",
       "status": "ai-verified"
     },
     "horizons.intro": {
-      "text": "Een student kijkt een verslag over reistijden na. De gegevens zijn verzonnen. De jaartallen geven aan hoe ver we vooruitkijken. Het zijn geen releasedata.",
-      "source": "c2ce1cbb",
+      "text": "De jaartallen hieronder zijn onderzoeksscenario’s. Er zijn geen releasedata aan verbonden.",
+      "source": "de493aaa",
       "status": "ai-verified"
     },
     "horizons.before": {
-      "text": "Eén tabel lezen, verder niets",
-      "source": "a9eb907d",
-      "status": "ai-verified"
-    },
-    "horizons.report": {
-      "text": "In het verslag",
-      "source": "a1a2a0ca",
+      "text": "Eerst vergelijken",
+      "source": "6731f4b5",
       "status": "ai-verified"
     },
     "horizons.source": {
-      "text": "Tabel 3 vermeldt 21 minuten per rit. In de zin zijn de enkele reis en de heen- en terugreis verwisseld.",
-      "source": "25ddb4d5",
-      "status": "ai-verified"
-    },
-    "horizons.original": {
-      "text": "De enkele reis duurt 42 minuten.",
-      "source": "1e83cf42",
-      "status": "ai-verified"
-    },
-    "horizons.fixed": {
-      "text": "De enkele reis duurt 21 minuten.",
-      "source": "a99cc3c9",
-      "status": "ai-verified"
-    },
-    "horizons.alternate": {
-      "text": "De heen- en terugreis duurt 42 minuten.",
-      "source": "0b2d10b3",
-      "status": "ai-verified"
-    },
-    "horizons.proposal": {
-      "text": "Voorgestelde zin",
-      "source": "5acb3e95",
-      "status": "ai-verified"
-    },
-    "horizons.edit": {
-      "text": "Pas de zin aan",
-      "source": "a92f200f",
-      "status": "ai-verified"
-    },
-    "horizons.apply": {
-      "text": "Neem deze zin over",
-      "source": "86101378",
-      "status": "ai-verified"
-    },
-    "horizons.skip": {
-      "text": "Behoud het origineel",
-      "source": "202a162d",
-      "status": "ai-verified"
-    },
-    "horizons.undo": {
-      "text": "Begin opnieuw",
-      "source": "962e64b7",
-      "status": "ai-verified"
-    },
-    "horizons.kept": {
-      "text": "Je hebt de oorspronkelijke zin behouden. Het verschil blijft bestaan.",
-      "source": "f13e56c1",
+      "text": "In de begroting staat € 1.729 aan kosten en in het verslag € 1.901,90. Als je beide bedragen naast elkaar ziet, kun je nagaan of de reserve van 10% (€ 172,90) is meegeteld.",
+      "source": "6ee0660b",
       "status": "ai-verified"
     },
     "horizons.together": {
-      "text": "Waar was ik gebleven?",
-      "source": "651a8d67",
+      "text": "De draad oppakken",
+      "source": "78cc87e5",
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Je werd gebeld terwijl je de vervoerskosten controleerde. Welke rij vergeleek je ook alweer met het verslag? Open alleen het verslag of haal die begrotingsregel erbij.",
-      "source": "f4b7816b",
-      "status": "ai-verified"
-    },
-    "horizons.table": {
-      "text": "Tabel 3 · minuten",
-      "source": "4ecbf429",
-      "status": "ai-verified"
-    },
-    "horizons.calculation": {
-      "text": "De rekenmachine krijgt alleen",
-      "source": "b9914477",
-      "status": "ai-verified"
-    },
-    "horizons.private": {
-      "text": "Je notities en het gesprek blijven buiten de berekening. Er gaat niets naar je studiegenoot.",
-      "source": "d6734d12",
+      "text": "Een dag later wil je verder. Je ziet de alinea uit het verslag en de regel uit de begroting bij je vraag. Heb ik de reserve dubbel meegeteld?",
+      "source": "e0037edf",
       "status": "ai-verified"
     },
     "horizons.boundary": {
-      "text": "Wanneer moet de assistent zich terugtrekken?",
-      "source": "97d51c47",
+      "text": "Zelf kiezen wat terugkomt",
+      "source": "52fd993f",
       "status": "ai-verified"
     },
     "horizons.scope": {
-      "text": "Je kunt zelf nakijken, één controle vragen of de controle tijdens het schrijven laten herhalen. Alleen deze zin en beide reistijden tellen mee. Zodra je de bespreking begint, vervalt die toestemming.",
-      "source": "7a5affc2",
-      "status": "ai-verified"
-    },
-    "horizons.once": {
-      "text": "Controleer één keer",
-      "source": "ae918b57",
-      "status": "ai-verified"
-    },
-    "horizons.repeat": {
-      "text": "Controleer na elke wijziging",
-      "source": "d5f82eb8",
-      "status": "ai-verified"
-    },
-    "horizons.stop": {
-      "text": "Stop met controleren",
-      "source": "43730373",
-      "status": "ai-verified"
-    },
-    "horizons.discuss": {
-      "text": "Begin de bespreking",
-      "source": "86a60d23",
-      "status": "ai-verified"
-    },
-    "horizons.manual": {
-      "text": "Je kijkt zelf na. Er loopt geen automatische controle.",
-      "source": "34fc6c6f",
-      "status": "ai-verified"
-    },
-    "horizons.stopped": {
-      "text": "De bespreking is begonnen. De controles zijn gestopt. Je verslag blijft open.",
-      "source": "1ffedf21",
-      "status": "ai-verified"
-    },
-    "horizons.again": {
-      "text": "Verder schrijven",
-      "source": "afc22f86",
-      "status": "ai-verified"
-    },
-    "horizons.match": {
-      "text": "Klopt met tabel 3.",
-      "source": "2b42e811",
-      "status": "ai-verified"
-    },
-    "horizons.mismatch": {
-      "text": "Controleer het verschil tussen een enkele reis en een retour.",
-      "source": "f6fa61d9",
-      "status": "ai-verified"
-    },
-    "horizons.count": {
-      "text": "Uitgevoerde controles",
-      "source": "6915f6e1",
+      "text": "Misschien heb je alleen het verslag nog nodig. Je laat de tabel weg. Ook zonder hulp kun je beide documenten zelf openen.",
+      "source": "e0dca298",
       "status": "ai-verified"
     },
     "org.firstOffice": {
@@ -2892,16 +2052,6 @@
       "source": "d1beaf18",
       "status": "ai-verified"
     },
-    "org.trySmall": {
-      "text": "Probeer één kantoor",
-      "source": "ffb257b0",
-      "status": "ai-verified"
-    },
-    "org.tryLarge": {
-      "text": "Probeer drie kantoren",
-      "source": "5b3c5860",
-      "status": "ai-verified"
-    },
     "org.outage": {
       "text": "Twee teams, één ontwerp",
       "source": "e954a411",
@@ -2912,24 +2062,9 @@
       "source": "473e134d",
       "status": "ai-verified"
     },
-    "org.localTeam": {
-      "text": "Ontwerpstudio",
-      "source": "0ac90a5a",
-      "status": "ai-verified"
-    },
-    "org.otherTeam": {
-      "text": "Technisch team",
-      "source": "e172162b",
-      "status": "ai-verified"
-    },
     "org.restoreTitle": {
       "text": "Kun je de bestanden van gisteren terughalen?",
       "source": "19386b77",
-      "status": "ai-verified"
-    },
-    "horizons.reference": {
-      "text": "Tabel 3 · Enkele reis 21 min · Heen en terug 42 min",
-      "source": "c5be806e",
       "status": "ai-verified"
     },
     "history.network": {
@@ -2982,156 +2117,6 @@
       "source": "ae5f999a",
       "status": "ai-verified"
     },
-    "horizons.access": {
-      "text": "Baryon OS zou vragen of Spreadsheets één tabel mag lezen. Als je een tabel kiest, blijft die nog dicht. Pas na je bevestiging mag de app die versie lezen.",
-      "source": "b27125a0",
-      "status": "ai-verified"
-    },
-    "horizons.today": {
-      "text": "In een virtuele machine kan Bestanden al één tabel aan Spreadsheets doorgeven. De vraag van het systeem hieronder is een ontwerpvoorbeeld.",
-      "source": "0eb63584",
-      "status": "ai-verified"
-    },
-    "horizons.ask": {
-      "text": "Mag Spreadsheets deze tabel lezen?",
-      "source": "1573a492",
-      "status": "ai-verified"
-    },
-    "horizons.travel": {
-      "text": "Reistijden",
-      "source": "4683f162",
-      "status": "ai-verified"
-    },
-    "horizons.budget": {
-      "text": "Reisbudget",
-      "source": "966ab148",
-      "status": "ai-verified"
-    },
-    "horizons.other": {
-      "text": "Kies een andere tabel",
-      "source": "2641f076",
-      "status": "ai-verified"
-    },
-    "horizons.confirm": {
-      "text": "Lezen toestaan",
-      "source": "bc9aac46",
-      "status": "ai-verified"
-    },
-    "horizons.deny": {
-      "text": "Geen tabel",
-      "source": "48b47172",
-      "status": "ai-verified"
-    },
-    "horizons.later": {
-      "text": "Later",
-      "source": "73b6e48a",
-      "status": "ai-verified"
-    },
-    "horizons.return": {
-      "text": "Open herinnering",
-      "source": "40ed00dd",
-      "status": "ai-verified"
-    },
-    "horizons.held": {
-      "text": "Alleen de herinnering blijft staan. Als je die opent, krijg je de vraag opnieuw.",
-      "source": "0e07ff70",
-      "status": "ai-verified"
-    },
-    "horizons.none": {
-      "text": "Geen toegang",
-      "source": "9b1f0823",
-      "status": "ai-verified"
-    },
-    "horizons.read": {
-      "text": "Leestoegang tot",
-      "source": "8c329de0",
-      "status": "ai-verified"
-    },
-    "horizons.revoke": {
-      "text": "Trek toegang in",
-      "source": "ab292ddb",
-      "status": "ai-verified"
-    },
-    "horizons.limit": {
-      "text": "Met ‘Geen tabel’ en ‘Later’ geef je geen toegang. Na intrekken mag de app niet verder lezen. Wat de app al heeft gezien, kun je daarmee niet wissen.",
-      "source": "48ca4fdb",
-      "status": "ai-verified"
-    },
-    "horizons.show": {
-      "text": "Toon de begrotingsregel naast het verslag",
-      "source": "329c5cce",
-      "status": "ai-verified"
-    },
-    "horizons.fare": {
-      "text": "Begroting · Rij 8 · Vervoer € 125",
-      "source": "a6a5d0ed",
-      "status": "ai-verified"
-    },
-    "horizons.unchanged": {
-      "text": "Als je het verslag wijzigt, blijven beide brontabellen intact.",
-      "source": "0dd548f5",
-      "status": "ai-verified"
-    },
-    "horizons.learning": {
-      "text": "Leren staat uit. Een eenmalige controle gebruikt alleen deze zin en de tijden uit tabel 3. De assistent weet niet waarom je reisde. Met ‘Vergeten’ wis je de controles in dit voorbeeld. Je tekst blijft staan.",
-      "source": "7c7ce5ad",
-      "status": "ai-verified"
-    },
-    "horizons.forget": {
-      "text": "Vergeten",
-      "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "horizons.forgot": {
-      "text": "Controles gewist. Je kijkt de tekst zelf na.",
-      "source": "6a566482",
-      "status": "ai-verified"
-    },
-    "horizons.find": {
-      "text": "Zoek in de twee voorbeeldtabellen",
-      "source": "5a6dbd8a",
-      "status": "ai-verified"
-    },
-    "horizons.empty": {
-      "text": "Geen tabel gevonden",
-      "source": "3adb9a42",
-      "status": "ai-verified"
-    },
-    "horizons.pause": {
-      "text": "Wacht een seconde voordat je kiest. Bij elke toets of knop begint die seconde opnieuw.",
-      "source": "52ded3c0",
-      "status": "ai-verified"
-    },
-    "horizons.open": {
-      "text": "Ga verder met het verslag",
-      "source": "e95e1284",
-      "status": "ai-verified"
-    },
-    "horizons.movement": {
-      "text": "Beweging op deze pagina",
-      "source": "cb554585",
-      "status": "ai-verified"
-    },
-    "horizons.normal": {
-      "text": "Normaal",
-      "source": "a7248eeb",
-      "status": "ai-verified"
-    },
-    "horizons.reduced": {
-      "text": "Verminderd",
-      "source": "9f96285d",
-      "status": "ai-verified"
-    },
-    "horizons.motionless": {
-      "text": "Geen",
-      "source": "dc937b59",
-      "status": "ai-verified"
-    },
-    "horizons.amount": {
-      "text": "Verslag · Het vervoer kostte € 120.",
-      "source": "d3b5f490",
-      "status": "ai-verified"
-    },
     "horizons.press": {
       "text": "Voor de pers",
       "source": "1fc562c2",
@@ -3170,11 +2155,6 @@
     "study.resume": {
       "text": "Gisteren had je vier documenten open. Welke heb je vandaag nodig? Controleer je keuze voordat je ze weer opent. De toegang moet opnieuw worden gecontroleerd.",
       "source": "86124cd5",
-      "status": "ai-verified"
-    },
-    "study.film": {
-      "text": "Twee verwante vensters · Stille ontwerpfilm",
-      "source": "e794f550",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -3240,26 +2220,6 @@
     "study.group": {
       "text": "QEMU-test · Bureaublad en twee uitsneden",
       "source": "5a445036",
-      "status": "ai-verified"
-    },
-    "theme.label": {
-      "text": "Thema van de website",
-      "source": "d28e889f",
-      "status": "ai-verified"
-    },
-    "theme.system": {
-      "text": "Systeem",
-      "source": "6725e7bb",
-      "status": "ai-verified"
-    },
-    "theme.light": {
-      "text": "Licht",
-      "source": "dbcd5e7b",
-      "status": "ai-verified"
-    },
-    "theme.dark": {
-      "text": "Donker",
-      "source": "60acc53f",
       "status": "ai-verified"
     },
     "reading.fit": {
@@ -3392,34 +2352,24 @@
       "source": "c9d57cbd",
       "status": "ai-verified"
     },
-    "study.fitTag": {
-      "text": "Je eigen afweging",
-      "source": "b3cdcc8e",
-      "status": "ai-verified"
-    },
     "study.fitTitle": {
-      "text": "Zou je nu kunnen wisselen?",
-      "source": "f566ff6c",
-      "status": "ai-verified"
-    },
-    "study.fitLead": {
-      "text": "Markeer wat je eerst wilt controleren. Je keuzes verdwijnen als je deze pagina verlaat.",
-      "source": "00282c30",
+      "text": "Wat moet ik controleren?",
+      "source": "334058e9",
       "status": "ai-verified"
     },
     "study.fitFiles": {
-      "text": "Mijn bestanden openen en weer opslaan",
-      "source": "17e3c169",
+      "text": "Kan je een bestaand document openen, bewerken en teruglezen zonder opmaak te verliezen?",
+      "source": "6c1e00de",
       "status": "ai-verified"
     },
     "study.fitDevices": {
-      "text": "Mijn printer en beeldscherm gebruiken",
-      "source": "8f989470",
+      "text": "Een werkend virtueel beeldscherm zegt weinig over je eigen beeldscherm of printer.",
+      "source": "1e89ac72",
       "status": "ai-verified"
     },
     "study.fitRecover": {
-      "text": "Na een fout mijn werk terughalen",
-      "source": "16ba1187",
+      "text": "Na een fout wil je de inhoud van het herstelde document kunnen vergelijken met het origineel.",
+      "source": "90a1fb0a",
       "status": "ai-verified"
     },
     "study.fitStatus": {
@@ -3447,24 +2397,14 @@
       "source": "ff11efd3",
       "status": "ai-verified"
     },
-    "study.filmTitle": {
-      "text": "Hoe komen de vensters bij elkaar?",
-      "source": "f0ce553a",
-      "status": "ai-verified"
-    },
-    "study.filmLead": {
-      "text": "Je ziet welke twee vensters bij elkaar passen en waarom. Je kiest zelf of je ze samen wilt tonen. Deze stille ontwerpfilm start alleen als je hem afspeelt.",
-      "source": "b5f238ac",
-      "status": "ai-verified"
-    },
     "study.graphTitle": {
       "text": "Van een formule naar een punt",
       "source": "9bb5fa05",
       "status": "ai-verified"
     },
     "study.graph": {
-      "text": "Probeer de grafiek",
-      "source": "95a66f8f",
+      "text": "Bekijk de grafiek en de tabel",
+      "source": "8f5ed4fa",
       "status": "ai-verified"
     },
     "study.capture": {
@@ -3532,19 +2472,9 @@
       "source": "099ee8cf",
       "status": "ai-verified"
     },
-    "study.askTitle": {
-      "text": "Zo willen we het vragen",
-      "source": "6f89e69d",
-      "status": "ai-verified"
-    },
     "study.askLead": {
       "text": "Baryon OS laat je straks namens de app één document kiezen. Weigeren kan meteen. Kies je voor later, dan blijft alleen de vraag bewaard.",
       "source": "212cea69",
-      "status": "ai-verified"
-    },
-    "study.fiction": {
-      "text": "Ontwerpvoorbeeld met fictieve bestanden. Je computer deelt hier niets.",
-      "source": "e596965e",
       "status": "ai-verified"
     },
     "study.examples": {
@@ -3567,9 +2497,94 @@
       "source": "aab6b07b",
       "status": "ai-verified"
     },
-    "study.wait": {
-      "text": "Een seconde bedenktijd. Weigeren of uitstellen kan direct.",
-      "source": "282752d7",
+    "access.apps": {
+      "text": "Apps en toestemmingen",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.boundaryTitle": {
+      "text": "Waar ligt de grens nu?",
+      "source": "a1ae5d06",
+      "status": "ai-verified"
+    },
+    "access.boundary": {
+      "text": "In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.",
+      "source": "e79f5492",
+      "status": "ai-verified"
+    },
+    "access.goalLabel": {
+      "text": "Doel",
+      "source": "cdbf6975",
+      "status": "ai-verified"
+    },
+    "access.goal": {
+      "text": "Per app bepalen welke bestanden en verbindingen zijn toegestaan.",
+      "source": "5e1b0754",
+      "status": "ai-verified"
+    },
+    "access.limitLabel": {
+      "text": "Grens",
+      "source": "674b0ed5",
+      "status": "ai-verified"
+    },
+    "access.limit": {
+      "text": "Een programma kan informatie al hebben gelezen voordat je de toegang intrekt.",
+      "source": "8f73d70d",
+      "status": "ai-verified"
+    },
+    "access.sourceLabel": {
+      "text": "Onderbouwing",
+      "source": "ad2d11b0",
+      "status": "ai-verified"
+    },
+    "access.source": {
+      "text": "Lees de afspraken over gegevens",
+      "source": "97093be6",
+      "status": "ai-verified"
+    },
+    "access.storage": {
+      "text": "Waar staan de bestanden?",
+      "source": "2dcfaed3",
+      "status": "ai-verified"
+    },
+    "access.architecture": {
+      "text": "Hoe werkt de controle?",
+      "source": "6e3bb0b9",
+      "status": "ai-verified"
+    },
+    "access.designSource": {
+      "text": "Lees de ontwerpafspraken",
+      "source": "324c7506",
+      "status": "ai-verified"
+    },
+    "access.proposal": {
+      "text": "Apps en toestemmingen",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.testing": {
+      "text": "Tests en beperkingen",
+      "source": "0901b3ed",
+      "status": "ai-verified"
+    },
+    "access.hardware": {
+      "text": "Apparatuur",
+      "source": "7975300f",
+      "status": "ai-verified"
+    },
+    "access.repository": {
+      "text": "Broncode",
+      "source": "bf046c73",
+      "status": "ai-verified"
+    },
+    "study.now": {
+      "text": "Bekijk wat er nog openstond en kies waar je verder wilt.",
+      "source": "065f2914",
+      "status": "ai-verified"
+    },
+    "access.list": {
+      "text": "Wat moet ik controleren?",
+      "source": "334058e9",
       "status": "ai-verified"
     }
   }

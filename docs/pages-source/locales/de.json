@@ -567,31 +567,6 @@
       "source": "11d164a2",
       "status": "ai-verified"
     },
-    "words.found": {
-      "text": "Beste Antwort:",
-      "source": "61176d1e",
-      "status": "ai-verified"
-    },
-    "words.none": {
-      "text": "Hier noch keine Antwort.",
-      "source": "0f1237e3",
-      "status": "ai-verified"
-    },
-    "words.nothing": {
-      "text": "nichts",
-      "source": "1785cfc3",
-      "status": "ai-verified"
-    },
-    "words.kept": {
-      "text": "Nur in diesem Browser gespeichert.",
-      "source": "262642b2",
-      "status": "ai-verified"
-    },
-    "words.language": {
-      "text": "Dass du die Frage zur Sprache beantwortet hast",
-      "source": "97f5ff8b",
-      "status": "ai-verified"
-    },
     "reading.contents": {
       "text": "Auf dieser Seite",
       "source": "b5658fc8",
@@ -762,11 +737,6 @@
       "source": "92415480",
       "status": "ai-verified"
     },
-    "words.still": {
-      "text": "Dass du die Bewegung angehalten hast, bis du diesen Tab schließt",
-      "source": "ccba0528",
-      "status": "ai-verified"
-    },
     "memory.still": {
       "text": "Bewegung anhalten",
       "source": "1e888126",
@@ -795,16 +765,6 @@
     "memory.forget": {
       "text": "Vergessen",
       "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "words.light": {
-      "text": "ein Lichtpunkt",
-      "source": "ec4e8f0b",
-      "status": "ai-verified"
-    },
-    "words.lights": {
-      "text": "# Lichtpunkte",
-      "source": "386c84ab",
       "status": "ai-verified"
     },
     "search.heading": {
@@ -867,289 +827,14 @@
       "source": "3b3b1f8b",
       "status": "ai-verified"
     },
-    "org.intro": {
-      "text": "Probier es mit einem fiktiven Designstudio aus. Hier ändert sich nichts an deinen Geräten oder deiner Verbindung.",
-      "source": "d6238cba",
-      "status": "ai-verified"
-    },
-    "project.label": {
-      "text": "Interaktiver Entwurf",
-      "source": "d11dc335",
-      "status": "ai-verified"
-    },
     "project.title": {
       "text": "Ein Bericht, ein Projekt",
       "source": "3aed2fd0",
       "status": "ai-verified"
     },
-    "project.intro": {
-      "text": "Schreibe einen Bericht, zähle deine Funde am Strand und stelle die Ergebnisse vor. Warum für jeden Schritt eine andere App öffnen?",
-      "source": "ee3590ff",
-      "status": "ai-verified"
-    },
-    "project.scope": {
-      "text": "Dieses Beispiel verwendet erfundene Daten. Nichts wird verschickt oder auf dem Datenträger gespeichert. Beim Neuladen gehen deine Änderungen verloren.",
-      "source": "49f067c0",
-      "status": "ai-verified"
-    },
     "project.evidence": {
       "text": "In einem separaten Testabbild von Baryon OS kann „Dateien“ geschützten Text speichern und mit Erlaubnis eine frühere Version wiederherstellen. Der kombinierte Editor unten ist ein Beispiel auf der Website. Diese Werkzeuge auch auf dem Desktop für den Alltag zu vereinen, bleibt ein Ziel.",
       "source": "d738c333",
-      "status": "ai-verified"
-    },
-    "project.name": {
-      "text": "Strand aufräumen",
-      "source": "26a51480",
-      "status": "ai-verified"
-    },
-    "project.tool": {
-      "text": "Wähle ein Werkzeug",
-      "source": "ced6bf7b",
-      "status": "ai-verified"
-    },
-    "project.text": {
-      "text": "Schreiben",
-      "source": "3f00927a",
-      "status": "ai-verified"
-    },
-    "project.table": {
-      "text": "Tabelle und Diagramm",
-      "source": "cc517aa8",
-      "status": "ai-verified"
-    },
-    "project.image": {
-      "text": "Foto",
-      "source": "d84eebad",
-      "status": "ai-verified"
-    },
-    "project.audio": {
-      "text": "Ton",
-      "source": "46124e02",
-      "status": "ai-verified"
-    },
-    "project.slides": {
-      "text": "Präsentation",
-      "source": "5d5ee157",
-      "status": "ai-verified"
-    },
-    "project.history": {
-      "text": "Versionen",
-      "source": "f89ea270",
-      "status": "ai-verified"
-    },
-    "project.share": {
-      "text": "Freigabe",
-      "source": "bbedc70e",
-      "status": "ai-verified"
-    },
-    "project.opening": {
-      "text": "Erster Satz",
-      "source": "ab804877",
-      "status": "ai-verified"
-    },
-    "project.first": {
-      "text": "Wir haben den Strand neben den Dünen aufgeräumt.",
-      "source": "c93606df",
-      "status": "ai-verified"
-    },
-    "project.second": {
-      "text": "Bei Ebbe haben wir das Ufer nach Müll abgesucht.",
-      "source": "1434d28b",
-      "status": "ai-verified"
-    },
-    "project.closing": {
-      "text": "Fazit",
-      "source": "89db2ad8",
-      "status": "ai-verified"
-    },
-    "project.third": {
-      "text": "Wir haben am Weg Müll gefunden.",
-      "source": "4e4ccfcf",
-      "status": "ai-verified"
-    },
-    "project.fourth": {
-      "text": "Wir brauchen einen weiteren Mülleimer bei den Dünen.",
-      "source": "991d8513",
-      "status": "ai-verified"
-    },
-    "project.addTable": {
-      "text": "Zählergebnis in den Bericht einfügen",
-      "source": "eb444978",
-      "status": "ai-verified"
-    },
-    "project.bottles": {
-      "text": "Flaschen",
-      "source": "0acb0c16",
-      "status": "ai-verified"
-    },
-    "project.bags": {
-      "text": "Plastiktüten",
-      "source": "e76d82ec",
-      "status": "ai-verified"
-    },
-    "project.total": {
-      "text": "Anzahl der Fundstücke",
-      "source": "8329046b",
-      "status": "ai-verified"
-    },
-    "project.chart": {
-      "text": "Balkendiagramm anzeigen",
-      "source": "dc8c8a09",
-      "status": "ai-verified"
-    },
-    "project.addImage": {
-      "text": "Dünenfoto einfügen",
-      "source": "04053fa1",
-      "status": "ai-verified"
-    },
-    "project.alt": {
-      "text": "Eine Düne am Meer",
-      "source": "3f08c4fd",
-      "status": "ai-verified"
-    },
-    "project.mono": {
-      "text": "Schwarz-Weiß",
-      "source": "2944c285",
-      "status": "ai-verified"
-    },
-    "project.zoom": {
-      "text": "Auf die Mitte zuschneiden",
-      "source": "badcd08b",
-      "status": "ai-verified"
-    },
-    "project.addAudio": {
-      "text": "Simuliertes Wellenrauschen hinzufügen",
-      "source": "a7b019c5",
-      "status": "ai-verified"
-    },
-    "project.length": {
-      "text": "Cliplänge in Sekunden",
-      "source": "8bba5f0a",
-      "status": "ai-verified"
-    },
-    "project.level": {
-      "text": "Lautstärke (%)",
-      "source": "ead4fe15",
-      "status": "ai-verified"
-    },
-    "project.play": {
-      "text": "Clip abspielen",
-      "source": "7892731c",
-      "status": "ai-verified"
-    },
-    "project.stop": {
-      "text": "Wiedergabe stoppen",
-      "source": "19b81a94",
-      "status": "ai-verified"
-    },
-    "project.unavailable": {
-      "text": "Die Tonwiedergabe ist hier nicht verfügbar.",
-      "source": "b121da54",
-      "status": "ai-verified"
-    },
-    "project.slide": {
-      "text": "Folie",
-      "source": "6bb4c117",
-      "status": "ai-verified"
-    },
-    "project.results": {
-      "text": "Ergebnisse",
-      "source": "219c4a6c",
-      "status": "ai-verified"
-    },
-    "project.empty": {
-      "text": "Trage die Anzahl in die Tabelle ein oder füge ein Foto hinzu, um die Ergebnisse zu veranschaulichen.",
-      "source": "0bf37e83",
-      "status": "ai-verified"
-    },
-    "project.revision": {
-      "text": "Zuletzt gespeicherte Version",
-      "source": "1291fa55",
-      "status": "ai-verified"
-    },
-    "project.version": {
-      "text": "Gespeicherte Version ansehen",
-      "source": "924797a6",
-      "status": "ai-verified"
-    },
-    "project.restore": {
-      "text": "Als neue Version wiederherstellen",
-      "source": "5fa2e413",
-      "status": "ai-verified"
-    },
-    "project.warning": {
-      "text": "Beim Wiederherstellen gehen ungespeicherte Änderungen verloren. Frühere Speicherstände bleiben verfügbar. Die Freigabeeinstellungen bleiben gleich.",
-      "source": "47888d73",
-      "status": "ai-verified"
-    },
-    "project.grant": {
-      "text": "Jemandem aus deiner Klasse die zuletzt gespeicherte Version zeigen",
-      "source": "d6c551b1",
-      "status": "ai-verified"
-    },
-    "project.guest": {
-      "text": "Was die Person aus deiner Klasse sieht",
-      "source": "abf8637d",
-      "status": "ai-verified"
-    },
-    "project.private": {
-      "text": "Der Zugriff ist deaktiviert. Die Person aus deiner Klasse kann den Bericht hier nicht öffnen.",
-      "source": "906ae697",
-      "status": "ai-verified"
-    },
-    "project.rights": {
-      "text": "Die Person aus deiner Klasse kann jede neu gespeicherte Version lesen. Entwürfe und ältere Versionen bleiben privat. Wenn du den Zugriff beendest, bleiben bereits erstellte Kopien erhalten.",
-      "source": "675d9390",
-      "status": "ai-verified"
-    },
-    "project.save": {
-      "text": "Version speichern",
-      "source": "9256c289",
-      "status": "ai-verified"
-    },
-    "project.interrupt": {
-      "text": "Unterbrechung beim Speichern simulieren",
-      "source": "fe84ac82",
-      "status": "ai-verified"
-    },
-    "project.resume": {
-      "text": "Speichern fortsetzen",
-      "source": "16a029bb",
-      "status": "ai-verified"
-    },
-    "project.saved": {
-      "text": "In diesem Beispiel gespeichert.",
-      "source": "b01ee34d",
-      "status": "ai-verified"
-    },
-    "project.edited": {
-      "text": "Der Entwurf hat sich geändert.",
-      "source": "7b081e91",
-      "status": "ai-verified"
-    },
-    "project.interrupted": {
-      "text": "Das Speichern wurde unterbrochen. Dein Entwurf wartet. Die vorherige Version ist weiterhin verfügbar.",
-      "source": "e3ec6449",
-      "status": "ai-verified"
-    },
-    "project.restored": {
-      "text": "Der frühere Inhalt ist als neue Version wieder da.",
-      "source": "9d8d8b01",
-      "status": "ai-verified"
-    },
-    "project.draft": {
-      "text": "Dein Entwurf",
-      "source": "931ad336",
-      "status": "ai-verified"
-    },
-    "project.tools": {
-      "text": "Aktiviere JavaScript, um die Werkzeuge auszuprobieren. Der Bericht unten verwendet die Beispielzahlen.",
-      "source": "5db91652",
-      "status": "ai-verified"
-    },
-    "project.sentence": {
-      "text": "Füge einen Satz mit rein erfundenen Angaben hinzu. Gib keine persönlichen Daten ein.",
-      "source": "f2374f9e",
       "status": "ai-verified"
     },
     "adaptive.label": {
@@ -1442,21 +1127,6 @@
       "source": "29e39e3f",
       "status": "ai-verified"
     },
-    "org.lights": {
-      "text": "Schalte am Ende des Tages beide Lichter im Gebäude oben aus.",
-      "source": "5bb58ac4",
-      "status": "ai-verified"
-    },
-    "org.night": {
-      "text": "Die Arbeitsplatzrechner sind aus. Der Server bleibt an. Nur berechtigte Mitarbeitende können freigegebene Dateien öffnen. Private Dateien bleiben privat.",
-      "source": "353bdf12",
-      "status": "ai-verified"
-    },
-    "org.size": {
-      "text": "Teamgröße",
-      "source": "62bc7da1",
-      "status": "ai-verified"
-    },
     "org.small": {
       "text": "8 Personen",
       "source": "a38b0a97",
@@ -1470,11 +1140,6 @@
     "org.sites": {
       "text": "Standorte",
       "source": "11e36f72",
-      "status": "ai-verified"
-    },
-    "org.kit": {
-      "text": "Verfügbare Geräte",
-      "source": "8b014376",
       "status": "ai-verified"
     },
     "org.none": {
@@ -1527,36 +1192,6 @@
       "source": "7364b991",
       "status": "ai-verified"
     },
-    "org.disconnect": {
-      "text": "Internetausfall simulieren",
-      "source": "67f7978a",
-      "status": "ai-verified"
-    },
-    "org.connect": {
-      "text": "Erneut verbinden",
-      "source": "bf8a9eab",
-      "status": "ai-verified"
-    },
-    "org.edit": {
-      "text": "Lokalen Entwurf bearbeiten",
-      "source": "b75617f8",
-      "status": "ai-verified"
-    },
-    "org.keep": {
-      "text": "Beide Versionen behalten",
-      "source": "d5d32b13",
-      "status": "ai-verified"
-    },
-    "org.reset": {
-      "text": "Neu beginnen",
-      "source": "962e64b7",
-      "status": "ai-verified"
-    },
-    "org.online": {
-      "text": "Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf.",
-      "source": "637a6fc8",
-      "status": "ai-verified"
-    },
     "org.offline": {
       "text": "Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.",
       "source": "b01b5d5a",
@@ -1567,29 +1202,14 @@
       "source": "4751c549",
       "status": "ai-verified"
     },
-    "org.synced": {
-      "text": "Wieder verbunden. Die Kopien stimmen überein. Es standen keine Änderungen aus.",
-      "source": "7c262e01",
-      "status": "ai-verified"
-    },
     "org.conflict": {
       "text": "Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.",
       "source": "3053c2d2",
       "status": "ai-verified"
     },
-    "org.resolved": {
-      "text": "Synchronisierung abgeschlossen. Beide Versionen sind an beiden Standorten verfügbar. Nichts wurde überschrieben.",
-      "source": "c2728945",
-      "status": "ai-verified"
-    },
     "org.recovery": {
       "text": "Die Synchronisierung überträgt Änderungen, auch Löschungen. Eine zweite aktive Kopie kann bei einem Ausfall helfen. Eine separate Sicherung bewahrt frühere Versionen. Teste die Wiederherstellung und prüfe die Dateien, bevor du dich auf die Sicherung verlässt.",
       "source": "01656080",
-      "status": "ai-verified"
-    },
-    "org.spare": {
-      "text": "Nutze den Mini-PC weiter für eine lokale Kopie, wenn er dieselben Prüfungen besteht.",
-      "source": "62a5f131",
       "status": "ai-verified"
     },
     "resume.label": {
@@ -1602,19 +1222,9 @@
       "source": "12461c44",
       "status": "ai-verified"
     },
-    "resume.intro": {
-      "text": "Probiere einen fiktiven Morgen mit dem Assistenten aus. Diese Seite beobachtet deine Arbeit nicht und speichert keinen Verlauf.",
-      "source": "990df9f5",
-      "status": "ai-verified"
-    },
     "resume.scope": {
       "text": "Die Erlaubnis gilt für eine Aktivität. Private und berufliche Vorschläge bleiben getrennt. Kein Arbeitgeber erhält einen Aktivitätsbericht.",
       "source": "2742b93b",
-      "status": "ai-verified"
-    },
-    "resume.activity": {
-      "text": "Aktivität",
-      "source": "38da1505",
       "status": "ai-verified"
     },
     "resume.thesis": {
@@ -1767,146 +1377,6 @@
       "source": "c3dddcd5",
       "status": "ai-verified"
     },
-    "resume.permission": {
-      "text": "Darf der Assistent in diesem Beispiel lokal aus der gewählten Aktivität lernen?",
-      "source": "3ae82ad7",
-      "status": "ai-verified"
-    },
-    "resume.allow": {
-      "text": "Für diese Aktivität erlauben",
-      "source": "27e82c05",
-      "status": "ai-verified"
-    },
-    "resume.disable": {
-      "text": "Lernen ausgeschaltet lassen",
-      "source": "9d919a60",
-      "status": "ai-verified"
-    },
-    "resume.disabled": {
-      "text": "Das Lernen ist für alle Aktivitäten ausgeschaltet. Es bleibt aus, bis du es ausdrücklich einschaltest.",
-      "source": "c2fc0411",
-      "status": "ai-verified"
-    },
-    "resume.enable": {
-      "text": "Berechtigungsanfragen aktivieren",
-      "source": "3f94f065",
-      "status": "ai-verified"
-    },
-    "resume.when": {
-      "text": "Rückkehr",
-      "source": "6b0143d0",
-      "status": "ai-verified"
-    },
-    "resume.morning": {
-      "text": "Morgen früh",
-      "source": "ea64c9f1",
-      "status": "ai-verified"
-    },
-    "resume.weekend": {
-      "text": "Montag nach dem Wochenende",
-      "source": "8566148d",
-      "status": "ai-verified"
-    },
-    "resume.device": {
-      "text": "Zugriffsprüfung",
-      "source": "f645c6f0",
-      "status": "ai-verified"
-    },
-    "resume.here": {
-      "text": "Dieses Gerät",
-      "source": "d052579c",
-      "status": "ai-verified"
-    },
-    "resume.paired": {
-      "text": "Ein anderes zugelassenes Gerät",
-      "source": "130819c1",
-      "status": "ai-verified"
-    },
-    "resume.expired": {
-      "text": "Berechtigung abgelaufen",
-      "source": "7c115237",
-      "status": "ai-verified"
-    },
-    "resume.locked": {
-      "text": "Zugriff verweigert. Prüfe die Berechtigung, bevor du etwas erneut öffnest.",
-      "source": "6babae38",
-      "status": "ai-verified"
-    },
-    "resume.allowed": {
-      "text": "Zugriff auf Gerät und Aktivität geprüft.",
-      "source": "c2a8c89f",
-      "status": "ai-verified"
-    },
-    "resume.review": {
-      "text": "Was sich der Assistent merkt",
-      "source": "0b4726ad",
-      "status": "ai-verified"
-    },
-    "resume.prediction": {
-      "text": "Vorgeschlagener nächster Schritt",
-      "source": "78d74fd4",
-      "status": "ai-verified"
-    },
-    "resume.edit": {
-      "text": "Falscher Vorschlag? Entferne das Häkchen. Wenn du die Aktivität vergessen lässt, verschwindet sie aus dem Beispiel.",
-      "source": "7a38ef49",
-      "status": "ai-verified"
-    },
-    "resume.resume": {
-      "text": "Ausgewählte Elemente wieder öffnen",
-      "source": "80922bec",
-      "status": "ai-verified"
-    },
-    "resume.decline": {
-      "text": "Vorschlag ablehnen",
-      "source": "b225b78b",
-      "status": "ai-verified"
-    },
-    "resume.resumed": {
-      "text": "Im Beispiel erneut geöffnet",
-      "source": "ca057325",
-      "status": "ai-verified"
-    },
-    "resume.declined": {
-      "text": "Nichts wurde erneut geöffnet. Der gespeicherte Kontext ist unverändert.",
-      "source": "74575ba6",
-      "status": "ai-verified"
-    },
-    "resume.forget": {
-      "text": "Diese Aktivität vergessen",
-      "source": "95d47ecc",
-      "status": "ai-verified"
-    },
-    "resume.forgotten": {
-      "text": "Diese Aktivität wurde vergessen. Zum Lernen ist eine neue Erlaubnis nötig.",
-      "source": "4d5820fc",
-      "status": "ai-verified"
-    },
-    "resume.pause": {
-      "text": "Lernen pausieren",
-      "source": "f78314e3",
-      "status": "ai-verified"
-    },
-    "resume.paused": {
-      "text": "Lernen pausiert. Es kommt keine neue Aktivität hinzu. Du kannst den gespeicherten Kontext weiter nutzen.",
-      "source": "069d4870",
-      "status": "ai-verified"
-    },
-    "resume.continue": {
-      "text": "Lernen fortsetzen",
-      "source": "26e5b147",
-      "status": "ai-verified"
-    },
-    "resume.limit": {
-      "text": "Nur Notizen behalten",
-      "source": "7bf578fe",
-      "status": "ai-verified"
-    },
-    "resume.limited": {
-      "text": "Nur die Notiz bleibt gespeichert. Der vorgeschlagene nächste Schritt wurde entfernt.",
-      "source": "bd07286f",
-      "status": "ai-verified"
-    },
     "xray.label": {
       "text": "Privacy X-Ray · Entwurf",
       "source": "a4e055dc",
@@ -1915,11 +1385,6 @@
     "xray.title": {
       "text": "Wer kann diese Datei noch öffnen?",
       "source": "29d8457e",
-      "status": "ai-verified"
-    },
-    "xray.intro": {
-      "text": "Öffne eine Datei, um zu sehen, wer darauf zugreifen kann. Probiere aus, was sich an einer Verbindung ändern lässt. Diese Beispiele verwenden erfundene Daten und öffnen nie deine eigenen Dateien.",
-      "source": "a8123884",
       "status": "ai-verified"
     },
     "xray.family": {
@@ -2022,41 +1487,6 @@
       "source": "9925235d",
       "status": "ai-verified"
     },
-    "xray.access": {
-      "text": "Der gemeinsame Zugriff ist aktiv.",
-      "source": "787c4782",
-      "status": "ai-verified"
-    },
-    "xray.revoked": {
-      "text": "Zugriff beendet. Mit dieser Berechtigung lässt sich die freigegebene Kopie nicht mehr öffnen.",
-      "source": "90b82090",
-      "status": "ai-verified"
-    },
-    "xray.sync": {
-      "text": "Dein Gerät sendet Änderungen an den Server.",
-      "source": "147bcde6",
-      "status": "ai-verified"
-    },
-    "xray.stopped": {
-      "text": "Die Übertragung von Änderungen wurde gestoppt. Die zuletzt freigegebene Kopie bleibt auf dem Server.",
-      "source": "c7ad2896",
-      "status": "ai-verified"
-    },
-    "xray.stop": {
-      "text": "Übertragung stoppen",
-      "source": "50d3c191",
-      "status": "ai-verified"
-    },
-    "xray.end": {
-      "text": "Zugriff beenden",
-      "source": "ad0982c2",
-      "status": "ai-verified"
-    },
-    "xray.reset": {
-      "text": "Beispiel zurücksetzen",
-      "source": "9f8dfd07",
-      "status": "ai-verified"
-    },
     "xray.copies": {
       "text": "Wenn du den Zugriff beendest, bleibt die Übertragung von Änderungen an den Server unverändert. Wenn du die Übertragung stoppst, bleibt der Zugriff unverändert. Keine der beiden Aktionen löscht bereits anderswo gespeicherte Kopien.",
       "source": "6becf433",
@@ -2075,11 +1505,6 @@
     "assistant.title": {
       "text": "Woher weiß dein Computer, welcher Kalender gemeint ist?",
       "source": "e8f667d7",
-      "status": "ai-verified"
-    },
-    "assistant.intro": {
-      "text": "Diese fiktiven Nachrichten bleiben auf dieser Seite. Es ist kein Kalender verbunden. Es wird nichts eingetragen oder verschickt.",
-      "source": "0ab2cf8a",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -2112,54 +1537,14 @@
       "source": "898b12d2",
       "status": "ai-verified"
     },
-    "assistant.friendLate": {
-      "text": "Mittagessen klingt gut! Wie wäre es morgen um 13:00 Uhr?",
-      "source": "d2707595",
-      "status": "ai-verified"
-    },
     "assistant.missingHint": {
       "text": "Der Assistent kann nicht sehen, wann du Zeit hast. Schau selbst in deinen Kalender. Du bekommst weder einen Terminvorschlag noch einen Antwortvorschlag.",
       "source": "184f1f66",
       "status": "ai-verified"
     },
-    "assistant.time": {
-      "text": "Morgen",
-      "source": "456a73bb",
-      "status": "ai-verified"
-    },
     "assistant.draft": {
       "text": "Vorgeschlagene Antwort",
       "source": "b5e27825",
-      "status": "ai-verified"
-    },
-    "assistant.consent": {
-      "text": "Mit einer Bestätigung würdest du einen vorläufigen Termin eintragen und die hier gezeigte Antwort senden. Wenn du ablehnst, geschieht beides nicht.",
-      "source": "6124d898",
-      "status": "ai-verified"
-    },
-    "assistant.confirm": {
-      "text": "Termineintrag und Antwort simulieren",
-      "source": "5fc8cd0c",
-      "status": "ai-verified"
-    },
-    "assistant.decline": {
-      "text": "Ablehnen",
-      "source": "a2d285b3",
-      "status": "ai-verified"
-    },
-    "assistant.sent": {
-      "text": "Simulation abgeschlossen. Im gewählten Kalender steht ein vorläufiger Termin und der Absender erhält die oben gezeigte Antwort.",
-      "source": "c0b10f29",
-      "status": "ai-verified"
-    },
-    "assistant.declined": {
-      "text": "Vorschlag abgelehnt. Kein Termin, keine Antwort.",
-      "source": "6de84269",
-      "status": "ai-verified"
-    },
-    "assistant.reset": {
-      "text": "Erneut versuchen",
-      "source": "d8b8392e",
       "status": "ai-verified"
     },
     "gravity.label": {
@@ -2170,26 +1555,6 @@
     "gravity.title": {
       "text": "Was gehört zusammen?",
       "source": "25dd9110",
-      "status": "ai-verified"
-    },
-    "gravity.intro": {
-      "text": "Auf diesem fiktiven Desktop dreht sich alles um die Renovierung einer Küche. Die Vorschläge beruhen auf Aktionen in diesem Beispiel. Dateiinhalte werden nicht gelesen.",
-      "source": "17eae454",
-      "status": "ai-verified"
-    },
-    "gravity.instructions": {
-      "text": "Wähle ein Fenster aus. Unter den Fenstern steht, warum ein anderes gestrichelt umrandet ist. Ziehe eines auf das andere oder nutze die Schaltflächen darunter. Zum Verschieben wählst du ein Fenster und dann den freien Platz.",
-      "source": "3cd6ec9a",
-      "status": "ai-verified"
-    },
-    "gravity.layout": {
-      "text": "Küchenumbau",
-      "source": "cde0d22c",
-      "status": "ai-verified"
-    },
-    "gravity.space": {
-      "text": "Freier Platz",
-      "source": "64cd989e",
       "status": "ai-verified"
     },
     "gravity.budget": {
@@ -2225,56 +1590,6 @@
     "gravity.cost": {
       "text": "Du hast das Angebot für die Schränke aus dem Küchenbudget geöffnet.",
       "source": "306d71be",
-      "status": "ai-verified"
-    },
-    "gravity.join": {
-      "text": "Beide gruppieren",
-      "source": "b99680e1",
-      "status": "ai-verified"
-    },
-    "gravity.joined": {
-      "text": "Gemeinsames Arbeitsblatt",
-      "source": "0602b4d8",
-      "status": "ai-verified"
-    },
-    "gravity.unlink": {
-      "text": "Trennen",
-      "source": "c977ba71",
-      "status": "ai-verified"
-    },
-    "gravity.reject": {
-      "text": "Das gehört nicht zusammen",
-      "source": "e87046bc",
-      "status": "ai-verified"
-    },
-    "gravity.rejected": {
-      "text": "Vorschlag für beide Elemente verworfen. Sie bleiben an ihrem Platz.",
-      "source": "82abeace",
-      "status": "ai-verified"
-    },
-    "gravity.off": {
-      "text": "Vorschläge ausschalten",
-      "source": "f88b701b",
-      "status": "ai-verified"
-    },
-    "gravity.on": {
-      "text": "Vorschläge einschalten",
-      "source": "b156f362",
-      "status": "ai-verified"
-    },
-    "gravity.disabled": {
-      "text": "Vorschläge sind aus. Du kannst Elemente weiterhin verschieben.",
-      "source": "df6f9422",
-      "status": "ai-verified"
-    },
-    "gravity.moved": {
-      "text": "Element verschoben. Die anderen sind an ihrem Platz geblieben.",
-      "source": "94d56580",
-      "status": "ai-verified"
-    },
-    "gravity.reset": {
-      "text": "Beispiel zurücksetzen",
-      "source": "a51b4989",
       "status": "ai-verified"
     },
     "measure.title": {
@@ -2395,21 +1710,6 @@
     "assistant.mailEarly": {
       "text": "Danke für die Nachricht. Morgen um 10:30 Uhr kann ich an der Budgetbesprechung teilnehmen.",
       "source": "e676b090",
-      "status": "ai-verified"
-    },
-    "assistant.mailLate": {
-      "text": "Danke für die Nachricht. Morgen um 11:00 Uhr kann ich an der Budgetbesprechung teilnehmen.",
-      "source": "72aefac2",
-      "status": "ai-verified"
-    },
-    "assistant.save": {
-      "text": "Nur im Kalender speichern",
-      "source": "131b1ced",
-      "status": "ai-verified"
-    },
-    "assistant.saved": {
-      "text": "Simulation abgeschlossen. Vorläufiger Termin gespeichert. Keine Antwort gesendet.",
-      "source": "49bf6bfd",
       "status": "ai-verified"
     },
     "assistant.noAccess": {
@@ -2562,31 +1862,6 @@
       "source": "22c5283e",
       "status": "ai-verified"
     },
-    "gravity.manual": {
-      "text": "Selbst ein Paar bilden",
-      "source": "377515d0",
-      "status": "ai-verified"
-    },
-    "gravity.pick": {
-      "text": "Wähle ein zweites Fenster zum Gruppieren oder dasselbe Fenster zum Abbrechen.",
-      "source": "d6e05538",
-      "status": "ai-verified"
-    },
-    "gravity.cancel": {
-      "text": "Auswahl abbrechen",
-      "source": "ea08f67c",
-      "status": "ai-verified"
-    },
-    "xray.limit": {
-      "text": "Zugriff auf zehn Minuten begrenzen",
-      "source": "07313002",
-      "status": "ai-verified"
-    },
-    "xray.limited": {
-      "text": "Der Zugriff gilt noch höchstens zehn Minuten. Ein früheres Ende bleibt bestehen.",
-      "source": "5bf9fd1d",
-      "status": "ai-verified"
-    },
     "xray.familyApp": {
       "text": "Fotos auf deinem Smartphone",
       "source": "fe31d713",
@@ -2728,158 +2003,43 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "Wer bestimmt, was eine App sieht?",
-      "source": "d56fcc94",
+      "text": "Was möchtest du wiedersehen?",
+      "source": "a8d758a3",
       "status": "ai-verified"
     },
     "horizons.intro": {
-      "text": "Eine Studentin prüft einen Bericht über Fahrzeiten. Die Daten sind erfunden. Die Jahre sind Forschungshorizonte, keine Veröffentlichungstermine.",
-      "source": "c2ce1cbb",
+      "text": "Die folgenden Jahreszahlen beziehen sich auf Forschungsszenarien. Mit ihnen sind keine Veröffentlichungstermine verbunden.",
+      "source": "de493aaa",
       "status": "ai-verified"
     },
     "horizons.before": {
-      "text": "Nur eine Tabelle lesen",
-      "source": "a9eb907d",
-      "status": "ai-verified"
-    },
-    "horizons.report": {
-      "text": "Im Bericht",
-      "source": "a1a2a0ca",
+      "text": "Zuerst vergleichen",
+      "source": "6731f4b5",
       "status": "ai-verified"
     },
     "horizons.source": {
-      "text": "Tabelle 3 gibt 21 Minuten pro Strecke an. Der Satz verwechselt die einfache Fahrt mit der Hin- und Rückfahrt.",
-      "source": "25ddb4d5",
-      "status": "ai-verified"
-    },
-    "horizons.original": {
-      "text": "Die einfache Fahrt dauert 42 Minuten.",
-      "source": "1e83cf42",
-      "status": "ai-verified"
-    },
-    "horizons.fixed": {
-      "text": "Die einfache Fahrt dauert 21 Minuten.",
-      "source": "a99cc3c9",
-      "status": "ai-verified"
-    },
-    "horizons.alternate": {
-      "text": "Hin- und Rückfahrt dauern zusammen 42 Minuten.",
-      "source": "0b2d10b3",
-      "status": "ai-verified"
-    },
-    "horizons.proposal": {
-      "text": "Formulierungsvorschlag",
-      "source": "5acb3e95",
-      "status": "ai-verified"
-    },
-    "horizons.edit": {
-      "text": "Formulierung ändern",
-      "source": "a92f200f",
-      "status": "ai-verified"
-    },
-    "horizons.apply": {
-      "text": "Satz übernehmen",
-      "source": "86101378",
-      "status": "ai-verified"
-    },
-    "horizons.skip": {
-      "text": "Original behalten",
-      "source": "202a162d",
-      "status": "ai-verified"
-    },
-    "horizons.undo": {
-      "text": "Neu beginnen",
-      "source": "962e64b7",
-      "status": "ai-verified"
-    },
-    "horizons.kept": {
-      "text": "Du hast das Original behalten. Die Abweichung bleibt bestehen.",
-      "source": "f13e56c1",
+      "text": "Im Budget für die Ausstellung stehen Kosten von 1.729 €. Im Bericht stehen 1.901,90 €. Wenn du beide Beträge nebeneinander siehst, kannst du prüfen, ob die Reserve von 10 % (172,90 €) enthalten ist.",
+      "source": "6ee0660b",
       "status": "ai-verified"
     },
     "horizons.together": {
-      "text": "Wo war ich stehen geblieben?",
-      "source": "651a8d67",
+      "text": "Den Faden wieder aufnehmen",
+      "source": "78cc87e5",
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Beim Prüfen der Transportkosten kam ein Anruf. Welche Zeile hast du mit dem Bericht verglichen? Öffne nur den Bericht oder auch die Budgetzeile.",
-      "source": "f4b7816b",
-      "status": "ai-verified"
-    },
-    "horizons.table": {
-      "text": "Tabelle 3 · Minuten",
-      "source": "4ecbf429",
-      "status": "ai-verified"
-    },
-    "horizons.calculation": {
-      "text": "Der Rechner erhält nur",
-      "source": "b9914477",
-      "status": "ai-verified"
-    },
-    "horizons.private": {
-      "text": "Notizen und Gespräch bleiben außerhalb der Berechnung. Nichts wird an deinen Kommilitonen gesendet.",
-      "source": "d6734d12",
+      "text": "Am nächsten Tag siehst du den Absatz im Bericht und die Zeile im Budget zusammen mit deiner Frage. Habe ich die Reserve doppelt gezählt?",
+      "source": "e0037edf",
       "status": "ai-verified"
     },
     "horizons.boundary": {
-      "text": "Wann sollte sich der Assistent zurückziehen?",
-      "source": "97d51c47",
+      "text": "Selbst entscheiden, was wieder erscheint",
+      "source": "52fd993f",
       "status": "ai-verified"
     },
     "horizons.scope": {
-      "text": "Du kannst selbst prüfen, einmal prüfen lassen oder die Prüfung beim Überarbeiten wiederholen lassen. Nur dieser Satz und die beiden Fahrzeiten zählen. Mit Beginn der Besprechung endet die Erlaubnis.",
-      "source": "7a5affc2",
-      "status": "ai-verified"
-    },
-    "horizons.once": {
-      "text": "Einmal prüfen",
-      "source": "ae918b57",
-      "status": "ai-verified"
-    },
-    "horizons.repeat": {
-      "text": "Jede Änderung prüfen",
-      "source": "d5f82eb8",
-      "status": "ai-verified"
-    },
-    "horizons.stop": {
-      "text": "Prüfung beenden",
-      "source": "43730373",
-      "status": "ai-verified"
-    },
-    "horizons.discuss": {
-      "text": "Besprechung beginnen",
-      "source": "86a60d23",
-      "status": "ai-verified"
-    },
-    "horizons.manual": {
-      "text": "Du prüfst selbst. Keine automatische Prüfung.",
-      "source": "34fc6c6f",
-      "status": "ai-verified"
-    },
-    "horizons.stopped": {
-      "text": "Die Besprechung hat begonnen. Die Prüfungen sind beendet. Der Bericht bleibt geöffnet.",
-      "source": "1ffedf21",
-      "status": "ai-verified"
-    },
-    "horizons.again": {
-      "text": "Weiter bearbeiten",
-      "source": "afc22f86",
-      "status": "ai-verified"
-    },
-    "horizons.match": {
-      "text": "Stimmt mit Tabelle 3 überein.",
-      "source": "2b42e811",
-      "status": "ai-verified"
-    },
-    "horizons.mismatch": {
-      "text": "Prüfe den Unterschied zwischen einfacher Fahrt und Hin- und Rückfahrt.",
-      "source": "f6fa61d9",
-      "status": "ai-verified"
-    },
-    "horizons.count": {
-      "text": "Durchgeführte Prüfungen",
-      "source": "6915f6e1",
+      "text": "Vielleicht brauchst du nur noch den Bericht. Dann lässt du die Tabelle weg. Du kannst beide Dokumente auch ohne Hilfe öffnen.",
+      "source": "e0dca298",
       "status": "ai-verified"
     },
     "org.firstOffice": {
@@ -2892,16 +2052,6 @@
       "source": "d1beaf18",
       "status": "ai-verified"
     },
-    "org.trySmall": {
-      "text": "Ein Büro ausprobieren",
-      "source": "ffb257b0",
-      "status": "ai-verified"
-    },
-    "org.tryLarge": {
-      "text": "Drei Büros ausprobieren",
-      "source": "5b3c5860",
-      "status": "ai-verified"
-    },
     "org.outage": {
       "text": "Zwei Teams, ein Entwurf",
       "source": "e954a411",
@@ -2912,24 +2062,9 @@
       "source": "473e134d",
       "status": "ai-verified"
     },
-    "org.localTeam": {
-      "text": "Designstudio",
-      "source": "0ac90a5a",
-      "status": "ai-verified"
-    },
-    "org.otherTeam": {
-      "text": "Technikteam",
-      "source": "e172162b",
-      "status": "ai-verified"
-    },
     "org.restoreTitle": {
       "text": "Kannst du die Dateien von gestern wiederherstellen?",
       "source": "19386b77",
-      "status": "ai-verified"
-    },
-    "horizons.reference": {
-      "text": "Tabelle 3 · Einfache Fahrt 21 Min. · Hin- und Rückfahrt 42 Min.",
-      "source": "c5be806e",
       "status": "ai-verified"
     },
     "history.network": {
@@ -2982,156 +2117,6 @@
       "source": "ae5f999a",
       "status": "ai-verified"
     },
-    "horizons.access": {
-      "text": "Baryon OS würde fragen, ob Tabellen eine einzelne Tabelle lesen darf. Deine Auswahl öffnet sie noch nicht. Erst wenn du bestätigst, darf die App diese Version lesen.",
-      "source": "b27125a0",
-      "status": "ai-verified"
-    },
-    "horizons.today": {
-      "text": "In einer virtuellen Maschine kann Dateien bereits eine Tabelle an Tabellen übergeben. Die folgende Systemfrage ist ein Entwurf.",
-      "source": "0eb63584",
-      "status": "ai-verified"
-    },
-    "horizons.ask": {
-      "text": "Darf „Tabellen“ diese Tabelle lesen?",
-      "source": "1573a492",
-      "status": "ai-verified"
-    },
-    "horizons.travel": {
-      "text": "Fahrzeiten",
-      "source": "4683f162",
-      "status": "ai-verified"
-    },
-    "horizons.budget": {
-      "text": "Reisebudget",
-      "source": "966ab148",
-      "status": "ai-verified"
-    },
-    "horizons.other": {
-      "text": "Andere Tabelle wählen",
-      "source": "2641f076",
-      "status": "ai-verified"
-    },
-    "horizons.confirm": {
-      "text": "Lesen erlauben",
-      "source": "bc9aac46",
-      "status": "ai-verified"
-    },
-    "horizons.deny": {
-      "text": "Keine Tabelle",
-      "source": "48b47172",
-      "status": "ai-verified"
-    },
-    "horizons.later": {
-      "text": "Später",
-      "source": "73b6e48a",
-      "status": "ai-verified"
-    },
-    "horizons.return": {
-      "text": "Erinnerung öffnen",
-      "source": "40ed00dd",
-      "status": "ai-verified"
-    },
-    "horizons.held": {
-      "text": "Nur die Erinnerung bleibt. Beim Öffnen erscheint die Frage erneut.",
-      "source": "0e07ff70",
-      "status": "ai-verified"
-    },
-    "horizons.none": {
-      "text": "Kein Zugriff",
-      "source": "9b1f0823",
-      "status": "ai-verified"
-    },
-    "horizons.read": {
-      "text": "Lesezugriff auf",
-      "source": "8c329de0",
-      "status": "ai-verified"
-    },
-    "horizons.revoke": {
-      "text": "Zugriff entziehen",
-      "source": "ab292ddb",
-      "status": "ai-verified"
-    },
-    "horizons.limit": {
-      "text": "„Keine Tabelle“ und „Später“ gewähren keinen Zugriff. Entziehst du ihn, kann die App nicht weiterlesen. Bereits Gelesenes wird dadurch nicht gelöscht.",
-      "source": "48ca4fdb",
-      "status": "ai-verified"
-    },
-    "horizons.show": {
-      "text": "Budgetzeile neben dem Bericht zeigen",
-      "source": "329c5cce",
-      "status": "ai-verified"
-    },
-    "horizons.fare": {
-      "text": "Budget · Zeile 8 · Transport 125 €",
-      "source": "a6a5d0ed",
-      "status": "ai-verified"
-    },
-    "horizons.unchanged": {
-      "text": "Änderungen am Bericht lassen beide Quelltabellen unverändert.",
-      "source": "0dd548f5",
-      "status": "ai-verified"
-    },
-    "horizons.learning": {
-      "text": "Lernen ist ausgeschaltet. Eine einmalige Prüfung verwendet nur diesen Satz und die Zeiten aus Tabelle 3. Der Assistent kennt den Reisegrund nicht. „Vergessen“ löscht die Prüfungen im Beispiel. Dein Text bleibt erhalten.",
-      "source": "7c7ce5ad",
-      "status": "ai-verified"
-    },
-    "horizons.forget": {
-      "text": "Vergessen",
-      "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "horizons.forgot": {
-      "text": "Prüfungen gelöscht. Du prüfst den Text selbst.",
-      "source": "6a566482",
-      "status": "ai-verified"
-    },
-    "horizons.find": {
-      "text": "Die beiden Beispieltabellen durchsuchen",
-      "source": "5a6dbd8a",
-      "status": "ai-verified"
-    },
-    "horizons.empty": {
-      "text": "Keine passende Tabelle",
-      "source": "3adb9a42",
-      "status": "ai-verified"
-    },
-    "horizons.pause": {
-      "text": "Warte vor der Auswahl eine Sekunde. Jeder Tastendruck oder Klick startet die Sekunde erneut.",
-      "source": "52ded3c0",
-      "status": "ai-verified"
-    },
-    "horizons.open": {
-      "text": "Am Bericht weiterarbeiten",
-      "source": "e95e1284",
-      "status": "ai-verified"
-    },
-    "horizons.movement": {
-      "text": "Bewegung auf dieser Seite",
-      "source": "cb554585",
-      "status": "ai-verified"
-    },
-    "horizons.normal": {
-      "text": "Normal",
-      "source": "a7248eeb",
-      "status": "ai-verified"
-    },
-    "horizons.reduced": {
-      "text": "Reduziert",
-      "source": "9f96285d",
-      "status": "ai-verified"
-    },
-    "horizons.motionless": {
-      "text": "Keine",
-      "source": "dc937b59",
-      "status": "ai-verified"
-    },
-    "horizons.amount": {
-      "text": "Bericht · Der Transport kostete 120 €.",
-      "source": "d3b5f490",
-      "status": "ai-verified"
-    },
     "horizons.press": {
       "text": "Für die Presse",
       "source": "1fc562c2",
@@ -3170,11 +2155,6 @@
     "study.resume": {
       "text": "Gestern hattest du vier Dokumente offen. Welche brauchst du heute? Prüfe die Auswahl vor dem erneuten Öffnen. Der Zugriff muss erneut geprüft werden.",
       "source": "86124cd5",
-      "status": "ai-verified"
-    },
-    "study.film": {
-      "text": "Zwei zusammengehörige Fenster · Entwurfsfilm ohne Ton",
-      "source": "e794f550",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -3240,26 +2220,6 @@
     "study.group": {
       "text": "QEMU-Test · Schreibtisch und zwei Ausschnitte",
       "source": "5a445036",
-      "status": "ai-verified"
-    },
-    "theme.label": {
-      "text": "Darstellung der Website",
-      "source": "d28e889f",
-      "status": "ai-verified"
-    },
-    "theme.system": {
-      "text": "System",
-      "source": "6725e7bb",
-      "status": "ai-verified"
-    },
-    "theme.light": {
-      "text": "Hell",
-      "source": "dbcd5e7b",
-      "status": "ai-verified"
-    },
-    "theme.dark": {
-      "text": "Dunkel",
-      "source": "60acc53f",
       "status": "ai-verified"
     },
     "reading.fit": {
@@ -3392,34 +2352,24 @@
       "source": "c9d57cbd",
       "status": "ai-verified"
     },
-    "study.fitTag": {
-      "text": "Deine Prioritäten",
-      "source": "b3cdcc8e",
-      "status": "ai-verified"
-    },
     "study.fitTitle": {
-      "text": "Könntest du heute schon umsteigen?",
-      "source": "f566ff6c",
-      "status": "ai-verified"
-    },
-    "study.fitLead": {
-      "text": "Kreuze an, was du zuerst prüfen möchtest. Deine Auswahl verschwindet, sobald du die Seite verlässt.",
-      "source": "00282c30",
+      "text": "Was muss ich prüfen?",
+      "source": "334058e9",
       "status": "ai-verified"
     },
     "study.fitFiles": {
-      "text": "Meine Dateien öffnen und wieder speichern",
-      "source": "17e3c169",
+      "text": "Kannst du ein vorhandenes Dokument öffnen, bearbeiten und wieder lesen, ohne dass die Formatierung verloren geht?",
+      "source": "6c1e00de",
       "status": "ai-verified"
     },
     "study.fitDevices": {
-      "text": "Meinen Drucker und meinen Bildschirm nutzen",
-      "source": "8f989470",
+      "text": "Ein funktionierender virtueller Bildschirm sagt wenig darüber aus, ob dein eigener Monitor oder Drucker funktioniert.",
+      "source": "1e89ac72",
       "status": "ai-verified"
     },
     "study.fitRecover": {
-      "text": "Meine Arbeit nach einem Fehler wiederherstellen",
-      "source": "16ba1187",
+      "text": "Nach einem Fehler möchtest du den Inhalt des wiederhergestellten Dokuments mit dem Original vergleichen können.",
+      "source": "90a1fb0a",
       "status": "ai-verified"
     },
     "study.fitStatus": {
@@ -3447,24 +2397,14 @@
       "source": "ff11efd3",
       "status": "ai-verified"
     },
-    "study.filmTitle": {
-      "text": "Wie kommen die Fenster zusammen?",
-      "source": "f0ce553a",
-      "status": "ai-verified"
-    },
-    "study.filmLead": {
-      "text": "Du siehst, welche beiden Fenster zusammenpassen und warum. Du entscheidest, ob du sie zusammen anzeigen möchtest. Dieses Video zum Entwurf hat keinen Ton und startet erst, wenn du es abspielst.",
-      "source": "b5f238ac",
-      "status": "ai-verified"
-    },
     "study.graphTitle": {
       "text": "Von der Formel zum Punkt",
       "source": "9bb5fa05",
       "status": "ai-verified"
     },
     "study.graph": {
-      "text": "Grafik ausprobieren",
-      "source": "95a66f8f",
+      "text": "Graph und Tabelle ansehen",
+      "source": "8f5ed4fa",
       "status": "ai-verified"
     },
     "study.capture": {
@@ -3532,19 +2472,9 @@
       "source": "099ee8cf",
       "status": "ai-verified"
     },
-    "study.askTitle": {
-      "text": "So möchten wir dich fragen",
-      "source": "6f89e69d",
-      "status": "ai-verified"
-    },
     "study.askLead": {
       "text": "Baryon OS soll dich künftig im Namen der App bitten, ein einzelnes Dokument auszuwählen. Du kannst sofort ablehnen. Entscheidest du dich für später, bleibt nur die Anfrage gespeichert.",
       "source": "212cea69",
-      "status": "ai-verified"
-    },
-    "study.fiction": {
-      "text": "Entwurfsbeispiel mit fiktiven Dateien. Dein Computer gibt hier nichts frei.",
-      "source": "e596965e",
       "status": "ai-verified"
     },
     "study.examples": {
@@ -3567,9 +2497,94 @@
       "source": "aab6b07b",
       "status": "ai-verified"
     },
-    "study.wait": {
-      "text": "Eine Sekunde Bedenkzeit. Ablehnen oder verschieben kannst du sofort.",
-      "source": "282752d7",
+    "access.apps": {
+      "text": "Apps und Berechtigungen",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.boundaryTitle": {
+      "text": "Wo liegt derzeit die Grenze?",
+      "source": "a1ae5d06",
+      "status": "ai-verified"
+    },
+    "access.boundary": {
+      "text": "In der Testversion kann die App Dateien alle Dokumente öffnen. Dateien kann eine einzelne Tabelle an die App Tabellen übergeben. Diese erhält dann nur Zugriff auf diese Tabelle.",
+      "source": "e79f5492",
+      "status": "ai-verified"
+    },
+    "access.goalLabel": {
+      "text": "Ziel",
+      "source": "cdbf6975",
+      "status": "ai-verified"
+    },
+    "access.goal": {
+      "text": "Für jede App festlegen, welche Dateien und Verbindungen sie nutzen darf.",
+      "source": "5e1b0754",
+      "status": "ai-verified"
+    },
+    "access.limitLabel": {
+      "text": "Grenze",
+      "source": "674b0ed5",
+      "status": "ai-verified"
+    },
+    "access.limit": {
+      "text": "Ein Programm kann Informationen bereits gelesen haben, bevor du den Zugriff entziehst.",
+      "source": "8f73d70d",
+      "status": "ai-verified"
+    },
+    "access.sourceLabel": {
+      "text": "Grundlage",
+      "source": "ad2d11b0",
+      "status": "ai-verified"
+    },
+    "access.source": {
+      "text": "Regeln zum Umgang mit Daten lesen",
+      "source": "97093be6",
+      "status": "ai-verified"
+    },
+    "access.storage": {
+      "text": "Wo liegen die Dateien?",
+      "source": "2dcfaed3",
+      "status": "ai-verified"
+    },
+    "access.architecture": {
+      "text": "Wie funktioniert die Zugriffskontrolle?",
+      "source": "6e3bb0b9",
+      "status": "ai-verified"
+    },
+    "access.designSource": {
+      "text": "Gestaltungsgrundsätze lesen",
+      "source": "324c7506",
+      "status": "ai-verified"
+    },
+    "access.proposal": {
+      "text": "Apps und Berechtigungen",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.testing": {
+      "text": "Tests und Einschränkungen",
+      "source": "0901b3ed",
+      "status": "ai-verified"
+    },
+    "access.hardware": {
+      "text": "Hardware",
+      "source": "7975300f",
+      "status": "ai-verified"
+    },
+    "access.repository": {
+      "text": "Quellcode",
+      "source": "bf046c73",
+      "status": "ai-verified"
+    },
+    "study.now": {
+      "text": "Sieh dir an, was noch offen war, und entscheide, wo du weitermachst.",
+      "source": "065f2914",
+      "status": "ai-verified"
+    },
+    "access.list": {
+      "text": "Was muss ich prüfen?",
+      "source": "334058e9",
       "status": "ai-verified"
     }
   }

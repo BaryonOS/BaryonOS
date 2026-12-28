@@ -29,14 +29,13 @@
   <title>Bureau et fichiers · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Bureau et fichiers","item":"https://baryonos.org/fr/docs/design/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-design">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Aller au contenu</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -75,6 +74,11 @@
 </section>
 
 <div class="wrap studies">
+<figure class="study wide-art">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-now-1366-donker.jpg">
+<img src="/assets/h16-now-1366-licht.jpg" width="1366" height="768" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <span class="description">Retrouvez les tâches ouvertes et choisissez où reprendre.</span>
+<a class="study-zoom" href="/assets/h16-now-1366-licht.jpg">Agrandir l’image</a></figcaption></figure>
 <div><h2>La même tâche sur un écran plus étroit</h2><p>Comparez côte à côte les maquettes pour écran large et pour écran étroit. Sélectionnez une image pour la voir en taille réelle.</p></div>
 <div class="study-pair"><figure class="study wide-art">
 <picture><img width="1366" height="768" src="/assets/study-windows.webp" loading="lazy" alt=""></picture>
@@ -85,10 +89,6 @@
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <span class="description">Baryon OS propose de regrouper une note et un texte. Vous voyez pourquoi et pouvez refuser la proposition.</span>
 <a href="/assets/study-windows-small.webp" class="study-zoom">Agrandir l’image<span class="sr"> · Baryon OS propose de regrouper une note et un texte. Vous voyez pourquoi et pouvez refuser la proposition.</span></a></figcaption>
 </figure></div>
-<div><h2>Comment les fenêtres sont-elles regroupées ?</h2><p>Vous voyez quelles fenêtres vont ensemble et pourquoi. Vous décidez si vous souhaitez les afficher ensemble. Cette vidéo de la maquette est sans son et ne démarre que lorsque vous lancez la lecture.</p></div>
-<figure><video data-scene controls playsinline muted preload="none" aria-label="Deux fenêtres liées · Film de conception sans son"
- poster="/assets/study-windows.webp" src="/assets/study-windows.mp4"></video>
-<figcaption>Deux fenêtres liées · Film de conception sans son. Baryon OS propose de regrouper une note et un texte. Vous voyez pourquoi et pouvez refuser la proposition.</figcaption></figure>
 <div><h2>D’une formule à un point</h2>
 <div class="study-pair"><figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
@@ -97,7 +97,7 @@
 <img width="390" height="844" src="/assets/h16-data-390-licht.webp" loading="lazy" alt="">
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-data-390-licht.webp">Agrandir l’image</a>
 <span class="description">Chaque paire de nombres du tableau donne un point sur le graphique.</span></figcaption></figure></div>
-<div class="row"><a href="/fr/docs/functions/#graph">Essayer le graphique</a>
+<div class="row"><a href="/fr/docs/functions/#graph">Voir le graphique et le tableau</a>
 <a href="/fr/docs/testing/#example-2">Voir la capture du test précédent</a></div></div>
 <div><h2>Vérifiez le résultat avant de choisir.</h2><p>On retrouve cette idée dans les applications. Ces images sont des études de conception. Les commandes et la disponibilité peuvent encore changer.</p></div>
 <div class="study-grid"><figure class="study adaptive">
@@ -187,22 +187,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thème du site</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Système</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Clair</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Sombre</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Mouvement sur cette page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Réduit</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Aucun</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
@@ -242,7 +226,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

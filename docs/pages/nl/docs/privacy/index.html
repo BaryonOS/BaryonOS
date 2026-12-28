@@ -29,7 +29,7 @@
   <title>Privacy · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://baryonos.org/nl/docs/privacy/"}],"inLanguage":"nl"}</script>
 </head>
@@ -37,7 +37,6 @@
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Naar de inhoud</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/nl/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -54,17 +53,23 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-privacy">
-<section class="open o-head o-privacy" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
-<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Wie kan mijn werk zien?</h1>
+<section class="head" aria-labelledby="h1">
+<div class="wrap study-opening"><div>
+<h1 id="h1">Wie kan mijn werk zien?</h1>
 <p class="lead">Je kiest één tabel voor een app. Welke andere documenten kan die app dan nog lezen?</p>
-<p class="label plan">Eisen aan het ontwerp. Alleen wat over deze website staat, is nu al zo</p></div></div></section>
+<div class="row"><a href="/nl/docs/apps/">Apps en toestemmingen</a></div>
+</div><div class="budget-card">
+<h2>Waar ligt de grens nu?</h2>
+<p>In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.</p>
+<p><strong>Doel</strong><br>Per app bepalen welke bestanden en verbindingen zijn toegestaan.</p>
+<p><strong>Grens</strong><br>Een programma kan informatie al hebben gelezen voordat je de toegang intrekt.</p>
+<p><strong>Onderbouwing</strong><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Lees de afspraken over gegevens</a></p>
+</div></div>
+</section>
+<div class="wrap row">
+<a href="/nl/docs/storage/">Waar staan de bestanden?</a>
+<a href="/nl/docs/architecture/">Hoe werkt de controle?</a></div>
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
@@ -101,7 +106,6 @@
 <header class="say mid">
 <p class="label plan">Privacy X-Ray · Ontwerpvoorstel</p>
 <h2 id="xray-title">Wie kan dit bestand nog openen?</h2>
-<p>Open een bestand om te zien wie erbij kan. Probeer één verbinding te wijzigen. Deze voorbeelden gebruiken verzonnen gegevens en openen nooit je eigen bestanden.</p>
 </header>
 <div class="xray-panel">
 <details class="fold" id="xray-family" data-file="family" open>
@@ -200,20 +204,6 @@
 </dl>
 </div>
 </details>
-<template id="xray-actions">
-<div class="xray-actions">
-<div role="status" aria-atomic="true">
-<p data-access data-open="De gedeelde toegang is actief." data-limited="De toegang duurt nu nog hooguit tien minuten. Een eerdere eindtijd blijft gelden." data-closed="Toegang beëindigd. Met deze toestemming kan de gedeelde kopie niet meer worden geopend."></p>
-<p data-updates data-open="Je apparaat stuurt wijzigingen naar de server." data-closed="Het doorgeven van wijzigingen is gestopt. De laatste gedeelde kopie blijft op de server staan."></p>
-</div>
-<div class="row">
-<button type="button" class="btn soft" data-action="limit">Toegang beperken tot tien minuten</button>
-<button type="button" class="btn" data-action="revoke">Toegang beëindigen</button>
-<button type="button" class="btn soft" data-action="sync">Wijzigingen niet meer doorgeven</button>
-<button type="button" class="btn soft" data-action="reset">Voorbeeld opnieuw instellen</button>
-</div>
-</div>
-</template>
 <p>Als je de toegang beëindigt, verandert er niets aan het doorgeven van wijzigingen aan de server. Als je het doorgeven stopt, blijft de toegang ongewijzigd. Geen van beide acties verwijdert kopieën die al ergens anders zijn opgeslagen.</p>
 <p class="quiet">Dit overzicht toont bekende toestemmingen. Je kunt niet zien wie een link heeft doorgestuurd of een aparte kopie heeft opgeslagen.</p>
 </div>
@@ -235,8 +225,8 @@
 <p>Toestemming voor internet staat los van toestemming om een document te lezen.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Hierna</p><a class="go1" href="/nl/contribute/">
-<h2 id="h-next">Meehelpen</h2><span>Ook zonder programmeren.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="year">Hierna</p><a class="go1" href="/nl/docs/architecture/">
+<h2 id="h-next">Systeemarchitectuur</h2><span>Volg één aanvraag van de app en zie waar de kernel, de kern van Baryon OS, de toegang moet controleren.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>Meer hierover</h3>
 <ul>
@@ -267,22 +257,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thema van de website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Systeem</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Licht</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Donker</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Beweging op deze pagina</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normaal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Verminderd</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Geen</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
@@ -322,8 +296,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/xray.js?v=a15d1a3b" defer></script>
 </body>
 </html>

@@ -567,31 +567,6 @@
       "source": "11d164a2",
       "status": "ai-verified"
     },
-    "words.found": {
-      "text": "Mejor respuesta:",
-      "source": "61176d1e",
-      "status": "ai-verified"
-    },
-    "words.none": {
-      "text": "Todavía no hay respuesta aquí.",
-      "source": "0f1237e3",
-      "status": "ai-verified"
-    },
-    "words.nothing": {
-      "text": "nada",
-      "source": "1785cfc3",
-      "status": "ai-verified"
-    },
-    "words.kept": {
-      "text": "Se guarda solo en este navegador.",
-      "source": "262642b2",
-      "status": "ai-verified"
-    },
-    "words.language": {
-      "text": "Que respondiste a la pregunta sobre el idioma",
-      "source": "97f5ff8b",
-      "status": "ai-verified"
-    },
     "reading.contents": {
       "text": "En esta página",
       "source": "b5658fc8",
@@ -762,11 +737,6 @@
       "source": "92415480",
       "status": "ai-verified"
     },
-    "words.still": {
-      "text": "Que detuviste el movimiento, hasta que cierres esta pestaña",
-      "source": "ccba0528",
-      "status": "ai-verified"
-    },
     "memory.still": {
       "text": "Detener el movimiento",
       "source": "1e888126",
@@ -795,16 +765,6 @@
     "memory.forget": {
       "text": "Olvidar",
       "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "words.light": {
-      "text": "un punto de luz",
-      "source": "ec4e8f0b",
-      "status": "ai-verified"
-    },
-    "words.lights": {
-      "text": "# puntos de luz",
-      "source": "386c84ab",
       "status": "ai-verified"
     },
     "search.heading": {
@@ -867,289 +827,14 @@
       "source": "3b3b1f8b",
       "status": "ai-verified"
     },
-    "org.intro": {
-      "text": "Haz una prueba con un estudio de diseño ficticio. Nada de lo que hagas aquí modifica tus dispositivos ni tu conexión.",
-      "source": "d6238cba",
-      "status": "ai-verified"
-    },
-    "project.label": {
-      "text": "Propuesta de diseño interactiva",
-      "source": "d11dc335",
-      "status": "ai-verified"
-    },
     "project.title": {
       "text": "Un informe, un proyecto",
       "source": "3aed2fd0",
       "status": "ai-verified"
     },
-    "project.intro": {
-      "text": "Escribe un informe, cuenta lo que encontraste en la playa y presenta los resultados. ¿Por qué abrir una aplicación distinta en cada paso?",
-      "source": "ee3590ff",
-      "status": "ai-verified"
-    },
-    "project.scope": {
-      "text": "Este ejemplo usa datos ficticios. No se envía nada ni se guarda nada en el disco. Al recargar la página se borran tus cambios.",
-      "source": "49f067c0",
-      "status": "ai-verified"
-    },
     "project.evidence": {
       "text": "En otra imagen de Baryon OS destinada a pruebas, la aplicación Archivos puede guardar texto protegido y restaurar una versión anterior con permiso. El editor combinado que aparece a continuación es una demostración en esta web. Integrarlas en el escritorio de uso diario sigue siendo un objetivo.",
       "source": "d738c333",
-      "status": "ai-verified"
-    },
-    "project.name": {
-      "text": "Limpieza de la playa",
-      "source": "26a51480",
-      "status": "ai-verified"
-    },
-    "project.tool": {
-      "text": "Elige una herramienta",
-      "source": "ced6bf7b",
-      "status": "ai-verified"
-    },
-    "project.text": {
-      "text": "Escribir",
-      "source": "3f00927a",
-      "status": "ai-verified"
-    },
-    "project.table": {
-      "text": "Tabla y gráfico",
-      "source": "cc517aa8",
-      "status": "ai-verified"
-    },
-    "project.image": {
-      "text": "Foto",
-      "source": "d84eebad",
-      "status": "ai-verified"
-    },
-    "project.audio": {
-      "text": "Sonido",
-      "source": "46124e02",
-      "status": "ai-verified"
-    },
-    "project.slides": {
-      "text": "Presentación",
-      "source": "5d5ee157",
-      "status": "ai-verified"
-    },
-    "project.history": {
-      "text": "Versiones",
-      "source": "f89ea270",
-      "status": "ai-verified"
-    },
-    "project.share": {
-      "text": "Compartir",
-      "source": "bbedc70e",
-      "status": "ai-verified"
-    },
-    "project.opening": {
-      "text": "Primera frase",
-      "source": "ab804877",
-      "status": "ai-verified"
-    },
-    "project.first": {
-      "text": "Limpiamos la playa junto a las dunas.",
-      "source": "c93606df",
-      "status": "ai-verified"
-    },
-    "project.second": {
-      "text": "Con la marea baja buscamos basura en la orilla.",
-      "source": "1434d28b",
-      "status": "ai-verified"
-    },
-    "project.closing": {
-      "text": "Conclusión",
-      "source": "89db2ad8",
-      "status": "ai-verified"
-    },
-    "project.third": {
-      "text": "Encontramos basura a lo largo del camino.",
-      "source": "4e4ccfcf",
-      "status": "ai-verified"
-    },
-    "project.fourth": {
-      "text": "Necesitamos otra papelera cerca de las dunas.",
-      "source": "991d8513",
-      "status": "ai-verified"
-    },
-    "project.addTable": {
-      "text": "Añadir el recuento al informe",
-      "source": "eb444978",
-      "status": "ai-verified"
-    },
-    "project.bottles": {
-      "text": "Botellas",
-      "source": "0acb0c16",
-      "status": "ai-verified"
-    },
-    "project.bags": {
-      "text": "Bolsas de plástico",
-      "source": "e76d82ec",
-      "status": "ai-verified"
-    },
-    "project.total": {
-      "text": "Total de objetos",
-      "source": "8329046b",
-      "status": "ai-verified"
-    },
-    "project.chart": {
-      "text": "Mostrar un gráfico de barras",
-      "source": "dc8c8a09",
-      "status": "ai-verified"
-    },
-    "project.addImage": {
-      "text": "Añadir la foto de la duna",
-      "source": "04053fa1",
-      "status": "ai-verified"
-    },
-    "project.alt": {
-      "text": "Una duna junto al mar",
-      "source": "3f08c4fd",
-      "status": "ai-verified"
-    },
-    "project.mono": {
-      "text": "Blanco y negro",
-      "source": "2944c285",
-      "status": "ai-verified"
-    },
-    "project.zoom": {
-      "text": "Recortar la parte central",
-      "source": "badcd08b",
-      "status": "ai-verified"
-    },
-    "project.addAudio": {
-      "text": "Añadir un sonido simulado de olas",
-      "source": "a7b019c5",
-      "status": "ai-verified"
-    },
-    "project.length": {
-      "text": "Duración del fragmento en segundos",
-      "source": "8bba5f0a",
-      "status": "ai-verified"
-    },
-    "project.level": {
-      "text": "Volumen (%)",
-      "source": "ead4fe15",
-      "status": "ai-verified"
-    },
-    "project.play": {
-      "text": "Reproducir el fragmento",
-      "source": "7892731c",
-      "status": "ai-verified"
-    },
-    "project.stop": {
-      "text": "Detener la reproducción",
-      "source": "19b81a94",
-      "status": "ai-verified"
-    },
-    "project.unavailable": {
-      "text": "Aquí no se puede reproducir sonido.",
-      "source": "b121da54",
-      "status": "ai-verified"
-    },
-    "project.slide": {
-      "text": "Diapositiva",
-      "source": "6bb4c117",
-      "status": "ai-verified"
-    },
-    "project.results": {
-      "text": "Resultados",
-      "source": "219c4a6c",
-      "status": "ai-verified"
-    },
-    "project.empty": {
-      "text": "Para ilustrar los resultados, añade un recuento en la tabla o una foto.",
-      "source": "0bf37e83",
-      "status": "ai-verified"
-    },
-    "project.revision": {
-      "text": "Última versión guardada",
-      "source": "1291fa55",
-      "status": "ai-verified"
-    },
-    "project.version": {
-      "text": "Ver una versión guardada",
-      "source": "924797a6",
-      "status": "ai-verified"
-    },
-    "project.restore": {
-      "text": "Restaurar como versión nueva",
-      "source": "5fa2e413",
-      "status": "ai-verified"
-    },
-    "project.warning": {
-      "text": "La restauración sustituye los cambios sin guardar. Las versiones guardadas anteriormente siguen disponibles. La configuración de uso compartido no cambia.",
-      "source": "47888d73",
-      "status": "ai-verified"
-    },
-    "project.grant": {
-      "text": "Permitir que un compañero de clase vea la última versión guardada",
-      "source": "d6c551b1",
-      "status": "ai-verified"
-    },
-    "project.guest": {
-      "text": "Lo que ve tu compañero",
-      "source": "abf8637d",
-      "status": "ai-verified"
-    },
-    "project.private": {
-      "text": "El acceso está desactivado. Tu compañero no puede abrir el informe aquí.",
-      "source": "906ae697",
-      "status": "ai-verified"
-    },
-    "project.rights": {
-      "text": "Tu compañero puede leer cada nueva versión que guardes. Los borradores y las versiones anteriores siguen siendo privados. Revocar el acceso no borra las copias ya hechas.",
-      "source": "675d9390",
-      "status": "ai-verified"
-    },
-    "project.save": {
-      "text": "Guardar versión",
-      "source": "9256c289",
-      "status": "ai-verified"
-    },
-    "project.interrupt": {
-      "text": "Simular una interrupción al guardar",
-      "source": "fe84ac82",
-      "status": "ai-verified"
-    },
-    "project.resume": {
-      "text": "Reanudar el guardado",
-      "source": "16a029bb",
-      "status": "ai-verified"
-    },
-    "project.saved": {
-      "text": "Versión guardada en este ejemplo.",
-      "source": "b01ee34d",
-      "status": "ai-verified"
-    },
-    "project.edited": {
-      "text": "El borrador ha cambiado.",
-      "source": "7b081e91",
-      "status": "ai-verified"
-    },
-    "project.interrupted": {
-      "text": "Se ha interrumpido el guardado. Tu borrador está en espera. La versión anterior sigue disponible.",
-      "source": "e3ec6449",
-      "status": "ai-verified"
-    },
-    "project.restored": {
-      "text": "Se ha recuperado el contenido anterior en una versión nueva.",
-      "source": "9d8d8b01",
-      "status": "ai-verified"
-    },
-    "project.draft": {
-      "text": "Tu borrador",
-      "source": "931ad336",
-      "status": "ai-verified"
-    },
-    "project.tools": {
-      "text": "Activa JavaScript para probar las herramientas. El informe de abajo usa las cifras del ejemplo.",
-      "source": "5db91652",
-      "status": "ai-verified"
-    },
-    "project.sentence": {
-      "text": "Añade una frase solo con detalles inventados. No introduzcas datos personales.",
-      "source": "f2374f9e",
       "status": "ai-verified"
     },
     "adaptive.label": {
@@ -1442,21 +1127,6 @@
       "source": "29e39e3f",
       "status": "ai-verified"
     },
-    "org.lights": {
-      "text": "Al terminar la jornada, apaga las dos luces del edificio de arriba.",
-      "source": "5bb58ac4",
-      "status": "ai-verified"
-    },
-    "org.night": {
-      "text": "Los equipos de trabajo están apagados. El servidor sigue encendido. Solo el personal autorizado puede abrir los archivos compartidos. Los archivos privados siguen siendo privados.",
-      "source": "353bdf12",
-      "status": "ai-verified"
-    },
-    "org.size": {
-      "text": "Tamaño del equipo",
-      "source": "62bc7da1",
-      "status": "ai-verified"
-    },
     "org.small": {
       "text": "8 personas",
       "source": "a38b0a97",
@@ -1470,11 +1140,6 @@
     "org.sites": {
       "text": "Sedes",
       "source": "11e36f72",
-      "status": "ai-verified"
-    },
-    "org.kit": {
-      "text": "Equipos disponibles",
-      "source": "8b014376",
       "status": "ai-verified"
     },
     "org.none": {
@@ -1527,36 +1192,6 @@
       "source": "7364b991",
       "status": "ai-verified"
     },
-    "org.disconnect": {
-      "text": "Simular un corte de Internet",
-      "source": "67f7978a",
-      "status": "ai-verified"
-    },
-    "org.connect": {
-      "text": "Volver a conectar",
-      "source": "bf8a9eab",
-      "status": "ai-verified"
-    },
-    "org.edit": {
-      "text": "Editar el borrador local",
-      "source": "b75617f8",
-      "status": "ai-verified"
-    },
-    "org.keep": {
-      "text": "Conservar ambas versiones",
-      "source": "d5d32b13",
-      "status": "ai-verified"
-    },
-    "org.reset": {
-      "text": "Volver a empezar",
-      "source": "962e64b7",
-      "status": "ai-verified"
-    },
-    "org.online": {
-      "text": "Conexión activa. El estudio y el equipo técnico comparten un boceto.",
-      "source": "637a6fc8",
-      "status": "ai-verified"
-    },
     "org.offline": {
       "text": "Sin conexión. El estudio puede abrir su copia local. El equipo técnico no ve los nuevos cambios.",
       "source": "b01b5d5a",
@@ -1567,29 +1202,14 @@
       "source": "4751c549",
       "status": "ai-verified"
     },
-    "org.synced": {
-      "text": "Conexión restablecida. Las copias coinciden. No había cambios pendientes.",
-      "source": "7c262e01",
-      "status": "ai-verified"
-    },
     "org.conflict": {
       "text": "Sincronización en pausa. Ambas copias han cambiado. Conserva ambas versiones para compararlas antes de combinarlas.",
       "source": "3053c2d2",
       "status": "ai-verified"
     },
-    "org.resolved": {
-      "text": "Sincronización completada. Ambas versiones están disponibles en las dos sedes. No se ha sobrescrito nada.",
-      "source": "c2728945",
-      "status": "ai-verified"
-    },
     "org.recovery": {
       "text": "La sincronización propaga los cambios, incluidas las eliminaciones. Una segunda copia activa puede ayudar en caso de avería. Una copia de seguridad independiente conserva las versiones anteriores. Prueba la restauración y comprueba los archivos antes de confiar en la copia de seguridad.",
       "source": "01656080",
-      "status": "ai-verified"
-    },
-    "org.spare": {
-      "text": "Conserva el mini-PC para una copia local si supera las mismas comprobaciones.",
-      "source": "62a5f131",
       "status": "ai-verified"
     },
     "resume.label": {
@@ -1602,19 +1222,9 @@
       "source": "12461c44",
       "status": "ai-verified"
     },
-    "resume.intro": {
-      "text": "Prueba una mañana ficticia con el asistente. Esta página no observa tu trabajo ni guarda ningún historial.",
-      "source": "990df9f5",
-      "status": "ai-verified"
-    },
     "resume.scope": {
       "text": "El permiso cubre una sola actividad. Las sugerencias personales y laborales se mantienen separadas. No se envía ningún informe de actividad a ningún empleador.",
       "source": "2742b93b",
-      "status": "ai-verified"
-    },
-    "resume.activity": {
-      "text": "Actividad",
-      "source": "38da1505",
       "status": "ai-verified"
     },
     "resume.thesis": {
@@ -1767,146 +1377,6 @@
       "source": "c3dddcd5",
       "status": "ai-verified"
     },
-    "resume.permission": {
-      "text": "¿Permites que el asistente aprenda localmente de la actividad seleccionada en este ejemplo?",
-      "source": "3ae82ad7",
-      "status": "ai-verified"
-    },
-    "resume.allow": {
-      "text": "Permitir para esta actividad",
-      "source": "27e82c05",
-      "status": "ai-verified"
-    },
-    "resume.disable": {
-      "text": "Mantener desactivado el aprendizaje",
-      "source": "9d919a60",
-      "status": "ai-verified"
-    },
-    "resume.disabled": {
-      "text": "El aprendizaje está desactivado para todas las actividades. Seguirá desactivado hasta que lo actives expresamente.",
-      "source": "c2fc0411",
-      "status": "ai-verified"
-    },
-    "resume.enable": {
-      "text": "Activar las solicitudes de permiso",
-      "source": "3f94f065",
-      "status": "ai-verified"
-    },
-    "resume.when": {
-      "text": "Regreso",
-      "source": "6b0143d0",
-      "status": "ai-verified"
-    },
-    "resume.morning": {
-      "text": "Mañana por la mañana",
-      "source": "ea64c9f1",
-      "status": "ai-verified"
-    },
-    "resume.weekend": {
-      "text": "El lunes después del fin de semana",
-      "source": "8566148d",
-      "status": "ai-verified"
-    },
-    "resume.device": {
-      "text": "Comprobación de acceso",
-      "source": "f645c6f0",
-      "status": "ai-verified"
-    },
-    "resume.here": {
-      "text": "Este dispositivo",
-      "source": "d052579c",
-      "status": "ai-verified"
-    },
-    "resume.paired": {
-      "text": "Otro dispositivo autorizado",
-      "source": "130819c1",
-      "status": "ai-verified"
-    },
-    "resume.expired": {
-      "text": "Permiso caducado",
-      "source": "7c115237",
-      "status": "ai-verified"
-    },
-    "resume.locked": {
-      "text": "Acceso denegado. Revisa el permiso antes de volver a abrir nada.",
-      "source": "6babae38",
-      "status": "ai-verified"
-    },
-    "resume.allowed": {
-      "text": "Acceso al dispositivo y a la actividad comprobado.",
-      "source": "c2a8c89f",
-      "status": "ai-verified"
-    },
-    "resume.review": {
-      "text": "Lo que recuerda el asistente",
-      "source": "0b4726ad",
-      "status": "ai-verified"
-    },
-    "resume.prediction": {
-      "text": "Siguiente paso sugerido",
-      "source": "78d74fd4",
-      "status": "ai-verified"
-    },
-    "resume.edit": {
-      "text": "¿La sugerencia es incorrecta? Desmárcala. Si pides al asistente que olvide esta actividad, desaparecerá del ejemplo.",
-      "source": "7a38ef49",
-      "status": "ai-verified"
-    },
-    "resume.resume": {
-      "text": "Retomar los elementos seleccionados",
-      "source": "80922bec",
-      "status": "ai-verified"
-    },
-    "resume.decline": {
-      "text": "Rechazar la sugerencia",
-      "source": "b225b78b",
-      "status": "ai-verified"
-    },
-    "resume.resumed": {
-      "text": "Elementos reabiertos en el ejemplo",
-      "source": "ca057325",
-      "status": "ai-verified"
-    },
-    "resume.declined": {
-      "text": "No se ha vuelto a abrir nada. El contexto guardado no ha cambiado.",
-      "source": "74575ba6",
-      "status": "ai-verified"
-    },
-    "resume.forget": {
-      "text": "Olvidar esta actividad",
-      "source": "95d47ecc",
-      "status": "ai-verified"
-    },
-    "resume.forgotten": {
-      "text": "Se ha olvidado esta actividad. Para aprender se necesita un nuevo permiso.",
-      "source": "4d5820fc",
-      "status": "ai-verified"
-    },
-    "resume.pause": {
-      "text": "Pausar el aprendizaje",
-      "source": "f78314e3",
-      "status": "ai-verified"
-    },
-    "resume.paused": {
-      "text": "Aprendizaje en pausa. No se añade ninguna actividad nueva. Puedes seguir utilizando el contexto guardado.",
-      "source": "069d4870",
-      "status": "ai-verified"
-    },
-    "resume.continue": {
-      "text": "Reanudar el aprendizaje",
-      "source": "26e5b147",
-      "status": "ai-verified"
-    },
-    "resume.limit": {
-      "text": "Recordar solo las notas",
-      "source": "7bf578fe",
-      "status": "ai-verified"
-    },
-    "resume.limited": {
-      "text": "Solo se conserva la nota. Se ha eliminado el siguiente paso sugerido.",
-      "source": "bd07286f",
-      "status": "ai-verified"
-    },
     "xray.label": {
       "text": "Privacy X-Ray · Propuesta de diseño",
       "source": "a4e055dc",
@@ -1915,11 +1385,6 @@
     "xray.title": {
       "text": "¿Quién puede seguir abriendo este archivo?",
       "source": "29d8457e",
-      "status": "ai-verified"
-    },
-    "xray.intro": {
-      "text": "Abre un archivo para ver quién tiene acceso. Prueba a cambiar una conexión. Estos ejemplos usan datos ficticios y nunca abren tus archivos.",
-      "source": "a8123884",
       "status": "ai-verified"
     },
     "xray.family": {
@@ -2022,41 +1487,6 @@
       "source": "9925235d",
       "status": "ai-verified"
     },
-    "xray.access": {
-      "text": "El acceso compartido está activo.",
-      "source": "787c4782",
-      "status": "ai-verified"
-    },
-    "xray.revoked": {
-      "text": "Acceso finalizado. Ya no se puede abrir la copia compartida con este permiso.",
-      "source": "90b82090",
-      "status": "ai-verified"
-    },
-    "xray.sync": {
-      "text": "Tu dispositivo envía los cambios al servidor.",
-      "source": "147bcde6",
-      "status": "ai-verified"
-    },
-    "xray.stopped": {
-      "text": "Se ha detenido el envío de cambios. La última copia compartida permanece en el servidor.",
-      "source": "c7ad2896",
-      "status": "ai-verified"
-    },
-    "xray.stop": {
-      "text": "Detener el envío de cambios",
-      "source": "50d3c191",
-      "status": "ai-verified"
-    },
-    "xray.end": {
-      "text": "Finalizar el acceso",
-      "source": "ad0982c2",
-      "status": "ai-verified"
-    },
-    "xray.reset": {
-      "text": "Reiniciar este ejemplo",
-      "source": "9f8dfd07",
-      "status": "ai-verified"
-    },
     "xray.copies": {
       "text": "Finalizar el acceso no altera el envío de cambios al servidor. Detener el envío de cambios no altera el acceso. Ninguna de estas acciones elimina las copias ya guardadas en otro lugar.",
       "source": "6becf433",
@@ -2075,11 +1505,6 @@
     "assistant.title": {
       "text": "¿Cómo sabría tu ordenador qué calendario consultar?",
       "source": "e8f667d7",
-      "status": "ai-verified"
-    },
-    "assistant.intro": {
-      "text": "Estos mensajes ficticios se quedan en esta página. No hay ningún calendario conectado. No se programa ni se envía nada.",
-      "source": "0ab2cf8a",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -2112,54 +1537,14 @@
       "source": "898b12d2",
       "status": "ai-verified"
     },
-    "assistant.friendLate": {
-      "text": "¡Me apetece mucho comer contigo! ¿Qué tal mañana a las 13:00?",
-      "source": "d2707595",
-      "status": "ai-verified"
-    },
     "assistant.missingHint": {
       "text": "El asistente no puede consultar tu disponibilidad. Revisa tú mismo el calendario. No se te propone programar una cita ni enviar una respuesta.",
       "source": "184f1f66",
       "status": "ai-verified"
     },
-    "assistant.time": {
-      "text": "Mañana",
-      "source": "456a73bb",
-      "status": "ai-verified"
-    },
     "assistant.draft": {
       "text": "Respuesta propuesta",
       "source": "b5e27825",
-      "status": "ai-verified"
-    },
-    "assistant.consent": {
-      "text": "Con una sola confirmación se añadiría una cita provisional y se enviaría la respuesta que ves aquí. Si rechazas la propuesta, no se hará ninguna de las dos cosas.",
-      "source": "6124d898",
-      "status": "ai-verified"
-    },
-    "assistant.confirm": {
-      "text": "Simular la creación de la cita y el envío de la respuesta",
-      "source": "5fc8cd0c",
-      "status": "ai-verified"
-    },
-    "assistant.decline": {
-      "text": "Rechazar",
-      "source": "a2d285b3",
-      "status": "ai-verified"
-    },
-    "assistant.sent": {
-      "text": "Simulación completada. El calendario elegido muestra una cita provisional y quien envió el mensaje recibe la respuesta anterior.",
-      "source": "c0b10f29",
-      "status": "ai-verified"
-    },
-    "assistant.declined": {
-      "text": "Propuesta rechazada. No se ha añadido ninguna cita ni se ha enviado ninguna respuesta.",
-      "source": "6de84269",
-      "status": "ai-verified"
-    },
-    "assistant.reset": {
-      "text": "Volver a intentarlo",
-      "source": "d8b8392e",
       "status": "ai-verified"
     },
     "gravity.label": {
@@ -2170,26 +1555,6 @@
     "gravity.title": {
       "text": "¿Qué elementos van juntos?",
       "source": "25dd9110",
-      "status": "ai-verified"
-    },
-    "gravity.intro": {
-      "text": "La reforma de una cocina ocupa este escritorio ficticio. Las sugerencias se basan en tus acciones en este ejemplo. No se lee el contenido de los archivos.",
-      "source": "17eae454",
-      "status": "ai-verified"
-    },
-    "gravity.instructions": {
-      "text": "Elige una ventana para ver por qué otra tiene un borde discontinuo. Arrastra una sobre otra o usa los botones de abajo. Para mover una ventana, selecciónala y luego elige el espacio vacío.",
-      "source": "3cd6ec9a",
-      "status": "ai-verified"
-    },
-    "gravity.layout": {
-      "text": "Reforma de la cocina",
-      "source": "cde0d22c",
-      "status": "ai-verified"
-    },
-    "gravity.space": {
-      "text": "Espacio libre",
-      "source": "64cd989e",
       "status": "ai-verified"
     },
     "gravity.budget": {
@@ -2225,56 +1590,6 @@
     "gravity.cost": {
       "text": "Abriste la oferta de los armarios desde el presupuesto de la cocina.",
       "source": "306d71be",
-      "status": "ai-verified"
-    },
-    "gravity.join": {
-      "text": "Agrupar los dos",
-      "source": "b99680e1",
-      "status": "ai-verified"
-    },
-    "gravity.joined": {
-      "text": "Hoja de trabajo común",
-      "source": "0602b4d8",
-      "status": "ai-verified"
-    },
-    "gravity.unlink": {
-      "text": "Separar",
-      "source": "c977ba71",
-      "status": "ai-verified"
-    },
-    "gravity.reject": {
-      "text": "No van juntos",
-      "source": "e87046bc",
-      "status": "ai-verified"
-    },
-    "gravity.rejected": {
-      "text": "Sugerencia descartada para ambos elementos. Siguen en su sitio.",
-      "source": "82abeace",
-      "status": "ai-verified"
-    },
-    "gravity.off": {
-      "text": "Desactivar sugerencias",
-      "source": "f88b701b",
-      "status": "ai-verified"
-    },
-    "gravity.on": {
-      "text": "Activar sugerencias",
-      "source": "b156f362",
-      "status": "ai-verified"
-    },
-    "gravity.disabled": {
-      "text": "Las sugerencias están desactivadas. Puedes seguir moviendo elementos.",
-      "source": "df6f9422",
-      "status": "ai-verified"
-    },
-    "gravity.moved": {
-      "text": "Elemento movido. Los demás siguen en su sitio.",
-      "source": "94d56580",
-      "status": "ai-verified"
-    },
-    "gravity.reset": {
-      "text": "Restablecer el ejemplo",
-      "source": "a51b4989",
       "status": "ai-verified"
     },
     "measure.title": {
@@ -2395,21 +1710,6 @@
     "assistant.mailEarly": {
       "text": "Gracias por el mensaje. Mañana a las 10:30 puedo asistir a la reunión sobre el presupuesto.",
       "source": "e676b090",
-      "status": "ai-verified"
-    },
-    "assistant.mailLate": {
-      "text": "Gracias por el mensaje. Mañana a las 11:00 puedo asistir a la reunión sobre el presupuesto.",
-      "source": "72aefac2",
-      "status": "ai-verified"
-    },
-    "assistant.save": {
-      "text": "Guardar solo en el calendario",
-      "source": "131b1ced",
-      "status": "ai-verified"
-    },
-    "assistant.saved": {
-      "text": "Simulación completada. Cita provisional guardada. No se ha enviado ninguna respuesta.",
-      "source": "49bf6bfd",
       "status": "ai-verified"
     },
     "assistant.noAccess": {
@@ -2562,31 +1862,6 @@
       "source": "22c5283e",
       "status": "ai-verified"
     },
-    "gravity.manual": {
-      "text": "Elegir dos ventanas para agruparlas",
-      "source": "377515d0",
-      "status": "ai-verified"
-    },
-    "gravity.pick": {
-      "text": "Elige otra ventana para agruparla con esta o vuelve a elegir la misma para cancelar.",
-      "source": "d6e05538",
-      "status": "ai-verified"
-    },
-    "gravity.cancel": {
-      "text": "Cancelar selección",
-      "source": "ea08f67c",
-      "status": "ai-verified"
-    },
-    "xray.limit": {
-      "text": "Limitar el acceso a diez minutos",
-      "source": "07313002",
-      "status": "ai-verified"
-    },
-    "xray.limited": {
-      "text": "Quedan como máximo diez minutos de acceso. Si el permiso vencía antes, se mantiene ese límite.",
-      "source": "5bf9fd1d",
-      "status": "ai-verified"
-    },
     "xray.familyApp": {
       "text": "Fotos en tu móvil",
       "source": "fe31d713",
@@ -2728,158 +2003,43 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "¿Quién decide qué ve una aplicación?",
-      "source": "d56fcc94",
+      "text": "¿Qué quieres recuperar?",
+      "source": "a8d758a3",
       "status": "ai-verified"
     },
     "horizons.intro": {
-      "text": "Una estudiante revisa un informe sobre los tiempos de viaje. Los datos son ficticios. Los años indican horizontes de investigación, no fechas de lanzamiento.",
-      "source": "c2ce1cbb",
+      "text": "Los años que figuran a continuación corresponden a escenarios de investigación. No hay fechas de lanzamiento asociadas a ellos.",
+      "source": "de493aaa",
       "status": "ai-verified"
     },
     "horizons.before": {
-      "text": "Leer una sola tabla",
-      "source": "a9eb907d",
-      "status": "ai-verified"
-    },
-    "horizons.report": {
-      "text": "En el informe",
-      "source": "a1a2a0ca",
+      "text": "Comparar primero",
+      "source": "6731f4b5",
       "status": "ai-verified"
     },
     "horizons.source": {
-      "text": "La tabla 3 indica 21 minutos por trayecto. La frase confunde el viaje de ida con el de ida y vuelta.",
-      "source": "25ddb4d5",
-      "status": "ai-verified"
-    },
-    "horizons.original": {
-      "text": "El viaje de ida dura 42 minutos.",
-      "source": "1e83cf42",
-      "status": "ai-verified"
-    },
-    "horizons.fixed": {
-      "text": "El viaje de ida dura 21 minutos.",
-      "source": "a99cc3c9",
-      "status": "ai-verified"
-    },
-    "horizons.alternate": {
-      "text": "El viaje de ida y vuelta dura 42 minutos.",
-      "source": "0b2d10b3",
-      "status": "ai-verified"
-    },
-    "horizons.proposal": {
-      "text": "Frase propuesta",
-      "source": "5acb3e95",
-      "status": "ai-verified"
-    },
-    "horizons.edit": {
-      "text": "Reformular",
-      "source": "a92f200f",
-      "status": "ai-verified"
-    },
-    "horizons.apply": {
-      "text": "Usar esta frase",
-      "source": "86101378",
-      "status": "ai-verified"
-    },
-    "horizons.skip": {
-      "text": "Conservar el original",
-      "source": "202a162d",
-      "status": "ai-verified"
-    },
-    "horizons.undo": {
-      "text": "Volver a empezar",
-      "source": "962e64b7",
-      "status": "ai-verified"
-    },
-    "horizons.kept": {
-      "text": "Has conservado el original. La discrepancia sigue ahí.",
-      "source": "f13e56c1",
+      "text": "El presupuesto de la exposición recoge 1.729 € en gastos. En el informe figuran 1.901,90 €. Al ver ambos importes juntos, puedes comprobar si el informe incluye la reserva del 10 % (172,90 €).",
+      "source": "6ee0660b",
       "status": "ai-verified"
     },
     "horizons.together": {
-      "text": "¿Por dónde iba?",
-      "source": "651a8d67",
+      "text": "Retomar el hilo",
+      "source": "78cc87e5",
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Te llamaron mientras revisabas los gastos de transporte. ¿Qué fila estabas comparando con el informe? Abre solo el informe o incluye esa fila del presupuesto.",
-      "source": "f4b7816b",
-      "status": "ai-verified"
-    },
-    "horizons.table": {
-      "text": "Tabla 3 · minutos",
-      "source": "4ecbf429",
-      "status": "ai-verified"
-    },
-    "horizons.calculation": {
-      "text": "La calculadora solo recibe",
-      "source": "b9914477",
-      "status": "ai-verified"
-    },
-    "horizons.private": {
-      "text": "Tus notas y la conversación quedan fuera del cálculo. No se envía nada a tu compañero.",
-      "source": "d6734d12",
+      "text": "Al día siguiente vuelves a ver el párrafo del informe y la fila del presupuesto junto a tu pregunta. ¿He contado la reserva dos veces?",
+      "source": "e0037edf",
       "status": "ai-verified"
     },
     "horizons.boundary": {
-      "text": "¿Cuándo debería retirarse el asistente?",
-      "source": "97d51c47",
+      "text": "Elegir qué recuperar",
+      "source": "52fd993f",
       "status": "ai-verified"
     },
     "horizons.scope": {
-      "text": "Tú decides si prefieres revisar el texto a mano, pedir una sola comprobación o repetirla mientras editas. Solo se incluyen esta frase y los dos tiempos de viaje. El permiso termina al iniciar la conversación.",
-      "source": "7a5affc2",
-      "status": "ai-verified"
-    },
-    "horizons.once": {
-      "text": "Comprobar una vez",
-      "source": "ae918b57",
-      "status": "ai-verified"
-    },
-    "horizons.repeat": {
-      "text": "Comprobar cada cambio",
-      "source": "d5f82eb8",
-      "status": "ai-verified"
-    },
-    "horizons.stop": {
-      "text": "Dejar de comprobar",
-      "source": "43730373",
-      "status": "ai-verified"
-    },
-    "horizons.discuss": {
-      "text": "Empezar la conversación",
-      "source": "86a60d23",
-      "status": "ai-verified"
-    },
-    "horizons.manual": {
-      "text": "Revisión manual. No hay comprobaciones automáticas.",
-      "source": "34fc6c6f",
-      "status": "ai-verified"
-    },
-    "horizons.stopped": {
-      "text": "La conversación ha empezado. Las comprobaciones han terminado. El informe sigue abierto.",
-      "source": "1ffedf21",
-      "status": "ai-verified"
-    },
-    "horizons.again": {
-      "text": "Volver a editar",
-      "source": "afc22f86",
-      "status": "ai-verified"
-    },
-    "horizons.match": {
-      "text": "Coincide con la tabla 3.",
-      "source": "2b42e811",
-      "status": "ai-verified"
-    },
-    "horizons.mismatch": {
-      "text": "Comprueba la diferencia entre ida e ida y vuelta.",
-      "source": "f6fa61d9",
-      "status": "ai-verified"
-    },
-    "horizons.count": {
-      "text": "Comprobaciones realizadas",
-      "source": "6915f6e1",
+      "text": "Quizá solo necesites el informe. Puedes dejar la tabla fuera. También puedes abrir ambos documentos sin ayuda.",
+      "source": "e0dca298",
       "status": "ai-verified"
     },
     "org.firstOffice": {
@@ -2892,16 +2052,6 @@
       "source": "d1beaf18",
       "status": "ai-verified"
     },
-    "org.trySmall": {
-      "text": "Probar con una oficina",
-      "source": "ffb257b0",
-      "status": "ai-verified"
-    },
-    "org.tryLarge": {
-      "text": "Probar con tres oficinas",
-      "source": "5b3c5860",
-      "status": "ai-verified"
-    },
     "org.outage": {
       "text": "Dos equipos, un boceto",
       "source": "e954a411",
@@ -2912,24 +2062,9 @@
       "source": "473e134d",
       "status": "ai-verified"
     },
-    "org.localTeam": {
-      "text": "Estudio de diseño",
-      "source": "0ac90a5a",
-      "status": "ai-verified"
-    },
-    "org.otherTeam": {
-      "text": "Equipo técnico",
-      "source": "e172162b",
-      "status": "ai-verified"
-    },
     "org.restoreTitle": {
       "text": "¿Puedes recuperar los archivos de ayer?",
       "source": "19386b77",
-      "status": "ai-verified"
-    },
-    "horizons.reference": {
-      "text": "Tabla 3 · Ida 21 min · Ida y vuelta 42 min",
-      "source": "c5be806e",
       "status": "ai-verified"
     },
     "history.network": {
@@ -2982,156 +2117,6 @@
       "source": "ae5f999a",
       "status": "ai-verified"
     },
-    "horizons.access": {
-      "text": "Baryon OS te preguntaría si Hojas de cálculo puede leer una sola tabla. Elegirla no la abre. La aplicación solo podría leer esa versión después de que confirmes.",
-      "source": "b27125a0",
-      "status": "ai-verified"
-    },
-    "horizons.today": {
-      "text": "En una máquina virtual, Archivos ya puede pasar una tabla a Hojas de cálculo. La pregunta del sistema que sigue es una propuesta de diseño.",
-      "source": "0eb63584",
-      "status": "ai-verified"
-    },
-    "horizons.ask": {
-      "text": "¿Puede Hojas de cálculo leer esta tabla?",
-      "source": "1573a492",
-      "status": "ai-verified"
-    },
-    "horizons.travel": {
-      "text": "Tiempos de viaje",
-      "source": "4683f162",
-      "status": "ai-verified"
-    },
-    "horizons.budget": {
-      "text": "Presupuesto de viaje",
-      "source": "966ab148",
-      "status": "ai-verified"
-    },
-    "horizons.other": {
-      "text": "Elegir otra tabla",
-      "source": "2641f076",
-      "status": "ai-verified"
-    },
-    "horizons.confirm": {
-      "text": "Permitir la lectura",
-      "source": "bc9aac46",
-      "status": "ai-verified"
-    },
-    "horizons.deny": {
-      "text": "Ninguna tabla",
-      "source": "48b47172",
-      "status": "ai-verified"
-    },
-    "horizons.later": {
-      "text": "Más tarde",
-      "source": "73b6e48a",
-      "status": "ai-verified"
-    },
-    "horizons.return": {
-      "text": "Abrir recordatorio",
-      "source": "40ed00dd",
-      "status": "ai-verified"
-    },
-    "horizons.held": {
-      "text": "Solo queda el recordatorio. Al abrirlo se repite la pregunta.",
-      "source": "0e07ff70",
-      "status": "ai-verified"
-    },
-    "horizons.none": {
-      "text": "Sin acceso",
-      "source": "9b1f0823",
-      "status": "ai-verified"
-    },
-    "horizons.read": {
-      "text": "Acceso de lectura a",
-      "source": "8c329de0",
-      "status": "ai-verified"
-    },
-    "horizons.revoke": {
-      "text": "Retirar el acceso",
-      "source": "ab292ddb",
-      "status": "ai-verified"
-    },
-    "horizons.limit": {
-      "text": "«Ninguna tabla» y «Más tarde» no dan acceso. Retirarlo impide nuevas lecturas, pero no borra lo que la aplicación ya ha visto.",
-      "source": "48ca4fdb",
-      "status": "ai-verified"
-    },
-    "horizons.show": {
-      "text": "Mostrar la fila del presupuesto junto al informe",
-      "source": "329c5cce",
-      "status": "ai-verified"
-    },
-    "horizons.fare": {
-      "text": "Presupuesto · Fila 8 · Transporte 125 €",
-      "source": "a6a5d0ed",
-      "status": "ai-verified"
-    },
-    "horizons.unchanged": {
-      "text": "Modificar el informe no cambia ninguna de las dos tablas originales.",
-      "source": "0dd548f5",
-      "status": "ai-verified"
-    },
-    "horizons.learning": {
-      "text": "El aprendizaje está desactivado. Una comprobación puntual solo usa esta frase y los tiempos de la tabla 3. El asistente desconoce el motivo del viaje. «Olvidar» borra las comprobaciones del ejemplo y conserva el texto.",
-      "source": "7c7ce5ad",
-      "status": "ai-verified"
-    },
-    "horizons.forget": {
-      "text": "Olvidar",
-      "source": "a6bd489d",
-      "status": "ai-verified"
-    },
-    "horizons.forgot": {
-      "text": "Comprobaciones borradas. Revisas el texto por tu cuenta.",
-      "source": "6a566482",
-      "status": "ai-verified"
-    },
-    "horizons.find": {
-      "text": "Buscar en las dos tablas de ejemplo",
-      "source": "5a6dbd8a",
-      "status": "ai-verified"
-    },
-    "horizons.empty": {
-      "text": "No se encontró ninguna tabla",
-      "source": "3adb9a42",
-      "status": "ai-verified"
-    },
-    "horizons.pause": {
-      "text": "Espera un segundo antes de elegir. Cada vez que pulses una tecla o un botón, el plazo vuelve a empezar.",
-      "source": "52ded3c0",
-      "status": "ai-verified"
-    },
-    "horizons.open": {
-      "text": "Retomar el informe",
-      "source": "e95e1284",
-      "status": "ai-verified"
-    },
-    "horizons.movement": {
-      "text": "Movimiento en esta página",
-      "source": "cb554585",
-      "status": "ai-verified"
-    },
-    "horizons.normal": {
-      "text": "Normal",
-      "source": "a7248eeb",
-      "status": "ai-verified"
-    },
-    "horizons.reduced": {
-      "text": "Reducido",
-      "source": "9f96285d",
-      "status": "ai-verified"
-    },
-    "horizons.motionless": {
-      "text": "Ninguno",
-      "source": "dc937b59",
-      "status": "ai-verified"
-    },
-    "horizons.amount": {
-      "text": "Informe · El transporte costó 120 €.",
-      "source": "d3b5f490",
-      "status": "ai-verified"
-    },
     "horizons.press": {
       "text": "Para la prensa",
       "source": "1fc562c2",
@@ -3170,11 +2155,6 @@
     "study.resume": {
       "text": "Ayer tenías cuatro documentos abiertos. ¿Cuáles necesitas hoy? Revisa la selección antes de volver a abrirlos. Hay que comprobar de nuevo los permisos.",
       "source": "86124cd5",
-      "status": "ai-verified"
-    },
-    "study.film": {
-      "text": "Dos ventanas relacionadas · Vídeo de diseño sin sonido",
-      "source": "e794f550",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -3240,26 +2220,6 @@
     "study.group": {
       "text": "Prueba en QEMU · Escritorio y dos detalles",
       "source": "5a445036",
-      "status": "ai-verified"
-    },
-    "theme.label": {
-      "text": "Tema del sitio",
-      "source": "d28e889f",
-      "status": "ai-verified"
-    },
-    "theme.system": {
-      "text": "Sistema",
-      "source": "6725e7bb",
-      "status": "ai-verified"
-    },
-    "theme.light": {
-      "text": "Claro",
-      "source": "dbcd5e7b",
-      "status": "ai-verified"
-    },
-    "theme.dark": {
-      "text": "Oscuro",
-      "source": "60acc53f",
       "status": "ai-verified"
     },
     "reading.fit": {
@@ -3392,34 +2352,24 @@
       "source": "c9d57cbd",
       "status": "ai-verified"
     },
-    "study.fitTag": {
-      "text": "Tus prioridades",
-      "source": "b3cdcc8e",
-      "status": "ai-verified"
-    },
     "study.fitTitle": {
-      "text": "¿Podrías cambiar de sistema hoy?",
-      "source": "f566ff6c",
-      "status": "ai-verified"
-    },
-    "study.fitLead": {
-      "text": "Marca lo que quieras comprobar primero. Tus elecciones desaparecen al salir de esta página.",
-      "source": "00282c30",
+      "text": "¿Qué debo comprobar?",
+      "source": "334058e9",
       "status": "ai-verified"
     },
     "study.fitFiles": {
-      "text": "Abrir mis archivos y volver a guardarlos",
-      "source": "17e3c169",
+      "text": "¿Puedes abrir un documento existente, editarlo y volver a leerlo sin perder el formato?",
+      "source": "6c1e00de",
       "status": "ai-verified"
     },
     "study.fitDevices": {
-      "text": "Usar mi impresora y mi monitor",
-      "source": "8f989470",
+      "text": "Que funcione una pantalla virtual dice poco sobre si funcionarán tu monitor o tu impresora.",
+      "source": "1e89ac72",
       "status": "ai-verified"
     },
     "study.fitRecover": {
-      "text": "Recuperar mi trabajo tras un error",
-      "source": "16ba1187",
+      "text": "Tras un error, querrás poder comparar el contenido del documento recuperado con el del original.",
+      "source": "90a1fb0a",
       "status": "ai-verified"
     },
     "study.fitStatus": {
@@ -3447,24 +2397,14 @@
       "source": "ff11efd3",
       "status": "ai-verified"
     },
-    "study.filmTitle": {
-      "text": "¿Cómo se agrupan las ventanas?",
-      "source": "f0ce553a",
-      "status": "ai-verified"
-    },
-    "study.filmLead": {
-      "text": "Ves qué dos ventanas encajan y por qué. Tú decides si quieres mostrarlas juntas. Este vídeo del diseño no tiene sonido y solo empieza cuando pulsas el botón de reproducción.",
-      "source": "b5f238ac",
-      "status": "ai-verified"
-    },
     "study.graphTitle": {
       "text": "De una fórmula a un punto",
       "source": "9bb5fa05",
       "status": "ai-verified"
     },
     "study.graph": {
-      "text": "Prueba la gráfica",
-      "source": "95a66f8f",
+      "text": "Ver la gráfica y la tabla",
+      "source": "8f5ed4fa",
       "status": "ai-verified"
     },
     "study.capture": {
@@ -3532,19 +2472,9 @@
       "source": "099ee8cf",
       "status": "ai-verified"
     },
-    "study.askTitle": {
-      "text": "Así queremos preguntártelo",
-      "source": "6f89e69d",
-      "status": "ai-verified"
-    },
     "study.askLead": {
       "text": "Baryon OS te pedirá que elijas un solo documento para la aplicación. Podrás negarte de inmediato. Si prefieres decidir más tarde, solo se guardará la solicitud.",
       "source": "212cea69",
-      "status": "ai-verified"
-    },
-    "study.fiction": {
-      "text": "Ejemplo de diseño con archivos ficticios. Tu ordenador no comparte nada aquí.",
-      "source": "e596965e",
       "status": "ai-verified"
     },
     "study.examples": {
@@ -3567,9 +2497,94 @@
       "source": "aab6b07b",
       "status": "ai-verified"
     },
-    "study.wait": {
-      "text": "Un segundo para pensarlo. Puedes rechazar la solicitud o aplazar la decisión de inmediato.",
-      "source": "282752d7",
+    "access.apps": {
+      "text": "Aplicaciones y permisos",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.boundaryTitle": {
+      "text": "¿Dónde está el límite hoy?",
+      "source": "a1ae5d06",
+      "status": "ai-verified"
+    },
+    "access.boundary": {
+      "text": "En la versión de prueba, Archivos puede abrir todos los documentos y pasar una sola tabla a Hojas de cálculo. Esta aplicación solo tiene acceso a esa tabla.",
+      "source": "e79f5492",
+      "status": "ai-verified"
+    },
+    "access.goalLabel": {
+      "text": "Objetivo",
+      "source": "cdbf6975",
+      "status": "ai-verified"
+    },
+    "access.goal": {
+      "text": "Decidir qué archivos y conexiones puede usar cada aplicación.",
+      "source": "5e1b0754",
+      "status": "ai-verified"
+    },
+    "access.limitLabel": {
+      "text": "Límite",
+      "source": "674b0ed5",
+      "status": "ai-verified"
+    },
+    "access.limit": {
+      "text": "Un programa puede haber leído ya la información antes de que le retires el acceso.",
+      "source": "8f73d70d",
+      "status": "ai-verified"
+    },
+    "access.sourceLabel": {
+      "text": "Fundamento",
+      "source": "ad2d11b0",
+      "status": "ai-verified"
+    },
+    "access.source": {
+      "text": "Consultar las reglas sobre el tratamiento de datos",
+      "source": "97093be6",
+      "status": "ai-verified"
+    },
+    "access.storage": {
+      "text": "¿Dónde se guardan los archivos?",
+      "source": "2dcfaed3",
+      "status": "ai-verified"
+    },
+    "access.architecture": {
+      "text": "¿Cómo se comprueba el acceso?",
+      "source": "6e3bb0b9",
+      "status": "ai-verified"
+    },
+    "access.designSource": {
+      "text": "Leer los principios de diseño",
+      "source": "324c7506",
+      "status": "ai-verified"
+    },
+    "access.proposal": {
+      "text": "Aplicaciones y permisos",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "access.testing": {
+      "text": "Pruebas y limitaciones",
+      "source": "0901b3ed",
+      "status": "ai-verified"
+    },
+    "access.hardware": {
+      "text": "Hardware",
+      "source": "7975300f",
+      "status": "ai-verified"
+    },
+    "access.repository": {
+      "text": "Código fuente",
+      "source": "bf046c73",
+      "status": "ai-verified"
+    },
+    "study.now": {
+      "text": "Revisa lo que quedó abierto y decide por dónde seguir.",
+      "source": "065f2914",
+      "status": "ai-verified"
+    },
+    "access.list": {
+      "text": "¿Qué debo comprobar?",
+      "source": "334058e9",
       "status": "ai-verified"
     }
   }

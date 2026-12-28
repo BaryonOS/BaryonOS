@@ -1,7 +1,7 @@
-<!-- source: 9ac9a3ec status: ai-verified -->
+<!-- source: 27554fae status: ai-verified -->
 <header class="wrap app-intro">
 <h1 id="h1">Waar kruisen de lijnen elkaar?</h1>
-<p class="lead">Volg de stip om te zien bij welke waarde de twee formules dezelfde uitkomst geven.</p>
+<p class="lead">In het ontwerp van Rekenmachine staan de formules naast hun grafiek. Op elk snijpunt hoort bij dezelfde invoer dezelfde uitkomst.</p>
 <p class="label plan">Nog niet klaar voor dagelijks gebruik</p>
 <div class="row"><a href="/docs/fit/">Is Baryon OS iets voor mij?</a><a href="/docs/apps/">Apps en toestemmingen</a><a href="/docs/organisations/">Voor organisaties</a></div>
 <figure class="study">
@@ -9,19 +9,13 @@
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Vergroot beeld</a>
 <span class="description">In de grafische rekenmachine zie je twee formules en hun grafieken bij elkaar. De stip geeft aan welk punt je bekijkt.</span></figcaption></figure></header>
 <section class="wrap story-grid" id="graph">
-<div><p>Grafische rekenmachine · ontwerp</p><h2>Waar kruisen de grafieken elkaar?</h2><p>Volg de stip in de grafiek. De getallen veranderen mee, zodat je ook zonder de kleuren ziet wanneer de uitkomsten gelijk zijn.</p>
-<div class="plot" hidden>
-<label>Kies x <input type="range" min="-3" max="3" step="0.01" value="1"></label>
-<svg viewBox="-4 -9 8 14" aria-hidden="true"><path d="M-3 0H3 M0 -8V4"/><path d="M-3 -7Q0 11 3 -7"/><path d="M-3 2L3 -4"/>
-<circle r=".13" cx="1" cy="1"/><rect x=".87" y="-2.13" width=".26" height=".26"/></svg>
-<output></output>
-<button>Toon de snijpunten</button><button>Opnieuw beginnen</button></div></div><figure class="study">
+<div><p>Grafische rekenmachine · ontwerp</p><h2>Waar kruisen de grafieken elkaar?</h2>
+</div><figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-data-390-licht.webp"><img width="1366" height="768" src="/assets/h16-data-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-data-1366-licht.webp">Vergroot beeld</a>
 <span class="description">Elk paar getallen uit de tabel krijgt een plek in de grafiek.</span></figcaption></figure></section>
 <section class="wrap story-grid" id="budget"><div><h2>Klopt het bedrag in je verslag?</h2><p>In het ontwerp van Rekenblad zie je welke posten meetellen. De extra € 172,90 is de reserve van tien procent.</p>
 <table><caption>Begroting</caption><tbody><tr><th scope="row">Glasstudies</th><td>€ 504</td></tr><tr><th scope="row">Luchtafdrukken</th><td>€ 520</td></tr><tr><th scope="row">Veldnotities</th><td>€ 225</td></tr><tr><th scope="row">Programma’s</th><td>€ 240</td></tr><tr><th scope="row">Ansichtkaarten</th><td>€ 240</td></tr></tbody></table>
-<label hidden><input type="checkbox" checked> Met 10% reserve</label>
 <p>Totaal <output>€ 1 901,90</output></p><a href="/docs/apps/">Bestanden en privacy [[i-fwd]]</a></div><figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Vergroot beeld</a>
@@ -57,15 +51,8 @@
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-all">Een app ziet je adres pas als jij het plakt</h2>
-<p>Je hebt je adres gekopieerd. <span class="needs">Tik op een app om het daar te plakken.</span></p></header>
-<div class="paste" id="paste">
-<p class="copied">[[i-loc]]Lindelaan 4, Utrecht</p>
-<div role="group" aria-label="Plakken in een app">
-<button type="button" data-app="Bestanden" aria-pressed="false">[[i-bestanden]]<b>Bestanden</b><em>Zag niets</em></button>
-<button type="button" data-app="Spreadsheets" aria-pressed="false">[[i-list]]<b>Spreadsheets</b><em>Zag niets</em></button>
-<button type="button" data-app="Diagnostiek" aria-pressed="false">[[v-mb-help]]<b>Diagnostiek</b><em>Zag niets</em></button></div></div>
+</header>
 <div class="under">
-<p class="res" role="status" id="paste-said">Nog geen app heeft je adres gezien.</p>
 <p class="label is">Werkt tussen Bestanden en Rekenmachine in een testcomputer. Hier nagespeeld met andere apps</p>
 <details class="fold">
 <summary>Wat is er nog meer hetzelfde in elke app?[[i-plus]]</summary>
@@ -103,8 +90,8 @@
 <p>Apps van andere makers installeren komt later. Functies voor een thuisserver (NAS) ook. De pc komt eerst.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Hierna</p><a class="go1" href="/docs/byuf/">
-<h2 id="h-next">Hoe een bestand alles bij elkaar houdt</h2><span>Eén bestand voor tekst, foto’s en wat nodig is om ze te vinden.</span>[[i-fwd]]</a>
+<p class="year">Hierna</p><a class="go1" href="/docs/testing/">
+<h2 id="h-next">Testen en bewijs</h2><span>Een schermafbeelding laat zien wat er in beeld stond. Hoe controleer je of je de taak ook kunt afronden?</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>Meer hierover</h3>
 <ul>

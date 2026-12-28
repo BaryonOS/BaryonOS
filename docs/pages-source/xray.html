@@ -3,7 +3,6 @@
 <header class="say mid">
 <p class="label plan">${xray.label}</p>
 <h2 id="xray-title">${xray.title}</h2>
-<p>${xray.intro}</p>
 </header>
 <div class="xray-panel">
 <details class="fold" id="xray-family" data-file="family" open>
@@ -102,20 +101,6 @@
 </dl>
 </div>
 </details>
-<template id="xray-actions">
-<div class="xray-actions">
-<div role="status" aria-atomic="true">
-<p data-access data-open="${xray.access}" data-limited="${xray.limited}" data-closed="${xray.revoked}"></p>
-<p data-updates data-open="${xray.sync}" data-closed="${xray.stopped}"></p>
-</div>
-<div class="row">
-<button type="button" class="btn soft" data-action="limit">${xray.limit}</button>
-<button type="button" class="btn" data-action="revoke">${xray.end}</button>
-<button type="button" class="btn soft" data-action="sync">${xray.stop}</button>
-<button type="button" class="btn soft" data-action="reset">${xray.reset}</button>
-</div>
-</div>
-</template>
 <p>${xray.copies}</p>
 <p class="quiet">${xray.limits}</p>
 </div>

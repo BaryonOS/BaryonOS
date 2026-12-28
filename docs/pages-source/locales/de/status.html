@@ -1,53 +1,29 @@
-<!-- source: 5a14c183 status: ai-verified -->
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Kann ich schon umsteigen?</h1>
-<p class="lead">Baryon OS läuft zu Testzwecken in einer virtuellen Maschine. Eine Version für den Alltag auf deinem PC gibt es noch nicht.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
-<div class="wrap">
-<header class="say mid">
+<!-- source: 2d12c08e status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Kann ich schon umsteigen?</h1>
+<p class="lead">Baryon OS läuft zu Testzwecken in einer virtuellen Maschine. Eine Version für den Alltag auf deinem PC gibt es noch nicht.</p>
+<p>Behalte deine bisherige Installation. Ein erfolgreicher virtueller Test sagt noch nichts darüber aus, ob deine eigene Hardware funktioniert.</p>
+<p><a href="/docs/hardware/">Hardwareanforderungen prüfen [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap"><div class="say">
 <h2 id="h-parts">Wie weit ist jeder Teil?</h2>
-<p class="needs">Bewege das Licht. Die Teile, die so weit gekommen sind, leuchten auf.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="Wie weit" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Entwurf</li>
-<li>Bei uns</li>
-<li>Test­computer</li>
-<li>Echter PC</li>
-<li>Menschen</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit>[[sys-key]]<b>Der Kernel</b><span>Startet von selbst</span></li>
-<li data-far="3" data-lit>[[i-versies]]<b>Dokumente</b><span>Eine frühere Version zurückholen</span></li>
-<li data-far="3" data-lit>[[try-undo]]<b>Nach einem Ausfall</b><span>Ein Dienst startet von selbst neu</span></li>
-<li data-far="3" data-lit>[[i-window]]<b>Desktop und Fenster</b><span>Mit fünf einfachen Apps</span></li>
-<li data-far="3" data-lit>[[i-internet]]<b>Netzwerk</b><span>Eine App ohne Berechtigung kommt nicht ins Netz</span></li>
-<li data-far="3" data-lit>[[try-adjust]]<b>Einstellungen</b><span>Öffnen und ändern</span></li>
-<li data-far="3" data-lit>[[i-download]]<b>Installieren</b><span>Nur das Installations­medium startet</span></li>
-<li data-far="2">[[i-user]]<b>Anmelden</b><span>Noch nicht möglich</span></li>
-<li data-far="3" data-lit>[[sg-lang]]<b>Sprachen und Tastatur</b><span>24 Sprachen und eine Bildschirm­tastatur</span></li>
-<li data-far="2">[[i-assistent]]<b>KI auf deinem eigenen Gerät</b><span>Noch keine nützliche Version</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Acht Teile sind in einem Testcomputer zu sehen.</p>
-<details class="fold">
-<summary>Wo hört jeder Teil auf?[[i-plus]]</summary>
-<div>
+<p>Die Aufnahme aus QEMU zeigt Dateien und Rechner gleichzeitig. In der Testversion kann Dateien alle Dokumente öffnen und eine Tabelle an Tabellen übergeben. Diese App erhält dann nur Zugriff auf diese eine Tabelle.</p>
+<p><a href="/docs/testing/#example-2">Testaufnahme ansehen [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
+<p>In einem separaten Test in einer virtuellen Maschine wurde Baryon OS auf einer leeren virtuellen Festplatte installiert und ohne Installationsmedium gestartet.</p>
+<p>In einer Testversion mit virtuellem Sicherheitschip konnten wir ein Konto erstellen, uns erneut anmelden und gespeicherte Arbeit wieder öffnen.</p>
+<div id="parts7">
 <p><b>Der Kernel.</b> Die nachgewiesenen Teile bilden noch kein vollständiges System.</p>
 <p><b>Dokumente.</b> Du speicherst noch von Hand. Text, den du nicht gespeichert hast, kann bei einem Stromausfall verloren gehen.</p>
 <p><b>Nach einem Ausfall.</b> Ein ausgefallener Netzwerkdienst wird ersetzt, aber nur begrenzt oft. Die vollständige Wiederherstellung, die ein Release braucht, ist noch offen.</p>
 <p><b>Desktop und Fenster.</b> Der neue Entwurf ist noch nicht enthalten.</p>
 <p><b>Netzwerk.</b> Das wurde in einer Testversion gezeigt. Fenster, die dich um Erlaubnis fragen, gibt es nur in Versuchen.</p>
 <p><b>Einstellungen.</b> Dass sie nach einem Neustart erhalten bleiben, ist noch nicht vollständig gezeigt.</p>
-<p><b>Installieren.</b> Eine frühere Version wurde auf einen leeren Datenträger kopiert und startete davon. Mit der aktuellen Version startet das Installationsmedium auch auf einem virtuellen Computer, der für das System neu ist, das installierte System aber noch nicht. Dieser Computer braucht einen Sicherheitschip (TPM). Auf einem echten Computer wurde noch nichts installiert.</p>
-<p><b>Anmelden.</b> Es gibt Bildschirmansichten, einen Dienst und Code für einen Sicherheitschip. Die Teile arbeiten noch nicht zusammen.</p>
 <p><b>Sprachen und Tastatur.</b> Teilweise in einem Testcomputer ausprobiert. Kein Mensch hat die Übersetzungen durchgesehen.</p>
-<p><b>KI auf deinem eigenen Gerät.</b> Ein kleiner Rechentest lief in einer Testversion. Im System läuft noch kein echtes Modell.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<p><b>KI auf deinem eigenen Gerät.</b> Ein kleiner Rechentest lief in einer Testversion. Im System läuft noch kein echtes Modell.</p>
+</div>
+</div></div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-left">Was fehlt noch für den Alltag?</h2>
@@ -76,23 +52,3 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Alles, was ein Release bestehen muss</a></li>
 <li><a href="/docs/progress/">Fahrplan und Nachweise</a></li>
 <li><a href="/docs/testing/">Wie wir testen</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"entworfen",
-"zumindest teilweise auf unserem eigenen Computer gezeigt",
-"in einem Testcomputer gezeigt",
-"auf einem echten PC gezeigt",
-"mit Menschen ausprobiert"
-],
-"names": [
-"Entwurf",
-"Bei uns",
-"Test­computer",
-"Echter PC",
-"Menschen"
-],
-"all": "Alle zehn Teile wurden {x}.",
-"some": "{n} Teile wurden {x}.",
-"none": "Noch kein Teil wurde {x}.",
-"eight": "Acht"
-}</script>

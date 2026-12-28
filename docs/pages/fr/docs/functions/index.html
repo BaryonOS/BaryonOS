@@ -29,14 +29,13 @@
   <title>Choix par application · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Choix par application","item":"https://baryonos.org/fr/docs/functions/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-functions">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Aller au contenu</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -55,7 +54,7 @@
 <main id="main" tabindex="-1" class="pg-docs-functions">
 <header class="wrap app-intro study-opening"><div>
 <h1 id="h1">Où les droites se croisent-elles ?</h1>
-<p class="lead">Suivez le point pour voir pour quelle valeur les deux formules donnent le même résultat.</p>
+<p class="lead">Dans la maquette de la calculatrice, chaque formule figure à côté de sa courbe. À chaque point d’intersection, les deux formules donnent le même résultat pour une même valeur de départ.</p>
 <p class="label plan">Pas encore prêt pour un usage quotidien</p>
 <div class="row"><a href="/fr/docs/fit/">Baryon OS est-il fait pour moi ?</a><a href="/fr/docs/apps/">Applications et autorisations</a><a href="/fr/docs/organisations/">Pour les organisations</a></div>
 </div><figure class="study">
@@ -63,19 +62,13 @@
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Agrandir l’image</a>
 <span class="description">La calculatrice graphique affiche deux formules avec leurs courbes. Le point indique l’endroit que vous examinez.</span></figcaption></figure></header>
 <section class="wrap story-grid" id="graph">
-<div><p>Calculatrice graphique · maquette</p><h2>Où les courbes se croisent-elles ?</h2><p>Suivez le point sur le graphique. Les nombres changent à mesure qu’il se déplace. Vous pouvez ainsi repérer les résultats égaux sans vous fier aux couleurs.</p>
-<div class="plot" hidden>
-<label>Choisissez x <input type="range" min="-3" max="3" step="0.01" value="1"></label>
-<svg viewBox="-4 -9 8 14" aria-hidden="true"><path d="M-3 0H3 M0 -8V4"/><path d="M-3 -7Q0 11 3 -7"/><path d="M-3 2L3 -4"/>
-<circle r=".13" cx="1" cy="1"/><rect x=".87" y="-2.13" width=".26" height=".26"/></svg>
-<output></output>
-<button>Afficher les intersections</button><button>Recommencer</button></div></div><figure class="study">
+<div><p>Calculatrice graphique · maquette</p><h2>Où les courbes se croisent-elles ?</h2>
+</div><figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-data-390-licht.webp"><img width="1366" height="768" src="/assets/h16-data-1366-licht.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-data-1366-licht.webp">Agrandir l’image</a>
 <span class="description">Chaque paire de nombres du tableau donne un point sur le graphique.</span></figcaption></figure></section>
 <section class="wrap story-grid" id="budget"><div><h2>Le montant de votre rapport est-il juste ?</h2><p>La maquette du tableur montre les postes inclus. Les 172,90 € supplémentaires correspondent à la réserve de dix pour cent.</p>
 <table><caption>Budget</caption><tbody><tr><th scope="row">Études sur verre</th><td>€ 504</td></tr><tr><th scope="row">Tirages aériens</th><td>€ 520</td></tr><tr><th scope="row">Notes de terrain</th><td>€ 225</td></tr><tr><th scope="row">Programmes</th><td>€ 240</td></tr><tr><th scope="row">Cartes postales</th><td>€ 240</td></tr></tbody></table>
-<label hidden><input type="checkbox" checked> Avec 10 % de réserve</label>
 <p>Total <output>€ 1 901,90</output></p><a href="/fr/docs/apps/">Fichiers et confidentialité <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div><figure class="study">
 <picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Agrandir l’image</a>
@@ -112,8 +105,7 @@
 <figcaption><strong>Horizon 1.6 · Étude de conception</strong> <span class="description">Vérifiez l’interligne avant de l’appliquer au paragraphe.</span>
 <a href="/assets/study-writer.webp" class="study-zoom">Agrandir l’image<span class="sr"> · Vérifiez l’interligne avant de l’appliquer au paragraphe.</span></a></figcaption>
 </figure></div><div class="wrap studies"><div class="proof-view" role="group" aria-label="Test QEMU · Bureau et deux détails">
-<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Bureau</button><button type="button" class="btn soft" aria-pressed="false">Fichiers</button><button type="button" class="btn soft" aria-pressed="false">Calculatrice</button></div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="Test QEMU · Bureau et deux détails">
+<div class="proof-frames">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" loading="lazy">
 <figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Fichiers</strong> · Le dossier Documents est vide. En haut, vous pouvez créer ou rechercher un document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculatrice</strong> · La calculatrice reste à côté du document pendant que vous vérifiez un montant.</figcaption></figure>
 </div></div></div>
@@ -121,15 +113,8 @@
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-all">Une application ne voit votre adresse que si vous la collez</h2>
-<p>Vous avez copié votre adresse. <span class="needs">Appuyez sur une application pour l’y coller.</span></p></header>
-<div class="paste" id="paste">
-<p class="copied"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-loc"/></svg>4 allée des Tilleuls, Utrecht</p>
-<div role="group" aria-label="Coller dans une application">
-<button type="button" data-app="Fichiers" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-bestanden"/></svg><b>Fichiers</b><em>N’a rien vu</em></button>
-<button type="button" data-app="Tableur" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><b>Tableur</b><em>N’a rien vu</em></button>
-<button type="button" data-app="Diagnostic" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-mb-help"/></svg><b>Diagnostic</b><em>N’a rien vu</em></button></div></div>
+</header>
 <div class="under">
-<p class="res" role="status" id="paste-said">Aucune application n’a encore vu votre adresse.</p>
 <p class="label is">Fonctionne entre Fichiers et Calculatrice dans un ordinateur de test. Simulé ici avec d’autres applications</p>
 <details class="fold">
 <summary>Qu’est-ce qui est pareil dans chaque application ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
@@ -167,8 +152,8 @@
 <p>Installer des applications d’autres créateurs viendra plus tard. De même pour les fonctions d’un serveur à la maison (NAS). Le PC passe en premier.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Ensuite</p><a class="go1" href="/fr/docs/byuf/">
-<h2 id="h-next">Comment un fichier garde tout ensemble</h2><span>Un seul fichier pour le texte, les photos et de quoi les retrouver.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="year">Ensuite</p><a class="go1" href="/fr/docs/testing/">
+<h2 id="h-next">Tests et preuves</h2><span>Une capture montre ce qui était à l’écran. Comment vérifier qu’on peut réellement accomplir une tâche ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>En savoir plus</h3>
 <ul>
@@ -207,22 +192,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thème du site</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Système</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Clair</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Sombre</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Mouvement sur cette page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Réduit</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Aucun</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
@@ -262,7 +231,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

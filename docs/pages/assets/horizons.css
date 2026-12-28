@@ -1,9 +1,8 @@
 #horizons section {
-  display: grid;
-  gap: clamp(1.25rem, 4vw, 4rem);
-  align-items: start;
-  border-top: 1px solid var(--hair);
-  padding-block: clamp(2rem, 5vw, 5rem);
+  max-width: 46rem;
+  margin-inline: auto;
+  border-inline-start: 2px solid var(--hair);
+  padding: 1.5rem clamp(1rem, 3vw, 2.5rem);
   overflow-wrap: anywhere;
 }
 #horizons h3 {
@@ -12,114 +11,18 @@
   margin-block: .75rem 1rem;
   text-wrap: balance;
 }
-.horizon-sheet {
-  display: grid;
-  min-width: 0;
-  gap: 1rem;
-  padding: clamp(1rem, 3vw, 2.5rem);
-  background: var(--solid);
-  border: 1px solid var(--rim);
-  border-radius: 1rem;
-}
-.h-reference {
-  font-weight: 600;
-  border-bottom: 1px solid var(--hair);
-  padding-bottom: .75rem;
-}
-.horizon-sheet dt,
-.horizon-sheet figcaption,
-#h-mode {
-  color: var(--muted);
-  font-weight: 600;
-}
-.horizon-sheet dd,
-.horizon-sheet [data-report] {
-  font-size: 1.25rem;
-  line-height: 1.4;
-  margin: 0;
-}
-.horizon-sheet dt + dd {
-  margin-bottom: 1rem;
-}
-#h-wording {
-  padding-inline-start: .7rem;
-  border-inline-start: 3px solid var(--act);
-}
-.horizon-sheet .btn {
-  white-space: normal;
-  max-width: 100%;
-  min-height: 44px;
-}
-.horizon-sheet [aria-pressed="true"] {
-  outline: 2px solid var(--act);
-  outline-offset: 2px;
-}
-.horizon-sheet figure {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.h-values {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  margin-top: .75rem;
-  font-size: 1.5rem;
-}
-.horizon-sheet svg {
-  display: block;
-  width: 100%;
-  stroke: var(--act);
-  stroke-width: 1.5;
-  fill: none;
-}
-.horizon-sheet strong {
-  font-size: 1.5rem;
-}
-@media (min-width: 58em) {
-  #horizons section {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+#horizons p + p { margin-block-start: 1rem; }
+#horizons .year { color: var(--act); font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (animation-timeline: view()) {
+    #horizons section {
+      animation: reading-line linear both;
+      animation-timeline: view();
+      animation-range: entry 20% exit 80%;
+    }
+    @keyframes reading-line {
+      0%, 100% { border-inline-start-color: var(--hair); }
+      30%, 70% { border-inline-start-color: var(--act); }
+    }
   }
-}
-.horizon-sheet h4 {
-  font-size: 1.25rem;
-  line-height: 1.35;
-}
-#h-choice,
-#h-fare {
-  padding: .8rem 1rem;
-  border-inline-start: 3px solid var(--act);
-  background: var(--hair);
-  font-weight: 600;
-}
-.h-budget:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  min-height: 44px;
-}
-.h-budget input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  accent-color: var(--act);
-}
-
-#h-report:not([hidden]), #h-picker:not([hidden]), #h-question:not([hidden]) {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-#h-find {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  color: inherit;
-  background: var(--solid);
-  font: inherit;
-  border: 1px solid currentColor;
-  border-radius: .5rem;
-  padding-inline: .75rem;
-}
-#h-choice, #h-wording {
-  border-inline-start: 3px dashed var(--act);
-  padding-inline-start: 1rem;
 }

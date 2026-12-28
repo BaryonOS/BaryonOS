@@ -29,14 +29,13 @@
   <title>Tests und Nachweise · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Tests und Nachweise","item":"https://baryonos.org/de/docs/testing/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-testing">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/de/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -87,8 +86,7 @@
 <h2 id="example-2">Was belegt ein Bildschirmfoto?</h2>
 <p>Diese Aufnahme zeigt, dass die Testversion beide Fenster gleichzeitig anzeigen konnte. An einem Standbild lässt sich weder ablesen, wie schnell die Apps reagieren, noch was nach einem Stromausfall passiert. Um den Test zu wiederholen, brauchst du denselben Quellcodestand und dieselbe virtuelle Maschine. Der Test heißt <code>native-window-session-net</code>.</p>
 <div class="proof-view" role="group" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
-<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Schreibtisch</button><button type="button" class="btn soft" aria-pressed="false">Dateien</button><button type="button" class="btn soft" aria-pressed="false">Rechner</button></div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
+<div class="proof-frames">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
 <figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Dateien</strong> · Der Ordner Dokumente ist leer. Oben kannst du ein Dokument erstellen oder suchen.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rechner</strong> · Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.</figcaption></figure>
 </div></div>
@@ -121,9 +119,9 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Weiter</p>
-<a class="go1" href="/de/docs/workflow/">
-<h2 id="h-next">Entwicklungsablauf</h2>
-<span>Kannst du einen Fehler reproduzieren? Beschreibe die Schritte so, dass andere sie wiederholen können.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a class="go1" href="/de/docs/sources/">
+<h2 id="h-next">Quellen und Dokumentation</h2>
+<span>Prüfe immer, welche Version getestet wurde. Der Code kann sich seitdem geändert haben.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>Mehr dazu</h3>
 <ul>
@@ -158,22 +156,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Darstellung der Website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Hell</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dunkel</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Bewegung auf dieser Seite</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduziert</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Keine</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
@@ -213,7 +195,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

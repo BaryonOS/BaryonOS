@@ -1,56 +1,35 @@
-<!-- source: 46211af3 status: ai-verified -->
+<!-- source: 576c6222 status: ai-verified -->
 <header class="byuf-intro wrap">
 <h1 id="h1">Is mijn bestand nog heel?</h1>
 <p class="lead">Je verslag gaat open. Toch kan een deel van het bestand beschadigd zijn. Hoe spoor je dat op?</p>
-<p>Een bestandsformaat kan de onderdelen bij elkaar houden. Wat je ermee kunt doen, hangt af van het programma. Exporteer je de grafiek als afbeelding, dan ziet de ontvanger het resultaat. De getallen zijn in die afbeelding niet meer te bewerken. Bewaar dus ook het oorspronkelijke project.</p>
 </header>
-<section class="wrap story-grid" aria-labelledby="check-parts">
-<div><h2 id="check-parts">Drie delen van één verslag</h2><p>Dit vereenvoudigde voorbeeld laat zien waarom je een herstelpoging apart moet controleren. De letters staan voor stukken van een bestand. Hier wordt geen bestand hersteld.</p>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Hoe controleer je een hersteld verslag?</h2>
+<p>Vergelijk elk onderdeel met de gegevens die bij het opslaan zijn vastgelegd. Zo zie je welk deel is veranderd. Zonder een leesbare kopie of voldoende herstelgegevens kan de inhoud alsnog verloren gaan.</p>
+<p>Bij een herstelproef vergelijken we de herstelde inhoud byte voor byte met het origineel.</p>
 <div class="row"><a href="/docs/recovery/">Wat als herstel mislukt? [[i-fwd]]</a>
-<a href="/docs/testing/">Bewijs van een test [[i-fwd]]</a></div></div>
-<div class="budget-card" data-parts>
-<h3>Controleer elk deel</h3>
-<table><tbody>
-<tr><th scope="row">Origineel</th><td>A</td><td>B</td><td>C</td></tr>
-<tr><th scope="row">Bestand</th><td>A</td><td data-part>B</td><td>C</td></tr>
-<tr hidden><th scope="row">Kopie</th><td>A</td><td>B</td><td>C</td></tr>
-</tbody></table>
-<div class="row" hidden><button>Toon schade</button><button>Vergelijk kopie</button><button>Herstel voorbeeld</button></div>
-<p role="status" data-lost="Deel B is onleesbaar. Zonder voldoende herstelgegevens of een kopie kan het verloren zijn." data-whole="De kopie bevat alle delen. Bij een echte test vergelijk je de inhoud byte voor byte met het origineel.">Alle drie de delen komen overeen.</p>
-</div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
+<a href="/docs/testing/">Bewijs van een test [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
 <h2 id="h-who">Wat gaat er open, en voor wie?</h2>
-<p>In het bestand zitten drie enveloppen. Kies wie het opent.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Wie het bestand opent">
-<label><input type="radio" name="key" value="1" checked><span>Iemand anders</span></label>
-<label><input type="radio" name="key" value="2"><span>Zoeken</span></label>
-<label><input type="radio" name="key" value="3"><span>Een lijst met bestanden</span></label>
-<label><input type="radio" name="key" value="4"><span>Jij</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Een .byuf-bestand · 48 KB</span><span data-a="3 4">Strand opruimen</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Woorden om te zoeken</b><span class="veil">[[i-lock]]<span>op slot</span></span></li>
-<li class="e1">[[i-list]]<b>Naam en gegevens</b><span class="veil">[[i-lock]]<span>op slot</span></span></li>
-<li class="e2">[[i-doc]]<b>De tekst en de foto</b><span class="veil">[[i-lock]]<span>op slot</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Iemand anders ziet alleen het soort bestand, de grootte en wanneer het veranderde. Dat blijft altijd zichtbaar.</span><span data-a="2">Zoeken krijgt losse woorden, en vindt zo je verslag. De tekst zelf blijft dicht.</span><span data-a="3">De lijst toont naam, datum en grootte. Wat je schreef, blijft dicht.</span><span data-a="4">Met jouw sleutel gaat alles open.</span></p></div>
-<div class="under">
-<p class="label plan">De beveiliging is nog door niemand buiten het project nagekeken</p>
-<details class="fold">
-<summary>Waar houdt de bescherming op?[[i-plus]]</summary>
-<div>
+<p>In het ontwerp zijn de rechten op zoekwoorden, bestandsgegevens en inhoud gescheiden. Zo zou een zoekopdracht je verslag kunnen vinden zonder de tekst te openen.</p>
+<p>Iemand anders ziet alleen het soort bestand, de grootte en wanneer het veranderde. Dat blijft altijd zichtbaar.</p>
 <p>De huidige proef zoekt nog niet op deze manier.</p>
 <p>Wat je opvraagt, wordt gecontroleerd voordat je het ziet. Is ermee geknoeid, dan blijft het dicht.</p>
 <p>Tekst die je uit het bestand kopieert, zit niet meer op slot. Verwijder je een bestand, dan blijven versleutelde resten op de schijf staan tot de ruimte opnieuw wordt gebruikt.</p>
-<p>Een .byuf-bestand is nooit een programma: geen macro’s en geen code.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>Een .byuf-bestand is nooit een programma: geen macro’s en geen code.</p>
+<p class="label plan">De beveiliging is nog door niemand buiten het project nagekeken</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-why">Waarom een eigen soort bestand?</h2>
 <p>Eén bestand voor één ding. Zijn delen reizen mee, en zijn sloten ook. Eerdere versies bewaart het systeem ernaast.</p>
+<p>Een bestandsformaat kan de onderdelen bij elkaar houden. Wat je ermee kunt doen, hangt af van het programma. Exporteer je de grafiek als afbeelding, dan ziet de ontvanger het resultaat. De getallen zijn in die afbeelding niet meer te bewerken. Bewaar dus ook het oorspronkelijke project.</p>
 <p>Andere systemen kennen een nieuw soort bestand niet. Daarom hoort exporteren naar een gewoon soort erbij. Een gewoon bestand is beter voor een tekst die iedereen moet kunnen openen, of een foto voor een ander programma.</p></header></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Je oude bestanden blijven zoals ze zijn</h2></header>
@@ -68,4 +47,4 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Hierna</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">Hetzelfde, gemaakt voor één hand</h2><span>Wat gebeurt er met je werk als er iemand belt?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">Hetzelfde, gemaakt voor één hand</h2>[[i-fwd]]</a></div></section>

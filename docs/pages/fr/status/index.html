@@ -29,13 +29,12 @@
   <title>Où en est le projet · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
 </head>
 <body data-page="status">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Aller au contenu</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -52,55 +51,31 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-status">
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Puis-je déjà passer à Baryon OS ?</h1>
-<p class="lead">Baryon OS fonctionne dans une machine virtuelle de test. Aucune version destinée à un usage quotidien sur votre PC n’est encore disponible.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
-<div class="wrap">
-<header class="say mid">
+<header class="wrap app-intro">
+<h1 id="h1">Puis-je déjà passer à Baryon OS ?</h1>
+<p class="lead">Baryon OS fonctionne dans une machine virtuelle de test. Aucune version destinée à un usage quotidien sur votre PC n’est encore disponible.</p>
+<p>Conservez votre installation actuelle. Un essai virtuel réussi ne garantit pas que votre matériel fonctionnera.</p>
+<p><a href="/fr/docs/hardware/">Vérifier la configuration matérielle requise <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap"><div class="say">
 <h2 id="h-parts">Où en est chaque partie ?</h2>
-<p class="needs">Déplacez la lumière. Les parties arrivées jusque-là s’allument.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="Jusqu’où" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Conception</li>
-<li>Chez nous</li>
-<li>PC de test</li>
-<li>Vrai PC</li>
-<li>Personnes</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg><b>Le noyau</b><span>Démarre tout seul</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-versies"/></svg><b>Documents</b><span>Retrouver une version antérieure</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg><b>Après une panne</b><span>Un service redémarre de lui-même</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg><b>Bureau et fenêtres</b><span>Avec cinq applications simples</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-internet"/></svg><b>Réseau</b><span>Sans autorisation, une application n’y accède pas</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-adjust"/></svg><b>Paramètres</b><span>Ouvrir et modifier</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg><b>Installation</b><span>Seul le support d’instal­lation démarre</span></li>
-<li data-far="2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><b>Connexion</b><span>Pas encore possible</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg><b>Langues et clavier</b><span>24 langues et un clavier à l’écran</span></li>
-<li data-far="2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><b>L’IA sur votre propre appareil</b><span>Pas encore de version utile</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Montré dans un ordinateur de test : huit parties.</p>
-<details class="fold">
-<summary>Où s’arrête chaque partie ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
+<p>La capture du test sous QEMU montre Fichiers et Calculatrice ouverts ensemble. Dans la version de test, Fichiers peut ouvrir tous les documents et transmettre un tableau à Tableur. Tableur n’a alors accès qu’à ce tableau.</p>
+<p><a href="/fr/docs/testing/#example-2">Voir la capture du test <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
+<p>Lors d’un essai distinct dans une machine virtuelle, Baryon OS a été installé sur un disque virtuel vide et a démarré sans le support d’installation.</p>
+<p>Dans une version de test avec une puce de sécurité virtuelle, nous avons pu créer un compte, nous reconnecter et rouvrir le travail enregistré.</p>
+<div id="parts7">
 <p><b>Le noyau.</b> Les parties prouvées ne forment pas encore un seul système complet.</p>
 <p><b>Documents.</b> Vous enregistrez encore vous-même. Le texte non enregistré peut être perdu lors d’une coupure de courant.</p>
 <p><b>Après une panne.</b> Un service réseau défaillant est remplacé, un nombre limité de fois. La récupération complète qu’exige une version publiée reste à faire.</p>
 <p><b>Bureau et fenêtres.</b> La nouvelle conception n’y est pas encore.</p>
 <p><b>Réseau.</b> Cela a été montré dans une version de test. Les fenêtres qui vous demandent une autorisation n’existent que dans des essais.</p>
 <p><b>Paramètres.</b> Il n’est pas entièrement démontré qu’ils sont conservés après un redémarrage.</p>
-<p><b>Installation.</b> Une version antérieure a été copiée sur un disque vide et a démarré à partir de celui-ci. Avec la version actuelle, le support d’installation démarre aussi sur un ordinateur virtuel que le système ne connaît pas encore, mais le système installé ne démarre pas encore. Cet ordinateur doit avoir une puce de sécurité (TPM). Rien n’a été installé sur un vrai ordinateur.</p>
-<p><b>Connexion.</b> Il y a des écrans, un service et du code pour une puce de sécurité. Ces éléments ne fonctionnent pas encore ensemble.</p>
 <p><b>Langues et clavier.</b> Cela a été essayé en partie dans un ordinateur de test. Personne n’a relu les traductions.</p>
-<p><b>L’IA sur votre propre appareil.</b> Un petit test de calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<p><b>L’IA sur votre propre appareil.</b> Un petit test de calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</p>
+</div>
+</div></div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-left">Que manque-t-il encore pour un usage quotidien ?</h2>
@@ -129,26 +104,6 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Tout ce qu’une version publiée doit réussir</a></li>
 <li><a href="/fr/docs/progress/">Feuille de route et preuves</a></li>
 <li><a href="/fr/docs/testing/">Comment nous testons</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"Conçu",
-"Montré, au moins en partie, sur notre propre ordinateur",
-"Montré dans un ordinateur de test",
-"Montré sur un vrai PC",
-"Essayé avec des personnes"
-],
-"names": [
-"Conception",
-"Chez nous",
-"PC de test",
-"Vrai PC",
-"Personnes"
-],
-"all": "{x} : les dix parties.",
-"some": "{x} : {n} parties.",
-"none": "{x} : rien pour l’instant.",
-"eight": "huit"
-}</script>
 </main>
 <footer class="wrap">
 <div class="footer-map">
@@ -173,22 +128,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thème du site</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Système</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Clair</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Sombre</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Mouvement sur cette page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Réduit</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Aucun</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
@@ -228,7 +167,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

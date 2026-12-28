@@ -1,56 +1,35 @@
-<!-- source: 46211af3 status: ai-verified -->
+<!-- source: 576c6222 status: ai-verified -->
 <header class="byuf-intro wrap">
 <h1 id="h1">Ist meine Datei noch intakt?</h1>
 <p class="lead">Dein Bericht lässt sich öffnen. Trotzdem könnte ein Teil der Datei beschädigt sein. Wie lässt sich das erkennen?</p>
-<p>Ein Dateiformat kann die Bestandteile zusammenhalten. Was du bearbeiten kannst, hängt vom Programm ab. Exportierst du das Diagramm als Bild, sieht der Empfänger das Ergebnis, kann aber die Zahlen im Bild nicht bearbeiten. Bewahre deshalb auch das ursprüngliche Projekt auf.</p>
 </header>
-<section class="wrap story-grid" aria-labelledby="check-parts">
-<div><h2 id="check-parts">Drei Teile eines Berichts</h2><p>Dieses vereinfachte Beispiel zeigt, warum du eine Wiederherstellung gesondert prüfen musst. Die Buchstaben stehen für Teile einer Datei. Hier wird keine Datei wiederhergestellt.</p>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Wie prüfst du einen wiederhergestellten Bericht?</h2>
+<p>Vergleiche jeden Teil mit den beim Speichern erfassten Daten. So erkennst du, welcher Teil sich geändert hat. Ohne eine lesbare Kopie oder genügend Wiederherstellungsdaten kann der Inhalt trotzdem verloren gehen.</p>
+<p>Bei einem Wiederherstellungstest vergleichen wir den wiederhergestellten Inhalt Byte für Byte mit dem Original.</p>
 <div class="row"><a href="/docs/recovery/">Was, wenn die Wiederherstellung scheitert? [[i-fwd]]</a>
-<a href="/docs/testing/">Testnachweise [[i-fwd]]</a></div></div>
-<div class="budget-card" data-parts>
-<h3>Jeden Teil prüfen</h3>
-<table><tbody>
-<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
-<tr><th scope="row">Datei</th><td>A</td><td data-part>B</td><td>C</td></tr>
-<tr hidden><th scope="row">Kopie</th><td>A</td><td>B</td><td>C</td></tr>
-</tbody></table>
-<div class="row" hidden><button>Schaden zeigen</button><button>Kopie vergleichen</button><button>Beispiel zurücksetzen</button></div>
-<p role="status" data-lost="Teil B ist unlesbar. Ohne ausreichende Wiederherstellungsdaten oder eine Kopie kann er verloren sein." data-whole="Die Kopie enthält alle Teile. Bei einem echten Test vergleichst du den Inhalt Byte für Byte mit dem Original.">Alle drei Teile stimmen überein.</p>
-</div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
+<a href="/docs/testing/">Testnachweise [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
 <h2 id="h-who">Was öffnet sich, und für wen?</h2>
-<p>In der Datei stecken drei Umschläge. Wähle, wer sie öffnet.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Wer die Datei öffnet">
-<label><input type="radio" name="key" value="1" checked><span>Jemand anderes</span></label>
-<label><input type="radio" name="key" value="2"><span>Die Suche</span></label>
-<label><input type="radio" name="key" value="3"><span>Eine Dateiliste</span></label>
-<label><input type="radio" name="key" value="4"><span>Du</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Eine .byuf-Datei · 48 KB</span><span data-a="3 4">Strand aufräumen</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Wörter für die Suche</b><span class="veil">[[i-lock]]<span>verschlossen</span></span></li>
-<li class="e1">[[i-list]]<b>Name und Eigenschaften</b><span class="veil">[[i-lock]]<span>verschlossen</span></span></li>
-<li class="e2">[[i-doc]]<b>Der Text und das Foto</b><span class="veil">[[i-lock]]<span>verschlossen</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Jemand anderes sieht nur, was für eine Datei es ist, wie groß sie ist und wann sie geändert wurde. Das bleibt immer sichtbar.</span><span data-a="2">Die Suche bekommt einzelne Wörter und findet so deinen Bericht. Der Text selbst bleibt zu.</span><span data-a="3">Die Liste zeigt Name, Datum und Größe. Was du geschrieben hast, bleibt zu.</span><span data-a="4">Mit deinem Schlüssel öffnet sich alles.</span></p></div>
-<div class="under">
-<p class="label plan">Außerhalb des Projekts hat noch niemand die Sicherheit geprüft</p>
-<details class="fold">
-<summary>Wo hört der Schutz auf?[[i-plus]]</summary>
-<div>
+<p>Der Entwurf trennt den Zugriff auf Suchbegriffe, Dateiangaben und Inhalte. So könnte die Suche deinen Bericht finden, ohne den Text zu öffnen.</p>
+<p>Jemand anderes sieht nur, was für eine Datei es ist, wie groß sie ist und wann sie geändert wurde. Das bleibt immer sichtbar.</p>
 <p>Der aktuelle Test sucht noch nicht auf diese Weise.</p>
 <p>Was du anforderst, wird geprüft, bevor es angezeigt wird. Wurde es manipuliert, bleibt es zu.</p>
 <p>Text, den du aus der Datei kopierst, ist nicht mehr verschlossen. Nach dem Löschen einer Datei bleiben verschlüsselte Reste auf dem Datenträger, bis der Platz wieder verwendet wird.</p>
-<p>Eine .byuf-Datei ist nie ein Programm: keine Makros und kein Code.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>Eine .byuf-Datei ist nie ein Programm: keine Makros und kein Code.</p>
+<p class="label plan">Außerhalb des Projekts hat noch niemand die Sicherheit geprüft</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-why">Warum ein eigenes Dateiformat?</h2>
 <p>Eine Datei für eine Sache. Ihre Teile reisen mit, ihre Schlösser auch. Das System bewahrt frühere Versionen daneben auf.</p>
+<p>Ein Dateiformat kann die Bestandteile zusammenhalten. Was du bearbeiten kannst, hängt vom Programm ab. Exportierst du das Diagramm als Bild, sieht der Empfänger das Ergebnis, kann aber die Zahlen im Bild nicht bearbeiten. Bewahre deshalb auch das ursprüngliche Projekt auf.</p>
 <p>Andere Systeme kennen ein neues Dateiformat nicht. Darum gehört der Export in ein gewöhnliches Format dazu. Eine gewöhnliche Datei ist besser für einen Text, den alle öffnen können müssen, oder ein Foto für ein anderes Programm.</p></header></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Deine alten Dateien bleiben, wie sie sind</h2></header>
@@ -68,4 +47,4 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Weiter</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">Dasselbe, für eine Hand gemacht</h2><span>Was passiert mit deiner Arbeit, wenn jemand anruft?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">Dasselbe, für eine Hand gemacht</h2>[[i-fwd]]</a></div></section>

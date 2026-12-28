@@ -98,17 +98,3 @@
     width: 100%;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .assistant-panel blockquote,
-    .assistant-check {
-      animation: assistant-arrival linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 100%;
-    }
-    @keyframes assistant-arrival {
-      from { transform: translateY(12px); }
-      to { transform: translateY(0); }
-    }
-  }
-}

@@ -23,13 +23,12 @@
   <title>$title</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
 $structured</head>
 <body data-page="$page">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">${nav.skip_link}</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="$home_url"$at_home><span class="mark">[[mk]]<i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -69,22 +68,6 @@ $body
 <a href="https://github.com/BaryonOS/BaryonOS">${footer.source}</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">${footer.licensing}</a>
 <button type="button" class="all" popovertarget="pages">[[i-list]]${nav.pages}</button></div>
-<fieldset id="site-theme" hidden>
-<legend>${theme.label}</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>${theme.system}</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">${theme.light}</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">${theme.dark}</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>${horizons.movement}</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">${horizons.normal}</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>${horizons.reduced}</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">${horizons.motionless}</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>${footer.site.title}</h3><p class="quiet">${footer.site.text}</p></div>$translation_note
 </div>

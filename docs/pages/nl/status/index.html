@@ -29,13 +29,12 @@
   <title>Hoe ver het is · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
 </head>
 <body data-page="status">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Naar de inhoud</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/nl/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -52,55 +51,31 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-status">
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Kan ik al overstappen?</h1>
-<p class="lead">Baryon OS draait in een virtuele testcomputer. Er is nog geen versie beschikbaar voor dagelijks gebruik op je pc.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
-<div class="wrap">
-<header class="say mid">
+<header class="wrap app-intro">
+<h1 id="h1">Kan ik al overstappen?</h1>
+<p class="lead">Baryon OS draait in een virtuele testcomputer. Er is nog geen versie beschikbaar voor dagelijks gebruik op je pc.</p>
+<p>Bewaar je huidige installatie. Een geslaagde virtuele proef zegt nog niet of jouw apparatuur werkt.</p>
+<p><a href="/nl/docs/hardware/">Controleer de hardwarevereisten <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap"><div class="say">
 <h2 id="h-parts">Hoe ver is elk onderdeel?</h2>
-<p class="needs">Schuif het licht. Onderdelen die zo ver zijn, lichten op.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="Hoe ver" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Ontwerp</li>
-<li>Bij ons</li>
-<li>Testcomputer</li>
-<li>Echte pc</li>
-<li>Mensen</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg><b>De kern</b><span>Start zelf op</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-versies"/></svg><b>Documenten</b><span>Een eerdere versie terughalen</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-undo"/></svg><b>Na een storing</b><span>Een dienst start vanzelf opnieuw</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-window"/></svg><b>Bureaublad en vensters</b><span>Met vijf eenvoudige apps</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-internet"/></svg><b>Netwerk</b><span>Een app zonder toestemming komt er niet op</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-adjust"/></svg><b>Instellingen</b><span>Openen en wijzigen</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-download"/></svg><b>Installeren</b><span>Alleen het installatie­medium start</span></li>
-<li data-far="2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><b>Aanmelden</b><span>Kan nog niet</span></li>
-<li data-far="3" data-lit><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg><b>Talen en toetsenbord</b><span>24 talen, en een toetsenbord op het scherm</span></li>
-<li data-far="2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-assistent"/></svg><b>AI op je eigen apparaat</b><span>Nog geen bruikbare versie</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Acht onderdelen zijn in een testcomputer te zien.</p>
-<details class="fold">
-<summary>Waar houdt elk onderdeel op?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
+<p>De testopname uit QEMU toont Bestanden en Rekenmachine naast elkaar. In de testversie kan Bestanden alle documenten openen en één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.</p>
+<p><a href="/nl/docs/testing/#example-2">Bekijk de testopname <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
+<p>Bij een afzonderlijke proef in een virtuele machine is Baryon OS op een lege virtuele schijf geïnstalleerd en zonder installatiemedium gestart.</p>
+<p>In een testversie met een virtuele beveiligingschip konden we een account maken, opnieuw aanmelden en bewaard werk heropenen.</p>
+<div id="parts7">
 <p><b>De kern.</b> De bewezen delen vormen samen nog niet één compleet systeem.</p>
 <p><b>Documenten.</b> Je bewaart nog zelf. Tekst die je niet bewaarde, kan na stroomuitval weg zijn.</p>
 <p><b>Na een storing.</b> Een uitgevallen netwerkdienst wordt vervangen, met een grens aan hoe vaak. Volledig herstel, zoals een release dat nodig heeft, staat nog open.</p>
 <p><b>Bureaublad en vensters.</b> Het nieuwe ontwerp zit er nog niet in.</p>
 <p><b>Netwerk.</b> Dit is getoond in een testversie. Vensters die jou om toestemming vragen, zijn er alleen in proeven.</p>
 <p><b>Instellingen.</b> Of ze bewaard blijven na opnieuw starten, is nog niet volledig aangetoond.</p>
-<p><b>Installeren.</b> Een eerdere versie werd naar een lege schijf gekopieerd en startte daarvan op. Met de huidige versie start het installatiemedium ook op een virtuele computer die nieuw is voor het systeem, maar het geïnstalleerde systeem start nog niet. Die computer heeft een beveiligingschip (TPM) nodig. Op een echte computer is nog niets geïnstalleerd.</p>
-<p><b>Aanmelden.</b> Er zijn schermen, een dienst en code voor een beveiligingschip. De onderdelen werken nog niet samen.</p>
 <p><b>Talen en toetsenbord.</b> Deels geprobeerd in een testcomputer. Geen mens heeft de vertalingen nagekeken.</p>
-<p><b>AI op je eigen apparaat.</b> In een testversie draaide een kleine rekentest. Er draait nog geen echt model in het systeem.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<p><b>AI op je eigen apparaat.</b> In een testversie draaide een kleine rekentest. Er draait nog geen echt model in het systeem.</p>
+</div>
+</div></div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-left">Wat is er nog nodig voor dagelijks gebruik?</h2>
@@ -129,26 +104,6 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Alles wat een release moet doorstaan</a></li>
 <li><a href="/nl/docs/progress/">Roadmap en bewijs</a></li>
 <li><a href="/nl/docs/testing/">Hoe we testen</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"ontworpen",
-"in elk geval deels op onze eigen computer te zien",
-"in een testcomputer te zien",
-"op een echte pc te zien",
-"met mensen geprobeerd"
-],
-"names": [
-"Ontwerp",
-"Bij ons",
-"Testcomputer",
-"Echte pc",
-"Mensen"
-],
-"all": "Alle tien onderdelen zijn {x}.",
-"some": "{n} onderdelen zijn {x}.",
-"none": "Nog niets is {x}.",
-"eight": "Acht"
-}</script>
 </main>
 <footer class="wrap">
 <div class="footer-map">
@@ -173,22 +128,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thema van de website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Systeem</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Licht</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Donker</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Beweging op deze pagina</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normaal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Verminderd</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Geen</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
@@ -228,7 +167,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

@@ -29,15 +29,13 @@
   <title>Applications et autorisations · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
-  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Applications et autorisations","item":"https://baryonos.org/fr/docs/apps/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-apps">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Aller au contenu</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -55,40 +53,10 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
-<div class="wrap study-opening"><div>
+<div class="wrap">
 <h1 id="h1">Quel tableau l’application peut-elle lire ?</h1>
-<p class="lead">Dans la version de test, le gestionnaire de fichiers peut transmettre un seul tableau au tableur. Le tableur n’a alors accès qu’à ce tableau.</p><h2>Voici comment nous comptons vous le demander</h2>
-<p>Baryon OS vous demandera de choisir un seul document pour l’application. Vous pourrez refuser immédiatement. Si vous préférez décider plus tard, seule la demande sera conservée.</p><p><strong>Maquette avec des fichiers fictifs. Votre ordinateur ne partage rien ici.</strong></p>
-</div><div id="horizons"><div class="horizon-sheet">
-<h3 id="h-ask" tabindex="-1">Tableur peut-il lire ce tableau ?</h3>
-<div data-controls hidden id="h-question">
-<p id="h-wait" tabindex="-1">Une seconde pour réfléchir. Vous pouvez refuser ou reporter la décision immédiatement.</p>
-<div id="h-picker" hidden>
-<label for="h-find">Rechercher dans les deux tableaux d’exemple</label>
-<input id="h-find" type="search" autocomplete="off">
-<div class="row">
-<button type="button" class="btn soft" id="h-times">Temps de trajet</button>
-<button type="button" class="btn soft" id="h-budget">Budget de déplacement</button>
+<p class="lead">Dans la version de test, le gestionnaire de fichiers peut transmettre un seul tableau au tableur. Le tableur n’a alors accès qu’à ce tableau.</p><p>Baryon OS vous demandera de choisir un seul document pour l’application. Vous pourrez refuser immédiatement. Si vous préférez décider plus tard, seule la demande sera conservée.</p>
 </div>
-<p role="status" id="h-empty" hidden>Aucun tableau trouvé</p>
-</div>
-<p id="h-choice" aria-live="polite">Budget de déplacement</p>
-<div class="row" id="h-options">
-<button type="button" class="btn" id="h-confirm">Autoriser la lecture</button>
-<button type="button" class="btn soft" id="h-other">Choisir un autre tableau</button>
-<button type="button" class="btn soft" id="h-deny">Aucun tableau</button>
-<button type="button" class="btn soft" id="h-later">Plus tard</button>
-</div>
-</div>
-<p role="status" id="h-right" data-read="Accès en lecture à" data-held="Seul le rappel reste. Ouvrez-le pour revoir la question.">Aucun accès</p>
-<div class="row" data-controls hidden>
-<button type="button" class="btn soft" id="h-revoke" hidden>Retirer l’accès</button>
-<button type="button" class="btn soft" id="h-return" hidden>Ouvrir le rappel</button>
-<button type="button" class="btn soft" id="h-reset" hidden>Recommencer</button>
-</div>
-<p>« Aucun tableau » et « Plus tard » ne donnent aucun accès. Le retrait empêche toute nouvelle lecture sans effacer ce que l’application a déjà vu.</p>
-</div>
-</div></div>
 </section><div class="wrap">
 <p class="why"><b>Pourquoi c’est important.</b> Beaucoup de gens installent une application sans savoir ce qu’elle peut voir. Ici, cela doit être un choix distinct.</p>
 <details class="fold inpage">
@@ -148,9 +116,9 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Ensuite</p>
-<a class="go1" href="/fr/docs/haven/">
-<h2 id="h-next">Boutique d’applications Haven</h2>
-<span>Imaginez que vous installiez une application. Quels fichiers devrait-elle pouvoir ouvrir ?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a class="go1" href="/fr/docs/architecture/">
+<h2 id="h-next">Architecture du système</h2>
+<span>Suivez une demande de l’application pour voir à quel moment le noyau, au cœur de Baryon OS, doit contrôler l’accès.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>En savoir plus</h3>
 <ul>
@@ -186,22 +154,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Thème du site</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Système</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Clair</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Sombre</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Mouvement sur cette page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Réduit</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Aucun</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
@@ -241,8 +193,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=bdb54bf1" defer></script>
 </body>
 </html>

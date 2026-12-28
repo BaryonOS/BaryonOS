@@ -1,56 +1,35 @@
-<!-- source: 46211af3 status: ai-verified -->
+<!-- source: 576c6222 status: ai-verified -->
 <header class="byuf-intro wrap">
 <h1 id="h1">¿Sigue intacto mi archivo?</h1>
 <p class="lead">El informe se abre, pero parte del archivo podría estar dañada. ¿Cómo puedes detectarlo?</p>
-<p>Un formato puede reunir los distintos elementos. El programa determina qué puedes modificar. Si exportas el gráfico como imagen, quien lo recibe ve el resultado, pero no puede editar los datos a partir de esa imagen. Conserva el proyecto original para futuros cambios.</p>
 </header>
-<section class="wrap story-grid" aria-labelledby="check-parts">
-<div><h2 id="check-parts">Tres partes de un informe</h2><p>Este ejemplo simplificado muestra por qué hay que comprobar por separado el resultado de una recuperación. Las letras representan partes de un archivo. Aquí no se recupera ningún archivo real.</p>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">¿Cómo compruebas un informe recuperado?</h2>
+<p>Compara cada parte con los datos registrados al guardar. Así sabrás qué parte ha cambiado. Sin una copia legible o suficientes datos de recuperación, podrías perder el contenido.</p>
+<p>En una prueba de recuperación, comparamos el contenido recuperado con el original byte a byte.</p>
 <div class="row"><a href="/docs/recovery/">¿Y si falla la recuperación? [[i-fwd]]</a>
-<a href="/docs/testing/">Resultados de una prueba [[i-fwd]]</a></div></div>
-<div class="budget-card" data-parts>
-<h3>Comprobar cada parte</h3>
-<table><tbody>
-<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
-<tr><th scope="row">Archivo</th><td>A</td><td data-part>B</td><td>C</td></tr>
-<tr hidden><th scope="row">Copia</th><td>A</td><td>B</td><td>C</td></tr>
-</tbody></table>
-<div class="row" hidden><button>Mostrar daños</button><button>Comparar copia</button><button>Reiniciar ejemplo</button></div>
-<p role="status" data-lost="La parte B es ilegible. Sin suficientes datos de recuperación o una copia, podría perderse." data-whole="La copia contiene todas las partes. En una prueba real, compara el contenido byte a byte con el original.">Las tres partes coinciden.</p>
-</div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
+<a href="/docs/testing/">Resultados de una prueba [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
 <h2 id="h-who">¿Qué se abre y para quién?</h2>
-<p>En el archivo hay tres sobres. Elige quién lo abre.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Quién abre el archivo">
-<label><input type="radio" name="key" value="1" checked><span>Otra persona</span></label>
-<label><input type="radio" name="key" value="2"><span>La búsqueda</span></label>
-<label><input type="radio" name="key" value="3"><span>Una lista de archivos</span></label>
-<label><input type="radio" name="key" value="4"><span>Tú</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Un archivo .byuf · 48 KB</span><span data-a="3 4">Limpieza de la playa</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Palabras para buscar</b><span class="veil">[[i-lock]]<span>bajo llave</span></span></li>
-<li class="e1">[[i-list]]<b>Nombre y detalles</b><span class="veil">[[i-lock]]<span>bajo llave</span></span></li>
-<li class="e2">[[i-doc]]<b>El texto y la foto</b><span class="veil">[[i-lock]]<span>bajo llave</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Otra persona solo ve el tipo de archivo, su tamaño y cuándo cambió. Eso siempre queda visible.</span><span data-a="2">La búsqueda recibe palabras sueltas y así encuentra tu informe. El texto en sí sigue cerrado.</span><span data-a="3">La lista muestra el nombre, la fecha y el tamaño. Lo que escribiste sigue cerrado.</span><span data-a="4">Con tu llave se abre todo.</span></p></div>
-<div class="under">
-<p class="label plan">Nadie ajeno al proyecto ha comprobado todavía la seguridad</p>
-<details class="fold">
-<summary>¿Dónde termina la protección?[[i-plus]]</summary>
-<div>
+<p>El diseño separa los permisos de acceso a los términos de búsqueda, los datos del archivo y el contenido. Así, una búsqueda podría encontrar tu informe sin abrir el texto.</p>
+<p>Otra persona solo ve el tipo de archivo, su tamaño y cuándo cambió. Eso siempre queda visible.</p>
 <p>La prueba actual todavía no busca de esta manera.</p>
 <p>Lo que pides se comprueba antes de mostrarse. Si alguien lo ha manipulado, sigue cerrado.</p>
 <p>El texto que copias fuera del archivo ya no está bajo llave. Después de eliminar un archivo, quedan restos cifrados en el disco hasta que ese espacio se vuelve a usar.</p>
-<p>Un archivo .byuf nunca es un programa: ni macros ni código.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>Un archivo .byuf nunca es un programa: ni macros ni código.</p>
+<p class="label plan">Nadie ajeno al proyecto ha comprobado todavía la seguridad</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-why">¿Por qué un formato de archivo propio?</h2>
 <p>Un solo archivo para cada cosa. Sus partes viajan con él, y sus cerraduras también. El sistema conserva al lado las versiones anteriores.</p>
+<p>Un formato puede reunir los distintos elementos. El programa determina qué puedes modificar. Si exportas el gráfico como imagen, quien lo recibe ve el resultado, pero no puede editar los datos a partir de esa imagen. Conserva el proyecto original para futuros cambios.</p>
 <p>Otros sistemas no conocen un formato de archivo nuevo, así que exportar a un formato corriente está incluido. Un archivo corriente es mejor para un texto que todo el mundo tiene que poder abrir o una foto para otro programa.</p></header></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Tus archivos antiguos se quedan como están</h2></header>
@@ -68,4 +47,4 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">A continuación</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">Lo mismo, hecho para una mano</h2><span>¿Qué pasa con tu trabajo cuando llama alguien?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">Lo mismo, hecho para una mano</h2>[[i-fwd]]</a></div></section>

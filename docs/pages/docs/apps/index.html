@@ -29,15 +29,13 @@
   <title>Apps and permissions · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
-  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Apps and permissions","item":"https://baryonos.org/docs/apps/"}]}</script>
 </head>
 <body data-page="docs-apps">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Skip to content</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -55,40 +53,10 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
-<div class="wrap study-opening"><div>
+<div class="wrap">
 <h1 id="h1">Which table can the app read?</h1>
-<p class="lead">In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table.</p><h2>How we plan to ask</h2>
-<p>We plan for Baryon OS to ask you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.</p><p><strong>Design example with fictional files. Your computer shares nothing here.</strong></p>
-</div><div id="horizons"><div class="horizon-sheet">
-<h3 id="h-ask" tabindex="-1">May Spreadsheets read this table?</h3>
-<div data-controls hidden id="h-question">
-<p id="h-wait" tabindex="-1">Take a second to decide. You can decline or postpone immediately.</p>
-<div id="h-picker" hidden>
-<label for="h-find">Search the two example tables</label>
-<input id="h-find" type="search" autocomplete="off">
-<div class="row">
-<button type="button" class="btn soft" id="h-times">Travel times</button>
-<button type="button" class="btn soft" id="h-budget">Travel budget</button>
+<p class="lead">In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table.</p><p>We plan for Baryon OS to ask you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.</p>
 </div>
-<p role="status" id="h-empty" hidden>No matching table</p>
-</div>
-<p id="h-choice" aria-live="polite">Travel budget</p>
-<div class="row" id="h-options">
-<button type="button" class="btn" id="h-confirm">Allow reading</button>
-<button type="button" class="btn soft" id="h-other">Choose another table</button>
-<button type="button" class="btn soft" id="h-deny">No table</button>
-<button type="button" class="btn soft" id="h-later">Later</button>
-</div>
-</div>
-<p role="status" id="h-right" data-read="Read access to" data-held="Only a reminder remains. Opening it asks again.">No access</p>
-<div class="row" data-controls hidden>
-<button type="button" class="btn soft" id="h-revoke" hidden>Revoke access</button>
-<button type="button" class="btn soft" id="h-return" hidden>Open reminder</button>
-<button type="button" class="btn soft" id="h-reset" hidden>Start again</button>
-</div>
-<p>“No table” and “Later” grant no access. Revoking access stops further reading. It cannot erase what the app has already seen.</p>
-</div>
-</div></div>
 </section><div class="wrap">
 <p class="why"><b>Why it matters.</b> Many people install an app without knowing what it can see. Here that should be a separate choice.</p>
 <details class="fold inpage">
@@ -148,9 +116,9 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Next</p>
-<a class="go1" href="/docs/haven/">
-<h2 id="h-next">Haven app store</h2>
-<span>Suppose you install an app. Which files should it be allowed to open?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<a class="go1" href="/docs/architecture/">
+<h2 id="h-next">System architecture</h2>
+<span>Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
 <div class="onward">
 <h3>More about this</h3>
 <ul>
@@ -186,22 +154,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Website theme</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Light</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dark</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Motion on this page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduced</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">None</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
@@ -241,8 +193,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=bdb54bf1" defer></script>
 </body>
 </html>

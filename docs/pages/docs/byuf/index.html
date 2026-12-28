@@ -29,7 +29,7 @@
   <title>Files and .byuf · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <link rel="stylesheet" href="/assets/project.css?v=5237c7af">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Files and .byuf","item":"https://baryonos.org/docs/byuf/"}]}</script>
 </head>
@@ -37,7 +37,6 @@
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Skip to content</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -57,127 +56,22 @@
 <header class="byuf-intro wrap">
 <h1 id="h1">Is my file intact?</h1>
 <p class="lead">Your report opens, yet part of the file could still be damaged. How can you tell?</p>
-<p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
 </header>
-<section class="wrap story-grid" aria-labelledby="check-parts">
-<div><h2 id="check-parts">Three parts of one report</h2><p>This simplified example shows why you need to check a recovery attempt separately. The letters stand for parts of a file. No real file is restored here.</p>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">How do you check a restored report?</h2>
+<p>Check each part against the information recorded when you saved it. Detecting damage tells you which part changed. You may still lose the content without a readable copy or enough recovery data.</p>
+<p>In a recovery test, we compare the restored contents with the original byte by byte.</p>
 <div class="row"><a href="/docs/recovery/">What if recovery fails? <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
-<a href="/docs/testing/">Test evidence <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></div>
-<div class="budget-card" data-parts>
-<h3>Check each part</h3>
-<table><tbody>
-<tr><th scope="row">Original</th><td>A</td><td>B</td><td>C</td></tr>
-<tr><th scope="row">File</th><td>A</td><td data-part>B</td><td>C</td></tr>
-<tr hidden><th scope="row">Copy</th><td>A</td><td>B</td><td>C</td></tr>
-</tbody></table>
-<div class="row" hidden><button>Show damage</button><button>Compare copy</button><button>Reset example</button></div>
-<p role="status" data-lost="Part B is unreadable. Without enough recovery data or a copy, it may be lost." data-whole="The copy contains all the parts. In a real test, compare the contents byte by byte with the original.">All three parts match.</p>
-</div></section>
+<a href="/docs/testing/">Test evidence <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
+</div></div></section>
 <section id="project" class="chap" aria-labelledby="project-title">
 <div class="wrap">
 <header class="say mid">
-<p class="label plan">Interactive design proposal</p>
 <h2 id="project-title">One report, one project</h2>
-<p>Write a report, count what you found on the beach and present the results. Why open a different app for each step?</p>
-<p>This example uses fictional data. Nothing is sent or saved to disk. Reloading clears your changes.</p>
 </header>
 <div class="project-panel">
 <p>In a separate Baryon OS test image, Files can save protected text and restore an earlier version with permission. The combined editor below is a website example. Bringing these tools together in the everyday desktop is still a goal.</p>
-<div class="project-work">
-<article id="project-preview" aria-labelledby="project-name">
-<h3 id="project-name" data-name="Beach clean-up" data-results="Results">Beach clean-up</h3>
-<p id="project-opening-text">We cleaned the beach beside the dunes.</p>
-<p id="project-sentence-text" translate="no" hidden></p>
-<div id="project-photo" hidden><img id="project-picture" src="/assets/foto-5.webp" width="420" height="280" alt="A dune by the sea" loading="lazy"></div>
-<table id="project-counts">
-<tbody>
-<tr><th scope="row">Bottles</th><td id="project-count-a">4</td></tr>
-<tr><th scope="row">Plastic bags</th><td id="project-count-b">3</td></tr>
-<tr><th scope="row">Total items</th><td id="project-total">7</td></tr>
-</tbody>
-</table>
-<div id="project-chart-view" aria-hidden="true">
-<span>Bottles</span><meter min="0" max="10" value="4"></meter>
-<span>Plastic bags</span><meter min="0" max="10" value="3"></meter>
-</div>
-<p id="project-empty" hidden>Add a count in the table or a photo to illustrate the results.</p>
-<p id="project-closing-text">We found litter along the path.</p>
-<div id="project-audio-view" hidden>
-<p>Clip length in seconds · <span id="project-duration"></span></p>
-<p>Volume (%) · <span id="project-volume"></span></p>
-<button type="button" class="btn" id="project-play" aria-pressed="false" data-play="Play the clip" data-stop="Stop playback" data-unavailable="Sound playback is unavailable here.">Play the clip</button>
-</div>
-</article>
-<div id="project-controls" hidden>
-<fieldset id="project-tools">
-<legend>Choose a tool</legend>
-<div>
-<label><input type="radio" name="project-tool" autocomplete="off" value="text"><span>Write</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="table" checked><span>Table and chart</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="image"><span>Photo</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="audio"><span>Sound</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="slides"><span>Presentation</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="history"><span>Versions</span></label>
-<label><input type="radio" name="project-tool" autocomplete="off" value="share"><span>Sharing</span></label>
-</div>
-</fieldset>
-<div data-editor="text" hidden>
-<label>Opening sentence
-<textarea id="project-opening" rows="2" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no" placeholder="At low tide we searched the shore for litter.">We cleaned the beach beside the dunes.</textarea></label>
-<label>Add a sentence using made-up details only. Do not enter personal information.
-<textarea id="project-sentence" rows="3" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no"></textarea></label>
-<label>Conclusion
-<textarea id="project-closing" rows="2" maxlength="160" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" translate="no" placeholder="We need another bin near the dunes.">We found litter along the path.</textarea></label>
-</div>
-<div data-editor="table">
-<label><input id="project-table" type="checkbox" checked autocomplete="off">Add the count to the report</label>
-<div class="project-pair">
-<label>Bottles<input type="number" id="project-bottles" inputmode="numeric" min="1" max="10" value="4" required autocomplete="off"></label>
-<label>Plastic bags<input type="number" id="project-bags" inputmode="numeric" min="1" max="10" value="3" required autocomplete="off"></label>
-</div>
-<output id="project-sum" for="project-bottles project-bags"></output>
-<label><input id="project-chart" type="checkbox" checked autocomplete="off">Show a bar chart</label>
-</div>
-<div data-editor="image" hidden>
-<label><input id="project-image" type="checkbox" autocomplete="off">Add the dune photo</label>
-<label><input id="project-mono" type="checkbox" autocomplete="off">Black and white</label>
-<label><input id="project-zoom" type="checkbox" autocomplete="off">Crop to the centre</label>
-</div>
-<div data-editor="audio" hidden>
-<label><input id="project-audio" type="checkbox" autocomplete="off">Add a simulated wave sound</label>
-<label>Clip length in seconds<input type="number" id="project-length" inputmode="numeric" min="1" max="2" value="1" required autocomplete="off"></label>
-<label>Volume (%)<input type="range" min="0" max="100" step="5" value="40" id="project-level" autocomplete="off"></label>
-</div>
-<div data-editor="slides" hidden>
-<fieldset id="project-slide">
-<legend>Slide</legend>
-<label><input name="project-slide" type="radio" autocomplete="off" value="1" checked>1 · Beach clean-up</label>
-<label><input name="project-slide" type="radio" autocomplete="off" value="2">2 · Results</label>
-</fieldset>
-</div>
-<div data-editor="history" hidden>
-<label>View a saved version<input type="number" id="project-version" inputmode="numeric" min="1" max="1" value="1" required autocomplete="off"></label>
-<p id="project-warning">Restoring replaces unsaved changes. Earlier saves stay available. Sharing settings do not change.</p>
-<button type="button" class="btn" aria-describedby="project-warning" id="project-restore">Restore as a new version</button>
-</div>
-<div data-editor="share" hidden>
-<p id="project-rights">The classmate can read each new save. Drafts and older versions stay private. Ending access cannot erase copies already made.</p>
-<label><input type="checkbox" autocomplete="off" id="project-share" aria-describedby="project-rights">Let a classmate view the latest saved version</label>
-</div>
-<p>Last saved version <b id="project-revision">1</b></p>
-<p id="project-status" role="status" data-state="saved" data-edited="The draft has changed." data-saved="Saved in this example."
- data-restored="The earlier content is back in a new version." data-interrupted="Saving stopped. Your draft is waiting. The previous version is still available.">Saved in this example.</p>
-<div class="row">
-<button type="button" class="btn" id="project-save">Save version</button>
-<button type="button" class="btn soft" id="project-interrupt">Simulate an interrupted save</button>
-<button type="button" class="btn" id="project-resume" hidden>Resume saving</button>
-</div>
-<p id="project-guest" hidden>What your classmate sees</p>
-<p id="project-private" hidden>Access is off. Your classmate cannot open the report here.</p>
-<p id="project-draft">Your draft</p>
-</div>
-<noscript><p>Try the tools with JavaScript enabled. The report below uses the example figures.</p></noscript>
-</div>
 <details class="fold project-measures">
 <summary>What can you do after a save is interrupted?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
@@ -210,39 +104,25 @@
 </div>
 </div>
 </section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
 <h2 id="h-who">What opens, and for whom?</h2>
-<p>There are three envelopes in the file. Choose who opens it.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Who opens the file">
-<label><input type="radio" name="key" value="1" checked><span>Somebody else</span></label>
-<label><input type="radio" name="key" value="2"><span>Search</span></label>
-<label><input type="radio" name="key" value="3"><span>A list of files</span></label>
-<label><input type="radio" name="key" value="4"><span>You</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">A .byuf file · 48 KB</span><span data-a="3 4">Beach clean-up</span></b>
-<ul>
-<li class="e0"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Words for searching</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li>
-<li class="e1"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><b>Name and details</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li>
-<li class="e2"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><b>The text and the photo</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span>locked</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</span><span data-a="2">Search gets separate words, and finds your report that way. The text itself stays shut.</span><span data-a="3">The list shows name, date and size. What you wrote stays shut.</span><span data-a="4">With your key, everything opens.</span></p></div>
-<div class="under">
-<p class="label plan">Nobody outside the project has checked the security yet</p>
-<details class="fold">
-<summary>Where does the protection stop?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
+<p>The design separates access to search terms, file details and the contents. A search could find your report without opening its text.</p>
+<p>Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</p>
 <p>The current test does not search this way yet.</p>
 <p>What you ask for is checked before it is shown. If it has been tampered with, it stays shut.</p>
 <p>Text that you copy out of the file is no longer locked. After you delete a file, encrypted remains stay on the disk until the space is used again.</p>
-<p>A .byuf file is never a program: no macros and no code.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>A .byuf file is never a program: no macros and no code.</p>
+<p class="label plan">Nobody outside the project has checked the security yet</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-why">Why a file format of our own?</h2>
 <p>One file for one thing. Its parts travel with it, and so do its locks. The system keeps earlier versions beside it.</p>
+<p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
 <p>Other systems do not know a new file format, so exporting to an ordinary format is part of it. An ordinary file is better for a text that everybody must be able to open, or a photo for another program.</p></header></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Your old files stay as they are</h2></header>
@@ -260,7 +140,7 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Next</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">The same, made for one hand</h2><span>What happens to your work when somebody calls?</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<h2 id="h-next">The same, made for one hand</h2><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
 </main>
 <footer class="wrap">
 <div class="footer-map">
@@ -285,22 +165,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Website theme</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Light</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dark</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Motion on this page</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduced</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">None</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
@@ -340,8 +204,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/project.js?v=dc7e1685" defer></script>
 </body>
 </html>

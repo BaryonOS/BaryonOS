@@ -3,44 +3,8 @@
 <header class="say mid">
 <p class="label plan">${gravity.label}</p>
 <h2 id="gravity-title">${gravity.title}</h2>
-<p>${gravity.intro}</p>
 </header>
 <div class="gravity-panel">
-<div id="gravity-interactive" hidden>
-<p id="gravity-instructions">${gravity.instructions}</p>
-<div id="gravity-board" role="group" aria-label="${gravity.layout}" aria-describedby="gravity-instructions"
- data-space-label="${gravity.space}" data-cost="${gravity.cost}" data-dimensions="${gravity.dimensions}" data-invitation="${gravity.invitation}" data-coincidence="${gravity.coincidence}">
-<div data-slot="1"><button type="button" data-item="budget" data-pair="cost" data-detail="${gravity.budgetDetail}">[[i-window]]${gravity.budget}</button></div>
-<div data-slot="2"><button type="button" data-item="plan" data-pair="dimensions" data-detail="${gravity.planDetail}">[[i-huis]]${gravity.plan}</button></div>
-<div data-slot="3"><button type="button" data-item="appointment" data-pair="invitation" data-detail="${gravity.appointmentDetail}">[[i-klok]]${gravity.appointment}</button></div>
-<div data-slot="4"><button type="button" data-item="train" data-pair="coincidence" data-detail="${gravity.trainDetail}">[[i-web]]${gravity.train}</button></div>
-<div data-slot="5"><button type="button" data-space aria-label="${gravity.space} 5"><span aria-hidden="true">+</span></button></div>
-<div data-slot="6"><button type="button" data-item="products" data-pair="dimensions" data-detail="${gravity.productsDetail}">[[i-list]]${gravity.products}</button></div>
-<div data-slot="7"><button type="button" data-item="concert" data-pair="coincidence" data-detail="${gravity.concertDetail}">[[i-web]]${gravity.concert}</button></div>
-<div data-slot="8"><button type="button" data-item="mail" data-pair="invitation" data-detail="${gravity.mailDetail}">[[i-doc]]${gravity.mail}</button></div>
-<div data-slot="9"><button type="button" data-item="quote" data-pair="cost" data-detail="${gravity.quoteDetail}">[[i-doc]]${gravity.quote}</button></div>
-</div>
-<div id="gravity-feedback" role="status" aria-atomic="true">
-<p id="gravity-position" data-moved="${gravity.moved}"></p>
-<p id="gravity-item"></p>
-<p id="gravity-suggestion" data-disabled="${gravity.disabled}" data-rejected="${gravity.rejected}"></p>
-</div>
-<div class="row" id="gravity-actions">
-<button type="button" class="btn" id="gravity-join">${gravity.join}</button>
-<button type="button" class="btn soft" id="gravity-reject">${gravity.reject}</button>
-</div>
-<button type="button" class="btn soft" id="gravity-manual" data-start="${gravity.manual}" data-pick="${gravity.pick}" data-cancel="${gravity.cancel}">${gravity.manual}</button>
-<div id="gravity-worksheet" hidden>
-<h3>${gravity.joined}</h3>
-<div><p></p><p></p></div>
-<button type="button" class="btn" id="gravity-unlink">${gravity.unlink}</button>
-</div>
-<div class="row">
-<button type="button" class="btn soft" id="gravity-toggle" data-off="${gravity.off}" data-on="${gravity.on}">${gravity.off}</button>
-<button type="button" class="btn soft" id="gravity-reset">${gravity.reset}</button>
-</div>
-</div>
-<noscript>
 <article><h3>${gravity.budget} · ${gravity.quote}</h3>
 <p>${gravity.budgetDetail}</p><p>${gravity.quoteDetail}</p>
 <p>${gravity.cost}</p></article>
@@ -53,7 +17,6 @@
 <article><h3>${gravity.train} · ${gravity.concert}</h3>
 <p>${gravity.trainDetail}</p><p>${gravity.concertDetail}</p>
 <p>${gravity.coincidence}</p></article>
-</noscript>
 </div>
 </div>
 </section>

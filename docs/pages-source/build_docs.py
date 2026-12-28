@@ -76,11 +76,10 @@ GROUPS = {
     "verify": ["try", "hardware", "testing"],
     "project": ["workflow", "repository", "sources", "glossary"],
 }
-STATIC_EXAMPLES = {"adaptive", "history"}
-INTERACTIVE_TOPICS = {
+STUDY_TOPICS = {
     "organisation": ("organisations", "second"),
     "xray": ("privacy", "ask"),
-    "horizons": ("future", "local-reply"),
+    "horizons": ("future", "interruption"),
     "day": ("future", "local-reply"),
     "history": ("future", "patterns"),
     "assistant": ("future", "patterns"),
@@ -205,7 +204,7 @@ def active_languages():
 
 def page_title(language, route):
     """The name of a page in menus, search results and in what the browser remembers."""
-    named = {"/docs/functions/": "nav.apps", "/": "nav.start", "/docs/": "nav.docs", "/status/": "nav.status", "/contribute/": "nav.contribute"}
+    named = {"/search/": "nav.search", "/docs/functions/": "nav.apps", "/": "nav.start", "/docs/": "nav.docs", "/status/": "nav.status", "/contribute/": "nav.contribute"}
     return language.text(named.get(route) or f"topic.{route.strip('/').split('/')[-1]}.title")
 
 
@@ -315,7 +314,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=13", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=14", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -405,10 +404,9 @@ def study(language, name, *, opening=False, size="adaptive"):
 
 def home_body(language):
     body = language.bodies["/"].strip()
-    if "/assets/native-desktop.png" not in body:
+    if "<!-- document study -->" not in body:
         return body
-    desktop = native_figure(language)
-    return body.replace(desktop, proof_view(language, desktop), 1)
+    return body.replace("<!-- document study -->", study(language, "document", size="wide"))
 
 
 def native_figure(language):
@@ -417,10 +415,6 @@ def native_figure(language):
 
 
 def proof_view(language, desktop):
-    buttons = "".join(
-        f'<button type="button" class="btn soft" aria-pressed="{str(view == "desktop").lower()}">{language.html("study." + view)}</button>'
-        for view in ("desktop", "files", "calculator")
-    )
     details = "".join(
         f'<figure><div class="detail {view}"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div>'
         f'<figcaption><strong>{language.html("study." + view)}</strong> · {language.html("study." + caption)}</figcaption></figure>'
@@ -428,8 +422,7 @@ def proof_view(language, desktop):
     )
     label = language.html("study.group")
     return f"""<div class="proof-view" role="group" aria-label="{label}">
-<div class="row" hidden>{buttons}</div>
-<div class="proof-frames" tabindex="0" role="region" aria-label="{label}">
+<div class="proof-frames">
 {desktop}{details}
 </div></div>"""
 
@@ -446,6 +439,29 @@ def with_studies(language, slug, body):
         return body.replace("<!-- test capture -->", proof_view(language, native_figure(language)))
     if slug == "recovery" and "<!-- interrupted installation -->" in body:
         return body.replace("<!-- interrupted installation -->", study(language, "power"))
+    if slug == "privacy" and "<!-- table access -->" in body:
+        access = f"""<div class="row"><a href="{language.url('/docs/apps/')}">{language.html('access.apps')}</a></div>"""
+        body = body.replace("<!-- table access -->", access)
+        boundary = f"""<div class="budget-card">
+<h2>{language.html('access.boundaryTitle')}</h2>
+<p>{language.html('access.boundary')}</p>
+<p><strong>{language.html('access.goalLabel')}</strong><br>{language.html('access.goal')}</p>
+<p><strong>{language.html('access.limitLabel')}</strong><br>{language.html('access.limit')}</p>
+<p><strong>{language.html('access.sourceLabel')}</strong><br>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">{language.html('access.source')}</a></p>
+</div>"""
+        routes = f"""<div class="wrap row">
+<a href="{language.url('/docs/storage/')}">{language.html('access.storage')}</a>
+<a href="{language.url('/docs/architecture/')}">{language.html('access.architecture')}</a></div>"""
+        return beside_heading(body, boundary).replace("<!-- privacy routes -->", routes)
+    if slug == "architecture" and 'id="example-3"' in body:
+        links = "".join(
+            f'<a href="{language.url(topic_route(target))}">{language.html("access." + label)}</a>'
+            for target, label in (("apps", "proposal"), ("testing", "testing"), ("hardware", "hardware"), ("repository", "repository"))
+        )
+        source = f'<a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">{language.html("access.designSource")}</a>'
+        body = body.replace('<section class="visitor-example">', source + '\n<section class="visitor-example">', 1)
+        return body.replace('<section id="part-1"', f'<div class="row">{links}</div>\n<section id="part-1"', 1)
     if slug == "hardware":
         checks = "".join(
             f'<p><strong>{language.html("study." + label)}</strong><br>{language.html("study." + question)}</p>'
@@ -457,15 +473,10 @@ def with_studies(language, slug, body):
 <div class="row"><a href="{language.url('/status/')}">{language.html('study.limits')}</a>
 <a href="{language.url('/docs/fit/')}#priorities">{language.html('study.list')}</a></div></div>""")
     if slug == "fit":
-        tasks = "".join(
-            f'<label><input type="checkbox" autocomplete="off">{language.html("study." + task)}</label>'
-            for task in ("fitFiles", "fitDevices", "fitRecover")
-        )
-        return beside_heading(body, f"""<div class="budget-card travel">
-<p>{language.html("study.fitTag")}</p><h2 id="priorities">{language.html("study.fitTitle")}</h2>
-<p>{language.html("study.fitLead")}</p>
-<div role="group" aria-labelledby="priorities" data-priorities>{tasks}</div>
-<p>{language.html("study.fitStatus")}</p>
+        checks = "".join(f'<p>{language.html("study." + key)}</p>' for key in ("fitFiles", "fitDevices", "fitRecover"))
+        return beside_heading(body, f"""<div class="budget-card">
+<h2 id="priorities">{language.html("study.fitTitle")}</h2>
+{checks}
 <div class="row"><a href="{language.url('/docs/hardware/')}">{language.html('study.hardware')}</a>
 <a href="{language.url('/docs/byuf/')}#check-parts">{language.html('study.damage')}</a></div></div>""")
     pictures = {
@@ -482,7 +493,8 @@ def with_studies(language, slug, body):
         return body.replace('<div class="wrap read">', gallery + '\n<div class="wrap read">', 1)
     if slug == "design":
         heading, article = body.split('<div class="wrap read">', 1)
-        film = language.html("study.film")
+        now = language.html("study.now")
+        zoom = language.html("study.zoom")
         # Reuse the localised responsive figure without starting a second interactive plot.
         start = '<figure class="study">'
         _, chart, table, *_ = language.bodies["/docs/functions/"].split(start)
@@ -497,12 +509,13 @@ def with_studies(language, slug, body):
         heading = beside_heading(heading, study(language, "resume", opening=True))
         return f"""{heading}
 <div class="wrap studies">
+<figure class="study wide-art">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-now-1366-donker.jpg">
+<img src="/assets/h16-now-1366-licht.jpg" width="1366" height="768" loading="lazy" alt=""></picture>
+<figcaption><strong>{language.html("study.label")}</strong> <span class="description">{now}</span>
+<a class="study-zoom" href="/assets/h16-now-1366-licht.jpg">{zoom}</a></figcaption></figure>
 <div><h2>{language.html("study.narrowTitle")}</h2><p>{language.html("study.narrowLead")}</p></div>
 <div class="study-pair">{study(language, "windows", size="wide")}{study(language, "windows", size="phone")}</div>
-<div><h2>{language.html("study.filmTitle")}</h2><p>{language.html("study.filmLead")}</p></div>
-<figure><video data-scene controls playsinline muted preload="none" aria-label="{film}"
- poster="/assets/study-windows.webp" src="/assets/study-windows.mp4"></video>
-<figcaption>{film}. {language.html("study.windows")}</figcaption></figure>
 <div><h2>{language.html("study.graphTitle")}</h2>
 <div class="study-pair">{graph}{values}</div>
 <div class="row"><a href="{language.url('/docs/functions/')}#graph">{language.html("study.graph")}</a>
@@ -511,16 +524,6 @@ def with_studies(language, slug, body):
 <div class="study-grid">{apps}</div>
 </div>
 <div class="wrap read">{article}"""
-    if slug == "future":
-        # The paragraph and its source illustrate the interruption in the introduction.
-        opening = '<figure class="home-pair" data-p>'
-        before, pair = body.split(opening, 1)
-        pair, after = pair.split("</figure>", 1)
-        body = before + after
-        article, rest = body.split("<header>", 1)
-        intro, content = rest.split("</header>", 1)
-        return (article + '<header class="study-opening"><div>' + intro + '</div></header>'
-                + opening + pair + "</figure>" + content)
     if slug not in pictures:
         return body
     size = "phone" if slug == "mobile" else "adaptive"
@@ -560,11 +563,23 @@ def chapter(language, slug):
         note = language.html(f"horizons.{extra}Text")
         contents += f'\n<li><a href="#{extra}">{heading}</a></li>'
         sections += f'\n<section id="{extra}"><h2>{heading}</h2><p>{note}</p></section>'
-    # The reading line: every page leads to one next page, and the last one to taking part.
-    line = [other for other in TOPICS if "<h1" not in language.bodies.get(topic_route(other), "<h1")]
-    following = line[line.index(slug) + 1:][:1]
-    route = topic_route(following[0]) if following else "/contribute/"
-    summary = language.html(f"topic.{following[0]}.summary" if following else "contribute.description")
+    # Continue with the decision this page prepares, independent of menu order.
+    next_pages = {
+        "fit": "hardware", "faq": "status", "design": "profiles", "profiles": "design",
+        "apps": "architecture", "haven": "packages", "local-ai": "autoference",
+        "capabilities": "status", "try": "testing", "hardware": "status", "progress": "status",
+        "architecture": "testing", "security": "testing", "recovery": "byuf", "packages": "recovery",
+        "testing": "sources", "repository": "sources", "workflow": "contribute",
+        "project": "architecture", "independence": "project", "choices": "research",
+        "sources": "testing", "glossary": "search",
+    }
+    target = next_pages.get(slug, "contribute")
+    if target in ("status", "search", "contribute"):
+        route = f"/{target}/"
+        summary = language.html("search.status.summary" if target == "status" else f"{target}.description")
+    else:
+        route = topic_route(target)
+        summary = language.html(f"topic.{target}.summary")
     more = f'\n<div class="onward">\n<h3>{language.html("reading.more")}</h3>\n<ul>\n{links}\n</ul>\n</div>' if links else ""
     why = f"topic.{slug}.why"
     why = f'\n<p class="why"><b>{language.html("reading.why")}.</b> {language.html(why)}</p>' if why in language.messages else ""
@@ -575,8 +590,7 @@ def chapter(language, slug):
     if slug == "apps":
         after = f'<div class="wrap">{why}{inpage}</div>'
         inpage = ""
-        why = f"""<h2>{language.html("study.askTitle")}</h2>
-<p>{language.html("study.askLead")}</p><p><strong>{language.html("study.fiction")}</strong></p>"""
+        why = f'<p>{language.html("study.askLead")}</p>'
     return f"""<section class="head" aria-labelledby="h1">
 <div class="wrap">
 <h1 id="h1">{language.html(f"reading.{slug}" if f"reading.{slug}" in language.messages else f"topic.{slug}.title")}</h1>
@@ -645,7 +659,7 @@ def byuf_measurement(language):
 def localized_examples(language):
     """Use the same availability and linking rules for pages and local search."""
     examples = {}
-    for name, (topic, _) in INTERACTIVE_TOPICS.items():
+    for name, (topic, _) in STUDY_TOPICS.items():
         if topic_route(topic) not in language.routes:
             continue
         demo = LayoutTemplate((SOURCE / f"{name}.html").read_text(encoding="utf-8"))
@@ -695,9 +709,12 @@ def search_entries(language):
     # Index the static introduction, never a simulated outcome or control state.
     introductions = {}
     for name, example in localized_examples(language).items():
-        slug, _ = INTERACTIVE_TOPICS[name]
+        slug, _ = STUDY_TOPICS[name]
         key = "org" if name == "organisation" else name
-        introductions.setdefault(slug, []).extend((language.text(f"{key}.title"), language.text(f"{key}.intro")))
+        titles = introductions.setdefault(slug, [])
+        titles.append(language.text(f"{key}.title"))
+        if f"{key}.intro" in language.messages and language.html(f"{key}.intro") in example:
+            titles.append(language.text(f"{key}.intro"))
         if name == "project" and "project-measures" in example:
             introductions[slug].extend((language.text("measure.title"), language.text("measure.scope")))
     entries.extend({
@@ -773,8 +790,8 @@ def render_assets():
     }
     return {
         **searches,
-        **{SITE / "assets" / f"{name}.{ext}": (SOURCE / f"{name}.{ext}").read_text(encoding="utf-8")
-           for name in INTERACTIVE_TOPICS for ext in ("js", "css") if ext != "js" or name not in STATIC_EXAMPLES},
+        **{SITE / "assets" / f"{name}.css": (SOURCE / f"{name}.css").read_text(encoding="utf-8")
+           for name in STUDY_TOPICS},
         SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
@@ -861,19 +878,11 @@ def render_language(language, languages, assets):
         if route not in language.routes:
             continue
         body = chapter(language, slug)
-        scripts, stylesheet = [], ""
-        for name, (topic, anchor) in INTERACTIVE_TOPICS.items():
+        stylesheet = ""
+        for name, (topic, anchor) in STUDY_TOPICS.items():
             if name not in examples:
                 continue
-            if slug == "apps" and name == "horizons":
-                # Reuse the same fictional document choice as the 2031 chapter.
-                sheet = examples[name].split('<div class="horizon-sheet">', 1)[1].split("</section>", 1)[0]
-                sheet = sheet.replace("<h4 ", "<h3 ").replace("</h4>", "</h3>")
-                choice = '<p id="h-choice" aria-live="polite">'
-                sheet = sheet.replace(choice + language.html("horizons.travel"), choice + language.html("horizons.budget"))
-                sheet = sheet.replace(language.html("horizons.pause"), language.html("study.wait"))
-                body = beside_heading(body, f'<div id="horizons"><div class="horizon-sheet">{sheet}</div>')
-            elif slug == topic:
+            if slug == topic:
                 before, marker, after = body.partition(f'<section id="{anchor}"')
                 if not marker:
                     raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
@@ -881,14 +890,10 @@ def render_language(language, languages, assets):
             else:
                 continue
             style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
-            if name not in STATIC_EXAMPLES:
-                script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
-                scripts.append(f"{name}.js?v={script}")
             stylesheet += f'  <link rel="stylesheet" href="/assets/{name}.css?v={style}">\n'
         pages[output / route.strip("/") / "index.html"] = render_page(
             template, language, languages,
             route=route,
-            scripts=scripts,
             structured=stylesheet + breadcrumb_data(
                 (text("nav.docs"), language.url("/docs/")), (text(title), language.url(route)),
                 **({} if language.english else {"inLanguage": language.code}),

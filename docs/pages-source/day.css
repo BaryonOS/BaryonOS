@@ -44,8 +44,3 @@
   color: var(--act);
   text-decoration-color: currentColor;
 }
-@media (prefers-reduced-motion: no-preference) {
-  #day li p::before {
-    scale: calc(.75 + .5 * var(--p, .5));
-  }
-}

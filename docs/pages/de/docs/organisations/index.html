@@ -29,7 +29,7 @@
   <title>Organisationen · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <link rel="stylesheet" href="/assets/organisation.css?v=992dfe28">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Organisationen","item":"https://baryonos.org/de/docs/organisations/"}],"inLanguage":"de"}</script>
 </head>
@@ -37,7 +37,6 @@
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/de/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -54,34 +53,39 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-organisations">
-<section class="open o-organisations" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-organisations-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-organisations-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-organisations-light.webp">
-<img src="/assets/stage-organisations-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
-<div class="house" role="group" aria-label="Beleuchtung pro Etage">
-<button type="button" class="floor" aria-pressed="true"><span>Zweite Etage <b aria-hidden="true" data-off="Aus">An</b></span></button>
-<button type="button" class="floor" aria-pressed="true"><span>Erste Etage <b aria-hidden="true" data-off="Aus">An</b></span></button><svg class="lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="M45 48V82H8V262H22"/><path d="M142 48V82H8V262H22"/><path d="M238 48V82H8V262H22"/><path d="M335 48V82H8V262H22"/><path d="M45 148V182H8V262H22"/><path d="M142 148V182H8V262H22"/><path d="M238 148V182H8V262H22"/><path d="M335 148V182H8V262H22"/><path d="M142 250V284H60"/><path d="M238 250V284H60"/><path d="M335 250V284H60"/></svg><span class="keys"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg></span></div><i class="shine"></i>
-</div>
-<div class="wrap front-say"><h1 id="h1">Ein Probelauf in deiner Organisation</h1>
+<header class="wrap app-intro">
+<h1 id="h1">Ein Probelauf in deiner Organisation</h1>
 <p class="lead">Geh von einem typischen Arbeitstag aus. Welche Aufgaben müssen auch nach einem Wechsel gelingen?</p>
-<p class="res" role="status" id="lit">Der Server steht in deinem Gebäude.</p>
 <p class="label plan">Vorschlag, nicht gebaut</p>
-<details class="fold">
-<summary>Was braucht ein eigener Server?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Jemanden, der sich darum kümmert, Strom und eine Verbindung für alle, die anderswo arbeiten. Ganz ohne andere geht es also nicht.</p></div></details></div></div></section>
+<p>Eine Lehrkraft stellt eine Aufgabe. Ein Kind gibt seine Arbeit ab. Findet die Lehrkraft sie am nächsten Morgen wieder? Nutzt fiktive Dokumente und haltet das bisherige System bereit.</p>
+<p>Prüft für beide Rollen die Zugriffsrechte, die Barrierefreiheit und die Wiederherstellung. Brecht den Versuch ab, wenn ein Kind die Arbeit eines anderen öffnen kann oder eine Abgabe verschwindet. Klärt vor dem Einsatz Support und Lizenzen und testet die gewählte Hardware.</p>
+<p><a href="/de/docs/hardware/">Hardwareanforderungen prüfen <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
+</header>
+<section id="road" class="chap" aria-labelledby="h-road">
+<div class="wrap"><div class="say">
+<h2 id="h-road">Umziehen, mit einem Weg zurück</h2>
+<p class="year">Vorschlag, nicht gebaut</p>
+<p><b>1. Ansehen:</b> Welche Personen, Ordner, Regeln und Programme gibt es? Nichts ändert sich.</p>
+<p><b>2. Testen.</b> Ein Team öffnet Kopien einiger Dateien und prüft, wer sie bearbeiten darf.</p>
+<p><b>3. Umziehen.</b> Kopiere die ausgewählten Ordner für ein Team nach dem anderen. Vergleiche die Dateien und Zugriffsrechte. Die Originale bleiben auf den alten Computern.</p>
+<p><b>4. Fertig.</b> Schlägt eine Prüfung fehl, stoppe den Wechsel. Halte das alte System bereit, bis du die Rückkehr getestet hast.</p>
+<p>Skripte und Programme, die für ein anderes System gemacht sind, ziehen nicht mit um. Manchmal ist eine Webversion oder ein alter Server nötig.</p>
+<p>Passwörter ziehen auch nicht mit um. Eine große Organisation braucht vielleicht jahrelang beide Umgebungen.</p>
+</div></div></section>
+<section class="chap" aria-labelledby="h-return">
+<div class="wrap">
+<div class="say">
+<h2 id="h-return">Was ist mit Änderungen auf dem neuen Computer?</h2>
+<p>Nimm zu Hause die Tabelle, in der du jeden Monat deine Ausgaben planst. Erstelle eine Sicherung und teste die Wiederherstellung. Öffne dann eine Kopie auf dem neuen Computer. Funktionieren die Formeln noch? Stimmt die Summe?</p>
+<p>Wenn eine Berechnung fehlschlägt, arbeite im Original weiter. Sichere neue Einträge zuerst separat und vergleiche sie mit dem Original. Dort erscheinen sie nicht automatisch.</p>
+<p>Vereinbart im Betrieb, welche Kopie jedes Team bearbeitet. Du kannst nur direkt zurückwechseln, solange das alte System funktioniert und auch die neuesten Änderungen enthält. Nach der Stilllegung hängt die Wiederherstellung von deinen Sicherungen und der nötigen Software ab.</p>
+</div></div></section>
 
 <section id="org-demo" class="chap" aria-labelledby="org-title">
 <div class="wrap">
 <header class="say mid">
 <p class="label plan">Entwurf</p>
 <h2 id="org-title">Was braucht dein Team?</h2>
-<p>Probier es mit einem fiktiven Designstudio aus. Hier ändert sich nichts an deinen Geräten oder deiner Verbindung.</p>
-<p id="org-lights" class="js-only" data-night="Die Arbeitsplatzrechner sind aus. Der Server bleibt an. Nur berechtigte Mitarbeitende können freigegebene Dateien öffnen. Private Dateien bleiben privat." data-day="Schalte am Ende des Tages beide Lichter im Gebäude oben aus."><a href="#h1">Schalte am Ende des Tages beide Lichter im Gebäude oben aus.</a></p>
 </header>
 <div class="org-growth">
 <section>
@@ -114,22 +118,7 @@
 <section class="org-card" aria-labelledby="org-outage">
 <h3 id="org-outage">Zwei Teams, ein Entwurf</h3>
 <p>Fällt im Studio das Internet aus, können beide Teams ihre eigene Kopie weiterbearbeiten. Ist die Verbindung wieder da, müssen sie vielleicht zwei Fassungen vergleichen. Wenn sie beide behalten, können sie entscheiden, welche Änderungen sie zusammenführen.</p>
-<noscript><p>Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.</p><p>Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung.</p><p>Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.</p></noscript>
-<div id="org-controls" hidden>
-<dl id="org-versions" data-state="online">
-<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Designstudio</dt><dd id="org-local-version">V1</dd></div>
-<div><dt><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Technikteam</dt><dd id="org-other-version">V1</dd></div>
-</dl>
-<p id="org-status" role="status" aria-atomic="true" data-state="online"
- data-online="Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf." data-offline="Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht." data-edited="Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung."
- data-synced="Wieder verbunden. Die Kopien stimmen überein. Es standen keine Änderungen aus." data-conflict="Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen." data-resolved="Synchronisierung abgeschlossen. Beide Versionen sind an beiden Standorten verfügbar. Nichts wurde überschrieben.">Verbunden. Das Studio und das Technikteam teilen sich einen Entwurf.</p>
-<div class="row">
-<button type="button" class="btn" id="org-network" data-connect="Erneut verbinden" data-disconnect="Internetausfall simulieren">Internetausfall simulieren</button>
-<button type="button" class="btn soft" id="org-edit" hidden>Lokalen Entwurf bearbeiten</button>
-<button type="button" class="btn" id="org-keep" hidden>Beide Versionen behalten</button>
-<button type="button" class="btn soft" id="org-reset" hidden>Neu beginnen</button>
-</div>
-</div>
+<p>Offline. Das Studio kann seine lokale Kopie öffnen. Das Technikteam sieht neue Änderungen nicht.</p><p>Das Studio hat den Entwurf offline geändert. Auch das Technikteam hat seine Kopie bearbeitet. Beide Änderungen warten auf die Synchronisierung.</p><p>Synchronisierung angehalten. Beide Kopien wurden geändert. Behalte beide Versionen, um sie vor dem Zusammenführen zu vergleichen.</p>
 </section>
 <div class="org-backup">
 <h3>Kannst du die Dateien von gestern wiederherstellen?</h3>
@@ -137,76 +126,30 @@
 </div>
 </div>
 </section>
-<section id="second" class="chap wide" aria-labelledby="h-second">
-<div class="wrap">
-<header class="say mid">
+<section id="second" class="chap" aria-labelledby="h-second">
+<div class="wrap"><div class="say">
 <h2 id="h-second">Ein Server reicht nicht</h2>
-<p>Feuer, Diebstahl oder eine Störung: Bewahre auch an einem zweiten Ort eine Kopie auf.</p></header>
-<div class="second" id="place2">
-<div class="tower"><b>Dein Büro</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20H300"/></svg>
-<p class="spare"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sys-key"/></svg><b>Ersatz­schlüssel</b><span>woanders aufbewahrt</span></p>
-<div class="tower other"><b>Zweiter Ort</b><span class="cube"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg></span></div></div>
-<div class="under">
-<div class="row">
-<button type="button" class="btn" id="out">Server ausfallen lassen</button></div>
-<p class="res" role="status" id="out-said">Die Kopie ist verschlossen. Der Ersatzschlüssel ist nicht im Büro.</p>
 <p class="label plan">Vorschlag, nicht gebaut</p>
-<details class="fold">
-<summary>Worauf musst du achten?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
+<p>Jemanden, der sich darum kümmert, Strom und eine Verbindung für alle, die anderswo arbeiten. Ganz ohne andere geht es also nicht.</p>
+<p>Feuer, Diebstahl oder eine Störung: Bewahre auch an einem zweiten Ort eine Kopie auf.</p>
 <p>Ohne die Schlüssel lässt sich auch die Kopie nicht öffnen. Bewahre sie getrennt und sicher auf.</p>
-<p>Der zweite Ort kann eine andere Niederlassung sein. Ein Backup zählt erst, wenn die Wiederherstellung funktioniert hat.</p></div></details></div></div></section>
-
-<section id="two" class="chap wide" aria-labelledby="h-two">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-two">Lotte ist krank. Eine Kundin wartet</h2>
-<p>Nur gemeinsam und mit einem Grund kommt das Team an ihr Angebot heran. <span class="needs">Drück auf die drei Karten.</span></p></header>
-<div class="vault" id="vault"><ol class="locks">
-<li>
-<button type="button" class="lock" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-notities"/></svg><b>Ein Grund</b><span>Die Kundin wartet auf einen Preis</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg></button></li>
-<li>
-<button type="button" class="lock" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><b>Noor fragt an</b><span>Sie übernimmt die Arbeit</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg></button></li>
-<li>
-<button type="button" class="lock" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg><b>Sam stimmt zu</b><span>Jemand anderes als Noor</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg></button></li></ol>
-<div class="lockers">
-<div class="locker for-work"><span class="shutter"></span><span class="doc"><b>Angebot</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span><b>Lottes Arbeit</b></div>
-<div class="locker for-self"><span class="shutter"></span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Lottes private Dateien</b><small>bleiben immer zu</small></div></div>
-<ul class="log">
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-mb-mail"/></svg><span><b>Nachricht an Lotte</b>Noor und Sam haben dein Angebot geöffnet. Die Kundin wartete auf einen Preis.</span></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg><span><b>Im Protokoll</b>Angebot, von zwei Personen geöffnet</span></li></ul></div>
-<div class="under">
-<p class="res" role="status" id="vault-said">Drei Schlösser, noch zu.</p>
+<p>Der zweite Ort kann eine andere Niederlassung sein. Ein Backup zählt erst, wenn die Wiederherstellung funktioniert hat.</p>
+</div></div></section>
+<section id="two" class="chap" aria-labelledby="h-two">
+<div class="wrap"><div class="say">
+<h2 id="h-two">Wer darf die Arbeit eines Kollegen öffnen?</h2>
 <p class="label plan">Entschieden, noch nicht gebaut</p>
-<details class="fold">
-<summary>Welche Regeln gelten?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
 <p>Nur Arbeitsdateien, immer zwei Personen, immer ein Grund, und die betroffene Person erfährt es immer.</p>
-<p>Wie die Schlüssel das möglich machen können, muss noch entworfen werden.</p></div></details></div></div></section>
-
+<p>Wie die Schlüssel das möglich machen können, muss noch entworfen werden.</p>
+</div></div></section>
 <section id="see" class="chap" aria-labelledby="h-see">
-<div class="wrap duo flip">
-<header class="say">
+<div class="wrap"><div class="say">
 <h2 id="h-see">Verwalten heißt nicht hineinschauen</h2>
-<p>Wer sieht was von Lottes Arbeit?</p>
-<div class="seg col" role="group" aria-label="Mit wessen Augen">
-<label><input type="radio" name="eyes" value="employee" checked><span>Lotte selbst</span></label>
-<label><input type="radio" name="eyes" value="admin"><span>Adminis­tration</span></label>
-<label><input type="radio" name="eyes" value="server"><span>Der Server</span></label></div>
 <p class="label plan">Vorschlag, nicht gebaut</p>
-<details class="fold">
-<summary>Was bedeutet das?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
 <p>Die Administration sieht, ob die Computer in Ordnung sind, nicht, was in Arbeitsdateien steht. Nur wenn jemand aus dem Team ausfällt, können zwei Personen sie mit einem Grund öffnen.</p>
-<p>Die Dateien werden verschlossen, bevor sie den Server erreichen. Er sieht, wer etwas speichert, wann und wie viel, kann die Dateien aber nicht durchsuchen und nicht auf schädliche Inhalte prüfen.</p></div></details></header>
-<div class="table four">
-<ul>
-<li class="th-quote"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span><b>Angebot</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span class="by-rest">kein Zugriff</span><span class="by-server">nur wer, wann und wie viel</span></span></li>
-<li class="th-rota"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span><b>Schichtplan</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span class="by-rest">kein Zugriff</span><span class="by-server">nur wer, wann und wie viel</span></span></li>
-<li class="th-state"><span class="top3"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg></span><b>Funktioniert ihr Computer?</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span class="by-rest">kein Zugriff</span><span class="by-server">kein Zugriff</span></span></li>
-<li class="th-private"><span class="top3"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg></span><b>Privat</b><span class="veil"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><span class="by-rest">kein Zugriff</span><span class="by-server">nur wer, wann und wie viel</span></span></li></ul></div></div></section>
-
-<section id="admin" class="chap wide" data-p aria-labelledby="h-admin">
+<p>Die Dateien werden verschlossen, bevor sie den Server erreichen. Er sieht, wer etwas speichert, wann und wie viel, kann die Dateien aber nicht durchsuchen und nicht auf schädliche Inhalte prüfen.</p>
+</div></div></section>
+<section id="admin" class="chap wide" aria-labelledby="h-admin">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-admin">Ein Schritt, alles geregelt</h2>
@@ -228,41 +171,6 @@
 <summary><span class="mini" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-versies"/></svg><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-check"/></svg></span><b>Backup</b><span>Zählt erst, wenn die Wieder­herstellung funktioniert hat</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <div>
 <p>Du siehst das Datum der letzten Wiederherstellung, die funktioniert hat, nicht nur, dass es ein Backup gibt.</p></div></details></div></div></section>
-
-<section id="road" class="chap tall" data-p aria-labelledby="h-road">
-<div class="stick">
-<div class="wrap">
-<header class="say mid">
-<p class="year">Vorschlag, nicht gebaut</p>
-<h2 id="h-road">Umziehen, mit einem Weg zurück</h2>
-<p>Wie wechselt ein ganzes Unternehmen das System, während alle weiterarbeiten?<span class="js-only"> Scrolle oder wische nach oben, um den Wechsel der Teams zu verfolgen. Du kannst auch einen Schritt auswählen.</span></p></header>
-<div class="bridge">
-<div class="before"><b>Alte Computer</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-zoeken"/></svg><b>Ansehen</b></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg><b>Testen</b></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg><b>Umziehen</b></li>
-<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Fertig</b></li></ol>
-<div class="after"><b>Baryon OS</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-<details class="fold">
-<summary>Was passiert bei jedem Schritt?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p><b>1. Ansehen:</b> Welche Personen, Ordner, Regeln und Programme gibt es? Nichts ändert sich.</p>
-<p><b>2. Testen.</b> Ein Team öffnet Kopien einiger Dateien und prüft, wer sie bearbeiten darf.</p>
-<p><b>3. Umziehen.</b> Kopiere die ausgewählten Ordner für ein Team nach dem anderen. Vergleiche die Dateien und Zugriffsrechte. Die Originale bleiben auf den alten Computern.</p>
-<p><b>4. Fertig.</b> Schlägt eine Prüfung fehl, stoppe den Wechsel. Halte das alte System bereit, bis du die Rückkehr getestet hast.</p>
-<p>Skripte und Programme, die für ein anderes System gemacht sind, ziehen nicht mit um. Manchmal ist eine Webversion oder ein alter Server nötig.</p>
-<p>Passwörter ziehen auch nicht mit um. Eine große Organisation braucht vielleicht jahrelang beide Umgebungen.</p>
-</div></details></div></div></section>
-
-<section class="chap" aria-labelledby="h-return">
-<div class="wrap">
-<div class="say">
-<h2 id="h-return">Was ist mit Änderungen auf dem neuen Computer?</h2>
-<p>Nimm zu Hause die Tabelle, in der du jeden Monat deine Ausgaben planst. Erstelle eine Sicherung und teste die Wiederherstellung. Öffne dann eine Kopie auf dem neuen Computer. Funktionieren die Formeln noch? Stimmt die Summe?</p>
-<p>Wenn eine Berechnung fehlschlägt, arbeite im Original weiter. Sichere neue Einträge zuerst separat und vergleiche sie mit dem Original. Dort erscheinen sie nicht automatisch.</p>
-<p>Vereinbart im Betrieb, welche Kopie jedes Team bearbeitet. Du kannst nur direkt zurückwechseln, solange das alte System funktioniert und auch die neuesten Änderungen enthält. Nach der Stilllegung hängt die Wiederherstellung von deinen Sicherungen und der nötigen Software ab.</p>
-</div></div></section>
-
 <section id="first" class="chap wide" aria-labelledby="h-first">
 <div class="wrap">
 <header class="say mid">
@@ -274,28 +182,6 @@
 <p class="year">Weiter</p>
 <a class="go1" href="/de/docs/future/">
 <h2 id="h-next">Dein Computer in 5, 10 und 25 Jahren</h2><span>Vom Prüfen eines Vorschlags bis zur Entscheidung, wann sich der Assistent zurückzieht.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
-<script type="application/json" id="say">{
-"lightsPrompt": "Dein Arbeitstag ist vorbei. Schalte das Licht aus.",
-"dark": "Licht aus. Der Server läuft weiter, und die privaten Schränke bleiben zu.",
-"lit": "Alles ist an. Die privaten Schränke bleiben zu.",
-"fail": "Server ausfallen lassen",
-"failed": "Dein Büro ist ausgefallen",
-"out": [
-"Dein Büro fällt aus. Die Kopie ist noch verschlossen.",
-"Jemand bringt den Ersatzschlüssel zum zweiten Ort.",
-"Die Kopie öffnet sich.",
-"Alles ist wieder da, aus deiner eigenen Kopie. Der Ersatzschlüssel wird wieder woanders aufbewahrt."
-],
-"closed": "Das Angebot ist wieder zu. Lotte behält ihre Nachricht, und das Protokoll behält seinen Eintrag.",
-"locks": {
-"none": "Drei Schlösser, noch zu.",
-"one": "Noch zwei Schlösser.",
-"reason": "Noor und Sam sind sich einig. Der Grund fehlt noch.",
-"sam": "Noor kann es nicht allein. Auch Sam muss zustimmen.",
-"noor": "Sam stimmt zu, aber noch fragt niemand an.",
-"open": "Offen: nur ihr Angebot. Lotte erfährt es sofort."
-}
-}</script>
 </main>
 <footer class="wrap">
 <div class="footer-map">
@@ -320,22 +206,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzierung</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle Seiten</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Darstellung der Website</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>System</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Hell</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Dunkel</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Bewegung auf dieser Seite</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduziert</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Keine</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Was diese Website über dich weiß</h3><p class="quiet">Sie setzt keine Cookies, zählt nichts und lädt nichts von anderen. Wie bei jeder Website kann das Unternehmen, das sie hostet, deine IP-Adresse sehen und welche Seite abgerufen wird.</p></div>
 <div class="stack">
@@ -375,8 +245,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/organisation.js?v=24a37ae4" defer></script>
 </body>
 </html>

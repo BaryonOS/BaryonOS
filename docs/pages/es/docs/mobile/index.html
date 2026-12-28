@@ -29,14 +29,13 @@
   <title>Teléfono y tableta · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=23">
+  <link rel="stylesheet" href="/assets/site-4.css?v=24">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Teléfono y tableta","item":"https://baryonos.org/es/docs/mobile/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-mobile">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">Saltar al contenido</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
 <a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
@@ -53,17 +52,18 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-mobile">
-<section class="open o-head o-mobile" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-mobile-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-mobile-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-mobile-light.webp">
-<img src="/assets/stage-mobile-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Usar el móvil con una mano</h1>
+<header class="wrap app-intro">
+<h1 id="h1">Usar el móvil con una mano</h1>
 <p class="lead">¿Cómo mantener el documento a la vista mientras eliges una opción con el pulgar?</p>
-<p class="label plan">Todavía no hay versión para teléfono. Esto es un diseño</p></div></div></section>
+<p class="label plan">Todavía no hay versión para teléfono. Esto es un diseño</p>
+</header>
+<section id="call" class="chap" aria-labelledby="h-call">
+<div class="wrap"><div class="say">
+<h2 id="h-call">Una pregunta al alcance de la mano</h2>
+<p>Lees el texto y eliges en la parte inferior de la pantalla quién recibe una copia. Si tocas el nombre equivocado, querrás poder volver atrás. Aún tenemos que probar cómo funciona en un teléfono con una sola mano y la letra grande.</p>
+<p>Comprueba si alcanzas las opciones con el pulgar y si el foco vuelve al lugar correcto al retroceder.</p>
+<p><a href="/es/docs/profiles/">Accesibilidad y perfiles <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
+</div></div></section>
 <div class="wrap studies study-grid"><figure class="study phone">
 <picture><img width="390" height="844" src="/assets/study-resume-small.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <span class="description">Ayer tenías cuatro documentos abiertos. ¿Cuáles necesitas hoy? Revisa la selección antes de volver a abrirlos. Hay que comprobar de nuevo los permisos.</span>
@@ -73,25 +73,7 @@
 <figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <span class="description">Elige cuánto movimiento quieres ver en Ajustes.</span>
 <a href="/assets/study-motion-small.webp" class="study-zoom">Ampliar imagen<span class="sr"> · Elige cuánto movimiento quieres ver en Ajustes.</span></a></figcaption>
 </figure></div>
-<section id="call" class="chap wide" data-p aria-labelledby="h-call">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-call">Noor te llama. <span class="needs">Puedes contestar</span></h2>
-<p>Estabas leyendo. Mira qué pasa con tu texto.</p></header>
-<div class="callphone" id="phone" data-st="ringing">
-<div class="call"><i class="avatar" aria-hidden="true">N</i><span><b>Noor</b><em id="call-said" role="status">Te está llamando</em></span></div>
-<div class="reading"><b>Notas de campo</b>
-<p>El río ha crecido esta noche. Mide el nivel del agua en el puente antes de seguir el sendero río abajo.</p>
-<p id="call-words" hidden><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-mb-words"/></svg><span>Estoy en el puente. ¿Por dónde empiezo?</span></p></div>
-<div class="thumb">
-<button type="button" class="btn needs" id="answer">Contestar</button>
-<button type="button" class="btn soft needs" id="not-now">Ahora no</button></div></div>
-<div class="under">
-<details class="fold">
-<summary>¿Y las palabras en la pantalla?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
-<div>
-<p>Las genera tu propio teléfono y, en este diseño, no se guardan. La función está desactivada hasta que la pidas.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-why">Un teléfono no es un PC pequeño</h2></header>
@@ -99,7 +81,7 @@
 <li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="56" y="6" width="48" height="78" rx="10"/><path class="g" d="M98 82C96 52 84 40 62 36"/><circle class="a" cx="80" cy="66" r="6"/></svg><b>Una mano</b><span>Todo lo que pulsas está cerca del pulgar</span></li>
 <li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="22" y="14" width="40" height="62" rx="8"/><path class="l" d="M30 28h24M30 38h24M30 48h12"/><path class="g d" d="M70 45h20"/><rect class="p" x="98" y="14" width="40" height="62" rx="8"/><path class="l" d="M106 28h24M106 38h24M106 48h12"/></svg><b>Momentos cortos</b><span>Todo espera como lo dejaste</span></li>
 <li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="10" y="18" width="78" height="50" rx="7"/><rect class="p" x="112" y="14" width="34" height="62" rx="8"/><rect class="w" x="36" y="30" width="22" height="26" rx="3"/><rect class="w" x="118" y="32" width="22" height="26" rx="3"/><path class="g" d="M62 43h52"/></svg><b>Funciona como tu PC</b><span>Los mismos archivos, los mismos permisos</span></li></ul></div></section>
-<section id="plan" class="chap wide" data-p aria-labelledby="h-plan">
+<section id="plan" class="chap wide" aria-labelledby="h-plan">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-plan">Qué tenemos previsto</h2>
@@ -111,6 +93,7 @@
 <li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#v-size"/></svg><b>Todas las pantallas</b><span>También con un pliegue o una esquina redonda</span></li>
 <li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-lock"/></svg><b>Perdido o robado</b><span>Una comprobación adicional, si quieres</span></li>
 <li class="plan"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#try-move"/></svg><b>Cambiar de teléfono</b><span>Ves qué no se ha traspasado</span></li></ul>
+<p>En el diseño, la transcripción de llamadas está desactivada por defecto. Si la solicitas, el teléfono genera el texto localmente sin guardarlo.</p>
 <div class="under">
 <details class="fold">
 <summary>¿En qué punto está?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
@@ -127,20 +110,6 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md#phone-and-tablet">Todas las situaciones previstas para teléfono y tableta</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/TOUCH-INPUT.md">Reglas para el tacto</a></li>
 <li><a href="/es/docs/future/#y2051">Una tarea que te sigue</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"says": {
-"ringing": "Te está llamando",
-"talking": "Al teléfono",
-"ready": "Llamada terminada",
-"later": "Recibe un mensaje: «Luego te llamo»"
-},
-"end": "Colgar",
-"answer": "Contestar",
-"again": "Que Noor llame otra vez",
-"read": "Leer la llamada",
-"later": "Ahora no",
-"hide": "Ocultar las palabras"
-}</script>
 </main>
 <footer class="wrap">
 <div class="footer-map">
@@ -165,22 +134,6 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button></div>
-<fieldset id="site-theme" hidden>
-<legend>Tema del sitio</legend>
-<div class="row">
-<label><input type="radio" name="site-theme" value="system" autocomplete="off" checked>Sistema</label>
-<label><input type="radio" name="site-theme" value="light" autocomplete="off">Claro</label>
-<label><input type="radio" name="site-theme" value="dark" autocomplete="off">Oscuro</label>
-</div>
-</fieldset>
-<fieldset id="site-motion" hidden>
-<legend>Movimiento en esta página</legend>
-<div class="row">
-<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
-<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reducido</label>
-<label><input type="radio" name="site-motion" value="none" autocomplete="off">Ninguno</label>
-</div>
-</fieldset>
 <div class="footer-notes" id="website">
 <div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
 <div class="stack">
@@ -220,7 +173,7 @@
 <div tabindex="0" role="region" aria-labelledby="study-title"></div>
 </dialog>
 <script type="application/json" id="words">{"count":"Páginas mostradas: #"}</script>
-<script src="/assets/site-4.js?v=13" defer></script>
+<script src="/assets/site-4.js?v=14" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>
