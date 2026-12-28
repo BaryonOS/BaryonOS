@@ -33,7 +33,7 @@ import volume_disk
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
-from soak_check import soak_check
+from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
 
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
@@ -283,12 +283,71 @@ def outside(path: Path, *excluded: tuple[int, int]) -> str:
     return result.hexdigest()
 
 
+def partition_scope(data: tuple[int, int]) -> int:
+    # The fixture creates a blank installed partition. Never let a header
+    # written by the guest choose the bytes exempted from the outside hash.
+    first, count = data
+    return count - volume_disk.FIRST if first and count >= 64 * 2048 else SCOPE
+
+
+def paged_note(file, data: tuple[int, int], previous: dict | None, text: bytes) -> dict:
+    """Strict check of a clean installed note. A torn copy is a failure here."""
+    import volume_pages
+    import volume_records
+
+    v = volume_disk
+    sectors = partition_scope(data)
+
+    def read(first: int, count: int) -> bytes:
+        if first < 0 or count <= 0 or first + count > sectors:
+            raise ValueError("read outside the installed partition")
+        return install_disk._read(file, data[0] + v.FIRST + first, count)
+
+    # The private domains, their content and both extensions retain the v5 layout.
+    fixed = read(0, v.VOLUME_SECTORS_V5)
+    if any(fixed[v.TABLE_SECTORS * SECTOR:v.DATA_START * SECTOR]):
+        raise ValueError("the former second table is not empty")
+    copies = []
+    for slot in range(2):
+        base = 0 if slot == 0 else v.DATA_START + 512 * v.CHUNK_SECTORS
+        raw = read(base, v.TABLE_SECTORS)
+        table = [raw[i:i + SECTOR] for i in range(0, len(raw), SECTOR)]
+        for index in range(v.TABLE_SECTORS, v.copy_sectors(v.V5)):
+            at = v.address(slot, index) * SECTOR
+            table.append(fixed[at:at + SECTOR])
+        header = table[0][v.PROJECT_CLOCK_END:v.PROJECT_CLOCK_END + 36]
+        copies.append((v.decode_table(slot, table, paged=True), header, table[2:18]))
+    (older, old_header, old_root), (current, header, root) = sorted(copies, key=lambda row: row[0]["generation"])
+    if (older["generation"] + 1 != current["generation"] or header[:24] != old_header[:24]
+            or any(a > b for a, b in zip(older["clocks"], current["clocks"]))):
+        raise ValueError("inconsistent partition roots")
+    volume_pages.root_layout(sectors, older["generation"], old_header, old_root)
+    pages, allocated, content, blocks = volume_pages.pages(read, sectors, current["generation"], header, root)
+    objects = v.decode_contents(fixed, current, range(v.V5_OBJECTS))
+    objects[:v.PER_DOMAIN] = volume_records.records(
+        read, pages, allocated, content, blocks, current["clocks"][0], header[:16])
+    note = objects[0]
+    if (bytes.fromhex(note["versions"][0]["content_hex"]) != text or
+            note["revision"] != (1 if previous is None else previous["objects"][0]["revision"] + 1)):
+        raise ValueError("unexpected installed note or revision")
+    state = check_commits(dict(generation=current["generation"], objects=objects), previous,
+                          [dict(object=0, length=len(text), content_sum=v.fnv(text))])
+    if previous is not None:
+        old = previous["objects"][0]
+        if (header[:16].hex() != previous["volume"] or state["generation"] <= previous["generation"]
+                or note["created"] != old["created"] or note["modified"] <= old["modified"]
+                or state["objects"][0]["versions"][1:] != old["versions"][:v.HISTORY]):
+            raise ValueError("the installed volume, commit or retained history is inconsistent")
+    state["volume"] = header[:16].hex()
+    return state
+
+
 def volume_baseline(path: Path, data: tuple[int, int]) -> str:
     """Only the granted sectors after the reserved header may change."""
     first, count = data
     if first < 0 or count < volume_disk.FIRST + SCOPE or (first + count) * SECTOR > path.stat().st_size:
         raise ValueError("the volume does not fit the partition")
-    return outside(path, (first + volume_disk.FIRST, SCOPE))
+    return outside(path, (first + volume_disk.FIRST, partition_scope(data)))
 
 
 def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None, text: bytes) -> dict:
@@ -296,6 +355,8 @@ def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None
     if volume_baseline(path, data) != before:
         raise ValueError("a byte outside the volume changed")
     with path.open("rb") as file:
+        if partition_scope(data) != SCOPE:
+            return paged_note(file, data, previous, text)
         if data[0]:
             start = volume_disk.FIRST
             blank = volume_disk.empty_image_bytes(SCOPE)

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "e80a47309e85b82fc54f840ab3d5c49c30382586",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installed-partition-current",
+  "task": "Integrate bounded installed v7 partition storage",
+  "previous_score": 49,
+  "summary": "Current-main integration preserves the allocation identity guard. Volume429, boot-disk18 and Python133 tests, fmt/Clippy, ADR check and ordinary build passed. Fresh KVM TEST release and empty-disk installation passed with a190460-sector scope, two v7 headers and two cold6/7-byte saves, root/pages/history/outside-scope verification and S5. Source AI review found no blocker. Native syscall-denial, complete fault/NVMe matrices and hardware were not run. No score change."
+}

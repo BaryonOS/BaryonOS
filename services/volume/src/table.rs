@@ -1360,6 +1360,64 @@ impl Making {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selection {
+    Legacy,
+    Large,
+    /// A header could not be read. Call `Service::expect_volume` before
+    /// `mount_large` so only a fully recovered v7 table can be used.
+    ExistingLarge,
+}
+
+/// Choose the recovery geometry on a confirmed large partition. Slot zero is
+/// shared, but slot one may be the only surviving copy. Read at most three
+/// headers relative to the volume start, before granting disk access.
+/// Recovery still checks the entire unclaimed range before formatting.
+pub fn select_v7(
+    sectors: u64,
+    mut read: impl FnMut(u64) -> Result<[u8; SECTOR], Status>,
+) -> Result<Selection, Status> {
+    Layout::of(sectors).ok_or(Status::Range)?;
+    let (mut legacy, mut large, mut conflict) = (false, false, false);
+    let (mut unread, mut making) = (false, false);
+    for (slot, sector) in [(0, 0), (1, address(1, 0)), (1, address_v7(1, 0))] {
+        let header = match read(sector) {
+            Ok(header) => header,
+            Err(Status::Io) => {
+                unread = true;
+                continue;
+            }
+            Err(status) => return Err(status),
+        };
+        if matches!(classify(slot, 0, &header), SectorState::Valid(..)) {
+            let version = get16(&header, 8);
+            if version > VERSION_V7 {
+                return Err(Status::Newer);
+            }
+            let v7 = version == VERSION_V7;
+            conflict |= slot == 1 && v7 != (sector == address_v7(1, 0));
+            large |= v7;
+            legacy |= !v7;
+        } else if slot == 0 {
+            legacy |= is_format_marker(&header);
+            making = Making::of(&header).is_some() || Making::torn(&header);
+        }
+    }
+    if conflict || legacy && (large || making) {
+        return Err(Status::Corrupt);
+    }
+    if unread {
+        // Only a sealed v7 header warrants trying recovery after I/O.
+        // A marker alone cannot establish that a previous root exists.
+        return large.then_some(Selection::ExistingLarge).ok_or(Status::Io);
+    }
+    Ok(if legacy {
+        Selection::Legacy
+    } else {
+        Selection::Large
+    })
+}
+
 /// `recover_with_state_scoped` that tells an unclaimed non-zero scope apart
 /// from a damaged volume of ours. Reads only. `buffer` holds what is read ahead; the
 /// stack of the service has no room for it.
