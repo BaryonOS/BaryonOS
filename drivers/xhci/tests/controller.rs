@@ -1517,6 +1517,56 @@ fn hub_reset_enabled_without_connection_never_addresses_the_child() {
     assert!(run.model.set(|w| w.reset_reply_seen));
 }
 
+fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {
+    let model = Model::new();
+    let child = behind(3, 1);
+    model.set(|w| {
+        let mut device = hub(speed);
+        let config = &mut device.configuration;
+        config[22..24].copy_from_slice(&packet.to_le_bytes());
+        config[5] = value;
+        config.extend_from_slice(tail);
+        config[2] = u8::try_from(config.len()).unwrap();
+        w.plug(3, device);
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let events = run.events(3000);
+    if accepted {
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+    } else {
+        let reason = Reason::Descriptor;
+        assert_eq!(events, [Event::Refused { port: 3, reason }]);
+    }
+}
+
+#[test]
+fn hub_configuration_limits_packets_by_speed() {
+    hub_configuration(1, 64, 1, &[], true);
+    hub_configuration(3, 1024, 1, &[], true);
+    hub_configuration(3, 1025, 1, &[], false);
+    hub_configuration(1, 65, 1, &[], false);
+}
+
+#[test]
+fn hub_configuration_zero_cannot_enable_a_hub() {
+    hub_configuration(3, 1, 0, &[], false);
+}
+
+#[test]
+fn hub_configuration_checks_the_tail_but_keeps_alternate_zero() {
+    let alternate = [9, 4, 0, 1, 1, 9, 0, 0, 0, 7, 5, 0x82, 3, 1, 0, 12];
+    hub_configuration(3, 1, 1, &alternate, true);
+    hub_configuration(3, 1, 1, &[9, 4], false);
+    hub_configuration(3, 1, 1, &alternate[..9], false);
+    hub_configuration(3, 1, 1, &alternate[9..], false);
+    let mut duplicate = alternate;
+    duplicate[3] = 0;
+    hub_configuration(3, 1, 1, &duplicate, false);
+}
+
 #[test]
 fn hubs_of_both_speeds_carry_devices_of_all_speeds() {
     for speeds in [[3, 3], [3, 1], [1, 1]] {
