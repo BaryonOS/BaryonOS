@@ -101,7 +101,9 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         feature = "native-window-session-net",
         not(feature = "test-window-session-net-resolve")
     ))]
-    if documents::linked(place) && !documents::vacant(s, e, place) {
+    if documents::linked(place)
+        && (volume::receiving_pid(s) == 0 || !documents::vacant(s, e, place))
+    {
         return Err(-8);
     }
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));

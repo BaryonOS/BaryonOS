@@ -1635,5 +1635,121 @@ class MachineShape(unittest.TestCase):
             self.assertEqual(shaped[:inside - 4], default[:default.index("--inside")])
 
 
+
+
+class StorageStartupHang(unittest.TestCase):
+    """#2085: local startup is independent of the still-unpublished storage service."""
+    def test_display_memory_cli_admits_only_product_and_the_startup_hang_case(self):
+        roms = ['--bios-rom', 'bios.bin', '--vga-rom', 'vga.bin', '--inside', 'private']
+        for case in runner.CASES:
+            for memory in (2, 16):
+                with self.subTest(case=case, memory=memory), mock.patch.object(runner, 'run', return_value={'passed': True}) as run:
+                    args = ['--case', case, '--display-memory', str(memory), *roms]
+                    if case in (*runner.PRODUCT, 'storage-start-hang'):
+                        self.assertEqual(runner.main(args), 0)
+                        self.assertEqual(run.call_args.args[-1], memory)
+                        if case == 'storage-start-hang':
+                            self.assertEqual(run.call_args.args[0], 240)
+                    else:
+                        with mock.patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit) as stopped:
+                            runner.main(args)
+                        self.assertEqual(stopped.exception.code, 2)
+                        run.assert_not_called()
+
+    @staticmethod
+    def snapshot(started=1, state=1):
+        fields = dict(INIT_PID=1, INITMASK=255, INIT_STARTED=started, STORAGE_STATE=state,
+                      GENERATION=1, RECOVERIES=0, REBIND_ACKS=0)
+        return (b'WINDOW:INIT:SNAPSHOT:BEGIN\n' + b''.join(
+            b'WINDOW:%s:%020d\n' % (key.encode(), value) for key, value in fields.items())
+            + b'WINDOW:INIT:SNAPSHOT:END\n')
+
+    def fixture(self):
+        raw = (STARTED + b'RECOVERY:PLAN:%020d\nRECOVERY:T0:%020d\n' % (2, 2)
+               + self.snapshot() + b'SERVICE:SILENT:%020d\n' % 2 + record() + SERVED
+               + b'RECOVERY:INPUT:%020d\nRECOVERY:DISPLAY_READY:%020d\nRECOVERY:INPUT:%020d\n' % (0, 1, 1))
+        control = dict(responsive=True, input_before=0, input_after=1, dimensions=(1280, 720),
+                       before_sha256='before', after_sha256='after', trace=[
+            {'request': {'execute': 'send-key', 'arguments': runner.StartHangInput.KEY}, 'response': {'return': {}}}])
+        return raw, control
+
+    def verdict(self, raw, control):
+        return runner.evaluate_product('storage-start-hang', raw, control,
+                                       feature='test-window-session-net-recovery')
+
+    def test_exact_pending_started_snapshot_and_local_input_are_required(self):
+        raw, control = self.fixture()
+        self.assertEqual(self.verdict(raw, control), (True, None))
+        invalid = [raw.replace(b'WINDOW:STORAGE_STATE:00000000000000000001\n', b''),
+                   raw.replace(b'WINDOW:STORAGE_STATE:00000000000000000001\n',
+                               b'WINDOW:STORAGE_STATE:00000000000000000001\n' * 2),
+                   raw.replace(self.snapshot(), self.snapshot(state=2)),
+                   raw.replace(self.snapshot(), self.snapshot(state=0)),
+                   raw.replace(self.snapshot(), self.snapshot(started=0)),
+                   raw + self.snapshot(started=0), raw + self.snapshot(state=2),
+                   raw + b'WINDOW:STORAGE_STATE:00000000000000000001\n',
+                   raw + b'WINDOW:INIT:SNAPSHOT:BEGIN\n',
+                   raw.replace(b'RECOVERY:T0:%020d\n' % 2, b'') + b'RECOVERY:T0:%020d\n' % 2]
+        for marker in (b'SERVICE:RESTART_SLOT:', b'SERVICE:LIMIT:', b'WINDOW:FAULT_SLOT:',
+                       b'WINDOW:FAIL:', b'KERNEL:PANIC:', b'WINDOW:VOLUME:HEAD:'):
+            invalid.append(raw + marker + b'00000000000000000002\n')
+        invalid += [raw.replace(b'SERVICE:SILENT:%020d\n' % 2, b''), raw + b'RECOVERY:T0:%020d\n' % 2]
+        invalid += [raw.replace(b'RECOVERY:DISPLAY_READY:%020d\n' % 1, b''),
+                    raw + b'RECOVERY:DISPLAY_READY:%020d\n' % 0,
+                    raw + b'RECOVERY:DISPLAY_READY:%020d\n' % 2,
+                    raw + b'RECOVERY:INPUT:%020d\n' % 0,
+                    raw + b'RECOVERY:INPUT:not-a-number\n']
+        for text in invalid:
+            with self.subTest(text=text): self.assertFalse(self.verdict(text, control)[0])
+        for change in (dict(responsive=False), dict(input_after=0), dict(after_sha256='before'),
+                       dict(trace=[]), dict(dimensions=(1, 1))):
+            with self.subTest(change=change): self.assertFalse(self.verdict(raw, dict(control, **change))[0])
+        self.assertFalse(self.verdict(raw, None)[0])
+
+    def test_complete_volume_and_canaries_must_remain_exactly_empty(self):
+        feature = 'test-window-session-net-recovery'
+        image = runner.volume_disk.empty_image_bytes(runner.volume_disk.scope_for(feature))
+        runner.storage_start_image(image, feature)
+        for at in (0, len(image) // 2, len(image) - 1):
+            changed = bytearray(image); changed[at] ^= 1
+            with self.subTest(at=at), self.assertRaises(ValueError):
+                runner.storage_start_image(bytes(changed), feature)
+
+    def test_hook_waits_for_closed_startup_and_stable_changed_nonempty_frame(self):
+        raw, _ = self.fixture()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            before = b'P6\n2 1\n255\n' + b'\x00\x00\x00\xff\xff\xff'
+            after = b'P6\n2 1\n255\n' + b'\xff\xff\xff\x00\x00\x00'
+            class Qmp:
+                trace = []
+                def command(self, name, arguments):
+                    self.trace.append({'request': {'execute': name, 'arguments': arguments}, 'response': {'return': {}}})
+                    if name == 'screendump':
+                        (path / arguments['filename']).write_bytes(before if 'before' in arguments['filename'] else after)
+                    return {}
+            qmp = Qmp()
+            hook = runner.StartHangInput(path, 100, connect=lambda *_: (qmp, None))
+            initial = raw.removesuffix(b'RECOVERY:INPUT:%020d\n' % 1)
+            hook(initial.replace(self.snapshot(), self.snapshot(started=0)), None)
+            hook(initial.replace(b'RECOVERY:DISPLAY_READY:%020d\n' % 1, b''), None)
+            self.assertEqual(qmp.trace, [])
+            hook(initial, None); hook(raw, None)
+            self.assertFalse(hook.evidence()['responsive'])
+            hook(raw, None)
+            self.assertTrue(hook.evidence()['responsive'])
+            self.assertEqual([x['request']['execute'] for x in qmp.trace].count('send-key'), 1)
+
+    def test_numeric_ui_observations_require_complete_lines_and_both_fields(self):
+        first = b'RECOVERY:INPUT:%020d\n' % 0
+        ready = b'RECOVERY:DISPLAY_READY:%020d\n' % 1
+        self.assertIsNone(runner.recovery_ui(first))
+        self.assertIsNone(runner.recovery_ui(first + ready[:-1]))
+        self.assertEqual(runner.recovery_ui(first + ready), (0, 1))
+        self.assertEqual(runner.recovery_ui(first + ready + b'RECOVERY:INPUT:%020d\n' % 3), (3, 1))
+        with self.assertRaises(ValueError):
+            runner.recovery_ui(first + ready + b'RECOVERY:INPUT:18446744073709551616\n')
+
+
 if __name__ == "__main__":
     unittest.main()

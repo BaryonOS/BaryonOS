@@ -264,6 +264,10 @@ struct Runtime {
     stop_tick: u64,
     sample_tick: u64,
     last_mask: u64,
+    last_started: u64,
+    last_storage: u64,
+    #[cfg(feature = "test-window-session-net-recovery")]
+    recovery_display: [u64; 2],
     last_recovery: u64,
     last_bound: u64,
     restarts: u64,
@@ -330,6 +334,10 @@ static mut RUNTIME: Runtime = Runtime {
     stop_tick: 0,
     sample_tick: u64::MAX,
     last_mask: u64::MAX,
+    last_started: u64::MAX,
+    last_storage: u64::MAX,
+    #[cfg(feature = "test-window-session-net-recovery")]
+    recovery_display: [u64::MAX; 2],
     last_recovery: u64::MAX,
     last_bound: u64::MAX,
     restarts: 0,
@@ -795,13 +803,20 @@ pub(super) fn manifest(s: &mut State) {
         ))]
         {
             documents::manifest(s);
-            volume::hold(s, 1);
         }
     }
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s);
     #[cfg(feature = "native-key-gates")]
     keys::manifest(s);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if !installer::installing() {
+        // Projects and key setup may replace client reply handles before M3 starts.
+        volume::hold(s, 1);
+    }
     // The product gate asserts the loader's selected mode, so a fallback to
     // another approved mode can never pass silently. Printed once here, after
     // the boot handoff (runners refuse loader output before it) and outside
@@ -1606,6 +1621,7 @@ pub(super) fn poll(s: &mut State) {
         not(feature = "test-window-session-net-resolve")
     ))]
     if !installer::installing() {
+        volume::publish_ready(s);
         documents::poll(s);
     }
     #[cfg(feature = "test-window-session-projects")]
@@ -1677,18 +1693,41 @@ pub(super) fn poll(s: &mut State) {
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
+        // TEST-only counts after the compositor has replaced its bootstrap words.
+        #[cfg(feature = "test-window-session-net-recovery")]
+        if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
+            && word(s, COMP, 528) == 1
+        {
+            let seen = [word(s, COMP, 424), word(s, COMP, 528)];
+            if seen != r.recovery_display {
+                runtime().recovery_display = seen;
+                print_number(b"RECOVERY:INPUT:", seen[0]);
+                print_number(b"RECOVERY:DISPLAY_READY:", seen[1]);
+            }
+        }
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
+            let started = word(s, INIT, 440);
+            let storage = volume::publication_state(s);
             let completed = word(s, INIT, 480);
             let bound = word(s, INIT, 432);
-            if mask != r.last_mask || completed != r.last_recovery || bound != r.last_bound {
+            if mask != r.last_mask
+                || started != r.last_started
+                || storage != r.last_storage
+                || completed != r.last_recovery
+                || bound != r.last_bound
+            {
                 runtime().last_mask = mask;
+                runtime().last_started = started;
+                runtime().last_storage = storage;
                 runtime().last_recovery = completed;
                 runtime().last_bound = bound;
                 serial::write(b"WINDOW:INIT:SNAPSHOT:BEGIN\n");
                 print_number(b"WINDOW:INIT_PID:", s.processes[INIT].pid);
                 for (label, value) in [
                     (b"WINDOW:INITMASK:".as_slice(), mask),
+                    (b"WINDOW:INIT_STARTED:", started),
+                    (b"WINDOW:STORAGE_STATE:", storage),
                     (b"WINDOW:GENERATION:", word(s, INIT, 40)),
                     (b"WINDOW:RECOVERIES:", completed),
                     (b"WINDOW:REBIND_ACKS:", bound),

@@ -54,6 +54,41 @@ fn assert_semantic_tree(nodes: &[SemanticNode<'_>], count: usize) {
     }
 }
 
+fn pending_refresh_keeps_the_library_loading_impl() {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Original");
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut link = volume(&host);
+    link.defer_initial().unwrap();
+    let mut ui = nieuw_os_materiaal::controller::Controller::new(
+        link,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Viewport::new(800, 600, Scale::Percent100, 1).unwrap(),
+        INPUT_EPOCH,
+    )
+    .unwrap();
+    let initial = ui.view().status;
+    assert_eq!(ui.refresh(), Err(Error::Storage(StorageError::Busy)));
+    assert_eq!(ui.create(), Err(Error::Storage(StorageError::Busy)));
+    assert_eq!(ui.view().status, initial);
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert!(!ui.view().list_loaded);
+    assert_eq!(host.borrow().sends, 0);
+    let (send, receive) = volume_endpoints(&host);
+    ui.activate_volume(EPOCH, 2, send, receive).unwrap();
+    assert!(host.borrow().closed.is_empty());
+    assert_eq!(host.borrow().sends, 0);
+    ui.refresh().unwrap();
+    assert_eq!(ui.view().objects.len(), 1);
+    ui.open(0).unwrap();
+    assert_eq!(ui.view().contents, Some("Original"));
+}
+
 fn real_ps2_edit_stream_commit_list_and_reopen_impl() {
     let host = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -1636,6 +1671,10 @@ scenario!(
 scenario!(
     sr05_dialog_tab_and_shift_tab_wrap_without_leaving_modal,
     sr05_dialog_tab_and_shift_tab_wrap_without_leaving_modal_impl
+);
+scenario!(
+    pending_refresh_keeps_the_library_loading,
+    pending_refresh_keeps_the_library_loading_impl
 );
 scenario!(
     real_ps2_edit_stream_commit_list_and_reopen,

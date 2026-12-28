@@ -92,10 +92,14 @@ struct Native {
     send: SendEndpoint,
     receive: ReceiveEndpoint,
     service: u64,
+    available: bool,
 }
 
 impl Transport for Native {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        if !self.available {
+            return Err(Status::NoDevice);
+        }
         #[cfg(feature = "test-write-fault")]
         fault::fire(request)?;
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
@@ -133,7 +137,7 @@ impl Transport for Native {
                     }
                     let mut body = [0; wire::SIZE];
                     body.copy_from_slice(reply.payload());
-                    // A late answer to a request that already ended in `Unknown`.
+                    // A late answer to a request that already ended without an answer.
                     if !answers(request, &body) {
                         continue;
                     }
@@ -145,7 +149,15 @@ impl Transport for Native {
                 Err(_) => return Err(Status::Unknown),
             }
         }
-        Err(Status::Unknown)
+        // A read timeout says nothing about the records. Keep mutation outcomes
+        // Unknown: a change may already have reached the volume.
+        Err(
+            if matches!(wire::header(request).operation, wire::STAT | wire::READ) {
+                Status::Timeout
+            } else {
+                Status::Unknown
+            },
+        )
     }
 }
 
@@ -188,8 +200,9 @@ impl SignIn {
     /// Takes at most one request, so the settings keep their turn. An unread request of a
     /// service that ended went with its channel, and one that was read is settled here,
     /// so a new service reads the store after every save of the one before it.
-    fn turn(&mut self, media: &mut VolumeMedia<Native>) -> bool {
+    fn turn(&mut self, media: &mut VolumeMedia<Native>, pending: bool) -> bool {
         self.records.turn();
+        self.records.set_pending(pending);
         let link = support::word(112);
         if link != self.link {
             let handle = |at| Handle::from_raw(support::word(at)).ok();
@@ -234,11 +247,12 @@ fn run() -> ! {
     if !(1..=3).contains(&slot) || compositor == 0 {
         fail(2);
     }
-    let media = |epoch, service, send, receive| {
+    let media = |epoch, service, send, receive, available| {
         let transport = Native {
             send,
             receive,
             service,
+            available,
         };
         let client = Client::new(transport, epoch, 1 + slot * 1_000_000);
         VolumeMedia::new(client, (slot - 1) as usize)
@@ -246,12 +260,24 @@ fn run() -> ! {
     let read_storage = || Storage::read(|at| support::word(at - 760));
     // Before the first handles: a replacement during the first mount counts too.
     let mut storage = read_storage();
+    let (epoch, pid, send, receive) = storage.there.map_or_else(
+        || {
+            (
+                support::word(32),
+                support::word(176),
+                SendEndpoint::from_handle(endpoint(64, 3)),
+                ReceiveEndpoint::from_handle(endpoint(56, 4)),
+            )
+        },
+        |(pid, send, receive)| (storage.epoch(), pid, send, receive),
+    );
     let mut service = Service::new(
         media(
-            support::word(32),
-            support::word(176),
-            SendEndpoint::from_handle(endpoint(64, 3)),
-            ReceiveEndpoint::from_handle(endpoint(56, 4)),
+            epoch,
+            pid,
+            send,
+            receive,
+            !storage.configured() || storage.there.is_some(),
         ),
         compositor,
     );
@@ -271,7 +297,6 @@ fn run() -> ! {
     support::put(40, 1);
     loop {
         tick();
-        let busy = sign_in.turn(service.media_mut());
         if support::word(192) != link {
             link = support::word(192);
             from = ReceiveEndpoint::from_handle(endpoint(72, 5));
@@ -288,11 +313,15 @@ fn run() -> ! {
         if now != storage {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
-                service.set_media(media(now.epoch(), pid, send, receive));
+                service.set_media(media(now.epoch(), pid, send, receive, true));
                 reports.reconnect(service.media_mut());
                 publish_counts(reports.counts());
             }
         }
+        let busy = sign_in.turn(
+            service.media_mut(),
+            storage.configured() && storage.there.is_none(),
+        );
         match native::receive(from) {
             Ok(message) => {
                 let answer = service.handle(
