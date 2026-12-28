@@ -26,17 +26,23 @@ def main() -> int:
                    cwd=ROOT, env=environment, check=True, timeout=30)
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
-             "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
+             "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"]
+    # Keep the application linker script out of dependency fingerprints.
+    script = ["-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}"]
+    if action == "build":
+        action = "rustc"
+
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-image-viewer"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native,test-picture" if arguments.test_picture else "native",
                "--bin", "image-viewer-app", "--target", "x86_64-unknown-none"]
+    command += ["--", *script]
     if action == "clippy":
-        command += ["--", "-D", "warnings"]
+        command += ["-D", "warnings"]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
     result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
     if result.returncode or action == "clippy":

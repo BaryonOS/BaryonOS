@@ -400,3 +400,45 @@ fn combined_read_errors_other_than_io_are_terminal() {
         assert_eq!(spare, [8; CHUNK]);
     }
 }
+
+#[test]
+fn allocated_counts_only_the_valid_bits_of_a_free_map_page() {
+    let mut page = [0; CHUNK];
+    seal(&mut page, Kind::Free, 17, 3, &VOLUME);
+    assert_eq!(allocated(&page, BLOCKS_PER_PAGE), Some(0));
+
+    let used = [0, 3, 7, 8, 63, 64, 70, BLOCKS_PER_PAGE - 1];
+    for block in used {
+        mark(&mut page, block, true);
+    }
+    seal(&mut page, Kind::Free, 17, 4, &VOLUME);
+    for valid in [
+        0,
+        1,
+        3,
+        4,
+        7,
+        8,
+        9,
+        63,
+        64,
+        65,
+        70,
+        71,
+        BLOCKS_PER_PAGE - 1,
+        BLOCKS_PER_PAGE,
+    ] {
+        let expected = used.iter().filter(|&&block| block < valid).count() as u32;
+        assert_eq!(
+            allocated(&page, valid),
+            Some(expected),
+            "{valid} valid bits"
+        );
+    }
+    assert_eq!(
+        allocated(&[0xff; CHUNK], BLOCKS_PER_PAGE),
+        Some(BLOCKS_PER_PAGE)
+    );
+    assert_eq!(allocated(&page, BLOCKS_PER_PAGE + 1), None);
+    assert_eq!(allocated(&page, u32::MAX), None);
+}
