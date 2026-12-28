@@ -46,6 +46,8 @@ CHECKED_HOST_PROFILE = {
     "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
     "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
 }
+CARGO_NEXTEST_VERSION = "0.9.154"
+CARGO_NEXTEST_SHA256 = "4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31"
 CARGO_LLVM_COV_VERSION = "0.9.4"
 CARGO_LLVM_COV_SHA256 = "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
 CARGO_LLVM_COV_TAG_COMMIT = "72dbaf99c6db8ca85e6f85bf01796a679a3f6d23"
@@ -1911,7 +1913,7 @@ python3() {
         self.assertIn("${CARGO_LLVM_COV_SHA256}", command[:checksum])
         self.assertLess(extraction, command.index('llvm-cov --version | grep -F "${CARGO_LLVM_COV_VERSION}"'))
         self.assertLess(steps.index(step), min(index for index, candidate in enumerate(steps)
-                                               if "llvm-cov --locked" in candidate.get("run", "")))
+                                               if "llvm-cov nextest --locked" in candidate.get("run", "")))
         evidence = (ROOT / "docs/CI-EVIDENCE.md").read_text(encoding="utf-8")
         for fact in (CARGO_LLVM_COV_SHA256, CARGO_LLVM_COV_TAG_COMMIT, f"v{CARGO_LLVM_COV_VERSION}"):
             self.assertIn(fact, evidence)
@@ -2111,11 +2113,21 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         steps = ci["jobs"]["host-quality"]["steps"]
         step, = [s for s in steps if s.get("name") == "Root Rust host tests"]
         lines = step["run"].replace("\\\n", " ").splitlines()
-        command, = (shlex.split(line) for line in lines if "llvm-cov --locked" in line)
+        command, = (shlex.split(line) for line in lines if "llvm-cov nextest --locked" in line)
         cargo = command.index("cargo")
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
-        self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
-        self.assertIn("--cobertura", command)
+        self.assertEqual(command[cargo:cargo + 5], ["cargo", "+1.100.0", "llvm-cov", "nextest", "--locked"])
+        # The runner must see all packages without default filters, config overrides or retries.
+        packages = command[cargo + 5:command.index("--cobertura")]
+        self.assertEqual(packages[::2], ["-p"] * len(packages[1::2]))
+        clippy, = (shlex.split(line) for line in lines if "clippy --locked -p boot-protocol" in line)
+        self.assertEqual(packages, clippy[clippy.index("--locked") + 1:clippy.index("--all-targets")])
+        self.assertIn("config=$(mktemp --suffix=.toml)", step["run"])
+        self.assertEqual(command[command.index("--cobertura"):], [
+            "--cobertura", "--output-path", "build/coverage-raw/rust-cobertura.xml",
+            "--config-file", "$config", "--user-config-file", "$config", "--ignore-default-filter",
+            "--test-threads=4", "--retries", "0", "--no-fail-fast", "--status-level", "skip", "--no-tests=fail",
+        ])
         # tests/crash.rs is compiled out of the coverage run, so this step must run it with the same checks.
         crash, = (shlex.split(line) for line in lines if "--test crash" in line)
         cargo = crash.index("cargo")
@@ -2123,16 +2135,29 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertEqual(crash[cargo:], ["cargo", "+1.100.0", "test", "--locked", "-p", "volume-core", "--test", "crash"])
         self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), 2 * len(CHECKED_HOST_PROFILE))
 
+    def test_pinned_nextest_installer(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        step, = [s for s in steps if s.get("name") == "Install pinned cargo-nextest"]
+        self.assertLess(steps.index(step), steps.index(self.host_python_step()))
+        self.assertEqual(step["env"], {"CARGO_NEXTEST_VERSION": CARGO_NEXTEST_VERSION,
+                                       "CARGO_NEXTEST_SHA256": CARGO_NEXTEST_SHA256})
+        self.assertIn("https://github.com/nextest-rs/nextest/releases/download/", step["run"])
+        self.assertIn(CARGO_NEXTEST_SHA256, (ROOT / "docs/CI-EVIDENCE.md").read_text(encoding="utf-8"))
+        self.check_coverage_installer(step, "cargo-nextest", CARGO_NEXTEST_VERSION, "CARGO_NEXTEST")
+
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
         step, = [step for step in steps if step.get("name") == "Coverage tooling (cargo-llvm-cov, coverage.py, c8)"]
+        self.check_coverage_installer(step, "cargo-llvm-cov", CARGO_LLVM_COV_VERSION, "CARGO_LLVM_COV")
+
+    def check_coverage_installer(self, step, tool, expected, prefix):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            archive_path = root / "cargo-llvm-cov-fixture.tar.gz"
-            binary = b'#!/usr/bin/env bash\necho "cargo-llvm-cov ${FAKE_LLVM_COV_VERSION}"\n'
+            archive_path = root / "fixture.tar.gz"
+            binary = b'#!/usr/bin/env bash\necho "release: ${FAKE_VERSION}"\n'
             with tarfile.open(archive_path, "w:gz") as archive:
-                entry = tarfile.TarInfo("cargo-llvm-cov")
+                entry = tarfile.TarInfo(tool)
                 entry.mode = 0o755
                 entry.size = len(binary)
                 archive.addfile(entry, io.BytesIO(binary))
@@ -2140,8 +2165,8 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
             fake_bin.mkdir()
             fakes = {
                 "curl": 'while (( $# )); do [[ "$1" == --output ]] && output="$2"; shift; done\n'
-                        'cp -- "$LLVM_COV_FIXTURE" "$output"\n',
-                # cargo +toolchain llvm-cov --version runs the extracted subcommand binary.
+                        'cp -- "$TOOL_FIXTURE" "$output"\n',
+                # cargo +toolchain <tool> --version runs the extracted subcommand binary.
                 "cargo": 'exec "$HOME/.cargo/bin/cargo-$2" "${@:3}"\n',
                 "python3": "exit 0\n",
                 "npm": "exit 0\n",
@@ -2155,15 +2180,16 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 home = root / label
                 (home / "temp").mkdir(parents=True)
                 environment = dict(os.environ, PATH=f"{fake_bin}{os.pathsep}{os.environ['PATH']}", HOME=str(home),
-                                   RUNNER_TEMP=str(home / "temp"), LLVM_COV_FIXTURE=str(archive_path),
-                                   CARGO_LLVM_COV_VERSION=CARGO_LLVM_COV_VERSION, CARGO_LLVM_COV_SHA256=checksum,
-                                   FAKE_LLVM_COV_VERSION=version)
+                                   RUNNER_TEMP=str(home / "temp"), TOOL_FIXTURE=str(archive_path),
+                                   FAKE_VERSION=version)
+                environment.update(step["env"])
+                environment[prefix + "_SHA256"] = checksum
                 result = subprocess.run(["bash", "-c", step["run"]], cwd=ROOT, env=environment,
                                         capture_output=True, text=True, check=False)
-                return result.returncode, (home / ".cargo/bin/cargo-llvm-cov").exists()
+                return result.returncode, (home / ".cargo/bin" / tool).exists()
 
-            self.assertEqual(run("success", good_hash, CARGO_LLVM_COV_VERSION), (0, True))
-            code, installed = run("bad-checksum", "0" * 64, CARGO_LLVM_COV_VERSION)
+            self.assertEqual(run("success", good_hash, expected), (0, True))
+            code, installed = run("bad-checksum", "0" * 64, expected)
             self.assertNotEqual(code, 0)
             self.assertFalse(installed)
             self.assertNotEqual(run("wrong-version", good_hash, "0.0.1")[0], 0)
