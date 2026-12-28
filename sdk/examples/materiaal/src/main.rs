@@ -257,19 +257,16 @@ fn bootstrap(code: u64) -> Bootstrap {
     Bootstrap::read(support::word).unwrap_or_else(|| fail(code))
 }
 
-fn same_client(config: &Bootstrap, next: &Bootstrap) -> bool {
-    next.registry_send == config.registry_send
-        && next.control_receive == config.control_receive
-        && next.self_pid == config.self_pid
-        && next.init_pid == config.init_pid
-}
-
-/// The grants of a replaced display. Everything else stays as it was.
+/// The registry and process identities stay fixed when grants change.
 #[inline(never)]
-fn replacement(config: &Bootstrap) -> Bootstrap {
-    let next = bootstrap(17);
-    // The storage service can have been replaced too (`Storage`).
-    if !same_client(config, &next) || next.compositor_pid == config.compositor_pid {
+fn reread(config: &Bootstrap, replacing_display: bool) -> Bootstrap {
+    let next = bootstrap(if replacing_display { 17 } else { 2 });
+    if next.registry_send != config.registry_send
+        || next.control_receive != config.control_receive
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || (replacing_display && next.compositor_pid == config.compositor_pid)
+    {
         fail(18);
     }
     next
@@ -529,12 +526,9 @@ pub extern "C" fn materiaal_main() -> ! {
     // mistaken for a replacement that would close those same endpoints.
     let (mut storage, mut config) = loop {
         let storage = Storage::read(support::word);
-        let config = bootstrap(2);
+        let config = reread(&initial, false);
         if Storage::read(support::word) != storage {
             continue;
-        }
-        if !same_client(&initial, &config) {
-            fail(18);
         }
         // Bootstrap owns the validated handles. Projects can rewire the
         // reply endpoint after the storage descriptor was published.
@@ -646,7 +640,7 @@ pub extern "C" fn materiaal_main() -> ! {
                     config.surface_epoch += RESIZE_EPOCH;
                     config.input_epoch += RESIZE_EPOCH;
                 } else {
-                    config = replacement(&config);
+                    config = reread(&config, true);
                 }
                 let (mut surface, geometry) = match open_surface(&config, abi, 19) {
                     Ok(opened) => opened,
