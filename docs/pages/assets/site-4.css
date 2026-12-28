@@ -4612,6 +4612,19 @@ html:not(.js) :is(.lock, .ver, .paste button) {
   body {
     container: landscape / inline-size;
   }
+  @container landscape (width < 35rem) {
+    .top .all {
+      display: flex;
+      white-space: normal;
+      line-height: 1.1;
+    }
+    .dock,
+    .down .dock:not(:focus-within) {
+      position: static;
+      margin-bottom: calc(12px + env(safe-area-inset-bottom));
+      translate: none;
+    }
+  }
   @container landscape (min-width: 35rem) {
     .dock,
     .down .dock:not(:focus-within) {
