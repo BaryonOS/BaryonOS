@@ -159,3 +159,21 @@ measurement with production code before they change.
 image. The runs without the file cache need root on a disposable machine. The "before" column
 is [recovery-before.csv](evidence/faster/recovery-before.csv), made with the code of
 `deb4bac0`; its lines marked "experiment" belong to a first version that was not kept.
+
+## Reproduce a host summary
+
+For one raw, headerless CSV from the current host measurement program, run
+`python3 -B experiments/byuf/aggregate.py everyday small warm COMMIT CSV_SHA256 FILE`
+from the repository root. Supply the actual suite (`everyday` or `recovery`), fixture
+(`small`, `mid` or `large`), cache condition, full source commit and CSV digest from
+the run record. Keep the fixture hashes and test conditions with that record.
+The runner replaces each CSV only after the measurement command succeeds.
+If it fails, a previous CSV may still exist. Check the exit status for that run.
+Only the CSV digest can be checked against the supplied metadata. Do not label
+an unverified cache state as cold.
+
+The JSON output separates logical bytes from nanoseconds. Each timed series has
+15 trials after one excluded warm-up. The nearest-rank 95th percentile is the
+maximum for this sample size. Missing comparisons and operation-specific limits
+travel with the measurements. In particular, deleting an unfinished write and
+checking all previously committed content provide different guarantees.

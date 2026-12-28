@@ -16,7 +16,10 @@ changed while it was read or a job the base catalogue does not know).
 
 For a completed `pull_request` run from this repository it re-runs the newest
 merge-hold run of each listed pull request whose current head is still the run's
-head. Older `success`, `neutral` or `skipped` evidence is invalidated immediately
+head. Simultaneous events can leave a higher-numbered required check cancelled
+even after a later attempt of the lower run. Once gates close, retry that
+untouched cancellation instead, unless passing evidence needs invalidation.
+Older `success`, `neutral` or `skipped` evidence is invalidated immediately
 after a watched gate re-run, even if another gate remains open. A blocking hold
 is re-run only when no gate workflow is still open for that head
 (each open one normally starts another re-check when it completes; open runs of
@@ -186,6 +189,26 @@ def newest_hold(runs, number):
     holds = [run for run in runs if run.get("path") == GATE_WORKFLOW
              and any(item.get("number") == number for item in run.get("pull_requests") or [])]
     return max(holds, key=run_order) if holds else None
+
+
+def cancelled_sibling(runs, latest, number):
+    """A later-numbered required check can remain cancelled despite a newer attempt."""
+    created = latest.get("created_at")
+    sequence = latest.get("run_number")
+    if not created or type(sequence) is not int or sequence < 1 or latest.get("event") != "pull_request":
+        return None
+    when(created)
+    higher = (run for run in runs if run.get("path") == GATE_WORKFLOW
+              and run.get("event") == "pull_request" and run.get("head_sha") == latest["head_sha"]
+              and (run.get("head_repository") or {}).get("full_name") == latest["head_repository"]["full_name"]
+              and any(item.get("number") == number for item in run.get("pull_requests") or [])
+              and type(run.get("run_number")) is int and run["run_number"] > sequence)
+    last = max(higher, key=lambda run: run["run_number"], default=None)
+    if (last and last.get("created_at") == created and last["id"] > latest["id"]
+            and last.get("status") == "completed" and last.get("conclusion") == "cancelled"
+            and last.get("run_attempt") == 1):
+        return last
+    return None
 
 
 def hold_state(run, repo, number, sha, expected_id=None):
@@ -445,6 +468,12 @@ def recheck(event, repo, watched, get, post, sleep=time.sleep):
                          f"{WAIT_POLLS * POLL_SECONDS} seconds; it decides itself. If it ends "
                          "with only Pending lines, re-run it once the gates have finished "
                          f"(gh run rerun {newest['id']} --failed).")
+            continue
+        if (not stale and (conclusion in PASSING_CONCLUSIONS or run_order(newest)[0] < finished)
+                and (sibling := cancelled_sibling(runs, newest, number))
+                and run_order(sibling)[0] < finished
+                and not open_gates(runs, trigger, watched, repo)):
+            lines.append(f"#{number}: " + rerun(get, post, repo, sibling, finished, number, sha, sleep))
             continue
         if not stale and conclusion not in FAILED_RERUN:
             if (attempt > 1 and path in watched

@@ -72,7 +72,7 @@ service are made only at the start of the machine.
   the two gates of an unlock (B01-KEYRING-LOCK.md, 7.1) that ends when Gate 2 opens again,
   and it also holds when the Key Service ended on its own. Without the gates nothing ends
   it before the next start of the machine.
-  Behind a sign-in (`test-window-session-sign-in`) the Key Service does not decide. The
+  Behind a sign-in (`native-sign-in`) the Key Service does not decide. The
   kernel starts an app only when a session was opened in the present lock epoch and was not
   locked or retired since, no LOCK waits, and the sign-in service has not ended. The check
   and the start are one system call. Init also drops every waiting request at a lock.
@@ -88,6 +88,25 @@ that whole path. `run_window_key_gates.py` tests the phase with the kernel in th
 `run_window_sign_in.py --case reopen` tests it before and after a new sign-in, and after the
 lock epoch changed behind an open desktop. Nobody can ask from the lock page, so the refusals
 before the first sign-in and during a waiting LOCK have host tests only (`keylock::signed_in`).
+
+**The profiles of the sign-in.** `native-sign-in` holds the parts that a product needs: the
+right to make the first account, the session calls, the links and the restart of the sign-in
+service, and its part in the health of an update. `native-window-session-product` is
+`native-window-session-net` with it. For the signed VM journey, pass `--account` to both
+the build and the run of `tools/run_installer_service.py`. This case installs the release
+with sign-in from a virtual USB drive. Its password sessions are TEST evidence on a disposable virtual TPM (ADR O2).
+The default power-cut run keeps the desktop without accounts.
+The installer itself runs from `native-window-session-net`. A kernel with the sign-in that
+starts as an installer stops before it makes any process. `test-window-session-sign-in` is the
+product profile with the orders of `run_window_sign_in.py`, the reports to it and the checks of
+the stacks. `tools/build.py` refuses any other kernel that holds the text of these orders.
+**Files are not encrypted behind the sign-in:** it opens no keys, so whoever has the disk can read
+them. **A real computer is not supported by this profile yet:** the conditions for a physical TPM
+in [TPM2-CRB.md](../contracts/TPM2-CRB.md) are open, among them encrypted and salted sessions, so
+secrets cross the TPM interface in clear. Until then a kernel with `native-sign-in` stops before it
+makes any process when the processor does not name a hypervisor, with
+`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE` on the serial port (`--case physical`). The screen does not
+work yet at that moment, so it shows no reason. All evidence is from QEMU with a virtual TPM.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;

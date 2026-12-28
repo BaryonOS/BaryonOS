@@ -914,3 +914,10 @@ const M3_DEFERRED_OFFSET: usize = 0;
 const M3_RESCHED_OFFSET: usize = super::smp::M3_RESCHED_OFFSET;
 #[cfg(all(feature = "milestone-m3", not(feature = "native-smp-m3")))]
 const M3_RESCHED_OFFSET: usize = 0;
+
+/// CPUID.1:ECX[31], set by hypervisors for their guests.
+#[cfg(any(feature = "native-hw-inventory", feature = "native-sign-in"))]
+pub(super) fn hypervisor_bit() -> bool {
+    let leaf = core::arch::x86_64::__cpuid(1);
+    leaf.ecx & (1 << 31) != 0
+}
