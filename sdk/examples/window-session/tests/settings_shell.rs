@@ -824,6 +824,17 @@ fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
 #[test]
 fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
     use PhysicalKey::*;
+    for query in [
+        "time and language",
+        "tijd en taal",
+        "language",
+        "taal",
+        "time zone",
+        "tijdzone",
+        "zone",
+    ] {
+        assert_eq!(category_rows(query), [7], "{query}");
+    }
     for d in DISPLAYS {
         for global in [false, true] {
             for (query, label) in [
@@ -839,6 +850,11 @@ fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
                     &[B, L, A, N, K],
                     expected("Blank screen · Never", "Zwart scherm · Nooit"),
                 ),
+                (&[L, A, N, G, U, A, G, E], UI.language),
+                (&[T, A, A, L], UI.language),
+                (&[T, I, M, E, Space, Z, O, N, E], UI.zone_utc),
+                (&[T, I, J, D, Z, O, N, E], UI.zone_utc),
+                (&[Z, O, N, E], UI.zone_utc),
                 (&[L, I, G, H, T], expected("Theme · Dark", "Thema · Donker")),
             ] {
                 let mut shell = enter(d);
@@ -853,6 +869,7 @@ fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
                 assert_eq!(shell.page(), Page::Settings, "{query:?} {global}");
                 assert_eq!(shell.settings().timers, before.timers);
                 assert_eq!(shell.settings().input, before.input);
+                assert_eq!(shell.settings().region, before.region);
                 assert_eq!(shell.settings().theme(), before.theme());
                 assert!(shell.query().is_empty());
                 let focused = controls(&shell, d)[shell.focus()];

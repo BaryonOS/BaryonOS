@@ -465,11 +465,8 @@ fn category_matches(index: usize, query: &str) -> bool {
         || matches(categories(&UI)[index].0, query)
 }
 /// Match the name of an action, independent of its current value.
-fn name_matches(label: &str, query: &str) -> bool {
-    matches(
-        label.split_once(" · ").map_or(label, |(name, _)| name),
-        query,
-    )
+fn action_name(label: &str) -> &str {
+    label.split_once(" · ").map_or(label, |(name, _)| name)
 }
 /// Other words for what a page shows, comma-separated, English before Dutch.
 /// Only words that the keyboard can type: it drops a hyphen and an apostrophe.
@@ -504,12 +501,17 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
 }
 /// Resolve a name to the same control for navigation and keyboard focus.
 pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
-    if category_matches(category, query) {
+    let page = category_matches(category, query);
+    if page && category != TIME_LANGUAGE {
         return None;
     }
     [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
         let actions: &[_] = match category {
             0 if query.len() >= 3 => &[(Target::Quick, labels.quick_controls)],
+            TIME_LANGUAGE if query.len() >= 3 => &[
+                (Target::Language, labels.language),
+                (Target::TimeZone, labels.zone_utc),
+            ],
             DISPLAY => &[
                 (Target::BlankTimer, labels.blank_never),
                 (Target::LockTimer, labels.lock_5),
@@ -534,14 +536,19 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
             }
             _ => return None,
         };
-        actions
-            .iter()
-            .find_map(|&(target, name)| name_matches(name, query).then_some(target))
+        actions.iter().find_map(|&(target, label)| {
+            let name = action_name(label);
+            // "Language" also occurs in the page title. Keep partial
+            // title matches on the page, but focus the exact action.
+            ((!page && matches(name, query)) || name.eq_ignore_ascii_case(query)).then_some(target)
+        })
     })
 }
 
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    let extra_region =
+        !category_matches(TIME_LANGUAGE, query) && matched_control(TIME_LANGUAGE, query).is_some();
     let extra_system = matched_control(0, query).is_some();
     let extra_display = matched_control(DISPLAY, query).is_some();
     let extra_accessibility = matched_control(ACCESSIBILITY, query).is_some();
@@ -558,6 +565,7 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
         .chain(extra_system.then_some(0))
+        .chain(extra_region.then_some(TIME_LANGUAGE))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
