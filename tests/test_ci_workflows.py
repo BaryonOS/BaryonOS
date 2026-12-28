@@ -2590,10 +2590,14 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
     def test_slow_native_checkouts_leave_time_for_retries(self):
         """#494: a trickle must not consume the native test and evidence budget."""
-        for job in ("native-system", "native-window-session"):
+        for job in ("native-system", "native-window-session", "native-smp", "net-broker-quality",
+                    "native-network-service", "native-network-extensions", "native-network-slirp",
+                    "native-network-slirp-faults", "native-network-internet"):
             with self.subTest(job=job):
-                steps = self.workflows[f".github/workflows/{job}.yml"]["jobs"][job]["steps"]
+                workflow = "net-broker-quality" if job.startswith("native-network-") else job
+                steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
                 env = checkout["env"]
                 # A 160 MiB pack trickling for 20 minutes must trigger the low-speed guard.
                 self.assertGreater(int(env["GIT_HTTP_LOW_SPEED_LIMIT"]), 160 * 1024**2 / 1200)
