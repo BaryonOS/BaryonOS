@@ -327,6 +327,17 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
                 **judge(case, disk, log, before[disk], stores[1]))
 
 
+def medium_payload(path: Path, size: int, expected: str | None = None) -> str:
+    """Compare the MBR and all non-GPT sectors across independently identified media."""
+    install_disk.check_medium(path, size)
+    # Disk and partition GUIDs and their checksums vary. Keep medium_sha256 for the entire image.
+    span = 1 + install_disk.TABLE
+    payload = layouts.outside(path, (1, span), (size // install_disk.SECTOR - span, span))
+    if expected is not None and payload != expected:
+        raise ValueError("the installation payload differs from the empty case")
+    return payload
+
+
 def require_release(frozen: str) -> None:
     """Release and recovery copies and the loader must still match the signed desktop build."""
     kernel = digest(rpb.OUT / "d1.elf")
@@ -356,6 +367,7 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
     boot_image = layouts.boot_image()
     prepared = stores(env, blank.read_bytes(), boot_image)
     good, passed = None, True
+    payload = None
     for case in ["empty", *(case for case in cases if case != "empty")]:
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
         report = dict(schema_version=2, case=case, source_sha256=frozen, directory=directory.name, passed=False)
@@ -363,6 +375,8 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
             one = service.Bench(directory, env, qemu, roms, timeout,
                                 target="nvme" if case == "usb-nvme" else "virtio")
             report["install"] = install(case, good, one, prepared, boot_image)
+            payload = medium_payload(directory / "installation.img", service.medium.MEDIUM, payload)
+            report["install"]["medium_payload_sha256"] = payload
             if case == "empty":
                 good = directory
             if INSTALLS[case][2] == "installed":

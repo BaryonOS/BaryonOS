@@ -14,6 +14,27 @@ import install_order
 import run_install as ri
 
 
+class MediumPayloadTests(unittest.TestCase):
+    def test_only_the_two_valid_gpt_copies_may_differ(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = (Path(tmp) / name for name in ("first.img", "second.img"))
+            for path in (first, second):
+                install_disk.write(path, b"store", b"", ri.SIZE, medium=True)
+            self.assertNotEqual(ri.digest(first), ri.digest(second))
+            expected = ri.medium_payload(first, ri.SIZE)
+            self.assertEqual(ri.medium_payload(second, ri.SIZE, expected), expected)
+            with second.open("r+b") as disk:
+                disk.seek((ri.FIRST + install_disk.FIRMWARE) * install_disk.SECTOR)
+                disk.write(b"other")
+            with self.assertRaisesRegex(ValueError, "payload"):
+                ri.medium_payload(second, ri.SIZE, expected)
+            with first.open("r+b") as disk:
+                disk.seek(-install_disk.SECTOR, 2)
+                disk.write(b"!")
+            with self.assertRaises(ValueError):
+                ri.medium_payload(first, ri.SIZE, expected)
+
+
 class FinalWriteTests(unittest.TestCase):
     def test_write_during_stop_is_counted_even_if_the_bytes_did_not_change(self):
         machine = unittest.mock.Mock()
