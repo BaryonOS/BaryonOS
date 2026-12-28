@@ -813,9 +813,8 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
 
         candidates = [run for run in candidates if confirmed(run)]
         wait = queue_wait(get, repo, candidates, now)
+        stats["wait"] = wait
         waiting = wait > PRIORITY_WAIT
-        if waiting:
-            stats["wait"] = wait
     if not waiting:
         return
     queued = listed_runs(get, repo, "event=pull_request&status=queued")

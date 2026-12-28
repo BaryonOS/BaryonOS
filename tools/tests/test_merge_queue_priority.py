@@ -161,6 +161,8 @@ class MergeGroupPriorityTests(TestCase):
                 api.add(pr_run(4, path="started.yml"), [job(started=True)])
                 lines = self.apply(api)
                 self.assertIn("listing stayed incomplete", "\n".join(lines))
+                expected_wait = minutes if live else 0
+                self.assertIn(f"observed merge-group job wait {expected_wait:.1f} min", lines[-1])
                 self.assertEqual(api.posts, [rerun(1)] + ([cancel(3)] if defer else []))
 
     def test_small_pr_decisions_remain_runnable_under_pressure(self):
