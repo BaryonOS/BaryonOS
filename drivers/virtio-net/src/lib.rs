@@ -3,14 +3,21 @@
 //! Exact, polled QEMU modern virtio-net transport. No IP parser, routing,
 //! capability authority or userspace pointers live here. Four caller-owned DMA
 //! pages stay exclusively pinned until reboot, including failed initialization.
+//! Link monitoring and validation are portable. The PCI transport uses x86 ports.
 //! Host models exercise the same queue engine, not actual PCI or packet I/O.
 
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 use core::sync::atomic::{fence, Ordering};
-use virtio_core::{parse_capabilities_for, Descriptor, ACCESS_PLATFORM, VERSION_1, WRITE};
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+use virtio_core::{parse_capabilities_for, Descriptor, WRITE};
 pub use virtio_core::{Bar, Error, Regions};
+use virtio_core::{ACCESS_PLATFORM, VERSION_1};
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 mod pci;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub use pci::discover;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use pci::Hardware;
 
 pub mod link;
@@ -24,8 +31,11 @@ pub const FEATURE_MAC: u64 = 1 << 5;
 pub const FEATURE_STATUS: u64 = 1 << 16;
 /// Upper bound on generation-bracketed config reads per link sample.
 pub const LINK_READ_ATTEMPTS: usize = 16;
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 const RAM_END: u64 = 256 * 1024 * 1024;
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 const RX: usize = 0;
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 const TX: usize = 1;
 
 #[derive(Clone, Copy)]
@@ -59,6 +69,7 @@ impl NetPool {
         Ok(())
     }
 
+    #[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
     fn queue(self, index: usize) -> QueueMemory {
         QueueMemory {
             ring: if index == RX {
@@ -75,12 +86,14 @@ impl NetPool {
     }
 }
 
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 #[derive(Clone, Copy)]
 struct QueueMemory {
     ring: u64,
     bounce: u64,
 }
 
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 impl QueueMemory {
     fn available(self) -> u64 {
         self.ring + 256
@@ -144,6 +157,7 @@ pub fn validate_rx_header(header: &[u8; HEADER_BYTES]) -> Result<(), Error> {
 
 // Private interface: callers cannot use Hardware as an arbitrary safe MMIO/DMA
 // accessor. Its only constructor is the unsafe, validated Device initializer.
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 trait Io {
     fn read8(&self, address: u64) -> u8;
     fn read16(&self, address: u64) -> u16;
@@ -156,6 +170,7 @@ trait Io {
     fn bus_master_enabled(&self) -> bool;
 }
 
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 #[derive(Clone, Copy, Default)]
 struct QueueState {
     available: u16,
@@ -164,6 +179,7 @@ struct QueueState {
     notify: u64,
 }
 
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 struct Engine<T: Io> {
     io: T,
     info: Discovery,
@@ -179,6 +195,7 @@ struct Engine<T: Io> {
     tx_length: usize,
 }
 
+#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
 impl<T: Io> Engine<T> {
     fn new(info: Discovery, mapped: [u64; 6], pool: NetPool, io: T) -> Result<Self, Error> {
         pool.validate(RAM_END)?;
@@ -636,10 +653,12 @@ impl LinkMonitor {
     }
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub struct Device {
     engine: Engine<Hardware>,
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Device {
     /// # Safety
     /// The caller supplies permanent, supervisor-only UC mappings for the

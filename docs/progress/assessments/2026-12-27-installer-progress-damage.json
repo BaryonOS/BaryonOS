@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "cc29888b5f49753c5111b2a1ce4d72902340cb2e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/install-progress-damage",
+  "task": "Reduce installer progress repaint work",
+  "previous_score": 49,
+  "summary": "A stable installer frame marks the existing progress bar and amount lines instead of both complete panels. Control, layout, phase and total changes still repaint fully. Six 1 GiB TEST VM installations passed with twelve cold saves. STEP1 to DONE medians were 19.541 s and 14.868 s over three trials per source. No 32 GiB or hardware result. No score change."
+}
