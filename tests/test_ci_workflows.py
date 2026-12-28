@@ -2588,6 +2588,18 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 with self.subTest(path=path, job=job_id):
                     self.assertEqual(step.get("with", {}).get("persist-credentials"), "false")
 
+    def test_slow_native_checkouts_leave_time_for_retries(self):
+        """#494: a trickle must not consume the native test and evidence budget."""
+        for job in ("native-system", "native-window-session"):
+            with self.subTest(job=job):
+                steps = self.workflows[f".github/workflows/{job}.yml"]["jobs"][job]["steps"]
+                checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                env = checkout["env"]
+                # A 160 MiB pack trickling for 20 minutes must trigger the low-speed guard.
+                self.assertGreater(int(env["GIT_HTTP_LOW_SPEED_LIMIT"]), 160 * 1024**2 / 1200)
+                self.assertIn(int(env["GIT_HTTP_LOW_SPEED_TIME"]), range(1, 121))
+                self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+
     def test_required_gates_are_unfiltered_and_independent(self):
         """Required check names always exist and run without a serial dependency."""
         workflow = self.workflows[".github/workflows/ci.yml"]
