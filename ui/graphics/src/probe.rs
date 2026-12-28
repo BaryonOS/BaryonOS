@@ -166,13 +166,14 @@ mod tests {
     #[test]
     fn a_redraw_checks_the_new_colours_without_counting_ink_twice() {
         let font = Font::new(Size::Body, Weight::Regular, false);
-        for (ground, color) in [(0xffffff, 0xffffff), (0, 0)] {
+        let palette = crate::theme::OrbitalTheme::Contrast.palette();
+        for ground in [palette.text, palette.background] {
             let drawn = record(|| {
-                let mut pixels = vec![0; 64 * 32];
+                let mut pixels = vec![palette.background; 64 * 32];
                 let mut canvas = Canvas::new(Rect::new(0, 0, 64, 32), &mut pixels).unwrap();
-                canvas.text(4, 4, "MMM", font, 0xffffff);
+                canvas.text(4, 4, "MMM", font, palette.text);
                 canvas.clear(ground);
-                canvas.text(4, 4, "MMM", font, color);
+                canvas.text(4, 4, "MMM", font, ground);
             });
             assert_eq!(drawn.len(), 1);
             assert_eq!(drawn[0].lost, 0);
