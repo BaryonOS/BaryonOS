@@ -49,6 +49,18 @@ pub struct BootInterface {
     pub interval_ms: u8,
 }
 
+fn endpoint_mask(address: u8, attributes: u8) -> u32 {
+    let bit = 1u32 << (address & 15);
+    if attributes & 3 == 0 {
+        // Control endpoints occupy both directions (USB 2.0, table 9-13).
+        bit | (bit << 16)
+    } else if address & 0x80 != 0 {
+        bit << 16
+    } else {
+        bit
+    }
+}
+
 struct Selected {
     binding: BootInterface,
     expected: u8,
@@ -109,7 +121,7 @@ impl Selected {
             return Err(Error::Endpoint);
         }
         let input = address & 0x80 != 0;
-        let bit = 1u32 << (u32::from(number) + if input { 16 } else { 0 });
+        let bit = endpoint_mask(address, bytes[3]);
         if self.addresses & bit != 0 {
             return Err(Error::DuplicateEndpoint);
         }
@@ -159,6 +171,8 @@ pub fn select(bytes: &[u8], interface_number: u8, speed: Speed) -> Result<BootIn
     let mut selected: Option<Selected> = None;
     let mut result = None;
     let mut active = false;
+    let mut other_default = false;
+    let mut other_addresses = 0;
     for descriptor in DescriptorIter::new(&bytes[9..]) {
         let descriptor = descriptor.map_err(Error::Framing)?;
         let raw = descriptor.raw_bytes();
@@ -172,6 +186,7 @@ pub fn select(bytes: &[u8], interface_number: u8, speed: Speed) -> Result<BootIn
                 if raw.len() != 9 {
                     return Err(Error::Interface);
                 }
+                other_default = raw[2] != interface_number && raw[3] == 0;
                 if raw[2] != interface_number || raw[3] != 0 {
                     continue;
                 }
@@ -207,6 +222,12 @@ pub fn select(bytes: &[u8], interface_number: u8, speed: Speed) -> Result<BootIn
                 .as_mut()
                 .ok_or(Error::Interface)?
                 .endpoint(raw, speed)?,
+            5 if other_default => {
+                if raw.len() < 7 {
+                    return Err(Error::Endpoint);
+                }
+                other_addresses |= endpoint_mask(raw[2], raw[3]);
+            }
             0x21 if active => selected
                 .as_mut()
                 .ok_or(Error::Interface)?
@@ -216,6 +237,9 @@ pub fn select(bytes: &[u8], interface_number: u8, speed: Speed) -> Result<BootIn
     }
     if active {
         result = Some(selected.as_ref().ok_or(Error::Interface)?.finish()?);
+    }
+    if selected.is_some_and(|s| s.addresses & other_addresses != 0) {
+        return Err(Error::DuplicateEndpoint);
     }
     result.ok_or(Error::MissingInterface)
 }
