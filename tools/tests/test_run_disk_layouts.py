@@ -312,10 +312,6 @@ class VerdictTests(unittest.TestCase):
                 layouts.stored(path, data, baseline, None, b"other")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def files_frame(pid=4, epoch=1, ready=1, screen=1, generation=2):
     fields = (("PID", pid), ("BINDING_EPOCH", epoch), ("READY", ready),
               ("SCREEN", screen), ("PRESENTED_GENERATION", generation))
@@ -468,3 +464,6 @@ fn word(s: &State, slot: usize, at: u64) -> u64 {
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
             result = subprocess.run([str(root / "files-test")], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+if __name__ == "__main__":
+    unittest.main()
