@@ -1359,6 +1359,21 @@ class CatalogueValidationTests(TestCase):
                         self.assertIs(ci_impact.job_runs(jobs, job["id"], "merge_group"), True)
         self.assertGreaterEqual(checked, 38)
 
+    def test_sound_generator_inputs_select_small_suites(self):
+        with REAL_CATALOGUE.open("rb") as handle:
+            catalogue = tomllib.load(handle)
+
+        def read(path):
+            manifest = TOOLS.parent / path
+            return manifest.read_bytes() if manifest.is_file() else None
+
+        execs = ci_impact.executions(catalogue)
+        ci_impact.attach_globs(catalogue, execs, [read])
+        for path in ("masters/access.anchor.wav", "native/events.json", "native/pcm/access.anchor.s16le"):
+            with self.subTest(path=path):
+                _, hits, _ = ci_impact.classify(["ui/sounds/1.3.0/" + path], catalogue["policy"], execs)
+                self.assertIn("component-leaves#component-quality/small-suites", hits)
+
     def test_real_catalogue_registers_the_token_guard_script_for_its_native_users(self):
         # #494 C1 (D-2): tools/tokenguard.py runs this core_only script in both workflows.
         with REAL_CATALOGUE.open("rb") as handle:
