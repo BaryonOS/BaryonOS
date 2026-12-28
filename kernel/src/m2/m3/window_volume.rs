@@ -337,7 +337,11 @@ fn publish(s: &State, change: u64, pid: u64) {
     for ((slot, [send, receive]), (_, _, base)) in record().held.into_iter().zip(clients()) {
         if send != 0 && lives(s, slot) {
             // A terminally closed link must not look like a mount still in progress.
-            let handles = if pid != 0 || waiting { [send, receive] } else { [0; 2] };
+            let handles = if pid != 0 || waiting {
+                [send, receive]
+            } else {
+                [0; 2]
+            };
             publish_link(s, slot, base, handles, change, pid);
         }
     }
