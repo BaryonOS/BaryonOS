@@ -559,17 +559,19 @@ class HelperTest(TestCase):
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
             with self.assertRaises(gat.Fail):
                 source.codeql_structure()
-            for data in ("", "7", "a" * 40 + "\n7\n9", "a" * 40 + "\n7\n7", "a" * 40 + "\n1\n2\n3\n4",
+            for data in ("", "7", "a" * 40 + "\n7\n9", "a" * 40 + "\n7\n7\n9", "a" * 40 + "\n1\n2\n3\n4",
                          "a" * 40 + "\n01", "a" * 40 + "\n7\n" + "1" * 60):
                 path.write_text(data)
                 path.chmod(0o600)
                 with self.assertRaises(gat.Fail):
                     source.codeql_structure()
-            path.write_text("a" * 40 + "\n7\n")
+            path.write_text("a" * 40 + "\n7\n9\n11\n")
             path.chmod(0o644)
             with self.assertRaises(gat.Fail):
                 source.codeql_structure()
             path.chmod(0o600)
+            with self.assertRaises(gat.Fail):
+                source.codeql_structure(locations=True)
             with self.assertRaises(gat.Fail):
                 self.broker_source({}).codeql_structure()
             with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaises(gat.Fail):
@@ -590,7 +592,7 @@ class HelperTest(TestCase):
         other = {"properties": {"github/alertNumber": 8}, "codeFlows": SECRET}
         root = "/repos/BaryonOS/BaryonOS/code-scanning/analyses"
 
-        def check(rows, results, expected=2, *, status=200, revoke=204):
+        def check(rows, results, expected=2, *, status=200, revoke=204, locations=False):
             calls = []
             def transport(method, url, token, body=None, *, sarif=False):
                 if url.startswith("/app/installations"):
@@ -610,13 +612,16 @@ class HelperTest(TestCase):
                     mock.patch.object(gat, "monitor_socket", return_value=None), \
                     mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                self.assertEqual(gat.main(["codeql-structure"]), expected)
+                self.assertEqual(gat.main(["codeql-structure"] + (["--locations"] if locations else [])), expected)
             self.assertEqual(calls[-1], ("DELETE", "/installation/token", False))
             self.assertTrue(all(method == "GET" for method, _, _ in calls[:-1]))
             self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
             self.assertFalse(source.path.exists())
             if expected:
                 self.assertEqual(out.getvalue(), "")
+            elif locations:
+                self.assertEqual(json.loads(out.getvalue()), {
+                    n: [[[["boot/example.rs", 9]]]] for n in ("7", "9", "11")})
             else:
                 self.assertEqual(json.loads(out.getvalue()), {
                     "7": {"codeFlows": True, "relatedLocations": False},
@@ -633,6 +638,33 @@ class HelperTest(TestCase):
             check([analysis], rows)
         check([analysis], [one, two, three], status=403)
         check([analysis], [one, two, three], revoke=500)
+
+        path.rename(source.directory / "reviewed-codeql-locations")
+        step = {"location": {"physicalLocation": {"artifactLocation": {"uri": "boot/example.rs"},
+                                                  "region": {"startLine": 9, "snippet": SECRET}}}}
+        rows = [{**item, "codeFlows": [{"threadFlows": [{"locations": [step]}]}]}
+                for item in (one, two, three)]
+        check([analysis], rows + [other], 0, locations=True)
+        check([analysis], rows, revoke=500, locations=True)
+        check([analysis], [one, two, three], locations=True)
+
+    def test_ordered_locations_preserve_flow_and_thread_boundaries_only(self):
+        def step(path, line):
+            return {"location": {"message": {"text": SECRET}, "physicalLocation": {
+                "artifactLocation": {"uri": path}, "region": {"startLine": line, "snippet": SECRET}}}}
+
+        def flow(*steps):
+            return {"threadFlows": [{"locations": list(steps)}]}
+
+        path = "boot/loader/src/test.rs"
+        first, second = step(path, 13), step(path, 7)
+        data = {"codeFlows": [flow(first, second, first), flow(second)], "relatedLocations": [SECRET]}
+        self.assertEqual(gat._ordered_locations(data), [[[[path, 13], [path, 7], [path, 13]]], [[[path, 7]]]])
+        for bad in (None, [], [{}], [flow()], [flow({})], [flow(step("../file.rs", 1))],
+                    [flow(step("file:///private/file.rs", 1))], [flow(step("boot/../file.rs", 1))],
+                    [flow(step("boot/bad.txt", 1))], [flow(step(path, True))], [flow(step(path, 0))]):
+            with self.assertRaises(gat.Fail):
+                gat._ordered_locations({"codeFlows": bad})
 
     def test_analysis_http_errors_discard_the_body(self):
         for sarif in (False, True):

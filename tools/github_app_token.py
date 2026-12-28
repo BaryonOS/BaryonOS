@@ -323,6 +323,38 @@ def broker_request(request: dict, socket_path: Path = BROKER_SOCKET, timeout: fl
     return reply
 
 
+def _ordered_locations(result: dict) -> list:
+    """Keep only ordered [Rust file, line] pairs, nested by code flow and thread."""
+    def items(node, field):
+        values = node.get(field) if isinstance(node, dict) else None
+        if not isinstance(values, list) or not values:
+            raise Fail("analysis-locations")
+        return values
+
+    flows = []
+    remaining = 1024
+    for flow in items(result, "codeFlows"):
+        threads = []
+        for thread in items(flow, "threadFlows"):
+            positions = []
+            for step in items(thread, "locations"):
+                remaining -= 1
+                try:
+                    location = step["location"]["physicalLocation"]
+                    path = location["artifactLocation"]["uri"]
+                    line = location["region"]["startLine"]
+                except (KeyError, TypeError):
+                    raise Fail("analysis-locations") from None
+                if (remaining < 0 or not isinstance(path, str) or len(path) > 256
+                        or not re.fullmatch(r"(?:boot|crates|sdk)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]rs", path)
+                        or type(line) is not int or not 1 <= line <= 2**31 - 1):
+                    raise Fail("analysis-locations")
+                positions.append([path, line])
+            threads.append(positions)
+        flows.append(threads)
+    return flows
+
+
 class TokenSource:
     """Mints, caches and renews one role's installation token. Never puts the token in output."""
 
@@ -449,11 +481,11 @@ class TokenSource:
             return {"number": number, "state": alert["state"], "ref": instance["ref"],
                     "commit_sha": instance["commit_sha"], "path": path, "start_line": line, "rule_id": rule_id}
 
-    def codeql_structure(self) -> dict:
+    def codeql_structure(self, *, locations: bool = False) -> dict:
         """A separate approval pins one previously reviewed main SHA and exactly three approved numbers."""
         if self.broker is not None or os.environ.get("GITHUB_ACTIONS"):
             raise Fail("private-direct-only")
-        approval = self.directory / "reviewed-codeql-structure"
+        approval = self.directory / ("reviewed-codeql-locations" if locations else "reviewed-codeql-structure")
         _check_private(approval, 0o600, want_dir=False)
         with approval.open("rb") as handle:
             raw = handle.read(75)
@@ -490,6 +522,9 @@ class TokenSource:
                     key = str(number)
                     if key in records:
                         raise Fail("analysis-ambiguous")
+                    if locations:
+                        records[key] = _ordered_locations(result)
+                        continue
                     records[key] = {}
                     for field in ("codeFlows", "relatedLocations"):
                         items = result.get(field, [])
@@ -643,7 +678,8 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--role", required=True)
     scan = sub.add_parser("codeql-status", help="private status of one known CodeQL alert on main")
     scan.add_argument("number")
-    sub.add_parser("codeql-structure", help="private presence flags for a reviewed main analysis")
+    structure = sub.add_parser("codeql-structure", help="private presence flags for a reviewed main analysis")
+    structure.add_argument("--locations", action="store_true", help="separately approved ordered file and line pairs")
     args = parser.parse_args(argv)
     try:
         broker = monitor_socket(args.broker)
@@ -652,7 +688,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise Fail("private-direct-only")
             if args.command == "codeql-structure":
                 source = TokenSource("monitor", broker=broker)
-                print(json.dumps(source.codeql_structure(), sort_keys=True))
+                print(json.dumps(source.codeql_structure(locations=args.locations), sort_keys=True))
                 return 0
             if not re.fullmatch("[1-9][0-9]{0,9}", args.number):
                 raise Fail("bad-number")
