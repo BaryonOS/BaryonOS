@@ -131,6 +131,7 @@ pub struct Model {
     formula_repeats: [u8; 32],
     recent: Recent,
     history_focus: Option<usize>,
+    panel_visible: bool,
     clearing_history: bool,
     /// The open panel shows Memory instead of History.
     memory_open: bool,
@@ -393,6 +394,7 @@ impl Model {
             formula_repeats: [0; 32],
             recent: Recent::new(),
             history_focus: None,
+            panel_visible: true,
             clearing_history: false,
             memory_open: false,
             memory: [None; MEMORY_CAPACITY],
@@ -665,7 +667,8 @@ impl Model {
             }; 24],
             length: 0,
         };
-        if self.damage.full {
+        let layout = Layout::new(viewport);
+        if self.damage.full || (self.damage.history && self.panel_visible && layout.split(self)) {
             out.push(
                 Rect {
                     x: 0,
@@ -677,7 +680,6 @@ impl Model {
             );
             return out;
         }
-        let layout = Layout::new(viewport);
         let scale = viewport.text_scale();
         // Proportional glyphs and intermediate scrolls share the whole field.
         if self.damage.expression_full
@@ -721,7 +723,7 @@ impl Model {
     }
     fn changed(&mut self) {
         let old = &self.paint;
-        // History replaces the keypad. Its rows share the same button damage bits.
+        // Only the focused column owns the shared button damage bits.
         let focus = self.history_focus.map_or(self.focus, |index| index + 1);
         self.damage.history |= [HISTORY_BUTTON, MEMORY_BUTTON].into_iter().any(|button| {
             (old.focus == button + 1 && old.active) != (focus == button + 1 && self.active)
@@ -883,6 +885,28 @@ impl Model {
         self.changed();
     }
     /// Opens History or Memory, or closes it when it is the open one.
+    pub(crate) fn panel_visible(&self) -> bool {
+        self.panel_visible
+    }
+
+    /// The two columns have independent button numbers. Cancel a pending press
+    /// before transferring focus so a release cannot activate the other column.
+    pub(crate) fn focus_column(&mut self, panel: bool) {
+        if self.exhausted
+            || !self.panel_visible
+            || self.clearing_history
+            || panel == self.history_focus.is_some()
+        {
+            return;
+        }
+        self.history_focus = panel.then_some(0);
+        self.formula_repeats.fill(0);
+        self.selecting = false;
+        self.pressed = None;
+        self.hover = None;
+        self.force_full_repaint();
+    }
+
     fn toggle_panel(&mut self, memory: bool) {
         // A held key must not resume editing after a keyboard or pointer transition.
         self.formula_repeats.fill(0);
@@ -892,6 +916,7 @@ impl Model {
         } else {
             None
         };
+        self.panel_visible = self.history_focus.is_some();
         self.memory_open = memory;
         self.selecting = false;
         self.pressed = None;
@@ -1422,6 +1447,10 @@ impl Model {
         self.changed();
     }
     pub fn keyboard(&mut self, event: KeyboardEvent) {
+        self.keyboard_in_view(event, false);
+    }
+
+    pub(crate) fn keyboard_in_view(&mut self, event: KeyboardEvent, split: bool) {
         let space_activates = self.focus != 0 || self.history_focus.is_some();
         // A panel can close while several keys are still down. Their repeats
         // must never reach the formula. PhysicalKey has an eight-bit representation.
@@ -1559,6 +1588,15 @@ impl Model {
                 Command::Insert(byte)
             }
         };
+        if split
+            && self.history_focus.is_some()
+            && matches!(command, Command::Insert(_) | Command::Evaluate)
+        {
+            if event.action != KeyAction::Press {
+                return;
+            }
+            self.focus_column(false);
+        }
         // One press removes one value from memory.
         if event.action == KeyAction::Repeat
             && self.history_focus.is_some()

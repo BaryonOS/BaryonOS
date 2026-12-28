@@ -1265,3 +1265,35 @@ fn tab_reaches_both_panels_and_escape_returns_to_the_visible_opener() {
         }
     }
 }
+
+#[test]
+fn wide_panels_leave_the_keypad_visible_and_repaint_rows_at_both_scales() {
+    for scale in [1, 2] {
+        let view = Viewport::new(801 * scale, 470 * scale, scale).unwrap();
+        let layout = Layout::new(view);
+        let mut model = Model::new();
+        type_text(&mut model, "12");
+        model.command(Command::Evaluate);
+        for opener in [PhysicalKey::H, PhysicalKey::M] {
+            let before = image(&model, view);
+            key(&mut model, opener, false);
+            let narrow = Layout::new(Viewport::new(800 * scale, 470 * scale, scale).unwrap());
+            assert_eq!(narrow.history_action(&model, 0).x, narrow.expression.x);
+            let row = layout.history_action(&model, 0);
+            assert!(row.x >= layout.expression.x + layout.expression.width + 22);
+            let after = image(&model, view);
+            let button = layout.button(1);
+            for (i, (&a, &b)) in before.iter().zip(&after).enumerate() {
+                let i = i as u32;
+                if button.contains(i % view.width() / scale, i / view.width() / scale) {
+                    assert_eq!(a, b);
+                }
+            }
+            assert!(model.presented(model.generation()));
+            let focused = model.clone();
+            key(&mut model, PhysicalKey::Tab, false);
+            assert_damage_covers_changes(&focused, &model, view);
+            key(&mut model, PhysicalKey::Escape, false);
+        }
+    }
+}
