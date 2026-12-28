@@ -534,13 +534,20 @@ Before the clients run, the kernel records the handles after all manifest links
 are final and publishes a pending descriptor: process number 0 with the retained
 handles. It publishes the process number only when the storage service reaches
 its receive loop. A failed mount can reach the existing refusal-only loop without
-making volume data available. Init waits for this publication before releasing
-the initial document clients; display readiness alone does not release them.
-Settings also defers volume transport while the configured link is pending.
-Files and Sheets can then confirm the open table in epoch 1, before the first
-replacement. A reopened document client is refused while the service is not
-receiving. Publication uses the kernel's retained handles, not later startup-page
-contents supplied by a client.
+making volume data available. The existing display readiness and start deadline
+release the local UI independently of storage. Init defers document IPC and
+project-key restore until storage publication; Settings also defers its volume
+transport. This follows the optional-party rule in SERVICE-STATE-CONTRACT.md.
+Files retains its initial binding with `VolumeSession::defer_initial`: requests
+return locally with `Busy`, without transport, handle closure or request-ID use.
+`activate_initial` requires the same epoch, process number and both handles.
+`DocumentSession::activate_volume` exposes that activation without replacing the
+document. Sheets keeps no volume client until the first publication. A real later
+replacement still uses the existing close-and-reconcile path. Explicit stop or
+exit still closes the handles and cannot be undone by activation.
+Files and Sheets can then confirm the open table in epoch 1. A reopened document
+client is refused while the service is not receiving. Publication uses the
+kernel's retained handles, not later startup-page contents supplied by a client.
 The epoch of the new service is half the number of the change plus 1, so a request
 for an older service is refused. When the last attempt failed, the kernel closes
 the old handles and publishes process number and both handles as 0. This terminal
@@ -549,6 +556,12 @@ waiting for a mount that will not finish. An empty stable descriptor does not
 require a storage wait; a partial or changing descriptor does. Descriptor-free
 test profiles retain their existing bootstrap path. Nothing stores through a
 closed link until the next start.
+The closed init snapshot reports `WINDOW:STORAGE_STATE`: 0 for an absent or
+terminally offline participant, 1 for pending publication, and 2 for a receiving
+service. State changes produce a fresh snapshot even when the init mask and
+`INIT_STARTED` do not change. State 2 includes the refusal-only receive loop: it
+does not prove usable, verified or authorized document contents. Persistence
+tests wait past state 1 and retain their separate save and disk-content oracles.
 
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
