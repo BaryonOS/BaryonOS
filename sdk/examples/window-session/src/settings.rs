@@ -1354,6 +1354,16 @@ impl Settings {
             let sign = l.sign * scale;
             let icon_y = b.y + (b.height as i32 - sign as i32) / 2;
             let symbol = match entry.target {
+                _ if entry.icon == Icon::Check => Symbol::Check,
+                Target::StickyKeys => Symbol::Keyboard,
+                Target::KeepPointer => Symbol::Visible,
+                Target::TextSize => Symbol::Accessibility,
+                Target::TimeZone => Symbol::Clock,
+                Target::Language => Symbol::Internet,
+                Target::BlankTimer => Symbol::Desktop,
+                Target::LockTimer => Symbol::Lock,
+                Target::Reset => Symbol::Versions,
+                Target::UndoChange | Target::UndoReset => Symbol::Back,
                 Target::Category(1) => Symbol::Device,
                 Target::Category(3) => Symbol::Desktop,
                 Target::Category(6) => Symbol::Nas,
