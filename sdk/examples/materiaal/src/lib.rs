@@ -697,7 +697,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let result = if retained != 0 {
             self.surface.retain(self.frame, self.next_tile, retained)
         } else {
-            let frame = Frame::new(view);
+            let frame = Frame::for_files(view);
             let last = self.geometry.tiles() - 1;
             let start = self.next_tile;
             let mut scanned = 0;

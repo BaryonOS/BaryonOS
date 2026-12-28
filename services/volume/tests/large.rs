@@ -658,11 +658,7 @@ fn a_free_map_that_disagrees_is_repaired_at_once() {
         12 * CHUNK as u64
     );
     assert_eq!(save(&mut person, 1, 0, 9000), Ok(1));
-    for selector in 0..3 {
-        person
-            .read_version(0, 3, selector, 9000, |_, _| {})
-            .unwrap();
-    }
+    assert_three_versions(&mut person, 3);
 
     // The original mount has not rescanned and must still refuse this save.
     let refused = save(&mut client(&mut service, &mut disk, 0, 40), 0, 3, 5000);

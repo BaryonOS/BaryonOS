@@ -2102,11 +2102,6 @@ impl Service {
         body
     }
 
-    /// The caller's own clock and generation only: never `table.generation`,
-    /// the global sum of all clocks, which would reveal other domains' commits.
-    /// `count` 1: this mount may show an older state than the last saved one.
-    /// The damaged copy does not tell whose change it was, so every domain
-    /// gets the same answer.
     fn personal_space(&self, request: &Header) -> Outcome {
         if !self.is_large(0) {
             // The physical legacy pool is shared. Never disclose another domain's use.
@@ -2136,6 +2131,11 @@ impl Service {
         ))
     }
 
+    /// The caller's own clock and generation only: never `table.generation`,
+    /// the global sum of all clocks, which would reveal other domains' commits.
+    /// `count` 1: this mount may show an older state than the last saved one.
+    /// The damaged copy does not tell whose change it was, so every domain
+    /// gets the same answer.
     fn domain_stat(&self, domain: usize, request: &Header) -> [u8; SIZE] {
         let generation = self.store.table.domain_generation(domain);
         reply(

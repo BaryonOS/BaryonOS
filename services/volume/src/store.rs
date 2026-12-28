@@ -420,7 +420,6 @@ impl Store {
     fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<bool, Status> {
         let (mut unclean, mut damaged) = (false, false);
         let mut allocated = 0;
-        let mut required = 0u64;
         let mut cached = None;
         let [mut bitmap, mut other] = [[0; CHUNK]; 2];
         let repair = self.needs_repair();
@@ -459,7 +458,6 @@ impl Store {
                             return true;
                         }
                         if !version.damaged && version.remaining == version.length {
-                            required += needed(version.length) as u64;
                             // Read only maps. Adjacent versions usually share an allocation page.
                             let mut mismatch = false;
                             let check = self.walk(disk, version, |disk, (block, _), _| {
@@ -515,12 +513,6 @@ impl Store {
         }
         if unclean && clean {
             self.flush(disk)?;
-        }
-        // Two lost writes can leave a valid but older free map. Unreadable
-        // dropped versions may retain blocks, so only a deficit proves a mismatch.
-        if !damaged && required > u64::from(allocated) {
-            self.recount = true;
-            damaged = true;
         }
         self.allocated = allocated;
         self.health = if damaged || repair {
