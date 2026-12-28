@@ -2258,6 +2258,79 @@ class EscapeScopeTests(TestCase):
 
 
 
+class AppQueueSelectionTests(FixtureTestCase):
+    workflow = ".github/workflows/app-management-quality.yml"
+    catalogue = MERGE_GROUP_SELECT.replace('mode = "shadow"', 'mode = "select"', 1).replace(
+        "workflows/net.yml", "workflows/app-management-quality.yml").replace(
+        'id = "broker"', 'id = "app-package-quality"').replace('needs = ["broker"]', 'needs = ["app-package-quality"]')
+
+    def setUp(self):
+        super().setUp()
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+
+    def render(self, head, *, change=None, mode="select", ref="refs/heads/main", event="merge_group"):
+        plan = self.plan(head, event=event, base_ref=ref)
+        if change:
+            change(plan)
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event, "GITHUB_SHA": head}):
+            return ci_impact.select_outputs(plan, tomllib.loads(self.catalogue), self.workflow, head,
+                                            mode, ref, repo=self.repo.root)
+
+    def test_only_the_unaffected_app_job_can_skip(self):
+        head = self.branch({"docs/guide.md": "new guide"})
+        out = self.render(head)
+        self.assertEqual(out["run-app-package-quality"], "false")
+        self.assertEqual(out["run-native"], "true")
+        for kwargs in ({"mode": "full"}, {"event": "push"}, {"ref": "refs/heads/release"},
+                       {"change": lambda p: p.update(excluded=[])},
+                       {"change": lambda p: p.update(plan_id="sha256:" + "0" * 64)},
+                       {"change": lambda p: p["shas"].update(head=self.base)},
+                       {"change": lambda p: p["selector"].update(trusted=False)}):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.render(head, **kwargs)["run-app-package-quality"], "true")
+        self.repo.git("update-ref", "refs/remotes/origin/main", head)
+        self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+    def test_ambiguous_or_missing_base_and_wrong_event_sha_keep_the_job(self):
+        head = self.branch({"docs/guide.md": "new guide"})
+        plan = self.plan(head, event="merge_group", base_ref="refs/heads/main")
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
+            for result in ((1, b""), (0, f"{self.base}\n{head}\n".encode())):
+                with mock.patch.object(ci_impact, "git", side_effect=[(0, (head + "\n").encode()), result]):
+                    self.assertFalse(ci_impact.queue_excludes_app(self.repo.root, plan, head))
+            os.environ["GITHUB_SHA"] = self.base
+            self.assertFalse(ci_impact.queue_excludes_app(self.repo.root, plan, head))
+
+    def test_full_policy_rollback_keeps_the_job(self):
+        self.base = self.repo.commit(files={".github/ci-impact.toml":
+                                            self.catalogue.replace('merge_group = "select"', 'merge_group = "full"')})
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        head = self.branch({"docs/guide.md": "new guide"})
+        self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+    def test_actual_app_inputs_including_dev_dependencies_and_fixtures(self):
+        catalogue = tomllib.loads(REAL_CATALOGUE.read_text())
+        app, = [x for x in ci_impact.executions(catalogue) if x["id"] == "app-management-quality#app-package-quality"]
+
+        def read(path):
+            source = REAL_CATALOGUE.parents[1] / path
+            return source.read_bytes() if source.is_file() else None
+
+        ci_impact.attach_globs(catalogue, [app], [read])
+        for path in ("sdk/app-management/tests/fixtures/test-v1.pkg", "crates/app-package-core/src/lib.rs",
+                     "crates/update-core/src/lib.rs", "crates/kernel-core/src/lib.rs", "sdk/runtime/src/lib.rs"):
+            with self.subTest(path=path):
+                central, hits, _ = ci_impact.classify([path], catalogue["policy"], [app])
+                self.assertTrue(central or app["id"] in hits)
+
+    def test_prior_entry_or_uncertain_inputs_keep_the_job(self):
+        for path in ("svc/stack/src/lib.rs", "unknown/x.rs", "tools/ci_impact.py", ".github/ci-impact.toml"):
+            with self.subTest(path=path):
+                self.branch({path: "changed"})
+                head = self.repo.commit(files={"docs/guide.md": "later"})
+                self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+
 class SelectOutputTests(TestCase):
     """Phase 4: the select job narrows only for a trusted, select-mode pull_request plan."""
 
