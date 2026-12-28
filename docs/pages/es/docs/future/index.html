@@ -29,8 +29,8 @@
   <title>El futuro del PC · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=18">
-  <link rel="stylesheet" href="/assets/horizons.css?v=4c7ad7dd">
+  <link rel="stylesheet" href="/assets/site-4.css?v=19">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=b4bcf43f">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -83,14 +83,58 @@
 <section id="horizons" class="chap" aria-labelledby="horizons-title">
 <div class="wrap">
 <header class="say mid">
-<h2 id="horizons-title">Una cifra, tres formas de recibir ayuda</h2>
+<h2 id="horizons-title">¿Quién decide qué ve una aplicación?</h2>
 <p>Una estudiante revisa un informe sobre los tiempos de viaje. Los datos son ficticios. Los años indican horizontes de investigación, no fechas de lanzamiento.</p>
 </header>
-<section id="y2031" data-p aria-labelledby="h-before">
+<section id="y2031" aria-labelledby="h-before">
 <header><p class="year">2031</p>
-<h3 id="h-before">Revisar un cambio antes de aplicarlo</h3>
-<p>La tabla 3 indica 21 minutos por trayecto. La frase confunde el viaje de ida con el de ida y vuelta.</p></header>
+<h3 id="h-before">Leer una sola tabla</h3>
+<p>En una máquina virtual, Archivos ya puede pasar una tabla a Hojas de cálculo. La pregunta del sistema que sigue es una propuesta de diseño.</p>
+<p>Baryon OS te preguntaría si Hojas de cálculo puede leer una sola tabla. Elegirla no la abre. La aplicación solo podría leer esa versión después de que confirmes.</p></header>
 <div class="horizon-sheet">
+<h4 id="h-ask" tabindex="-1">¿Puede Hojas de cálculo leer esta tabla?</h4>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Espera un segundo antes de elegir. Cada vez que pulses una tecla o un botón, el plazo vuelve a empezar.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Buscar en las dos tablas de ejemplo</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Tiempos de viaje</button>
+<button type="button" class="btn soft" id="h-budget">Presupuesto de viaje</button>
+</div>
+<p role="status" id="h-empty" hidden>No se encontró ninguna tabla</p>
+</div>
+<p id="h-choice" aria-live="polite">Tiempos de viaje</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Permitir la lectura</button>
+<button type="button" class="btn soft" id="h-other">Elegir otra tabla</button>
+<button type="button" class="btn soft" id="h-deny">Ninguna tabla</button>
+<button type="button" class="btn soft" id="h-later">Más tarde</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Acceso de lectura a" data-held="Solo queda el recordatorio. Al abrirlo se repite la pregunta.">Sin acceso</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Retirar el acceso</button>
+<button type="button" class="btn soft" id="h-return" hidden>Abrir recordatorio</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Volver a empezar</button>
+</div>
+<p>«Ninguna tabla» y «Más tarde» no dan acceso. Retirarlo impide nuevas lecturas, pero no borra lo que la aplicación ya ha visto.</p>
+</div>
+</section>
+<section id="y2036" aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">¿Por dónde iba?</h3>
+<p>Te llamaron mientras revisabas los gastos de transporte. ¿Qué fila estabas comparando con el informe? Abre solo el informe o incluye esa fila del presupuesto.</p></header>
+<div class="horizon-sheet">
+<div class="row" data-controls hidden>
+<label class="h-budget"><input type="checkbox" checked id="h-show" autocomplete="off">Mostrar la fila del presupuesto junto al informe</label>
+<button type="button" class="btn" id="h-open">Retomar el informe</button>
+<button type="button" class="btn soft" hidden id="h-close">Cerrar</button>
+</div>
+<div id="h-report">
+<p>Informe · El transporte costó 120 €.</p>
+<p id="h-fare">Presupuesto · Fila 8 · Transporte 125 €</p>
+<p>La tabla 3 indica 21 minutos por trayecto. La frase confunde el viaje de ida con el de ida y vuelta.</p>
 <dl>
 <dt>En el informe</dt><dd data-report aria-live="polite">El viaje de ida dura 42 minutos.</dd>
 <dt>Frase propuesta</dt><dd id="h-wording" data-alternate="El viaje de ida y vuelta dura 42 minutos." aria-live="polite">El viaje de ida dura 21 minutos.</dd>
@@ -102,14 +146,7 @@
 <button type="button" class="btn soft" id="h-undo" hidden>Volver a empezar</button>
 </div>
 <p id="h-kept" role="status" hidden>Has conservado el original. La discrepancia sigue ahí.</p>
-</div>
-</section>
-<section id="y2036" data-p aria-labelledby="h-together">
-<header><p class="year">2036</p>
-<h3 id="h-together">Mantener la fuente a la vista</h3>
-<p>Un compañero pregunta de dónde sale el total. Puedes mostrar el cálculo sin enseñar tus notas.</p></header>
-<div class="horizon-sheet">
-<p data-report>El viaje de ida dura 42 minutos.</p>
+<p>Modificar el informe no cambia ninguna de las dos tablas originales.</p>
 <figure>
 <figcaption>Tabla 3 · minutos</figcaption>
 <div class="h-values"><span>21</span><span>21</span></div>
@@ -119,10 +156,12 @@
 </figure>
 <p>Tus notas y la conversación quedan fuera del cálculo. No se envía nada a tu compañero.</p>
 </div>
+</div>
 </section>
-<section id="y2051" data-p aria-labelledby="h-boundary">
+<section id="y2051" aria-labelledby="h-boundary">
 <header><p class="year">2051</p>
 <h3 id="h-boundary">¿Cuándo debería retirarse el asistente?</h3>
+<p>El aprendizaje está desactivado. Una comprobación puntual solo usa esta frase y los tiempos de la tabla 3. El asistente desconoce el motivo del viaje. «Olvidar» borra las comprobaciones del ejemplo y conserva el texto.</p>
 <p>Tú decides si prefieres revisar el texto a mano, pedir una sola comprobación o repetirla mientras editas. Solo se incluyen esta frase y los dos tiempos de viaje. El permiso termina al iniciar la conversación.</p></header>
 <div class="horizon-sheet">
 <p class="h-reference">Tabla 3 · Ida 21 min · Ida y vuelta 42 min</p>
@@ -139,6 +178,7 @@
 <p>Comprobaciones realizadas · <span id="h-count">0</span></p>
 </div>
 <div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-forget" data-forgot="Comprobaciones borradas. Revisas el texto por tu cuenta." hidden>Olvidar</button>
 <button type="button" class="btn" id="h-discuss" data-stopped="La conversación ha empezado. Las comprobaciones han terminado. El informe sigue abierto.">Empezar la conversación</button>
 <button type="button" class="btn" id="h-again" hidden>Volver a editar</button>
 </div>
@@ -616,7 +656,15 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button></div>
-<div class="footer-notes">
+<fieldset id="site-motion" hidden>
+<legend>Movimiento en esta página</legend>
+<div class="row">
+<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
+<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reducido</label>
+<label><input type="radio" name="site-motion" value="none" autocomplete="off">Ninguno</label>
+</div>
+</fieldset>
+<div class="footer-notes" id="website">
 <div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
 <div class="stack">
 <h3>Idioma</h3>
@@ -650,12 +698,12 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" aria-current="true">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"count":"Páginas mostradas: #","light":"un punto de luz","lights":"# puntos de luz"}</script>
-<script src="/assets/site-4.js?v=7" defer></script>
+<script src="/assets/site-4.js?v=8" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=29e71bdf" defer></script>
+<script src="/assets/horizons.js?v=10e73331" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=042b292f" defer></script>
-<script src="/assets/gravity.js?v=a4d2fb5c" defer></script>
+<script src="/assets/gravity.js?v=54b4257f" defer></script>
 </body>
 </html>

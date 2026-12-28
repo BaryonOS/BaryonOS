@@ -4,11 +4,55 @@
 <h2 id="horizons-title">${horizons.title}</h2>
 <p>${horizons.intro}</p>
 </header>
-<section id="y2031" data-p aria-labelledby="h-before">
+<section id="y2031" aria-labelledby="h-before">
 <header><p class="year">2031</p>
 <h3 id="h-before">${horizons.before}</h3>
-<p>${horizons.source}</p></header>
+<p>${horizons.today}</p>
+<p>${horizons.access}</p></header>
 <div class="horizon-sheet">
+<h4 id="h-ask" tabindex="-1">${horizons.ask}</h4>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">${horizons.pause}</p>
+<div id="h-picker" hidden>
+<label for="h-find">${horizons.find}</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">${horizons.travel}</button>
+<button type="button" class="btn soft" id="h-budget">${horizons.budget}</button>
+</div>
+<p role="status" id="h-empty" hidden>${horizons.empty}</p>
+</div>
+<p id="h-choice" aria-live="polite">${horizons.travel}</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">${horizons.confirm}</button>
+<button type="button" class="btn soft" id="h-other">${horizons.other}</button>
+<button type="button" class="btn soft" id="h-deny">${horizons.deny}</button>
+<button type="button" class="btn soft" id="h-later">${horizons.later}</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="${horizons.read}" data-held="${horizons.held}">${horizons.none}</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>${horizons.revoke}</button>
+<button type="button" class="btn soft" id="h-return" hidden>${horizons.return}</button>
+<button type="button" class="btn soft" id="h-reset" hidden>${horizons.undo}</button>
+</div>
+<p>${horizons.limit}</p>
+</div>
+</section>
+<section id="y2036" aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">${horizons.together}</h3>
+<p>${horizons.question}</p></header>
+<div class="horizon-sheet">
+<div class="row" data-controls hidden>
+<label class="h-budget"><input type="checkbox" checked id="h-show" autocomplete="off">${horizons.show}</label>
+<button type="button" class="btn" id="h-open">${horizons.open}</button>
+<button type="button" class="btn soft" hidden id="h-close">${language.close}</button>
+</div>
+<div id="h-report">
+<p>${horizons.amount}</p>
+<p id="h-fare">${horizons.fare}</p>
+<p>${horizons.source}</p>
 <dl>
 <dt>${horizons.report}</dt><dd data-report aria-live="polite">${horizons.original}</dd>
 <dt>${horizons.proposal}</dt><dd id="h-wording" data-alternate="${horizons.alternate}" aria-live="polite">${horizons.fixed}</dd>
@@ -20,14 +64,7 @@
 <button type="button" class="btn soft" id="h-undo" hidden>${horizons.undo}</button>
 </div>
 <p id="h-kept" role="status" hidden>${horizons.kept}</p>
-</div>
-</section>
-<section id="y2036" data-p aria-labelledby="h-together">
-<header><p class="year">2036</p>
-<h3 id="h-together">${horizons.together}</h3>
-<p>${horizons.question}</p></header>
-<div class="horizon-sheet">
-<p data-report>${horizons.original}</p>
+<p>${horizons.unchanged}</p>
 <figure>
 <figcaption>${horizons.table}</figcaption>
 <div class="h-values"><span>21</span><span>21</span></div>
@@ -37,10 +74,12 @@
 </figure>
 <p>${horizons.private}</p>
 </div>
+</div>
 </section>
-<section id="y2051" data-p aria-labelledby="h-boundary">
+<section id="y2051" aria-labelledby="h-boundary">
 <header><p class="year">2051</p>
 <h3 id="h-boundary">${horizons.boundary}</h3>
+<p>${horizons.learning}</p>
 <p>${horizons.scope}</p></header>
 <div class="horizon-sheet">
 <p class="h-reference">${horizons.reference}</p>
@@ -57,6 +96,7 @@
 <p>${horizons.count} · <span id="h-count">0</span></p>
 </div>
 <div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-forget" data-forgot="${horizons.forgot}" hidden>${horizons.forget}</button>
 <button type="button" class="btn" id="h-discuss" data-stopped="${horizons.stopped}">${horizons.discuss}</button>
 <button type="button" class="btn" id="h-again" hidden>${horizons.again}</button>
 </div>

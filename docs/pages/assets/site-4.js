@@ -11,6 +11,16 @@ const root = document.documentElement,
   flip = (e) => e.setAttribute("aria-pressed", String(!pressed(e))),
   VISIT = "baryon-visit";
 root.classList.add("js");
+
+// Only carry named public destinations between equivalent translations.
+function languageSection() {
+  const section = location.hash?.slice(1);
+  const shared = ["press", "website", "migration", "y2031", "y2036", "y2051", "horizons"];
+  for (const link of all("#langs a[data-offer]")) link.hash = shared.includes(section) && $("#" + section) ? section : "";
+}
+languageSection();
+addEventListener("hashchange", languageSection);
+
 // Only this engine bends what is behind the glass.
 if (navigator.userAgentData?.brands.some((b) => b.brand === "Chromium")) root.classList.add("lens");
 
@@ -52,7 +62,10 @@ for (const e of all(".forget"))
     $("#main").focus({ preventScroll: true });
   };
 
-// Scrolling: one number per scene, only for the scenes in view. The light behind the page leans to the scene you are reading.
+// Scroll progress drives the functional scenes only in Normal.
+const stage = $(".stage");
+const profiles = all('#site-motion input[name="site-motion"]');
+const normalMotion = () => root.dataset.motion === "normal" && !calm.matches;
 const seen = new Set(),
   watch = new IntersectionObserver(
     (list) => {
@@ -62,12 +75,11 @@ const seen = new Set(),
     { rootMargin: "10% 0px" },
   );
 let due = 0;
-const ask = () => (due ||= requestAnimationFrame(tick));
+const ask = () => normalMotion() && (due ||= requestAnimationFrame(tick));
 function tick() {
   due = 0;
-  if (calm.matches) return;
+  if (!normalMotion()) return;
   const height = innerHeight,
-    whole = root.scrollHeight - height,
     steps = [];
   for (const e of seen) {
     const r = e.getBoundingClientRect(),
@@ -76,72 +88,37 @@ function tick() {
     if (e.matches(".tall")) p = p * 1.25 - 0.05;
     steps.push([e, Math.min(1, Math.max(0, p))]);
   }
-  root.style.setProperty("--y", (whole > 0 ? scrollY / whole : 0).toFixed(3));
-  let best = null,
-    far = 9;
-  for (const e of all("main > section")) {
-    const b = e.getBoundingClientRect(),
-      off = b.top > height / 2 ? b.top / height - 0.5 : b.bottom < height / 2 ? 0.5 - b.bottom / height : 0,
-      middle = Math.min(Math.abs(b.top + b.height / 2 - height / 2) / Math.max(height, b.height), 1);
-    if (off + middle < far) {
-      far = off + middle;
-      best = e;
-    }
-  }
-  if (best) {
-    const pair = $(".duo", best);
-    root.style.setProperty("--lx", pair ? (pair.matches(".flip") ? -22 : 22) : 0);
-    root.style.setProperty("--lit", Math.max(0.25, 1 - far * 1.3).toFixed(2));
-  }
   for (const [e, p] of steps) {
     e.style.setProperty("--p", p.toFixed(4));
     e.toggleAttribute("data-done", p > 0.97);
   }
 }
+let finishRecovery;
 const motion = () => {
-  root.classList.toggle("live", !calm.matches);
-  if (calm.matches)
+  const selected = profiles.find(input => input.checked)?.value;
+  const mode = selected === "none" ? "none" : selected === "normal" && !calm.matches ? "normal" : "reduced";
+  root.dataset.motion = mode;
+  for (const input of profiles) {
+    input.checked = input.value === mode;
+    input.disabled = input.value === "normal" && calm.matches;
+  }
+  root.classList.toggle("live", normalMotion());
+  if (!normalMotion()) {
+    finishRecovery?.();
+    for (const light of all("body > .spark")) light.remove();
     for (const e of all("[data-p]")) {
       e.style.removeProperty("--p");
       e.removeAttribute("data-done");
     }
+  }
   ask();
 };
+if (profiles.length) $("#site-motion").hidden = false;
+for (const input of profiles) input.addEventListener("change", motion);
 calm.addEventListener("change", motion);
 for (const e of all("[data-p]")) watch.observe(e);
 addEventListener("scroll", ask, { passive: true });
 addEventListener("resize", ask);
-
-// Light follows the pointer and comes to rest.
-let toX = 0,
-  toY = 0,
-  x = 0,
-  y = 0,
-  run = 0;
-const stage = $(".stage"),
-  glide = () => {
-    x += (toX - x) * 0.12;
-    y += (toY - y) * 0.12;
-    stage.style.setProperty("--mx", x.toFixed(3));
-    stage.style.setProperty("--my", y.toFixed(3));
-    run = Math.abs(toX - x) + Math.abs(toY - y) > 0.004 ? requestAnimationFrame(glide) : 0;
-  };
-addEventListener(
-  "pointermove",
-  (e) => {
-    for (const g of all(".glass")) {
-      const r = g.getBoundingClientRect();
-      if (!r.width || Math.abs(e.clientY - (r.top + r.height / 2)) > 260) continue;
-      g.style.setProperty("--lx", ((e.clientX - r.left) / r.width).toFixed(3));
-      g.style.setProperty("--ly", ((e.clientY - r.top) / r.height).toFixed(2));
-    }
-    if (!stage || calm.matches || e.pointerType === "touch" || scrollY > innerHeight) return;
-    toX = (e.clientX / innerWidth) * 2 - 1;
-    toY = (e.clientY / innerHeight) * 2 - 1;
-    run ||= requestAnimationFrame(glide);
-  },
-  { passive: true },
-);
 
 // Organisations: the lights, the second place and the three locks.
 const house = $(".house");
@@ -160,11 +137,15 @@ if (house) {
       say("lit", dark === floors.length ? W.dark : dark ? initial : W.lit);
     };
   }
-  // Three states, also with less motion: only the movement between them goes.
+  // Without movement, present the recovery sequence together.
   const place = $("#place2"),
     out = $("#out");
   out.onclick = () => {
     if ("out" in place.dataset) return;
+    if (!normalMotion()) {
+      say("out-said", W.out.join(" "));
+      return;
+    }
     const key = $(".spare .i", place).getBoundingClientRect(),
       copy = $(".cube", place).getBoundingClientRect(),
       steps = [
@@ -177,7 +158,16 @@ if (house) {
         const [act, wait] = steps[n];
         act();
         say("out-said", W.out[n]);
-        if (wait) return setTimeout(go, wait, n + 1);
+        if (wait) {
+          const timer = setTimeout(go, wait, n + 1);
+          finishRecovery = () => {
+            clearTimeout(timer);
+            go(steps.length - 1);
+            say("out-said", W.out.join(" "));
+          };
+          return;
+        }
+        finishRecovery = null;
         out.textContent = W.fail;
         out.removeAttribute("aria-disabled");
       };
@@ -332,7 +322,7 @@ for (const e of all("[data-spark]"))
       $(".name").textContent = $(".name").dataset.name;
       setTimeout(() => document.body.classList.remove("together"), 2500);
     }
-    if (calm.matches || to.bottom <= 0) return;
+    if (!normalMotion() || to.bottom <= 0) return;
     // The scene clips its children. Only the decorative light leaves it, never the focused button.
     light.style.left = from.x + from.width / 2 + "px";
     light.style.top = from.y + from.height / 2 + "px";

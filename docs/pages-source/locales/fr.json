@@ -2728,8 +2728,8 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "Un chiffre, trois façons de se faire aider",
-      "source": "1c322eee",
+      "text": "Qui décide de ce que voit une application ?",
+      "source": "d56fcc94",
       "status": "ai-verified"
     },
     "horizons.intro": {
@@ -2738,8 +2738,8 @@
       "status": "ai-verified"
     },
     "horizons.before": {
-      "text": "Examiner une modification avant de l’appliquer",
-      "source": "013d54b3",
+      "text": "Lire un seul tableau",
+      "source": "a9eb907d",
       "status": "ai-verified"
     },
     "horizons.report": {
@@ -2798,13 +2798,13 @@
       "status": "ai-verified"
     },
     "horizons.together": {
-      "text": "Garder la source sous les yeux",
-      "source": "4e82a55d",
+      "text": "Où en étais-je ?",
+      "source": "651a8d67",
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Un camarade vous demande comment vous avez obtenu ce total. Vous pouvez montrer le calcul sans dévoiler vos notes.",
-      "source": "98c72ad4",
+      "text": "Un appel a interrompu votre vérification des frais de transport. Quelle ligne compariez-vous au rapport ? Rouvrez le rapport seul ou avec cette ligne du budget.",
+      "source": "f4b7816b",
       "status": "ai-verified"
     },
     "horizons.table": {
@@ -2980,6 +2980,176 @@
     "footer.help": {
       "text": "Aide et confiance",
       "source": "ae5f999a",
+      "status": "ai-verified"
+    },
+    "horizons.access": {
+      "text": "Baryon OS vous demanderait si Tableur peut lire un seul tableau. Le choisir ne suffit pas pour l’ouvrir. L’application ne pourrait lire cette version qu’après votre confirmation.",
+      "source": "b27125a0",
+      "status": "ai-verified"
+    },
+    "horizons.today": {
+      "text": "Dans une machine virtuelle, Fichiers peut déjà transmettre un tableau à Tableur. La question du système ci-dessous est une proposition de conception.",
+      "source": "0eb63584",
+      "status": "ai-verified"
+    },
+    "horizons.ask": {
+      "text": "Tableur peut-il lire ce tableau ?",
+      "source": "1573a492",
+      "status": "ai-verified"
+    },
+    "horizons.travel": {
+      "text": "Temps de trajet",
+      "source": "4683f162",
+      "status": "ai-verified"
+    },
+    "horizons.budget": {
+      "text": "Budget de déplacement",
+      "source": "966ab148",
+      "status": "ai-verified"
+    },
+    "horizons.other": {
+      "text": "Choisir un autre tableau",
+      "source": "2641f076",
+      "status": "ai-verified"
+    },
+    "horizons.confirm": {
+      "text": "Autoriser la lecture",
+      "source": "bc9aac46",
+      "status": "ai-verified"
+    },
+    "horizons.deny": {
+      "text": "Aucun tableau",
+      "source": "48b47172",
+      "status": "ai-verified"
+    },
+    "horizons.later": {
+      "text": "Plus tard",
+      "source": "73b6e48a",
+      "status": "ai-verified"
+    },
+    "horizons.return": {
+      "text": "Ouvrir le rappel",
+      "source": "40ed00dd",
+      "status": "ai-verified"
+    },
+    "horizons.held": {
+      "text": "Seul le rappel reste. Ouvrez-le pour revoir la question.",
+      "source": "0e07ff70",
+      "status": "ai-verified"
+    },
+    "horizons.none": {
+      "text": "Aucun accès",
+      "source": "9b1f0823",
+      "status": "ai-verified"
+    },
+    "horizons.read": {
+      "text": "Accès en lecture à",
+      "source": "8c329de0",
+      "status": "ai-verified"
+    },
+    "horizons.revoke": {
+      "text": "Retirer l’accès",
+      "source": "ab292ddb",
+      "status": "ai-verified"
+    },
+    "horizons.limit": {
+      "text": "« Aucun tableau » et « Plus tard » ne donnent aucun accès. Le retrait empêche toute nouvelle lecture sans effacer ce que l’application a déjà vu.",
+      "source": "48ca4fdb",
+      "status": "ai-verified"
+    },
+    "horizons.show": {
+      "text": "Afficher la ligne du budget à côté du rapport",
+      "source": "329c5cce",
+      "status": "ai-verified"
+    },
+    "horizons.fare": {
+      "text": "Budget · Ligne 8 · Transport 125 €",
+      "source": "a6a5d0ed",
+      "status": "ai-verified"
+    },
+    "horizons.unchanged": {
+      "text": "Modifier le rapport ne change rien aux deux tableaux d’origine.",
+      "source": "0dd548f5",
+      "status": "ai-verified"
+    },
+    "horizons.learning": {
+      "text": "L’apprentissage est désactivé. Une vérification ponctuelle utilise uniquement cette phrase et les durées du tableau 3. L’assistant ignore le motif du déplacement. « Oublier » efface les vérifications de cet exemple et conserve le texte.",
+      "source": "7c7ce5ad",
+      "status": "ai-verified"
+    },
+    "horizons.forget": {
+      "text": "Oublier",
+      "source": "a6bd489d",
+      "status": "ai-verified"
+    },
+    "horizons.forgot": {
+      "text": "Vérifications effacées. Vous relisez le texte vous-même.",
+      "source": "6a566482",
+      "status": "ai-verified"
+    },
+    "horizons.find": {
+      "text": "Rechercher dans les deux tableaux d’exemple",
+      "source": "5a6dbd8a",
+      "status": "ai-verified"
+    },
+    "horizons.empty": {
+      "text": "Aucun tableau trouvé",
+      "source": "3adb9a42",
+      "status": "ai-verified"
+    },
+    "horizons.pause": {
+      "text": "Attendez une seconde avant de choisir. Chaque pression sur une touche ou un bouton relance ce délai.",
+      "source": "52ded3c0",
+      "status": "ai-verified"
+    },
+    "horizons.open": {
+      "text": "Reprendre le rapport",
+      "source": "e95e1284",
+      "status": "ai-verified"
+    },
+    "horizons.movement": {
+      "text": "Mouvement sur cette page",
+      "source": "cb554585",
+      "status": "ai-verified"
+    },
+    "horizons.normal": {
+      "text": "Normal",
+      "source": "a7248eeb",
+      "status": "ai-verified"
+    },
+    "horizons.reduced": {
+      "text": "Réduit",
+      "source": "9f96285d",
+      "status": "ai-verified"
+    },
+    "horizons.motionless": {
+      "text": "Aucun",
+      "source": "dc937b59",
+      "status": "ai-verified"
+    },
+    "horizons.amount": {
+      "text": "Rapport · Le transport a coûté 120 €.",
+      "source": "d3b5f490",
+      "status": "ai-verified"
+    },
+    "horizons.press": {
+      "text": "Pour la presse",
+      "source": "1fc562c2",
+      "status": "ai-verified"
+    },
+    "horizons.pressText": {
+      "text": "Baryon OS est un système d’exploitation européen indépendant en développement. Précisez la version et l’environnement de test pour chaque capture. Un essai en machine virtuelle ne prouve pas la compatibilité avec un PC donné.",
+      "source": "63abe010",
+      "status": "ai-verified"
+    },
+    "horizons.migration": {
+      "text": "Avant de changer de système",
+      "source": "9bea7816",
+      "status": "ai-verified"
+    },
+    "horizons.migrationText": {
+      "text": "Pouvez-vous encore ouvrir et imprimer le rapport de l’an dernier et le restaurer depuis une sauvegarde ? Vérifiez les applications, formats et appareils nécessaires, même pour les tâches occasionnelles. Gardez votre système actuel.",
+      "source": "d4d77acc",
       "status": "ai-verified"
     }
   }

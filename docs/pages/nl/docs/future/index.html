@@ -29,8 +29,8 @@
   <title>De toekomst van de pc · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=18">
-  <link rel="stylesheet" href="/assets/horizons.css?v=4c7ad7dd">
+  <link rel="stylesheet" href="/assets/site-4.css?v=19">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=b4bcf43f">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -83,14 +83,58 @@
 <section id="horizons" class="chap" aria-labelledby="horizons-title">
 <div class="wrap">
 <header class="say mid">
-<h2 id="horizons-title">Eén getal, drie manieren om hulp te krijgen</h2>
+<h2 id="horizons-title">Wie bepaalt wat een app ziet?</h2>
 <p>Een student kijkt een verslag over reistijden na. De gegevens zijn verzonnen. De jaartallen geven aan hoe ver we vooruitkijken. Het zijn geen releasedata.</p>
 </header>
-<section id="y2031" data-p aria-labelledby="h-before">
+<section id="y2031" aria-labelledby="h-before">
 <header><p class="year">2031</p>
-<h3 id="h-before">Een wijziging vooraf bekijken</h3>
-<p>Tabel 3 vermeldt 21 minuten per rit. In de zin zijn de enkele reis en de heen- en terugreis verwisseld.</p></header>
+<h3 id="h-before">Eén tabel lezen, verder niets</h3>
+<p>In een virtuele machine kan Bestanden al één tabel aan Spreadsheets doorgeven. De vraag van het systeem hieronder is een ontwerpvoorbeeld.</p>
+<p>Baryon OS zou vragen of Spreadsheets één tabel mag lezen. Als je een tabel kiest, blijft die nog dicht. Pas na je bevestiging mag de app die versie lezen.</p></header>
 <div class="horizon-sheet">
+<h4 id="h-ask" tabindex="-1">Mag Spreadsheets deze tabel lezen?</h4>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Wacht een seconde voordat je kiest. Bij elke toets of knop begint die seconde opnieuw.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Zoek in de twee voorbeeldtabellen</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Reistijden</button>
+<button type="button" class="btn soft" id="h-budget">Reisbudget</button>
+</div>
+<p role="status" id="h-empty" hidden>Geen tabel gevonden</p>
+</div>
+<p id="h-choice" aria-live="polite">Reistijden</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Lezen toestaan</button>
+<button type="button" class="btn soft" id="h-other">Kies een andere tabel</button>
+<button type="button" class="btn soft" id="h-deny">Geen tabel</button>
+<button type="button" class="btn soft" id="h-later">Later</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Leestoegang tot" data-held="Alleen de herinnering blijft staan. Als je die opent, krijg je de vraag opnieuw.">Geen toegang</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Trek toegang in</button>
+<button type="button" class="btn soft" id="h-return" hidden>Open herinnering</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Begin opnieuw</button>
+</div>
+<p>Met ‘Geen tabel’ en ‘Later’ geef je geen toegang. Na intrekken mag de app niet verder lezen. Wat de app al heeft gezien, kun je daarmee niet wissen.</p>
+</div>
+</section>
+<section id="y2036" aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">Waar was ik gebleven?</h3>
+<p>Je werd gebeld terwijl je de vervoerskosten controleerde. Welke rij vergeleek je ook alweer met het verslag? Open alleen het verslag of haal die begrotingsregel erbij.</p></header>
+<div class="horizon-sheet">
+<div class="row" data-controls hidden>
+<label class="h-budget"><input type="checkbox" checked id="h-show" autocomplete="off">Toon de begrotingsregel naast het verslag</label>
+<button type="button" class="btn" id="h-open">Ga verder met het verslag</button>
+<button type="button" class="btn soft" hidden id="h-close">Sluiten</button>
+</div>
+<div id="h-report">
+<p>Verslag · Het vervoer kostte € 120.</p>
+<p id="h-fare">Begroting · Rij 8 · Vervoer € 125</p>
+<p>Tabel 3 vermeldt 21 minuten per rit. In de zin zijn de enkele reis en de heen- en terugreis verwisseld.</p>
 <dl>
 <dt>In het verslag</dt><dd data-report aria-live="polite">De enkele reis duurt 42 minuten.</dd>
 <dt>Voorgestelde zin</dt><dd id="h-wording" data-alternate="De heen- en terugreis duurt 42 minuten." aria-live="polite">De enkele reis duurt 21 minuten.</dd>
@@ -102,14 +146,7 @@
 <button type="button" class="btn soft" id="h-undo" hidden>Begin opnieuw</button>
 </div>
 <p id="h-kept" role="status" hidden>Je hebt de oorspronkelijke zin behouden. Het verschil blijft bestaan.</p>
-</div>
-</section>
-<section id="y2036" data-p aria-labelledby="h-together">
-<header><p class="year">2036</p>
-<h3 id="h-together">De bron naast je werk houden</h3>
-<p>Een studiegenoot vraagt hoe je aan het totaal komt. Je kunt de berekening laten zien en je aantekeningen voor jezelf houden.</p></header>
-<div class="horizon-sheet">
-<p data-report>De enkele reis duurt 42 minuten.</p>
+<p>Als je het verslag wijzigt, blijven beide brontabellen intact.</p>
 <figure>
 <figcaption>Tabel 3 · minuten</figcaption>
 <div class="h-values"><span>21</span><span>21</span></div>
@@ -119,10 +156,12 @@
 </figure>
 <p>Je notities en het gesprek blijven buiten de berekening. Er gaat niets naar je studiegenoot.</p>
 </div>
+</div>
 </section>
-<section id="y2051" data-p aria-labelledby="h-boundary">
+<section id="y2051" aria-labelledby="h-boundary">
 <header><p class="year">2051</p>
 <h3 id="h-boundary">Wanneer moet de assistent zich terugtrekken?</h3>
+<p>Leren staat uit. Een eenmalige controle gebruikt alleen deze zin en de tijden uit tabel 3. De assistent weet niet waarom je reisde. Met ‘Vergeten’ wis je de controles in dit voorbeeld. Je tekst blijft staan.</p>
 <p>Je kunt zelf nakijken, één controle vragen of de controle tijdens het schrijven laten herhalen. Alleen deze zin en beide reistijden tellen mee. Zodra je de bespreking begint, vervalt die toestemming.</p></header>
 <div class="horizon-sheet">
 <p class="h-reference">Tabel 3 · Enkele reis 21 min · Heen en terug 42 min</p>
@@ -139,6 +178,7 @@
 <p>Uitgevoerde controles · <span id="h-count">0</span></p>
 </div>
 <div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-forget" data-forgot="Controles gewist. Je kijkt de tekst zelf na." hidden>Vergeten</button>
 <button type="button" class="btn" id="h-discuss" data-stopped="De bespreking is begonnen. De controles zijn gestopt. Je verslag blijft open.">Begin de bespreking</button>
 <button type="button" class="btn" id="h-again" hidden>Verder schrijven</button>
 </div>
@@ -616,7 +656,15 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button></div>
-<div class="footer-notes">
+<fieldset id="site-motion" hidden>
+<legend>Beweging op deze pagina</legend>
+<div class="row">
+<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normaal</label>
+<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Verminderd</label>
+<label><input type="radio" name="site-motion" value="none" autocomplete="off">Geen</label>
+</div>
+</fieldset>
+<div class="footer-notes" id="website">
 <div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
 <div class="stack">
 <h3>Taal</h3>
@@ -650,12 +698,12 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #","light":"één lichtpunt","lights":"# lichtpunten"}</script>
-<script src="/assets/site-4.js?v=7" defer></script>
+<script src="/assets/site-4.js?v=8" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=29e71bdf" defer></script>
+<script src="/assets/horizons.js?v=10e73331" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=042b292f" defer></script>
-<script src="/assets/gravity.js?v=a4d2fb5c" defer></script>
+<script src="/assets/gravity.js?v=54b4257f" defer></script>
 </body>
 </html>

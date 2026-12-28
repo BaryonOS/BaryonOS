@@ -315,7 +315,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=7", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=8", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -397,6 +397,12 @@ def chapter(language, slug):
         f'<section id="part-{number}" aria-labelledby="h-{number}">\n<h2 id="h-{number}">{heading}</h2>\n{text.strip()}\n</section>'
         for number, (heading, text) in enumerate(parts, 1)
     )
+    extra = {"project": "press", "fit": "migration"}.get(slug)
+    if extra:
+        heading = language.html(f"horizons.{extra}")
+        note = language.html(f"horizons.{extra}Text")
+        contents += f'\n<li><a href="#{extra}">{heading}</a></li>'
+        sections += f'\n<section id="{extra}"><h2>{heading}</h2><p>{note}</p></section>'
     # The reading line: every page leads to one next page, and the last one to taking part.
     line = [other for other in TOPICS if "<h1" not in language.bodies.get(topic_route(other), "<h1")]
     following = line[line.index(slug) + 1:][:1]

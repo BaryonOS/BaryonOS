@@ -29,8 +29,8 @@
   <title>L’avenir du PC · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=18">
-  <link rel="stylesheet" href="/assets/horizons.css?v=4c7ad7dd">
+  <link rel="stylesheet" href="/assets/site-4.css?v=19">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=b4bcf43f">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -83,14 +83,58 @@
 <section id="horizons" class="chap" aria-labelledby="horizons-title">
 <div class="wrap">
 <header class="say mid">
-<h2 id="horizons-title">Un chiffre, trois façons de se faire aider</h2>
+<h2 id="horizons-title">Qui décide de ce que voit une application ?</h2>
 <p>Une étudiante vérifie un rapport sur les temps de trajet. Les données sont fictives. Les années indiquent des horizons de recherche et non des dates de sortie.</p>
 </header>
-<section id="y2031" data-p aria-labelledby="h-before">
+<section id="y2031" aria-labelledby="h-before">
 <header><p class="year">2031</p>
-<h3 id="h-before">Examiner une modification avant de l’appliquer</h3>
-<p>Le tableau 3 indique 21 minutes par trajet. La phrase confond l’aller simple et l’aller-retour.</p></header>
+<h3 id="h-before">Lire un seul tableau</h3>
+<p>Dans une machine virtuelle, Fichiers peut déjà transmettre un tableau à Tableur. La question du système ci-dessous est une proposition de conception.</p>
+<p>Baryon OS vous demanderait si Tableur peut lire un seul tableau. Le choisir ne suffit pas pour l’ouvrir. L’application ne pourrait lire cette version qu’après votre confirmation.</p></header>
 <div class="horizon-sheet">
+<h4 id="h-ask" tabindex="-1">Tableur peut-il lire ce tableau ?</h4>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Attendez une seconde avant de choisir. Chaque pression sur une touche ou un bouton relance ce délai.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Rechercher dans les deux tableaux d’exemple</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Temps de trajet</button>
+<button type="button" class="btn soft" id="h-budget">Budget de déplacement</button>
+</div>
+<p role="status" id="h-empty" hidden>Aucun tableau trouvé</p>
+</div>
+<p id="h-choice" aria-live="polite">Temps de trajet</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Autoriser la lecture</button>
+<button type="button" class="btn soft" id="h-other">Choisir un autre tableau</button>
+<button type="button" class="btn soft" id="h-deny">Aucun tableau</button>
+<button type="button" class="btn soft" id="h-later">Plus tard</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Accès en lecture à" data-held="Seul le rappel reste. Ouvrez-le pour revoir la question.">Aucun accès</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Retirer l’accès</button>
+<button type="button" class="btn soft" id="h-return" hidden>Ouvrir le rappel</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Recommencer</button>
+</div>
+<p>« Aucun tableau » et « Plus tard » ne donnent aucun accès. Le retrait empêche toute nouvelle lecture sans effacer ce que l’application a déjà vu.</p>
+</div>
+</section>
+<section id="y2036" aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">Où en étais-je ?</h3>
+<p>Un appel a interrompu votre vérification des frais de transport. Quelle ligne compariez-vous au rapport ? Rouvrez le rapport seul ou avec cette ligne du budget.</p></header>
+<div class="horizon-sheet">
+<div class="row" data-controls hidden>
+<label class="h-budget"><input type="checkbox" checked id="h-show" autocomplete="off">Afficher la ligne du budget à côté du rapport</label>
+<button type="button" class="btn" id="h-open">Reprendre le rapport</button>
+<button type="button" class="btn soft" hidden id="h-close">Fermer</button>
+</div>
+<div id="h-report">
+<p>Rapport · Le transport a coûté 120 €.</p>
+<p id="h-fare">Budget · Ligne 8 · Transport 125 €</p>
+<p>Le tableau 3 indique 21 minutes par trajet. La phrase confond l’aller simple et l’aller-retour.</p>
 <dl>
 <dt>Dans le rapport</dt><dd data-report aria-live="polite">L’aller simple dure 42 minutes.</dd>
 <dt>Phrase proposée</dt><dd id="h-wording" data-alternate="L’aller-retour dure 42 minutes." aria-live="polite">L’aller simple dure 21 minutes.</dd>
@@ -102,14 +146,7 @@
 <button type="button" class="btn soft" id="h-undo" hidden>Recommencer</button>
 </div>
 <p id="h-kept" role="status" hidden>Vous avez gardé l’original. L’écart demeure.</p>
-</div>
-</section>
-<section id="y2036" data-p aria-labelledby="h-together">
-<header><p class="year">2036</p>
-<h3 id="h-together">Garder la source sous les yeux</h3>
-<p>Un camarade vous demande comment vous avez obtenu ce total. Vous pouvez montrer le calcul sans dévoiler vos notes.</p></header>
-<div class="horizon-sheet">
-<p data-report>L’aller simple dure 42 minutes.</p>
+<p>Modifier le rapport ne change rien aux deux tableaux d’origine.</p>
 <figure>
 <figcaption>Tableau 3 · minutes</figcaption>
 <div class="h-values"><span>21</span><span>21</span></div>
@@ -119,10 +156,12 @@
 </figure>
 <p>Vos notes et la conversation restent en dehors du calcul. Rien n’est envoyé à votre camarade.</p>
 </div>
+</div>
 </section>
-<section id="y2051" data-p aria-labelledby="h-boundary">
+<section id="y2051" aria-labelledby="h-boundary">
 <header><p class="year">2051</p>
 <h3 id="h-boundary">Quand l’assistant doit-il se retirer ?</h3>
+<p>L’apprentissage est désactivé. Une vérification ponctuelle utilise uniquement cette phrase et les durées du tableau 3. L’assistant ignore le motif du déplacement. « Oublier » efface les vérifications de cet exemple et conserve le texte.</p>
 <p>Vous pouvez vérifier vous-même, demander une vérification ou la répéter pendant la révision. Seules cette phrase et les deux durées sont concernées. L’autorisation prend fin dès le début de la discussion.</p></header>
 <div class="horizon-sheet">
 <p class="h-reference">Tableau 3 · Aller simple 21 min · Aller-retour 42 min</p>
@@ -139,6 +178,7 @@
 <p>Vérifications effectuées · <span id="h-count">0</span></p>
 </div>
 <div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-forget" data-forgot="Vérifications effacées. Vous relisez le texte vous-même." hidden>Oublier</button>
 <button type="button" class="btn" id="h-discuss" data-stopped="La discussion a commencé. Les vérifications sont terminées. Le rapport reste ouvert.">Commencer la discussion</button>
 <button type="button" class="btn" id="h-again" hidden>Reprendre la rédaction</button>
 </div>
@@ -616,7 +656,15 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button></div>
-<div class="footer-notes">
+<fieldset id="site-motion" hidden>
+<legend>Mouvement sur cette page</legend>
+<div class="row">
+<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
+<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Réduit</label>
+<label><input type="radio" name="site-motion" value="none" autocomplete="off">Aucun</label>
+</div>
+</fieldset>
+<div class="footer-notes" id="website">
 <div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
 <div class="stack">
 <h3>Langue</h3>
@@ -650,12 +698,12 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"count":"Pages affichées : #","light":"un point lumineux","lights":"# points lumineux"}</script>
-<script src="/assets/site-4.js?v=7" defer></script>
+<script src="/assets/site-4.js?v=8" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=29e71bdf" defer></script>
+<script src="/assets/horizons.js?v=10e73331" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=042b292f" defer></script>
-<script src="/assets/gravity.js?v=a4d2fb5c" defer></script>
+<script src="/assets/gravity.js?v=54b4257f" defer></script>
 </body>
 </html>

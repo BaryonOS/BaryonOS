@@ -23,7 +23,7 @@
   <title>$title</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=18">
+  <link rel="stylesheet" href="/assets/site-4.css?v=19">
 $structured</head>
 <body data-page="$page">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -71,7 +71,15 @@ $body
 <a href="https://github.com/BaryonOS/BaryonOS">${footer.source}</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">${footer.licensing}</a>
 <button type="button" class="all" popovertarget="pages">[[i-list]]${nav.pages}</button></div>
-<div class="footer-notes">
+<fieldset id="site-motion" hidden>
+<legend>${horizons.movement}</legend>
+<div class="row">
+<label><input type="radio" name="site-motion" value="normal" autocomplete="off">${horizons.normal}</label>
+<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>${horizons.reduced}</label>
+<label><input type="radio" name="site-motion" value="none" autocomplete="off">${horizons.motionless}</label>
+</div>
+</fieldset>
+<div class="footer-notes" id="website">
 <div class="stack"><h3>${footer.site.title}</h3><p class="quiet">${footer.site.text}</p></div>$translation_note
 </div>
 </footer>

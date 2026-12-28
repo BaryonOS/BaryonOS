@@ -2728,8 +2728,8 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "Una cifra, tres formas de recibir ayuda",
-      "source": "1c322eee",
+      "text": "¿Quién decide qué ve una aplicación?",
+      "source": "d56fcc94",
       "status": "ai-verified"
     },
     "horizons.intro": {
@@ -2738,8 +2738,8 @@
       "status": "ai-verified"
     },
     "horizons.before": {
-      "text": "Revisar un cambio antes de aplicarlo",
-      "source": "013d54b3",
+      "text": "Leer una sola tabla",
+      "source": "a9eb907d",
       "status": "ai-verified"
     },
     "horizons.report": {
@@ -2798,13 +2798,13 @@
       "status": "ai-verified"
     },
     "horizons.together": {
-      "text": "Mantener la fuente a la vista",
-      "source": "4e82a55d",
+      "text": "¿Por dónde iba?",
+      "source": "651a8d67",
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Un compañero pregunta de dónde sale el total. Puedes mostrar el cálculo sin enseñar tus notas.",
-      "source": "98c72ad4",
+      "text": "Te llamaron mientras revisabas los gastos de transporte. ¿Qué fila estabas comparando con el informe? Abre solo el informe o incluye esa fila del presupuesto.",
+      "source": "f4b7816b",
       "status": "ai-verified"
     },
     "horizons.table": {
@@ -2980,6 +2980,176 @@
     "footer.help": {
       "text": "Ayuda y confianza",
       "source": "ae5f999a",
+      "status": "ai-verified"
+    },
+    "horizons.access": {
+      "text": "Baryon OS te preguntaría si Hojas de cálculo puede leer una sola tabla. Elegirla no la abre. La aplicación solo podría leer esa versión después de que confirmes.",
+      "source": "b27125a0",
+      "status": "ai-verified"
+    },
+    "horizons.today": {
+      "text": "En una máquina virtual, Archivos ya puede pasar una tabla a Hojas de cálculo. La pregunta del sistema que sigue es una propuesta de diseño.",
+      "source": "0eb63584",
+      "status": "ai-verified"
+    },
+    "horizons.ask": {
+      "text": "¿Puede Hojas de cálculo leer esta tabla?",
+      "source": "1573a492",
+      "status": "ai-verified"
+    },
+    "horizons.travel": {
+      "text": "Tiempos de viaje",
+      "source": "4683f162",
+      "status": "ai-verified"
+    },
+    "horizons.budget": {
+      "text": "Presupuesto de viaje",
+      "source": "966ab148",
+      "status": "ai-verified"
+    },
+    "horizons.other": {
+      "text": "Elegir otra tabla",
+      "source": "2641f076",
+      "status": "ai-verified"
+    },
+    "horizons.confirm": {
+      "text": "Permitir la lectura",
+      "source": "bc9aac46",
+      "status": "ai-verified"
+    },
+    "horizons.deny": {
+      "text": "Ninguna tabla",
+      "source": "48b47172",
+      "status": "ai-verified"
+    },
+    "horizons.later": {
+      "text": "Más tarde",
+      "source": "73b6e48a",
+      "status": "ai-verified"
+    },
+    "horizons.return": {
+      "text": "Abrir recordatorio",
+      "source": "40ed00dd",
+      "status": "ai-verified"
+    },
+    "horizons.held": {
+      "text": "Solo queda el recordatorio. Al abrirlo se repite la pregunta.",
+      "source": "0e07ff70",
+      "status": "ai-verified"
+    },
+    "horizons.none": {
+      "text": "Sin acceso",
+      "source": "9b1f0823",
+      "status": "ai-verified"
+    },
+    "horizons.read": {
+      "text": "Acceso de lectura a",
+      "source": "8c329de0",
+      "status": "ai-verified"
+    },
+    "horizons.revoke": {
+      "text": "Retirar el acceso",
+      "source": "ab292ddb",
+      "status": "ai-verified"
+    },
+    "horizons.limit": {
+      "text": "«Ninguna tabla» y «Más tarde» no dan acceso. Retirarlo impide nuevas lecturas, pero no borra lo que la aplicación ya ha visto.",
+      "source": "48ca4fdb",
+      "status": "ai-verified"
+    },
+    "horizons.show": {
+      "text": "Mostrar la fila del presupuesto junto al informe",
+      "source": "329c5cce",
+      "status": "ai-verified"
+    },
+    "horizons.fare": {
+      "text": "Presupuesto · Fila 8 · Transporte 125 €",
+      "source": "a6a5d0ed",
+      "status": "ai-verified"
+    },
+    "horizons.unchanged": {
+      "text": "Modificar el informe no cambia ninguna de las dos tablas originales.",
+      "source": "0dd548f5",
+      "status": "ai-verified"
+    },
+    "horizons.learning": {
+      "text": "El aprendizaje está desactivado. Una comprobación puntual solo usa esta frase y los tiempos de la tabla 3. El asistente desconoce el motivo del viaje. «Olvidar» borra las comprobaciones del ejemplo y conserva el texto.",
+      "source": "7c7ce5ad",
+      "status": "ai-verified"
+    },
+    "horizons.forget": {
+      "text": "Olvidar",
+      "source": "a6bd489d",
+      "status": "ai-verified"
+    },
+    "horizons.forgot": {
+      "text": "Comprobaciones borradas. Revisas el texto por tu cuenta.",
+      "source": "6a566482",
+      "status": "ai-verified"
+    },
+    "horizons.find": {
+      "text": "Buscar en las dos tablas de ejemplo",
+      "source": "5a6dbd8a",
+      "status": "ai-verified"
+    },
+    "horizons.empty": {
+      "text": "No se encontró ninguna tabla",
+      "source": "3adb9a42",
+      "status": "ai-verified"
+    },
+    "horizons.pause": {
+      "text": "Espera un segundo antes de elegir. Cada vez que pulses una tecla o un botón, el plazo vuelve a empezar.",
+      "source": "52ded3c0",
+      "status": "ai-verified"
+    },
+    "horizons.open": {
+      "text": "Retomar el informe",
+      "source": "e95e1284",
+      "status": "ai-verified"
+    },
+    "horizons.movement": {
+      "text": "Movimiento en esta página",
+      "source": "cb554585",
+      "status": "ai-verified"
+    },
+    "horizons.normal": {
+      "text": "Normal",
+      "source": "a7248eeb",
+      "status": "ai-verified"
+    },
+    "horizons.reduced": {
+      "text": "Reducido",
+      "source": "9f96285d",
+      "status": "ai-verified"
+    },
+    "horizons.motionless": {
+      "text": "Ninguno",
+      "source": "dc937b59",
+      "status": "ai-verified"
+    },
+    "horizons.amount": {
+      "text": "Informe · El transporte costó 120 €.",
+      "source": "d3b5f490",
+      "status": "ai-verified"
+    },
+    "horizons.press": {
+      "text": "Para la prensa",
+      "source": "1fc562c2",
+      "status": "ai-verified"
+    },
+    "horizons.pressText": {
+      "text": "Baryon OS es un sistema operativo europeo independiente en desarrollo. Indica la versión y el entorno de prueba de cada captura. Una prueba en una máquina virtual no demuestra la compatibilidad con un PC concreto.",
+      "source": "63abe010",
+      "status": "ai-verified"
+    },
+    "horizons.migration": {
+      "text": "Antes de cambiar de sistema",
+      "source": "9bea7816",
+      "status": "ai-verified"
+    },
+    "horizons.migrationText": {
+      "text": "¿Puedes abrir e imprimir el informe del año pasado y recuperarlo de una copia de seguridad? Comprueba qué aplicaciones, formatos y dispositivos necesitas incluso para tareas ocasionales. Conserva tu sistema actual.",
+      "source": "d4d77acc",
       "status": "ai-verified"
     }
   }

@@ -29,8 +29,8 @@
   <title>The future of the PC · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=18">
-  <link rel="stylesheet" href="/assets/horizons.css?v=4c7ad7dd">
+  <link rel="stylesheet" href="/assets/site-4.css?v=19">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <link rel="stylesheet" href="/assets/day.css?v=8eaf680e">
   <link rel="stylesheet" href="/assets/history.css?v=b4bcf43f">
   <link rel="stylesheet" href="/assets/assistant.css?v=56677243">
@@ -83,14 +83,58 @@
 <section id="horizons" class="chap" aria-labelledby="horizons-title">
 <div class="wrap">
 <header class="say mid">
-<h2 id="horizons-title">One figure, three ways to get help</h2>
+<h2 id="horizons-title">Who decides what an app sees?</h2>
 <p>A student is checking a report on travel times. These scenes use fictional data. The years are research horizons, not release dates.</p>
 </header>
-<section id="y2031" data-p aria-labelledby="h-before">
+<section id="y2031" aria-labelledby="h-before">
 <header><p class="year">2031</p>
-<h3 id="h-before">Check a change before it happens</h3>
-<p>Table 3 gives 21 minutes each way. The sentence confuses a single trip with a round trip.</p></header>
+<h3 id="h-before">Read one table, nothing else</h3>
+<p>Today, Files can already pass one table to Spreadsheets in a virtual machine. The system question below is a design example.</p>
+<p>Baryon OS would ask whether Spreadsheets may read one table. Choosing a table would still leave it closed. You would need to confirm before the app could read that version.</p></header>
 <div class="horizon-sheet">
+<h4 id="h-ask" tabindex="-1">May Spreadsheets read this table?</h4>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Wait a second before choosing. Each key or button press restarts that second.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Search the two example tables</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Travel times</button>
+<button type="button" class="btn soft" id="h-budget">Travel budget</button>
+</div>
+<p role="status" id="h-empty" hidden>No matching table</p>
+</div>
+<p id="h-choice" aria-live="polite">Travel times</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Allow reading</button>
+<button type="button" class="btn soft" id="h-other">Choose another table</button>
+<button type="button" class="btn soft" id="h-deny">No table</button>
+<button type="button" class="btn soft" id="h-later">Later</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Read access to" data-held="Only a reminder remains. Opening it asks again.">No access</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Revoke access</button>
+<button type="button" class="btn soft" id="h-return" hidden>Open reminder</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Start again</button>
+</div>
+<p>“No table” and “Later” grant no access. Revoking access stops further reading. It cannot erase what the app has already seen.</p>
+</div>
+</section>
+<section id="y2036" aria-labelledby="h-together">
+<header><p class="year">2036</p>
+<h3 id="h-together">Where was I?</h3>
+<p>You took a call while checking transport costs. Which row were you comparing with the report? Reopen the report alone or include that budget row.</p></header>
+<div class="horizon-sheet">
+<div class="row" data-controls hidden>
+<label class="h-budget"><input type="checkbox" checked id="h-show" autocomplete="off">Show the budget row alongside the report</label>
+<button type="button" class="btn" id="h-open">Resume the report</button>
+<button type="button" class="btn soft" hidden id="h-close">Close</button>
+</div>
+<div id="h-report">
+<p>Report · Transport cost €120.</p>
+<p id="h-fare">Budget · Row 8 · Transport €125</p>
+<p>Table 3 gives 21 minutes each way. The sentence confuses a single trip with a round trip.</p>
 <dl>
 <dt>In the report</dt><dd data-report aria-live="polite">One way takes 42 minutes.</dd>
 <dt>Suggested wording</dt><dd id="h-wording" data-alternate="The round trip takes 42 minutes." aria-live="polite">One way takes 21 minutes.</dd>
@@ -102,14 +146,7 @@
 <button type="button" class="btn soft" id="h-undo" hidden>Start again</button>
 </div>
 <p id="h-kept" role="status" hidden>You kept the original. The discrepancy remains.</p>
-</div>
-</section>
-<section id="y2036" data-p aria-labelledby="h-together">
-<header><p class="year">2036</p>
-<h3 id="h-together">Keep the source beside your work</h3>
-<p>A classmate asks where the total came from. You can show the calculation while keeping your notes to yourself.</p></header>
-<div class="horizon-sheet">
-<p data-report>One way takes 42 minutes.</p>
+<p>Changing the report leaves both source tables untouched.</p>
 <figure>
 <figcaption>Table 3 · minutes</figcaption>
 <div class="h-values"><span>21</span><span>21</span></div>
@@ -119,10 +156,12 @@
 </figure>
 <p>Your notes and the conversation stay outside the calculation. Nothing is sent to your classmate.</p>
 </div>
+</div>
 </section>
-<section id="y2051" data-p aria-labelledby="h-boundary">
+<section id="y2051" aria-labelledby="h-boundary">
 <header><p class="year">2051</p>
 <h3 id="h-boundary">When should the assistant step back?</h3>
+<p>Learning is off. A one-off check uses only this sentence and the times in table 3. It cannot tell why you travelled. Forgetting clears the checks in this example and leaves the text intact.</p>
 <p>You decide whether to check by hand, ask for one check or repeat it during revision. Only this sentence and the two travel times are in scope. Starting the discussion ends the permission.</p></header>
 <div class="horizon-sheet">
 <p class="h-reference">Table 3 · One way 21 min · Round trip 42 min</p>
@@ -139,6 +178,7 @@
 <p>Checks performed · <span id="h-count">0</span></p>
 </div>
 <div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-forget" data-forgot="Checks cleared. You are reviewing the text yourself." hidden>Forget</button>
 <button type="button" class="btn" id="h-discuss" data-stopped="The discussion has started. Checks have stopped. The report stays open.">Start the discussion</button>
 <button type="button" class="btn" id="h-again" hidden>Return to editing</button>
 </div>
@@ -616,7 +656,15 @@
 <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
 <button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>All pages</button></div>
-<div class="footer-notes">
+<fieldset id="site-motion" hidden>
+<legend>Motion on this page</legend>
+<div class="row">
+<label><input type="radio" name="site-motion" value="normal" autocomplete="off">Normal</label>
+<label><input type="radio" name="site-motion" value="reduced" autocomplete="off" checked>Reduced</label>
+<label><input type="radio" name="site-motion" value="none" autocomplete="off">None</label>
+</div>
+</fieldset>
+<div class="footer-notes" id="website">
 <div class="stack"><h3>What this site knows about you</h3><p class="quiet">It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.</p></div>
 <div class="stack">
 <h3>Language</h3>
@@ -650,12 +698,12 @@
 <li><a href="/es/docs/future/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
 <script type="application/json" id="words">{"count":"Pages shown: #","light":"one point of light","lights":"# points of light"}</script>
-<script src="/assets/site-4.js?v=7" defer></script>
+<script src="/assets/site-4.js?v=8" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/horizons.js?v=29e71bdf" defer></script>
+<script src="/assets/horizons.js?v=10e73331" defer></script>
 <script src="/assets/day.js?v=9e9e8d3e" defer></script>
 <script src="/assets/assistant.js?v=034f4d27" defer></script>
 <script src="/assets/resume.js?v=042b292f" defer></script>
-<script src="/assets/gravity.js?v=a4d2fb5c" defer></script>
+<script src="/assets/gravity.js?v=54b4257f" defer></script>
 </body>
 </html>

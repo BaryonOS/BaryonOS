@@ -13,7 +13,7 @@ const element = (extra = {}) => ({
   ...extra,
 });
 
-function open({ store = {}, tab = {}, page = "home", title = page, found = {}, lists = {}, less = false }) {
+function open({ store = {}, tab = {}, page = "home", title = page, found = {}, lists = {}, less = false, hash = "" }) {
   const words = { textContent: JSON.stringify({ kept: "Kept here.", count: "Pages shown: #", still: "Movement stopped" }) };
   const document = element({
     documentElement: element(), body: { dataset: { page, title } }, createElement: () => element(),
@@ -27,7 +27,7 @@ function open({ store = {}, tab = {}, page = "home", title = page, found = {}, l
   });
   const window = element({ dispatchEvent(event) { this.fire(event.type); } });
   const names = {
-    document, localStorage: storage(store), sessionStorage: storage(tab), location: { pathname: `/${page}/` },
+    document, localStorage: storage(store), sessionStorage: storage(tab), location: { hash, pathname: `/${page}/` },
     addEventListener: window.addEventListener.bind(window), dispatchEvent: window.dispatchEvent.bind(window),
     scrollY: 0, innerHeight: 800, requestAnimationFrame() {}, matchMedia: () => element({ matches: less }), IntersectionObserver: class {
       constructor(seen) { this.seen = seen; }
@@ -44,6 +44,11 @@ function expect(name, actual, wanted) {
   console.log(`${name}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(wanted)}`);
 }
 
+for (const [id, expected] of [["migration", "migration"], ["unrecognised", ""]]) {
+  const link = element();
+  open({ hash: "#" + id, found: { ["#" + id]: { id } }, lists: { "#langs a[data-offer]": [link] } });
+  expect("only public sections follow the reader", link.hash, expected);
+}
 const mark = { store: {}, tab: {} };
 open(mark);
 expect("nothing is kept before a visitor does something", mark, { store: {}, tab: {} });
@@ -180,26 +185,53 @@ expect("restart from the first revision", [office["local-version"].textContent, 
 // discussion must not silently restart the previous permission.
 {
   const controls = {};
-  for (const id of ["wording", "mode", "result", "count", "edit", "apply", "skip", "undo",
+  for (const id of ["choice", "right", "question", "find", "picker", "empty", "ask", "wait", "times",
+    "budget", "report", "open", "close", "other", "confirm", "deny", "later", "revoke",
+    "return", "reset", "show", "fare", "forget", "wording", "mode", "result", "count", "edit", "apply", "skip", "undo",
     "kept", "write", "once", "repeat", "stop", "discuss", "again"]) {
     controls[id] = element({ focus() {}, parentElement: element() });
   }
+  controls.choice.textContent = "Times";
+  controls.budget.textContent = "Budget";
+  controls.right.textContent = "None";
+  controls.right.dataset = { read: "Read", held: "Reminder" };
   controls.wording.textContent = "21";
   controls.wording.dataset.alternate = "21 + 21";
   controls.result.dataset = { mismatch: "different", match: "same" };
-  const reports = Array.from({ length: 3 }, () => element({ textContent: "42" }));
+  const reports = Array.from({ length: 2 }, () => element({ textContent: "42" }));
   const root = element({
     querySelector: key => controls[key.slice(3)],
     querySelectorAll: key => key === "[data-report]" ? reports : [],
   });
   const script = require("path").join(require("path").dirname(process.argv[3]), "horizons.js");
-  new Function("document", require("fs").readFileSync(script, "utf8"))({ getElementById: () => root });
-  const click = (...names) => names.forEach(name => controls[name].onclick());
+  let now = 0;
+  new Function("document", "performance", require("fs").readFileSync(script, "utf8"))({ getElementById: () => root }, { now: () => now });
+  const click = (...names) => names.forEach(name => { now += 1000; controls[name].onclick(); });
+  controls.confirm.onclick();
+  expect("immediate click ignored", controls.right.textContent, "None");
+  click("other", "budget");
+  controls.find.oninput();
+  expect("search clears selection", controls.confirm.hidden, true);
+  expect("selection does not authorise", controls.right.textContent, "None");
+  click("later");
+  expect("deferral has no grant", controls.right.textContent, "None. Reminder");
+  click("return");
+  expect("fresh proposal", [controls.choice.textContent, controls.right.textContent], ["Times", "None"]);
+  click("other", "budget", "confirm");
+  expect("only selected table", controls.right.textContent, "Read Budget");
+  click("revoke");
+  expect("end access", controls.right.textContent, "None");
+  click("deny");
+  expect("no reminder on refusal", [controls.right.textContent, controls.return.hidden], ["None", true]);
+  click("reset");
+  controls.show.checked = false;
+  click("open");
+  expect("report alone", controls.fare.hidden, true);
   const sentences = () => reports.map(report => report.textContent);
   click("edit");
-  expect("preview only", sentences(), ["42", "42", "42"]);
+  expect("preview only", sentences(), ["42", "42"]);
   click("skip", "once", "undo", "edit", "apply");
-  expect("explicit change across views", sentences(), ["21 + 21", "21 + 21", "21 + 21"]);
+  expect("explicit change across views", sentences(), ["21 + 21", "21 + 21"]);
   expect("one check only", controls.count.textContent, "1");
   click("repeat", "write");
   expect("check while revising", [controls.count.textContent, controls.result.textContent], ["3", "different"]);
@@ -207,6 +239,12 @@ expect("restart from the first revision", [office["local-version"].textContent, 
   expect("withdraw permission", controls.count.textContent, "3");
   click("repeat", "discuss", "again", "write");
   expect("new activity expires permission", [controls.count.textContent, controls.repeat["aria-pressed"]], ["4", "false"]);
+  click("repeat");
+  const before = sentences();
+  click("forget");
+  expect("forget keeps the report", sentences(), before);
+  click("write");
+  expect("no more checks", [controls.count.textContent, controls.result.textContent], ["0", ""]);
 }
 
 // Turning suggestions off must not undo an explicit grouping or move the items.

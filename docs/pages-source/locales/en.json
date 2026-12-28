@@ -2714,8 +2714,8 @@
       "critical": false
     },
     "horizons.title": {
-      "text": "One figure, three ways to get help",
-      "context": "Travel time report. Fictional future scenario on this page only.",
+      "text": "Who decides what an app sees?",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
       "critical": false
     },
     "horizons.intro": {
@@ -2724,8 +2724,8 @@
       "critical": false
     },
     "horizons.before": {
-      "text": "Check a change before it happens",
-      "context": "Travel time report. Fictional future scenario on this page only.",
+      "text": "Read one table, nothing else",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
       "critical": false
     },
     "horizons.report": {
@@ -2784,13 +2784,13 @@
       "critical": false
     },
     "horizons.together": {
-      "text": "Keep the source beside your work",
-      "context": "Travel time report. Fictional future scenario on this page only.",
+      "text": "Where was I?",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
       "critical": false
     },
     "horizons.question": {
-      "text": "A classmate asks where the total came from. You can show the calculation while keeping your notes to yourself.",
-      "context": "Travel time report. Fictional future scenario on this page only.",
+      "text": "You took a call while checking transport costs. Which row were you comparing with the report? Reopen the report alone or include that budget row.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
       "critical": false
     },
     "horizons.table": {
@@ -2966,6 +2966,176 @@
     "footer.help": {
       "text": "Help and trust",
       "context": "Website navigation group.",
+      "critical": false
+    },
+    "horizons.access": {
+      "text": "Baryon OS would ask whether Spreadsheets may read one table. Choosing a table would still leave it closed. You would need to confirm before the app could read that version.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.today": {
+      "text": "Today, Files can already pass one table to Spreadsheets in a virtual machine. The system question below is a design example.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.ask": {
+      "text": "May Spreadsheets read this table?",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.travel": {
+      "text": "Travel times",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.budget": {
+      "text": "Travel budget",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.other": {
+      "text": "Choose another table",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.confirm": {
+      "text": "Allow reading",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.deny": {
+      "text": "No table",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.later": {
+      "text": "Later",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.return": {
+      "text": "Open reminder",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.held": {
+      "text": "Only a reminder remains. Opening it asks again.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.none": {
+      "text": "No access",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.read": {
+      "text": "Read access to",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.revoke": {
+      "text": "Revoke access",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.limit": {
+      "text": "“No table” and “Later” grant no access. Revoking access stops further reading. It cannot erase what the app has already seen.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.show": {
+      "text": "Show the budget row alongside the report",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.fare": {
+      "text": "Budget · Row 8 · Transport €125",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.unchanged": {
+      "text": "Changing the report leaves both source tables untouched.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.learning": {
+      "text": "Learning is off. A one-off check uses only this sentence and the times in table 3. It cannot tell why you travelled. Forgetting clears the checks in this example and leaves the text intact.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.forget": {
+      "text": "Forget",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.forgot": {
+      "text": "Checks cleared. You are reviewing the text yourself.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.find": {
+      "text": "Search the two example tables",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.empty": {
+      "text": "No matching table",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.pause": {
+      "text": "Wait a second before choosing. Each key or button press restarts that second.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.open": {
+      "text": "Resume the report",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.movement": {
+      "text": "Motion on this page",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.normal": {
+      "text": "Normal",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.reduced": {
+      "text": "Reduced",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.motionless": {
+      "text": "None",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.amount": {
+      "text": "Report · Transport cost €120.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.press": {
+      "text": "For the press",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.pressText": {
+      "text": "Baryon OS is an independent European operating system in development. When using screenshots, include the build and test environment. A virtual machine test does not establish support for a particular PC.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.migration": {
+      "text": "Before switching",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
+      "critical": false
+    },
+    "horizons.migrationText": {
+      "text": "Could you still open last year’s report, print it and restore a backup? Check the apps, file formats and devices you need, even for occasional tasks. Keep your current system.",
+      "context": "Fictional travel report. Proposed system interactions, simulated locally.",
       "critical": false
     }
   }

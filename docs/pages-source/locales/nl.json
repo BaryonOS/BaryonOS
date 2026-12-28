@@ -2728,8 +2728,8 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "Eén getal, drie manieren om hulp te krijgen",
-      "source": "1c322eee",
+      "text": "Wie bepaalt wat een app ziet?",
+      "source": "d56fcc94",
       "status": "ai-verified"
     },
     "horizons.intro": {
@@ -2738,8 +2738,8 @@
       "status": "ai-verified"
     },
     "horizons.before": {
-      "text": "Een wijziging vooraf bekijken",
-      "source": "013d54b3",
+      "text": "Eén tabel lezen, verder niets",
+      "source": "a9eb907d",
       "status": "ai-verified"
     },
     "horizons.report": {
@@ -2798,13 +2798,13 @@
       "status": "ai-verified"
     },
     "horizons.together": {
-      "text": "De bron naast je werk houden",
-      "source": "4e82a55d",
+      "text": "Waar was ik gebleven?",
+      "source": "651a8d67",
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Een studiegenoot vraagt hoe je aan het totaal komt. Je kunt de berekening laten zien en je aantekeningen voor jezelf houden.",
-      "source": "98c72ad4",
+      "text": "Je werd gebeld terwijl je de vervoerskosten controleerde. Welke rij vergeleek je ook alweer met het verslag? Open alleen het verslag of haal die begrotingsregel erbij.",
+      "source": "f4b7816b",
       "status": "ai-verified"
     },
     "horizons.table": {
@@ -2980,6 +2980,176 @@
     "footer.help": {
       "text": "Hulp en vertrouwen",
       "source": "ae5f999a",
+      "status": "ai-verified"
+    },
+    "horizons.access": {
+      "text": "Baryon OS zou vragen of Spreadsheets één tabel mag lezen. Als je een tabel kiest, blijft die nog dicht. Pas na je bevestiging mag de app die versie lezen.",
+      "source": "b27125a0",
+      "status": "ai-verified"
+    },
+    "horizons.today": {
+      "text": "In een virtuele machine kan Bestanden al één tabel aan Spreadsheets doorgeven. De vraag van het systeem hieronder is een ontwerpvoorbeeld.",
+      "source": "0eb63584",
+      "status": "ai-verified"
+    },
+    "horizons.ask": {
+      "text": "Mag Spreadsheets deze tabel lezen?",
+      "source": "1573a492",
+      "status": "ai-verified"
+    },
+    "horizons.travel": {
+      "text": "Reistijden",
+      "source": "4683f162",
+      "status": "ai-verified"
+    },
+    "horizons.budget": {
+      "text": "Reisbudget",
+      "source": "966ab148",
+      "status": "ai-verified"
+    },
+    "horizons.other": {
+      "text": "Kies een andere tabel",
+      "source": "2641f076",
+      "status": "ai-verified"
+    },
+    "horizons.confirm": {
+      "text": "Lezen toestaan",
+      "source": "bc9aac46",
+      "status": "ai-verified"
+    },
+    "horizons.deny": {
+      "text": "Geen tabel",
+      "source": "48b47172",
+      "status": "ai-verified"
+    },
+    "horizons.later": {
+      "text": "Later",
+      "source": "73b6e48a",
+      "status": "ai-verified"
+    },
+    "horizons.return": {
+      "text": "Open herinnering",
+      "source": "40ed00dd",
+      "status": "ai-verified"
+    },
+    "horizons.held": {
+      "text": "Alleen de herinnering blijft staan. Als je die opent, krijg je de vraag opnieuw.",
+      "source": "0e07ff70",
+      "status": "ai-verified"
+    },
+    "horizons.none": {
+      "text": "Geen toegang",
+      "source": "9b1f0823",
+      "status": "ai-verified"
+    },
+    "horizons.read": {
+      "text": "Leestoegang tot",
+      "source": "8c329de0",
+      "status": "ai-verified"
+    },
+    "horizons.revoke": {
+      "text": "Trek toegang in",
+      "source": "ab292ddb",
+      "status": "ai-verified"
+    },
+    "horizons.limit": {
+      "text": "Met ‘Geen tabel’ en ‘Later’ geef je geen toegang. Na intrekken mag de app niet verder lezen. Wat de app al heeft gezien, kun je daarmee niet wissen.",
+      "source": "48ca4fdb",
+      "status": "ai-verified"
+    },
+    "horizons.show": {
+      "text": "Toon de begrotingsregel naast het verslag",
+      "source": "329c5cce",
+      "status": "ai-verified"
+    },
+    "horizons.fare": {
+      "text": "Begroting · Rij 8 · Vervoer € 125",
+      "source": "a6a5d0ed",
+      "status": "ai-verified"
+    },
+    "horizons.unchanged": {
+      "text": "Als je het verslag wijzigt, blijven beide brontabellen intact.",
+      "source": "0dd548f5",
+      "status": "ai-verified"
+    },
+    "horizons.learning": {
+      "text": "Leren staat uit. Een eenmalige controle gebruikt alleen deze zin en de tijden uit tabel 3. De assistent weet niet waarom je reisde. Met ‘Vergeten’ wis je de controles in dit voorbeeld. Je tekst blijft staan.",
+      "source": "7c7ce5ad",
+      "status": "ai-verified"
+    },
+    "horizons.forget": {
+      "text": "Vergeten",
+      "source": "a6bd489d",
+      "status": "ai-verified"
+    },
+    "horizons.forgot": {
+      "text": "Controles gewist. Je kijkt de tekst zelf na.",
+      "source": "6a566482",
+      "status": "ai-verified"
+    },
+    "horizons.find": {
+      "text": "Zoek in de twee voorbeeldtabellen",
+      "source": "5a6dbd8a",
+      "status": "ai-verified"
+    },
+    "horizons.empty": {
+      "text": "Geen tabel gevonden",
+      "source": "3adb9a42",
+      "status": "ai-verified"
+    },
+    "horizons.pause": {
+      "text": "Wacht een seconde voordat je kiest. Bij elke toets of knop begint die seconde opnieuw.",
+      "source": "52ded3c0",
+      "status": "ai-verified"
+    },
+    "horizons.open": {
+      "text": "Ga verder met het verslag",
+      "source": "e95e1284",
+      "status": "ai-verified"
+    },
+    "horizons.movement": {
+      "text": "Beweging op deze pagina",
+      "source": "cb554585",
+      "status": "ai-verified"
+    },
+    "horizons.normal": {
+      "text": "Normaal",
+      "source": "a7248eeb",
+      "status": "ai-verified"
+    },
+    "horizons.reduced": {
+      "text": "Verminderd",
+      "source": "9f96285d",
+      "status": "ai-verified"
+    },
+    "horizons.motionless": {
+      "text": "Geen",
+      "source": "dc937b59",
+      "status": "ai-verified"
+    },
+    "horizons.amount": {
+      "text": "Verslag · Het vervoer kostte € 120.",
+      "source": "d3b5f490",
+      "status": "ai-verified"
+    },
+    "horizons.press": {
+      "text": "Voor de pers",
+      "source": "1fc562c2",
+      "status": "ai-verified"
+    },
+    "horizons.pressText": {
+      "text": "Baryon OS is een onafhankelijk Europees besturingssysteem in ontwikkeling. Vermeld bij beelden de versie en testomgeving. Een proef in een virtuele machine toont niet aan dat een specifieke pc wordt ondersteund.",
+      "source": "63abe010",
+      "status": "ai-verified"
+    },
+    "horizons.migration": {
+      "text": "Voordat je overstapt",
+      "source": "9bea7816",
+      "status": "ai-verified"
+    },
+    "horizons.migrationText": {
+      "text": "Kun je het jaarverslag nog openen, afdrukken en uit een reservekopie terughalen? Ga na welke apps, bestandsformaten en apparaten je nodig hebt, ook voor incidentele taken. Behoud je huidige systeem.",
+      "source": "d4d77acc",
       "status": "ai-verified"
     }
   }

@@ -82,7 +82,7 @@
         const distance = Math.hypot(x, y);
         const range = Math.min(rect.width, rect.height) * 1.25;
         partner.classList.toggle("near", distance < range);
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (document.documentElement?.dataset.motion === "normal" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
           const pull = Math.max(0, 1 - distance / range) * 0.24;
           dx += pull * x;
           dy += pull * y;
