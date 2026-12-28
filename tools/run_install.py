@@ -33,6 +33,7 @@ from install_disk import COUNTERS, SIZE, digest
 import install_order
 import run_disk_layouts as layouts
 import run_installer_service as service
+from run_installer_service import medium_payload
 import run_tpm
 import run_product_boot as rpb
 import run_signed_desktop as desktop
@@ -312,17 +313,6 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
     medium.rename(directory / "installation.img")
     return dict(marks=said(case, lines), medium_sha256=before[medium],
                 **judge(case, disk, log, before[disk], stores[1]))
-
-
-def medium_payload(path: Path, size: int, expected: str | None = None) -> str:
-    """Compare the MBR and all non-GPT sectors across independently identified media."""
-    install_disk.check_medium(path, size)
-    # Disk and partition GUIDs and their checksums vary. Keep medium_sha256 for the entire image.
-    span = 1 + install_disk.TABLE
-    payload = layouts.outside(path, (1, span), (size // install_disk.SECTOR - span, span))
-    if expected is not None and payload != expected:
-        raise ValueError("the installation payload differs from the empty case")
-    return payload
 
 
 def require_release(frozen: str) -> None:

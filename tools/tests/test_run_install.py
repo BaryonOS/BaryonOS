@@ -23,6 +23,11 @@ class MediumPayloadTests(unittest.TestCase):
             self.assertNotEqual(ri.digest(first), ri.digest(second))
             expected = ri.medium_payload(first, ri.SIZE)
             self.assertEqual(ri.medium_payload(second, ri.SIZE, expected), expected)
+            raw = ri.digest(second)
+            evidence = ri.service.medium_evidence(second, ri.SIZE, raw)
+            self.assertEqual(evidence, {"medium_sha256": raw, "medium_payload_sha256": expected})
+            with self.assertRaisesRegex(ValueError, "medium was written"):
+                ri.service.medium_evidence(second, ri.SIZE, ri.digest(first))
             with second.open("r+b") as disk:
                 disk.seek((ri.FIRST + install_disk.FIRMWARE) * install_disk.SECTOR)
                 disk.write(b"other")

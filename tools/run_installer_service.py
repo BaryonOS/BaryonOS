@@ -308,6 +308,24 @@ def target_device(target: str, with_medium: bool) -> list[str]:
     return args + ["-device", f"{device},serial={NAME}" + ("" if with_medium else ",bootindex=0")]
 
 
+def medium_payload(path: Path, size: int, expected: str | None = None) -> str:
+    """Compare the MBR and all non-GPT sectors across independently identified media."""
+    install_disk.check_medium(path, size)
+    # Disk and partition GUIDs and their checksums vary. Keep medium_sha256 for the entire image.
+    span = 1 + install_disk.TABLE
+    payload = layouts.outside(path, (1, span), (size // install_disk.SECTOR - span, span))
+    if expected is not None and payload != expected:
+        raise ValueError("the installation payload differs from the empty case")
+    return payload
+
+
+def medium_evidence(path: Path, size: int, initial: str) -> dict[str, str]:
+    """Bind the comparable payload to the unchanged copy used by the VM."""
+    if medium.digest(path) != initial:
+        raise ValueError("the medium was written")
+    return dict(medium_sha256=initial, medium_payload_sha256=medium_payload(path, size))
+
+
 class Bench:
     """One new computer, with blank firmware and a new TPM, for the starts of one disk, `target.img`."""
 
@@ -400,15 +418,16 @@ class Bench:
             raise ValueError(f"{name}: {result['control_error'] or error}")
         if four_kn and (self.directory / "target.log").stat().st_size:
             raise ValueError("the refused 4Kn disk received a write or flush")
-        if log and with_medium and medium.digest(own) != initial_medium:
-            raise ValueError(f"{name}: the medium was written")
+        evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        if log and with_medium:
+            try:
+                evidence.update(medium_evidence(own, medium.MEDIUM, initial_medium))
+            except ValueError as error:
+                raise ValueError(f"{name}: {error}") from error
         own.unlink(missing_ok=True)
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
-        evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
-        if log and with_medium:
-            evidence["medium_sha256"] = initial_medium
         return evidence
 
     def empty(self, size: int = SIZE) -> None:
