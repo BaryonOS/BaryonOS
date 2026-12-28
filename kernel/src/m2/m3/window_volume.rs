@@ -263,6 +263,29 @@ pub(super) fn publish_ready(s: &State) {
         record().publication_pending = false;
     }
 }
+/// Observation only: absent/offline, pending publication, or a receiving service.
+pub(super) fn publication_state(_s: &State) -> u64 {
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    {
+        if record().publication_pending {
+            1
+        } else if receiving_pid(_s) != 0 {
+            2
+        } else {
+            0
+        }
+    }
+    #[cfg(not(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    )))]
+    {
+        0
+    }
+}
 
 /// The disk answers again, and there is room for every link. The display group can
 /// still be replaced afterwards.

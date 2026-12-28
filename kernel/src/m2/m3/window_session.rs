@@ -264,6 +264,7 @@ struct Runtime {
     sample_tick: u64,
     last_mask: u64,
     last_started: u64,
+    last_storage: u64,
     last_recovery: u64,
     last_bound: u64,
     restarts: u64,
@@ -331,6 +332,7 @@ static mut RUNTIME: Runtime = Runtime {
     sample_tick: u64::MAX,
     last_mask: u64::MAX,
     last_started: u64::MAX,
+    last_storage: u64::MAX,
     last_recovery: u64::MAX,
     last_bound: u64::MAX,
     restarts: 0,
@@ -1695,15 +1697,18 @@ pub(super) fn poll(s: &mut State) {
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
             let started = word(s, INIT, 440);
+            let storage = volume::publication_state(s);
             let completed = word(s, INIT, 480);
             let bound = word(s, INIT, 432);
             if mask != r.last_mask
                 || started != r.last_started
+                || storage != r.last_storage
                 || completed != r.last_recovery
                 || bound != r.last_bound
             {
                 runtime().last_mask = mask;
                 runtime().last_started = started;
+                runtime().last_storage = storage;
                 runtime().last_recovery = completed;
                 runtime().last_bound = bound;
                 serial::write(b"WINDOW:INIT:SNAPSHOT:BEGIN\n");
@@ -1711,6 +1716,7 @@ pub(super) fn poll(s: &mut State) {
                 for (label, value) in [
                     (b"WINDOW:INITMASK:".as_slice(), mask),
                     (b"WINDOW:INIT_STARTED:", started),
+                    (b"WINDOW:STORAGE_STATE:", storage),
                     (b"WINDOW:GENERATION:", word(s, INIT, 40)),
                     (b"WINDOW:RECOVERIES:", completed),
                     (b"WINDOW:REBIND_ACKS:", bound),
