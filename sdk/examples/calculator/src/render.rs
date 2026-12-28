@@ -487,12 +487,16 @@ pub fn render_tile(
         let room = layout.width * view.scale;
         let fraction = answer.fraction.map(|(n, d)| (n.format(), d.format()));
         // `=` marks the exact value and `~`, as in History, the rounded one.
-        let exact = fraction
+        let parts = fraction
             .as_ref()
-            .map_or([""; 5], |(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+            .map(|(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+        let mut exact = parts.as_ref().map_or(&[][..], |p| p.as_slice());
         let mut exact_width = exact.iter().map(|part| small.measure(part)).sum();
-        if body.measure(result) + exact_width > room {
-            exact_width = 0; // Never cut: without room there is no fraction.
+        // Selection and notices replace the status hint. Keep the rounding
+        // sign beside the value even when the fraction is absent or too wide.
+        if answer.rounded && (exact_width == 0 || body.measure(result) + exact_width > room) {
+            exact = &["~ "];
+            exact_width = small.measure(exact[0]);
         }
         let font = if title.measure(result) + exact_width <= room {
             title

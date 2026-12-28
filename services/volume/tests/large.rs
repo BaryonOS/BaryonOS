@@ -263,6 +263,126 @@ fn a_ninth_personal_document_survives_a_restart() {
 }
 
 #[test]
+fn stream_limit_for_the_original_objects_stays_at_64_kib() {
+    assert_eq!(MAX_LENGTH, 64 * 1024);
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    for domain in 0..DOMAINS {
+        let mut owner = client(&mut service, &mut disk, domain, 1);
+        for slot in 0..PER_DOMAIN {
+            let object = (domain * PER_DOMAIN + slot) as u64;
+            assert_eq!(
+                save(&mut owner, object, 0, MAX_LENGTH + 1),
+                Err(Status::Invalid)
+            );
+        }
+        if domain != 0 {
+            assert_eq!(
+                save(&mut owner, volume_core::OBJECTS as u64, 0, MAX_LENGTH + 1),
+                Err(Status::Range)
+            );
+        }
+    }
+    assert!(disk.durable.is_empty() && disk.pending.is_empty());
+}
+
+#[test]
+fn stream_an_extended_document_and_read_both_versions_after_restart() {
+    for keep_pending in [false, true] {
+        check_stream_restart(keep_pending);
+    }
+}
+
+fn check_stream_restart(keep_pending: bool) {
+    const OBJECT: u64 = volume_core::OBJECTS as u64;
+    const FIRST: usize = MAX_LENGTH + 1;
+    const LAST: usize = volume_core::store::ONE_COMMIT as usize;
+    let mut disk = Sparse::default();
+    {
+        let mut service = mount(&mut disk);
+        let mut person = client(&mut service, &mut disk, 0, 1);
+        assert_eq!(save(&mut person, OBJECT, 0, FIRST), Ok(1));
+        assert_eq!(save(&mut person, OBJECT, 1, LAST), Ok(2));
+        assert_eq!(save(&mut person, OBJECT, 2, LAST + 1), Err(Status::Invalid));
+
+        // Cut power after crossing 64 KiB, before committing revision 3.
+        person
+            .write_partial(
+                OBJECT,
+                2,
+                b"third",
+                LAST,
+                MAX_LENGTH + CHUNK + 1,
+                |_, part| part.fill(0x55),
+            )
+            .unwrap();
+    }
+    assert!(!disk.pending.is_empty());
+
+    let mut disk = Sparse::of(disk.after(|_| keep_pending, None));
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    assert_eq!(save(&mut person, OBJECT, 1, LAST), Err(Status::Stale));
+    let stat = person.stat(OBJECT).unwrap();
+    assert_eq!(
+        (stat.revision, stat.version_revision, stat.length),
+        (2, 2, LAST)
+    );
+    assert_eq!(stat.history_count, 1);
+    assert_eq!(
+        (stat.history[0].revision, stat.history[0].length),
+        (1, FIRST)
+    );
+
+    // A reply cannot advertise even one byte beyond the store's bound.
+    let request = Header::new(wire::STAT, person.next_request_id(), EPOCH, OBJECT);
+    let (_, body) = person.exchange(&request, &[]).unwrap();
+    let mut invalid = body;
+    volume_core::put64(&mut invalid, 56, LAST as u64 + 1);
+    let mut bad_history = body;
+    volume_core::put32(&mut bad_history, 64 + 80 + 8, LAST as u32 + 1);
+    for malformed in [invalid, bad_history] {
+        assert_eq!(
+            volume_core::client::validate_reply(&request, &malformed, EPOCH),
+            Err(Status::Protocol)
+        );
+    }
+
+    for (selector, length) in [(0, LAST), (1, FIRST)] {
+        let expected = |at: usize| (at / 7 + OBJECT as usize + 1 - selector) as u8;
+        let mut seen = 0;
+        let count = person.read_version(OBJECT, 2, selector, length, |offset, bytes| {
+            assert_eq!(offset, seen);
+            for &byte in bytes {
+                assert_eq!(
+                    byte,
+                    expected(seen),
+                    "version slot {selector}, offset {seen}"
+                );
+                seen += 1;
+            }
+        });
+        assert_eq!(count, Ok(length));
+        assert_eq!(seen, length);
+
+        // A request crossing EOF stops there. At EOF it returns no data.
+        for offset in [length - 1, length] {
+            let mut request = Header::new(wire::READ, person.next_request_id(), EPOCH, OBJECT);
+            request.revision = 2;
+            request.name_length = selector as u32;
+            request.aux = offset as u64;
+            request.count = 2;
+            let (reply, body) = person.exchange(&request, &[]).unwrap();
+            assert_eq!(reply.status, Status::Ok as i32);
+            assert_eq!(reply.length as usize, length - offset);
+            if offset < length {
+                assert_eq!(wire::data(&body, 1), &[expected(offset)]);
+            }
+        }
+    }
+}
+
+#[test]
 fn extended_objects_require_a_full_personal_binding_and_fit_the_layout() {
     let mut disk = Sparse::default();
     let mut service = mount(&mut disk);
@@ -408,13 +528,8 @@ fn a_power_cut_keeps_every_domain_whole() {
     }
 }
 
-/// Two lost writes of one free map page: the save that finds out repairs the volume, and no
-/// later save takes a block that is in use, also after a restart.
-#[test]
-fn a_free_map_that_disagrees_is_repaired_at_once() {
-    let mut disk = Sparse::default();
-    let mut service = mount(&mut disk);
-    save(&mut client(&mut service, &mut disk, 0, 1), 7, 0, 0).unwrap();
+/// Capture the current free map so both copies can be rolled back after later saves.
+fn snapshot_free_map(disk: &Sparse) -> impl FnOnce(&mut Sparse) {
     let mut store = Box::new(volume_core::store::Store::EMPTY);
     store.open(&mut disk.clone(), SMALL, true).unwrap();
     let page = store.layout().record_pages();
@@ -423,6 +538,95 @@ fn a_free_map_that_disagrees_is_repaired_at_once() {
         .map(|at| disk.durable.get(&at).copied().unwrap_or([0; SECTOR]))
         .collect();
     let places = [false, true].map(|second| store.layout().sector(page, second));
+    move |disk| {
+        for at in places {
+            for (sector, bytes) in (at..).zip(&old) {
+                disk.durable.insert(sector, *bytes);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stale_map_with_the_right_count_cannot_release_live_blocks() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    for revision in 0..3 {
+        save(&mut person, 0, revision, 9000).unwrap();
+    }
+    let rollback = snapshot_free_map(&disk);
+    let mut person = client(&mut service, &mut disk, 0, 10);
+    // Revision four replaces revision one. Both maps still mark twelve blocks.
+    assert_eq!(save(&mut person, 0, 3, 9000), Ok(4));
+    // Move the free map out of the latest root's list of changes.
+    save(&mut person, 7, 0, 0).unwrap();
+    rollback(&mut disk);
+
+    let mut reopened = mount(&mut disk);
+    let mut person = client(&mut reopened, &mut disk, 0, 20);
+    assert_eq!(save(&mut person, 1, 0, 9000), Ok(1));
+    assert_three_versions(&mut person, 4);
+}
+
+fn assert_three_versions(person: &mut Client<impl Transport>, revision: u64) {
+    for selector in 0..3 {
+        let mut seen = 0;
+        let result = person.read_version(0, revision, selector, 9000, |offset, bytes| {
+            assert_eq!(offset, seen);
+            for &byte in bytes {
+                assert_eq!(
+                    byte,
+                    (seen / 7 + revision as usize - 1 - selector) as u8,
+                    "slot {selector}, offset {seen}"
+                );
+                seen += 1;
+            }
+        });
+        assert_eq!(result, Ok(9000), "slot {selector}");
+        assert_eq!(seen, 9000);
+    }
+}
+
+#[test]
+fn an_unreadable_oldest_map_without_a_listed_bitmap_prevents_allocation() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    for revision in 0..3 {
+        save(&mut person, 0, revision, 9000).unwrap();
+    }
+    save(&mut person, 7, 0, 0).unwrap();
+
+    let mut store = Box::new(volume_core::store::Store::EMPTY);
+    store.open(&mut disk, SMALL, true).unwrap();
+    let layout = *store.layout();
+    assert_eq!(store.table().root.listed(layout.record_pages()), None);
+    let oldest = store.record(&mut disk, 0).unwrap().0.history[1];
+    assert_eq!(oldest.revision, 1);
+    let map = layout.block(oldest.top);
+    let before = disk.durable.clone();
+    disk.unreadable.insert(map);
+    let mut reopened = mount(&mut disk);
+    let mut person = client(&mut reopened, &mut disk, 0, 20);
+    assert_eq!(save(&mut person, 1, 0, 9000), Err(Status::Access));
+    let first = layout.block(0);
+    assert!(disk.durable.range(first..).eq(before.range(first..)));
+    assert!(disk.pending.iter().all(|(sector, _)| *sector < first));
+    assert!(disk.unreadable.remove(&map));
+
+    let mut restored = mount(&mut disk);
+    assert_three_versions(&mut client(&mut restored, &mut disk, 0, 30), 3);
+}
+
+/// Two lost writes of one free map page: the save that finds out repairs the volume, and no
+/// later save takes a block that is in use, also after a restart.
+#[test]
+fn a_free_map_that_disagrees_is_repaired_at_once() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    save(&mut client(&mut service, &mut disk, 0, 1), 7, 0, 0).unwrap();
+    let rollback = snapshot_free_map(&disk);
     for revision in 0..3 {
         save(
             &mut client(&mut service, &mut disk, 0, 10 + revision),
@@ -432,14 +636,17 @@ fn a_free_map_that_disagrees_is_repaired_at_once() {
         )
         .unwrap();
     }
-    // The last root does not name the page, so nobody can see it at the start.
+    // The latest root no longer names this page in its list of changes.
     save(&mut client(&mut service, &mut disk, 0, 30), 7, 1, 0).unwrap();
-    for at in places {
-        for (sector, bytes) in (at..).zip(&old) {
-            disk.durable.insert(sector, *bytes);
-        }
-    }
-    let mut service = mount(&mut disk);
+    rollback(&mut disk);
+    // A writable remount must repair the stale bitmap before allocating again.
+    let mut reopened = disk.clone();
+    let mut repaired = mount(&mut reopened);
+    let mut person = client(&mut repaired, &mut reopened, 0, 36);
+    assert_eq!(save(&mut person, 1, 0, 9000), Ok(1));
+    assert_three_versions(&mut person, 3);
+
+    // The original mount has not rescanned and must still refuse this save.
     let refused = save(&mut client(&mut service, &mut disk, 0, 40), 0, 3, 5000);
     assert_eq!(refused, Err(Status::Corrupt));
     for _ in 0..2 {

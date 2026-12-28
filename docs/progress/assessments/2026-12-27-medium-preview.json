@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "2a8da8ef0917b8133308df08dc3d70c3c0f4e128",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/preflight-installer-p3",
+  "task": "Stop at an installation preview before changing TPM or firmware state (#1209, #1755)",
+  "previous_score": 49,
+  "summary": "The installation loader waits for explicit F8 input and stops on Esc. Nine signed kernel cases and the ordinary signed desktop trial cover preview, cancellation, refusal, USB to NVMe and two independent starts and saves on each successful route. The evidence uses test trust in virtual machines. Physical EFI trust and hardware acceptance remain open. No score change."
+}
