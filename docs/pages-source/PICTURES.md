@@ -4,6 +4,7 @@ No stock photograph, no picture of a third party and no picture from an image ge
 
 | File | What it shows | Origin |
 |---|---|---|
+| `h16-vensters-met-reden-*.webp` | Why two windows might belong together | Orbital v2, Horizon 1.6 window studies from Studio 3.1. The desktop follows the system colour scheme. The narrow study is available in light colours only. These images illustrate a proposal. |
 | `native-desktop.png` | Files and Calculator in the light theme | Unedited 1280 × 720 QEMU capture from [74c5c8d66](https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f), `native-window-session-net`, `tools/run_window_flashes.py --theme light` before input. A still frame provides no evidence of motion safety. |
 | `foto-1.webp`, `foto-3.webp` | Light bending around a black hole; coloured light in the sky above ice | Cut from two scenes calculated by the project's own program |
 | `foto-2.webp`, `foto-5.webp`, `foto-6.webp`, `foto-7.webp` | Surf from above; a dune by the sea; hills in the mist; a pier at sunset | Calculated by the project's own program |

@@ -225,7 +225,8 @@ class PagesSiteTests(unittest.TestCase):
                 design = self.pages[docs / "design/index.html"]
                 for mode in ("licht", "donker"):
                     self.assertIn(f"h16-now-1366-{mode}.jpg", design)
-                self.assertLess(design.index("study-windows-small.webp"), design.index("h16-graph-390-donker.webp"))
+                    self.assertIn(f"h16-vensters-met-reden-1366-{mode}.webp", design)
+                self.assertLess(design.index("h16-vensters-met-reden-390-licht.webp"), design.index("h16-graph-390-donker.webp"))
                 self.assertNotIn("autoplay", design)
                 self.assertIn("h16-graph-390-donker.webp", design)
                 self.assertLess(design.index("h16-graph-390-donker.webp"), design.index("h16-data-390-licht.webp"))
@@ -246,6 +247,7 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn('Horizon 1.6', opening)
                 self.assertIn('src="/assets/native-desktop.png"', evidence)
                 self.assertNotIn('study-windows.webp', evidence)
+                self.assertNotIn("h16-vensters-met-reden", evidence)
                 self.assertIn('href="/assets/native-desktop.png"', lead)
                 self.assertIn('/commit/', lead)
                 self.assertIn('/pull/1911', lead)
@@ -261,6 +263,7 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertEqual(cover.count("<picture>"), 1)
                 self.assertNotIn("h16-now-", opening)
                 self.assertNotIn("study-windows", opening)
+                self.assertNotIn("h16-vensters-met-reden", opening)
                 self.assertNotIn("data-scene-file", page)
                 promise = story
                 story = self.pages[SITE / prefix / "docs/future/index.html"]

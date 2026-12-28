@@ -391,7 +391,13 @@ def study(language, name, *, opening=False, size="adaptive"):
     responsive = name not in ("slides", "layers") and size == "adaptive"
     source = (f'<source media="(max-width: 760px)" width="390" height="844" srcset="{path}-small.webp">'
               if responsive else "")
-    if size == "phone":
+    if name == "windows":
+        # Studio supplies one narrow study and two desktop colour schemes.
+        base = "/assets/h16-vensters-met-reden"
+        path = f"{base}-390-licht" if size == "phone" else f"{base}-1366-licht"
+        if size == "wide":
+            source = f'<source media="(prefers-color-scheme: dark)" srcset="{base}-1366-donker.webp">'
+    elif size == "phone":
         path += "-small"
     width, height = (390, 844) if size == "phone" else (1280 if name == "layers" else 1366, 900 if name == "power" else 768)
     load = 'fetchpriority="high"' if opening else 'loading="lazy"'
