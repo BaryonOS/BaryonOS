@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0a452be7dd5dfe6e4800babe9944f6afc2107632",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/first-installed-recovery-20261228",
+  "task": "Provision independently verified recovery before first registration completes",
+  "previous_score": 49,
+  "summary": "The loader copies an authenticated recovery inbox and provisions a qualifying recovery slot before clearing pending registration. Host transport152 and update-core152 tests, 44 installer-host tests, six registration-host tests and eight startup privacy checks passed. Native registration44 cases passed on source05df07e9, including image/manifest cuts, retained pending state and low-version refusals. Ordinary virtio and USB-to-NVMe installation, two cold6/7-byte saves and independent recovery after release corruption passed on that source. An oracle-only follow-up additionally compares three firmware histories and persistent TPM snapshot facts; its integrated native rerun is pending. No physical deployment, real keys, recovery-key login, encryption or full-release acceptance is claimed. No score change."
+}
