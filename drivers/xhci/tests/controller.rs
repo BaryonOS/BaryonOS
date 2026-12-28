@@ -1937,6 +1937,28 @@ fn a_refusal_is_not_repeated_when_the_hub_goes() {
 }
 
 #[test]
+fn hub_bitmap_limits_power_to_ports_that_can_report_changes() {
+    // Bit zero belongs to the hub, so port eight needs a second byte.
+    for (packet, powered) in [(2, 8), (1, 7)] {
+        let model = Model::new();
+        model.set(|world| {
+            world.hub_count = 8;
+            let mut device = hub(3);
+            device.configuration[22] = packet;
+            world.plug(3, device);
+        });
+        let mut run = Run::new(model);
+        assert!(run.events(3_000).is_empty());
+        run.model.set(|world| {
+            assert_eq!(world.hub_ports.len(), powered, "packet={packet}");
+            for port in 1..=powered {
+                assert_ne!(world.hub_ports[&behind(3, port)] & 0x100, 0);
+            }
+        });
+    }
+}
+
+#[test]
 fn a_hub_with_a_strange_number_of_ports_is_harmless() {
     for count in [0, 1, 16, 255] {
         let model = Model::new();

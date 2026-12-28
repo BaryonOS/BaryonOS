@@ -315,7 +315,10 @@ impl<A: Access> Controller<A> {
                 let Some(hub) = &mut device.hub else {
                     return Next::Fail(Reason::Transfer);
                 };
-                hub.ports = bytes[2].min(MAX_PORTS);
+                // USB 2.0 Fig. 11-22: bit zero belongs to the hub. Only use ports
+                // whose disconnect bit fits in our single status transfer.
+                let limit = if hub.length == 1 { 7 } else { MAX_PORTS };
+                hub.ports = bytes[2].min(limit);
                 hub.power_time = POWER_LIMIT.max(u64::from(bytes[5]) * 2);
                 let last = u32::from(hub.endpoint);
                 // The controller needs the number of ports and the think time of the
