@@ -3,8 +3,7 @@ from pathlib import Path
 import inspect
 import subprocess
 import sys
-import unittest
-from unittest import mock
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_window_session as runner
@@ -62,7 +61,7 @@ class LatePs2(unittest.TestCase):
                  "leaf_loss": True, "keylock_shutdown": True, "auth_shutdown": True,
                  "assist_shutdown": True, "foreign_disk": "gpt", "foreign_marked": True,
                  "tpm": Path("tpm"), "tpm_cut": True}
-        with mock.patch.object(runner, "validate_build") as build:
+        with unittest.mock.patch.object(runner, "validate_build") as build:
             for name, value in modes.items():
                 with self.subTest(mode=name), self.assertRaisesRegex(ValueError, "separate 100% TEST"):
                     runner.run(**{**options, name: value})
@@ -81,11 +80,11 @@ class LatePs2(unittest.TestCase):
         for feature in (runner.PS2_LATE_FEATURE, runner.FEATURE, runner.XHCI_SESSION_FEATURE):
             manifest = dict(kernel_feature=feature, loader_feature="desktop-mode", source_sha256="frozen",
                             source_fingerprint_version=3, materiaal={"apps": []})
-            path = mock.Mock()
+            path = unittest.mock.Mock()
             path.read_bytes.return_value = b"kernel"
-            with mock.patch.object(runner, "load_json", return_value=manifest), \
-                    mock.patch.object(runner, "private_path", return_value=path), \
-                    mock.patch.object(runner, "check_esp"), mock.patch.object(runner, "NAMES", set()):
+            with unittest.mock.patch.object(runner, "load_json", return_value=manifest), \
+                    unittest.mock.patch.object(runner, "private_path", return_value=path), \
+                    unittest.mock.patch.object(runner, "check_esp"), unittest.mock.patch.object(runner, "NAMES", set()):
                 self.assertIs(runner.validate_build("frozen", feature), manifest)
                 manifest["kernel_feature"] = "wrong-profile"
                 with self.assertRaisesRegex(ValueError, "kernel_feature"):

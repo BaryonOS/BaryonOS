@@ -4,8 +4,7 @@ from pathlib import Path
 import sys
 import subprocess
 import tomllib
-import unittest
-from unittest import mock
+import unittest.mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -21,11 +20,11 @@ class Selected(Exception):
 
 class Ps2RecoveryProfileTests(unittest.TestCase):
     def selection(self, profile):
-        with mock.patch.dict(os.environ, {}, clear=True), \
-                mock.patch.object(build, "ensure_lockfile"), \
-                mock.patch.object(build, "source_hash", return_value="source"), \
-                mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected subprocess")), \
-                mock.patch.object(build_materiaal, "build_users", side_effect=Selected) as users:
+        with unittest.mock.patch.dict(os.environ, {}, clear=True), \
+                unittest.mock.patch.object(build, "ensure_lockfile"), \
+                unittest.mock.patch.object(build, "source_hash", return_value="source"), \
+                unittest.mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected subprocess")), \
+                unittest.mock.patch.object(build_materiaal, "build_users", side_effect=Selected) as users:
             with self.assertRaises(Selected):
                 build.build(kernel_feature=profile)
             return users.call_args.kwargs

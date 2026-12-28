@@ -24,7 +24,8 @@ def statement(source, start):
         if char in '([{':
             stack.append(char)
         elif char in ')]}':
-            assert stack.pop() == pairs[char]
+            if stack.pop() != pairs[char]:
+                raise AssertionError('unbalanced source statement')
         elif char == ';' and not stack:
             return source[start:end + 1]
     raise AssertionError('unterminated production statement')
