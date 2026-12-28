@@ -2153,26 +2153,75 @@ fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
     assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
 }
 
-#[test]
-fn wide_panel_shares_input_with_the_keypad_but_confirmation_is_modal() {
-    use nieuw_os_calculator::render::{Layout, Rect};
+fn wide_calculator() -> (Rc<RefCell<Host>>, App<Port, Port>) {
     let mut g = geometry();
     g.width = 960;
     g.assigned.width = 928;
     g.assigned.height = 384;
     let h = Host::with_geometry(g);
-    let mut a = app(&h, 1);
+    let a = app(&h, 1);
+    (h, a)
+}
+
+fn wide_click(
+    h: &Rc<RefCell<Host>>,
+    a: &mut App<Port, Port>,
+    r: nieuw_os_calculator::render::Rect,
+) {
+    let g = h.borrow().geometry;
+    for buttons in [0, 1, 0] {
+        h.borrow_mut().mouse(
+            g.assigned.x + r.x + r.width / 2,
+            g.assigned.y + r.y + r.height / 2,
+            buttons,
+        );
+        finish(a);
+    }
+}
+
+#[test]
+fn wide_panel_only_the_digit_transferring_focus_can_repeat() {
+    for opener in [0x23, 0x32] {
+        let (h, mut a) = wide_calculator();
+        keys(&h, &mut a, &[0x02, opener, opener | 0x80]); // Hold 1, then H or M.
+        assert_eq!(a.model().history_focus(), Some(0));
+        keys(&h, &mut a, &[0x03, 0x03, 0x02, 0x83, 0x82]);
+        assert_eq!(a.model().history_focus(), None);
+        assert_eq!(a.model().expression(), "122");
+    }
+}
+
+#[test]
+fn wide_panel_clicking_the_focused_opener_hides_its_actions() {
+    use nieuw_os_calculator::render::Layout;
+    for opener in [0x23, 0x32] {
+        let (h, mut a) = wide_calculator();
+        keys(&h, &mut a, &[0x02, 0x82, 0x0d, 0x8d, opener, opener | 0x80]);
+        finish(&mut a);
+        assert_eq!(a.model().history_focus(), Some(0));
+        let layout = Layout::new(a.viewport());
+        let memory = opener == 0x32;
+        let button = if memory {
+            layout.memory_button()
+        } else {
+            layout.history_button()
+        };
+        let action = layout.history_action(a.model(), usize::from(!memory));
+        wide_click(&h, &mut a, button);
+        assert_eq!(a.model().history_focus(), None);
+        // A visible but unfocused panel still handles Clear or Store here.
+        wide_click(&h, &mut a, action);
+        assert!(!a.model().clearing_history());
+        assert_eq!(a.model().memory_count(), 0);
+    }
+}
+
+#[test]
+fn wide_panel_shares_input_with_the_keypad_but_confirmation_is_modal() {
+    use nieuw_os_calculator::render::{Layout, Rect};
+    let (h, mut a) = wide_calculator();
     let layout = Layout::new(a.viewport());
-    let click = |a: &mut App<Port, Port>, r: Rect| {
-        for buttons in [0, 1, 0] {
-            h.borrow_mut().mouse(
-                g.assigned.x + r.x + r.width / 2,
-                g.assigned.y + r.y + r.height / 2,
-                buttons,
-            );
-            finish(a);
-        }
-    };
+    let click = |a: &mut App<Port, Port>, r: Rect| wide_click(&h, a, r);
     keys(&h, &mut a, &[0x02, 0x82, 0x0d, 0x8d, 0x23, 0xa3]); // 1 = H
     finish(&mut a);
     assert_eq!(a.model().history_focus(), Some(0));

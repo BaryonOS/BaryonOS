@@ -277,7 +277,8 @@ impl<I: Transport, S: Transport> App<I, S> {
                             });
                             self.model.pointer(hit, down, up);
                         } else if layout.history.contains(x, y) {
-                            self.model.pointer(layout.bar_hit(x, y), down, up);
+                            self.model
+                                .pointer_in_view(layout.bar_hit(x, y), down, up, split);
                         } else if layout
                             .result_bounds(self.viewport.text_scale())
                             .contains(x, y)

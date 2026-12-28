@@ -908,15 +908,18 @@ impl Model {
     }
 
     fn toggle_panel(&mut self, memory: bool) {
+        self.set_panel(
+            memory,
+            self.history_focus.is_none() || self.memory_open != memory,
+        );
+    }
+
+    fn set_panel(&mut self, memory: bool, show: bool) {
         // A held key must not resume editing after a keyboard or pointer transition.
         self.formula_repeats.fill(0);
         self.clearing_history = false;
-        self.history_focus = if self.history_focus.is_none() || self.memory_open != memory {
-            Some(0)
-        } else {
-            None
-        };
-        self.panel_visible = self.history_focus.is_some();
+        self.history_focus = show.then_some(0);
+        self.panel_visible = show;
         self.memory_open = memory;
         self.selecting = false;
         self.pressed = None;
@@ -1342,6 +1345,16 @@ impl Model {
         }
     }
     pub fn pointer(&mut self, button: Option<usize>, down: bool, up: bool) {
+        self.pointer_in_view(button, down, up, false);
+    }
+
+    pub(crate) fn pointer_in_view(
+        &mut self,
+        button: Option<usize>,
+        down: bool,
+        up: bool,
+        split: bool,
+    ) {
         if self.exhausted {
             return;
         }
@@ -1379,6 +1392,10 @@ impl Model {
             if let Some(index) = activate.filter(|_| activate == button) {
                 if self.history_focus.is_some() {
                     self.history_command(index, Command::Activate);
+                } else if split && matches!(index, HISTORY_BUTTON | MEMORY_BUTTON) {
+                    // The press moved focus to the keypad without hiding the side panel.
+                    let memory = index == MEMORY_BUTTON;
+                    self.set_panel(memory, !self.panel_visible || self.memory_open != memory);
                 } else {
                     self.button(index);
                 }
@@ -1455,7 +1472,8 @@ impl Model {
         // A panel can close while several keys are still down. Their repeats
         // must never reach the formula. PhysicalKey has an eight-bit representation.
         let key = event.key as u8;
-        let byte = &mut self.formula_repeats[usize::from(key / 8)];
+        let slot = usize::from(key / 8);
+        let byte = &mut self.formula_repeats[slot];
         let bit = 1 << (key % 8);
         match event.action {
             KeyAction::Press
@@ -1596,6 +1614,8 @@ impl Model {
                 return;
             }
             self.focus_column(false);
+            // Only the fresh press that crossed columns may repeat.
+            self.formula_repeats[slot] |= bit;
         }
         // One press removes one value from memory.
         if event.action == KeyAction::Repeat
