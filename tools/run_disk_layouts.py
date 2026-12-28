@@ -30,6 +30,7 @@ import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
+from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
@@ -377,6 +378,10 @@ class Machine:
 
     def __init__(self, process, serial: Path, control, deadline: float):
         self.process, self.serial, self.control, self.deadline = process, serial, control, deadline
+        # The same machine also drives installer and account tests. Only the
+        # synthetic disk-layout desktop may produce a diagnostic frame.
+        self.layout_diagnostics = False
+        self.phase = "desktop readiness"
 
     def lines(self) -> bytes:
         return self.serial.read_bytes() if self.serial.exists() else b""
@@ -402,6 +407,7 @@ class Machine:
 
     def save(self, number: int, usable: bool = True) -> list[dict]:
         """The first start writes a note; the second finds it by name and adds a letter."""
+        self.phase = "note entry" if number == 1 else "note search and edit"
         if number == 1:
             self.keys("ret")
             self.pause(1)
@@ -416,6 +422,7 @@ class Machine:
             self.keys("end")
             self.keys("x")
         # Resolve only an ambiguous prefix of the marker, not unrelated live lines.
+        self.phase = "pre-save serial check"
         marker = b"SAVE:ACK:"
         before = self.kernel()
         while marker not in before:
@@ -429,9 +436,25 @@ class Machine:
             before = current
         else:
             raise ValueError("the desktop began acknowledging a save before Ctrl+S")
+        self.phase = "Ctrl+S"
         self.keys("ctrl", "s")
         if usable:
-            self.until(lambda: cold.product_acks(self.kernel()))
+            self.phase = "waiting for SAVE:ACK"
+            captured = False
+
+            def acknowledged():
+                nonlocal captured
+                if cold.product_acks(self.kernel()):
+                    return True
+                # QMP shares the boot deadline. After timeout it is too late
+                # to ask for a frame. Never send another key or grant more time.
+                if self.layout_diagnostics and not captured and 0 < self.deadline - time.monotonic() <= 10:
+                    self.control.command("screendump", {"filename": f"pending-save-{number}.ppm"})
+                    captured = True
+                return False
+
+            self.until(acknowledged)
+        self.phase = "post-save serial check"
         self.pause(1 if usable else 5)  # Time for a write that must not come.
         saved = self.kernel()
         if not saved.startswith(before):
@@ -447,6 +470,7 @@ class Machine:
             saved = self.kernel()
         if cold.product_acks(saved, final=True) != acks:
             raise ValueError("save acknowledgements changed before shutdown")
+        self.phase = "F10 and S5 shutdown"
         self.keys("f10")
         self.until(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel())
         self.pause(1)
@@ -490,7 +514,13 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
             deadline = time.monotonic() + timeout
-            yield Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+            machine = Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+            try:
+                yield machine
+            except TimeoutError as error:
+                if not machine.layout_diagnostics:
+                    raise
+                raise TimeoutError(f"start {number}, {machine.phase}: {error}") from error
         finally:
             if process.poll() is None:
                 process.kill()
@@ -523,13 +553,16 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
     with started(directory, number, drives, qemu, timeout, images=images) as machine:
+        machine.layout_diagnostics = True
         if reason in STOPS:
+            machine.phase = "loader refusal"
             machine.until(lambda: f"BOOT:FAIL:{reason}".encode() in machine.lines())
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
         if reason not in STOPS:
             result["acks"], result["status"] = machine.save_and_shutdown(number, bool(target))
+        machine.phase = "write counters and quit"
         result["written"] = written(machine, drives)
         quit_now(machine)
     raw = (directory / f"serial-{number}.txt").read_bytes()
@@ -561,7 +594,15 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
         before = volume_baseline(path, data[target])
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
-        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        try:
+            result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        except TimeoutError:
+            # QEMU has stopped. A missing or partial frame must never mask the timeout.
+            if target:
+                with contextlib.suppress(Exception):
+                    frame = directory / f"pending-save-{number}.ppm"
+                    (directory / "failed-screen.png").write_bytes(encode_png(frame.read_bytes()))
+            raise
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:

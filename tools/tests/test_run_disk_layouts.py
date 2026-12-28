@@ -70,6 +70,65 @@ class SaveTests(unittest.TestCase):
         control.command.return_value = {"status": "shutdown"}
         return machine
 
+    def test_only_the_timed_out_layout_boot_can_supply_the_failure_screen(self):
+        frame = b"P6\n1 1\n255\n\x00\x22\x44"
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            unittest.mock.patch.object(layouts, "prepare"),
+            unittest.mock.patch.dict(layouts.CASES, one=([("disk", 1, 1, lambda path: {})], None, None, "disk")),
+            unittest.mock.patch.object(layouts, "volume_baseline"),
+            unittest.mock.patch.object(layouts, "boot", side_effect=TimeoutError("pending")),
+        ):
+            root = Path(folder)
+            screen = root / "failed-screen.png"
+            (root / "pending-save-2.ppm").write_bytes(frame)
+            for raw in (b"partial", frame):
+                (root / "pending-save-1.ppm").write_bytes(raw)
+                with self.assertRaisesRegex(TimeoutError, "pending"):
+                    layouts.run("one", root, (), "qemu", 1, {})
+                if raw == frame:
+                    self.assertTrue(screen.read_bytes().startswith(b"\x89PNG"))
+                else:
+                    self.assertFalse(screen.exists())
+
+    def test_layout_timeout_names_the_start_and_phase_only_for_layouts(self):
+        with tempfile.TemporaryDirectory() as folder, (
+            unittest.mock.patch.object(layouts.subprocess, "Popen")
+        ), unittest.mock.patch.object(layouts.preview, "QmpPipe"):
+            for number, expected in ((1, "^deadline$"), (2, "^start 2, note search and edit: deadline$")):
+                with self.assertRaisesRegex(TimeoutError, expected):
+                    with layouts.started(Path(folder), number, (), "qemu", 1, base_env={}) as machine:
+                        machine.layout_diagnostics = number == 2
+                        machine.pause = unittest.mock.Mock(side_effect=TimeoutError("deadline"))
+                        machine.save(number)
+
+    def test_missing_ack_captures_once_and_still_times_out(self):
+        machine = self.machine()
+        machine.layout_diagnostics = True
+        machine.deadline = 240
+        machine.until = layouts.Machine.until.__get__(machine)
+        machine.pause.side_effect = [None, None, None, TimeoutError("deadline")]
+        with unittest.mock.patch.object(layouts.time, "monotonic", side_effect=[100, 231, 232]):
+            with self.assertRaisesRegex(TimeoutError, "deadline"):
+                machine.save_and_shutdown(1)
+        self.assertIn("SAVE:ACK", machine.phase)
+        machine.control.command.assert_called_once_with("screendump", {"filename": "pending-save-1.ppm"})
+        self.assertNotIn(unittest.mock.call("f10"), machine.keys.call_args_list)
+        self.assertEqual(machine.deadline, 240)
+
+    def test_prompt_ack_and_other_sessions_never_capture(self):
+        for diagnostic in (True, False):
+            machine = self.machine(saved=self.ACK)
+            machine.layout_diagnostics = diagnostic
+            machine.save(1)
+            machine.control.command.assert_not_called()
+        machine = self.machine()
+        machine.until = layouts.Machine.until.__get__(machine)
+        machine.pause.side_effect = [None, TimeoutError("deadline")]
+        with self.assertRaises(TimeoutError):
+            machine.save(1)
+        machine.control.command.assert_not_called()
+
     def test_save_cannot_claim_an_earlier_ack(self):
         for split in (len(self.ACK), self.ACK.index(b"OBJECT")):
             with self.subTest(split=split):
