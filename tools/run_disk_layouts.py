@@ -13,6 +13,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -373,6 +374,51 @@ def stored(path: Path, data: tuple[int, int], before: str, previous: dict | None
     return state
 
 
+def files_ready(raw: bytes, screen: int = 1, *, identity: tuple[int, int] | None = None,
+                after_generation: int = 0) -> dict | None:
+    """Current non-content advisory, after INIT; never an ACK or a data oracle."""
+    if not cold.product_ready(raw, viewer=True):
+        return None
+    normalised = cold.normalise_serial(raw)
+    tail = normalised.rpartition(b"\n")[2]
+    prefix = b"WINDOW:FILES:"
+    if tail and (prefix.startswith(tail) or tail.startswith(prefix)):
+        return None
+    lines = normalised.split(b"\n")[:-1]
+    fields = ("PID", "BINDING_EPOCH", "READY", "SCREEN", "PRESENTED_GENERATION")
+    begin, end = prefix + b"SNAPSHOT:BEGIN", prefix + b"SNAPSHOT:END"
+    current, last, start, last_start = None, None, 0, -1
+    for position, line in enumerate(lines):
+        if line == begin:
+            if current is not None:
+                return None
+            current, start = {}, position
+        elif line == end:
+            if current is None or tuple(current) != fields or current["READY"] not in (0, 1):
+                return None
+            if current["READY"] and any(current[name] == 0 for name in fields if name != "READY"):
+                return None
+            if not current["READY"] and (current["SCREEN"] or current["PRESENTED_GENERATION"]):
+                return None
+            last, last_start, current = current, start, None
+        elif line.startswith(prefix):
+            field = re.fullmatch(rb"WINDOW:FILES:([A-Z_]+):([0-9]{20})", line)
+            if current is None or field is None:
+                return None
+            name, value = field[1].decode(), int(field[2])
+            if name not in fields or name in current or value >= 1 << 64:
+                return None
+            current[name] = value
+        elif current is not None:
+            return None
+    latest_init = len(lines) - 1 - lines[::-1].index(b"WINDOW:INIT:SNAPSHOT:END")
+    if (current is not None or last is None or last_start <= latest_init or last["READY"] != 1
+            or last["SCREEN"] != screen or last["PRESENTED_GENERATION"] <= after_generation
+            or identity is not None and (last["PID"], last["BINDING_EPOCH"]) != identity):
+        return None
+    return last
+
+
 class Machine:
     """One start of QEMU, driven by the keyboard until it powers off."""
 
@@ -405,12 +451,35 @@ class Machine:
                                               **{"hold-time": 30}))
         self.pause(0.25)
 
+    def wait_files(self, screen: int = 1, *, identity: tuple[int, int] | None = None,
+                   after_generation: int = 0) -> dict:
+        observed = None
+
+        def ready():
+            nonlocal observed
+            observed = files_ready(self.kernel(), screen, identity=identity, after_generation=after_generation)
+            return observed is not None
+
+        self.until(ready)
+        return observed
+
     def save(self, number: int, usable: bool = True) -> list[dict]:
         """The first start writes a note; the second finds it by name and adds a letter."""
         self.phase = "note entry" if number == 1 else "note search and edit"
+        initial = None
+        if usable:
+            self.phase = "Files list and presentation readiness"
+            initial = self.wait_files()
+        self.phase = "note entry" if number == 1 else "note search and edit"
         if number == 1:
             self.keys("ret")
-            self.pause(1)
+            if usable:
+                self.phase = "new document editor presentation"
+                self.wait_files(2, identity=(initial["PID"], initial["BINDING_EPOCH"]),
+                                after_generation=initial["PRESENTED_GENERATION"])
+                self.phase = "note entry"
+            else:
+                self.pause(1)
         else:
             self.keys("ctrl", "f")
         for char in "baryon":

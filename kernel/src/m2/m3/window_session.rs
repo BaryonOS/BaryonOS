@@ -263,6 +263,11 @@ struct Runtime {
     init_done: bool,
     stop_tick: u64,
     sample_tick: u64,
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    files_state: [u64; 5],
     last_mask: u64,
     last_started: u64,
     last_storage: u64,
@@ -333,6 +338,11 @@ static mut RUNTIME: Runtime = Runtime {
     init_done: false,
     stop_tick: 0,
     sample_tick: u64::MAX,
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    files_state: [u64::MAX; 5],
     last_mask: u64::MAX,
     last_started: u64::MAX,
     last_storage: u64::MAX,
@@ -1598,6 +1608,68 @@ fn save_ack(s: &State) {
         print_number(b"SAVE:ACK:LENGTH:", word(s, MATERIAL, 448));
     }
 }
+/// Non-content observation only. The app cannot choose its PID or the expected
+/// storage incarnation, and this result grants no permission or IPC authority.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+fn files_state(s: &State, expected_pid: u64, epoch: u64) -> [u64; 5] {
+    let app = &s.processes[MATERIAL];
+    if matches!(app.status, Status::Dead | Status::Dying)
+        || expected_pid == 0
+        || app.pid != expected_pid
+    {
+        return [0, epoch, 0, 0, 0];
+    }
+    if epoch == 0
+        || word(s, MATERIAL, 712) != epoch
+        || word(s, MATERIAL, 704) != 1
+        || word(s, MATERIAL, 400) != 1
+    {
+        return [app.pid, epoch, 0, 0, 0];
+    }
+    let screen = word(s, MATERIAL, 504);
+    let generation = word(s, MATERIAL, 624);
+    if screen == 0 || generation == 0 {
+        return [app.pid, epoch, 0, 0, 0];
+    }
+    [app.pid, epoch, 1, screen, generation]
+}
+
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+fn files_snapshot(s: &State) {
+    let expected = if installer::installing() {
+        0
+    } else {
+        runtime().app_pids[0]
+    };
+    let seen = files_state(s, expected, volume::epoch());
+    if seen == runtime().files_state {
+        return;
+    }
+    runtime().files_state = seen;
+    serial::write(b"WINDOW:FILES:SNAPSHOT:BEGIN\n");
+    for (name, value) in [
+        b"PID".as_slice(),
+        b"BINDING_EPOCH",
+        b"READY",
+        b"SCREEN",
+        b"PRESENTED_GENERATION",
+    ]
+    .into_iter()
+    .zip(seen)
+    {
+        serial::write(b"WINDOW:FILES:");
+        serial::write(name);
+        print_number(b":", value);
+    }
+    serial::write(b"WINDOW:FILES:SNAPSHOT:END\n");
+}
+
 pub(super) fn poll(s: &mut State) {
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
@@ -1735,8 +1807,22 @@ pub(super) fn poll(s: &mut State) {
                     print_number(label, value);
                 }
                 serial::write(b"WINDOW:INIT:SNAPSHOT:END\n");
+                // Emit the current Files state after this new INIT observation,
+                // even if Files itself completed its first frame earlier.
+                #[cfg(all(
+                    feature = "native-window-session-net",
+                    not(feature = "test-window-session-net-resolve")
+                ))]
+                {
+                    runtime().files_state = [u64::MAX; 5];
+                }
             }
         }
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
+        files_snapshot(s);
         // FR-R02 readout for release verifier R: one sample per 1000 ticks of
         // the 100 Hz PIT (10 s). Product image only, by the S5 power-off
         // predicate below: probe gates compare exact serial transcripts.
