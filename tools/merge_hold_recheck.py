@@ -706,18 +706,10 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
         # exact live ref before counting waits. Missing rows cannot justify an
         # early restart; the age limit still applies to recorded deferrals.
         lines.append("The run listing stayed incomplete. Only verified waits and overdue resumes count.")
-        live = {}
-
-        def confirmed(run):
-            branch, sha, _ = queue_identity(run, repo)
-            if branch not in live:
-                live[branch] = queue_ref_sha(get, repo, branch)
-            return live[branch] == sha
-
-        candidates = [run for run in candidates if confirmed(run)]
-    wait = queue_wait(get, repo, candidates, now)
-    waiting = wait > PRIORITY_WAIT
-    stats["wait"] = wait if waiting or not gaps else None
+        waiting = False  # process overdue records before any extra ref reads
+    else:
+        stats["wait"] = queue_wait(get, repo, candidates, now)
+        waiting = stats["wait"] > PRIORITY_WAIT
     pulls, heads, resumed = {}, {}, set()
 
     def at_head(number, sha, fresh=False):
@@ -808,7 +800,23 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             # Housekeeping of this automation's own record, not a run mutation.
             post(f"/repos/{repo}/actions/caches/{cache_id}", "DELETE")
 
-    if resume_only or not waiting:
+    if resume_only:
+        return
+    if gaps:
+        live = {}
+
+        def confirmed(run):
+            branch, sha, _ = queue_identity(run, repo)
+            if branch not in live:
+                live[branch] = queue_ref_sha(get, repo, branch)
+            return live[branch] == sha
+
+        candidates = [run for run in candidates if confirmed(run)]
+        wait = queue_wait(get, repo, candidates, now)
+        waiting = wait > PRIORITY_WAIT
+        if waiting:
+            stats["wait"] = wait
+    if not waiting:
         return
     queued = listed_runs(get, repo, "event=pull_request&status=queued")
     for run in sorted(queued.values(), key=lambda run: (when(run["created_at"]), run["id"])):

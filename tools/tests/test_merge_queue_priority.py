@@ -171,6 +171,18 @@ class MergeGroupPriorityTests(TestCase):
         self.apply(api)
         self.assertEqual(api.posts, [cancel(3)])
 
+    def test_partial_pressure_read_cannot_starve_overdue_resume(self):
+        api = FakeApi(10)
+        api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        listing = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=1"
+        api.overrides[listing] = {"total_count": 1, "workflow_runs": []}
+        with mock.patch.object(cleanup.time, "sleep"), mock.patch.object(
+                cleanup, "queue_ref_sha", side_effect=["b" * 40, cleanup.QueueBudgetExhausted()]):
+            lines = self.apply(api)
+        self.assertIn("budget reached", "\n".join(lines))
+        self.assertEqual(api.posts, [rerun(1)])
+
     def test_scheduled_short_listing_only_resumes_overdue(self):
         api = FakeApi()
         api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
