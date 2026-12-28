@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6a8f973e0dd8f5686597fca9f0a413dbedfeab08",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-motion-record",
+  "task": "Preserve three motion profiles in the settings record and service",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The shared codec and independent disk reader cover the disabled profile and older records. Six native U05-N1 boots exercised persistence, rollback, corruption and unknown-version refusal. The user-facing selector and system-wide motion acceptance remain separate."
+}
