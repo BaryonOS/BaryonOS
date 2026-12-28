@@ -142,6 +142,7 @@ pub struct Service {
     usb_keyboard: hid::Keyboard,
     // Source bits for each PhysicalKey (repr u8). Ownership outlives decoder resets.
     key_sources: [u8; 256],
+    locks: ui_core::KeyboardModifiers,
     usb_buttons: u8,
     ps2_buttons: u8,
     /// Held PS/2 buttons that no longer count, until that mouse reports them up.
@@ -211,6 +212,7 @@ impl Service {
             mouse: Ps2Mouse::new(),
             usb_keyboard: hid::Keyboard::new(),
             key_sources: [0; 256],
+            locks: ui_core::KeyboardModifiers::default(),
             usb_buttons: 0,
             ps2_buttons: 0,
             ps2_ignored: 0,
@@ -494,8 +496,8 @@ impl Service {
         Ok(())
     }
 
-    fn route_key(&mut self, source: u8, input: KeyboardEvent) -> Result<(), Error> {
-        use ui_core::KeyAction;
+    fn route_key(&mut self, source: u8, mut input: KeyboardEvent) -> Result<(), Error> {
+        use ui_core::{KeyAction, PhysicalKey};
         let held = &mut self.key_sources[input.key as usize];
         if *held & PS2_SUPPRESSED != 0 {
             if source == PS2_KEY {
@@ -511,6 +513,17 @@ impl Service {
                 });
             }
         }
+        // Toggle only on the first logical press, after stale repeats are suppressed.
+        if input.action == KeyAction::Press && *held & (PS2_KEY | USB_KEY) == 0 {
+            match input.key {
+                PhysicalKey::CapsLock => self.locks.caps_lock ^= true,
+                PhysicalKey::NumLock => self.locks.num_lock ^= true,
+                PhysicalKey::ScrollLock => self.locks.scroll_lock ^= true,
+                _ => {}
+            }
+        }
+        // The router supplies held modifiers for the current focus.
+        input.modifiers = self.locks;
         match input.action {
             KeyAction::Press | KeyAction::Repeat => *held |= source,
             KeyAction::Release => {

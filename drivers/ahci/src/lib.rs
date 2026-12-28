@@ -3,7 +3,7 @@
 //! Read-only AHCI controller inventory (AHCI 1.3.1, sections 3.1 and 3.3).
 //! A link observation does not identify a disk or grant access to it.
 
-use driver_core::PciDeviceDescriptor;
+use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const CAP: u32 = 0x00;
 const GHC: u32 = 0x04;
@@ -38,6 +38,59 @@ pub enum Error {
     ReservedDetection,
 }
 
+/// Negotiated SATA generation, not a transfer-rate measurement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Speed {
+    Gen1,
+    Gen2,
+    Gen3,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Power {
+    Active,
+    Partial,
+    Slumber,
+    DevSleep,
+}
+
+/// Fields from one PxSSTS sample. Neither link nor power proves disk readiness.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortStatus {
+    pub link: Link,
+    pub speed: Option<Speed>,
+    pub power: Option<Power>,
+}
+
+/// Read the same ports as [`probe`] under the same BAR5 and ordering contract.
+/// An absent entry is an unimplemented port. Report speed and power only on
+/// established links and leave unknown or reserved fields unset independently.
+pub fn probe_ports(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<[Option<PortStatus>; 32], Error> {
+    let mut ports = [None; 32];
+    scan(device, mapped_bytes, read, |index, link, status| {
+        // AHCI 1.3.1 section 3.3.10, SPD and IPM.
+        let speed = match (link, (status >> 4) & 0xf) {
+            (Link::Established, 1) => Some(Speed::Gen1),
+            (Link::Established, 2) => Some(Speed::Gen2),
+            (Link::Established, 3) => Some(Speed::Gen3),
+            _ => None,
+        };
+        let power = match (link, (status >> 8) & 0xf) {
+            (Link::Established, 1) => Some(Power::Active),
+            (Link::Established, 2) => Some(Power::Partial),
+            (Link::Established, 6) => Some(Power::Slumber),
+            (Link::Established, 8) => Some(Power::DevSleep),
+            _ => None,
+        };
+        ports[index] = Some(PortStatus { link, speed, power });
+    })?;
+    Ok(ports)
+}
+
 /// Sample the implemented links without changing controller state.
 ///
 /// The caller binds BAR5 to this function, keeps its device mapping valid for
@@ -48,13 +101,82 @@ pub enum Error {
 pub fn probe(
     device: &PciDeviceDescriptor,
     mapped_bytes: u64,
-    mut read: impl FnMut(u32) -> Option<u32>,
+    read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<Snapshot, Error> {
+    let mut ports = [None; 32];
+    let implemented = scan(device, mapped_bytes, read, |index, link, _| {
+        ports[index] = Some(link);
+    })?;
+    Ok(Snapshot { implemented, ports })
+}
+
+/// Check a type-0 snapshot against the complete firmware-assigned BAR5 range
+/// in PCI bus addresses (AHCI 1.3.1 §2.1.11). No sizing writes or MMIO.
+///
+/// The caller must independently bind the snapshot and range to the same PCI
+/// function, prove the extent and maintain ownership through the probe.
+/// Success grants no mapping. Pass only the mapped length to the reader.
+pub fn validate_abar(
+    address: PciAddress,
+    config: &[u8; 256],
+    window: core::ops::Range<u64>,
+) -> Result<PciDeviceDescriptor, Error> {
+    let device =
+        PciDeviceDescriptor::from_type0_config(address, config).map_err(|_| Error::WrongDevice)?;
+    check_controller(&device)?;
+    let command = u16::from_le_bytes([config[4], config[5]]);
+    if command == u16::MAX || command & 2 == 0 {
+        return Err(Error::Inactive);
+    }
+
+    // Walk the low words. A 64-bit BAR4 consumes the supposed ABAR.
+    let mut offset = 0x10;
+    while offset < 0x24 {
+        offset += match config[offset] & 7 {
+            4 => 8,
+            6 => return Err(Error::WrongDevice),
+            _ => 4,
+        };
+    }
+    // BAR5 must be a non-prefetchable 32-bit memory BAR.
+    if offset != 0x24 || config[0x24] & 0x0f != 0 {
+        return Err(Error::WrongDevice);
+    }
+
+    let base = u32::from_le_bytes([config[0x24], config[0x25], config[0x26], config[0x27]]);
+    // Even port zero needs the generic registers and one 128-byte port block.
+    let size = window
+        .end
+        .checked_sub(window.start)
+        .ok_or(Error::OutOfBounds)?;
+    if base == 0
+        || u64::from(base) != window.start
+        || window.end > 1 << 32
+        || size < 512
+        || !size.is_power_of_two()
+        || !window.start.is_multiple_of(size)
+    {
+        return Err(Error::OutOfBounds);
+    }
+    Ok(device)
+}
+
+fn check_controller(device: &PciDeviceDescriptor) -> Result<(), Error> {
     if matches!(device.vendor_id, 0 | u16::MAX)
         || (device.class, device.subclass, device.programming_interface) != (0x01, 0x06, 0x01)
     {
         return Err(Error::WrongDevice);
     }
+    Ok(())
+}
+
+fn scan(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    mut read: impl FnMut(u32) -> Option<u32>,
+    mut record: impl FnMut(usize, Link, u32),
+) -> Result<u32, Error> {
+    check_controller(device)?;
 
     let mut register = |offset: u32| {
         if u64::from(offset) + 4 > mapped_bytes {
@@ -79,20 +201,21 @@ pub fn probe(
         return Err(Error::InvalidPorts);
     }
 
-    let mut ports = [None; 32];
-    for (index, link) in ports.iter_mut().enumerate() {
+    for index in 0..32 {
         if implemented & (1 << index) == 0 {
             continue;
         }
         let ssts = 0x100 + 0x80 * index as u32 + 0x28;
-        *link = Some(match register(ssts)? & 0x0f {
+        let status = register(ssts)?;
+        let link = match status & 0x0f {
             0 => Link::NoDevice,
             1 => Link::PresentNoLink,
             3 => Link::Established,
             4 => Link::Offline,
             _ => return Err(Error::ReservedDetection),
-        });
+        };
+        record(index, link, status);
     }
     register(GHC)?;
-    Ok(Snapshot { implemented, ports })
+    Ok(implemented)
 }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a2b1471106ea32c7ed968ac009e0b1f93ccbbafd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ps2-epoch",
+  "task": "Keep partial PS/2 mouse reports out of a new input epoch",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller finishes a split mouse packet before publishing readiness, falls back to keyboard-only on a missing tail and requests a fresh reset on ambiguous keyboard data. Five synthetic regressions and four KVM smoke cases passed. Physical H02 remains open."
+}

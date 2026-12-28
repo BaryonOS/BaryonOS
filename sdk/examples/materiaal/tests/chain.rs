@@ -1353,7 +1353,7 @@ scenario!(
 );
 
 fn assert_retained_material_pixels(a: &App<'_, Port, Port, Port>, h: &Host) {
-    let frame = Frame::new(a.controller().view());
+    let frame = Frame::for_files(a.controller().view());
     let geometry = geometry();
     let mut pixels = [0; 256];
     for tile in 0..geometry.tiles() {
@@ -3278,7 +3278,7 @@ fn damage_cache_rebind_requires_dense_frame() {
     assert_eq!(a.controller().view().contents, Some("hi"));
     // Recovery can change status text; compare every pixel to the complete
     // renderer of the current model, not a stale screenshot from before fault.
-    let frame = Frame::new(a.controller().view());
+    let frame = Frame::for_files(a.controller().view());
     let after = &h.borrow().framebuffer;
     for tile in 0..g.tiles() {
         let r = g.rectangle(tile).unwrap();

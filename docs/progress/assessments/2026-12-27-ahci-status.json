@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "602ffdd3598d3b9b7afde99150974454200beaee",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-status",
+  "task": "Report SATA link speed and power without additional AHCI reads",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The read-only driver decodes speed and power from the same port observation. Sparse and reset cases passed. A freestanding AArch64 QEMU guest and an x86 Q35 register replay distinguished empty ports from an active first-generation link. No physical target or disk access was tested."
+}

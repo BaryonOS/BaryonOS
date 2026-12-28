@@ -247,3 +247,54 @@ fn every_text_is_whole_and_readable() {
     });
     assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
+
+#[test]
+fn rounding_stays_visible_when_selection_and_copy_replace_the_status() {
+    for (expression, decimal) in [
+        ("0.0000000001", "0"),
+        ("9999999998/3", "3333333332,666666667"),
+        ("-9999999999.9999999989", "-9999999999,999999999"),
+    ] {
+        let mut model = typed(expression);
+        model.command(Command::Evaluate);
+        assert!(model.answer().unwrap().rounded);
+        model.command(Command::SelectResult);
+        assert_eq!(model.clipboard_selection(), decimal);
+        for copied in [false, true] {
+            if copied {
+                model.clipboard_notice(Notice::ClipboardCopied);
+            }
+            for (display, percent) in SCALES {
+                let grown = |length: u32| (length * display * u32::from(percent)).div_ceil(100);
+                let view = Viewport::with_text(grown(320), grown(360), display, percent).unwrap();
+                for (contrast, light) in THEMES {
+                    model.system_theme(contrast, light);
+                    let drawn = probe::record(|| draw(&model, view));
+                    assert!(
+                        probe::faults(&drawn).is_empty(),
+                        "{expression} at {display}x{percent}"
+                    );
+                    assert!(probe::overlaps(&drawn).is_empty());
+                    let area = Layout::new(view).result_bounds(view.text_scale());
+                    let result = |text: &str| {
+                        drawn
+                            .iter()
+                            .find(|t| {
+                                t.text.trim() == text
+                                    && t.ink.y >= (area.y * view.text_scale()) as i32
+                                    && t.ink.y < ((area.y + area.height) * view.text_scale()) as i32
+                            })
+                            .unwrap()
+                    };
+                    let marker = result("~");
+                    let value = result(decimal);
+                    assert!(marker.ink.x < value.ink.x);
+                    assert!(
+                        marker.ink.y >= value.ink.y
+                            && marker.ink.y < value.ink.y + value.ink.height as i32
+                    );
+                }
+            }
+        }
+    }
+}

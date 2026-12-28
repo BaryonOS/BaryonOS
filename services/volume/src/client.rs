@@ -59,6 +59,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
     let ok = match h.operation {
         wire::STAT => {
             let data = &body[64..64 + wire::STAT_LENGTH as usize];
+            let limit = wire::stream_limit(h.object);
             let history = usize::from(data[71]);
             let (created, modified) = (get64(data, 48), get64(data, 56));
             let version = get64(data, 72);
@@ -68,14 +69,14 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 let at = 80 + index * wire::STAT_HISTORY;
                 let revision = get64(data, at);
                 let fits =
-                    revision != 0 && revision < newer && get32(data, at + 8) as usize <= MAX_LENGTH;
+                    revision != 0 && revision < newer && u64::from(get32(data, at + 8)) <= limit;
                 newer = revision;
                 fits
             });
             h.length == wire::STAT_LENGTH
                 && h.revision != 0
                 && h.count == 0
-                && h.aux <= MAX_LENGTH as u64
+                && h.aux <= limit
                 && named(body, h.name_length as usize)
                 && usize::from(data[70]) <= COLLECTIONS
                 && history <= HISTORY

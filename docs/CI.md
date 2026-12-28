@@ -93,6 +93,17 @@ could otherwise leave a required check Pending. Both jobs have their own
 checkout and build and now run in parallel. Both must pass.
 
 Superseded PR runs are cancelled through the existing concurrency groups.
+A cancelled first attempt on the current head may instead be a deliberate
+deferral. When merge-group jobs wait, `merge-queue-cleanup.yml` can cancel
+unstarted pull request runs and record their run IDs in a cache key on
+`main`. Before requesting a rerun, check the current head, attempt and
+status, then look for the exact run ID among the hyphen-separated IDs in
+`merge-queue-deferred-*` keys on `refs/heads/main` through the repository
+monitor. Leave a recorded first attempt to the scheduled resumption pass.
+A marker can outlive a rerun. Neither a cancellation nor a marker counts
+as a passing check. See `deferral_markers` and `prioritise_pull_runs` in
+[`merge_hold_recheck.py`](../tools/merge_hold_recheck.py).
+
 The SMP workflow also protects the running main run; this does not guarantee
 that every queued intermediate commit is executed separately.
 
@@ -210,6 +221,17 @@ experiments with their own lock file, including quantum. The additional existing
 and M6c host tests from PR #249 remain included. New configuration regression
 tests guard runner selection, restricted permissions, pinned Action SHAs,
 required gates and preservation of the combined component checks.
+
+Within `host-quality`, the root Rust checks overlap the Python lanes on one runner.
+Python stays in the foreground with a 15-minute timeout. Both exit statuses must
+be zero. Cargo may reuse downloaded registry entries across lockfile changes.
+Build outputs retain their manifest-specific keys. Coverage still runs on all events.
+
+The component matrix groups suites with the same toolchain, features and scalar
+build requirements. A change to any member selects the group. During the transition
+from catalogue revision 58, a base plan that requests an old check name also
+runs that manifest separately. Once the base requests the groups, the extra
+executions disappear. The full component matrix then has ten entries.
 
 On pull requests and merge groups, `host-quality` also checks the licences of
 every Rust workspace whose `Cargo.lock` or a `Cargo.toml` inside it changed against the approved set in

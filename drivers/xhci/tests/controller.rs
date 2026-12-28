@@ -108,7 +108,9 @@ struct Slot {
 }
 
 struct World {
+    forbid_writes: bool,
     registers: Vec<u32>,
+    dma_pages: Vec<usize>,
     memory: Vec<[u32; PAGE_BYTES / 4]>,
     usb: BTreeMap<usize, Usb>,
     /// State and changes of the hub ports that have power.
@@ -666,7 +668,9 @@ impl Model {
             set(port_register(port) * 4, &[1 << 9]);
         }
         Self(Rc::new(RefCell::new(World {
+            forbid_writes: false,
             registers,
+            dma_pages: (0..40).collect(),
             memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 40],
             usb: BTreeMap::new(),
             hub_ports: BTreeMap::new(),
@@ -711,6 +715,7 @@ impl Access for Model {
         self.set(|world| world.disturb(world.registers[offset as usize / 4]))
     }
     fn write32(&mut self, offset: u64, value: u32) {
+        assert!(!self.0.borrow().forbid_writes);
         assert!(offset.is_multiple_of(4) && offset < REGISTERS as u64);
         self.set(|world| world.write(offset as usize, value));
     }
@@ -719,13 +724,14 @@ impl Access for Model {
     }
     fn address(&self, page: usize) -> u64 {
         assert!(page < self.pages());
-        (page as u64 + 1) << 13
+        (self.0.borrow().dma_pages[page] as u64 + 1) << 13
     }
     fn load32(&self, page: usize, offset: usize) -> u32 {
         assert!(offset.is_multiple_of(4));
         self.set(|world| world.disturb(world.memory[page][offset / 4]))
     }
     fn store32(&mut self, page: usize, offset: usize, value: u32) {
+        assert!(!self.0.borrow().forbid_writes);
         assert!(offset.is_multiple_of(4));
         self.set(|world| world.memory[page][offset / 4] = value);
     }
@@ -984,6 +990,53 @@ fn append_usb2(world: &mut World, first: u8, count: u8) {
     registers[USB2 + 8 + 2] = u32::from(count) << 8 | u32::from(first);
 }
 
+fn usb2_with_speed(world: &mut World, count: u32) {
+    let r = &mut world.registers;
+    r.copy_within(USB2..USB2 + 4, USB2 + 5);
+    r[USB2 + 7] = 1 << 8 | 4;
+    r[USB2] |= 5 << 8;
+    r[USB2 + 2] = count << 28 | 1 << 8 | 3;
+    r[USB2 + 4] = 480 << 16 | 2 << 4 | 3;
+}
+
+#[test]
+fn protocol_speed_table_fits_exactly_before_next_header() {
+    let model = Model::new();
+    model.set(|w| usb2_with_speed(w, 1));
+    assert!(Takeover::start(&mut model.clone(), 0).is_ok());
+    assert!(Controller::start(model, 7, 0).is_ok());
+}
+
+fn speed_table_refused(change: fn(&mut World)) {
+    let model = Model::new();
+    model.set(|w| {
+        change(w);
+        w.forbid_writes = true;
+    });
+    let controller = Controller::start(model.clone(), 7, 0);
+    let takeover = Takeover::start(&mut model.clone(), 0);
+    assert!(matches!(controller, Err(Error::Unsupported)));
+    assert!(matches!(takeover, Err(Error::Unsupported)));
+}
+
+#[test]
+fn protocol_speed_table_cannot_cover_next_header() {
+    speed_table_refused(|w| usb2_with_speed(w, 2));
+}
+
+#[test]
+fn protocol_speed_table_cannot_cross_mapping_end() {
+    speed_table_refused(|w| {
+        // Legacy support followed by exactly the four fixed protocol words.
+        let legacy = REGISTERS / 4 - 6;
+        let r = &mut w.registers;
+        r[0x10 / 4] = (legacy as u32) << 16 | 5;
+        r[legacy] = 1 << 16 | 2 << 8 | 1;
+        r.copy_within(USB2..USB2 + 4, legacy + 2);
+        r[legacy + 4] |= 1 << 28;
+    });
+}
+
 #[test]
 fn disjoint_usb2_ranges_each_admit_a_keyboard() {
     for port in [3, 4] {
@@ -995,6 +1048,18 @@ fn disjoint_usb2_ranges_each_admit_a_keyboard() {
         });
         Run::new(model).ready();
     }
+}
+
+#[test]
+fn distinct_dma_pages_need_no_order_and_spare_pages_do_not_count() {
+    let model = Model::new();
+    model.set(|w| {
+        w.registers[2] = 2 << 27; // Only two scratchpads, so page 39 is spare.
+        w.dma_pages.swap(0, 38);
+        w.dma_pages[39] = w.dma_pages[0];
+    });
+    assert_eq!(pages_needed(&model), Ok(39));
+    assert!(Controller::start(model, 7, 0).is_ok());
 }
 
 #[test]
@@ -1011,6 +1076,9 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
         error
     };
     assert_eq!(refused(|w| w.memory.truncate(23)), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[1] = 0), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[4] = 2), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[39] = 2), Error::Pages);
     assert_eq!(refused(|w| w.registers[2] = u32::MAX), Error::Unsupported);
     let no_small_pages = |w: &mut World| w.registers[(OPERATIONAL + 8) / 4] = 2;
     assert_eq!(refused(no_small_pages), Error::Unsupported);

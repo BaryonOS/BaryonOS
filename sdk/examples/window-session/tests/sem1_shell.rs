@@ -598,6 +598,51 @@ fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
 }
 
 #[test]
+fn older_notifications_are_reachable_without_dismissing_newer_sources() {
+    use nieuw_os_graphics::text::labels::UI;
+    let mut scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37, 41, 43]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.set_clipboard_notice(Notice::Copied);
+    for app in [1, 2, 3] {
+        scene.retire_leaf(app, &mut damage).unwrap();
+    }
+    open_notifications(&mut scene, &mut damage);
+    let selected = |scene: &Scene| {
+        round_trip(scene);
+        let tree = nodes(scene);
+        let next = find(&tree, sem1::NEXT_NOTIFICATION).unwrap();
+        assert_eq!((next.role, next.label), (Role::Button, UI.setup_next));
+        let id = find(&tree, sem1::DISMISS).unwrap().described_by.unwrap();
+        assert!(find(&tree, id).unwrap().states.contains(States::SELECTED));
+        id
+    };
+    let newest = selected(&scene);
+    for _ in 0..3 {
+        scene
+            .palette_key(press(PhysicalKey::Down), &mut damage)
+            .unwrap();
+    }
+    let oldest = selected(&scene);
+    assert_eq!(
+        find(&nodes(&scene), oldest).unwrap().label,
+        UI.clipboard_title
+    );
+    for _ in 0..3 {
+        scene
+            .palette_key(press(PhysicalKey::Up), &mut damage)
+            .unwrap();
+    }
+    assert_eq!(selected(&scene), newest);
+    scene
+        .palette_key(press(PhysicalKey::Delete), &mut damage)
+        .unwrap();
+    let tree = nodes(&scene);
+    assert!(find(&tree, newest).is_none());
+    assert!(find(&tree, oldest).is_some());
+    assert!(find(&tree, sem1::NEXT_NOTIFICATION).is_none());
+}
+
+#[test]
 fn empty_notifications_offer_only_close() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     open_notifications(&mut scene, &mut Damage::new(1280, 720).unwrap());

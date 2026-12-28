@@ -123,7 +123,8 @@ pub trait Access {
     fn write32(&mut self, offset: u64, value: u32);
     /// Number of DMA pages, each of [`PAGE_BYTES`].
     fn pages(&self) -> usize;
-    /// Address of a page, as the controller sees it.
+    /// Stable address of a page, as the controller sees it. The caller must
+    /// keep the backing pages distinct even under address translation.
     fn address(&self, page: usize) -> u64;
     /// Reads from a page.
     fn load32(&self, page: usize, offset: usize) -> u32;
@@ -413,11 +414,11 @@ pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
 }
 
 /// Check the complete list before allowing the caller to write any register.
-/// Only the fixed fields used by the driver are inspected (7.1 and 7.2).
+/// Pass the validated Supported Protocol port word to the visitor (7.2).
 fn extended<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-    mut visit: impl FnMut(u64, u32) -> Result<(), Error>,
+    mut visit: impl FnMut(u64, u32, Option<u32>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let Some(mut offset) = caps.extended_capability_offset else {
         return Ok(());
@@ -428,19 +429,31 @@ fn extended<A: Access>(
             .map_err(|_| Error::Unsupported)?;
         let value = access.read32(offset);
         let next = u64::from(value >> 8 & 0xff) * 4;
-        let size = match value & 0xff {
-            1 => 8,  // Legacy Support and Control/Status
-            2 => 16, // Supported Protocol
-            _ => 4,
-        };
-        if next != 0 && next < size {
-            return Err(Error::Unsupported);
-        }
-        if size > 4 {
+        let check_extent = |size| {
+            if next != 0 && next < size {
+                return Err(Error::Unsupported);
+            }
             caps.validate_extended(bytes, offset, size)
-                .map_err(|_| Error::Unsupported)?;
-        }
-        visit(offset, value)?;
+                .map_err(|_| Error::Unsupported)
+        };
+        let ports = match value & 0xff {
+            1 => {
+                check_extent(8)?; // Legacy Support and Control/Status
+                None
+            }
+            2 => {
+                check_extent(16)?;
+                let ports = access.read32(offset + 8);
+                // PSIC counts speed dwords following the fixed protocol header.
+                let count = ports >> 28;
+                if count != 0 {
+                    check_extent(16 + 4 * u64::from(count))?;
+                }
+                Some(ports)
+            }
+            _ => None,
+        };
+        visit(offset, value, ports)?;
         if next == 0 {
             return Ok(());
         }
@@ -455,11 +468,11 @@ fn usb2_slot_types<A: Access>(
     caps: &ControllerCapabilities,
     slots: &mut [Option<u8>; 256],
 ) -> Result<(), Error> {
-    extended(access, caps, |offset, value| {
-        if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
+    extended(access, caps, |offset, value, ports| {
+        let Some(ports) = ports else { return Ok(()) };
+        if value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
             return Ok(());
         }
-        let ports = access.read32(offset + 8);
         let first = usize::from(ports as u8);
         let count = usize::from((ports >> 8) as u8);
         if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
@@ -501,13 +514,27 @@ impl<A: Access> Controller<A> {
             1 << 52
         };
         let pages = FIRST_SCRATCHPAD + scratchpads;
-        if access.pages() < pages
-            || (0..pages).any(|page| {
-                let address = access.address(page);
-                address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit
-            })
-        {
+        if access.pages() < pages {
             return Err(Error::Pages);
+        }
+        // Only pages handed to the controller need distinct DMA addresses.
+        // Without scratchpads, run_on_pages never publishes the pointer array.
+        let active = |page| page != SCRATCHPADS || scratchpads != 0;
+        let mut highest = 0;
+        for page in 0..pages {
+            let address = access.address(page);
+            if address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit {
+                return Err(Error::Pages);
+            }
+            if active(page) {
+                // Ordered ranges need no rescan or additional kernel stack space.
+                if address <= highest
+                    && (0..page).any(|prior| active(prior) && access.address(prior) == address)
+                {
+                    return Err(Error::Pages);
+                }
+                highest = highest.max(address);
+            }
         }
         Ok(Self {
             access,
