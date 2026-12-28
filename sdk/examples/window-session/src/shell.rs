@@ -2102,6 +2102,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.flow.phase() != Phase::Desktop {
                 return false;
             }
+            // Start with Files. Calculator stays in Orbit and the switcher.
+            if self.last_open.is_none() && !self.hidden[0] && self.run[..2] == [Run::Running; 2] {
+                self.hidden[1] = true;
+            }
         } else if !self.broker.guest_allowed() || self.flow.activate_guest().is_err() {
             self.open(Page::Lock);
             return false;
@@ -6316,6 +6320,30 @@ mod profile_input_tests {
         let mut shell = entry();
         shell.activate(1);
         assert_eq!(shell.broker.locks, 0);
+    }
+
+    #[test]
+    fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        assert!(!shell.minimized(0));
+        assert!(shell.minimized(1) && !shell.closed[1]);
+
+        shell.reveal(1);
+        shell.lock();
+        type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+        let request = submit_with_button(&mut shell);
+        assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        assert!(!shell.minimized(1));
+
+        let (mut shell, request) = opening();
+        shell.run[0] = Run::Ended;
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        assert!(!shell.minimized(1));
     }
 
     #[test]
