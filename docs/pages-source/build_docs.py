@@ -388,17 +388,22 @@ def study(language, name, *, opening=False, size="adaptive"):
     caption = language.html(f"study.{name}")
     zoom = language.html("study.zoom")
     path = f"/assets/study-{name}"
+    narrow = f"{path}-small"
+    dark = f"{path}-dark" if name in ("motion", "camera") else None
+    if name in ("windows", "resume"):
+        base = "/assets/h16-" + ("vensters-met-reden" if name == "windows" else "project-hervatten")
+        path, narrow, dark = f"{base}-1366-licht", f"{base}-390-licht", f"{base}-1366-donker"
+    elif name == "sheets":
+        path, narrow = "/assets/h16-sheets1366", "/assets/h16-sheets390"
     responsive = name not in ("slides", "layers") and size == "adaptive"
-    source = (f'<source media="(max-width: 760px)" width="390" height="844" srcset="{path}-small.webp">'
+    source = (f'<source media="(max-width: 760px)" width="390" height="844" srcset="{narrow}.webp">'
               if responsive else "")
-    if name == "windows":
-        # Studio supplies one narrow study and two desktop colour schemes.
-        base = "/assets/h16-vensters-met-reden"
-        path = f"{base}-390-licht" if size == "phone" else f"{base}-1366-licht"
-        if size == "wide":
-            source = f'<source media="(prefers-color-scheme: dark)" srcset="{base}-1366-donker.webp">'
-    elif size == "phone":
-        path += "-small"
+    if size == "phone":
+        path = narrow
+    elif dark:
+        if name == "resume":
+            source += '<source media="(prefers-contrast: more)" srcset="/assets/h16-project-hervatten-1366-donker-contrast.webp">'
+        source += f'<source media="(prefers-color-scheme: dark)" srcset="{dark}.webp">'
     width, height = (390, 844) if size == "phone" else (1280 if name == "layers" else 1366, 900 if name == "power" else 768)
     load = 'fetchpriority="high"' if opening else 'loading="lazy"'
     return f"""<figure class="study {size if responsive or size == 'phone' else 'wide-art'}">

@@ -223,6 +223,13 @@ class PagesSiteTests(unittest.TestCase):
                 for target in ("hardware/", "byuf/#check-parts"):
                     self.assertIn(f'href="/{prefix + "/" if prefix else ""}docs/{target}"', fit)
                 design = self.pages[docs / "design/index.html"]
+                for picture in ("h16-sheets1366.webp", "h16-sheets390.webp",
+                                "h16-project-hervatten-1366-donker.webp", "h16-project-hervatten-390-licht.webp"):
+                    self.assertIn(picture, design)
+                self.assertIn(language.html("study.sheets"), language.bodies["/"])
+                self.assertIn('srcset="/assets/study-camera-dark.webp"', self.pages[docs / "apps/index.html"])
+                self.assertIn('srcset="/assets/study-motion-dark.webp"', self.pages[docs / "profiles/index.html"])
+
                 for mode in ("licht", "donker"):
                     self.assertIn(f"h16-now-1366-{mode}.jpg", design)
                     self.assertIn(f"h16-vensters-met-reden-1366-{mode}.webp", design)
