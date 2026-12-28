@@ -265,6 +265,8 @@ struct Runtime {
     last_mask: u64,
     last_started: u64,
     last_storage: u64,
+    #[cfg(feature = "test-window-session-net-recovery")]
+    recovery_display: [u64; 2],
     last_recovery: u64,
     last_bound: u64,
     restarts: u64,
@@ -333,6 +335,8 @@ static mut RUNTIME: Runtime = Runtime {
     last_mask: u64::MAX,
     last_started: u64::MAX,
     last_storage: u64::MAX,
+    #[cfg(feature = "test-window-session-net-recovery")]
+    recovery_display: [u64::MAX; 2],
     last_recovery: u64::MAX,
     last_bound: u64::MAX,
     restarts: 0,
@@ -1688,6 +1692,16 @@ pub(super) fn poll(s: &mut State) {
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
+        // TEST-only counts, never keys or product sign-in input.
+        #[cfg(feature = "test-window-session-net-recovery")]
+        if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying) {
+            let seen = [word(s, COMP, 424), word(s, COMP, 528)];
+            if seen != r.recovery_display {
+                runtime().recovery_display = seen;
+                print_number(b"RECOVERY:INPUT:", seen[0]);
+                print_number(b"RECOVERY:DISPLAY_READY:", seen[1]);
+            }
+        }
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
             let started = word(s, INIT, 440);
