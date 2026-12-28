@@ -119,6 +119,8 @@ struct World {
     race: usize,
     /// What a hub says about its number of ports.
     hub_count: u8,
+    /// wHubStatus and wHubChange, independent of the individual port flags.
+    hub_status: BTreeMap<usize, u32>,
     /// Change the enabled port reply without changing the simulated wire.
     reset_reply_xor: u32,
     reset_reply_seen: bool,
@@ -275,7 +277,19 @@ impl World {
         let bit = 1 << (setup[2] % 32);
         match (setup[0], setup[1], setup[2]) {
             (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 75, 0, 0, 0xff],
-            (0xa0, 0, _) => return vec![0; 4],
+            (0xa0, 0, _) => {
+                return self
+                    .hub_status
+                    .get(&hub)
+                    .copied()
+                    .unwrap_or(0)
+                    .to_le_bytes()
+                    .to_vec()
+            }
+            (0x20, 1, 1) => {
+                assert_eq!(setup[4], 0);
+                *self.hub_status.get_mut(&hub).unwrap() &= !(1 << 17);
+            }
             (0xa3, 0, _) => {
                 let ready = self.hub_power[&hub] + 150;
                 assert!(self.clock >= ready, "the power is not good yet");
@@ -328,6 +342,11 @@ impl World {
         // A hub reports its changes at its interval.
         if clock.is_multiple_of(8) {
             let mut reports = BTreeMap::new();
+            for (&hub, &status) in &self.hub_status {
+                if status >> 16 != 0 {
+                    reports.insert(hub, 1);
+                }
+            }
             for (place, _) in self.hub_ports.iter().filter(|port| *port.1 >> 16 != 0) {
                 let (hub, port) = parent(*place).unwrap();
                 *reports.entry(hub).or_insert(0) |= 1 << port;
@@ -684,6 +703,7 @@ impl Model {
             hub_resets: Vec::new(),
             race: 0,
             hub_count: HUB_PORTS as u8,
+            hub_status: BTreeMap::new(),
             reset_reply_xor: 0,
             reset_reply_seen: false,
             status_bytes: 4,
@@ -1493,6 +1513,50 @@ fn hub_power_fault_releases_only_the_affected_keyboard() {
         assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
         assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
     }
+}
+
+#[test]
+fn hub_overcurrent_releases_input_and_blocks_children_until_recovery() {
+    let child = behind(3, 1);
+    let sibling = behind(3, 2);
+    let mut run = hub_reset_keyboard(0);
+    let [Event::Ready(first)] = run.events(3_000)[..] else {
+        panic!("keyboard missing");
+    };
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+    run.model.set(|w| {
+        w.hub_status.insert(3, 1 << 1 | 1 << 17);
+    });
+    let events = run.events(3_000);
+    let [release, Event::Removed(old)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(keys(release), (&[][..], &[4][..]));
+    assert_eq!(*old, first);
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        w.plug(sibling, keyboard());
+    });
+    assert_eq!(ready(&run.events(3_000)), 0);
+
+    // Only the hub change bit signals recovery. Both ports still have power.
+    run.model.set(|w| {
+        for port in [child, sibling] {
+            assert_eq!(w.hub_ports[&port] & (PORT_POWER | OVER_CURRENT), PORT_POWER);
+        }
+        w.hub_status.insert(3, 1 << 17);
+    });
+    let recovered = run.events(3_000);
+    assert_eq!(ready(&recovered), 2, "{recovered:?}");
+    assert!(!recovered.contains(&Event::Ready(first)));
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 0);
+        assert!(w.report(child, 1, &KEY_A, 1, 0));
+        assert!(w.report(sibling, 1, &KEY_A, 1, 0));
+    });
+    assert_eq!(run.events(1).len(), 2);
 }
 
 fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {

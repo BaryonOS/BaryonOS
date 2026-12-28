@@ -13,6 +13,7 @@ const FEATURE_RESET: u8 = 4;
 const FEATURE_POWER: u8 = 8;
 const FEATURE_CONNECT_CHANGE: u8 = 16;
 const FEATURE_RESET_CHANGE: u8 = 20;
+const HUB_OVER_CURRENT: u32 = 1 << 1;
 const STATUS_CONNECTED: u32 = 1;
 const STATUS_ENABLED: u32 = 1 << 1;
 const STATUS_OVER_CURRENT: u32 = 1 << 3;
@@ -62,6 +63,7 @@ pub(super) struct Hub {
     pending: Option<u64>,
     ports: u8,
     power_time: u64,
+    over_current: bool,
     /// Start of its work.
     since: u64,
     /// Ports to look at, one bit each. Bit 0 is the hub itself.
@@ -78,6 +80,7 @@ impl Hub {
             pending: None,
             ports: 0,
             power_time: 0,
+            over_current: false,
             since: 0,
             changed: 0,
             failures: [0; 16],
@@ -461,7 +464,27 @@ impl<A: Access> Controller<A> {
             });
             return Next::Wait;
         }
+        let Some(hub) = self.hub(place.hub) else {
+            return Next::Done;
+        };
         if place.port == 0 {
+            // USB 2.0 §11.12.5 and table 11-19: a hub-wide fault need not set
+            // any per-port change bits. Keep listening for its own recovery.
+            let fault = status & HUB_OVER_CURRENT != 0;
+            if fault && !hub.over_current {
+                hub.over_current = true;
+                for child in self.devices.iter_mut().flatten() {
+                    if child.place.hub == place.hub {
+                        child.leaving = true;
+                    }
+                }
+            } else if !fault && hub.over_current {
+                hub.over_current = false;
+                hub.changed |= ((2u32 << hub.ports) - 2) as u16;
+            }
+            return Next::Done;
+        }
+        if hub.over_current {
             return Next::Done;
         }
         let connected = status & STATUS_CONNECTED != 0;
