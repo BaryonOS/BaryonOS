@@ -88,8 +88,8 @@
       "critical": false
     },
     "docs.description": {
-      "text": "Everything on this site, by question.",
-      "context": "Text below the heading of the page that lists every subject.",
+      "text": "Get to know Baryon OS or explore how the system works.",
+      "context": "Visitor question or introductory answer for /docs/",
       "critical": false
     },
     "status.description": {
@@ -103,8 +103,8 @@
       "critical": true
     },
     "search.description": {
-      "text": "Search the Baryon OS site for features, test results and technical information.",
-      "context": "Search page. Page description for search engines.",
+      "text": "Search for a topic or a term you came across on this site.",
+      "context": "Visitor question or introductory answer for /search/",
       "critical": false
     },
     "search.overview.summary": {
@@ -163,8 +163,8 @@
       "critical": false
     },
     "topic.project.summary": {
-      "text": "Baryon OS is a new operating system that we are building from the ground up. It cannot be installed yet.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "When you switch storage providers, you want to take your work with you. We’re building our own operating system in Europe with that choice in mind from the start.",
+      "context": "Visitor question or introductory answer for /docs/project/",
       "critical": false
     },
     "topic.mission.title": {
@@ -193,9 +193,9 @@
       "critical": false
     },
     "topic.independence.summary": {
-      "text": "Baryon OS is meant to keep working for you, whatever another company decides.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "How much choice do you really have when you want to switch providers?",
+      "context": "Visitor question or introductory answer for /docs/independence/",
+      "critical": false
     },
     "topic.fit.title": {
       "text": "Is Baryon OS for me?",
@@ -203,9 +203,9 @@
       "critical": false
     },
     "topic.fit.summary": {
-      "text": "For now, Baryon OS is something to follow and think along with, not something to work on.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "Think of a task you do just once a year. Which apps and devices do you need for it?",
+      "context": "Visitor question or introductory answer for /docs/fit/",
+      "critical": false
     },
     "topic.capabilities.title": {
       "text": "Planned capabilities",
@@ -213,8 +213,8 @@
       "critical": false
     },
     "topic.capabilities.summary": {
-      "text": "One day you should be able to do your everyday work with Baryon OS, from browsing to photos. Most of that still has to be made.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "What needs to work before the next step is possible?",
+      "context": "Visitor question or introductory answer for /docs/capabilities/",
       "critical": false
     },
     "topic.choices.title": {
@@ -223,8 +223,8 @@
       "critical": false
     },
     "topic.choices.summary": {
-      "text": "Every system makes choices for you. These are ours, with the reasons.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "When is a file suggestion helpful, and when would you rather search for yourself?",
+      "context": "Visitor question or introductory answer for /docs/choices/",
       "critical": false
     },
     "topic.functions.title": {
@@ -263,9 +263,9 @@
       "critical": false
     },
     "topic.progress.summary": {
-      "text": "We count a part only when it is finished and there is proof.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "Which changes are already in the code, and what still needs to happen before you can use them?",
+      "context": "Visitor question or introductory answer for /docs/progress/",
+      "critical": false
     },
     "topic.faq.title": {
       "text": "Frequently asked questions",
@@ -273,9 +273,9 @@
       "critical": false
     },
     "topic.faq.summary": {
-      "text": "Short answers to the questions people ask first.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "What can you try today, and what still needs testing?",
+      "context": "Visitor question or introductory answer for /docs/faq/",
+      "critical": false
     },
     "group.experience": {
       "text": "Experience and personal data",
@@ -288,8 +288,8 @@
       "critical": false
     },
     "topic.design.summary": {
-      "text": "The desktop should feel familiar: windows, a taskbar and your files where you left them.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Yesterday you had four documents open. How would you find just the two you need today?",
+      "context": "Visitor question or introductory answer for /docs/design/",
       "critical": false
     },
     "topic.profiles.title": {
@@ -298,8 +298,8 @@
       "critical": false
     },
     "topic.profiles.summary": {
-      "text": "Everyone who uses the computer should get their own space, set up in a way that suits them.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Sometimes you need more contrast. Other times you just want the screen to stop moving.",
+      "context": "Visitor question or introductory answer for /docs/profiles/",
       "critical": false
     },
     "topic.apps.title": {
@@ -308,8 +308,8 @@
       "critical": false
     },
     "topic.apps.summary": {
-      "text": "What can an app see? The aim is to let it open the file you choose without giving it access to the whole folder.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table.",
+      "context": "Visitor question or introductory answer for /docs/apps/",
       "critical": false
     },
     "topic.byuf.title": {
@@ -328,8 +328,8 @@
       "critical": false
     },
     "topic.haven.summary": {
-      "text": "Haven is our plan for a place to get apps: no advertising, and no account for free apps.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Suppose you install an app. Which files should it be allowed to open?",
+      "context": "Visitor question or introductory answer for /docs/haven/",
       "critical": false
     },
     "topic.storage.title": {
@@ -358,8 +358,8 @@
       "critical": false
     },
     "topic.local-ai.summary": {
-      "text": "AI in Baryon OS is meant to help on your own device, only when you ask and only with what you choose.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "When you ask for a summary, where does the text go? Baryon OS is designed to process it on your device.",
+      "context": "Visitor question or introductory answer for /docs/local-ai/",
       "critical": false
     },
     "group.system": {
@@ -373,8 +373,8 @@
       "critical": false
     },
     "topic.architecture.summary": {
-      "text": "Baryon OS is made of small parts, each with its own job. This is how they fit together.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.",
+      "context": "Visitor question or introductory answer for /docs/architecture/",
       "critical": false
     },
     "topic.security.title": {
@@ -383,16 +383,16 @@
       "critical": false
     },
     "topic.security.summary": {
-      "text": "Every part of the system should be able to do only what it needs to do.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "An app tries to open a document you never selected. What should happen next?",
+      "context": "Visitor question or introductory answer for /docs/security/",
+      "critical": false
     },
     "topic.recovery.title": {
       "text": "Recovery and reliability"
     },
     "topic.recovery.summary": {
-      "text": "When something fails, the system should repair that part and leave your work alone.",
-      "context": "One sentence below the title and in search results.",
+      "text": "What can you do if the latest version of your work no longer opens?",
+      "context": "Visitor question or introductory answer for /docs/recovery/",
       "critical": false
     },
     "topic.packages.title": {
@@ -401,8 +401,8 @@
       "critical": false
     },
     "topic.packages.summary": {
-      "text": "Before a new app or update is used, the system should check where it comes from and whether it was changed.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "An update can fix a bug while disrupting another task. How do you spot that in time?",
+      "context": "Visitor question or introductory answer for /docs/packages/",
       "critical": false
     },
     "topic.autoference.title": {
@@ -411,8 +411,8 @@
       "critical": false
     },
     "topic.autoference.summary": {
-      "text": "Planned for Baryon OS. Autoference would adjust your computer’s settings to the task at hand.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Which settings suit your AI model? What can you explore in the standalone app, and what is planned for Baryon OS?",
+      "context": "Visitor question or introductory answer for /autoference/",
       "critical": false
     },
     "topic.research.title": {
@@ -436,9 +436,9 @@
       "critical": false
     },
     "topic.try.summary": {
-      "text": "There is no version yet that you can install at home. Developers test on a computer simulated in software.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "What do you need to test Baryon OS in a virtual machine without installing it on your computer’s drive?",
+      "context": "Visitor question or introductory answer for /docs/try/",
+      "critical": false
     },
     "topic.hardware.title": {
       "text": "Hardware and release readiness",
@@ -446,8 +446,8 @@
       "critical": false
     },
     "topic.hardware.summary": {
-      "text": "Baryon OS is not ready for a real PC yet. This page says what still has to happen first.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Even two laptops from the same series can have different network cards. Check exactly which component was tested and how.",
+      "context": "Visitor question or introductory answer for /docs/hardware/",
       "critical": false
     },
     "topic.testing.title": {
@@ -456,8 +456,8 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "Every test proves something, but never everything. Here you can read what each kind of test tells us.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "A screenshot shows what was on screen. How do you check that you can actually complete a task?",
+      "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },
     "group.project": {
@@ -471,9 +471,9 @@
       "critical": false
     },
     "topic.workflow.summary": {
-      "text": "We change Baryon OS in small steps, and each step is checked before it is added.",
-      "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": true
+      "text": "Can you reproduce a bug? Describe the steps so someone else can repeat them.",
+      "context": "Visitor question or introductory answer for /docs/workflow/",
+      "critical": false
     },
     "topic.repository.title": {
       "text": "Repository guide",
@@ -481,8 +481,8 @@
       "critical": false
     },
     "topic.repository.summary": {
-      "text": "All the source code can be read. This page shows you where to find what.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Want to check a claim yourself? Start with the code for the version that was tested.",
+      "context": "Visitor question or introductory answer for /docs/repository/",
       "critical": false
     },
     "topic.sources.title": {
@@ -491,8 +491,8 @@
       "critical": false
     },
     "topic.sources.summary": {
-      "text": "What you read on this site comes from the project’s own documents. Here you can find which one.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Always check which version was tested. The code may have changed since then.",
+      "context": "Visitor question or introductory answer for /docs/sources/",
       "critical": false
     },
     "topic.glossary.title": {
@@ -501,8 +501,8 @@
       "critical": false
     },
     "topic.glossary.summary": {
-      "text": "Difficult words, explained in ordinary language.",
-      "context": "Summary on the topic card and introduction of the topic page.",
+      "text": "Look up terms used to describe testing and access permissions.",
+      "context": "Visitor question or introductory answer for /docs/glossary/",
       "critical": false
     },
     "nav.start": {
@@ -814,8 +814,8 @@
       "text": "# points of light"
     },
     "search.heading": {
-      "text": "What do you want to know?",
-      "context": "Search page. Main heading.",
+      "text": "What are you looking for?",
+      "context": "Visitor question or introductory answer for /search/",
       "critical": false
     },
     "search.label": {
@@ -3226,6 +3226,151 @@
     "study.group": {
       "text": "QEMU test · Desktop and two details",
       "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "theme.label": {
+      "text": "Website theme",
+      "context": "Website colour theme selector in the footer. System follows the device.",
+      "critical": false
+    },
+    "theme.system": {
+      "text": "System",
+      "context": "Website colour theme selector in the footer. System follows the device.",
+      "critical": false
+    },
+    "theme.light": {
+      "text": "Light",
+      "context": "Website colour theme selector in the footer. System follows the device.",
+      "critical": false
+    },
+    "theme.dark": {
+      "text": "Dark",
+      "context": "Website colour theme selector in the footer. System follows the device.",
+      "critical": false
+    },
+    "reading.fit": {
+      "text": "Would Baryon OS fit your work?",
+      "context": "Visitor question or introductory answer for /docs/fit/",
+      "critical": false
+    },
+    "reading.faq": {
+      "text": "Frequently asked questions",
+      "context": "Visitor question or introductory answer for /docs/faq/",
+      "critical": false
+    },
+    "reading.design": {
+      "text": "Which documents would you reopen?",
+      "context": "Visitor question or introductory answer for /docs/design/",
+      "critical": false
+    },
+    "reading.profiles": {
+      "text": "Accessibility and profiles",
+      "context": "Visitor question or introductory answer for /docs/profiles/",
+      "critical": false
+    },
+    "reading.apps": {
+      "text": "Which table can the app read?",
+      "context": "Visitor question or introductory answer for /docs/apps/",
+      "critical": false
+    },
+    "reading.haven": {
+      "text": "Finding and installing apps with Haven",
+      "context": "Visitor question or introductory answer for /docs/haven/",
+      "critical": false
+    },
+    "reading.local-ai": {
+      "text": "Local AI on your computer",
+      "context": "Visitor question or introductory answer for /docs/local-ai/",
+      "critical": false
+    },
+    "reading.autoference": {
+      "text": "Autoference and Baryon OS",
+      "context": "Visitor question or introductory answer for /autoference/",
+      "critical": false
+    },
+    "reading.capabilities": {
+      "text": "Which features are planned?",
+      "context": "Visitor question or introductory answer for /docs/capabilities/",
+      "critical": false
+    },
+    "reading.try": {
+      "text": "A look at the development version",
+      "context": "Visitor question or introductory answer for /docs/try/",
+      "critical": false
+    },
+    "reading.hardware": {
+      "text": "Will my laptop run Baryon OS?",
+      "context": "Visitor question or introductory answer for /docs/hardware/",
+      "critical": false
+    },
+    "reading.progress": {
+      "text": "What has changed?",
+      "context": "Visitor question or introductory answer for /docs/progress/",
+      "critical": false
+    },
+    "reading.architecture": {
+      "text": "How does the app get the table?",
+      "context": "Visitor question or introductory answer for /docs/architecture/",
+      "critical": false
+    },
+    "reading.security": {
+      "text": "What should Baryon OS protect you from?",
+      "context": "Visitor question or introductory answer for /docs/security/",
+      "critical": false
+    },
+    "reading.recovery": {
+      "text": "Recovery after a failure",
+      "context": "Visitor question or introductory answer for /docs/recovery/",
+      "critical": false
+    },
+    "reading.packages": {
+      "text": "Packages and updates",
+      "context": "Visitor question or introductory answer for /docs/packages/",
+      "critical": false
+    },
+    "reading.testing": {
+      "text": "How was this tested?",
+      "context": "Visitor question or introductory answer for /docs/testing/",
+      "critical": false
+    },
+    "reading.repository": {
+      "text": "Where is the source code?",
+      "context": "Visitor question or introductory answer for /docs/repository/",
+      "critical": false
+    },
+    "reading.workflow": {
+      "text": "Contributing to development",
+      "context": "Visitor question or introductory answer for /docs/workflow/",
+      "critical": false
+    },
+    "reading.project": {
+      "text": "Why a European operating system?",
+      "context": "Visitor question or introductory answer for /docs/project/",
+      "critical": false
+    },
+    "reading.independence": {
+      "text": "European digital independence",
+      "context": "Visitor question or introductory answer for /docs/independence/",
+      "critical": false
+    },
+    "reading.choices": {
+      "text": "Why these design choices?",
+      "context": "Visitor question or introductory answer for /docs/choices/",
+      "critical": false
+    },
+    "reading.index": {
+      "text": "All topics",
+      "context": "Visitor question or introductory answer for /docs/",
+      "critical": false
+    },
+    "reading.sources": {
+      "text": "Back to the source",
+      "context": "Visitor question or introductory answer for /docs/sources/",
+      "critical": false
+    },
+    "reading.glossary": {
+      "text": "What does that mean?",
+      "context": "Visitor question or introductory answer for /docs/glossary/",
       "critical": false
     }
   }

@@ -315,7 +315,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=10", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=11", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -375,7 +375,7 @@ def directory(language):
     if "/search/" in language.routes:
         label = "search.full" if language.english else "nav.search"
         find += f'\n<p><a href="{language.url("/search/")}">{language.html(label)}</a></p>'
-    return simple_page(language.html("nav.docs"), language.html("docs.description"), find) + f'\n<div id="topics" tabindex="-1">\n{groups}\n</div>'
+    return simple_page(language.html("reading.index"), language.html("docs.description"), find) + f'\n<div id="topics" tabindex="-1">\n{groups}\n</div>'
 
 
 HEADING = re.compile(r"^<h2>(.*?)</h2>$", re.M)
@@ -404,7 +404,7 @@ def study(language, name, *, opening=False, size="adaptive"):
 
 
 def home_body(language):
-    body = language.bodies["/"].strip().replace("<!-- related windows -->", study(language, "windows", opening=True))
+    body = language.bodies["/"].strip()
     if "/assets/native-desktop.png" not in body:
         return body
     desktop = native_figure(language)
@@ -443,7 +443,7 @@ def beside_heading(body, visual):
 def with_studies(language, slug, body):
     """Design proposals remain distinct from the existing native test evidence."""
     pictures = {
-        "functions": ("sheets", "writer"), "apps": ("camera",), "profiles": ("motion",),
+        "functions": ("writer",), "apps": ("camera",), "profiles": ("motion",),
         "haven": ("haven",), "mobile": ("resume", "motion"),
     }
     if slug == "design":
@@ -463,7 +463,9 @@ def with_studies(language, slug, body):
     if slug == "future":
         # The paragraph and its source illustrate the interruption in the introduction.
         opening = '<figure class="home-pair" data-p>'
-        pair = language.bodies["/"].split(opening, 1)[1].split("</figure>", 1)[0]
+        before, pair = body.split(opening, 1)
+        pair, after = pair.split("</figure>", 1)
+        body = before + after
         article, rest = body.split("<header>", 1)
         intro, content = rest.split("</header>", 1)
         return (article + '<header class="study-opening"><div>' + intro + '</div></header>'
@@ -478,7 +480,9 @@ def with_studies(language, slug, body):
         intro, rest = body.split("</header>", 1)
         intro = intro.replace('class="wrap app-intro">', 'class="wrap app-intro study-opening"><div>')
         viewer = proof_view(language, native_figure(language))
-        body = f'{intro}</div>{viewer}</header>{rest}'
+        intro, graphic = intro.split('<figure class="study">', 1)
+        body = f'{intro}</div><figure class="study">{graphic}</header>{rest}'
+        gallery += f'<div class="wrap studies">{viewer}</div>'
         return body.replace('<section id="all"', gallery + '\n<section id="all"', 1)
     if slug == "mobile":
         return body.replace("</section>", "</section>\n" + gallery, 1)
@@ -515,14 +519,14 @@ def chapter(language, slug):
     why = f'\n<p class="why"><b>{language.html("reading.why")}.</b> {language.html(why)}</p>' if why in language.messages else ""
     rail = f'<nav class="rail" aria-label="{label}">\n<ol>\n{contents}\n</ol>\n</nav>' if parts else "<div></div>"
     inpage = f'\n<details class="fold inpage">\n<summary>{label}[[i-plus]]</summary>\n<ol>\n{contents}\n</ol>\n</details>' if parts else ""
-    lead = "horizons.today" if slug == "apps" else f"topic.{slug}.summary"
+    lead = f"topic.{slug}.summary"
     after = ""
     if slug == "apps":
         after = f'<div class="wrap">{why}{inpage}</div>'
         why = inpage = ""
     return f"""<section class="head" aria-labelledby="h1">
 <div class="wrap">
-<h1 id="h1">{language.html(f"topic.{slug}.title")}</h1>
+<h1 id="h1">{language.html(f"reading.{slug}" if f"reading.{slug}" in language.messages else f"topic.{slug}.title")}</h1>
 <p class="lead">{language.html(lead)}</p>{why}{inpage}
 </div>
 </section>{after}

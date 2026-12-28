@@ -88,8 +88,8 @@
       "status": "ai-verified"
     },
     "docs.description": {
-      "text": "Alles op deze site, per vraag.",
-      "source": "ee0e8ed7",
+      "text": "Maak kennis met Baryon OS of verdiep je in de techniek achter het systeem.",
+      "source": "e10bba48",
       "status": "ai-verified"
     },
     "status.description": {
@@ -148,8 +148,8 @@
       "status": "ai-verified"
     },
     "topic.project.summary": {
-      "text": "Baryon OS is een nieuw besturingssysteem dat we vanaf de grond opbouwen. Je kunt het nog niet installeren.",
-      "source": "4747c082",
+      "text": "Als je van opslagdienst wisselt, wil je je werk meenemen. We bouwen in Europa een eigen systeem om die keuze vanaf de basis mogelijk te maken.",
+      "source": "4368e842",
       "status": "ai-verified"
     },
     "topic.mission.title": {
@@ -178,8 +178,8 @@
       "status": "ai-verified"
     },
     "topic.independence.summary": {
-      "text": "Baryon OS moet voor jou blijven werken, wat een ander bedrijf ook beslist.",
-      "source": "40767d9f",
+      "text": "Hoeveel keuze houd je als je van aanbieder wilt veranderen?",
+      "source": "1f8209e4",
       "status": "ai-verified"
     },
     "topic.fit.title": {
@@ -188,8 +188,8 @@
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "Voorlopig is Baryon OS iets om te volgen en over mee te denken, niet om op te werken.",
-      "source": "3ad8aa8e",
+      "text": "Denk ook aan die ene taak die maar één keer per jaar terugkomt. Welke apps en apparaten heb je dan nodig?",
+      "source": "3556abdd",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -198,8 +198,8 @@
       "status": "ai-verified"
     },
     "topic.capabilities.summary": {
-      "text": "Met Baryon OS moet je ooit je dagelijkse dingen kunnen doen, van internetten tot foto’s. Het meeste moet nog worden gemaakt.",
-      "source": "f7dba211",
+      "text": "Wat moet er eerst werken voordat de volgende stap mogelijk is?",
+      "source": "2de62ac2",
       "status": "ai-verified"
     },
     "topic.choices.title": {
@@ -208,8 +208,8 @@
       "status": "ai-verified"
     },
     "topic.choices.summary": {
-      "text": "Elk systeem maakt keuzes voor jou. Dit zijn de onze, met de redenen erbij.",
-      "source": "80878413",
+      "text": "Wanneer helpt het als het systeem een bestand voorstelt en wanneer zoek je liever zelf?",
+      "source": "ec5da4a2",
       "status": "ai-verified"
     },
     "topic.functions.title": {
@@ -248,8 +248,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "We tellen een onderdeel pas mee als het af is en er bewijs voor is.",
-      "source": "3d4324e0",
+      "text": "Welke wijzigingen zitten al in de code en wat moet nog gebeuren voordat je ze zelf kunt gebruiken?",
+      "source": "47f8fbe2",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -258,8 +258,8 @@
       "status": "ai-verified"
     },
     "topic.faq.summary": {
-      "text": "Korte antwoorden op de vragen die mensen het eerst stellen.",
-      "source": "8c8d5f10",
+      "text": "Wat kun je al proberen en wat moet nog worden getest?",
+      "source": "5adf0dfe",
       "status": "ai-verified"
     },
     "group.experience": {
@@ -273,8 +273,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Het bureaublad moet vertrouwd aanvoelen: vensters, een taakbalk en je bestanden waar je ze liet.",
-      "source": "e61d1212",
+      "text": "Gisteren had je vier documenten open. Hoe zou je vandaag alleen de twee terugvinden die je nodig hebt?",
+      "source": "1200f307",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -283,8 +283,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "Iedereen die de computer gebruikt, moet een eigen plek krijgen, ingesteld zoals het bij die persoon past.",
-      "source": "9dd7c8f9",
+      "text": "Soms wil je meer contrast. Soms wil je vooral dat het beeld stilstaat.",
+      "source": "e78b99cc",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -293,8 +293,8 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Wat kan een app zien? We willen dat je één bestand kunt openen zonder de app toegang te geven tot de hele map.",
-      "source": "57fa2e75",
+      "text": "In de testversie kan Bestanden één tabel aan Spreadsheets doorgeven. Spreadsheets krijgt dan alleen toegang tot die tabel.",
+      "source": "7560da68",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
@@ -313,8 +313,8 @@
       "status": "ai-verified"
     },
     "topic.haven.summary": {
-      "text": "Haven is ons plan voor een plek om apps te halen: zonder reclame, en zonder account voor gratis apps.",
-      "source": "5c9de1da",
+      "text": "Stel dat je een app installeert. Welke bestanden mag die daarna openen?",
+      "source": "f3470894",
       "status": "ai-verified"
     },
     "topic.storage.title": {
@@ -343,8 +343,8 @@
       "status": "ai-verified"
     },
     "topic.local-ai.summary": {
-      "text": "AI in Baryon OS moet op je eigen apparaat helpen, alleen als jij het vraagt en alleen met wat jij kiest.",
-      "source": "18cf00e5",
+      "text": "Als je een tekst laat samenvatten, waar wordt die dan verwerkt? Het ontwerp van Baryon OS houdt die verwerking op je apparaat.",
+      "source": "ba519f31",
       "status": "ai-verified"
     },
     "group.system": {
@@ -358,8 +358,8 @@
       "status": "ai-verified"
     },
     "topic.architecture.summary": {
-      "text": "Baryon OS bestaat uit kleine onderdelen, elk met een eigen taak. Zo passen ze in elkaar.",
-      "source": "41621c07",
+      "text": "Volg één aanvraag van de app en zie waar de kernel, de kern van Baryon OS, de toegang moet controleren.",
+      "source": "ca75a1a2",
       "status": "ai-verified"
     },
     "topic.security.title": {
@@ -368,8 +368,8 @@
       "status": "ai-verified"
     },
     "topic.security.summary": {
-      "text": "Elk onderdeel van het systeem hoort alleen te kunnen wat het nodig heeft.",
-      "source": "2ac1b6c7",
+      "text": "Een app wil een document openen dat je niet hebt gekozen. Wat moet er dan gebeuren?",
+      "source": "e2730f1f",
       "status": "ai-verified"
     },
     "topic.recovery.title": {
@@ -378,8 +378,8 @@
       "status": "ai-verified"
     },
     "topic.recovery.summary": {
-      "text": "Als er iets uitvalt, hoort het systeem dat deel te herstellen en je werk met rust te laten.",
-      "source": "fed53819",
+      "text": "Wat kun je doen als de nieuwste versie van je werk niet meer opent?",
+      "source": "ba2f5ee3",
       "status": "ai-verified"
     },
     "topic.packages.title": {
@@ -388,8 +388,8 @@
       "status": "ai-verified"
     },
     "topic.packages.summary": {
-      "text": "Voordat een nieuwe app of update wordt gebruikt, hoort het systeem na te gaan waar die vandaan komt en of er iets aan is veranderd.",
-      "source": "833e4b12",
+      "text": "Een update kan een fout oplossen en tegelijk een andere taak verstoren. Hoe merk je dat op tijd?",
+      "source": "30510823",
       "status": "ai-verified"
     },
     "topic.autoference.title": {
@@ -398,8 +398,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Gepland voor Baryon OS. Autoference zou de instellingen van je computer aanpassen aan wat je op dat moment doet.",
-      "source": "78daeab3",
+      "text": "Welke instellingen passen bij je AI-model? Wat kun je met de losse app onderzoeken en wat is voor Baryon OS gepland?",
+      "source": "74659e84",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -423,8 +423,8 @@
       "status": "ai-verified"
     },
     "topic.try.summary": {
-      "text": "Er is nog geen versie die je thuis kunt installeren. Ontwikkelaars testen in een computer die door software wordt nagebootst.",
-      "source": "59c04d04",
+      "text": "Wat heb je nodig om Baryon OS in een virtuele machine te testen zonder het op je eigen schijf te installeren?",
+      "source": "46810f22",
       "status": "ai-verified"
     },
     "topic.hardware.title": {
@@ -433,8 +433,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Baryon OS is nog niet klaar voor een echte pc. Hier lees je wat daar eerst voor moet gebeuren.",
-      "source": "3065a76d",
+      "text": "Zelfs twee laptops uit dezelfde serie kunnen verschillende netwerkkaarten hebben. Kijk welk onderdeel precies is getest en hoe.",
+      "source": "a42cbc42",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -443,8 +443,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Elke test bewijst iets, maar nooit alles. Hier lees je wat elk soort test ons vertelt.",
-      "source": "cd428fef",
+      "text": "Een schermafbeelding laat zien wat er in beeld stond. Hoe controleer je of je de taak ook kunt afronden?",
+      "source": "030df092",
       "status": "ai-verified"
     },
     "group.project": {
@@ -458,8 +458,8 @@
       "status": "ai-verified"
     },
     "topic.workflow.summary": {
-      "text": "We veranderen Baryon OS in kleine stappen, en elke stap wordt gecontroleerd voordat hij erbij komt.",
-      "source": "8b15b4f7",
+      "text": "Kun je een fout opnieuw laten optreden? Beschrijf de stappen zodat iemand anders ze kan herhalen.",
+      "source": "039a580a",
       "status": "ai-verified"
     },
     "topic.repository.title": {
@@ -468,8 +468,8 @@
       "status": "ai-verified"
     },
     "topic.repository.summary": {
-      "text": "Alle broncode is te lezen. Hier zie je waar je wat vindt.",
-      "source": "96b963c1",
+      "text": "Wil je een uitspraak zelf controleren? Begin bij de code van de geteste versie.",
+      "source": "1bda9e01",
       "status": "ai-verified"
     },
     "topic.sources.title": {
@@ -478,8 +478,8 @@
       "status": "ai-verified"
     },
     "topic.sources.summary": {
-      "text": "Wat je op deze site leest, komt uit de documenten van het project zelf. Hier vind je welk document dat is.",
-      "source": "9e6fdff7",
+      "text": "Kijk altijd welke versie is getest. De code kan sindsdien veranderd zijn.",
+      "source": "abe9239f",
       "status": "ai-verified"
     },
     "topic.glossary.title": {
@@ -488,8 +488,8 @@
       "status": "ai-verified"
     },
     "topic.glossary.summary": {
-      "text": "Moeilijke woorden, uitgelegd in gewone taal.",
-      "source": "d45daaa8",
+      "text": "Hier vind je uitleg over de termen die je tegenkomt bij tests en toegangsrechten.",
+      "source": "b47d25cd",
       "status": "ai-verified"
     },
     "nav.start": {
@@ -813,8 +813,8 @@
       "status": "ai-verified"
     },
     "search.heading": {
-      "text": "Wat wil je weten?",
-      "source": "66ddb373",
+      "text": "Wat zoek je?",
+      "source": "e3ad92be",
       "status": "ai-verified"
     },
     "search.label": {
@@ -848,8 +848,8 @@
       "status": "ai-verified"
     },
     "search.description": {
-      "text": "Zoek op de website van Baryon OS naar functies, testresultaten en technische informatie.",
-      "source": "98d737e0",
+      "text": "Zoek op een onderwerp of een woord dat je op deze site bent tegengekomen.",
+      "source": "dcb374aa",
       "status": "ai-verified"
     },
     "moved.title": {
@@ -3240,6 +3240,151 @@
     "study.group": {
       "text": "QEMU-test · Bureaublad en twee uitsneden",
       "source": "5a445036",
+      "status": "ai-verified"
+    },
+    "theme.label": {
+      "text": "Thema van de website",
+      "source": "d28e889f",
+      "status": "ai-verified"
+    },
+    "theme.system": {
+      "text": "Systeem",
+      "source": "6725e7bb",
+      "status": "ai-verified"
+    },
+    "theme.light": {
+      "text": "Licht",
+      "source": "dbcd5e7b",
+      "status": "ai-verified"
+    },
+    "theme.dark": {
+      "text": "Donker",
+      "source": "60acc53f",
+      "status": "ai-verified"
+    },
+    "reading.fit": {
+      "text": "Past Baryon OS bij je werk?",
+      "source": "4ca7c1bb",
+      "status": "ai-verified"
+    },
+    "reading.faq": {
+      "text": "Veelgestelde vragen",
+      "source": "e956a940",
+      "status": "ai-verified"
+    },
+    "reading.design": {
+      "text": "Welke documenten wil je weer openen?",
+      "source": "ac932f74",
+      "status": "ai-verified"
+    },
+    "reading.profiles": {
+      "text": "Toegankelijkheid en profielen",
+      "source": "ea0e6aa0",
+      "status": "ai-verified"
+    },
+    "reading.apps": {
+      "text": "Welke tabel mag de app lezen?",
+      "source": "6d5501b0",
+      "status": "ai-verified"
+    },
+    "reading.haven": {
+      "text": "Apps vinden en installeren met Haven",
+      "source": "5f83a8d7",
+      "status": "ai-verified"
+    },
+    "reading.local-ai": {
+      "text": "Lokale AI op je eigen computer",
+      "source": "5768e93b",
+      "status": "ai-verified"
+    },
+    "reading.autoference": {
+      "text": "Autoference en Baryon OS",
+      "source": "018090b0",
+      "status": "ai-verified"
+    },
+    "reading.capabilities": {
+      "text": "Welke functies staan op de planning?",
+      "source": "ca9a5460",
+      "status": "ai-verified"
+    },
+    "reading.try": {
+      "text": "De ontwikkelversie bekijken",
+      "source": "cdd362de",
+      "status": "ai-verified"
+    },
+    "reading.hardware": {
+      "text": "Zal mijn laptop werken met Baryon OS?",
+      "source": "cf6d3d7c",
+      "status": "ai-verified"
+    },
+    "reading.progress": {
+      "text": "Wat is er veranderd?",
+      "source": "88d886da",
+      "status": "ai-verified"
+    },
+    "reading.architecture": {
+      "text": "Hoe komt de tabel bij de app?",
+      "source": "b06666f0",
+      "status": "ai-verified"
+    },
+    "reading.security": {
+      "text": "Waartegen moet Baryon OS je beschermen?",
+      "source": "96c8ce9d",
+      "status": "ai-verified"
+    },
+    "reading.recovery": {
+      "text": "Herstel na uitval",
+      "source": "361cc63e",
+      "status": "ai-verified"
+    },
+    "reading.packages": {
+      "text": "Pakketten en updates",
+      "source": "cf3b85d3",
+      "status": "ai-verified"
+    },
+    "reading.testing": {
+      "text": "Hoe is dit getest?",
+      "source": "71bffc9a",
+      "status": "ai-verified"
+    },
+    "reading.repository": {
+      "text": "Waar staat de broncode?",
+      "source": "83ae169b",
+      "status": "ai-verified"
+    },
+    "reading.workflow": {
+      "text": "Technisch bijdragen",
+      "source": "ea6151f2",
+      "status": "ai-verified"
+    },
+    "reading.project": {
+      "text": "Waarom een Europees besturingssysteem?",
+      "source": "d05c9f08",
+      "status": "ai-verified"
+    },
+    "reading.independence": {
+      "text": "Europese digitale onafhankelijkheid",
+      "source": "d711ad27",
+      "status": "ai-verified"
+    },
+    "reading.choices": {
+      "text": "Waarom deze ontwerpkeuzes?",
+      "source": "6338c4bb",
+      "status": "ai-verified"
+    },
+    "reading.index": {
+      "text": "Alle onderwerpen",
+      "source": "29366ff5",
+      "status": "ai-verified"
+    },
+    "reading.sources": {
+      "text": "Terug naar de bron",
+      "source": "08d4365f",
+      "status": "ai-verified"
+    },
+    "reading.glossary": {
+      "text": "Wat betekent dat?",
+      "source": "326ef43e",
       "status": "ai-verified"
     }
   }

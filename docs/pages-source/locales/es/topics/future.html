@@ -1,12 +1,23 @@
-<!-- source: 1e7b4f07 status: ai-verified -->
+<!-- source: 9170f19a status: ai-verified -->
 <article class="wrap research-story" aria-labelledby="h1">
 <header>
 <p class="label plan">Baryon OS en Europa · Investigación</p>
 <h1 id="h1">¿Por dónde iba?</h1>
-<p class="lead">Estás revisando las cifras de un informe cuando suena el teléfono. Veinte minutos después, el informe sigue abierto. Pero ¿qué cifra estabas comprobando? ¿Con qué fuente la estabas contrastando?</p>
+<p class="lead">Sonó el teléfono mientras comprobabas un importe. El informe sigue abierto, pero ¿con qué fila ibas a comparar ese importe?</p>
 <p>¿Y si el escritorio pudiera recuperar también la pregunta que te estabas haciendo? En nuestro diseño puedes guardar un párrafo, la fila correspondiente de una tabla y una nota como parte de una misma actividad. Tú decides qué conservar.</p>
 <div class="row visitor-routes"><a href="#today">¿Qué funciona ya?</a><a href="#study-plan">Cómo lo comprobaríamos</a><a href="#patterns">Lo que siempre vuelve</a></div>
 </header>
+<section id="travel" class="travel" aria-labelledby="travel-heading">
+<h2 id="travel-heading">¿Qué quieres recuperar?</h2><p>Escenarios posibles. Los años no son fechas de lanzamiento.</p>
+<p><strong>2031</strong> · Primero compara. Ves los 120 € del informe y los 125 € del presupuesto antes de cambiar nada.</p>
+<p><strong>2036</strong> · Retoma el hilo. Al día siguiente ves juntas tu pregunta y las dos partes en las que trabajabas.</p>
+<p><strong>2051</strong> · Elige qué recuperar. Puedes omitir la tabla y volver a abrir solo el informe. También puedes abrir ambos documentos por tu cuenta.</p>
+<p>Las cantidades son ficticias. Tus elecciones solo se mantienen en esta página. En un uso real, el sistema tendría que volver a comprobar el acceso.</p>
+<div hidden class="budget-card" data-travel>
+<label><input autocomplete="off" type="checkbox" checked> Informe · Gastos de viaje · € 120</label>
+<label><input autocomplete="off" type="checkbox" checked> Presupuesto · Fila 8 · € 125</label>
+<div class="row"><button>Abrir selección</button><button>No abrir nada</button></div>
+<p role="status">No hay nada abierto.</p></div></section>
 <h2>Qué perdemos cuando nos interrumpen</h2>
 <p>En tres experimentos, las personas tardaron más en retomar su tarea cuando la interrupción duraba más o exigía más atención. Se estudiaron interrupciones de hasta un minuto. La llamada de nuestro ejemplo dura mucho más. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
 <h2>Cuando el ordenador se equivoca</h2>
@@ -17,6 +28,31 @@
 <h2 id="study-plan">Cómo lo comprobaríamos</h2>
 <p>Tras la misma interrupción, un grupo volvería a abrir solo el informe. El otro vería también las fuentes elegidas. Mediríamos el tiempo hasta la primera corrección acertada y contaríamos los errores que se le escapan a cada grupo. Si las personas retoman antes la tarea pero pasan por alto más errores, el resultado cuestionaría el diseño.</p>
 <p>Son preguntas de investigación. Ninguna prueba con usuarios ha demostrado todavía un beneficio de Baryon OS.</p>
+<section class="home-activity wrap" id="study-example">
+<div>
+<h2>Mañana sigo</h2>
+<p class="home-lead">Llevas semanas con tu trabajo de fin de grado. Aún tienes doce pestañas abiertas. ¿De dónde salían esos 42 minutos?</p>
+<p>Imagina que pudieras guardar una pregunta junto con el párrafo y la tabla a los que se refiere. Mañana, un asistente en tu ordenador podría volver a colocarlos uno al lado del otro. Tú decides si debe recordar esa relación u olvidarla.</p>
+</div>
+<figure class="home-pair" data-p>
+<figcaption class="label plan">Propuesta de diseño</figcaption>
+<div class="home-sources">
+<div><strong>Trabajo de fin de grado · Duración del viaje</strong><p>El trayecto dura <mark>42</mark> minutos de media.</p></div>
+<div><strong>Fuente · Tabla 3</strong>
+<dl><dt>Solo ida</dt><dd>21 min</dd><dt>Ida y vuelta</dt><dd><mark>42</mark> min</dd></dl>
+</div>
+</div>
+<div class="home-note"><strong>Pregunta pendiente</strong><p>¿Este párrafo se refiere a un solo trayecto o a todo el día?</p></div>
+</figure>
+</section>
+
+<section class="home-freedom wrap">
+<h2>¿Qué pasa con tu trabajo de fin de grado si cambias de sistema operativo?</h2>
+<p>Has terminado la carrera y tu cuenta universitaria ha caducado. ¿Aún puedes abrir tu trabajo, revisar las notas a pie de página y modificar una tabla?</p>
+<p>Queremos que puedas hacerlo sin abrir una cuenta con nosotros. Por eso queremos usar estándares abiertos desarrollados mediante la cooperación internacional. Así podrías llevarte tus documentos y editarlos en otro programa. Tu asistente debería funcionar en tu ordenador sin enviar tus notas a otro lugar para su análisis.</p>
+<div class="row"><a href="/docs/independence/">Las decisiones que guían Baryon OS</a><a href="/docs/byuf/">Archivos y el formato .byuf</a><a href="/docs/privacy/">Privacidad</a></div>
+</section>
+
 </article>
 
 <section id="local-reply" class="chap wide" aria-labelledby="h-local-reply">

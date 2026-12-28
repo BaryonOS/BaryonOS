@@ -1,60 +1,44 @@
 <article class="home-story" aria-labelledby="h1">
 <header class="home-origin wrap">
 <div>
-<p class="home-kicker">A European operating system in development</p>
+<p class="home-kicker">In development</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">You reopen your report. Where’s the note that went with it?</p>
-<a class="btn" href="/docs/design/">Explore Horizon 1.6 [[i-fwd]]</a>
-<p class="home-availability">There’s no release you can install on your PC for everyday use yet. <a href="/status/">How far along it is</a></p>
-</div>
-<!-- related windows -->
-</header>
-
-<section class="home-proof wrap" id="far">
-<h2>What runs today</h2>
+<p class="home-lead">We’re building a European operating system for your PC. Our goal is for you to decide where you keep your work and which apps can read it.</p>
+<p class="home-availability">The desktop runs on a virtual test computer. You can’t install Baryon OS for everyday use yet.</p>
+<div class="row"><a class="btn" href="/status/">See what already works [[i-fwd]]</a><a href="/docs/functions/">Explore the apps [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Enlarge image</a>
+<span class="row scene-list" hidden><button type="button" aria-pressed="true" data-caption="Start with an empty desktop. Choose Now to see what was left open." data-scene-file="desk-1366-licht.jpg">Desktop</button><button type="button" aria-pressed="false" data-caption="See your open work together before choosing where to continue." data-scene-file="now-1366-licht.jpg">Now</button><button type="button" aria-pressed="false" data-caption="Baryon OS suggests keeping two windows together. You can see why and decline the suggestion." data-scene-file="vensters-met-reden-1366-licht.webp">Windows</button></span><span class="description" aria-live="polite">Start with an empty desktop. Choose Now to see what was left open.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/docs/design/">Desktop [[i-fwd]]</a><a href="#far">View the test capture [[i-fwd]]</a><a href="/docs/progress/">Recent changes [[i-fwd]]</a></div>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Everyday work · design</p><h2>Is the figure in your report right?</h2><p>You’re drawing up a budget for an exhibition. The costs add up to €1,729. Your report says €1,901.90. Where does the difference come from?</p><p>The spreadsheet design shows which items count. The extra €172.90 is the ten per cent reserve.</p><a href="/docs/functions/#budget">See the calculation [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Enlarge image</a>
+<span class="description">Example budget for five items. €1,729 + €172.90 = €1,901.90.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Files and privacy</p><h2>Who can read the budget?</h2><p>You give an app your budget to add up the figures. Can it also read the invitations in the same folder?</p><p>In the test build, Files can open all documents. It can pass one table to Spreadsheets. That app can then read only that table.</p><p>In this design, Baryon OS asks which document you want to share. You can decline or keep the question for later.</p><a href="/docs/apps/">Files and privacy [[i-fwd]]</a></div>
+<div class="budget-card"><h3>Spreadsheets asks to read one table</h3>
+<p data-table>Budget</p>
+<div hidden data-choice>
+<div class="row"><button data-give>Share this one</button><button data-other>Choose another</button>
+<button data-outcome="none">Share nothing</button><button data-outcome="held">Later</button></div>
+<div class="row" hidden><button>Budget</button><button>Travel expenses</button></div>
+<button data-again hidden>Start again</button></div>
+<p role="status" data-only="Read only. The invitations stay private." data-none="No access. You haven’t shared anything." data-held="Request saved. No access yet."></p><small>Design example with fictional files. You’re not granting access to your computer here.</small></div></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Future vision · scenario</p><h2>Where did you leave off?</h2><p>A call interrupts you as you check the reserve. The next morning you reopen the report. Which row of the budget had that figure?</p><p>We’re investigating whether it helps to see the paragraph and the corresponding row together again. You can leave out the table and open just the report.</p><a class="go1" href="/docs/future/#travel">Try it with travel expenses [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Enlarge image</a>
+<span class="description">You had four documents open yesterday. Which ones do you need today? Check the selection before reopening them. Access must be checked again.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Tested in a virtual machine</p><h2>What did the test build show?</h2><p>This image from an earlier test build shows two windows on the Baryon OS desktop. QEMU emulates the test computer. The image shows the opening screen of Calculator. It doesn’t tell you whether the graphing calculator works on your PC.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a><br>
+The screenshot was taken before the menu test. In that run, the menu exceeded the limit for visual flashes in the light theme.</p></div>
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
-<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure>
-<p>Baryon OS starts in a virtual machine with its own kernel, the core software that runs the computer. The image above shows that desktop. You can search in Files and use Calculator alongside it.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a><br>
-The screenshot was taken before the menu test. In that run, the menu exceeded the limit for visual flashes in the light theme.</p>
-<div class="row"><a href="/docs/apps/">Apps and permissions</a><a href="/docs/architecture/">How the parts fit together</a><a href="/docs/try/">Test options [[i-fwd]]</a></div>
-<div class="row"><a href="/docs/organisations/">For organisations</a><a href="/autoference/">Autoference in Baryon OS</a></div>
-<div class="row"><a href="/docs/functions/">Explore the apps</a><a href="/status/">How far along it is</a></div>
-<p class="home-lead">You want to open one document. Why should an app be able to read the whole folder?</p>
-<p>We’re building a European alternative for people who put privacy, security and stability first. Our aim is to give you control over what each app can see and reduce dependence on a few large US technology companies.</p>
-</section>
-
-<section class="home-activity wrap" id="story">
-<div>
-<h2>I’ll pick this up tomorrow</h2>
-<p class="home-lead">You’ve spent weeks on your thesis. Twelve tabs are still open. Where did those 42 minutes come from again?</p>
-<p>Imagine saving a single question alongside the paragraph and table it refers to. Tomorrow, an assistant on your computer could bring them back side by side. You choose whether to keep that connection or have the assistant forget it.</p>
-</div>
-<figure class="home-pair" data-p>
-<figcaption class="label plan">Design proposal</figcaption>
-<div class="home-sources">
-<div><strong>Thesis · Travel time</strong><p>The journey takes <mark>42</mark> minutes on average.</p></div>
-<div><strong>Source · Table 3</strong>
-<dl><dt>One way</dt><dd>21 min</dd><dt>Round trip</dt><dd><mark>42</mark> min</dd></dl>
-</div>
-</div>
-<div class="home-note"><strong>Open question</strong><p>Does this paragraph refer to one trip or the whole day?</p></div>
-</figure>
-</section>
-
-<section class="home-study wrap">
-<h2>What happens when you’re interrupted</h2>
-<p>In three experiments, people took longer to resume a task after a longer or more demanding interruption. The interruptions lasted up to a minute. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
-<p>An overnight break is a different matter. Would seeing the question again help? We want to test that by measuring how quickly you find the right source and how often you pick the wrong one.</p>
-<div class="row"><a class="go1" href="/docs/future/#resume">See how the assistant could help you resume your work [[i-fwd]]</a></div>
-</section>
-
-<section class="home-freedom wrap">
-<h2>What happens to your thesis if you switch operating systems?</h2>
-<p>You’ve graduated. Your university account has expired. Can you still open your thesis, check the footnotes and edit a table?</p>
-<p>We want you to be able to do that without an account with us. That’s why we want to use open standards developed across borders. You should be able to take your documents with you and edit them in another program. Your assistant should work on your own computer, without sending your notes elsewhere for analysis.</p>
-<div class="row"><a href="/docs/independence/">The choices behind Baryon OS</a><a href="/docs/byuf/">Files and the .byuf format</a><a href="/docs/privacy/">Privacy</a></div>
-</section>
-
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Graphing calculator · design</p><h2>Where do the graphs intersect?</h2><p>Follow the dot on the graph. The numbers change as it moves, so you can tell when the results match without relying on colour.</p><a href="/docs/functions/#graph">Try the graph [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Enlarge image</a>
+<span class="description">The graphing calculator shows two formulas alongside their graphs. The dot marks the point you’re looking at.</span></figcaption></figure></div></section><section class="wrap next-read"><h2>What would you like to know?</h2><div><a href="/docs/fit/">Will I be able to switch? [[i-fwd]]</a><p>Check which apps, files and devices you need.</p></div><div><a href="/docs/try/">Prepare a trial [[i-fwd]]</a><p>Follow a lesson from assignment to assessment.</p></div><div><a href="/docs/architecture/">The technology behind Baryon OS [[i-fwd]]</a><p>Follow a document request through to the access check.</p></div><div><a href="/autoference/">Explore Autoference [[i-fwd]]</a><p>Explore settings for a local AI model on a computer you already have.</p></div><div><a href="/docs/independence/">Why a European operating system? [[i-fwd]]</a><p>Learn why we’re building our own foundation and what choices we want it to give you.</p></div></section>
 <p class="home-promise wrap">So we can stay in touch, free from distractions.</p>
 </article>

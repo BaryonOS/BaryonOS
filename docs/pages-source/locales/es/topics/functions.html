@@ -1,10 +1,31 @@
-<!-- source: ae20f8df status: ai-verified -->
+<!-- source: 9ac9a3ec status: ai-verified -->
 <header class="wrap app-intro">
-<h1 id="h1">Las aplicaciones de Baryon OS</h1>
-<p class="lead">El escritorio de la compilación de desarrollo inicia cinco aplicaciones: Archivos, Calculadora, Fotos, Hojas de cálculo y Diagnóstico.</p>
+<h1 id="h1">¿Dónde se cruzan las rectas?</h1>
+<p class="lead">Sigue el punto para ver con qué valor las dos fórmulas dan el mismo resultado.</p>
 <p class="label plan">Aún no están listas para el uso diario</p>
 <div class="row"><a href="/docs/fit/">¿Es Baryon OS para mí?</a><a href="/docs/apps/">Aplicaciones y permisos</a><a href="/docs/organisations/">Para organizaciones</a></div>
-</header>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="eager" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Ampliar imagen</a>
+<span class="description">La calculadora gráfica muestra dos fórmulas junto a sus gráficas. El punto indica la posición que estás consultando.</span></figcaption></figure></header>
+<section class="wrap story-grid" id="graph">
+<div><p>Calculadora gráfica · diseño</p><h2>¿Dónde se cruzan las gráficas?</h2><p>Sigue el punto en la gráfica. Los números cambian a medida que se mueve, para que sepas cuándo coinciden los resultados sin depender de los colores.</p>
+<div class="plot" hidden>
+<label>Elige x <input type="range" min="-3" max="3" step="0.01" value="1"></label>
+<svg viewBox="-4 -9 8 14" aria-hidden="true"><path d="M-3 0H3 M0 -8V4"/><path d="M-3 -7Q0 11 3 -7"/><path d="M-3 2L3 -4"/>
+<circle r=".13" cx="1" cy="1"/><rect x=".87" y="-2.13" width=".26" height=".26"/></svg>
+<output></output>
+<button>Mostrar intersecciones</button><button>Volver a empezar</button></div></div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-data-390-licht.webp"><img width="1366" height="768" src="/assets/h16-data-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <a class="study-zoom" href="/assets/h16-data-1366-licht.webp">Ampliar imagen</a>
+<span class="description">Cada par de números de la tabla representa un punto en la gráfica.</span></figcaption></figure></section>
+<section class="wrap story-grid" id="budget"><div><h2>¿Es correcto el importe del informe?</h2><p>El diseño de la hoja de cálculo muestra qué partidas se suman. Los 172,90 € adicionales son la reserva del diez por ciento.</p>
+<table><caption>Presupuesto</caption><tbody><tr><th scope="row">Estudios de vidrio</th><td>€ 504</td></tr><tr><th scope="row">Fotos aéreas</th><td>€ 520</td></tr><tr><th scope="row">Notas de campo</th><td>€ 225</td></tr><tr><th scope="row">Programas</th><td>€ 240</td></tr><tr><th scope="row">Postales</th><td>€ 240</td></tr></tbody></table>
+<label hidden><input type="checkbox" checked> Con un 10 % de reserva</label>
+<p>Total <output>€ 1 901,90</output></p><a href="/docs/apps/">Archivos y privacidad [[i-fwd]]</a></div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Ampliar imagen</a>
+<span class="description">Ejemplo con cinco partidas. 1729 € + 172,90 € = 1901,90 €.</span></figcaption></figure></section>
 <section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
 <div class="wrap">
 <header class="say mid">

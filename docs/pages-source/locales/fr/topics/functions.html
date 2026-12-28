@@ -1,10 +1,31 @@
-<!-- source: ae20f8df status: ai-verified -->
+<!-- source: 9ac9a3ec status: ai-verified -->
 <header class="wrap app-intro">
-<h1 id="h1">Les applications de Baryon OS</h1>
-<p class="lead">Le bureau de la version de développement démarre cinq applications : Fichiers, Calculatrice, Photos, Tableur et Diagnostic.</p>
+<h1 id="h1">Où les droites se croisent-elles ?</h1>
+<p class="lead">Suivez le point pour voir pour quelle valeur les deux formules donnent le même résultat.</p>
 <p class="label plan">Pas encore prêt pour un usage quotidien</p>
 <div class="row"><a href="/docs/fit/">Baryon OS est-il fait pour moi ?</a><a href="/docs/apps/">Applications et autorisations</a><a href="/docs/organisations/">Pour les organisations</a></div>
-</header>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="eager" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Agrandir l’image</a>
+<span class="description">La calculatrice graphique affiche deux formules avec leurs courbes. Le point indique l’endroit que vous examinez.</span></figcaption></figure></header>
+<section class="wrap story-grid" id="graph">
+<div><p>Calculatrice graphique · maquette</p><h2>Où les courbes se croisent-elles ?</h2><p>Suivez le point sur le graphique. Les nombres changent à mesure qu’il se déplace. Vous pouvez ainsi repérer les résultats égaux sans vous fier aux couleurs.</p>
+<div class="plot" hidden>
+<label>Choisissez x <input type="range" min="-3" max="3" step="0.01" value="1"></label>
+<svg viewBox="-4 -9 8 14" aria-hidden="true"><path d="M-3 0H3 M0 -8V4"/><path d="M-3 -7Q0 11 3 -7"/><path d="M-3 2L3 -4"/>
+<circle r=".13" cx="1" cy="1"/><rect x=".87" y="-2.13" width=".26" height=".26"/></svg>
+<output></output>
+<button>Afficher les intersections</button><button>Recommencer</button></div></div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-data-390-licht.webp"><img width="1366" height="768" src="/assets/h16-data-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-data-1366-licht.webp">Agrandir l’image</a>
+<span class="description">Chaque paire de nombres du tableau donne un point sur le graphique.</span></figcaption></figure></section>
+<section class="wrap story-grid" id="budget"><div><h2>Le montant de votre rapport est-il juste ?</h2><p>La maquette du tableur montre les postes inclus. Les 172,90 € supplémentaires correspondent à la réserve de dix pour cent.</p>
+<table><caption>Budget</caption><tbody><tr><th scope="row">Études sur verre</th><td>€ 504</td></tr><tr><th scope="row">Tirages aériens</th><td>€ 520</td></tr><tr><th scope="row">Notes de terrain</th><td>€ 225</td></tr><tr><th scope="row">Programmes</th><td>€ 240</td></tr><tr><th scope="row">Cartes postales</th><td>€ 240</td></tr></tbody></table>
+<label hidden><input type="checkbox" checked> Avec 10 % de réserve</label>
+<p>Total <output>€ 1 901,90</output></p><a href="/docs/apps/">Fichiers et confidentialité [[i-fwd]]</a></div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Agrandir l’image</a>
+<span class="description">Exemple de budget à cinq postes. 1 729 € + 172,90 € = 1 901,90 €.</span></figcaption></figure></section>
 <section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
 <div class="wrap">
 <header class="say mid">

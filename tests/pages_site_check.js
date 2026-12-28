@@ -44,7 +44,7 @@ function expect(name, actual, wanted) {
   console.log(`${name}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(wanted)}`);
 }
 
-for (const [id, expected] of [["migration", "migration"], ["unrecognised", ""]]) {
+for (const [id, expected] of [["migration", "migration"], ["budget", "budget"], ["graph", "graph"], ["unrecognised", ""]]) {
   const link = element();
   open({ hash: "#" + id, found: { ["#" + id]: { id } }, lists: { "#langs a[data-offer]": [link] } });
   expect("only public sections follow the reader", link.hash, expected);
@@ -317,6 +317,37 @@ expect("restart from the first revision", [office["local-version"].textContent, 
   activity = choice("thesis");
   get("activity").onchange();
   expect("empty selection stays empty", get("open").disabled, true);
+}
+
+{
+  const selected = element({value: "dark"});
+  const picker = element({querySelector: () => selected});
+  const light = element({media: "(max-aspect-ratio:1/1) and (prefers-color-scheme:light)"});
+  const dark = element({media: "(prefers-color-scheme: dark)"});
+  const originals = [light.media, dark.media];
+  open({found: {"#site-theme": picker}, lists: {"picture source[media]": [light, dark]}});
+  picker.fire("change");
+  expect("manual dark keeps portrait constraint", [light.media, dark.media],
+    ["(max-aspect-ratio:1/1) and (max-width: 0px)", "(min-width: 0px)"]);
+  selected.value = "system";
+  picker.fire("change");
+  expect("restore system media", [light.media, dark.media], originals);
+}
+{
+  const slider = element({valueAsNumber: 1}), meet = element(), reset = element();
+  const circle = element(), square = element(), output = element();
+  const plot = element({
+    querySelector: key => ({input: slider, circle, rect: square, output})[key],
+    querySelectorAll: () => [meet, reset],
+  });
+  open({found: {".plot": plot}});
+  for (const sign of [-1, 1]) {
+    meet.fire("click");
+    expect("intersection side", Math.sign(circle.cx), sign);
+    expect("line and curve coincide", Math.abs(circle.cy - square.y - .13) < 1e-10, true);
+  }
+  reset.fire("click");
+  expect("back to x=1", [circle.cx, circle.cy], [1, 1]);
 }
 
 process.exitCode = failures ? 1 : 0;

@@ -1,61 +1,45 @@
-<!-- source: 5c9d37c8 status: ai-verified -->
+<!-- source: 5d181d39 status: ai-verified -->
 <article class="home-story" aria-labelledby="h1">
 <header class="home-origin wrap">
 <div>
-<p class="home-kicker">Ein europäisches Betriebssystem in Entwicklung</p>
+<p class="home-kicker">In Entwicklung</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Du öffnest deinen Bericht wieder. Wo ist die Notiz dazu?</p>
-<a class="btn" href="/docs/design/">Horizon 1.6 entdecken [[i-fwd]]</a>
-<p class="home-availability">Eine Version für den Alltag auf deinem PC steht noch nicht zur Installation bereit. <a href="/status/">Wie weit es schon ist</a></p>
-</div>
-<!-- related windows -->
-</header>
-
-<section class="home-proof wrap" id="far">
-<h2>Was heute schon läuft</h2>
+<p class="home-lead">Wir entwickeln ein europäisches Betriebssystem für deinen PC. Du sollst selbst bestimmen, wo du deine Arbeit speicherst und welche Apps sie lesen dürfen.</p>
+<p class="home-availability">Der Desktop läuft auf einem virtuellen Testrechner. Für den Alltag kannst du Baryon OS noch nicht installieren.</p>
+<div class="row"><a class="btn" href="/status/">Was schon funktioniert [[i-fwd]]</a><a href="/docs/functions/">Apps entdecken [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Bild vergrößern</a>
+<span class="row scene-list" hidden><button type="button" aria-pressed="true" data-caption="Beginne mit einem leeren Desktop. Wähle Jetzt, um zu sehen, was noch offen war." data-scene-file="desk-1366-licht.jpg">Desktop</button><button type="button" aria-pressed="false" data-caption="Sieh dir an, was noch offen war, und entscheide, wo du weitermachst." data-scene-file="now-1366-licht.jpg">Jetzt</button><button type="button" aria-pressed="false" data-caption="Baryon OS schlägt vor, zwei Fenster zusammen anzuzeigen. Du siehst den Grund und kannst den Vorschlag ablehnen." data-scene-file="vensters-met-reden-1366-licht.webp">Fenster</button></span><span class="description" aria-live="polite">Beginne mit einem leeren Desktop. Wähle Jetzt, um zu sehen, was noch offen war.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/docs/design/">Desktop [[i-fwd]]</a><a href="#far">Testaufnahme ansehen [[i-fwd]]</a><a href="/docs/progress/">Letzte Änderungen [[i-fwd]]</a></div>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Alltag · Entwurf</p><h2>Stimmt der Betrag in deinem Bericht?</h2><p>Du planst das Budget für eine Ausstellung. Die Kosten ergeben 1.729 €. In deinem Bericht stehen 1.901,90 €. Woher kommt die Differenz?</p><p>Im Tabellenentwurf siehst du die einzelnen Posten. Die zusätzlichen 172,90 € sind die Reserve von zehn Prozent.</p><a href="/docs/functions/#budget">Zur Berechnung [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Bild vergrößern</a>
+<span class="description">Rechenbeispiel mit fünf Posten. 1.729 € + 172,90 € = 1.901,90 €.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Dateien und Datenschutz</p><h2>Wer darf das Budget lesen?</h2><p>Eine App soll dein Budget zusammenrechnen. Darf sie auch die Einladungen im selben Ordner lesen?</p><p>Im Test kann Dateien alle Dokumente öffnen und eine Tabelle an die Tabellen-App weitergeben. Diese darf dann nur diese Tabelle lesen.</p><p>In diesem Entwurf fragt Baryon OS, welches Dokument du freigeben willst. Du kannst ablehnen oder später entscheiden.</p><a href="/docs/apps/">Dateien und Datenschutz [[i-fwd]]</a></div>
+<div class="budget-card"><h3>Die Tabellen-App möchte eine Tabelle lesen</h3>
+<p data-table>Budget</p>
+<div hidden data-choice>
+<div class="row"><button data-give>Diese freigeben</button><button data-other>Andere wählen</button>
+<button data-outcome="none">Nichts freigeben</button><button data-outcome="held">Später</button></div>
+<div class="row" hidden><button>Budget</button><button>Reisekosten</button></div>
+<button data-again hidden>Neu starten</button></div>
+<p role="status" data-only="Nur Lesezugriff. Die Einladungen bleiben privat." data-none="Kein Zugriff. Du hast nichts freigegeben." data-held="Anfrage gespeichert. Noch kein Zugriff."></p><small>Entwurfsbeispiel mit fiktiven Dateien. Du gewährst hier keinen Zugriff auf deinen Computer.</small></div></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Zukunftsvision · Szenario</p><h2>Wo warst du stehen geblieben?</h2><p>Während du die Reserve prüfst, klingelt das Telefon. Am nächsten Morgen öffnest du den Bericht wieder. In welcher Zeile des Budgets stand dieser Betrag noch mal?</p><p>Wir untersuchen, ob es hilft, den Absatz und die zugehörige Zeile wieder zusammen zu sehen. Du kannst die Tabelle weglassen und nur den Bericht öffnen.</p><a class="go1" href="/docs/future/#travel">Probiere es mit den Reisekosten aus [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Bild vergrößern</a>
+<span class="description">Gestern hattest du vier Dokumente offen. Welche brauchst du heute? Prüfe die Auswahl vor dem erneuten Öffnen. Der Zugriff muss erneut geprüft werden.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">In einer virtuellen Maschine getestet</p><h2>Was zeigte die Testversion?</h2><p>Diese Aufnahme aus einer früheren Testversion zeigt zwei Fenster auf dem eigenen Desktop von Baryon OS. QEMU bildet den Testcomputer nach. Zu sehen ist der Startbildschirm der Rechner-App. Ob der Grafikrechner auf deinem PC funktioniert, lässt sich daraus nicht ableiten.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
+Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p></div>
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
-<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure>
-<p>Baryon OS startet in einer virtuellen Maschine mit einem eigenen Kernel, dem Kern des Systems, der den Computer steuert. Das Bild oben zeigt diesen Desktop. Du kannst in der App Dateien suchen und daneben den Rechner verwenden.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
-Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p>
-<div class="row"><a href="/docs/apps/">Apps und Berechtigungen</a><a href="/docs/architecture/">Wie die Teile zusammenpassen</a><a href="/docs/try/">Testmöglichkeiten [[i-fwd]]</a></div>
-<div class="row"><a href="/docs/organisations/">Für Organisationen</a><a href="/autoference/">Autoference in Baryon OS</a></div>
-<div class="row"><a href="/docs/functions/">Apps erkunden</a><a href="/status/">Wie weit es schon ist</a></div>
-<p class="home-lead">Du möchtest ein Dokument öffnen. Warum sollte eine App den ganzen Ordner lesen dürfen?</p>
-<p>Wir entwickeln eine europäische Alternative für alle, denen Datenschutz, Sicherheit und Stabilität besonders wichtig sind. Wir möchten, dass du selbst bestimmst, was jede App sehen darf, und weniger von einigen großen US-Technologiekonzernen abhängig bist.</p>
-</section>
-
-<section class="home-activity wrap" id="story">
-<div>
-<h2>Morgen mache ich weiter</h2>
-<p class="home-lead">Seit Wochen arbeitest du an deiner Abschlussarbeit. Zwölf Tabs sind noch offen. Woher kamen noch mal die 42 Minuten?</p>
-<p>Stell dir vor, du könntest eine Frage zusammen mit dem zugehörigen Absatz und der Tabelle speichern. Morgen könnte ein Assistent auf deinem Computer beides wieder nebeneinander anzeigen. Du entscheidest, ob er sich den Zusammenhang merken oder ihn vergessen soll.</p>
-</div>
-<figure class="home-pair" data-p>
-<figcaption class="label plan">Entwurf</figcaption>
-<div class="home-sources">
-<div><strong>Abschlussarbeit · Fahrzeit</strong><p>Die Fahrt dauert im Schnitt <mark>42</mark> Minuten.</p></div>
-<div><strong>Quelle · Tabelle 3</strong>
-<dl><dt>Einfache Fahrt</dt><dd>21 min</dd><dt>Hin und zurück</dt><dd><mark>42</mark> min</dd></dl>
-</div>
-</div>
-<div class="home-note"><strong>Offene Frage</strong><p>Geht es in diesem Absatz um eine Fahrt oder um den ganzen Tag?</p></div>
-</figure>
-</section>
-
-<section class="home-study wrap">
-<h2>Was bei einer Unterbrechung passiert</h2>
-<p>In drei Experimenten brauchten Menschen nach einer längeren oder anspruchsvolleren Unterbrechung mehr Zeit, um eine Aufgabe wieder aufzunehmen. Die Unterbrechungen dauerten bis zu einer Minute. <a class="study" href="https://pubmed.ncbi.nlm.nih.gov/19102614/">Monk, Trafton &amp; Boehm-Davis (2008)</a></p>
-<p>Eine Nacht ist natürlich viel länger. Hilft es dann, die Frage wieder vor sich zu haben? Um das zu prüfen, wollen wir messen, wie schnell du die richtige Quelle findest und wie oft du die falsche wählst.</p>
-<div class="row"><a class="go1" href="/docs/future/#resume">Wie dir der Assistent beim Wiedereinstieg helfen könnte [[i-fwd]]</a></div>
-</section>
-
-<section class="home-freedom wrap">
-<h2>Was passiert mit deiner Abschlussarbeit, wenn du das Betriebssystem wechselst?</h2>
-<p>Du hast deinen Abschluss und dein Hochschulkonto ist abgelaufen. Kannst du deine Arbeit noch öffnen, die Fußnoten prüfen und eine Tabelle bearbeiten?</p>
-<p>Das soll auch ohne Konto bei uns möglich sein. Deshalb wollen wir international entwickelte offene Standards nutzen. So könntest du deine Dokumente mitnehmen und in einem anderen Programm bearbeiten. Dein Assistent soll auf deinem Computer arbeiten, ohne deine Notizen zur Analyse weiterzuleiten.</p>
-<div class="row"><a href="/docs/independence/">Die Entscheidungen hinter Baryon OS</a><a href="/docs/byuf/">Dateien und das .byuf-Format</a><a href="/docs/privacy/">Datenschutz</a></div>
-</section>
-
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafikrechner · Entwurf</p><h2>Wo schneiden sich die Graphen?</h2><p>Folge dem Punkt im Diagramm. Die Zahlen ändern sich mit, sodass du auch ohne Farben erkennst, wann die Ergebnisse gleich sind.</p><a href="/docs/functions/#graph">Grafik ausprobieren [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Bild vergrößern</a>
+<span class="description">Der Grafikrechner zeigt zwei Formeln und die zugehörigen Graphen zusammen an. Der Punkt markiert die Stelle, die du gerade betrachtest.</span></figcaption></figure></div></section><section class="wrap next-read"><h2>Was möchtest du wissen?</h2><div><a href="/docs/fit/">Werde ich umsteigen können? [[i-fwd]]</a><p>Prüfe, welche Apps, Dateien und Geräte du brauchst.</p></div><div><a href="/docs/try/">Einen Probelauf vorbereiten [[i-fwd]]</a><p>Verfolge eine Unterrichtsstunde von der Aufgabenstellung bis zur Bewertung.</p></div><div><a href="/docs/architecture/">Die Technik hinter Baryon OS [[i-fwd]]</a><p>Verfolge die Anfrage für ein Dokument bis zur Zugriffsprüfung.</p></div><div><a href="/autoference/">Autoference entdecken [[i-fwd]]</a><p>Erkunde die Einstellungen für ein lokales KI-Modell auf einem vorhandenen Computer.</p></div><div><a href="/docs/independence/">Warum ein europäisches Betriebssystem? [[i-fwd]]</a><p>Lies, warum wir eine eigene Grundlage schaffen und welche Wahlmöglichkeiten sie dir bieten soll.</p></div></section>
 <p class="home-promise wrap">Damit wir ungestört miteinander in Verbindung bleiben können.</p>
 </article>

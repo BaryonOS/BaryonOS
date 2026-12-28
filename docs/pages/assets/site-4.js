@@ -10,10 +10,29 @@ const root = document.documentElement,
   flip = (e) => e.setAttribute("aria-pressed", String(!pressed(e)));
 root.classList.add("js");
 
+// The page follows the system until a reader chooses otherwise. Keep the
+// original width conditions and leave each scene's current srcset alone.
+const themePicker = $("#site-theme");
+if (themePicker) {
+  const scheme = /\(prefers-color-scheme:\s*(dark|light)\)/i;
+  const themeSources = all("picture source[media]")
+    .filter(source => scheme.test(source.media))
+    .map(source => [source, source.media]);
+  themePicker.hidden = false;
+  themePicker.addEventListener("change", () => {
+    const theme = $('input:checked', themePicker).value;
+    root.dataset.theme = theme;
+    for (const [source, media] of themeSources) {
+      source.media = theme === "system" ? media :
+        media.replace(scheme, (_, mode) => mode.toLowerCase() === theme ? "(min-width: 0px)" : "(max-width: 0px)");
+    }
+  });
+}
+
 // Only carry named public destinations between equivalent translations.
 function languageSection() {
   const section = location.hash?.slice(1);
-  const shared = ["press", "website", "migration", "y2031", "y2036", "y2051", "horizons"];
+  const shared = ["press", "website", "migration", "y2031", "y2036", "y2051", "horizons", "graph", "budget", "daily", "permission", "story", "far", "calculator", "resume", "travel"];
   for (const link of all("#langs a[data-offer]")) link.hash = shared.includes(section) && $("#" + section) ? section : "";
 }
 languageSection();
@@ -354,4 +373,139 @@ if (frames) {
     event.preventDefault();
     showFrame(Math.round(frames.scrollLeft / frames.clientWidth) + (event.key === "ArrowRight" ? 1 : -1));
   });
+}
+
+const scenes = $(".scene-list");
+if (scenes) {
+  const figure = scenes.closest("figure");
+  const img = $("img", figure);
+  const buttons = all("button", scenes);
+  scenes.hidden = false;
+  function selectScene(button) {
+    const file = button.dataset.sceneFile;
+    const url = new URL("h16-" + file, img.src);
+    $("source", figure).srcset = url.href.replace("-licht.", "-donker.");
+    img.src = url.href;
+    $(".study-zoom", figure).href = url.href;
+    $(".description", figure).textContent = button.dataset.caption;
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
+  }
+  for (const b of buttons) b.addEventListener("click", () => selectScene(b));
+  let start;
+  img.addEventListener("touchstart", e => {
+    start = e.touches.length === 1 ? e.touches[0] : null;
+  }, { passive: true });
+  img.addEventListener("touchend", e => {
+    if (!start) return;
+    const end = e.changedTouches[0], dx = end.clientX - start.clientX;
+    if (Math.abs(dx) > Math.max(50, Math.abs(end.clientY - start.clientY) * 2)) {
+      const current = buttons.findIndex(b => b.getAttribute("aria-pressed") === "true");
+      const next = buttons[current - Math.sign(dx)];
+      if (next) selectScene(next);
+    }
+    start = null;
+  });
+}
+
+// Fictional documents only. No file handles, persistence or network requests.
+const choice = $("[data-choice]");
+if (choice) {
+  const card = choice.parentElement, table = $("[data-table]", card);
+  const [actions, files] = all(".row", choice);
+  const give = $("[data-give]", choice), again = $("[data-again]", choice);
+  const answer = $('[role="status"]', card);
+  const initial = table.textContent;
+  let delay;
+  function pause() {
+    clearTimeout(delay);
+    give.disabled = true;
+    delay = setTimeout(() => { give.disabled = false; }, 1000);
+  }
+  function finish(state) {
+    actions.hidden = true;
+    again.hidden = false;
+    answer.textContent = (state === "only" ? table.textContent + " · " : "") + answer.dataset[state];
+    again.focus();
+  }
+  choice.hidden = false;
+  pause();
+  give.addEventListener("click", () => finish("only"));
+  for (const b of all("[data-outcome]", choice)) b.addEventListener("click", () => finish(b.dataset.outcome));
+  $("[data-other]", choice).addEventListener("click", () => {
+    actions.hidden = true;
+    files.hidden = false;
+    $("button", files).focus();
+  });
+  for (const b of all("button", files)) b.addEventListener("click", () => {
+    table.textContent = b.textContent;
+    files.hidden = true;
+    actions.hidden = false;
+    pause();
+    $("[data-other]", choice).focus();
+  });
+  again.addEventListener("click", () => {
+    table.textContent = initial;
+    answer.textContent = "";
+    again.hidden = true;
+    actions.hidden = false;
+    pause();
+    $("[data-other]", choice).focus();
+  });
+}
+
+const reserve = $("#budget input");
+if (reserve) {
+  reserve.parentElement.hidden = false;
+  const euro = new Intl.NumberFormat(root.lang, {style: "currency", currency: "EUR"});
+  const total = () => { $("#budget output").textContent = euro.format(reserve.checked ? 1901.90 : 1729); };
+  reserve.addEventListener("change", total);
+  total();
+}
+
+const plot = $(".plot");
+if (plot) {
+  const slider = $("input", plot), dot = $("circle", plot), square = $("rect", plot);
+  const [meet, reset] = all("button", plot);
+  const number = new Intl.NumberFormat(root.lang, { maximumFractionDigits: 4 });
+  const point = x => {
+    const a = x * x - 2, b = x + 1;
+    dot.setAttribute("cx", x);
+    dot.setAttribute("cy", -a);
+    square.setAttribute("x", x - .13);
+    square.setAttribute("y", -b - .13);
+    $("output", plot).textContent = "x ≈ " + number.format(x) + " · ● x² − 2 ≈ " + number.format(a)
+      + " · ■ x + 1 ≈ " + number.format(b);
+  };
+  let side = -1;
+  meet.addEventListener("click", () => {
+    const x = (1 + side * Math.sqrt(13)) / 2;
+    slider.value = x;
+    point(x);
+    side *= -1;
+  });
+  reset.addEventListener("click", () => { side = -1; slider.value = 1; point(1); });
+  slider.addEventListener("input", () => point(slider.valueAsNumber));
+  plot.hidden = false;
+  point(slider.valueAsNumber);
+}
+
+const travel = $("[data-travel]");
+if (travel) {
+  const sources = all("input", travel), [show, skip] = all("button", travel);
+  const result = $('[role="status"]', travel), empty = result.textContent;
+  function clearSelection() {
+    show.disabled = !sources.some(input => input.checked);
+    result.textContent = empty;
+  }
+  for (const input of sources) input.addEventListener("change", clearSelection);
+  show.addEventListener("click", () => {
+    result.textContent = sources.filter(input => input.checked)
+      .map(input => input.parentElement.textContent.trim()).join(" · ");
+  });
+  skip.addEventListener("click", () => {
+    for (const input of sources) input.checked = false;
+    clearSelection();
+  });
+  clearSelection();
+  travel.hidden = false;
 }

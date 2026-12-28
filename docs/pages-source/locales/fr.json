@@ -88,8 +88,8 @@
       "status": "ai-verified"
     },
     "docs.description": {
-      "text": "Tout ce qui se trouve sur ce site, par question.",
-      "source": "ee0e8ed7",
+      "text": "Découvrez Baryon OS ou explorez son fonctionnement en détail.",
+      "source": "e10bba48",
       "status": "ai-verified"
     },
     "status.description": {
@@ -143,8 +143,8 @@
       "status": "ai-verified"
     },
     "topic.project.summary": {
-      "text": "Baryon OS est un nouveau système d’exploitation que nous construisons à partir de zéro. Vous ne pouvez pas encore l’installer.",
-      "source": "4747c082",
+      "text": "Quand vous changez de fournisseur de stockage, vous voulez emporter votre travail. Nous développons en Europe notre propre système en tenant compte de ce choix dès le départ.",
+      "source": "4368e842",
       "status": "ai-verified"
     },
     "topic.mission.title": {
@@ -173,8 +173,8 @@
       "status": "ai-verified"
     },
     "topic.independence.summary": {
-      "text": "Baryon OS doit continuer à fonctionner pour vous, quoi que décide une autre entreprise.",
-      "source": "40767d9f",
+      "text": "Quelle liberté de choix vous reste-t-il quand vous souhaitez changer de fournisseur ?",
+      "source": "1f8209e4",
       "status": "ai-verified"
     },
     "topic.fit.title": {
@@ -183,8 +183,8 @@
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "Pour l’instant, Baryon OS est un projet à suivre et auquel réfléchir avec nous, pas un outil de travail.",
-      "source": "3ad8aa8e",
+      "text": "Pensez aussi aux tâches qui ne reviennent qu’une fois par an. De quels appareils et applications avez-vous besoin ?",
+      "source": "3556abdd",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -193,8 +193,8 @@
       "status": "ai-verified"
     },
     "topic.capabilities.summary": {
-      "text": "Un jour, vous devriez pouvoir faire vos tâches quotidiennes avec Baryon OS, de la navigation sur le web aux photos. L’essentiel reste à créer.",
-      "source": "f7dba211",
+      "text": "Que faut-il d’abord faire fonctionner pour passer à l’étape suivante ?",
+      "source": "2de62ac2",
       "status": "ai-verified"
     },
     "topic.choices.title": {
@@ -203,8 +203,8 @@
       "status": "ai-verified"
     },
     "topic.choices.summary": {
-      "text": "Tout système fait des choix à votre place. Voici les nôtres, avec leurs raisons.",
-      "source": "80878413",
+      "text": "Quand est-il utile que le système vous propose un fichier et quand préférez-vous le chercher vous-même ?",
+      "source": "ec5da4a2",
       "status": "ai-verified"
     },
     "topic.functions.title": {
@@ -243,8 +243,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "Nous ne comptons un élément que lorsqu’il est terminé et qu’il existe une preuve.",
-      "source": "3d4324e0",
+      "text": "Quelles modifications figurent déjà dans le code et que reste-t-il à faire pour que vous puissiez en profiter ?",
+      "source": "47f8fbe2",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -253,8 +253,8 @@
       "status": "ai-verified"
     },
     "topic.faq.summary": {
-      "text": "Des réponses courtes aux questions que l’on pose en premier.",
-      "source": "8c8d5f10",
+      "text": "Que pouvez-vous déjà essayer et que reste-t-il à tester ?",
+      "source": "5adf0dfe",
       "status": "ai-verified"
     },
     "group.experience": {
@@ -268,8 +268,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Le bureau doit sembler familier : des fenêtres, une barre des tâches et vos fichiers là où vous les avez laissés.",
-      "source": "e61d1212",
+      "text": "Hier, vous aviez quatre documents ouverts. Comment retrouver les deux dont vous avez besoin aujourd’hui ?",
+      "source": "1200f307",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -278,8 +278,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "Chaque personne qui utilise l’ordinateur doit avoir son propre espace, réglé comme cela lui convient.",
-      "source": "9dd7c8f9",
+      "text": "Parfois, vous avez besoin de plus de contraste. D’autres fois, vous préférez simplement que l’image reste fixe.",
+      "source": "e78b99cc",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -288,8 +288,8 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Que peut voir une application ? L’objectif est que l’application puisse ouvrir le fichier que vous choisissez sans accéder au reste du dossier.",
-      "source": "57fa2e75",
+      "text": "Dans la version de test, le gestionnaire de fichiers peut transmettre un seul tableau au tableur. Le tableur n’a alors accès qu’à ce tableau.",
+      "source": "7560da68",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
@@ -308,8 +308,8 @@
       "status": "ai-verified"
     },
     "topic.haven.summary": {
-      "text": "Haven est le lieu que nous prévoyons pour obtenir des applications : sans publicité, et sans compte pour les applications gratuites.",
-      "source": "5c9de1da",
+      "text": "Imaginez que vous installiez une application. Quels fichiers devrait-elle pouvoir ouvrir ?",
+      "source": "f3470894",
       "status": "ai-verified"
     },
     "topic.storage.title": {
@@ -338,8 +338,8 @@
       "status": "ai-verified"
     },
     "topic.local-ai.summary": {
-      "text": "L’IA de Baryon OS doit aider sur votre propre appareil, seulement si vous le demandez et seulement avec ce que vous choisissez.",
-      "source": "18cf00e5",
+      "text": "Quand vous demandez un résumé, où le texte est-il traité ? Baryon OS prévoit de le traiter sur votre appareil.",
+      "source": "ba519f31",
       "status": "ai-verified"
     },
     "group.system": {
@@ -353,8 +353,8 @@
       "status": "ai-verified"
     },
     "topic.architecture.summary": {
-      "text": "Baryon OS se compose de petits éléments, chacun avec sa propre tâche. Voici comment ils s’assemblent.",
-      "source": "41621c07",
+      "text": "Suivez une demande de l’application pour voir à quel moment le noyau, au cœur de Baryon OS, doit contrôler l’accès.",
+      "source": "ca75a1a2",
       "status": "ai-verified"
     },
     "topic.security.title": {
@@ -363,8 +363,8 @@
       "status": "ai-verified"
     },
     "topic.security.summary": {
-      "text": "Chaque élément du système ne doit pouvoir faire que ce dont il a besoin.",
-      "source": "2ac1b6c7",
+      "text": "Une application tente d’ouvrir un document que vous n’avez pas sélectionné. Que devrait-il se passer ?",
+      "source": "e2730f1f",
       "status": "ai-verified"
     },
     "topic.recovery.title": {
@@ -373,8 +373,8 @@
       "status": "ai-verified"
     },
     "topic.recovery.summary": {
-      "text": "Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail.",
-      "source": "fed53819",
+      "text": "Que faire si la dernière version de votre travail ne s’ouvre plus ?",
+      "source": "ba2f5ee3",
       "status": "ai-verified"
     },
     "topic.packages.title": {
@@ -383,8 +383,8 @@
       "status": "ai-verified"
     },
     "topic.packages.summary": {
-      "text": "Avant d’utiliser une nouvelle application ou une mise à jour, le système doit vérifier d’où elle vient et si elle a été modifiée.",
-      "source": "833e4b12",
+      "text": "Une mise à jour peut corriger une erreur tout en perturbant une autre tâche. Comment le détecter à temps ?",
+      "source": "30510823",
       "status": "ai-verified"
     },
     "topic.autoference.title": {
@@ -393,8 +393,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Prévu pour Baryon OS. Autoference adapterait les réglages de votre ordinateur à votre activité du moment.",
-      "source": "78daeab3",
+      "text": "Quels réglages conviennent à votre modèle d’IA ? Que pouvez-vous explorer dans l’application autonome et que prévoit Baryon OS ?",
+      "source": "74659e84",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -418,8 +418,8 @@
       "status": "ai-verified"
     },
     "topic.try.summary": {
-      "text": "Il n’existe pas encore de version à installer chez vous. Les développeurs testent sur un ordinateur simulé par un logiciel.",
-      "source": "59c04d04",
+      "text": "Que faut-il pour tester Baryon OS dans une machine virtuelle sans l’installer sur le disque de votre ordinateur ?",
+      "source": "46810f22",
       "status": "ai-verified"
     },
     "topic.hardware.title": {
@@ -428,8 +428,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Baryon OS n’est pas encore prêt pour un vrai PC. Cette page explique ce qui doit d’abord se passer.",
-      "source": "3065a76d",
+      "text": "Deux ordinateurs de la même série peuvent avoir des cartes réseau différentes. Vérifiez quel composant a été testé et comment.",
+      "source": "a42cbc42",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Chaque test prouve quelque chose, mais jamais tout. Vous pouvez lire ici ce que chaque type de test nous apprend.",
-      "source": "cd428fef",
+      "text": "Une capture montre ce qui était à l’écran. Comment vérifier qu’on peut réellement accomplir une tâche ?",
+      "source": "030df092",
       "status": "ai-verified"
     },
     "group.project": {
@@ -453,8 +453,8 @@
       "status": "ai-verified"
     },
     "topic.workflow.summary": {
-      "text": "Nous modifions Baryon OS par petites étapes, et chaque étape est vérifiée avant d’être ajoutée.",
-      "source": "8b15b4f7",
+      "text": "Pouvez-vous reproduire une erreur ? Décrivez les étapes pour que d’autres puissent les suivre.",
+      "source": "039a580a",
       "status": "ai-verified"
     },
     "topic.repository.title": {
@@ -463,8 +463,8 @@
       "status": "ai-verified"
     },
     "topic.repository.summary": {
-      "text": "Tout le code source peut être lu. Cette page vous montre où trouver chaque chose.",
-      "source": "96b963c1",
+      "text": "Vous souhaitez vérifier une affirmation ? Commencez par le code de la version testée.",
+      "source": "1bda9e01",
       "status": "ai-verified"
     },
     "topic.sources.title": {
@@ -473,8 +473,8 @@
       "status": "ai-verified"
     },
     "topic.sources.summary": {
-      "text": "Ce que vous lisez sur ce site vient des documents du projet lui-même. Vous pouvez voir ici de quel document il s’agit.",
-      "source": "9e6fdff7",
+      "text": "Vérifiez toujours quelle version a été testée. Le code a pu changer depuis.",
+      "source": "abe9239f",
       "status": "ai-verified"
     },
     "topic.glossary.title": {
@@ -483,8 +483,8 @@
       "status": "ai-verified"
     },
     "topic.glossary.summary": {
-      "text": "Des mots difficiles, expliqués en langage courant.",
-      "source": "d45daaa8",
+      "text": "Retrouvez les définitions des termes employés à propos des tests et des droits d’accès.",
+      "source": "b47d25cd",
       "status": "ai-verified"
     },
     "nav.start": {
@@ -808,8 +808,8 @@
       "status": "ai-verified"
     },
     "search.heading": {
-      "text": "Que souhaitez-vous savoir ?",
-      "source": "66ddb373",
+      "text": "Que cherchez-vous ?",
+      "source": "e3ad92be",
       "status": "ai-verified"
     },
     "search.label": {
@@ -843,8 +843,8 @@
       "status": "ai-verified"
     },
     "search.description": {
-      "text": "Recherchez des fonctionnalités, des résultats de tests et des informations techniques sur le site de Baryon OS.",
-      "source": "98d737e0",
+      "text": "Recherchez un sujet ou un terme que vous avez rencontré sur ce site.",
+      "source": "dcb374aa",
       "status": "ai-verified"
     },
     "moved.title": {
@@ -3240,6 +3240,151 @@
     "study.group": {
       "text": "Test QEMU · Bureau et deux détails",
       "source": "5a445036",
+      "status": "ai-verified"
+    },
+    "theme.label": {
+      "text": "Thème du site",
+      "source": "d28e889f",
+      "status": "ai-verified"
+    },
+    "theme.system": {
+      "text": "Système",
+      "source": "6725e7bb",
+      "status": "ai-verified"
+    },
+    "theme.light": {
+      "text": "Clair",
+      "source": "dbcd5e7b",
+      "status": "ai-verified"
+    },
+    "theme.dark": {
+      "text": "Sombre",
+      "source": "60acc53f",
+      "status": "ai-verified"
+    },
+    "reading.fit": {
+      "text": "Baryon OS convient-il à votre travail ?",
+      "source": "4ca7c1bb",
+      "status": "ai-verified"
+    },
+    "reading.faq": {
+      "text": "Questions fréquentes",
+      "source": "e956a940",
+      "status": "ai-verified"
+    },
+    "reading.design": {
+      "text": "Quels documents rouvrir ?",
+      "source": "ac932f74",
+      "status": "ai-verified"
+    },
+    "reading.profiles": {
+      "text": "Accessibilité et profils",
+      "source": "ea0e6aa0",
+      "status": "ai-verified"
+    },
+    "reading.apps": {
+      "text": "Quel tableau l’application peut-elle lire ?",
+      "source": "6d5501b0",
+      "status": "ai-verified"
+    },
+    "reading.haven": {
+      "text": "Trouver et installer des applications avec Haven",
+      "source": "5f83a8d7",
+      "status": "ai-verified"
+    },
+    "reading.local-ai": {
+      "text": "L’IA locale sur votre ordinateur",
+      "source": "5768e93b",
+      "status": "ai-verified"
+    },
+    "reading.autoference": {
+      "text": "Autoference et Baryon OS",
+      "source": "018090b0",
+      "status": "ai-verified"
+    },
+    "reading.capabilities": {
+      "text": "Quelles fonctions sont prévues ?",
+      "source": "ca9a5460",
+      "status": "ai-verified"
+    },
+    "reading.try": {
+      "text": "Découvrir la version en développement",
+      "source": "cdd362de",
+      "status": "ai-verified"
+    },
+    "reading.hardware": {
+      "text": "Mon ordinateur portable pourra-t-il faire tourner Baryon OS ?",
+      "source": "cf6d3d7c",
+      "status": "ai-verified"
+    },
+    "reading.progress": {
+      "text": "Qu’est-ce qui a changé ?",
+      "source": "88d886da",
+      "status": "ai-verified"
+    },
+    "reading.architecture": {
+      "text": "Comment l’application obtient-elle le tableau ?",
+      "source": "b06666f0",
+      "status": "ai-verified"
+    },
+    "reading.security": {
+      "text": "De quoi Baryon OS doit-il vous protéger ?",
+      "source": "96c8ce9d",
+      "status": "ai-verified"
+    },
+    "reading.recovery": {
+      "text": "Récupération après une panne",
+      "source": "361cc63e",
+      "status": "ai-verified"
+    },
+    "reading.packages": {
+      "text": "Paquets et mises à jour",
+      "source": "cf3b85d3",
+      "status": "ai-verified"
+    },
+    "reading.testing": {
+      "text": "Comment les tests ont-ils été réalisés ?",
+      "source": "71bffc9a",
+      "status": "ai-verified"
+    },
+    "reading.repository": {
+      "text": "Où trouver le code source ?",
+      "source": "83ae169b",
+      "status": "ai-verified"
+    },
+    "reading.workflow": {
+      "text": "Contribuer au développement",
+      "source": "ea6151f2",
+      "status": "ai-verified"
+    },
+    "reading.project": {
+      "text": "Pourquoi un système d’exploitation européen ?",
+      "source": "d05c9f08",
+      "status": "ai-verified"
+    },
+    "reading.independence": {
+      "text": "L’indépendance numérique en Europe",
+      "source": "d711ad27",
+      "status": "ai-verified"
+    },
+    "reading.choices": {
+      "text": "Pourquoi ces choix de conception ?",
+      "source": "6338c4bb",
+      "status": "ai-verified"
+    },
+    "reading.index": {
+      "text": "Tous les sujets",
+      "source": "29366ff5",
+      "status": "ai-verified"
+    },
+    "reading.sources": {
+      "text": "Retour aux sources",
+      "source": "08d4365f",
+      "status": "ai-verified"
+    },
+    "reading.glossary": {
+      "text": "Que signifie ce terme ?",
+      "source": "326ef43e",
       "status": "ai-verified"
     }
   }
