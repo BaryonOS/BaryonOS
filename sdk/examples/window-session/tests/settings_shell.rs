@@ -849,6 +849,49 @@ fn both_search_fields_keep_long_queries_editable_at_either_edge() {
 }
 
 #[test]
+fn both_search_fields_insert_at_the_clicked_caret_position() {
+    use PhysicalKey::*;
+    for d in [DISPLAYS[1], DISPLAYS[3]] {
+        for page in [Page::Settings, Page::Search] {
+            let mut shell = enter(d);
+            if page == Page::Search {
+                shell.open(page);
+            }
+            let region = shell.settings().region;
+            for k in [Z, N, E, Left] {
+                key(&mut shell, d, k);
+            }
+            let field = controls(&shell, d)[0].bounds;
+            let after_n = render(&shell, d);
+            key(&mut shell, d, Left);
+            let after_z = render(&shell, d);
+            let at = after_z
+                .iter()
+                .zip(&after_n)
+                .enumerate()
+                .filter_map(|(i, (a, b))| {
+                    let (x, y) = (i as u32 % d.0, i as u32 / d.0);
+                    (a != b && field.contains(x as i32, y as i32)).then_some((x, y))
+                })
+                .min()
+                .expect("the caret must move inside the search field");
+            key(&mut shell, d, End);
+            for down in [true, false] {
+                assert_eq!(
+                    shell.mouse(at, down, down, d.0, d.1, d.2).command,
+                    Command::None
+                );
+            }
+            assert_eq!(key(&mut shell, d, O), Command::None);
+            assert_eq!(shell.query(), "zone", "{page:?} {d:?}");
+            assert_eq!(shell.page(), page);
+            assert_eq!(shell.focus(), 0);
+            assert_eq!(shell.settings().region, region);
+        }
+    }
+}
+
+#[test]
 fn settings_search_edits_at_the_visible_caret_without_changing_the_zone() {
     use PhysicalKey::*;
     let d = (1280, 720, 1);

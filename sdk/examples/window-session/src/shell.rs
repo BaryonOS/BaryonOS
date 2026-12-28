@@ -4229,20 +4229,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         let controls = self.controls(width, height, scale);
-        let hit = controls
-            .iter()
+        let control = controls
+            .into_iter()
             .flatten()
-            .position(|c| c.bounds.contains(x as i32, y as i32));
-        let action = hit
-            .and_then(|i| controls.into_iter().flatten().nth(i))
-            .map(|c| c.action)
-            .or_else(|| {
-                (self.page == Page::Search
-                    && search_close(self.panel(width, height, scale), scale)
-                        .contains(x as i32, y as i32))
-                .then_some(0)
-            });
+            .enumerate()
+            .find(|(_, c)| c.bounds.contains(x as i32, y as i32));
+        let hit = control.map(|(i, _)| i);
+        let action = control.map(|(_, c)| c.action).or_else(|| {
+            (self.page == Page::Search
+                && search_close(self.panel(width, height, scale), scale)
+                    .contains(x as i32, y as i32))
+            .then_some(0)
+        });
         if down {
+            if let Some((_, field)) = control.filter(|(i, _)| self.is_search_field(*i)) {
+                self.caret = self.query_hit(field.bounds, x as i32, scale);
+            }
             self.pressed = action;
             if self.page == Page::Settings {
                 self.settings.set_focus_visible(false);
@@ -4478,6 +4480,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Key::Left | Key::Right | Key::Up | Key::Down | Key::Tab | Key::Escape => {}
         }
         Command::None
+    }
+
+    fn query_hit(&self, bounds: Rect, x: i32, scale: u32) -> usize {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let (left, text, start) = if self.page == Page::Settings {
+            self.settings.query_run(
+                bounds,
+                scale,
+                self.query(),
+                (self.focus == 0).then_some(self.caret),
+            )
+        } else {
+            let (left, room) = input_area(bounds, self.wide(20) * scale, scale);
+            let (text, cursor) = visible_input(self.query(), self.caret, font, room);
+            (left + 2 * scale as i32, text, self.caret - cursor)
+        };
+        let mut advance = 0;
+        for (byte, ch) in text.char_indices() {
+            let width = font.advance_64(ch);
+            if (x - left) * 64 < (advance + width / 2) as i32 {
+                return start + byte;
+            }
+            advance += width;
+        }
+        start + text.len()
     }
 
     fn next_query_boundary(&self) -> usize {
@@ -4835,7 +4862,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // Between the insertion point and the edge of the row.
             let caret_y = (b.y + 12 * s, b.y + b.height as i32 - 12 * s);
             let sign = self.wide(20) * scale;
-            let text_x = b.x + 24 * s + sign as i32;
+            let (text_x, available) = input_area(b, sign, scale);
             let enabled = self.enabled(i);
             let primary = entry.is_some()
                 && enabled
@@ -4963,7 +4990,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if control.action == 34 {
                 continue;
             }
-            let available = b.width.saturating_sub(52 * scale + sign);
             if self.page == Page::Users {
                 entry_label(c, text_x, text_y, control.label, body, pal.text, available);
                 continue;
@@ -5489,6 +5515,13 @@ pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
         p.y + inset * s,
         44 * scale,
         44 * scale,
+    )
+}
+
+fn input_area(bounds: Rect, sign: u32, scale: u32) -> (i32, u32) {
+    (
+        bounds.x + (24 * scale + sign) as i32,
+        bounds.width.saturating_sub(52 * scale + sign),
     )
 }
 

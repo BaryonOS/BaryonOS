@@ -862,6 +862,34 @@ impl Settings {
     fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
         Font::new(size, weight, scale == 2).percent(self.text_percent)
     }
+    fn sign_size(&self) -> u32 {
+        18 * u32::from(self.text_percent.clamp(100, 200)) / 100
+    }
+
+    /// Left edge, visible text and its byte offset in the complete query.
+    pub(super) fn query_run<'a>(
+        &self,
+        bounds: Rect,
+        scale: u32,
+        query: &'a str,
+        caret: Option<usize>,
+    ) -> (i32, &'a str, usize) {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let x = bounds.x + ((18 + self.sign_size()) * scale) as i32;
+        let room = bounds.width.saturating_sub((26 + self.sign_size()) * scale);
+        let at = caret.unwrap_or(query.len());
+        let inset = if caret.is_some() {
+            3 * scale
+        } else if font.measure(query) > room {
+            font.measure("…")
+        } else {
+            0
+        };
+        let (text, cursor) =
+            crate::shell::visible_input(query, at, font, room.saturating_sub(inset));
+        let offset = if caret.is_none() { inset } else { 0 };
+        (x + offset as i32, text, at - cursor)
+    }
     fn frame(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
         let (width, height) = (area.width / scale, area.height / scale);
         let body = self.font(Size::Body, Weight::Regular, scale);
@@ -869,7 +897,7 @@ impl Settings {
         let small = self.font(Size::Small, Weight::Regular, scale);
         let title = self.font(Size::Title, Weight::Semibold, scale);
         let row = row_height(body, scale);
-        let sign = 18 * u32::from(self.text_percent.clamp(100, 200)) / 100;
+        let sign = self.sign_size();
         let back_height = row.max(32);
         let bar = back_height + 12;
         let search = row.max(36);
@@ -1567,18 +1595,14 @@ impl Settings {
             let y = b.y + (b.height as i32 - font.height() as i32) / 2;
             // SEM1 always has the whole text; only the painted one is shortened.
             if entry.target == Target::Search && !view.query.is_empty() {
+                let (left, text, start) = self.query_run(b, scale, view.query, caret);
+                if left > x {
+                    c.text(x, y, "…", font, k.text);
+                }
+                c.text(left, y, text, font, k.text);
                 if let Some(at) = caret {
-                    let (text, cursor) = crate::shell::visible_input(
-                        view.query,
-                        at,
-                        font,
-                        room.saturating_sub(3 * scale),
-                    );
-                    c.text(x, y, text, font, k.text);
-                    let cx = x + font.measure(&text[..cursor]) as i32;
+                    let cx = left + font.measure(&text[..at - start]) as i32;
                     c.line(cx, y, cx, y + font.height() as i32 - 1, scale, k.text);
-                } else {
-                    query_label(c, x, y, view.query, font, k.text, room);
                 }
             } else if font.measure(entry.label) <= room {
                 c.text(x, y, entry.label, font, k.text);
@@ -1653,22 +1677,6 @@ pub(crate) fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item
         text = text[end..].trim_start();
         Some(line).filter(|line| !line.is_empty())
     })
-}
-
-/// The end of what is typed stays visible, behind an ellipsis.
-fn query_label(c: &mut Canvas<'_>, x: i32, y: i32, query: &str, font: Font, ink: u32, room: u32) {
-    if font.measure(query) <= room {
-        c.text(x, y, query, font, ink);
-        return;
-    }
-    let dots = font.measure("…");
-    let start = query
-        .char_indices()
-        .map(|(at, _)| at)
-        .find(|&at| dots + font.measure(&query[at..]) <= room)
-        .unwrap_or(query.len());
-    c.text(x, y, "…", font, ink);
-    c.text(x + dots as i32, y, &query[start..], font, ink);
 }
 
 /// What the shell may show after one service exchange.
