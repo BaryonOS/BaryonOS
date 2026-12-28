@@ -27,7 +27,7 @@ class InstallDiskTests(unittest.TestCase):
     def check(self):
         return disk.check(self.path, self.store)
 
-    def refused(self, changes, reason):
+    def refused(self, changes, reason, check=None):
         """Apply {offset: bytes}, expect a refusal, and restore the disk."""
         with self.path.open("r+b") as file:
             old = {}
@@ -40,7 +40,7 @@ class InstallDiskTests(unittest.TestCase):
             try:
                 self.assertNotEqual(old, changes)
                 with self.assertRaisesRegex(ValueError, reason):
-                    self.check()
+                    (check or self.check)()
             finally:
                 for at, data in old.items():
                     file.seek(at)
@@ -90,6 +90,32 @@ class InstallDiskTests(unittest.TestCase):
         self.assertFalse(any(raw[1024 + 256:1024 + disk.TABLE * 512]))
         with self.assertRaisesRegex(ValueError, "not firmware, store and data"):
             disk.check(path, self.store)
+
+    def test_medium_metadata_with_matching_checksums(self):
+        self.path = self.path.with_name("metadata.img")
+        disk.write(self.path, b"store", b"", SIZE, medium=True)
+
+        def check():
+            disk.check_medium(self.path, SIZE)
+
+        with self.path.open("rb") as file:
+            file.seek(512 + 56)
+            disk_id = file.read(16)
+            file.seek(1024 + 16)
+            first_id = file.read(16)
+        for label, offset, data in (
+            ("same partition IDs", 128 + 16, first_id),
+            ("disk ID reused", 16, disk_id),
+            ("firmware attributes", 48, b"\x01"),
+            ("store attributes", 128 + 55, b"\x80"),
+            ("firmware label", 56, b"X"),
+            ("store label padding", 128 + 127, b"X"),
+        ):
+            with self.subTest(label=label):
+                def change(entries):
+                    entries[offset:offset + len(data)] = data
+                self.refused(self.table(change), "unexpected installation medium partition", check)
+        check()
 
     def test_medium_requires_space_for_the_backup_table_before_creation(self):
         path = self.path.with_name("short")
