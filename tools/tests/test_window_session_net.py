@@ -1639,6 +1639,23 @@ class MachineShape(unittest.TestCase):
 
 class StorageStartupHang(unittest.TestCase):
     """#2085: local startup is independent of the still-unpublished storage service."""
+    def test_display_memory_cli_admits_only_product_and_the_startup_hang_case(self):
+        roms = ['--bios-rom', 'bios.bin', '--vga-rom', 'vga.bin', '--inside', 'private']
+        for case in runner.CASES:
+            for memory in (2, 16):
+                with self.subTest(case=case, memory=memory), mock.patch.object(runner, 'run', return_value={'passed': True}) as run:
+                    args = ['--case', case, '--display-memory', str(memory), *roms]
+                    if case in (*runner.PRODUCT, 'storage-start-hang'):
+                        self.assertEqual(runner.main(args), 0)
+                        self.assertEqual(run.call_args.args[-1], memory)
+                        if case == 'storage-start-hang':
+                            self.assertEqual(run.call_args.args[0], 240)
+                    else:
+                        with mock.patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit) as stopped:
+                            runner.main(args)
+                        self.assertEqual(stopped.exception.code, 2)
+                        run.assert_not_called()
+
     @staticmethod
     def snapshot(started=1, state=1):
         fields = dict(INIT_PID=1, INITMASK=255, INIT_STARTED=started, STORAGE_STATE=state,

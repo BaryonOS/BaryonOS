@@ -1755,8 +1755,8 @@ def main(argv: list[str] | None = None) -> int:
         args.timeout = 900 if args.case == "product-link-sustained" else 240
         if args.case in TIMED_LINK:
             args.timeout += (TIMED_LINK[args.case] - 1) * PERIOD_S
-    if args.display_memory != 4 and args.case not in PRODUCT:
-        parser.error("--display-memory applies to the product cases only")
+    if args.display_memory != 4 and args.case not in (*PRODUCT, "storage-start-hang"):
+        parser.error("--display-memory applies to product cases and storage-start-hang only")
     if args.tpm != "none" and args.case in SETTINGS_RESTART:
         parser.error(f"{args.case} boots twice and takes no TPM")
     if args.inside:
