@@ -16,7 +16,10 @@ use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_surface_protocol::{self as surface, client::Session as Surface, Geometry, Rectangle};
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 const APP: u64 = 11;
 const COMP: u64 = 12;
 const SOURCE: u64 = 13;
@@ -583,7 +586,7 @@ fn app_with_input<I: Transport>(
     let geometry = surface.geometry().unwrap();
     App::new(input, surface, geometry, scale).unwrap()
 }
-fn finish(a: &mut App<Port, Port>) {
+fn finish(a: &mut App<impl Transport, Port>) {
     for _ in 0..geometry().tiles() + 1 {
         a.step().unwrap();
         if a.evidence().ready {
@@ -1222,9 +1225,8 @@ fn replacement_sessions(
     input_epoch: u64,
 ) -> (Input<Port>, Surface<Port>, Geometry) {
     let host = h.borrow();
-    let [p, s] = host.pairs;
-    let [comp, _, policy] = host.actors;
-    let surface_epoch = host.surface_epoch;
+    let p = host.pairs[0];
+    let policy = host.actors[2];
     drop(host);
     let input = Input::new(
         Port(h.clone(), 0),
@@ -1240,6 +1242,15 @@ fn replacement_sessions(
         8,
     )
     .unwrap();
+    let (surface, geometry) = replacement_surface(h);
+    (input, surface, geometry)
+}
+fn replacement_surface(h: &Rc<RefCell<Host>>) -> (Surface<Port>, Geometry) {
+    let host = h.borrow();
+    let s = host.pairs[1];
+    let comp = host.actors[0];
+    let surface_epoch = host.surface_epoch;
+    drop(host);
     let mut surface = Surface::new(
         Port(h.clone(), 1),
         comp,
@@ -1250,7 +1261,7 @@ fn replacement_sessions(
     )
     .unwrap();
     let geometry = surface.geometry().unwrap();
-    (input, surface, geometry)
+    (surface, geometry)
 }
 fn computed_work(h: &Rc<RefCell<Host>>, a: &mut App<Port, Port>) {
     finish(a);
@@ -2040,28 +2051,45 @@ fn short_windows_keep_the_result_clear_of_the_keys_and_notice() {
 
 // The standalone input service has no PeekLook. Supply one window event per
 // step while exercising the normal input client, acknowledgement and SUR1.
-#[test]
-fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
+fn window_input(
+    h: &Rc<RefCell<Host>>,
+    next: Rc<RefCell<Option<(input::Event, u16)>>>,
+    focus: Option<Rc<Cell<bool>>>,
+) -> Input<impl Transport> {
     use input::Event;
     struct LookPort {
         next: Rc<RefCell<Option<(Event, u16)>>>,
         request: Option<Request>,
         seq: u64,
+        focus: Option<Rc<Cell<bool>>>,
+        epoch: u64,
     }
     impl Transport for LookPort {
         fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
             let m = Message::decode(message.as_bytes()).unwrap();
-            self.request = Some(Request::decode_window(&m.data[..m.len as usize], IE).unwrap());
+            self.request =
+                Some(Request::decode_window(&m.data[..m.len as usize], self.epoch).unwrap());
             Ok(())
         }
         fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
             let request = self.request.take().unwrap();
             let offer = self.next.borrow();
+            let peek = if self.focus.is_some() {
+                Operation::PeekLookFocus
+            } else {
+                Operation::PeekLook
+            };
             let mut payload = match (request.operation, *offer) {
-                (Operation::PeekLook, Some((event, _))) => {
+                (op, Some((event, _))) if op == peek => {
                     iw::response(request, 101, Some((self.seq, 1, event)))
                 }
-                (Operation::PeekLook, None) => iw::response(request, 101, None),
+                (op, None) if op == peek => {
+                    let mut empty = iw::response(request, 101, None);
+                    if let Some(focus) = &self.focus {
+                        empty[40] = u8::from(focus.get());
+                    }
+                    empty
+                }
                 (Operation::Ack, Some(_)) => {
                     assert_eq!(request.arg0, self.seq);
                     drop(offer);
@@ -2094,18 +2122,19 @@ fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
             Ok(())
         }
     }
-    let h = Host::new();
-    h.borrow_mut().surface.enable_cursor();
-    let next = Rc::new(RefCell::new(None));
+    let epoch = h.borrow().input_epoch;
+    let reports_focus = focus.is_some();
     let p = h.borrow().pairs[0];
     let input = Input::new(
         LookPort {
-            next: next.clone(),
+            next,
+            focus,
+            epoch,
             request: None,
             seq: 1,
         },
         Binding {
-            epoch: IE,
+            epoch,
             service_pid: POLICY,
             client_id: 101,
             width: 800,
@@ -2115,8 +2144,21 @@ fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
         },
         8,
     )
-    .unwrap()
-    .with_window_look();
+    .unwrap();
+    if reports_focus {
+        input.with_window_look_focus()
+    } else {
+        input.with_window_look()
+    }
+}
+
+#[test]
+fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
+    use input::Event;
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let next = Rc::new(RefCell::new(None));
+    let input = window_input(&h, next.clone(), None);
     let mut a = app_with_input(&h, 1, input);
     a.enable_cursor().unwrap();
     let mut step = |event, percent| {
@@ -2261,4 +2303,135 @@ fn wide_panel_shares_input_with_the_keypad_but_confirmation_is_modal() {
     let value = layout.history_action(a.model(), 0);
     click(&mut a, value);
     assert_eq!(a.model().expression(), "211");
+}
+
+#[test]
+fn settings_returns_visual_focus_without_a_key_or_repeated_frame() {
+    use input::{CancelReason, Event};
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    let h = Host::new();
+    let next = Rc::new(RefCell::new(None));
+    let focus = Rc::new(Cell::new(true));
+    let bind = || window_input(&h, next.clone(), Some(focus.clone()));
+    let mut a = app_with_input(&h, 1, bind());
+    let press = |key, left_shift| {
+        Event::Key(KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_shift,
+                ..Default::default()
+            },
+        })
+    };
+    for event in [
+        press(PhysicalKey::Digit1, false),
+        press(PhysicalKey::Digit2, false),
+        press(PhysicalKey::Left, true),
+    ] {
+        next.replace(Some((event, 100)));
+        finish(&mut a);
+    }
+    assert_eq!(a.model().clipboard_selection(), "2");
+    focus.set(false);
+    finish(&mut a);
+    assert!(!a.model().active());
+    focus.set(true);
+    finish(&mut a);
+    assert!(a.model().active());
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(
+        a.model().clipboard_selection(),
+        "",
+        "visual focus alone cannot authorize a copy"
+    );
+    for _ in 0..2 {
+        next.replace(Some((press(PhysicalKey::Tab, true), 100)));
+        finish(&mut a);
+    }
+    assert_eq!(a.model().focus(), 21); // History
+    assert_eq!(a.model().selection(), 1..2);
+    let highlighted = h.borrow().framebuffer.clone();
+    focus.set(false);
+    next.replace(Some((Event::Cancel(CancelReason::FocusLost), 100)));
+    finish(&mut a);
+    assert!(!a.model().active());
+    assert!(h.borrow().framebuffer != highlighted);
+    let hidden = a.evidence();
+    finish(&mut a);
+    assert_eq!(a.evidence(), hidden);
+    focus.set(true);
+    finish(&mut a);
+    assert!(a.model().active());
+    assert_eq!(a.model().focus(), 21);
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(a.model().expression(), "12");
+    assert_eq!(a.evidence().input_acks, hidden.input_acks);
+    assert_eq!(a.evidence().keys, hidden.keys);
+    assert!(h.borrow().framebuffer == highlighted);
+    let restored = a.evidence();
+    finish(&mut a);
+    assert_eq!(a.evidence(), restored);
+
+    assert!(a.release_presentation());
+    h.borrow_mut().resize(480, 400);
+    let (surface, geometry) = replacement_surface(&h);
+    a.rebind_presentation(bind(), surface, geometry).unwrap();
+    focus.set(false);
+    finish(&mut a);
+    assert!(!a.model().active());
+    focus.set(true);
+    finish(&mut a);
+    assert!(a.model().active());
+    assert_eq!(a.model().focus(), 21);
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(a.evidence().input_acks, hidden.input_acks);
+}
+
+#[test]
+fn cancel_dismisses_pending_clear_before_tab_with_or_without_a_focus_poll() {
+    use input::{CancelReason, Event};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey::*};
+    for poll_first in [false, true] {
+        let h = Host::new();
+        let next = Rc::new(RefCell::new(None));
+        let focus = Rc::new(Cell::new(true));
+        let input = window_input(&h, next.clone(), Some(focus.clone()));
+        let mut a = app_with_input(&h, 1, input);
+        let press = |key| {
+            Event::Key(KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            })
+        };
+        // Open History, choose Clear, then move from Close to the destructive row.
+        for key in [Digit1, Equal, H, Tab, Enter, Tab] {
+            next.replace(Some((press(key), 100)));
+            finish(&mut a);
+        }
+        assert!(a.model().clearing_history());
+        assert_eq!(a.model().history_focus(), Some(0));
+        focus.set(false);
+        next.replace(Some((Event::Cancel(CancelReason::FocusLost), 100)));
+        finish(&mut a);
+        assert!(!a.model().clearing_history());
+        assert_eq!(a.model().history_focus(), None);
+        assert!(!a.model().active());
+        let lost = a.evidence();
+        focus.set(true);
+        if poll_first {
+            finish(&mut a);
+            assert!(a.model().active());
+            assert_eq!(a.evidence().input_acks, lost.input_acks);
+        }
+        next.replace(Some((press(Tab), 100)));
+        finish(&mut a);
+        assert!(a.model().active());
+        assert_eq!(a.model().focus(), 5);
+        assert_eq!(a.model().history_focus(), None);
+        assert_eq!(a.model().recent_count(), 1);
+        assert_eq!(a.model().expression(), "1");
+        assert_eq!(a.evidence().input_acks, lost.input_acks + 1);
+    }
 }

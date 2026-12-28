@@ -121,6 +121,7 @@ pub struct Model {
     notice: Notice,
     focus: usize,
     active: bool,
+    input_active: bool,
     hover: Option<usize>,
     pressed: Option<usize>,
     generation: u64,
@@ -384,6 +385,7 @@ impl Model {
             notice: Notice::None,
             focus: 0,
             active,
+            input_active: active,
             hover: None,
             pressed: None,
             generation: 1,
@@ -433,7 +435,7 @@ impl Model {
         if self.history_focus.is_some() {
             return "";
         }
-        if self.active && self.result_selected && self.current && self.answer.is_some() {
+        if self.input_active && self.result_selected && self.current && self.answer.is_some() {
             core::str::from_utf8(&self.result_bytes[..self.result_length])
                 .expect("formatted calculator result is ASCII")
         } else {
@@ -442,7 +444,7 @@ impl Model {
     }
     fn clipboard_editable(&self) -> bool {
         !self.exhausted
-            && self.active
+            && self.input_active
             && self.focus == 0
             && !self.result_selected
             && self.history_focus.is_none()
@@ -1445,18 +1447,20 @@ impl Model {
             self.result_selected = false;
             self.changed();
         }
-        if self.active {
-            self.active = false;
+        self.show_focus(false);
+    }
+    /// An empty poll only updates the focus ring and caret. It cannot grant
+    /// clipboard access, acknowledge input, cancel a gesture or move a selection.
+    pub(crate) fn show_focus(&mut self, visible: bool) {
+        self.input_active &= visible;
+        if self.active != visible {
+            self.active = visible;
             self.changed();
         }
     }
-    /// Called only after the typed client authenticates a fresh non-cancel
-    /// offer. Empty PEEK is not evidence that this window has input focus.
     pub fn focus_gained(&mut self) {
-        if !self.active {
-            self.active = true;
-            self.changed();
-        }
+        self.input_active = true;
+        self.show_focus(true);
     }
     pub fn input_lost(&mut self) {
         self.cancel_focus();
