@@ -24,6 +24,7 @@ import json
 import shutil
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from common import environment, save_json, source_hash, tpm_args
@@ -36,6 +37,7 @@ import run_installer_service as service
 import run_tpm
 import run_product_boot as rpb
 import run_signed_desktop as desktop
+import tpm_seed
 import volume_disk
 
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
@@ -367,6 +369,19 @@ def recovery_slot(serial: bytes) -> int:
     raise ValueError("the installed recovery image did not replace the damaged release")
 
 
+@contextmanager
+def unchanged_registration(directory: Path, state: Path, env: dict):
+    """Compare Baryon OS variable histories and observable persistent TPM state, not volatile PCRs."""
+    firmware = service.medium.records(directory)
+    swtpm = run_tpm.swtpm(env)
+    facts = tpm_seed.snapshot(*swtpm, state)
+    yield
+    if service.medium.records(directory) != firmware:
+        raise ValueError("recovery changed firmware registration records")
+    if tpm_seed.snapshot(*swtpm, state) != facts:
+        raise ValueError("recovery changed persistent TPM state")
+
+
 def check_recovery(one: service.Bench, layout: dict) -> int:
     """Fault a disposable clone, retaining the installed firmware and TPM identity."""
     directory = one.directory / "recovery"
@@ -380,7 +395,8 @@ def check_recovery(one: service.Bench, layout: dict) -> int:
     shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
     devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
                *service.target_device(one.transport, False), *tpm_args(state / one.control, directory)]
-    with run_tpm.backend({}, state, base_env=one.env), layouts.started(
+    with unchanged_registration(directory, state, one.env), \
+            run_tpm.backend({}, state, base_env=one.env), layouts.started(
             directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
         machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
                       or (desktop.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))

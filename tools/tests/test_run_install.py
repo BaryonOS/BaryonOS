@@ -47,6 +47,16 @@ class RecoveryTests(unittest.TestCase):
                 + f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:3\n".encode()
                 + b"BOOT:SIGNED:OK\nBOOT:EBS_OK\nKERNEL:ENTRY\n")
 
+    def test_recovery_rejects_rewritten_firmware_history_and_changed_tpm_state(self):
+        for firmware, tpm in (([[], [], [1, 1]], {"floor": 3}), ([[], [], [1]], {"floor": 4})):
+            with self.subTest(firmware=firmware, tpm=tpm), \
+                    unittest.mock.patch.object(ri.service.medium, "records", side_effect=[[[], [], [1]], firmware]), \
+                    unittest.mock.patch.object(ri.run_tpm, "swtpm", return_value=("swtpm", {})), \
+                    unittest.mock.patch.object(ri.tpm_seed, "snapshot", side_effect=[{"floor": 3}, tpm]), \
+                    self.assertRaises(ValueError):
+                with ri.unchanged_registration(Path("guest"), Path("tpm"), {}):
+                    pass
+
     def test_installed_recovery_requires_one_signed_handover_and_a_running_desktop(self):
         for slot in (0, 1):
             raw = self.trace(slot)
