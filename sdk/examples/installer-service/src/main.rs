@@ -19,6 +19,8 @@ use nieuw_os_sdk_runtime::{
 
 const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
+/// Kernel bootstrap hint for target reads only; zero and unknown values retain 4 KiB.
+const READ_LIMIT: u64 = 464;
 const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
 const SEND: u64 = 72;
@@ -128,6 +130,13 @@ impl ReadOnlyTarget for Disk {
     fn binding(&self) -> Option<(DiskIdentity, u64)> {
         let drive = describe(self.0)?;
         Some((drive.identity?, drive.sectors))
+    }
+    fn read_limit(&self) -> usize {
+        if support::word(READ_LIMIT) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64 {
+            nieuw_os_sdk_runtime::block::READ_RUN_MAX
+        } else {
+            nieuw_os_sdk_runtime::block::RUN_MAX
+        }
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         read(self.0, first, out)
