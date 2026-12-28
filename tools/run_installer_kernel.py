@@ -340,6 +340,7 @@ def change_byte(path: Path, sector: int) -> None:
 
 def inbox_store(name: str) -> bytearray:
     store = bytearray((rpb.OUT / "store.img").read_bytes())
+    rpb.place(store, "recovery-inbox", "r2")
     if name != "no-release":
         rpb.place(store, "inbox", "i2")
     if name == "damaged-release":
@@ -362,6 +363,7 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
     with memoryview(store) as data:
         digest.update(data[:disk.SECTOR])
         digest.update(data[disk.INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR])
+        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_0_MANIFEST * disk.SECTOR])
         digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + 1) * disk.SECTOR])
     # Reuse the TEST signer without overwriting any of the desktop release files.
     with TemporaryDirectory(dir=rpb.OUT) as directory:

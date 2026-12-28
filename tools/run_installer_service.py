@@ -3,8 +3,8 @@
 
 A new computer starts from a signed installation medium beside one other disk. The keys choose
 that disk, agree and shut down. An empty disk must afterwards hold exactly the installed layout and the
-token. The computer must then start from that disk alone, and only the token and the
-data partition may change. A disk that never started is offered again. A disk that
+token. The computer must then start from that disk alone; the loader installs the exact
+recovery inbox in slot 0, and only the token and data partition may otherwise change. A disk that
 is in use, has content somewhere, or is too small must keep every byte, and so must every disk of
 a computer without a token. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
@@ -13,6 +13,7 @@ The NVMe test also saves a note and reopens it after shutdown before trying the 
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import re
 import select
@@ -470,23 +471,45 @@ def moments(requests: list) -> list[tuple[int, int]]:
 
 
 def first_starts(one: Bench, layout: dict) -> None:
-    """Two starts of the installed disk alone. The first erases the sector of the token and nothing else."""
+    """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
     if not layout["token"]:
         raise ValueError("the installed disk has no token")
     token = layout["store"][0] + install_disk.INBOX_MANIFEST
+    disk = rpb.disk
+    base = layout["store"][0]
+    count = disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS
+    recovery = base + disk.RECOVERY_0_MANIFEST
+    with one.target.open("rb") as file:
+        expected = install_disk._read(file, base + disk.RECOVERY_INBOX_MANIFEST, count)
+        release = disk.parse_manifest(install_disk._read(file, base + disk.SLOT_A_MANIFEST,
+                                                       disk.MANIFEST_SECTORS)[:disk.MANIFEST_LEN])
+        previous = install_disk._read(file, recovery, count)
+    manifest = disk.parse_manifest(expected[:disk.MANIFEST_LEN], disk.TARGET_RECOVERY)
+    if not manifest or not release or manifest["version"] < release["version"]:
+        raise ValueError("missing or outdated installed recovery inbox")
+    image = disk.MANIFEST_SECTORS * disk.SECTOR
+    end = image + manifest["image_length"]
+    if (end > len(expected) or any(expected[disk.MANIFEST_LEN:image]) or any(expected[end:])
+            or hashlib.sha256(memoryview(expected)[image:end]).hexdigest() != manifest["image_sha256"]):
+        raise ValueError("invalid installed recovery image or padding")
+    if any(previous) and previous != expected:
+        raise ValueError("the initial recovery slot differs from the inbox")
 
     def checked():
         with one.target.open("rb") as disk:
             sector = install_disk._read(disk, token)
-        return sector != bytes(install_disk.SECTOR), layouts.outside(one.target, (token, 1), layout["data"])
+        return sector != bytes(install_disk.SECTOR), layouts.outside(
+            one.target, (token, 1), (recovery, count), layout["data"])
 
     # A failed flush can leave the preceding zero write visible on retry.
     erase, wanted = checked()
     for name in ("disk", "disk-again"):
         one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
         erase = False
-        if checked() != (False, wanted):
-            raise ValueError(f"{name}: the token remains or other bytes outside the data partition changed")
+        with one.target.open("rb") as file:
+            installed = install_disk._read(file, recovery, count)
+        if installed != expected or checked() != (False, wanted):
+            raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
 
 
 def cold_edits(one: Bench, layout: dict) -> list[dict]:
@@ -520,6 +543,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i2")
+    rpb.place(store, "recovery-inbox", "r2")
     store = bytes(store)
 
     first = bench("empty")

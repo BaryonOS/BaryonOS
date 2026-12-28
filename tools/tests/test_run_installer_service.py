@@ -143,29 +143,50 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
-    def test_both_starts_check_the_whole_token_and_both_sides_of_the_data(self):
-        layout = dict(token=True, store=(1, 3), data=(5, 2))
+    def test_both_starts_check_recovery_token_and_both_sides_of_the_data(self):
+        disk = runner.rpb.disk
+        layout = dict(token=True, store=(1, 45), data=(50, 2))
+        image = b"elf"
+        manifest = bytearray(disk.MANIFEST_LEN)
+        manifest[:8] = disk.MANIFEST_MAGIC
+        struct.pack_into("<IIIQQ", manifest, 8, 1, 2, len(image), 2, 0)
+        manifest[36:68] = runner.hashlib.sha256(image).digest()
+        expected = bytes(manifest).ljust(7 * 512, b"\0") + image.ljust(2 * 512, b"\0")
         with tempfile.TemporaryDirectory() as folder, \
-                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 1), \
+                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
+                unittest.mock.patch.object(disk, "IMAGE_CAPACITY_SECTORS", 2), \
+                unittest.mock.patch.object(disk, "RECOVERY_INBOX_MANIFEST", 15), \
+                unittest.mock.patch.object(disk, "RECOVERY_0_MANIFEST", 30), \
                 unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
-            def starts(change=None, on="disk", token=True):
-                path.write_bytes(bytes(1024) + bytes([token]) + bytes(8 * 512 - 1025))
+            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True):
+                content = bytearray(60 * 512)
+                content[13 * 512] = token
+                release = bytearray(manifest)
+                struct.pack_into("<I", release, 12, 1)
+                content[2 * 512:2 * 512 + len(release)] = release
+                content[16 * 512:25 * 512] = expected if source is None else source
+                if preseed:
+                    content[31 * 512:40 * 512] = expected
+                path.write_bytes(content)
                 seen = []
 
                 def boot(name, check, *, with_medium):
                     self.assertFalse(with_medium)
                     seen.append(check.keywords["erase"])
-                    with path.open("r+b") as disk:
-                        disk.seek(1024)
-                        disk.write(bytes(512))
-                        disk.seek(5 * 512)
-                        disk.write(b"data")
+                    with path.open("r+b") as file:
+                        file.seek(13 * 512)
+                        file.write(bytes(512))
+                        file.seek(50 * 512)
+                        file.write(b"data")
+                        if name == "disk" and install:
+                            file.seek(31 * 512)
+                            file.write(expected)
                         if change is not None and name == on:
-                            disk.seek(change)
-                            disk.write(b"x")
+                            file.seek(change)
+                            file.write(b"x")
 
                 one.start.side_effect = boot
                 runner.first_starts(one, layout)
@@ -173,10 +194,32 @@ class InstalledDisk(unittest.TestCase):
 
             starts()
             starts(token=False)
+            starts(preseed=True)
             for name in ("disk", "disk-again"):
-                for position in (1023, 1535, 1536, 7 * 512):
+                for position in (13 * 512 - 1, 14 * 512 - 1, 14 * 512, 16 * 512,
+                                 31 * 512, 38 * 512, 40 * 512 - 1, 40 * 512, 52 * 512):
                     with self.subTest(name=name, position=position), self.assertRaises(ValueError):
                         starts(position, name)
+            with self.assertRaises(ValueError):
+                starts(install=False)
+            for at in (12, 20, disk.MANIFEST_LEN, 7 * 512, len(expected) - 1):
+                changed = bytearray(expected)
+                changed[at] ^= 1
+                with self.subTest(source=at), self.assertRaises(ValueError):
+                    starts(source=changed)
+            for name in ("absent", "outdated", "wrong-role", "oversized"):
+                changed = bytearray(expected)
+                if name == "absent":
+                    changed[:] = bytes(len(changed))
+                elif name == "outdated":
+                    struct.pack_into("<Q", changed, 20, 1)
+                else:
+                    struct.pack_into("<I", changed, 12 if name == "wrong-role" else 16,
+                                     1 if name == "wrong-role" else 2 * 512 + 1)
+                one.start.reset_mock()
+                with self.subTest(source=name), self.assertRaises(ValueError):
+                    starts(source=changed)
+                one.start.assert_not_called()
 
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):
