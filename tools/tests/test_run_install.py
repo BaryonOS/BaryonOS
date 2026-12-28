@@ -14,6 +14,71 @@ import install_order
 import run_install as ri
 
 
+class FinalWriteTests(unittest.TestCase):
+    def test_write_during_stop_is_counted_even_if_the_bytes_did_not_change(self):
+        machine = unittest.mock.Mock()
+        counters = dict.fromkeys(ri.COUNTERS, 0)
+        def command(name):
+            if name == "stop":
+                counters["wr_operations"] += 1
+            if name == "query-status":
+                return {"status": "paused"}
+            if name == "query-blockstats":
+                return [{"device": "target", "stats": counters.copy()}]
+            return None
+
+        machine.control.command.side_effect = command
+        self.assertEqual(ri.final_writes(machine, [("target",)]), ["target"])
+        self.assertEqual(machine.control.command.call_args_list, [
+            unittest.mock.call(name) for name in ("stop", "query-status", "query-blockstats", "quit")])
+        machine.process.wait.assert_called_once()
+
+    def test_running_guest_cannot_supply_final_counters(self):
+        machine = unittest.mock.Mock()
+        machine.control.command.side_effect = [None, {"status": "running"}]
+        with self.assertRaises(ValueError):
+            ri.final_writes(machine, [("target",)])
+
+
+class RecoveryTests(unittest.TestCase):
+    def trace(self, slot):
+        return (b"BOOT:SLOT:A:REJECTED:DIGEST\nBOOT:SLOT:B:REJECTED:FORMAT\n"
+                + f"BOOT:RECOVERY:{1-slot}:REJECTED:FORMAT\n".encode()
+                + b"BOOT:FLOOR:3\nBOOT:MODE:KNOWN_GOOD\nBOOT:FAIL:NO_VALID_SLOT\n"
+                + f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:3\n".encode()
+                + b"BOOT:SIGNED:OK\nBOOT:EBS_OK\nKERNEL:ENTRY\n")
+
+    def test_recovery_rejects_rewritten_firmware_history_and_changed_tpm_state(self):
+        for firmware, tpm in (([[], [], [1, 1]], {"floor": 3}), ([[], [], [1]], {"floor": 4})):
+            with self.subTest(firmware=firmware, tpm=tpm), \
+                    unittest.mock.patch.object(ri.service.medium, "records", side_effect=[[[], [], [1]], firmware]), \
+                    unittest.mock.patch.object(ri.run_tpm, "swtpm", return_value=("swtpm", {})), \
+                    unittest.mock.patch.object(ri.tpm_seed, "snapshot", side_effect=[{"floor": 3}, tpm]), \
+                    self.assertRaises(ValueError):
+                with ri.unchanged_registration(Path("guest"), Path("tpm"), {}):
+                    pass
+
+    def test_installed_recovery_requires_one_signed_handover_and_a_running_desktop(self):
+        for slot in (0, 1):
+            raw = self.trace(slot)
+            with unittest.mock.patch.object(ri.desktop.net, "evaluate_product", return_value=(True, None)) as check:
+                self.assertEqual(ri.recovery_slot(raw), slot)
+                self.assertEqual(check.call_args.kwargs["tpm_option"], "swtpm-crb")
+            with self.assertRaises(ValueError):
+                ri.recovery_slot(raw)
+
+    def test_refuse_missing_or_ambiguous_installed_recovery(self):
+        raw = self.trace(0)
+        for bad in (raw.replace(b"MODE:RECOVERY:SLOT:0:VERSION:3", b"RECOVERY:REQUIRED"),
+                    raw.replace(b"VERSION:3", b"VERSION:2"), raw.replace(b"FLOOR:3", b"FLOOR:2"),
+                    raw.replace(b"SLOT:A:REJECTED:DIGEST", b"SLOT:A:REJECTED:FORMAT"),
+                    raw.replace(b"BOOT:SIGNED:OK\n", b""), raw + b"BOOT:SIGNED:OK\n",
+                    raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b"") + b"BOOT:FAIL:NO_VALID_SLOT\n"):
+            with self.subTest(bad=bad), unittest.mock.patch.object(
+                    ri.desktop.net, "evaluate_product", return_value=(True, None)), self.assertRaises(ValueError):
+                ri.recovery_slot(bad)
+
+
 class DiskTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -201,7 +266,7 @@ class MediumTests(unittest.TestCase):
             loader = root / "esp-desktop/EFI/BOOT/BOOTX64.EFI"
             loader.parent.mkdir(parents=True)
             loader.write_bytes(b"loader")
-            for name in ("d1.elf", "d3.elf"):
+            for name in ("d1.elf", "d3.elf", "d4.elf"):
                 (root / name).write_bytes(b"release")
             manifest = dict(source_sha256="source", kernel_feature=ri.desktop.FEATURE,
                             kernel=dict(sha256=ri.digest(root / "d1.elf")),
@@ -210,32 +275,36 @@ class MediumTests(unittest.TestCase):
             path.parent.mkdir()
             path.write_text(json.dumps(manifest))
             ri.require_release("source")
+            (root / "d4.elf").write_bytes(b"untested")
+            with self.assertRaises(ValueError):
+                ri.require_release("source")
+            (root / "d4.elf").write_bytes(b"release")
             with self.assertRaises(ValueError):
                 ri.require_release("old")
             loader.write_bytes(b"other loader")
             with self.assertRaises(ValueError):
                 ri.require_release("source")
             loader.write_bytes(b"loader")
-            for name in ("d1.elf", "d3.elf"):
+            for name in ("d1.elf", "d3.elf", "d4.elf"):
                 (root / name).write_bytes(b"other kernel")
             with self.assertRaises(ValueError):
                 ri.require_release("source")
 
-    def test_only_the_release_moves_from_inbox_to_slot_a(self):
-        slots = {"A": 0, "inbox": 1, "recovery-0": 2}
+    def test_recovery_stays_in_its_inbox_until_the_loader_starts(self):
+        slots = {"A": 0, "inbox": 1, "recovery-0": 2, "recovery-inbox": 3}
 
         def place(store, region, name):
-            store[slots[region]] = {"d3": 1, "s3": 2}[name]
+            store[slots[region]] = {"d3": 1, "s3": 2, "d4": 4}[name]
 
         def sign(env, store, image, version):
-            self.assertEqual((env, bytes(store), image, version), ({}, bytes([0, 1, 2]), b"efi", 3))
+            self.assertEqual((env, bytes(store), image, version), ({}, bytes([0, 1, 2, 4]), b"efi", 3))
             store[0] = 3
 
         with unittest.mock.patch.object(ri.rpb, "place", side_effect=place), \
                 unittest.mock.patch.object(ri.service.medium, "sign_copy", side_effect=sign):
-            medium, installed = ri.stores({}, bytes(3), b"efi")
-        self.assertEqual(medium, bytes([3, 1, 2]))
-        self.assertEqual(installed, bytes([1, 0, 0]))
+            medium, installed = ri.stores({}, bytes(4), b"efi")
+        self.assertEqual(medium, bytes([3, 1, 2, 4]))
+        self.assertEqual(installed, bytes([1, 0, 0, 4]))
 
 
 class MarkTests(unittest.TestCase):

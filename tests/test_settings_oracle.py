@@ -135,8 +135,27 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.decode_record(record(1, zone(1), None, schema=7)), ("bad",))
         self.assertEqual(rs.decode_record(record(1, A1, zone(1), schema=7)), ("bad",))
 
+    def test_motion_none_and_undo_require_schema_9(self):
+        off = settings(1, 0x81 | (5 << 1), 125)
+        reduced = settings(1, 1, 125)
+        zoned = settings(1, 5 << 1, 125)
+        for current, previous, schema in ((off, reduced, 9), (reduced, off, 9),
+                                          (zoned, reduced, 8), (reduced, reduced, 3)):
+            encoded = rs.encode_record(2, value(current), value(previous))
+            self.assertEqual(encoded, record(2, current, previous, schema=schema))
+            self.assertEqual(rs.decode_record(encoded), ("good", 2, value(current), value(previous)))
+        older = record(1, reduced, None, schema=8)
+        newer = record(2, off, reduced, schema=9)
+        self.assertEqual(rs.expected_recovery([newer, older]), (2, value(off), 0))
+        for schema, code in [(v, 0x81) for v in range(1, 9)] + [(9, 0x80), (9, 0x8d)]:
+            invalid = settings(1, code, 125)
+            for pair in ((invalid, reduced), (reduced, invalid)):
+                bad = record(2, *pair, schema=schema)
+                self.assertEqual(rs.decode_record(bad), ("bad",))
+                self.assertEqual(rs.expected_recovery([older, bad]), (1, value(reduced), 0))
+
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=9)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=10)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
 
     def test_pointer_bytes_start_in_schema_3(self):
@@ -197,7 +216,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=9)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=10)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

@@ -1264,6 +1264,28 @@ fn configuration_header_cannot_shrink_a_valid_second_reply() {
 }
 
 #[test]
+fn device_descriptor_length_must_cover_the_standard_fields() {
+    for length in [8, 17] {
+        let mut device = keyboard();
+        device.device[0] = length;
+        let events = Run::with(3, device).events(5_000);
+        let reason = Reason::Descriptor;
+        assert_eq!(
+            events,
+            [Event::Refused { port: 3, reason }],
+            "bLength={length}"
+        );
+    }
+}
+
+#[test]
+fn device_descriptor_length_may_include_extensions() {
+    let mut device = keyboard();
+    device.device[0] = 19;
+    Run::with(3, device).ready();
+}
+
+#[test]
 fn lies_in_descriptors_refuse_the_device() {
     type Lie = fn(&mut Usb);
     let lies: [(Lie, Reason); 12] = [
@@ -1912,6 +1934,28 @@ fn a_refusal_is_not_repeated_when_the_hub_goes() {
     assert_eq!(run.events(12), []);
     run.model.set(|world| world.pull(3));
     assert_eq!(run.events(1_500), []);
+}
+
+#[test]
+fn hub_bitmap_limits_power_to_ports_that_can_report_changes() {
+    // Bit zero belongs to the hub, so port eight needs a second byte.
+    for (packet, powered) in [(2, 8), (1, 7)] {
+        let model = Model::new();
+        model.set(|world| {
+            world.hub_count = 8;
+            let mut device = hub(3);
+            device.configuration[22] = packet;
+            world.plug(3, device);
+        });
+        let mut run = Run::new(model);
+        assert!(run.events(3_000).is_empty());
+        run.model.set(|world| {
+            assert_eq!(world.hub_ports.len(), powered, "packet={packet}");
+            for port in 1..=powered {
+                assert_ne!(world.hub_ports[&behind(3, port)] & 0x100, 0);
+            }
+        });
+    }
 }
 
 #[test]

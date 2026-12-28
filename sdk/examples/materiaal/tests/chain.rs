@@ -4009,6 +4009,55 @@ fn text_typed_after_the_handover_waits_until_the_notice_went_out() {
     assert_eq!(a.controller().view().status, Status::OpenedInSheets);
 }
 
+fn document_menu_keeps_paste_out_of_the_clipboard_impl() {
+    use ui_core::PhysicalKey::*;
+    let h = Host::new_window();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    a.enable_clipboard();
+    for key in [Enter, H, I] {
+        window_key(&h, &mut a, key, false);
+    }
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, C, true);
+    window_key(&h, &mut a, End, false);
+    window_key(&h, &mut a, Menu, false);
+    assert!(a.controller().view().document_menu.is_some());
+    let before = h.borrow().clipboard_trace.len();
+    window_key(&h, &mut a, V, true);
+    assert_eq!(h.borrow().clipboard_trace.len(), before);
+    assert!(a.controller().view().document_menu.is_some());
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    window_key(&h, &mut a, Escape, false);
+    window_key(&h, &mut a, V, true);
+    assert_eq!(a.controller().view().contents, Some("hihi"));
+
+    // Read mode keeps copy available but never requests paste contents.
+    for key in [Menu, Tab, Enter] {
+        window_key(&h, &mut a, key, false);
+    }
+    assert!(!a.controller().view().editable);
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, C, true);
+    assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+    let copied = h.borrow().clipboard_trace.len();
+    window_key(&h, &mut a, V, true);
+    assert_eq!(h.borrow().clipboard_trace.len(), copied);
+    assert_eq!(a.controller().view().contents, Some("hihi"));
+    assert!(h.borrow().engine.check_invariants());
+}
+scenario!(
+    document_menu_keeps_paste_out_of_the_clipboard,
+    document_menu_keeps_paste_out_of_the_clipboard_impl
+);
+
 #[test]
 fn observation_keeps_the_original_six_field_literal() {
     // External consumers need not supply an internal readiness diagnostic.
