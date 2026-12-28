@@ -354,7 +354,7 @@ def change_byte(path: Path, sector: int) -> None:
 
 def inbox_store(name: str) -> bytearray:
     store = bytearray((rpb.OUT / "store.img").read_bytes())
-    rpb.place(store, "recovery-inbox", "r2")
+    rpb.place(store, "recovery-inbox", "a2" if name == "account" else "r2")
     if name != "no-release":
         rpb.place(store, "inbox", "i2")
     if name == "damaged-release":
@@ -411,7 +411,7 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
     normal = name == "installer-on-disk"
     if not normal and name != "release-only":
         start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
-        proof = name if name in SIGNED_CASES else esp
+        proof = name if name in (*SIGNED_CASES, "account") else esp
         store[start:start + rpb.disk.MANIFEST_LEN] = (rpb.OUT / f"copy-{proof}.bin").read_bytes()
     path.unlink(missing_ok=True)
     install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
@@ -433,6 +433,10 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     for image, version in (("i1", 1), ("i2", 2)):
         shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
         rpb.sign(env, image, version, "release")
+    if account:
+        # Keep the sign-in profile under a separately signed recovery role.
+        shutil.copy2(rpb.OUT / "i2.elf", rpb.OUT / "a2.elf")
+        rpb.sign(env, "a2", 2, "recovery")
     # The kernel probe also checks that a sign-in kernel refuses the installer role.
     if FEATURE == PROBE_FEATURE:
         build(SIGNED_DESKTOP_LOADER, RELEASE_FEATURE, "signed-release")
@@ -448,7 +452,9 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     # Isolate the release check even when the medium signer accepted a bad inbox.
     for case in ("", *SIGNED_CASES):
         prepare_proof(env, "installer", case)
-    write_medium(OUT / "medium.img", "")
+    if account:
+        prepare_proof(env, "installer", "account")
+    write_medium(OUT / "medium.img", "account" if account else "")
     for name, writes in CUTS.items():
         esp = rpb.OUT / f"esp-{name}"
         shutil.copytree(rpb.OUT / "esp-cut", esp)

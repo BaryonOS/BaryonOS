@@ -616,7 +616,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i2")
-    rpb.place(store, "recovery-inbox", "r2")
+    rpb.place(store, "recovery-inbox", "a2" if account else "r2")
     store = bytes(store)
 
     first = bench("empty")

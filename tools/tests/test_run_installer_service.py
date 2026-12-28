@@ -168,6 +168,19 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_account_medium_selects_its_own_recovery_before_signing(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
+                unittest.mock.patch.object(runner.rpb, "place") as place:
+            (Path(folder) / "store.img").write_bytes(b"")
+            for case, recovery in (("account", "a2"), ("", "r2")):
+                place.reset_mock()
+                store = runner.medium.inbox_store(case)
+                self.assertEqual(place.call_args_list, [
+                    unittest.mock.call(store, "recovery-inbox", recovery),
+                    unittest.mock.call(store, "inbox", "i2"),
+                ])
+
     def test_wrong_password_cannot_show_the_desktop_then_hide_it(self):
         import run_window_sign_in as auth
 
