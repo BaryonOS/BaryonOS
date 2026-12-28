@@ -2429,8 +2429,8 @@
       "critical": false
     },
     "history.desktopHint": {
-      "text": "With a mouse, you can put two windows side by side. On a phone, you can swipe through the same pages. Neither tells you why you stopped here.",
-      "context": "A reader returns to an interrupted task across interface generations.",
+      "text": "A graphical desktop lets you use the mouse to open a folder and put two documents side by side. You can recognise a page without remembering its file name.",
+      "context": "History of finding a passage again.",
       "critical": false
     },
     "history.assist": {
@@ -2439,8 +2439,8 @@
       "critical": false
     },
     "history.assistHint": {
-      "text": "A shared link can take you back to the paper. Could a local assistant also bring back the question you wrote beside it, without sharing that note with the people who sent the link?",
-      "context": "A reader returns to an interrupted task across interface generations.",
+      "text": "What if you could save your question beside the table? A local AI assistant could bring them back together. You would choose what it keeps and when to forget it.",
+      "context": "History of finding a passage again.",
       "critical": false
     },
     "resume.scene": {
@@ -2916,6 +2916,31 @@
     "horizons.reference": {
       "text": "Table 3 · One way 21 min · Round trip 42 min",
       "context": "Source values for checking the travel time in the report.",
+      "critical": false
+    },
+    "history.network": {
+      "text": "Follow a link",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.networkHint": {
+      "text": "On the web, the whole class can read the same paper by following a link. If you edit it together in the cloud, will the link still show the version you cited?",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.touch": {
+      "text": "Read on the move",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.touchHint": {
+      "text": "On the train you can swipe through the paper on your phone and zoom in on the table with two fingers. Back at your desk, which number were you checking?",
+      "context": "History of finding a passage again.",
+      "critical": false
+    },
+    "history.evidence": {
+      "text": "Sources for this timeline",
+      "context": "History of finding a passage again.",
       "critical": false
     }
   }

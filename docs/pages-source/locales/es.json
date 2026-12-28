@@ -2443,8 +2443,8 @@
       "status": "ai-verified"
     },
     "history.desktopHint": {
-      "text": "Con el ratón colocas dos ventanas una junto a otra. En el móvil deslizas el dedo por las mismas páginas. Ninguna de las dos acciones te recuerda por qué te detuviste aquí.",
-      "source": "a44d98cc",
+      "text": "En un escritorio gráfico puedes abrir una carpeta con el ratón y colocar dos documentos uno al lado del otro. Reconoces la página sin recordar el nombre del archivo.",
+      "source": "c9c2dda6",
       "status": "ai-verified"
     },
     "history.assist": {
@@ -2453,8 +2453,8 @@
       "status": "ai-verified"
     },
     "history.assistHint": {
-      "text": "Un enlace compartido te devuelve al artículo. ¿Podría un asistente local recuperar también tu pregunta al margen sin compartirla con quienes enviaron el enlace?",
-      "source": "1ba22716",
+      "text": "¿Y si pudieras guardar tu pregunta junto a la tabla? Un asistente de IA local podría mostrarte ambas a la vez. Tú decidirías qué recuerda y cuándo lo olvida.",
+      "source": "bfc86c9d",
       "status": "ai-verified"
     },
     "resume.scene": {
@@ -2930,6 +2930,31 @@
     "horizons.reference": {
       "text": "Tabla 3 · Ida 21 min · Ida y vuelta 42 min",
       "source": "c5be806e",
+      "status": "ai-verified"
+    },
+    "history.network": {
+      "text": "Seguir un enlace",
+      "source": "fa694faf",
+      "status": "ai-verified"
+    },
+    "history.networkHint": {
+      "text": "En la web, toda la clase puede leer el mismo artículo con un enlace. Si editáis el texto en la nube, ¿seguirá el enlace mostrando la versión que citaste?",
+      "source": "16ede086",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Leer en el camino",
+      "source": "fcb08ff7",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "En el tren deslizas el dedo por la pantalla del móvil para leer el artículo y amplías la tabla con dos dedos. Al volver al escritorio, ¿qué cifra querías comprobar?",
+      "source": "a2779072",
+      "status": "ai-verified"
+    },
+    "history.evidence": {
+      "text": "Fuentes de esta cronología",
+      "source": "5c11ca4b",
       "status": "ai-verified"
     }
   }

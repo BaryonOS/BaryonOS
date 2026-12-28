@@ -2443,8 +2443,8 @@
       "status": "ai-verified"
     },
     "history.desktopHint": {
-      "text": "Avec la souris, vous placez deux fenêtres côte à côte. Sur le téléphone, vous faites défiler les mêmes pages du doigt. Rien ne dit pourquoi vous vous êtes arrêté là.",
-      "source": "a44d98cc",
+      "text": "Sur un bureau graphique, vous ouvrez un dossier avec la souris et placez deux documents côte à côte. Vous reconnaissez une page sans connaître le nom du fichier.",
+      "source": "c9c2dda6",
       "status": "ai-verified"
     },
     "history.assist": {
@@ -2453,8 +2453,8 @@
       "status": "ai-verified"
     },
     "history.assistHint": {
-      "text": "Un lien partagé vous ramène à l’article. Un assistant local pourrait-il aussi retrouver votre question en marge sans la communiquer aux personnes qui ont envoyé le lien ?",
-      "source": "1ba22716",
+      "text": "Et si vous pouviez enregistrer votre question à côté du tableau ? Un assistant d’IA local pourrait les afficher ensemble. Vous décideriez de ce qu’il garde et du moment où il l’oublie.",
+      "source": "bfc86c9d",
       "status": "ai-verified"
     },
     "resume.scene": {
@@ -2930,6 +2930,31 @@
     "horizons.reference": {
       "text": "Tableau 3 · Aller simple 21 min · Aller-retour 42 min",
       "source": "c5be806e",
+      "status": "ai-verified"
+    },
+    "history.network": {
+      "text": "Suivre un lien",
+      "source": "fa694faf",
+      "status": "ai-verified"
+    },
+    "history.networkHint": {
+      "text": "Sur le Web, toute la classe peut lire le même article grâce à un lien. Si vous modifiez le texte ensemble dans le cloud, le lien ouvre-t-il encore la version que vous avez citée ?",
+      "source": "16ede086",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Lire en déplacement",
+      "source": "fcb08ff7",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "Dans le train, vous parcourez l’article sur votre téléphone et agrandissez le tableau avec deux doigts. De retour à votre bureau, quel chiffre vouliez-vous vérifier ?",
+      "source": "a2779072",
+      "status": "ai-verified"
+    },
+    "history.evidence": {
+      "text": "Sources de cette chronologie",
+      "source": "5c11ca4b",
       "status": "ai-verified"
     }
   }

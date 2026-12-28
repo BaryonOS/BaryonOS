@@ -2443,8 +2443,8 @@
       "status": "ai-verified"
     },
     "history.desktopHint": {
-      "text": "Mit der Maus stellst du zwei Fenster nebeneinander. Auf dem Handy blätterst du mit dem Finger durch dieselben Seiten. Warum du hier aufgehört hast, siehst du in beiden Fällen nicht.",
-      "source": "a44d98cc",
+      "text": "Auf einer grafischen Oberfläche öffnest du mit der Maus einen Ordner und legst zwei Dokumente nebeneinander. Du erkennst eine Seite wieder, ohne den Dateinamen zu kennen.",
+      "source": "c9c2dda6",
       "status": "ai-verified"
     },
     "history.assist": {
@@ -2453,8 +2453,8 @@
       "status": "ai-verified"
     },
     "history.assistHint": {
-      "text": "Ein geteilter Link führt dich zum Artikel zurück. Könnte ein lokaler Assistent auch deine Frage am Rand wieder anzeigen, ohne sie mit den Absendern des Links zu teilen?",
-      "source": "1ba22716",
+      "text": "Was wäre, wenn du deine Frage neben der Tabelle speichern könntest? Ein lokaler KI-Assistent könnte dir beides wieder zeigen. Du bestimmst, was er behält und wann er es vergisst.",
+      "source": "bfc86c9d",
       "status": "ai-verified"
     },
     "resume.scene": {
@@ -2930,6 +2930,31 @@
     "horizons.reference": {
       "text": "Tabelle 3 · Einfache Fahrt 21 Min. · Hin- und Rückfahrt 42 Min.",
       "source": "c5be806e",
+      "status": "ai-verified"
+    },
+    "history.network": {
+      "text": "Einem Link folgen",
+      "source": "fa694faf",
+      "status": "ai-verified"
+    },
+    "history.networkHint": {
+      "text": "Im Web kann die ganze Klasse über einen Link denselben Artikel lesen. Wenn ihr den Text gemeinsam in der Cloud bearbeitet, zeigt der Link dann noch die zitierte Fassung?",
+      "source": "16ede086",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Unterwegs lesen",
+      "source": "fcb08ff7",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "Im Zug blätterst du auf dem Smartphone durch den Artikel und vergrößerst die Tabelle mit zwei Fingern. Welche Zahl wolltest du noch mal prüfen, wenn du wieder am Schreibtisch sitzt?",
+      "source": "a2779072",
+      "status": "ai-verified"
+    },
+    "history.evidence": {
+      "text": "Quellen zur Zeitleiste",
+      "source": "5c11ca4b",
       "status": "ai-verified"
     }
   }

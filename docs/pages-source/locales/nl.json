@@ -2443,8 +2443,8 @@
       "status": "ai-verified"
     },
     "history.desktopHint": {
-      "text": "Met de muis zet je twee vensters naast elkaar. Op je telefoon veeg je door dezelfde pagina’s. Waarom je hier stopte, zie je daar niet aan.",
-      "source": "a44d98cc",
+      "text": "Op een grafisch bureaublad open je met de muis een map en zet je twee documenten naast elkaar. Je herkent een pagina zonder de bestandsnaam te kennen.",
+      "source": "c9c2dda6",
       "status": "ai-verified"
     },
     "history.assist": {
@@ -2453,8 +2453,8 @@
       "status": "ai-verified"
     },
     "history.assistHint": {
-      "text": "Een gedeelde link brengt je terug bij het artikel. Kan een lokale assistent ook je kanttekening terughalen zonder je vraag te delen met de mensen die de link stuurden?",
-      "source": "1ba22716",
+      "text": "Stel dat je je vraag bij de tabel bewaart. Een lokale AI-assistent zou ze samen kunnen terughalen. Jij bepaalt wat hij bewaart en wanneer hij het weer vergeet.",
+      "source": "bfc86c9d",
       "status": "ai-verified"
     },
     "resume.scene": {
@@ -2930,6 +2930,31 @@
     "horizons.reference": {
       "text": "Tabel 3 · Enkele reis 21 min · Heen en terug 42 min",
       "source": "c5be806e",
+      "status": "ai-verified"
+    },
+    "history.network": {
+      "text": "Een link volgen",
+      "source": "fa694faf",
+      "status": "ai-verified"
+    },
+    "history.networkHint": {
+      "text": "Op het web kan de hele klas via één link hetzelfde artikel lezen. Als je samen in de cloud aan de tekst werkt, zie je via die link dan nog de versie die je hebt geciteerd?",
+      "source": "16ede086",
+      "status": "ai-verified"
+    },
+    "history.touch": {
+      "text": "Onderweg lezen",
+      "source": "fcb08ff7",
+      "status": "ai-verified"
+    },
+    "history.touchHint": {
+      "text": "In de trein blader je op je telefoon door het artikel. Met twee vingers vergroot je de tabel. Terug aan je bureau vraag je je af welk getal je ook alweer wilde controleren.",
+      "source": "a2779072",
+      "status": "ai-verified"
+    },
+    "history.evidence": {
+      "text": "Bronnen bij deze tijdlijn",
+      "source": "5c11ca4b",
       "status": "ai-verified"
     }
   }
