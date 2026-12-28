@@ -348,7 +348,16 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
     for range in ranges {
         let mut first = range.start;
         while first < range.end {
-            let remaining = range.end - first;
+            // A complete old copy is ignored, even when its boundary splits a bulk read.
+            // Stop before it rather than reading bytes that the old scan never needed.
+            let end = if complete && first < FIRMWARE_AT {
+                range.end.min(FIRMWARE_AT)
+            } else if complete && first < DATA_AT {
+                range.end.min(DATA_AT)
+            } else {
+                range.end
+            };
+            let remaining = end - first;
             let count = if large && remaining >= READ_CHUNK as u64 {
                 READ_CHUNK as u64
             } else {

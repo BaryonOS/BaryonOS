@@ -69,6 +69,7 @@ struct Disk {
     cuts: Option<Vec<Vec<u8>>>,
     read_limit: usize,
     read_sizes: Vec<usize>,
+    refuse_firmware_reads: bool,
 }
 impl Disk {
     fn new(bytes: Vec<u8>) -> Self {
@@ -81,6 +82,7 @@ impl Disk {
             cuts: None,
             read_limit: CHUNK * SECTOR,
             read_sizes: vec![],
+            refuse_firmware_reads: false,
         }
     }
     fn blank() -> Self {
@@ -136,6 +138,10 @@ impl ReadOnlyTarget for Disk {
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         self.read_sizes.push(out.len());
+        let end = first + (out.len() / SECTOR) as u64;
+        if self.refuse_firmware_reads && first < STORE_AT && end > FIRMWARE_AT {
+            return None;
+        }
         if matches!(self.next(Request::Read), Fault::Refuse | Fault::Exchange) {
             return None;
         }
@@ -682,4 +688,39 @@ fn bulk_target_reads_preserve_interrupted_copy_and_medium_write_bounds() {
             .all(|n| *n <= CHUNK * SECTOR || *n == 8192));
         // Usb::read and WritableTarget::write assert their unchanged CHUNK bounds.
     }
+}
+
+#[test]
+fn complete_old_copy_is_skipped_before_an_eight_kib_read_crosses_its_boundary() {
+    let complete = installed(1);
+    let mut outcomes = vec![];
+    for limit in [4096, 8192] {
+        for refuse in [false, true] {
+            let mut disk = Disk::new(complete.clone());
+            disk.read_limit = limit;
+            disk.refuse_firmware_reads = refuse;
+            let mut newer = Usb {
+                version: 4,
+                ..usb()
+            };
+            outcomes.push((
+                limit,
+                refuse,
+                classify(CAPACITY, [0..CAPACITY, 0..0], &mut disk, &mut newer, |_| {
+                    true
+                }),
+            ));
+            assert!(!disk.log.contains(&Request::Write));
+            assert_eq!(disk.bytes, complete);
+        }
+    }
+    assert_eq!(
+        outcomes,
+        [
+            (4096, false, Ok(Classification::Interrupted)),
+            (4096, true, Ok(Classification::Interrupted)),
+            (8192, false, Ok(Classification::Interrupted)),
+            (8192, true, Ok(Classification::Interrupted)),
+        ]
+    );
 }
