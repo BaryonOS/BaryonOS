@@ -424,6 +424,8 @@ catalog! {
     dark: "Theme · Dark", "Thema · Donker";
     light: "Theme · Light", "Thema · Licht";
     contrast: "Theme · High contrast", "Thema · Hoog contrast";
+    motion_stop: "Stop animations", "Animaties stoppen";
+    motion_stopped: "Animations off", "Animaties uit";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";

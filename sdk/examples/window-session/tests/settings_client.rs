@@ -821,6 +821,9 @@ fn without_a_service_changes_apply_locally_and_motion_toggles() {
     assert!(!shell.reduced_motion);
     click_motion(&mut shell);
     assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.reduce_on);
+    click(&mut shell, UI.motion_stop);
+    assert_eq!(shell.motion(), nieuw_os_settings_core::Motion::None);
     assert_eq!(shell.notice(), UI.animations_off);
     assert!(shell.take_settings_request().is_none());
 }
@@ -1697,6 +1700,25 @@ fn right_primary_requires_confirmation_and_survives_other_edits() {
 }
 
 #[test]
+fn binary_settings_calls_keep_disabled_motion() {
+    use nieuw_os_settings_core::Motion;
+
+    let mut client = settings::Client::new(PID, EPOCH, TIMEOUT);
+    let get = client.get(0).unwrap();
+    let value = encode(proto::defaults().with_motion(Motion::None));
+    let frame = reply(&get, COMMITTED, value);
+    let Some(settings::Outcome::Applied { theme, pointer, .. }) =
+        client.accept(PID, 0, proto::TAG, &frame)
+    else {
+        panic!("expected a confirmed record");
+    };
+    let (_, frame) = client.set(1, theme, true, (pointer.0, !pointer.1)).unwrap();
+    let desired = proto::decode(proto::parse_request(&frame).unwrap().value).unwrap();
+    assert_eq!(desired.motion(), Motion::None);
+    assert_ne!(desired.keep_pointer_visible(), pointer.1);
+}
+
+#[test]
 fn existing_settings_calls_keep_the_confirmed_primary_button() {
     let mut client = settings::Client::new(PID, EPOCH, TIMEOUT);
     let get = client.get(0).unwrap();
@@ -1901,6 +1923,10 @@ fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
             .unwrap()
             .bounds
     };
+    let size = bounds(&shell, UI.text_size_100);
+    let stop = bounds(&shell, UI.motion_stop);
+    assert_eq!(size.y, stop.y);
+    assert!(size.width > 0 && size.x + (size.width as i32) < stop.x);
     let reset = bounds(&shell, UI.reset_settings);
     let motion = bounds(&shell, motion_label(&shell));
     click_theme(&mut shell);
@@ -1916,4 +1942,48 @@ fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
         request(&mut shell).0.value,
         record(RecordTheme::Dark, 100, false, Contrast::Standard)
     );
+}
+
+#[test]
+fn stopping_motion_waits_for_confirmation_and_survives_a_theme_change() {
+    use nieuw_os_settings_core::Motion;
+    let mut shell = connected(COMMITTED, encode(proto::defaults()));
+    click(&mut shell, UI.motion_stop);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert_eq!(shell.motion(), Motion::Reduced);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.motion(), Motion::None);
+    assert!(shell.reduced_motion);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    let mut restored = connected(COMMITTED, set.value);
+    assert_eq!(restored.motion(), Motion::None);
+    click(&mut restored, UI.motion_stopped);
+    let (set, frame) = request(&mut restored);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Reduced);
+    assert!(deliver(&mut restored, &frame, COMMITTED, set.value));
+    assert_eq!(restored.motion(), Motion::Reduced);
+}
+
+#[test]
+fn a_new_message_is_immediately_visible_with_motion_off() {
+    use nieuw_os_settings_core::Motion;
+    use nieuw_os_window_session::{
+        clipboard::Notice,
+        scene::{Damage, Scene},
+    };
+    let mut scene = Scene::new(D.0, D.1, D.2, [17, 29]).unwrap();
+    let mut damage = Damage::new(D.0, D.1).unwrap();
+    scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut scene.shell);
+    let still = encode(proto::defaults().with_motion(Motion::None));
+    assert!(deliver(&mut scene.shell, &frame, COMMITTED, still));
+    assert!(scene.set_clipboard_notice(Notice::Copied));
+    scene.appear(100, &mut damage);
+    assert!(!scene.is_appearing());
+    assert_eq!(scene.appearing_frames(), 0);
 }

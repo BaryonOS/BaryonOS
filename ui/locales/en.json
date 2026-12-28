@@ -1587,6 +1587,12 @@
   "contrast": {
    "text": "Theme · High contrast"
   },
+  "motion_stop": {
+   "text": "Stop animations"
+  },
+  "motion_stopped": {
+   "text": "Animations off"
+  },
   "reduce_on": {
    "text": "Reduce motion · On"
   },

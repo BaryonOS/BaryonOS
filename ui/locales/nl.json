@@ -2383,6 +2383,16 @@
    "source": "b017ac11",
    "status": "ai-verified"
   },
+  "motion_stop": {
+   "text": "Animaties stoppen",
+   "source": "1c509382",
+   "status": "machine-translated"
+  },
+  "motion_stopped": {
+   "text": "Animaties uit",
+   "source": "37a8b9e7",
+   "status": "machine-translated"
+  },
   "reduce_on": {
    "text": "Beweging verminderen · Aan",
    "source": "906e5a68",

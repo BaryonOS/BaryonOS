@@ -21,7 +21,7 @@ use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITA
 use nieuw_os_graphics::tokens::{contrast, dark, light};
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
-use nieuw_os_settings_core::Settings as Record;
+use nieuw_os_settings_core::{Motion, Settings as Record};
 use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
@@ -508,7 +508,7 @@ enum Choice {
     Edit(
         Option<u16>,
         settings::Theme,
-        bool,
+        Motion,
         (settings::PointerSize, bool),
         settings::Input,
         settings::Timers,
@@ -767,6 +767,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub const fn active_count(&self) -> usize {
         self.app_count
+    }
+    pub fn motion(&self) -> Motion {
+        if self.settings.motion_stopped {
+            Motion::None
+        } else if self.reduced_motion {
+            Motion::Reduced
+        } else {
+            Motion::Normal
+        }
     }
     pub const fn settings(&self) -> &Settings {
         &self.settings
@@ -1049,6 +1058,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .map_or_else(Default::default, |c| (c.input(), c.timers(), c.region()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                self.settings.motion_stopped = self
+                    .service
+                    .as_ref()
+                    .and_then(settings::Client::stored)
+                    .is_some_and(|s| s.motion() == Motion::None);
                 self.settings.text_percent = self.text_percent();
                 self.pointer = pointer;
                 self.settings.input = input;
@@ -1089,7 +1103,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                                 stored.is_some_and(|r| r.text_scale_percent() == percent)
                             })
                             && (t, m, p, keys, times, place)
-                                == (theme, reduced_motion, pointer, input, timers, region) =>
+                                == (theme, self.motion(), pointer, input, timers, region) =>
                     {
                         self.wanted = None;
                         ""
@@ -1145,7 +1159,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         &mut self,
         percent: Option<u16>,
         theme: settings::Theme,
-        reduced_motion: bool,
+        motion: Motion,
         pointer: (settings::PointerSize, bool),
         input: settings::Input,
         timers: settings::Timers,
@@ -1157,7 +1171,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(size) = percent {
                 self.settings.text_percent = size;
             }
-            self.reduced_motion = reduced_motion;
+            self.reduced_motion = motion != Motion::Normal;
+            self.settings.motion_stopped = motion == Motion::None;
             self.pointer = pointer;
             self.settings.input = input;
             self.settings.timers = timers;
@@ -1171,13 +1186,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.declined = false;
         let choice = Some(Choice::Edit(
-            percent,
-            theme,
-            reduced_motion,
-            pointer,
-            input,
-            timers,
-            region,
+            percent, theme, motion, pointer, input, timers, region,
         ));
         self.settings.undo = None;
         if self.before_edit.is_none() {
@@ -1187,7 +1196,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.service_now,
             percent,
             theme,
-            reduced_motion,
+            motion,
             pointer,
             input,
             timers,
@@ -3452,15 +3461,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             9 => {
                 let on = !self.reduced_motion;
-                let notice = if on {
-                    UI.animations_off
-                } else {
-                    UI.theme_changed
-                };
+                let notice = if on { UI.reduce_on } else { UI.theme_changed };
                 self.change_setting(
                     None,
                     self.settings.theme(),
-                    on,
+                    if on { Motion::Reduced } else { Motion::Normal },
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
@@ -3499,7 +3504,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=96 => return self.activate_setting(action),
+            64..=97 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3584,7 +3589,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.change_setting(
                     None,
                     self.settings.theme().next(),
-                    self.reduced_motion,
+                    self.motion(),
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
@@ -3593,6 +3598,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Motion => return self.activate(9),
+            SettingTarget::StopMotion => {
+                let resume = self.motion() == Motion::None;
+                self.change_setting(
+                    None,
+                    self.settings.theme(),
+                    if resume {
+                        Motion::Reduced
+                    } else {
+                        Motion::None
+                    },
+                    self.pointer,
+                    self.settings.input,
+                    self.settings.timers,
+                    self.settings.region,
+                    if resume {
+                        UI.reduce_on
+                    } else {
+                        UI.animations_off
+                    },
+                );
+            }
             SettingTarget::TextSize => {
                 let steps = nieuw_os_input_core::wire::TEXT_STEPS;
                 let next = steps
@@ -3602,7 +3628,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.change_setting(
                     Some(next),
                     self.settings.theme(),
-                    self.reduced_motion,
+                    self.motion(),
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
@@ -3618,8 +3644,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     settings::PointerSize::Large => settings::PointerSize::ExtraLarge,
                     settings::PointerSize::ExtraLarge => settings::PointerSize::Standard,
                 };
-                let (theme, motion, keep) =
-                    (self.settings.theme(), self.reduced_motion, self.pointer.1);
+                let (theme, motion, keep) = (self.settings.theme(), self.motion(), self.pointer.1);
                 self.change_setting(
                     None,
                     theme,
@@ -3634,7 +3659,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::PrimaryButton => self.change_setting(
                 None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 settings::Input {
                     right_primary: !self.settings.input.right_primary,
@@ -3647,7 +3672,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::StickyKeys => self.change_setting(
                 None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 settings::Input {
                     sticky_keys: !self.settings.input.sticky_keys,
@@ -3662,7 +3687,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.change_setting(
                     None,
                     self.settings.theme(),
-                    self.reduced_motion,
+                    self.motion(),
                     self.pointer,
                     self.settings.input,
                     if target == SettingTarget::BlankTimer {
@@ -3677,7 +3702,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::Language => self.change_setting(
                 None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 self.settings.input,
                 self.settings.timers,
@@ -3691,7 +3716,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::TimeZone => self.change_setting(
                 None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 self.settings.input,
                 self.settings.timers,
@@ -3702,8 +3727,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 "",
             ),
             SettingTarget::KeepPointer => {
-                let (theme, motion, pointer) =
-                    (self.settings.theme(), self.reduced_motion, self.pointer);
+                let (theme, motion, pointer) = (self.settings.theme(), self.motion(), self.pointer);
                 self.change_setting(
                     None,
                     theme,

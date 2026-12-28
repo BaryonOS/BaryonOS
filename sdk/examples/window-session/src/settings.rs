@@ -174,6 +174,7 @@ pub enum Target {
     About,
     Theme,
     Motion,
+    StopMotion,
     TextSize,
     PointerSize,
     KeepPointer,
@@ -203,6 +204,7 @@ impl Target {
             Self::About => 76,
             Self::Theme => 77,
             Self::Motion => 78,
+            Self::StopMotion => 97,
             Self::TextSize => 79,
             Self::Lock => 81,
             Self::Users => 82,
@@ -230,6 +232,7 @@ impl Target {
             76 => Self::About,
             77 => Self::Theme,
             78 => Self::Motion,
+            97 => Self::StopMotion,
             79 => Self::TextSize,
             81 => Self::Lock,
             82 => Self::Users,
@@ -268,6 +271,7 @@ impl Target {
             },
             Self::Motion if reduced_motion => UI.reduce_on,
             Self::Motion => UI.reduce,
+            Self::StopMotion => UI.motion_stop,
             Self::TextSize => UI.text_size_100,
             Self::PointerSize => match pointer.0 {
                 PointerSize::Standard => UI.pointer_standard,
@@ -300,6 +304,7 @@ impl Target {
             Self::About
             | Self::Theme
             | Self::Motion
+            | Self::StopMotion
             | Self::TextSize
             | Self::KeepPointer
             | Self::PointerSize
@@ -503,6 +508,8 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
                 }
                 &[
                     (Target::Motion, labels.reduce),
+                    (Target::StopMotion, labels.motion_stop),
+                    (Target::StopMotion, labels.motion_stopped),
                     (Target::PointerSize, labels.pointer_standard),
                     (Target::KeepPointer, labels.keep_pointer),
                     (Target::PrimaryButton, labels.primary_left),
@@ -604,6 +611,7 @@ impl Region {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub(super) motion_stopped: bool,
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
@@ -631,6 +639,7 @@ impl Settings {
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            motion_stopped: false,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -808,16 +817,24 @@ impl Settings {
             && self.changed.is_none();
         let rows = self.items(list, view).count();
         // Keep the existing spacing of the preference rows. On a wide page
-        // Reset and Undo can share the last row if both labels fit in full.
+        // the last two preferences and the reset actions can each share a row.
         let half = flow.width.saturating_sub(12) / 2;
         let paired = self.category == ACCESSIBILITY
             && flow.l.nav != 0
             && view.query.is_empty()
             && view.persistent
-            && [UI.reset_settings, UI.undo_reset, UI.undo_change]
-                .iter()
-                .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
-        let places = (rows + usize::from(waits) - usize::from(paired)).max(1) as u32;
+            && [
+                UI.reset_settings,
+                UI.undo_reset,
+                UI.undo_change,
+                self.label(Target::TextSize, view),
+                UI.motion_stop,
+                UI.motion_stopped,
+            ]
+            .iter()
+            .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
+        let places = (rows + usize::from(waits) - 2 * usize::from(paired)).max(1) as u32;
+        let right = |target| matches!(target, Target::StopMotion | Target::UndoChange);
         let mut heights = [0; ROWS];
         for turns in [false, true] {
             if turns {
@@ -848,7 +865,7 @@ impl Settings {
                 let lines = label_lines(label, body, (flow.width - flow.l.sign - 26) * scale);
                 *height =
                     (gap.min(52) - 8).max(flow.l.row) + (lines.count() as u32 - 1) * flow.l.line;
-                if !paired || target != Target::UndoChange {
+                if !paired || !right(target) {
                     total += gap.max(*height + 8);
                 }
             }
@@ -869,7 +886,9 @@ impl Settings {
                 } else if first < flow.lines {
                     y += 8;
                 }
-                for (row, &height) in heights.iter().enumerate().take(rows) {
+                for (row, (&height, target)) in
+                    heights.iter().zip(self.items(list, view)).enumerate()
+                {
                     if flow.lines + row < first {
                         continue;
                     }
@@ -877,23 +896,27 @@ impl Settings {
                         break;
                     }
                     let x = flow.l.nav as i32 + 24;
-                    flow.rows[row] = Rect::new(x, y as i32, flow.width, height);
-                    y += gap.max(height + 8);
+                    if paired && !turns && right(target) {
+                        let mut other = flow.rows[row - 1];
+                        other.x += (half + 12) as i32;
+                        flow.rows[row] = other;
+                    } else {
+                        let left =
+                            matches!(target, Target::TextSize | Target::Reset | Target::UndoReset);
+                        let width = if paired && !turns && left {
+                            half
+                        } else {
+                            flow.width
+                        };
+                        flow.rows[row] = Rect::new(x, y as i32, width, height);
+                        y += gap.max(height + 8);
+                    }
                     flow.after = flow.lines + row + 1;
                 }
             };
             if !turns {
                 if total <= flow.l.end + 8 {
                     place(&mut flow, 0);
-                    if paired {
-                        let reset = rows - 1 - usize::from(self.changed.is_some());
-                        flow.rows[reset].width = half;
-                        if self.changed.is_some() {
-                            let mut undo = flow.rows[reset];
-                            undo.x += (half + 12) as i32;
-                            flow.rows[reset + 1] = undo;
-                        }
-                    }
                     flow.after = flow.count;
                     return flow;
                 }
@@ -1060,8 +1083,8 @@ impl Settings {
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
-    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 9] {
-        let mut out = [None; 9];
+    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 10] {
+        let mut out = [None; 10];
         let items: &[Target] = match self.category {
             0 => &[
                 Target::Lock,
@@ -1086,6 +1109,7 @@ impl Settings {
                 Target::PrimaryButton,
                 Target::StickyKeys,
                 Target::TextSize,
+                Target::StopMotion,
             ],
             PRIVACY => &[Target::Lock],
             _ => &[],
@@ -1124,6 +1148,7 @@ impl Settings {
         match target {
             Target::PrimaryButton if self.input.right_primary => UI.primary_right,
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
+            Target::StopMotion if self.motion_stopped => UI.motion_stopped,
             Target::TimeZone => match self.region.clock_zone() {
                 Zone::None | Zone::Utc => UI.zone_utc,
                 Zone::Azores => UI.zone_azores,
@@ -1176,6 +1201,7 @@ impl Settings {
                 label: self.label(target, view),
                 icon: match target {
                     Target::Motion if view.reduced_motion => Icon::Check,
+                    Target::StopMotion if self.motion_stopped => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
                     _ => target.icon(),
@@ -1581,11 +1607,17 @@ impl Client {
         reduced_motion: bool,
         pointer: (PointerSize, bool),
     ) -> Option<(Kind, [u8; proto::SIZE])> {
+        // A binary caller cannot distinguish Reduced from None.
+        let motion = match self.committed {
+            Some(current) if reduced_motion == current.reduced_motion() => current.motion(),
+            _ if reduced_motion => record::Motion::Reduced,
+            _ => record::Motion::Normal,
+        };
         self.set_all(
             now,
             None,
             theme,
-            reduced_motion,
+            motion,
             pointer,
             self.input(),
             self.timers(),
@@ -1600,7 +1632,7 @@ impl Client {
         now: u64,
         percent: Option<u16>,
         theme: Theme,
-        reduced_motion: bool,
+        motion: record::Motion,
         pointer: (PointerSize, bool),
         input: Input,
         timers: Timers,
@@ -1621,21 +1653,15 @@ impl Client {
         let desired = record::Settings::new(
             base,
             percent.unwrap_or(committed.text_scale_percent()),
-            reduced_motion,
+            motion != record::Motion::Normal,
         )
         .ok()?
+        .with_motion(motion)
         .with_contrast(contrast)
         .with_pointer(pointer.0, pointer.1)
         .with_right_primary(input.right_primary)
         .with_sticky_keys(input.sticky_keys)
         .with_timers(timers);
-        // A binary control cannot distinguish Reduced from None. Preserve
-        // the confirmed profile unless the user toggled that control.
-        let desired = if reduced_motion == committed.reduced_motion() {
-            desired.with_motion(committed.motion())
-        } else {
-            desired
-        };
         self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }
