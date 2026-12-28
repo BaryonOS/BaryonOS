@@ -208,19 +208,6 @@ def said(case: str, lines: list[str]) -> list[str]:
     return marks
 
 
-def check_firmware(medium: Path, disk: Path, firmware: tuple[int, int]) -> None:
-    """Compare the entire firmware partition, including its padding, before first boot."""
-    first, count = firmware
-    with medium.open("rb") as source, disk.open("rb") as target:
-        source.seek(FIRST * 512)
-        target.seek(first * 512)
-        for offset in range(0, count, 2048):
-            size = min(2048, count - offset) * 512
-            block = source.read(size)
-            if len(block) != size or target.read(size) != block:
-                raise ValueError("the installed firmware differs from the installation medium")
-
-
 def stores(env: dict, blank: bytes, image: bytes) -> tuple[bytes, bytes]:
     """The loader needs an installer in recovery and the release in the inbox."""
     medium, installed = bytearray(blank), bytearray(blank)
@@ -381,7 +368,7 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
                 good = directory
             if INSTALLS[case][2] == "installed":
                 layout = report["install"]["layout"]
-                check_firmware(directory / "installation.img", one.target, layout["firmware"])
+                service.check_firmware(directory / "installation.img", one.target, layout["firmware"])
                 service.first_starts(one, layout)
                 report["alone"] = service.cold_edits(one, layout)
                 if recovery:

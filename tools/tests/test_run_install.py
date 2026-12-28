@@ -242,12 +242,12 @@ class InstallCasesTests(unittest.TestCase):
         target = self.make("installed")
         original = self.run_dir / "target.img"
         span = (ri.FIRST, install_disk.FIRMWARE)
-        ri.check_firmware(original, target, span)
+        ri.service.check_firmware(original, target, span)
         with target.open("r+b") as file:
             file.seek(sum(span) * 512 - 1)
             file.write(b"\x01")
         with self.assertRaisesRegex(ValueError, "firmware"):
-            ri.check_firmware(original, target, span)
+            ri.service.check_firmware(original, target, span)
 
     def test_a_cut_disk_is_not_installed(self):
         for case in ("cut-content", "cut-table", "cut-second-table", "foreign-byte"):

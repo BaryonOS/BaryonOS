@@ -406,7 +406,10 @@ class Bench:
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
-        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        if log and with_medium:
+            evidence["medium_sha256"] = initial_medium
+        return evidence
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
@@ -475,7 +478,20 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
+def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> None:
+    """Compare the entire firmware partition, including its padding, before first boot."""
+    first, count = firmware
+    with source_path.open("rb") as source, disk.open("rb") as target:
+        source.seek(install_disk.esp.PART_START * 512)
+        target.seek(first * 512)
+        for offset in range(0, count, 2048):
+            size = min(2048, count - offset) * 512
+            block = source.read(size)
+            if len(block) != size or target.read(size) != block:
+                raise ValueError("the installed firmware differs from the installation medium")
+
+
+def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = False) -> str:
     """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
     if not layout["token"]:
         raise ValueError("the installed disk has no token")
@@ -497,6 +513,8 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
     if (end > len(expected) or any(expected[disk.MANIFEST_LEN:image]) or any(expected[end:])
             or hashlib.sha256(memoryview(expected)[image:end]).hexdigest() != manifest["image_sha256"]):
         raise ValueError("invalid installed recovery image or padding")
+    if account and manifest["image_sha256"] != release["image_sha256"]:
+        raise ValueError("the account recovery kernel differs from the installed release")
     if any(previous) and previous != expected:
         raise ValueError("the initial recovery slot differs from the inbox")
 
@@ -516,6 +534,7 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "") -> None:
             installed = install_disk._read(file, recovery, count)
         if installed != expected or checked() != (False, wanted):
             raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
+    return release["image_sha256"]
 
 
 def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
@@ -713,7 +732,9 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     first.empty()
     report["install"] = first.start("install", installed, log=True, bus="usb" if account else "virtio")
     report["disk"] = install_disk.check(first.target, store)
-    first_starts(first, report["disk"])
+    if account:
+        check_firmware(medium.OUT / "medium.img", first.target, report["disk"]["firmware"])
+    report["release_sha256"] = first_starts(first, report["disk"], account=account)
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
