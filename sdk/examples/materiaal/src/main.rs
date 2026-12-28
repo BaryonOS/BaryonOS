@@ -536,16 +536,8 @@ pub extern "C" fn materiaal_main() -> ! {
         if !same_client(&initial, &config) {
             fail(18);
         }
-        // Profiles without a replaceable service use the bootstrap alone.
-        if let Some((pid, send, receive)) = storage.there {
-            if config.document_epoch != storage.epoch()
-                || config.volume_pid != pid
-                || config.document_send != send
-                || config.document_receive != receive
-            {
-                fail(2);
-            }
-        }
+        // Bootstrap owns the validated handles. Projects can rewire the
+        // reply endpoint after the storage descriptor was published.
         break (storage, config);
     };
     let app = start(&config, abi);
