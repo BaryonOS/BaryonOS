@@ -908,6 +908,13 @@ impl<'a, T: Transport> Document<'a, T> {
             let menu = self.ask == Some(Ask::Menu);
             let next = match event.key {
                 _ if !press => return,
+                // A chord such as Ctrl+Enter belongs to its own context.
+                // Holding Ctrl after Ctrl+F must not confirm a command.
+                Enter | KeypadEnter | Space
+                    if m.control() || m.shift() || m.alt() || m.super_key() =>
+                {
+                    return
+                }
                 Enter | KeypadEnter | Space => return self.choose(self.focus),
                 Escape => return self.choose(Action::Keep),
                 Tab | Up | Down | Left | Right if menu || event.key == Tab => {

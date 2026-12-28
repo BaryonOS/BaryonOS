@@ -1795,15 +1795,7 @@ impl<'a> Frame<'a> {
                     ..SemanticNode::EMPTY
                 });
             }
-            (out.visit)(SemanticNode {
-                id: SemanticId::Status,
-                parent: Some(SemanticId::Window),
-                role: Role::Status,
-                label: self.status_text(),
-                bounds: self.status_area().physical(self.view.viewport.scale()),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
+            out.status();
             return;
         }
         match self.view.screen {
@@ -2396,13 +2388,7 @@ impl<'a> Frame<'a> {
                 );
             }
         }
-        out.push(
-            &(SemanticId::Status, Role::Status, None),
-            self.status_text(),
-            None,
-            self.status_area(),
-            true,
-        );
+        out.status();
     }
 }
 
@@ -2415,6 +2401,15 @@ struct Outline<'f, 'a> {
     visit: &'f mut dyn FnMut(SemanticNode<'a>),
 }
 impl<'a> Outline<'_, 'a> {
+    fn status(&mut self) {
+        self.push(
+            &(SemanticId::Status, Role::Status, None),
+            self.frame.status_text(),
+            None,
+            self.frame.status_area(),
+            true,
+        );
+    }
     #[inline(never)]
     fn page_buttons(
         &mut self,
@@ -2660,7 +2655,7 @@ fn tool_action(tool: DocumentTool) -> &'static str {
     }
 }
 
-fn menu_label(index: usize, view: &View<'_>) -> &'static str {
+pub(crate) fn menu_label(index: usize, view: &View<'_>) -> &'static str {
     match index {
         0 => UI.editor_select_all,
         1 if view.opens_in_sheets() => UI.open_in_sheets,

@@ -446,7 +446,9 @@ impl Controller {
                             .last_device
                             .is_some_and(|(i, _)| matches!(self.plan[i], Device(0xf4, false)))
                     {
-                        self.mouse_tail = if damaged {
+                        // Only the first byte of a standard packet requires the sync bit.
+                        let missing_sync = self.mouse_tail == Some(0) && byte & 0x08 == 0;
+                        self.mouse_tail = if damaged || missing_sync {
                             None
                         } else {
                             self.mouse_tail.map(|tail| (tail + 2) % 3)

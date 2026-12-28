@@ -79,26 +79,46 @@ impl Hub {
 }
 
 /// The status change endpoint: number, packet size and interval.
-fn status_endpoint(configuration: &[u8]) -> Option<(u8, u16, u8)> {
-    let mut hub = false;
-    for descriptor in DescriptorIter::new(configuration) {
-        let bytes = descriptor.ok()?.raw_bytes();
-        match (bytes[1], bytes.len()) {
-            (4, 9..) if hub => return None,
-            (4, 9..) => hub = bytes[3] == 0 && bytes[5] == 9,
-            (5, 7..) if hub => {
-                let packet = u16::from_le_bytes([bytes[4], bytes[5]]);
-                let valid = bytes[2] & 0xf0 == 0x80 && bytes[2] != 0x80 && bytes[3] & 3 == 3;
-                return (valid && (1..=1024).contains(&packet) && bytes[6] != 0).then_some((
-                    bytes[2] & 15,
-                    packet,
-                    bytes[6],
-                ));
+fn status_endpoint(configuration: &[u8], speed: Speed) -> Option<(u8, u16, u8)> {
+    // USB 2.0 §5.7.3. Only a single transaction per interval is supported.
+    let limit = match speed {
+        Speed::Low => return None,
+        Speed::Full => 64,
+        Speed::High => 1024,
+    };
+    let mut descriptors = DescriptorIter::new(configuration);
+    let header = descriptors.next()?.ok()?;
+    if !matches!(header.raw_bytes(), [9, 2, _, _, 1..=255, 1..=255, _, _, _]) {
+        return None;
+    }
+    let mut pending = None;
+    let mut endpoint = None;
+    for descriptor in descriptors {
+        match descriptor.ok()?.raw_bytes() {
+            [9, 4, 0, alternate, 1, 9, _, _, _] if pending.is_none() => {
+                pending = Some(*alternate);
             }
+            [7, 5, address @ 0x81..=0x8f, 3, lo, hi, interval] => {
+                let packet = u16::from_le_bytes([*lo, *hi]);
+                if !(1..=limit).contains(&packet) || *interval == 0 {
+                    return None;
+                }
+                // A multiple-TT hub can repeat the endpoint in alternate setting one.
+                if pending.take()? == 0 {
+                    if endpoint.is_some() {
+                        return None;
+                    }
+                    endpoint = Some((address & 15, packet, *interval));
+                }
+            }
+            [_, 2 | 4 | 5, ..] => return None,
             _ => {}
         }
     }
-    None
+    if pending.is_some() {
+        return None;
+    }
+    endpoint
 }
 
 impl<A: Access> Controller<A> {
@@ -185,10 +205,14 @@ impl<A: Access> Controller<A> {
         true
     }
     pub(super) fn configure_hub(&mut self, job: &mut Job, bytes: &[u8], now: u64) -> Next {
-        let Some((endpoint, length, interval)) = status_endpoint(bytes) else {
+        let index = usize::from(job.slot).wrapping_sub(1);
+        let Some(Some(device)) = self.devices.get_mut(index) else {
+            return Next::Fail(Reason::Transfer);
+        };
+        let Some((endpoint, length, interval)) = status_endpoint(bytes, device.speed) else {
             return Next::Fail(Reason::Descriptor);
         };
-        let Some(hub) = self.hub(job.slot) else {
+        let Some(hub) = &mut device.hub else {
             return Next::Fail(Reason::Transfer);
         };
         hub.endpoint = endpoint * 2 + 1;
@@ -381,18 +405,20 @@ impl<A: Access> Controller<A> {
                 let Some(status) = self.status_word(done) else {
                     return self.hub_failed(job.place.hub);
                 };
+                if status & STATUS_CONNECTED == 0 {
+                    return Next::Fail(Reason::Transfer);
+                }
                 if status & (STATUS_RESET | STATUS_ENABLED) == STATUS_ENABLED {
+                    // USB 2.0 §11.24.2.7.1.8: HIGH is meaningful only when LOW is clear.
                     job.speed = Some(match status & (STATUS_LOW | STATUS_HIGH) {
                         0 => Speed::Full,
-                        STATUS_LOW => Speed::Low,
-                        _ => Speed::High,
+                        STATUS_HIGH => Speed::High,
+                        _ => Speed::Low,
                     });
                     let port = job.place.port;
                     self.port_request(job, now, CLEAR_FEATURE, FEATURE_RESET_CHANGE, port);
                     job.step = Step::Hub(HubStep::Enabled);
-                } else if status & STATUS_CONNECTED == 0
-                    || u64::from(turn) >= PORT_RESET_LIMIT / RESET_POLL
-                {
+                } else if u64::from(turn) >= PORT_RESET_LIMIT / RESET_POLL {
                     return Next::Fail(Reason::Transfer);
                 } else {
                     job.go(Step::Hub(HubStep::Wait(turn + 1)), now);

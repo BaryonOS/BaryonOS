@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "dbaa8fd1720437b940a723c193a4379e0468f8f6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-table-ack-28",
+  "task": "Check the current table editor keyboard and click handlers against the acknowledged input branch.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. This host guard checks source structure only. It adds no native execution evidence."
+}

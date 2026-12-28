@@ -7,7 +7,7 @@
 use sha2::{Digest, Sha256};
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = SCHEMA_V9;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -22,6 +22,10 @@ const SCHEMA_V5: u32 = 5;
 const SCHEMA_V6: u32 = 6;
 /// Schema 7 adds the sticky keys, in the high bit of the last byte.
 const SCHEMA_V7: u32 = 7;
+/// Schema 8 adds the time zone.
+const SCHEMA_V8: u32 = 8;
+/// Schema 9 assigns bit 7 of the second byte to no motion.
+const SCHEMA_V9: u32 = 9;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -225,11 +229,19 @@ impl Timers {
     }
 }
 
+/// Motion profiles from ADR-MOTION-PROFILES-20261222.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Motion {
+    Normal,
+    Reduced,
+    None,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
     theme: Theme,
     text_scale_percent: u16,
-    reduced_motion: bool,
+    motion: Motion,
     contrast: Contrast,
     pointer_size: PointerSize,
     keep_pointer_visible: bool,
@@ -255,7 +267,11 @@ impl Settings {
         Ok(Self {
             theme,
             text_scale_percent,
-            reduced_motion,
+            motion: if reduced_motion {
+                Motion::Reduced
+            } else {
+                Motion::Normal
+            },
             contrast: Contrast::Standard,
             pointer_size: PointerSize::Standard,
             keep_pointer_visible: false,
@@ -348,8 +364,27 @@ impl Settings {
         self.text_scale_percent
     }
 
+    pub const fn motion(self) -> Motion {
+        self.motion
+    }
+
+    pub const fn with_motion(mut self, motion: Motion) -> Self {
+        self.motion = motion;
+        self
+    }
+
+    /// Legacy consumers must never enable full motion for either restricted profile.
     pub const fn reduced_motion(self) -> bool {
-        self.reduced_motion
+        !matches!(self.motion, Motion::Normal)
+    }
+
+    /// The canonical eight-byte value shared by settings slots and SET1.
+    pub fn to_word(self) -> u64 {
+        u64::from_le_bytes(encode_settings(self))
+    }
+
+    pub fn from_word(word: u64) -> Option<Self> {
+        decode_settings(&word.to_le_bytes(), SCHEMA_VERSION)
     }
 }
 
@@ -543,7 +578,9 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
         Theme::Light => 1,
         Theme::Dark => 2,
     };
-    bytes[1] = u8::from(settings.reduced_motion) | settings.zone.number() << 1;
+    bytes[1] = u8::from(settings.reduced_motion())
+        | settings.zone.number() << 1
+        | u8::from(settings.motion == Motion::None) << 7;
     bytes[2..4].copy_from_slice(&settings.text_scale_percent.to_le_bytes());
     bytes[4] = match settings.contrast {
         Contrast::Standard => 0,
@@ -587,7 +624,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
         SCHEMA_V3 => 0b01,
         _ => 0,
     };
-    if version < SCHEMA_VERSION && bytes[1] > 1 || bytes[6] & !allowed_flags != 0 {
+    if version < SCHEMA_V8 && bytes[1] > 1 || bytes[6] & !allowed_flags != 0 {
         return None;
     }
     let allowed = match version {
@@ -600,23 +637,26 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     }
     let language = Language::from_number(bytes[7] & 0x7f)?;
     let timers = Timers::from_bits(bytes[6] >> 2)?;
-    let zone = Zone::from_number(bytes[1] >> 1)?;
-    Settings::new(
-        theme,
-        u16::from_le_bytes([bytes[2], bytes[3]]),
-        bytes[1] & 1 != 0,
-    )
-    .ok()
-    .map(|settings| {
-        settings
-            .with_contrast(contrast)
-            .with_pointer(pointer_size, bytes[6] & 1 != 0)
-            .with_right_primary(bytes[6] & 2 != 0)
-            .with_sticky_keys(bytes[7] >> 7 != 0)
-            .with_timers(timers)
-            .with_language(language)
-            .with_zone(zone)
-    })
+    let zone = Zone::from_number((bytes[1] >> 1) & 0x3f)?;
+    let motion = match bytes[1] & 0x81 {
+        0 => Motion::Normal,
+        1 => Motion::Reduced,
+        0x81 if version >= SCHEMA_V9 => Motion::None,
+        _ => return None,
+    };
+    Settings::new(theme, u16::from_le_bytes([bytes[2], bytes[3]]), false)
+        .ok()
+        .map(|settings| {
+            settings
+                .with_motion(motion)
+                .with_contrast(contrast)
+                .with_pointer(pointer_size, bytes[6] & 1 != 0)
+                .with_right_primary(bytes[6] & 2 != 0)
+                .with_sticky_keys(bytes[7] >> 7 != 0)
+                .with_timers(timers)
+                .with_language(language)
+                .with_zone(zone)
+        })
 }
 
 fn encode(record: Record) -> [u8; SLOT_LEN] {
@@ -625,8 +665,10 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if needs(|settings| settings.zone != Zone::None) {
-        SCHEMA_VERSION
+    let version = if needs(|settings| settings.motion == Motion::None) {
+        SCHEMA_V9
+    } else if needs(|settings| settings.zone != Zone::None) {
+        SCHEMA_V8
     } else if needs(Settings::sticky_keys) {
         SCHEMA_V7
     } else if needs(|settings| settings.language != Language::default()) {
