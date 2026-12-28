@@ -168,7 +168,8 @@ pub struct Controller {
     plan: &'static [Action],
     step: usize,
     mouse: bool,
-    mouse_tail: u8,
+    // None means AUX framing was lost while waiting for the keyboard ACK.
+    mouse_tail: Option<u8>,
     mode: u8,
     discarded: u32,
     operations: u32,
@@ -202,7 +203,7 @@ impl Controller {
             plan: PLAN,
             step: 0,
             mouse: true,
-            mouse_tail: 0,
+            mouse_tail: Some(0),
             mode: 0,
             discarded: 0,
             operations: 0,
@@ -255,7 +256,7 @@ impl Controller {
         self.plan = PLAN;
         self.step = 0;
         self.mouse = true;
-        self.mouse_tail = 0;
+        self.mouse_tail = Some(0);
         self.mode = 0;
         self.discarded = 0;
         self.operations = 0;
@@ -431,21 +432,32 @@ impl Controller {
                     self.advance(now);
                 }
                 Expect(expected, mouse) => {
-                    let Some((actual_mouse, byte)) = self.incoming(io)? else {
+                    let Some((status, byte)) = self.incoming_raw(io)? else {
                         return self.wait(now);
                     };
-                    // Opposite-channel input during reset is deliberately lost,
-                    // counted, and covered by the mandatory new epoch/SYNC.
+                    let actual_mouse = status & 0x20 != 0;
+                    let damaged = status & 0xc0 != 0;
+                    // Live AUX packets can straddle the final keyboard ACK.
+                    // Defer mouse fallback until that ACK has been validated.
+                    if actual_mouse
+                        && !mouse
+                        && self.mouse
+                        && self
+                            .last_device
+                            .is_some_and(|(i, _)| matches!(self.plan[i], Device(0xf4, false)))
+                    {
+                        self.mouse_tail = if damaged {
+                            None
+                        } else {
+                            self.mouse_tail.map(|tail| (tail + 2) % 3)
+                        };
+                        self.discarded += 1;
+                        continue;
+                    }
+                    if damaged {
+                        return Err(Fault::Controller);
+                    }
                     if actual_mouse != mouse {
-                        // Only the final keyboard enable can overlap live three-byte reports.
-                        if actual_mouse
-                            && self.mouse
-                            && self
-                                .last_device
-                                .is_some_and(|(i, _)| matches!(self.plan[i], Device(0xf4, false)))
-                        {
-                            self.mouse_tail = (self.mouse_tail + 2) % 3;
-                        }
                         self.discarded += 1;
                         continue;
                     }
@@ -481,7 +493,7 @@ impl Controller {
                     }
                     // At the packet deadline the keyboard is already scanning.
                     // A queued prefix must survive until the full reset retry.
-                    if self.mouse_tail != 0 && status & 0x20 == 0 {
+                    if self.mouse_tail != Some(0) && status & 0x20 == 0 {
                         return Err(Fault::Response);
                     }
                     if self.drained == MAX_DRAIN {
@@ -493,7 +505,11 @@ impl Controller {
                 }
                 FinishMousePacket => {
                     // A fresh epoch cannot turn an X or Y byte into a packet header.
-                    if self.mouse_tail == 0 {
+                    let Some(tail) = self.mouse_tail else {
+                        self.keyboard_only(now, MOUSE_OFF);
+                        return Ok(Progress::Pending);
+                    };
+                    if tail == 0 {
                         self.advance(now);
                         continue;
                     }
@@ -514,7 +530,7 @@ impl Controller {
                         // starting the keyboard stream in the middle of a scan code.
                         return Err(Fault::Response);
                     }
-                    self.mouse_tail -= 1;
+                    self.mouse_tail = Some(tail - 1);
                 }
                 Done => {
                     self.epoch = self.epoch.checked_add(1).ok_or(Fault::CounterExhausted)?;

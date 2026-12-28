@@ -202,6 +202,17 @@ class Qmp(_QmpProtocol):
         self.socket.close()
 
 
+def open_paused_qmp(path: Path, deadline: float, process) -> tuple[Qmp, int]:
+    """Reconnect once for a missing greeting, only before a guest held by -S starts."""
+    try:
+        return Qmp(path, deadline, process), 1
+    except ValueError as error:
+        if (str(error) != 'Missing QMP greeting' or process.poll() is not None
+                or time.monotonic() >= deadline):
+            raise
+    return Qmp(path, deadline, process), 2
+
+
 class QmpPipe(_QmpProtocol):
     """The same QMP protocol through private pipes; no socket permission needed."""
     def __init__(self, process, deadline):

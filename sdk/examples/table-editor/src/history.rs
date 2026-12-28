@@ -84,6 +84,12 @@ impl History {
         self.steps[..step].iter().map(|step| step.length).sum()
     }
 
+    /// Reserve without dropping redo, before accepting a proposed formula.
+    pub fn prepare(&mut self) -> Result<(), alloc::collections::TryReserveError> {
+        self.bytes.try_reserve_exact(BYTES - self.bytes.len())?;
+        self.steps.try_reserve_exact(STEPS - self.steps.len())
+    }
+
     /// Begin a step, only for a change that can no longer be refused.
     pub fn open(&mut self) {
         if self.replaying {
@@ -91,9 +97,7 @@ impl History {
         }
         self.bytes.truncate(self.start(self.done));
         self.steps.truncate(self.done);
-        let bytes = self.bytes.try_reserve_exact(BYTES - self.bytes.len());
-        let steps = self.steps.try_reserve_exact(STEPS - self.steps.len());
-        self.full = bytes.is_err() || steps.is_err();
+        self.full = self.prepare().is_err();
     }
 
     pub fn add(&mut self, cell: Text<'_>) {
