@@ -1524,3 +1524,61 @@ fn an_unfinished_files_resize_keeps_its_live_picture_and_restore_space() {
         desk.is_all(index, OLD);
     }
 }
+
+#[test]
+fn maximized_calculator_reopens_after_close_or_crash_with_five_apps() {
+    for crash in [false, true] {
+        let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 41, 53, 65]);
+        let normal = desk.scene.windows[1].body;
+        desk.scene.select(1).unwrap();
+        desk.arrow(PhysicalKey::Up);
+        let full = desk.follow(1);
+        let maximized = desk.scene.windows[1].body;
+        if crash {
+            desk.scene.retire_leaf(1, &mut desk.damage).unwrap();
+            desk.scene.app_stopped(1);
+        } else {
+            desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+        }
+        let start = |desk: &mut Desk| {
+            desk.scene.ask_open(1);
+            desk.scene.compact(&mut desk.backing);
+            assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+            assert!(desk.scene.is_starting(1));
+        };
+        start(&mut desk);
+        desk.scene.open_refused(1, 1, &mut desk.damage);
+        if crash {
+            assert_eq!(desk.scene.windows[1].body, maximized);
+        }
+        start(&mut desk);
+        // A different app must not spend the room of the remembered window
+        // while init is bringing back the default-sized first frame.
+        desk.scene.select(3).unwrap();
+        let other = desk.scene.windows[3].body;
+        desk.arrow(PhysicalKey::Up);
+        assert_eq!(desk.scene.coming_body(3), other);
+        let first = desk
+            .scene
+            .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+            .unwrap();
+        assert_eq!(
+            (
+                u32::from(first.assigned.width),
+                u32::from(first.assigned.height)
+            ),
+            (normal.width, normal.height)
+        );
+        desk.draw(1, desk.scene.windows[1].body, OLD);
+        assert_eq!(desk.follow(1), full);
+        assert_eq!(desk.scene.windows[1].body, maximized);
+        desk.scene.select(1).unwrap();
+        desk.arrow(PhysicalKey::Down);
+        assert_eq!(desk.follow(1), (normal.width, normal.height));
+        assert_eq!(desk.scene.windows[1].body, normal);
+        for index in [0, 2, 3, 4] {
+            desk.is_all(index, OLD);
+        }
+        desk.repaint();
+    }
+}
