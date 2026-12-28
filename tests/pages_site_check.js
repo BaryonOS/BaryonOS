@@ -21,7 +21,7 @@ function open({ store = {}, tab = {}, page = "home", title = page, found = {}, l
   const document = element({
     documentElement: element(), body: { dataset: { page, title } }, createElement: () => element(),
     querySelector: (selector) => ({ "#words": words, ...found })[selector] ?? null,
-    querySelectorAll: (selector) => lists[selector] ?? [],
+    querySelectorAll: (selector) => selector.split(", ").flatMap((key) => lists[key] ?? []),
   });
   const storage = (kept) => ({
     getItem: (key) => kept[key] ?? null,
@@ -52,8 +52,9 @@ const destinations = [
   "check-parts", "priorities", "adaptive", "project", "org-demo", "xray", "unrecognised",
 ];
 for (const id of destinations) {
-  const link = element();
-  open({ hash: "#" + id, found: { ["#" + id]: { id } }, lists: { "#langs a[data-offer]": [link] } });
+  const link = element(), suggestion = element();
+  open({ hash: "#" + id, found: { ["#" + id]: { id } }, lists: { "#langs a[data-offer]": [link], ".language-offer a": [suggestion] } });
+  expect("suggestion follows language menu: " + id, suggestion.hash, link.hash);
   expect("only public sections follow the reader: " + id, link.hash, id === "unrecognised" ? "" : id);
 }
 const missing = element();

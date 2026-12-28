@@ -12,7 +12,7 @@ function languageSection() {
     "daily", "permission", "story", "far", "calculator", "resume", "travel", "method", "rejected",
     "example-2", "topics", "check-parts", "priorities", "adaptive", "project", "org-demo", "xray",
   ];
-  for (const link of all("#langs a[data-offer]")) link.hash = shared.includes(section) && $("#" + section) ? section : "";
+  for (const link of all("#langs a[data-offer], .language-offer a")) link.hash = shared.includes(section) && $("#" + section) ? section : "";
 }
 languageSection();
 addEventListener("hashchange", languageSection);
