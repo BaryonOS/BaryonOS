@@ -46,6 +46,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def source_files():
+    paths = [ROOT / "drivers/virtio-blk", ROOT / "crates/virtio-core"]
+    files = [p for base in paths for p in (base / "src").rglob("*.rs")]
+    files += [base / "Cargo.toml" for base in paths]
+    files += [paths[0] / "examples/arm64_blk.rs", Path(__file__).resolve(),
+              Path(__file__).with_name("guest.rs").resolve(), Path(__file__).with_name("start.ld").resolve()]
+    return files
 def run(binary, absent):
     root = BUILD / "run"
     root.mkdir(exist_ok=True, parents=True)
@@ -53,11 +60,7 @@ def run(binary, absent):
     print(directory, flush=True)
     disk = directory / "synthetic.raw"
     disk.write_bytes(image(False))
-    paths = [ROOT / "drivers/virtio-blk", ROOT / "crates/virtio-core"]
-    files = [p for base in paths for p in (base / "src").glob("*.rs")]
-    files += [base / "Cargo.toml" for base in paths]
-    files += [paths[0] / "examples/arm64_blk.rs", Path(__file__).resolve(),
-              Path(__file__).with_name("guest.rs").resolve(), Path(__file__).with_name("start.ld").resolve()]
+    files = source_files()
     guest = directory / "guest.bin"
     guest.write_bytes(binary.read_bytes())
     with (directory / "SHA256SUMS").open("w") as hashes:

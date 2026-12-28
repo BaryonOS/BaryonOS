@@ -1,10 +1,24 @@
 """Host checks for the fixed ARM block experiment."""
 import unittest
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
 
 import run
 
 
 class Trial(unittest.TestCase):
+    def test_source_snapshot_includes_nested_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = [root / crate / "src/device/nested.rs"
+                      for crate in ("drivers/virtio-blk", "crates/virtio-core")]
+            for path in nested:
+                path.parent.mkdir(parents=True)
+                path.write_text("// synthetic module\n")
+            with patch.object(run, "ROOT", root):
+                files = run.source_files()
+            self.assertTrue(all(path in files for path in nested), files)
     def test_rejects_moved_or_short_windows(self):
         for key in run.MAP:
             changed = dict(run.MAP)
