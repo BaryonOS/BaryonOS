@@ -28,7 +28,7 @@ class FinalWriteTests(unittest.TestCase):
             return None
 
         machine.control.command.side_effect = command
-        self.assertEqual(ri.final_writes(machine, [("target",)]), ["target"])
+        self.assertEqual(ri.service.final_writes(machine, [("target",)]), ["target"])
         self.assertEqual(machine.control.command.call_args_list, [
             unittest.mock.call(name) for name in ("stop", "query-status", "query-blockstats", "quit")])
         machine.process.wait.assert_called_once()
@@ -37,7 +37,7 @@ class FinalWriteTests(unittest.TestCase):
         machine = unittest.mock.Mock()
         machine.control.command.side_effect = [None, {"status": "running"}]
         with self.assertRaises(ValueError):
-            ri.final_writes(machine, [("target",)])
+            ri.service.final_writes(machine, [("target",)])
 
 
 class RecoveryTests(unittest.TestCase):
@@ -53,19 +53,29 @@ class RecoveryTests(unittest.TestCase):
             with self.subTest(firmware=firmware, tpm=tpm), \
                     unittest.mock.patch.object(ri.service.medium, "records", side_effect=[[[], [], [1]], firmware]), \
                     unittest.mock.patch.object(ri.run_tpm, "swtpm", return_value=("swtpm", {})), \
-                    unittest.mock.patch.object(ri.tpm_seed, "snapshot", side_effect=[{"floor": 3}, tpm]), \
+                    unittest.mock.patch.object(ri.service.tpm_seed, "snapshot", side_effect=[{"floor": 3}, tpm]), \
                     self.assertRaises(ValueError):
-                with ri.unchanged_registration(Path("guest"), Path("tpm"), {}):
+                with ri.service.unchanged_registration(Path("guest"), Path("tpm"), {}):
                     pass
 
     def test_installed_recovery_requires_one_signed_handover_and_a_running_desktop(self):
         for slot in (0, 1):
             raw = self.trace(slot)
             with unittest.mock.patch.object(ri.desktop.net, "evaluate_product", return_value=(True, None)) as check:
-                self.assertEqual(ri.recovery_slot(raw), slot)
+                self.assertEqual(ri.service.recovery_slot(raw, version=3), slot)
                 self.assertEqual(check.call_args.kwargs["tpm_option"], "swtpm-crb")
             with self.assertRaises(ValueError):
-                ri.recovery_slot(raw)
+                ri.service.recovery_slot(raw, version=3)
+
+    def test_account_recovery_must_match_the_installed_version_and_floor(self):
+        ordinary = self.trace(0)
+        account = ordinary.replace(b"FLOOR:3", b"FLOOR:2").replace(b"VERSION:3", b"VERSION:2")
+        with unittest.mock.patch.object(ri.desktop.net, "evaluate_product", return_value=(True, None)):
+            self.assertEqual(ri.service.recovery_slot(account, version=2), 0)
+            for raw, version in ((account, 3), (ordinary, 2), (account.replace(b"FLOOR:2", b"FLOOR:3"), 2),
+                                 (account.replace(b"VERSION:2", b"VERSION:3"), 2)):
+                with self.subTest(raw=raw, version=version), self.assertRaises(ValueError):
+                    ri.service.recovery_slot(raw, version=version)
 
     def test_refuse_missing_or_ambiguous_installed_recovery(self):
         raw = self.trace(0)
@@ -76,7 +86,7 @@ class RecoveryTests(unittest.TestCase):
                     raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b"") + b"BOOT:FAIL:NO_VALID_SLOT\n"):
             with self.subTest(bad=bad), unittest.mock.patch.object(
                     ri.desktop.net, "evaluate_product", return_value=(True, None)), self.assertRaises(ValueError):
-                ri.recovery_slot(bad)
+                ri.service.recovery_slot(bad, version=3)
 
 
 class DiskTests(unittest.TestCase):

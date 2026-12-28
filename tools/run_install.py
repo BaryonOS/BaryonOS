@@ -24,7 +24,6 @@ import json
 import shutil
 import sys
 import uuid
-from contextlib import contextmanager
 from pathlib import Path
 
 from common import environment, save_json, source_hash, tpm_args
@@ -37,7 +36,6 @@ import run_installer_service as service
 import run_tpm
 import run_product_boot as rpb
 import run_signed_desktop as desktop
-import tpm_seed
 import volume_disk
 
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
@@ -283,16 +281,6 @@ def choose_target(machine: layouts.Machine, offered: bool) -> None:
                 machine.until(lambda: machine.kernel().count(target) > before)
 
 
-def final_writes(machine: layouts.Machine, drives) -> list[str]:
-    """Freeze the guest before sampling. The final hash cannot detect an identical rewrite."""
-    machine.control.command("stop")
-    if machine.control.command("query-status")["status"] != "paused":
-        raise ValueError("the guest is not paused for the final write check")
-    writes = layouts.written(machine, drives)
-    layouts.quit_now(machine)
-    return writes
-
-
 def install(case: str, good: Path | None, one: service.Bench, stores: tuple[bytes, bytes],
             boot_image: bytes) -> dict:
     """One installation. `good` is the directory of an earlier one that succeeded."""
@@ -327,7 +315,7 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
             machine.until(lambda: b"INSTALLER:DONE" in machine.kernel() or b"INSTALLER:STOPPED" in machine.kernel())
             machine.pause(3)  # Time for a write after the end.
         # No power-off: what the installer calls done must already be on the disk.
-        if "medium" in final_writes(machine, [("medium",), ("target",)]):
+        if "medium" in service.final_writes(machine, [("medium",), ("target",)]):
             raise ValueError("the installation medium was written")
         lines = machine.kernel().replace(b"\r", b"").decode("ascii", "replace").splitlines()
     if digest(medium) != before[medium]:
@@ -352,60 +340,6 @@ def require_release(frozen: str) -> None:
             or build["kernel"]["sha256"] != kernel
             or build["loader"]["sha256"] != digest(rpb.OUT / "esp-desktop/EFI/BOOT/BOOTX64.EFI")):
         raise ValueError("installation inputs differ from the signed desktop build")
-
-
-def recovery_slot(serial: bytes) -> int:
-    """The first installation has one version 3 recovery image and no fallback release."""
-    if serial.splitlines().count(desktop.SIGNED.rstrip()) != 1:
-        raise ValueError("expected one signed recovery handover")
-    for slot, empty in enumerate((rpb.EMPTY_R1, rpb.EMPTY_R0)):
-        expected = [rpb.LOST_A, rpb.EMPTY_B, empty, "BOOT:FLOOR:3", "BOOT:MODE:KNOWN_GOOD",
-                    "BOOT:FAIL:NO_VALID_SLOT", f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:3"]
-        if desktop.split(serial)[0] == expected:
-            passed, error = desktop.verdict(serial, expected, tpm="swtpm-crb")
-            if not passed:
-                raise ValueError(error)
-            return slot
-    raise ValueError("the installed recovery image did not replace the damaged release")
-
-
-@contextmanager
-def unchanged_registration(directory: Path, state: Path, env: dict):
-    """Compare Baryon OS variable histories and observable persistent TPM state, not volatile PCRs."""
-    firmware = service.medium.records(directory)
-    swtpm = run_tpm.swtpm(env)
-    facts = tpm_seed.snapshot(*swtpm, state)
-    yield
-    if service.medium.records(directory) != firmware:
-        raise ValueError("recovery changed firmware registration records")
-    if tpm_seed.snapshot(*swtpm, state) != facts:
-        raise ValueError("recovery changed persistent TPM state")
-
-
-def check_recovery(one: service.Bench, layout: dict) -> int:
-    """Fault a disposable clone, retaining the installed firmware and TPM identity."""
-    directory = one.directory / "recovery"
-    directory.mkdir()
-    for name in ("target.img", "OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
-        shutil.copyfile(one.directory / name, directory / name)
-    disk = directory / "target.img"
-    service.medium.change_byte(disk, layout["store"][0] + rpb.disk.REGIONS["A"][1] + 1)
-    before = digest(disk)
-    state = run_tpm.fresh_state()
-    shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
-    devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
-               *service.target_device(one.transport, False), *tpm_args(state / one.control, directory)]
-    with unchanged_registration(directory, state, one.env), \
-            run_tpm.backend({}, state, base_env=one.env), layouts.started(
-            directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
-        machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
-                      or (desktop.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))
-        machine.pause(3)
-        writes = final_writes(machine, [("target",)])
-        raw = machine.lines()
-    if writes or digest(disk) != before:
-        raise ValueError("recovery wrote to the installed disk")
-    return recovery_slot(raw)
 
 
 def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str, env: dict,
@@ -437,7 +371,7 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
                 service.first_starts(one, layout)
                 report["alone"] = service.cold_edits(one, layout)
                 if recovery:
-                    report["recovery_slot"] = check_recovery(one, layout)
+                    report["recovery_slot"] = service.check_recovery(one, layout, version=3)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
