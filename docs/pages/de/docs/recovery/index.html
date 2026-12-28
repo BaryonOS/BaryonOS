@@ -60,6 +60,9 @@
 <details class="fold inpage">
 <summary>Auf dieser Seite<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
+<li><a href="#example-1">Lass das Original unverändert</a></li>
+<li><a href="#system-recovery">Was passiert, wenn das System nicht startet?</a></li>
+<li><a href="#example-2">Was war schon auf der Festplatte gespeichert?</a></li>
 <li><a href="#part-1">Was sollte geschehen, wenn ein Systemdienst ausfällt?</a></li>
 <li><a href="#part-2">Welche Regeln stehen fest?</a></li>
 <li><a href="#part-3">Was ist, wenn der Desktop nicht startet?</a></li>
@@ -72,6 +75,9 @@
 <div class="wrap read">
 <nav class="rail" aria-label="Auf dieser Seite">
 <ol>
+<li><a href="#example-1">Lass das Original unverändert</a></li>
+<li><a href="#system-recovery">Was passiert, wenn das System nicht startet?</a></li>
+<li><a href="#example-2">Was war schon auf der Festplatte gespeichert?</a></li>
 <li><a href="#part-1">Was sollte geschehen, wenn ein Systemdienst ausfällt?</a></li>
 <li><a href="#part-2">Welche Regeln stehen fest?</a></li>
 <li><a href="#part-3">Was ist, wenn der Desktop nicht startet?</a></li>
@@ -83,6 +89,12 @@
 <section class="visitor-example">
 <h2 id="example-1">Lass das Original unverändert</h2>
 <p>Arbeite mit einer Kopie. Prüfe die wiederhergestellte Version, bevor du sie verwendest. Ist der Schaden irreparabel, brauchst du eine weitere Kopie.</p>
+<p><a href="/de/docs/byuf/">Dateien und das .byuf-Format</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="system-recovery">Was passiert, wenn das System nicht startet?</h2>
+<p>Auf einer Kopie der virtuellen Festplatte haben wir das installierte System beschädigt. Baryon OS startete vom Wiederherstellungsabbild, ohne auf diese Festplatte zu schreiben. Ob sich verlorene Dokumente wiederherstellen lassen, haben wir dabei nicht geprüft.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Test der Systemwiederherstellung · 103fecbbef · 2026-12-28</a></p>
 </section>
 <section class="visitor-example">
 <h2 id="example-2">Was war schon auf der Festplatte gespeichert?</h2>

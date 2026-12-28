@@ -572,7 +572,10 @@ def chapter(language, slug):
     links = "\n".join(f"<li>{ARROW.sub('', link)}</li>" for group in LINKS.findall(body) for link in re.findall(r"<a .*?</a>", group, re.S))
     opening, *parts = HEADING.split(LINKS.sub("", body))
     parts = list(zip(parts[::2], parts[1::2]))
-    contents = "\n".join(f'<li><a href="#part-{number}">{heading}</a></li>' for number, (heading, _) in enumerate(parts, 1))
+    # Keep existing part-N links stable when an example precedes the numbered sections.
+    entries = re.findall(r'<h2 id="([^"]+)">([^<]+)</h2>', opening)
+    entries.extend((f"part-{number}", heading) for number, (heading, _) in enumerate(parts, 1))
+    contents = "\n".join(f'<li><a href="#{anchor}">{heading}</a></li>' for anchor, heading in entries)
     label = language.html("reading.contents")
     sections = "\n".join(
         f'<section id="part-{number}" aria-labelledby="h-{number}">\n<h2 id="h-{number}">{heading}</h2>\n{text.strip()}\n</section>'

@@ -60,6 +60,9 @@
 <details class="fold inpage">
 <summary>En esta página<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
+<li><a href="#example-1">Deja el original intacto</a></li>
+<li><a href="#system-recovery">¿Qué hago si el sistema no arranca?</a></li>
+<li><a href="#example-2">¿Qué había ya en el disco?</a></li>
 <li><a href="#part-1">¿Qué debería ocurrir cuando falla un servicio del sistema?</a></li>
 <li><a href="#part-2">¿Qué reglas están fijadas?</a></li>
 <li><a href="#part-3">¿Qué pasa si el escritorio no se inicia?</a></li>
@@ -72,6 +75,9 @@
 <div class="wrap read">
 <nav class="rail" aria-label="En esta página">
 <ol>
+<li><a href="#example-1">Deja el original intacto</a></li>
+<li><a href="#system-recovery">¿Qué hago si el sistema no arranca?</a></li>
+<li><a href="#example-2">¿Qué había ya en el disco?</a></li>
 <li><a href="#part-1">¿Qué debería ocurrir cuando falla un servicio del sistema?</a></li>
 <li><a href="#part-2">¿Qué reglas están fijadas?</a></li>
 <li><a href="#part-3">¿Qué pasa si el escritorio no se inicia?</a></li>
@@ -83,6 +89,12 @@
 <section class="visitor-example">
 <h2 id="example-1">Deja el original intacto</h2>
 <p>Trabaja con una copia. Comprueba la versión recuperada antes de usarla. Si el daño es irreparable, necesitarás otra copia.</p>
+<p><a href="/es/docs/byuf/">Archivos y el formato .byuf</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="system-recovery">¿Qué hago si el sistema no arranca?</h2>
+<p>Dañamos el sistema instalado en una copia del disco virtual. Baryon OS arrancó desde la imagen de recuperación sin escribir en ese disco. En esta prueba no comprobamos si era posible recuperar documentos perdidos.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Prueba de recuperación del sistema · 103fecbbef · 2026-12-28</a></p>
 </section>
 <section class="visitor-example">
 <h2 id="example-2">¿Qué había ya en el disco?</h2>

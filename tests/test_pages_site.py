@@ -489,6 +489,35 @@ class PagesSiteTests(unittest.TestCase):
                 for slug in self.builder.TOPICS:
                     self.assertIn(language.text(f"topic.{slug}.title"), script)
 
+    def test_topic_contents_include_opening_questions_in_reading_order(self):
+        for path, page in self.pages.items():
+            if '<nav class="rail"' not in page:
+                continue
+            with self.subTest(path=path):
+                article = page.split('<article class="text">', 1)[1].split('</article>', 1)[0]
+                opening = article.split('<section id="part-1"', 1)[0]
+                expected = re.findall(r'<h2 id="([^"]+)">', opening) + ["part-1"]
+                for marker in ('<nav class="rail"', '<details class="fold inpage">'):
+                    contents = page.split(marker, 1)[1].split("</ol>", 1)[0]
+                    self.assertEqual(re.findall(r'href="#([^"]+)"', contents)[:len(expected)], expected)
+
+    def test_pc_readiness_and_recovery_evidence_are_reachable_before_the_details(self):
+        for prefix in ("", "nl/", "de/", "fr/", "es/"):
+            with self.subTest(lang=prefix):
+                base = SITE / prefix / "docs"
+                def article(slug):
+                    return self.pages[base / slug / "index.html"].split('<article class="text">', 1)[1].split("</article>", 1)[0]
+
+                faq = article("faq").split("<details", 1)[0]
+                for route in ("status/", "docs/testing/#example-2", "docs/privacy/", "docs/recovery/"):
+                    self.assertIn(f'href="/{prefix}{route}"', faq)
+                priority = article("capabilities").split('id="part-2"', 1)[0]
+                self.assertIn(f'href="/{prefix}docs/hardware/"', priority)
+                self.assertIn(f'href="/{prefix}status/', priority)
+                recovery = article("recovery").split('id="example-2"', 1)[0]
+                self.assertIn(f'href="/{prefix}docs/byuf/"', recovery)
+                self.assertIn("/tools/run_install.py#L", recovery)
+
     def test_faq_uses_native_disclosures(self):
         faq = self.pages[SITE / "docs" / "faq" / "index.html"]
         self.assertEqual(faq.count('<details class="fold">'), 7)
