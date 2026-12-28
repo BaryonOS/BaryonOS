@@ -70,8 +70,29 @@ pub fn probe_ports(
     mapped_bytes: u64,
     read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<[Option<PortStatus>; 32], Error> {
+    Ok(probe_controller(device, mapped_bytes, read)?.ports)
+}
+
+/// Host capabilities and port observations from one scan. Controller support
+/// does not establish drive capabilities or grant permission to start DMA.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ControllerStatus {
+    /// Number of command slots per port, from 1 to 32.
+    pub command_slots: u8,
+    pub supports_64_bit: bool,
+    /// Native command queuing support in the host controller.
+    pub supports_ncq: bool,
+    pub ports: [Option<PortStatus>; 32],
+}
+
+/// Sample the controller under the same BAR5 and ordering contract as [`probe`].
+pub fn probe_controller(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<ControllerStatus, Error> {
     let mut ports = [None; 32];
-    scan(device, mapped_bytes, read, |index, link, status| {
+    let (cap, _) = scan(device, mapped_bytes, read, |index, link, status| {
         // AHCI 1.3.1 section 3.3.10, SPD and IPM.
         let speed = match (link, (status >> 4) & 0xf) {
             (Link::Established, 1) => Some(Speed::Gen1),
@@ -88,7 +109,13 @@ pub fn probe_ports(
         };
         ports[index] = Some(PortStatus { link, speed, power });
     })?;
-    Ok(ports)
+    // AHCI 1.3.1 section 3.1.1. NCS is zero-based.
+    Ok(ControllerStatus {
+        command_slots: ((cap >> 8) & 0x1f) as u8 + 1,
+        supports_64_bit: cap & (1 << 31) != 0,
+        supports_ncq: cap & (1 << 30) != 0,
+        ports,
+    })
 }
 
 /// Sample the implemented links without changing controller state.
@@ -104,7 +131,7 @@ pub fn probe(
     read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<Snapshot, Error> {
     let mut ports = [None; 32];
-    let implemented = scan(device, mapped_bytes, read, |index, link, _| {
+    let (_, implemented) = scan(device, mapped_bytes, read, |index, link, _| {
         ports[index] = Some(link);
     })?;
     Ok(Snapshot { implemented, ports })
@@ -175,7 +202,7 @@ fn scan(
     mapped_bytes: u64,
     mut read: impl FnMut(u32) -> Option<u32>,
     mut record: impl FnMut(usize, Link, u32),
-) -> Result<u32, Error> {
+) -> Result<(u32, u32), Error> {
     check_controller(device)?;
 
     let mut register = |offset: u32| {
@@ -194,7 +221,8 @@ fn scan(
     };
 
     register(GHC)?;
-    let capacity = (register(CAP)? & 0x1f) + 1;
+    let cap = register(CAP)?;
+    let capacity = (cap & 0x1f) + 1;
     let implemented = register(PI)?;
     // CAP.NP bounds the count, not the highest port number in a sparse PI.
     if implemented == 0 || implemented.count_ones() > capacity {
@@ -217,5 +245,5 @@ fn scan(
         record(index, link, status);
     }
     register(GHC)?;
-    Ok(implemented)
+    Ok((cap, implemented))
 }

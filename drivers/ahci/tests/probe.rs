@@ -1,4 +1,4 @@
-use baryon_os_ahci::{probe, probe_ports, Link, Power, Speed};
+use baryon_os_ahci::{probe, probe_controller, probe_ports, Link, Power, Speed};
 use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const AE: u32 = 1 << 31;
@@ -86,6 +86,53 @@ fn link_details_come_from_one_read_per_implemented_port() {
         assert_eq!(first.power, Some(Power::Active));
         assert_eq!(last.speed, Some(Speed::Gen2));
         assert_eq!(last.power, Some(Power::Slumber));
+    }
+}
+
+#[test]
+fn controller_capabilities_share_the_guarded_port_scan() {
+    let bytes = u64::from(SSTS31 + 4);
+    for (cap, slots, wide, ncq) in [
+        (0x0000_0000, 1, false, false),
+        (0x8000_1f00, 32, true, false),
+        (0x4000_2780, 8, false, true), // Adjacent bits do not belong to NCS.
+        (0xc000_0f1f, 16, true, true),
+    ] {
+        let read = |offset| {
+            Some(match offset {
+                4 => AE,
+                0 => cap,
+                0xc => 1 << 31,
+                SSTS31 => 0x133,
+                _ => panic!("unexpected register {offset:#x}"),
+            })
+        };
+        let ports = probe_ports(&controller(), bytes, read).unwrap();
+        let short = probe_controller(&controller(), bytes - 1, |offset| {
+            assert_ne!(offset, SSTS31);
+            read(offset)
+        });
+        assert_eq!(short, Err(baryon_os_ahci::Error::OutOfBounds));
+        for reset in [false, true] {
+            let mut reads = Vec::new();
+            let result = probe_controller(&controller(), bytes, |offset| {
+                reads.push(offset);
+                if reset && offset == 4 && reads.len() > 1 {
+                    return Some(AE | 1);
+                }
+                read(offset)
+            });
+            assert_eq!(reads, [4, 0, 0xc, SSTS31, 4]);
+            if reset {
+                assert_eq!(result, Err(baryon_os_ahci::Error::Inactive));
+                continue;
+            }
+            let status = result.unwrap();
+            assert_eq!(status.command_slots, slots);
+            assert_eq!(status.supports_64_bit, wide);
+            assert_eq!(status.supports_ncq, ncq);
+            assert_eq!(status.ports, ports);
+        }
     }
 }
 

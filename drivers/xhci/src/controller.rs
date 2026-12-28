@@ -210,15 +210,17 @@ enum Phase {
 #[derive(Clone, Copy, Debug)]
 struct Ring {
     page: usize,
-    offset: usize,
-    next: usize,
+    offset: u16,
+    next: u16,
     cycle: u32,
 }
 impl Ring {
     const fn new(page: usize, offset: usize) -> Self {
+        assert!(offset + RING_BYTES <= PAGE_BYTES);
+        assert!(RING_ENTRIES <= u16::MAX as usize);
         Self {
             page,
-            offset,
+            offset: offset as u16,
             next: 0,
             cycle: 1,
         }
@@ -234,7 +236,7 @@ impl Ring {
         status: u32,
         control: u32,
     ) -> u64 {
-        let at = self.offset + index * 16;
+        let at = usize::from(self.offset) + index * 16;
         access.store32(self.page, at, parameter as u32);
         access.store32(self.page, at + 4, (parameter >> 32) as u32);
         access.store32(self.page, at + 8, status);
@@ -256,11 +258,11 @@ impl Ring {
     /// The ring cannot overflow: at most three entries are in progress, because the
     /// caller waits for the result of each command and each transfer.
     fn push<A: Access>(&mut self, access: &mut A, parameter: u64, status: u32, kind: u32) -> u64 {
-        let address = self.put(access, self.next, parameter, status, kind);
+        let address = self.put(access, usize::from(self.next), parameter, status, kind);
         self.next += 1;
-        if self.next == RING_ENTRIES - 1 {
+        if usize::from(self.next) == RING_ENTRIES - 1 {
             let start = self.start(access);
-            self.put(access, self.next, start, 0, LINK | 1 << 1);
+            self.put(access, usize::from(self.next), start, 0, LINK | 1 << 1);
             self.next = 0;
             self.cycle ^= 1;
         }
@@ -308,7 +310,7 @@ enum Step {
     Head,
     Packet,
     Header,
-    Configuration,
+    Configuration([u8; 9]),
     Endpoints,
     Configured,
     Protocol(usize),
@@ -1251,17 +1253,21 @@ impl<A: Access> Controller<A> {
                 let mut header = [0; 12];
                 load(&self.access, DATA, 0, &mut header);
                 let total = usize::from(u16::from_le_bytes([header[2], header[3]]));
-                if done.value != 9 || header[1] != 2 || !(9..=MAX_CONFIGURATION).contains(&total) {
+                if done.value != 9
+                    || header[..2] != [9, 2]
+                    || !(9..=MAX_CONFIGURATION).contains(&total)
+                {
                     return Ok(Next::Fail(Reason::Descriptor));
                 }
                 self.descriptor(job, now, 2, total);
-                job.step = Step::Configuration;
+                // Only nine bytes came from the device. Ignore the word padding.
+                job.step = Step::Configuration(core::array::from_fn(|i| header[i]));
             }
-            Step::Configuration => {
+            Step::Configuration(header) => {
                 if !good {
                     return Ok(Next::Fail(Reason::Transfer));
                 }
-                return Ok(self.configure(job, done.value, now));
+                return Ok(self.configure(job, header, done.value, now));
             }
             Step::Endpoints => {
                 if !good {
@@ -1398,13 +1404,15 @@ impl<A: Access> Controller<A> {
     }
 
     /// Selects the first boot keyboard and the first boot mouse and adds their endpoints.
-    fn configure(&mut self, job: &mut Job, length: usize, now: u64) -> Next {
+    fn configure(&mut self, job: &mut Job, header: [u8; 9], length: usize, now: u64) -> Next {
         let mut bytes = [0; MAX_CONFIGURATION];
         load(&self.access, DATA, 0, &mut bytes);
-        let bytes = &bytes[..length];
-        if length < 9 || usize::from(u16::from_le_bytes([bytes[2], bytes[3]])) != length {
+        if length != usize::from(u16::from_le_bytes([header[2], header[3]]))
+            || !bytes.starts_with(&header)
+        {
             return Next::Fail(Reason::Descriptor);
         }
+        let bytes = &bytes[..length];
         let index = usize::from(job.slot) - 1;
         let Some(device) = &mut self.devices[index] else {
             return Next::Fail(Reason::Transfer);

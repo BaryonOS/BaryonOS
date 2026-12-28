@@ -34,6 +34,7 @@ struct Io {
     no_second_port: bool,
     silent_mouse: bool,
     aux_at_keyboard_enable: Option<(usize, bool)>,
+    stray_aux: Option<u8>,
     aux_fault_before_ack: Option<(u8, Option<ReplyFault>)>,
     keyboard_prefix_after_ack: bool,
     /// A device needs time after its reset; `held` has the bytes that it gives then.
@@ -134,6 +135,9 @@ impl Ports for Io {
         }
         if !mouse && v == 0xf4 {
             if let Some((prefix, complete)) = self.aux_at_keyboard_enable.take() {
+                if let Some(stray) = self.stray_aux {
+                    self.byte(true, stray);
+                }
                 let packet = [0x08, 0x09, 0x00];
                 for &byte in &packet[..prefix] {
                     self.byte(true, byte);
@@ -430,6 +434,22 @@ fn aux_at_ack(prefix: usize, complete: bool) {
         );
     }
     assert_eq!(c.read_sample(&mut io), Ok(None));
+}
+
+#[test]
+fn unsynchronised_aux_at_ack_cannot_start_a_mouse_epoch() {
+    for prefix in 0..=3 {
+        let mut c = Controller::new();
+        let mut io = Io {
+            aux_at_keyboard_enable: Some((prefix, true)),
+            stray_aux: Some(0x01),
+            ..Io::default()
+        };
+        let ticket = c.begin_reset(0).unwrap();
+        let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+        assert!(!report.mouse, "prefix length {prefix}");
+        keyboard_alone(&mut c, &mut io, report);
+    }
 }
 
 #[test]
