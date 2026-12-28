@@ -35,7 +35,9 @@
   color: var(--text);
   border: 2px solid transparent;
   background: var(--solid);
-  touch-action: none;
+  touch-action: pan-y pinch-zoom;
+  overflow-wrap: anywhere;
+  hyphens: auto;
   user-select: none;
   cursor: grab;
 }
@@ -55,8 +57,9 @@
 }
 #gravity-board [data-related="true"] {
   border: 2px dashed var(--act);
+  background: color-mix(in srgb, var(--act) 9%, var(--solid));
 }
-#gravity-board .near {
+#gravity-board [data-related="true"].near {
   background: color-mix(in srgb, var(--act) 20%, var(--solid));
 }
 #gravity-board .moving {
@@ -79,4 +82,45 @@
 #gravity .btn {
   white-space: normal;
   justify-self: start;
+  min-height: 48px;
+  max-width: 100%;
+  height: auto;
+}
+#gravity-feedback {
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--act);
+}
+#gravity-feedback p {
+  margin: 0;
+}
+#gravity-item {
+  font-weight: 650;
+}
+@media (max-width: 38rem) {
+  #gravity .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #gravity .btn {
+    width: 100%;
+  }
+  #gravity-board button {
+    padding: 3px;
+    font-size: .925rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #gravity-board button {
+    transition: background-color .18s ease, border-color .18s ease;
+  }
+  #gravity-worksheet p {
+    animation: gravity-settle .22s ease-out;
+  }
+  #gravity-worksheet p + p {
+    --gravity-from: 8px;
+  }
+  @keyframes gravity-settle {
+    from { transform: translateX(var(--gravity-from, -8px)); }
+    to { transform: translateX(0); }
+  }
 }

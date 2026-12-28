@@ -29,10 +29,8 @@
         history.replaceState({ dayShortcut: index }, "");
       }
       if (!link.dataset.activity) return;
-      const choice = document.getElementById(link.hash.slice(1) + "-activity");
-      if (!choice || choice.disabled || choice.value === link.dataset.activity) return;
-      choice.value = link.dataset.activity;
-      choice.dispatchEvent(new Event("change", { bubbles: true }));
+      const choice = document.getElementById("resume-activity-" + link.dataset.activity);
+      if (choice && !choice.matches(":disabled") && !choice.checked) choice.click();
     });
   }
 })();

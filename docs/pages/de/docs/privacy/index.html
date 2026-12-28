@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=11">
-  <link rel="stylesheet" href="/assets/xray.css?v=ea528e85">
+  <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Datenschutz","item":"https://baryonos.org/de/docs/privacy/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-privacy">
@@ -96,83 +96,119 @@
 <header class="say mid">
 <p class="label plan">Privacy X-Ray · Entwurf</p>
 <h2 id="xray-title">Wer kann diese Datei noch öffnen?</h2>
-<p class="js-only">Wähle eine fiktive Datei. Probiere aus, wie du die Übertragung von Änderungen stoppst oder den Zugriff beendest. Dieses Beispiel läuft auf dieser Seite und öffnet nie deine Dateien.</p>
+<p>Öffne eine Datei, um zu sehen, wer darauf zugreifen kann. Probiere aus, was sich an einer Verbindung ändern lässt. Diese Beispiele verwenden erfundene Daten und öffnen nie deine eigenen Dateien.</p>
 </header>
 <div class="xray-panel">
-<label id="xray-choice" hidden>Datei auswählen
-<select id="xray-file" autocomplete="off">
-<option value="family">Urlaubsfoto</option>
-<option value="friends">Geburtstagsalbum</option>
-<option value="agency">Genehmigungsantrag</option>
-<option value="student">Studienprojekt</option>
-<option value="colleague">Tagesordnung</option>
-<option value="guest">Befristeter Gastzugang</option>
-</select></label>
-<article data-file="family" aria-labelledby="xray-family">
-<h3 id="xray-family">Urlaubsfoto</h3>
+<details class="fold" id="xray-family" data-file="family" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Urlaubsfoto</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Fotos auf deinem Smartphone</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Heimserver</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Familie · Tablets</li>
+</ol>
 <dl>
 <dt>Ursprüngliche Berechtigung</dt>
 <dd>Du hast deine Familie eingeladen, bis Sonntag ein einzelnes Strandfoto anzusehen.</dd>
 <dt>Wohin die Datei gelangt</dt>
 <dd>Die Fotos-App auf deinem Smartphone sendet das Bild an deinen Heimserver. Deine Familie sieht es sich auf ihren Tablets an.</dd>
 </dl>
-</article>
-<article data-file="friends" aria-labelledby="xray-friends">
-<h3 id="xray-friends">Geburtstagsalbum</h3>
-<dl>
-<dt>Ursprüngliche Berechtigung</dt>
-<dd>Du hast Freunden einen Link zum Album geschickt. Alle mit dem Link können eine Woche lang alle zwölf Fotos ansehen.</dd>
-<dt>Wohin die Datei gelangt</dt>
-<dd>Dein Laptop sendet das Album an einen Fotodienst. Der Dienst verarbeitet die Bilder auf seinen Servern.</dd>
-</dl>
-</article>
-<article data-file="agency" aria-labelledby="xray-agency">
-<h3 id="xray-agency">Genehmigungsantrag</h3>
-<dl>
-<dt>Ursprüngliche Berechtigung</dt>
-<dd>Du hast der Genehmigungsbehörde für dreißig Tage Zugriff auf ein unterschriebenes Formular gegeben, damit sie deinen Antrag prüfen kann.</dd>
-<dt>Wohin die Datei gelangt</dt>
-<dd>Dein Computer sendet das Formular an ein sicheres Postfach. Die Behörde kann eine Kopie in ihren eigenen Akten speichern.</dd>
-</dl>
-</article>
-<article data-file="student" aria-labelledby="xray-student">
-<h3 id="xray-student">Studienprojekt</h3>
-<dl>
-<dt>Ursprüngliche Berechtigung</dt>
-<dd>Du hast eine andere Person aus deinem Kurs eingeladen, den Projektbericht bis zum Kursende zu bearbeiten.</dd>
-<dt>Wohin die Datei gelangt</dt>
-<dd>Ein lokaler Synchronisierungsdienst auf deinem Laptop sendet Änderungen an den Universitätsserver. Die andere Person bearbeitet eine Kopie auf einem anderen Laptop.</dd>
-</dl>
-</article>
-<article data-file="colleague" aria-labelledby="xray-colleague">
-<h3 id="xray-colleague">Tagesordnung</h3>
+</div>
+</details>
+<details class="fold" id="xray-colleague" data-file="colleague" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Tagesordnung</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Kalender auf deinem Laptop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Büroserver</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Kollege · Smartphone</li>
+</ol>
 <dl>
 <dt>Ursprüngliche Berechtigung</dt>
 <dd>Eine Person aus deinem Kollegenkreis darf die Tagesordnung bis zum Ende der Besprechung lesen. Deine privaten Notizen bleiben auf deinem Laptop.</dd>
 <dt>Wohin die Datei gelangt</dt>
 <dd>Die Kalender-App sendet die Tagesordnung an den Büroserver. Die andere Person liest sie auf einem Smartphone.</dd>
 </dl>
-</article>
-<article data-file="guest" aria-labelledby="xray-guest">
-<h3 id="xray-guest">Befristeter Gastzugang</h3>
+</div>
+</details>
+<details class="fold" id="xray-friends" data-file="friends">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Geburtstagsalbum</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Laptop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Fotodienst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Alle, die den Link haben</li>
+</ol>
+<dl>
+<dt>Ursprüngliche Berechtigung</dt>
+<dd>Du hast Freunden einen Link zum Album geschickt. Alle mit dem Link können eine Woche lang alle zwölf Fotos ansehen.</dd>
+<dt>Wohin die Datei gelangt</dt>
+<dd>Dein Laptop sendet das Album an einen Fotodienst. Der Dienst verarbeitet die Bilder auf seinen Servern.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-agency" data-file="agency">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Genehmigungsantrag</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Dein Computer</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Geschütztes Postfach</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Genehmigungsstelle</li>
+</ol>
+<dl>
+<dt>Ursprüngliche Berechtigung</dt>
+<dd>Du hast der Genehmigungsbehörde für dreißig Tage Zugriff auf ein unterschriebenes Formular gegeben, damit sie deinen Antrag prüfen kann.</dd>
+<dt>Wohin die Datei gelangt</dt>
+<dd>Dein Computer sendet das Formular an ein sicheres Postfach. Die Behörde kann eine Kopie in ihren eigenen Akten speichern.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-student" data-file="student">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Studienprojekt</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Laptop · Synchronisierungsdienst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Server der Universität</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Mitstudierende · Laptop</li>
+</ol>
+<dl>
+<dt>Ursprüngliche Berechtigung</dt>
+<dd>Du hast eine andere Person aus deinem Kurs eingeladen, den Projektbericht bis zum Kursende zu bearbeiten.</dd>
+<dt>Wohin die Datei gelangt</dt>
+<dd>Ein lokaler Synchronisierungsdienst auf deinem Laptop sendet Änderungen an den Universitätsserver. Die andere Person bearbeitet eine Kopie auf einem anderen Laptop.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-guest" data-file="guest">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Befristeter Gastzugang</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Lokaler Dienst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Gebäudeserver</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Alle, die den Link haben · Browser</li>
+</ol>
 <dl>
 <dt>Ursprüngliche Berechtigung</dt>
 <dd>Du hast einem Gast für zwei Stunden einen Link zum Grundriss gegeben. Alle mit diesem Link können den Grundriss ansehen, bis der Link abläuft.</dd>
 <dt>Wohin die Datei gelangt</dt>
 <dd>Ein lokaler Dienst auf deinem Computer sendet den Grundriss an den Gebäudeserver. Der Gast öffnet den Link im Browser.</dd>
 </dl>
-</article>
-<div id="xray-actions" hidden>
-<div id="xray-status" role="status" aria-atomic="true">
-<p id="xray-access" data-open="Der gemeinsame Zugriff ist aktiv." data-closed="Zugriff beendet. Mit dieser Berechtigung lässt sich die freigegebene Kopie nicht mehr öffnen."></p>
-<p id="xray-updates" data-open="Dein Gerät sendet Änderungen an den Server." data-closed="Die Übertragung von Änderungen wurde gestoppt. Die zuletzt freigegebene Kopie bleibt auf dem Server."></p>
+</div>
+</details>
+<template id="xray-actions">
+<div class="xray-actions">
+<div role="status" aria-atomic="true">
+<p data-access data-open="Der gemeinsame Zugriff ist aktiv." data-limited="Der Zugriff gilt noch höchstens zehn Minuten. Ein früheres Ende bleibt bestehen." data-closed="Zugriff beendet. Mit dieser Berechtigung lässt sich die freigegebene Kopie nicht mehr öffnen."></p>
+<p data-updates data-open="Dein Gerät sendet Änderungen an den Server." data-closed="Die Übertragung von Änderungen wurde gestoppt. Die zuletzt freigegebene Kopie bleibt auf dem Server."></p>
 </div>
 <div class="row">
-<button type="button" class="btn" id="xray-revoke">Zugriff beenden</button>
-<button type="button" class="btn" id="xray-sync">Übertragung stoppen</button>
-<button type="button" class="btn soft" id="xray-reset">Beispiel zurücksetzen</button>
+<button type="button" class="btn soft" data-action="limit">Zugriff auf zehn Minuten begrenzen</button>
+<button type="button" class="btn" data-action="revoke">Zugriff beenden</button>
+<button type="button" class="btn soft" data-action="sync">Übertragung stoppen</button>
+<button type="button" class="btn soft" data-action="reset">Beispiel zurücksetzen</button>
 </div>
 </div>
+</template>
 <p>Wenn du den Zugriff beendest, bleibt die Übertragung von Änderungen an den Server unverändert. Wenn du die Übertragung stoppst, bleibt der Zugriff unverändert. Keine der beiden Aktionen löscht bereits anderswo gespeicherte Kopien.</p>
 <p class="quiet">Diese Ansicht zeigt bekannte Berechtigungen. Sie kann nicht anzeigen, wer einen Link weitergeleitet oder eine separate Kopie gespeichert hat.</p>
 </div>
@@ -246,6 +282,6 @@
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #","light":"ein Lichtpunkt","lights":"# Lichtpunkte"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/xray.js?v=6c722d01" defer></script>
+<script src="/assets/xray.js?v=a15d1a3b" defer></script>
 </body>
 </html>

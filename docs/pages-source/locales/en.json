@@ -1024,13 +1024,8 @@
       "critical": false
     },
     "xray.intro": {
-      "text": "Choose a fictional file. Try stopping updates or ending access. This example runs in this page and never opens your files.",
-      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
-      "critical": false
-    },
-    "xray.choose": {
-      "text": "Choose a file",
-      "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
+      "text": "Open a file to see who can reach it. Try changing one connection. These examples use fictional data and never open your files.",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
       "critical": false
     },
     "xray.family": {
@@ -1304,13 +1299,13 @@
       "critical": false
     },
     "resume.thesisNote": {
-      "text": "Chapters two and three are open. Your notes compare the results of two research papers.",
-      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "text": "You marked the 42 minutes in your thesis and kept Table 3 from the article as a source.",
+      "context": "Saved context the student chose to resume in this fictional activity.",
       "critical": false
     },
     "resume.thesisNext": {
-      "text": "Why do the sample sizes differ? Reopen the journal website and check the methods in both papers.",
-      "context": "Local Assistant. Fictional activity suggestions on the future page.",
+      "text": "Only the round trip matches 42 minutes. Check which journey the paragraph describes before editing it.",
+      "context": "Explain why the selected source is relevant and suggest an action without modifying the document.",
       "critical": false
     },
     "resume.school": {
@@ -1604,8 +1599,8 @@
       "critical": true
     },
     "gravity.instructions": {
-      "text": "Drag an item towards its suggested partner. To move it, drop it on a free space. You can also select an item and then a free space by tapping or using the keyboard.",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
+      "text": "Select a window to see why another has a dashed outline. Drag one onto the other or use the buttons below. To move a window, select it and then the empty space.",
+      "context": "Instructions for keyboard, pointer and touch.",
       "critical": false
     },
     "gravity.layout": {
@@ -1633,21 +1628,6 @@
       "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
       "critical": false
     },
-    "gravity.door": {
-      "text": "Door photo",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
-    "gravity.tab": {
-      "text": "Tile shop tab",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
-    "gravity.photo": {
-      "text": "Wall photo",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
     "gravity.budgetDetail": {
       "text": "Budget window · Kitchen cabinets · 2,400 € available",
       "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
@@ -1663,33 +1643,8 @@
       "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
       "critical": false
     },
-    "gravity.doorDetail": {
-      "text": "Kitchen photo · Door opens inwards",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
-    "gravity.tabDetail": {
-      "text": "Browser tab · Blue kitchen tiles",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
-    "gravity.photoDetail": {
-      "text": "Photo · Blue wall in the bathroom",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
     "gravity.cost": {
       "text": "You opened the cabinet quote from the kitchen budget.",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
-    "gravity.size": {
-      "text": "You pinned the door photo to the floor plan.",
-      "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
-      "critical": false
-    },
-    "gravity.colour": {
-      "text": "You put the wall photo beside the tile shop tab. Does it belong to this kitchen?",
       "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
       "critical": false
     },
@@ -2214,13 +2169,13 @@
       "critical": false
     },
     "day.title": {
-      "text": "Where would you start?",
-      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "text": "What would you like to find just as you left it?",
+      "context": "A fictional day exploring proposed local assistance.",
       "critical": false
     },
     "day.intro": {
-      "text": "Follow a few people through their day or choose any moment. These examples illustrate design proposals. They do not change your device.",
-      "context": "A day with Baryon OS. Direct links to fictional design examples.",
+      "text": "A day in the lives of six people. These scenes explore what a computer might keep for you and what it should forget. You can read through these design proposals without changing any settings.",
+      "context": "A fictional day exploring proposed local assistance.",
       "critical": false
     },
     "day.access": {
@@ -2486,6 +2441,276 @@
     "history.assistHint": {
       "text": "A shared link can take you back to the paper. Could a local assistant also bring back the question you wrote beside it, without sharing that note with the people who sent the link?",
       "context": "A reader returns to an interrupted task across interface generations.",
+      "critical": false
+    },
+    "resume.scene": {
+      "text": "Imagine it’s the next morning. With your permission, the Assistant could bring back the paragraph you marked, its source and your question.",
+      "context": "Describe a hypothetical next morning for a student, before consent controls.",
+      "critical": false
+    },
+    "resume.chapter": {
+      "text": "Thesis · Travel time",
+      "context": "Thesis example matching the home page. chapter",
+      "critical": false
+    },
+    "resume.sentence": {
+      "text": "The journey takes 42 minutes on average.",
+      "context": "Thesis example matching the home page. sentence",
+      "critical": false
+    },
+    "resume.table": {
+      "text": "Source · Table 3",
+      "context": "Thesis example matching the home page. table",
+      "critical": false
+    },
+    "resume.oneWay": {
+      "text": "One way",
+      "context": "Thesis example matching the home page. oneWay",
+      "critical": false
+    },
+    "resume.roundTrip": {
+      "text": "Round trip",
+      "context": "Thesis example matching the home page. roundTrip",
+      "critical": false
+    },
+    "resume.question": {
+      "text": "Open question",
+      "context": "Thesis example matching the home page. question",
+      "critical": false
+    },
+    "resume.unanswered": {
+      "text": "Does this paragraph refer to one trip or the whole day?",
+      "context": "Thesis example matching the home page. unanswered",
+      "critical": false
+    },
+    "gravity.products": {
+      "text": "Compare fridges",
+      "context": "Browser tab with a product comparison.",
+      "critical": false
+    },
+    "gravity.productsDetail": {
+      "text": "Product comparison · Fridge widths 60 cm and 92 cm",
+      "context": "Example comparison for an existing 90 cm doorway.",
+      "critical": false
+    },
+    "gravity.dimensions": {
+      "text": "You copied the doorway width from the floor plan into the comparison.",
+      "context": "Reason for related windows. Source and destination of a copy operation.",
+      "critical": false
+    },
+    "gravity.mail": {
+      "text": "Email",
+      "context": "Contractor email window.",
+      "critical": false
+    },
+    "gravity.mailDetail": {
+      "text": "Email · Please clear the kitchen before we take measurements.",
+      "context": "Fictional contractor message.",
+      "critical": false
+    },
+    "gravity.appointment": {
+      "text": "Site visit",
+      "context": "Appointment with a contractor.",
+      "critical": false
+    },
+    "gravity.appointmentDetail": {
+      "text": "Calendar · The contractor will measure the kitchen on Friday at 09:00.",
+      "context": "Fictional calendar item for a site visit.",
+      "critical": false
+    },
+    "gravity.invitation": {
+      "text": "You added the visit to your calendar from this email.",
+      "context": "Source event explaining calendar and email link.",
+      "critical": false
+    },
+    "gravity.train": {
+      "text": "Train times",
+      "context": "Unrelated browser tab.",
+      "critical": false
+    },
+    "gravity.trainDetail": {
+      "text": "Train times · Monday morning commute",
+      "context": "Unrelated tab used to illustrate a mistaken connection.",
+      "critical": false
+    },
+    "gravity.concert": {
+      "text": "Concert",
+      "context": "Second unrelated tab.",
+      "critical": false
+    },
+    "gravity.concertDetail": {
+      "text": "Concert · Saturday evening in the park",
+      "context": "Second unrelated tab used to illustrate a mistaken connection.",
+      "critical": false
+    },
+    "gravity.coincidence": {
+      "text": "You switched between these tabs several times. Is that just a coincidence?",
+      "context": "Uncertain link based on switching between tabs, intentionally incorrect.",
+      "critical": false
+    },
+    "gravity.manual": {
+      "text": "Choose my own pair",
+      "context": "Start manual grouping using the selected item.",
+      "critical": false
+    },
+    "gravity.pick": {
+      "text": "Choose another window to group with this one, or select the same window to cancel.",
+      "context": "Manual pair mode help.",
+      "critical": false
+    },
+    "gravity.cancel": {
+      "text": "Cancel selection",
+      "context": "Exit manual pair mode.",
+      "critical": false
+    },
+    "xray.limit": {
+      "text": "Limit access to ten minutes",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.limited": {
+      "text": "Access now lasts at most ten more minutes. An earlier expiry still applies.",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.familyApp": {
+      "text": "Photos on your phone",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.familyServer": {
+      "text": "Home server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.familyWho": {
+      "text": "Family · Tablets",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.colleagueApp": {
+      "text": "Calendar on your laptop",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.colleagueServer": {
+      "text": "Office server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.colleagueWho": {
+      "text": "Colleague · Phone",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.friendsApp": {
+      "text": "Laptop",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.friendsServer": {
+      "text": "Photo service",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.friendsWho": {
+      "text": "Anyone with the link",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.agencyApp": {
+      "text": "Your computer",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.agencyServer": {
+      "text": "Secure mailbox",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.agencyWho": {
+      "text": "Permit office",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.studentApp": {
+      "text": "Laptop · Sync service",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.studentServer": {
+      "text": "University server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.studentWho": {
+      "text": "Fellow student · Laptop",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.guestApp": {
+      "text": "Local service",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.guestServer": {
+      "text": "Building server",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "xray.guestWho": {
+      "text": "Link holder · Browser",
+      "context": "Privacy X-Ray. Fictional file sharing diagram, permissions and local updates.",
+      "critical": false
+    },
+    "day.accessStory": {
+      "text": "At breakfast, Mira tries a new screen layout. She still needs the larger type she chose yesterday.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.thesisStory": {
+      "text": "In her thesis, Mira finds the figure of 42 minutes. The row she marked yesterday tells her it was the round trip.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.workStory": {
+      "text": "A colleague wants to see Sam at ten tomorrow. His calendar can say he’s busy without revealing why.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.budgetStory": {
+      "text": "Lea and her family compare two plans for their kitchen. Which estimate belongs to the new layout?",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.lunchStory": {
+      "text": "Sam gets a lunch invitation for tomorrow. The conversation is private, even though he is reading it on the same screen as his work email.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.schoolStory": {
+      "text": "After a beach clean-up, Jo notices a counting error. Correcting the table should also fix the chart in the class presentation.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.studioStory": {
+      "text": "The internet goes down as Noor closes the studio. What can the team still open tomorrow, and which edits might conflict?",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.photosStory": {
+      "text": "Lea remembers a holiday photo she shared last week. Who can still see it tonight?",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.musicStory": {
+      "text": "Alex hears a click just before the second verse. Keeping that spot makes it easier to compare two takes later.",
+      "context": "A fictional day exploring proposed local assistance.",
+      "critical": false
+    },
+    "day.memoryStory": {
+      "text": "Mira has checked the figure. Her thesis can stay, but the assistant no longer needs to remember the open question.",
+      "context": "A fictional day exploring proposed local assistance.",
       "critical": false
     }
   }

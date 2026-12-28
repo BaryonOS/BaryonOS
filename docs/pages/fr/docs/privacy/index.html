@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=11">
-  <link rel="stylesheet" href="/assets/xray.css?v=ea528e85">
+  <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Confidentialité","item":"https://baryonos.org/fr/docs/privacy/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-privacy">
@@ -96,83 +96,119 @@
 <header class="say mid">
 <p class="label plan">Privacy X-Ray · Proposition de conception</p>
 <h2 id="xray-title">Qui peut encore ouvrir ce fichier ?</h2>
-<p class="js-only">Choisissez un fichier fictif. Essayez d’arrêter l’envoi des modifications ou de mettre fin à l’accès. Cet exemple fonctionne sur cette page et n’ouvre jamais vos fichiers.</p>
+<p>Ouvrez un fichier pour voir qui peut y accéder. Essayez de modifier un lien. Ces exemples utilisent des données fictives et n’ouvrent jamais vos fichiers.</p>
 </header>
 <div class="xray-panel">
-<label id="xray-choice" hidden>Choisir un fichier
-<select id="xray-file" autocomplete="off">
-<option value="family">Photo de vacances</option>
-<option value="friends">Album d’anniversaire</option>
-<option value="agency">Demande de permis</option>
-<option value="student">Projet d’études</option>
-<option value="colleague">Ordre du jour</option>
-<option value="guest">Accès temporaire pour un visiteur</option>
-</select></label>
-<article data-file="family" aria-labelledby="xray-family">
-<h3 id="xray-family">Photo de vacances</h3>
+<details class="fold" id="xray-family" data-file="family" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Photo de vacances</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Photos sur votre téléphone</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Serveur à domicile</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Famille · Tablettes</li>
+</ol>
 <dl>
 <dt>Autorisation initiale</dt>
 <dd>Vous avez invité votre famille à regarder une seule photo de plage jusqu’à dimanche.</dd>
 <dt>Où va le fichier</dt>
 <dd>L’application Photos de votre téléphone envoie l’image à votre serveur domestique. Les membres de votre famille la regardent sur leur tablette.</dd>
 </dl>
-</article>
-<article data-file="friends" aria-labelledby="xray-friends">
-<h3 id="xray-friends">Album d’anniversaire</h3>
-<dl>
-<dt>Autorisation initiale</dt>
-<dd>Vous avez envoyé à vos amis un lien vers l’album. Toute personne disposant du lien peut consulter les douze photos pendant une semaine.</dd>
-<dt>Où va le fichier</dt>
-<dd>Votre ordinateur portable envoie l’album à un service photo. Celui-ci traite les images sur ses serveurs.</dd>
-</dl>
-</article>
-<article data-file="agency" aria-labelledby="xray-agency">
-<h3 id="xray-agency">Demande de permis</h3>
-<dl>
-<dt>Autorisation initiale</dt>
-<dd>Vous avez donné au service des permis accès à un seul formulaire signé pendant trente jours pour qu’il examine votre demande.</dd>
-<dt>Où va le fichier</dt>
-<dd>Votre ordinateur envoie le formulaire à une boîte de réception sécurisée. Le service peut en conserver une copie dans ses propres dossiers.</dd>
-</dl>
-</article>
-<article data-file="student" aria-labelledby="xray-student">
-<h3 id="xray-student">Projet d’études</h3>
-<dl>
-<dt>Autorisation initiale</dt>
-<dd>Vous avez invité un camarade de cours à modifier le rapport du projet jusqu’à la fin du cours.</dd>
-<dt>Où va le fichier</dt>
-<dd>Un service local de synchronisation sur votre ordinateur portable envoie les modifications au serveur de l’université. Votre camarade modifie une copie sur un autre ordinateur portable.</dd>
-</dl>
-</article>
-<article data-file="colleague" aria-labelledby="xray-colleague">
-<h3 id="xray-colleague">Ordre du jour</h3>
+</div>
+</details>
+<details class="fold" id="xray-colleague" data-file="colleague" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Ordre du jour</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Agenda sur votre ordinateur portable</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Serveur du bureau</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Collègue · Téléphone</li>
+</ol>
 <dl>
 <dt>Autorisation initiale</dt>
 <dd>Vous autorisez un collègue à lire l’ordre du jour jusqu’à la fin de la réunion. Vos notes privées restent sur votre ordinateur portable.</dd>
 <dt>Où va le fichier</dt>
 <dd>L’application de calendrier envoie l’ordre du jour au serveur du bureau. Votre collègue le lit sur un téléphone.</dd>
 </dl>
-</article>
-<article data-file="guest" aria-labelledby="xray-guest">
-<h3 id="xray-guest">Accès temporaire pour un visiteur</h3>
+</div>
+</details>
+<details class="fold" id="xray-friends" data-file="friends">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Album d’anniversaire</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Ordinateur portable</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Service photo</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Toute personne ayant le lien</li>
+</ol>
+<dl>
+<dt>Autorisation initiale</dt>
+<dd>Vous avez envoyé à vos amis un lien vers l’album. Toute personne disposant du lien peut consulter les douze photos pendant une semaine.</dd>
+<dt>Où va le fichier</dt>
+<dd>Votre ordinateur portable envoie l’album à un service photo. Celui-ci traite les images sur ses serveurs.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-agency" data-file="agency">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Demande de permis</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Votre ordinateur</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Messagerie sécurisée</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Service des permis</li>
+</ol>
+<dl>
+<dt>Autorisation initiale</dt>
+<dd>Vous avez donné au service des permis accès à un seul formulaire signé pendant trente jours pour qu’il examine votre demande.</dd>
+<dt>Où va le fichier</dt>
+<dd>Votre ordinateur envoie le formulaire à une boîte de réception sécurisée. Le service peut en conserver une copie dans ses propres dossiers.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-student" data-file="student">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Projet d’études</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Ordinateur portable · Synchronisation</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Serveur universitaire</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Camarade · Ordinateur portable</li>
+</ol>
+<dl>
+<dt>Autorisation initiale</dt>
+<dd>Vous avez invité un camarade de cours à modifier le rapport du projet jusqu’à la fin du cours.</dd>
+<dt>Où va le fichier</dt>
+<dd>Un service local de synchronisation sur votre ordinateur portable envoie les modifications au serveur de l’université. Votre camarade modifie une copie sur un autre ordinateur portable.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-guest" data-file="guest">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Accès temporaire pour un visiteur</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Service local</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Serveur du bâtiment</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Détenteur du lien · Navigateur</li>
+</ol>
 <dl>
 <dt>Autorisation initiale</dt>
 <dd>Vous avez donné à un visiteur un lien vers le plan de l’étage pour deux heures. Toute personne disposant de ce lien peut consulter le plan jusqu’à son expiration.</dd>
 <dt>Où va le fichier</dt>
 <dd>Un service local sur votre ordinateur envoie le plan au serveur du bâtiment. Le visiteur ouvre le lien dans un navigateur.</dd>
 </dl>
-</article>
-<div id="xray-actions" hidden>
-<div id="xray-status" role="status" aria-atomic="true">
-<p id="xray-access" data-open="L’accès partagé est actif." data-closed="Accès terminé. Cette autorisation ne permet plus d’ouvrir la copie partagée."></p>
-<p id="xray-updates" data-open="Votre appareil envoie les modifications au serveur." data-closed="L’envoi des modifications est arrêté. La dernière copie partagée reste sur le serveur."></p>
+</div>
+</details>
+<template id="xray-actions">
+<div class="xray-actions">
+<div role="status" aria-atomic="true">
+<p data-access data-open="L’accès partagé est actif." data-limited="L’accès dure encore dix minutes au maximum. Une échéance plus proche reste valable." data-closed="Accès terminé. Cette autorisation ne permet plus d’ouvrir la copie partagée."></p>
+<p data-updates data-open="Votre appareil envoie les modifications au serveur." data-closed="L’envoi des modifications est arrêté. La dernière copie partagée reste sur le serveur."></p>
 </div>
 <div class="row">
-<button type="button" class="btn" id="xray-revoke">Mettre fin à l’accès</button>
-<button type="button" class="btn" id="xray-sync">Arrêter l’envoi des modifications</button>
-<button type="button" class="btn soft" id="xray-reset">Réinitialiser cet exemple</button>
+<button type="button" class="btn soft" data-action="limit">Limiter l’accès à dix minutes</button>
+<button type="button" class="btn" data-action="revoke">Mettre fin à l’accès</button>
+<button type="button" class="btn soft" data-action="sync">Arrêter l’envoi des modifications</button>
+<button type="button" class="btn soft" data-action="reset">Réinitialiser cet exemple</button>
 </div>
 </div>
+</template>
 <p>Mettre fin à l’accès ne change rien à l’envoi des modifications au serveur. Arrêter cet envoi ne change rien à l’accès. Aucune de ces actions ne supprime les copies déjà enregistrées ailleurs.</p>
 <p class="quiet">Cette vue affiche les autorisations connues. Elle ne permet pas de savoir qui a transmis un lien ou enregistré une copie distincte.</p>
 </div>
@@ -246,6 +282,6 @@
 <script type="application/json" id="words">{"count":"Pages affichées : #","light":"un point lumineux","lights":"# points lumineux"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/xray.js?v=6c722d01" defer></script>
+<script src="/assets/xray.js?v=a15d1a3b" defer></script>
 </body>
 </html>

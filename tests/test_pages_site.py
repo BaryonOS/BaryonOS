@@ -134,6 +134,7 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("bucinca2021trust.pdf#page=11", article)
                 for section in ("day", "assistant", "assistant-friend", "assistant-work", "resume", "gravity", "history"):
                     self.assertIn(f'id="{section}"', activities)
+                self.assertLess(activities.index('id="resume-thesis-scene"'), activities.index('id="resume-activity"'))
                 for context in ("friend", "work"):
                     self.assertIn(f'href="#assistant-{context}"', activities)
                 for year in (2031, 2036, 2051):
@@ -441,6 +442,8 @@ class PagesSiteTests(unittest.TestCase):
         for language in languages:
             path = SITE / language.prefix.strip("/") / "docs/future/index.html"
             day = self.pages[path].split('<nav id="day"', 1)[1].split("</nav>", 1)[0]
+            self.assertEqual(day.count("<time "), 10)
+            self.assertEqual(len(re.findall(r"</a><p>[^<]+</p></li>", day)), 10)
             links = re.findall(r'<a href="([^"]*)#([^"]+)"', day)
             self.assertEqual(len(links), 10)
             for route, anchor in links:

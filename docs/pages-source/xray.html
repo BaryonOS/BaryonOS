@@ -3,83 +3,119 @@
 <header class="say mid">
 <p class="label plan">${xray.label}</p>
 <h2 id="xray-title">${xray.title}</h2>
-<p class="js-only">${xray.intro}</p>
+<p>${xray.intro}</p>
 </header>
 <div class="xray-panel">
-<label id="xray-choice" hidden>${xray.choose}
-<select id="xray-file" autocomplete="off">
-<option value="family">${xray.family}</option>
-<option value="friends">${xray.friends}</option>
-<option value="agency">${xray.agency}</option>
-<option value="student">${xray.student}</option>
-<option value="colleague">${xray.colleague}</option>
-<option value="guest">${xray.guest}</option>
-</select></label>
-<article data-file="family" aria-labelledby="xray-family">
-<h3 id="xray-family">${xray.family}</h3>
+<details class="fold" id="xray-family" data-file="family" open>
+<summary>[[i-doc]]<span>${xray.family}</span>[[i-plus]]</summary>
+<div>
+<ol class="xray-path" role="list">
+<li>[[i-device]]${xray.familyApp}</li>
+<li>[[i-archief]]${xray.familyServer}</li>
+<li>[[i-user]]${xray.familyWho}</li>
+</ol>
 <dl>
 <dt>${xray.grant}</dt>
 <dd>${xray.familyShare}</dd>
 <dt>${xray.route}</dt>
 <dd>${xray.familyRoute}</dd>
 </dl>
-</article>
-<article data-file="friends" aria-labelledby="xray-friends">
-<h3 id="xray-friends">${xray.friends}</h3>
-<dl>
-<dt>${xray.grant}</dt>
-<dd>${xray.friendsShare}</dd>
-<dt>${xray.route}</dt>
-<dd>${xray.friendsRoute}</dd>
-</dl>
-</article>
-<article data-file="agency" aria-labelledby="xray-agency">
-<h3 id="xray-agency">${xray.agency}</h3>
-<dl>
-<dt>${xray.grant}</dt>
-<dd>${xray.agencyShare}</dd>
-<dt>${xray.route}</dt>
-<dd>${xray.agencyRoute}</dd>
-</dl>
-</article>
-<article data-file="student" aria-labelledby="xray-student">
-<h3 id="xray-student">${xray.student}</h3>
-<dl>
-<dt>${xray.grant}</dt>
-<dd>${xray.studentShare}</dd>
-<dt>${xray.route}</dt>
-<dd>${xray.studentRoute}</dd>
-</dl>
-</article>
-<article data-file="colleague" aria-labelledby="xray-colleague">
-<h3 id="xray-colleague">${xray.colleague}</h3>
+</div>
+</details>
+<details class="fold" id="xray-colleague" data-file="colleague" open>
+<summary>[[i-doc]]<span>${xray.colleague}</span>[[i-plus]]</summary>
+<div>
+<ol class="xray-path" role="list">
+<li>[[i-device]]${xray.colleagueApp}</li>
+<li>[[i-archief]]${xray.colleagueServer}</li>
+<li>[[i-user]]${xray.colleagueWho}</li>
+</ol>
 <dl>
 <dt>${xray.grant}</dt>
 <dd>${xray.colleagueShare}</dd>
 <dt>${xray.route}</dt>
 <dd>${xray.colleagueRoute}</dd>
 </dl>
-</article>
-<article data-file="guest" aria-labelledby="xray-guest">
-<h3 id="xray-guest">${xray.guest}</h3>
+</div>
+</details>
+<details class="fold" id="xray-friends" data-file="friends">
+<summary>[[i-doc]]<span>${xray.friends}</span>[[i-plus]]</summary>
+<div>
+<ol class="xray-path" role="list">
+<li>[[i-device]]${xray.friendsApp}</li>
+<li>[[i-archief]]${xray.friendsServer}</li>
+<li>[[i-user]]${xray.friendsWho}</li>
+</ol>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.friendsShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.friendsRoute}</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-agency" data-file="agency">
+<summary>[[i-doc]]<span>${xray.agency}</span>[[i-plus]]</summary>
+<div>
+<ol class="xray-path" role="list">
+<li>[[i-device]]${xray.agencyApp}</li>
+<li>[[i-archief]]${xray.agencyServer}</li>
+<li>[[i-user]]${xray.agencyWho}</li>
+</ol>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.agencyShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.agencyRoute}</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-student" data-file="student">
+<summary>[[i-doc]]<span>${xray.student}</span>[[i-plus]]</summary>
+<div>
+<ol class="xray-path" role="list">
+<li>[[i-device]]${xray.studentApp}</li>
+<li>[[i-archief]]${xray.studentServer}</li>
+<li>[[i-user]]${xray.studentWho}</li>
+</ol>
+<dl>
+<dt>${xray.grant}</dt>
+<dd>${xray.studentShare}</dd>
+<dt>${xray.route}</dt>
+<dd>${xray.studentRoute}</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-guest" data-file="guest">
+<summary>[[i-doc]]<span>${xray.guest}</span>[[i-plus]]</summary>
+<div>
+<ol class="xray-path" role="list">
+<li>[[i-device]]${xray.guestApp}</li>
+<li>[[i-archief]]${xray.guestServer}</li>
+<li>[[i-user]]${xray.guestWho}</li>
+</ol>
 <dl>
 <dt>${xray.grant}</dt>
 <dd>${xray.guestShare}</dd>
 <dt>${xray.route}</dt>
 <dd>${xray.guestRoute}</dd>
 </dl>
-</article>
-<div id="xray-actions" hidden>
-<div id="xray-status" role="status" aria-atomic="true">
-<p id="xray-access" data-open="${xray.access}" data-closed="${xray.revoked}"></p>
-<p id="xray-updates" data-open="${xray.sync}" data-closed="${xray.stopped}"></p>
+</div>
+</details>
+<template id="xray-actions">
+<div class="xray-actions">
+<div role="status" aria-atomic="true">
+<p data-access data-open="${xray.access}" data-limited="${xray.limited}" data-closed="${xray.revoked}"></p>
+<p data-updates data-open="${xray.sync}" data-closed="${xray.stopped}"></p>
 </div>
 <div class="row">
-<button type="button" class="btn" id="xray-revoke">${xray.end}</button>
-<button type="button" class="btn" id="xray-sync">${xray.stop}</button>
-<button type="button" class="btn soft" id="xray-reset">${xray.reset}</button>
+<button type="button" class="btn soft" data-action="limit">${xray.limit}</button>
+<button type="button" class="btn" data-action="revoke">${xray.end}</button>
+<button type="button" class="btn soft" data-action="sync">${xray.stop}</button>
+<button type="button" class="btn soft" data-action="reset">${xray.reset}</button>
 </div>
 </div>
+</template>
 <p>${xray.copies}</p>
 <p class="quiet">${xray.limits}</p>
 </div>

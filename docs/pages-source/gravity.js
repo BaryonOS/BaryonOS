@@ -2,17 +2,18 @@
   "use strict";
   const get = name => document.getElementById("gravity-" + name);
   const board = get("board"), sheet = get("worksheet"), toggle = get("toggle");
+  const manual = get("manual");
   const slots = [...board.children];
   const layout = slots.map(slot => slot.firstElementChild);
   const items = layout.filter(node => node.hasAttribute("data-item"));
   const rejected = new Set();
-  let selected = items[0], partner, active = true, drag;
+  let selected = items[0], partner, active = true, picking = false, drag;
 
   function select(item, moved = false) {
     if (drag) finish(null, false);
     selected = item;
     const pair = item.dataset.pair;
-    partner = active && !rejected.has(pair) && items.find(other => other !== item && other.dataset.pair === pair);
+    partner = !picking && active && !rejected.has(pair) && items.find(other => other !== item && other.dataset.pair === pair);
     for (const slot of slots) {
       const tile = slot.firstElementChild;
       tile.setAttribute("aria-label", (tile.hasAttribute("data-space") ? board.dataset.spaceLabel : tile.textContent) +
@@ -22,11 +23,12 @@
       other.setAttribute("aria-pressed", String(item === other));
       other.dataset.related = String(other === partner);
     }
+    manual.textContent = picking ? manual.dataset.cancel : manual.dataset.start;
     const position = get("position");
     position.textContent = moved ? position.dataset.moved : "";
     get("item").textContent = item.dataset.detail;
     const suggestion = get("suggestion");
-    suggestion.textContent = !active ? suggestion.dataset.disabled : !partner ? suggestion.dataset.rejected :
+    suggestion.textContent = picking ? manual.dataset.pick : !active ? suggestion.dataset.disabled : !partner ? suggestion.dataset.rejected :
       partner.textContent + " · " + board.dataset[pair];
     get("actions").hidden = !sheet.hidden || !partner;
   }
@@ -47,14 +49,22 @@
     item.style.removeProperty("translate");
     if (partner) partner.classList.remove("near");
     if (!drop || !moving) return;
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-space]");
-    if (target && board.contains(target)) place(target);
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("button");
+    if (!target || !board.contains(target)) return;
+    if (target === partner) join();
+    else if (target.hasAttribute("data-space")) place(target);
   }
 
   for (const item of items) {
-    item.onclick = () => select(item);
+    item.onclick = () => {
+      if (!picking) return select(item);
+      picking = false;
+      if (item === selected) return select(item);
+      partner = item;
+      join();
+    };
     item.onpointerdown = event => {
-      if (drag || !event.isPrimary || event.button !== 0) return;
+      if (picking || drag || !event.isPrimary || event.button !== 0) return;
       select(item);
       item.setPointerCapture(event.pointerId);
       drag = {item, id: event.pointerId, x: event.clientX, y: event.clientY};
@@ -87,12 +97,19 @@
     space.onclick = () => place(space);
   }
   board.onkeydown = event => {
-    if (event.key === "Escape") finish(null, false);
+    if (event.key !== "Escape") return;
+    finish(null, false);
+    if (picking) {
+      picking = false;
+      select(selected);
+      selected.focus();
+    }
   };
 
   function group(join) {
     if (drag) finish(null, false);
     sheet.hidden = !join;
+    manual.hidden = join;
     board.hidden = get("feedback").hidden = get("instructions").hidden = join;
     get("actions").hidden = join || !partner;
     if (join) {
@@ -102,12 +119,19 @@
     }
   }
 
-  get("join").onclick = () => {
+  manual.onclick = () => {
+    picking = !picking;
+    select(selected);
+    selected.focus();
+  };
+  function join() {
     group(true);
     get("unlink").focus();
-  };
+  }
+  get("join").onclick = join;
   get("unlink").onclick = () => {
     group(false);
+    select(selected);
     selected.focus();
   };
   get("reject").onclick = () => {
@@ -116,6 +140,7 @@
     selected.focus();
   };
   toggle.onclick = () => {
+    picking = false;
     active = !active;
     toggle.textContent = active ? toggle.dataset.off : toggle.dataset.on;
     select(selected);
@@ -123,6 +148,7 @@
   get("reset").onclick = () => {
     layout.forEach((node, i) => slots[i].append(node));
     rejected.clear();
+    picking = false;
     active = true;
     toggle.textContent = toggle.dataset.off;
     group(false);

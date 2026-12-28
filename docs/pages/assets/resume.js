@@ -5,8 +5,9 @@
   const note = get("note"), next = get("next"), result = get("result");
   const pause = get("pause"), notice = get("notice");
   const sessions = new Map();
-  const current = () => sessions.get(activity.value);
-  const allowed = () => current() && device.value !== "expired";
+  const selected = group => group.querySelector("input:checked");
+  const current = () => sessions.get(selected(activity).value);
+  const allowed = () => current() && selected(device).value !== "expired";
 
   function clearResult() {
     result.replaceChildren();
@@ -17,6 +18,12 @@
   function review() {
     const session = current();
     const access = get("access");
+    const choice = selected(activity);
+    const showExample = !activity.disabled && (!session || allowed());
+    get("thesis-scene").hidden = !showExample || choice.value !== "thesis";
+    get("example").hidden = !showExample || choice.value === "thesis";
+    get("example-title").textContent = get("example").hidden ? "" : choice.parentElement.textContent;
+    get("example-note").textContent = get("example").hidden ? "" : choice.dataset.note;
     get("consent").hidden = !!session || activity.disabled;
     get("session").hidden = !session;
     get("review").hidden = !allowed();
@@ -38,7 +45,7 @@
     result.dataset.state = state;
     result.textContent = result.dataset[state];
     if (state === "declined") return;
-    for (const text of [when.selectedOptions[0].text, device.selectedOptions[0].text,
+    for (const text of [selected(when).parentElement.textContent, selected(device).parentElement.textContent,
       note.checked && current().note, next.checked && current().next]) {
       if (!text) continue;
       const line = document.createElement("p");
@@ -52,17 +59,20 @@
     review();
   };
   get("allow").onclick = () => {
-    const { note, next } = activity.selectedOptions[0].dataset;
-    sessions.set(activity.value, { note, next, paused: false });
+    if (activity.disabled || current()) return;
+    const choice = selected(activity);
+    const { note, next } = choice.dataset;
+    sessions.set(choice.value, { note, next, paused: false });
     notice.textContent = "";
     review();
-    when.focus();
+    selected(when).focus();
   };
   device.onchange = review;
   when.onchange = note.onchange = next.onchange = clearResult;
   get("open").onclick = () => finish("resumed");
   get("decline").onclick = () => finish("declined");
   get("limit").onclick = () => {
+    if (!allowed()) return;
     current().next = "";
     review();
     note.focus();
@@ -75,7 +85,7 @@
     get("paused").hidden = !session.paused;
   };
   get("forget").onclick = () => {
-    sessions.delete(activity.value);
+    sessions.delete(selected(activity).value);
     review();
     notice.textContent = notice.dataset.forgotten;
     get("allow").focus();
@@ -86,10 +96,10 @@
     get("enable").hidden = !off;
     notice.textContent = off ? notice.dataset.disabled : "";
     review();
-    (off ? get("enable") : activity).focus();
+    (off ? get("enable") : selected(activity)).focus();
   }
   get("disable").onclick = () => disable(true);
   get("enable").onclick = () => disable(false);
   review();
-  get("interactive").hidden = false;
+  activity.hidden = get("actions").hidden = false;
 })();

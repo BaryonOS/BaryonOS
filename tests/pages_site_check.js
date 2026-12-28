@@ -169,7 +169,7 @@ expect("both copies kept", [office.status.dataset.state, office.network.hidden, 
 {
   const controls = {};
   for (const id of ["interactive", "board", "feedback", "instructions", "position", "item",
-    "suggestion", "actions", "join", "reject", "worksheet", "unlink", "reset", "toggle"]) {
+    "suggestion", "actions", "join", "reject", "worksheet", "unlink", "reset", "toggle", "manual"]) {
     controls[id] = element({ focus() { focused = id; } });
   }
   const lines = [element(), element()];

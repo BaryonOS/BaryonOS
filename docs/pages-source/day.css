@@ -1,50 +1,51 @@
 #day ol {
   margin-inline: auto;
-  max-width: 62rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  column-gap: 36px;
-  list-style: none;
+  max-width: 46rem;
   padding: 0;
+  list-style: none;
 }
 #day li {
-  container-type: inline-size;
-  border-block-start: 1px solid var(--rim);
-}
-#day a {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: clamp(10px, 2vw, 18px);
-  align-items: center;
-  height: 100%;
-  min-height: 56px;
-  padding-block: 16px;
-  color: var(--text);
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
-#day time,
-#day .i {
-  color: var(--act);
+  grid-template-columns: max(44px, 5ch) minmax(0, 1fr);
+  column-gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: baseline;
 }
 #day time {
+  color: var(--act);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
-#day a:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: .2em;
+#day li p {
+  position: relative;
+  padding-inline-start: clamp(1rem, 3vw, 2rem);
+  margin: 0;
+  border-inline-start: 1px solid var(--rim);
 }
-@container (max-width: 16rem) {
-  #day a {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    line-height: 1.4;
-  }
-  #day .i {
-    position: absolute;
-    inset-inline-end: 0;
-    inset-block-start: 16px;
+#day li p::before {
+  content: "";
+  position: absolute;
+  inline-size: .6rem;
+  block-size: .6rem;
+  inset-inline-start: -.3rem;
+  top: 1.65rem;
+  border-radius: 50%;
+  background: var(--act);
+}
+#day a {
+  display: block;
+  padding-block: 1.125rem;
+  overflow-wrap: anywhere;
+  color: var(--act);
+  text-decoration: underline;
+  text-underline-offset: .24em;
+  min-height: 44px;
+}
+#day a:is(:hover, :focus-visible) {
+  color: var(--act);
+  text-decoration-color: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #day li p::before {
+    scale: calc(.75 + .5 * var(--p, .5));
   }
 }

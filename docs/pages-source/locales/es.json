@@ -1343,13 +1343,13 @@
       "status": "ai-verified"
     },
     "day.title": {
-      "text": "¿Por dónde empezarías?",
-      "source": "2e6b66a4",
+      "text": "¿Qué te gustaría encontrar tal como lo dejaste?",
+      "source": "1455a431",
       "status": "ai-verified"
     },
     "day.intro": {
-      "text": "Acompaña a varias personas a lo largo del día o elige el momento que quieras. Estos ejemplos ilustran propuestas de diseño. No modifican tu dispositivo.",
-      "source": "2445a105",
+      "text": "Un día en la vida de seis personas. ¿Qué podría guardar tu ordenador para ti y qué debería olvidar? Puedes leer estas propuestas de diseño sin cambiar ningún ajuste.",
+      "source": "43e2527f",
       "status": "ai-verified"
     },
     "day.access": {
@@ -1623,13 +1623,13 @@
       "status": "ai-verified"
     },
     "resume.thesisNote": {
-      "text": "Los capítulos dos y tres están abiertos. Tus notas comparan los resultados de dos artículos científicos.",
-      "source": "b36a4608",
+      "text": "Marcaste los 42 minutos en tu trabajo de fin de grado y guardaste la tabla 3 del artículo como fuente.",
+      "source": "5ccaed02",
       "status": "ai-verified"
     },
     "resume.thesisNext": {
-      "text": "¿Por qué difieren los tamaños de las muestras? Vuelve a abrir la web de la revista y revisa los métodos de ambos artículos.",
-      "source": "a0c78994",
+      "text": "Solo el viaje de ida y vuelta dura 42 minutos. Comprueba de qué trayecto se trata antes de editar el párrafo.",
+      "source": "3e67231e",
       "status": "ai-verified"
     },
     "resume.school": {
@@ -1918,13 +1918,8 @@
       "status": "ai-verified"
     },
     "xray.intro": {
-      "text": "Elige un archivo ficticio. Prueba a detener el envío de cambios o a poner fin al acceso. Este ejemplo se ejecuta en esta página y nunca abre tus archivos.",
-      "source": "5f62bb03",
-      "status": "ai-verified"
-    },
-    "xray.choose": {
-      "text": "Elegir un archivo",
-      "source": "3e10c3cd",
+      "text": "Abre un archivo para ver quién tiene acceso. Prueba a cambiar una conexión. Estos ejemplos usan datos ficticios y nunca abren tus archivos.",
+      "source": "a8123884",
       "status": "ai-verified"
     },
     "xray.family": {
@@ -2183,8 +2178,8 @@
       "status": "ai-verified"
     },
     "gravity.instructions": {
-      "text": "Arrastra un elemento hacia el que se sugiere. Suéltalo en un espacio libre para moverlo. También puedes elegir el elemento y después un espacio libre tocando la pantalla o con el teclado.",
-      "source": "4ea75408",
+      "text": "Elige una ventana para ver por qué otra tiene un borde discontinuo. Arrastra una sobre otra o usa los botones de abajo. Para mover una ventana, selecciónala y luego elige el espacio vacío.",
+      "source": "3cd6ec9a",
       "status": "ai-verified"
     },
     "gravity.layout": {
@@ -2212,21 +2207,6 @@
       "source": "10c4ebce",
       "status": "ai-verified"
     },
-    "gravity.door": {
-      "text": "Foto de la puerta",
-      "source": "917adee4",
-      "status": "ai-verified"
-    },
-    "gravity.tab": {
-      "text": "Pestaña de la tienda de azulejos",
-      "source": "71eff666",
-      "status": "ai-verified"
-    },
-    "gravity.photo": {
-      "text": "Foto de la pared",
-      "source": "d3533c52",
-      "status": "ai-verified"
-    },
     "gravity.budgetDetail": {
       "text": "Ventana del presupuesto · Armarios de cocina · 2400 € disponibles",
       "source": "aabd21e3",
@@ -2242,34 +2222,9 @@
       "source": "cd7bb56b",
       "status": "ai-verified"
     },
-    "gravity.doorDetail": {
-      "text": "Foto de la cocina · La puerta abre hacia dentro",
-      "source": "53d25a8d",
-      "status": "ai-verified"
-    },
-    "gravity.tabDetail": {
-      "text": "Pestaña del navegador · Azulejos azules para la cocina",
-      "source": "9b93844e",
-      "status": "ai-verified"
-    },
-    "gravity.photoDetail": {
-      "text": "Foto · Pared azul del baño",
-      "source": "ab3053c0",
-      "status": "ai-verified"
-    },
     "gravity.cost": {
       "text": "Abriste la oferta de los armarios desde el presupuesto de la cocina.",
       "source": "306d71be",
-      "status": "ai-verified"
-    },
-    "gravity.size": {
-      "text": "Fijaste la foto de la puerta al plano.",
-      "source": "5eaadd73",
-      "status": "ai-verified"
-    },
-    "gravity.colour": {
-      "text": "Pusiste la foto de la pared junto a la pestaña de la tienda de azulejos. ¿Es de esta cocina?",
-      "source": "a3f6bc2f",
       "status": "ai-verified"
     },
     "gravity.join": {
@@ -2500,6 +2455,276 @@
     "history.assistHint": {
       "text": "Un enlace compartido te devuelve al artículo. ¿Podría un asistente local recuperar también tu pregunta al margen sin compartirla con quienes enviaron el enlace?",
       "source": "1ba22716",
+      "status": "ai-verified"
+    },
+    "resume.scene": {
+      "text": "Imagina que ya es la mañana siguiente. Con tu permiso, el asistente podría volver a reunir el párrafo que marcaste, su fuente y tu pregunta.",
+      "source": "fdb8d258",
+      "status": "ai-verified"
+    },
+    "resume.chapter": {
+      "text": "Trabajo de fin de grado · Duración del viaje",
+      "source": "c55121d3",
+      "status": "ai-verified"
+    },
+    "resume.sentence": {
+      "text": "El trayecto dura 42 minutos de media.",
+      "source": "33e684ee",
+      "status": "ai-verified"
+    },
+    "resume.table": {
+      "text": "Fuente · Tabla 3",
+      "source": "ad7596d8",
+      "status": "ai-verified"
+    },
+    "resume.oneWay": {
+      "text": "Solo ida",
+      "source": "b18567ea",
+      "status": "ai-verified"
+    },
+    "resume.roundTrip": {
+      "text": "Ida y vuelta",
+      "source": "f9452878",
+      "status": "ai-verified"
+    },
+    "resume.question": {
+      "text": "Pregunta pendiente",
+      "source": "daae360e",
+      "status": "ai-verified"
+    },
+    "resume.unanswered": {
+      "text": "¿Este párrafo se refiere a un solo trayecto o a todo el día?",
+      "source": "297a071a",
+      "status": "ai-verified"
+    },
+    "gravity.products": {
+      "text": "Comparar frigoríficos",
+      "source": "617e997b",
+      "status": "ai-verified"
+    },
+    "gravity.productsDetail": {
+      "text": "Comparativa · Frigoríficos de 60 y 92 cm de ancho",
+      "source": "cd304ae3",
+      "status": "ai-verified"
+    },
+    "gravity.dimensions": {
+      "text": "Copiaste la anchura de la puerta del plano en la comparativa.",
+      "source": "1f152180",
+      "status": "ai-verified"
+    },
+    "gravity.mail": {
+      "text": "Correo",
+      "source": "969ccbd3",
+      "status": "ai-verified"
+    },
+    "gravity.mailDetail": {
+      "text": "Correo · Por favor, despeja la cocina antes de que vayamos a medir.",
+      "source": "09e12da6",
+      "status": "ai-verified"
+    },
+    "gravity.appointment": {
+      "text": "Visita",
+      "source": "aa08b898",
+      "status": "ai-verified"
+    },
+    "gravity.appointmentDetail": {
+      "text": "Calendario · El contratista vendrá a medir la cocina el viernes a las 9:00.",
+      "source": "3390520e",
+      "status": "ai-verified"
+    },
+    "gravity.invitation": {
+      "text": "Añadiste la visita al calendario desde este correo.",
+      "source": "9c0894b2",
+      "status": "ai-verified"
+    },
+    "gravity.train": {
+      "text": "Horarios de tren",
+      "source": "8246f322",
+      "status": "ai-verified"
+    },
+    "gravity.trainDetail": {
+      "text": "Horarios de tren · Viaje al trabajo el lunes por la mañana",
+      "source": "d283edcd",
+      "status": "ai-verified"
+    },
+    "gravity.concert": {
+      "text": "Concierto",
+      "source": "d1da7855",
+      "status": "ai-verified"
+    },
+    "gravity.concertDetail": {
+      "text": "Concierto · El sábado por la noche en el parque",
+      "source": "a9ec236b",
+      "status": "ai-verified"
+    },
+    "gravity.coincidence": {
+      "text": "Has alternado varias veces entre estas pestañas. ¿Ha sido casualidad?",
+      "source": "22c5283e",
+      "status": "ai-verified"
+    },
+    "gravity.manual": {
+      "text": "Elegir dos ventanas para agruparlas",
+      "source": "377515d0",
+      "status": "ai-verified"
+    },
+    "gravity.pick": {
+      "text": "Elige otra ventana para agruparla con esta o vuelve a elegir la misma para cancelar.",
+      "source": "d6e05538",
+      "status": "ai-verified"
+    },
+    "gravity.cancel": {
+      "text": "Cancelar selección",
+      "source": "ea08f67c",
+      "status": "ai-verified"
+    },
+    "xray.limit": {
+      "text": "Limitar el acceso a diez minutos",
+      "source": "07313002",
+      "status": "ai-verified"
+    },
+    "xray.limited": {
+      "text": "Quedan como máximo diez minutos de acceso. Si el permiso vencía antes, se mantiene ese límite.",
+      "source": "5bf9fd1d",
+      "status": "ai-verified"
+    },
+    "xray.familyApp": {
+      "text": "Fotos en tu móvil",
+      "source": "fe31d713",
+      "status": "ai-verified"
+    },
+    "xray.familyServer": {
+      "text": "Servidor doméstico",
+      "source": "c7662b35",
+      "status": "ai-verified"
+    },
+    "xray.familyWho": {
+      "text": "Familia · Tabletas",
+      "source": "daca6e12",
+      "status": "ai-verified"
+    },
+    "xray.colleagueApp": {
+      "text": "Calendario en tu portátil",
+      "source": "a4fa1f55",
+      "status": "ai-verified"
+    },
+    "xray.colleagueServer": {
+      "text": "Servidor de la oficina",
+      "source": "b21dc2ca",
+      "status": "ai-verified"
+    },
+    "xray.colleagueWho": {
+      "text": "Colega · Móvil",
+      "source": "e16f375c",
+      "status": "ai-verified"
+    },
+    "xray.friendsApp": {
+      "text": "Portátil",
+      "source": "15af50a0",
+      "status": "ai-verified"
+    },
+    "xray.friendsServer": {
+      "text": "Servicio de fotos",
+      "source": "1363935f",
+      "status": "ai-verified"
+    },
+    "xray.friendsWho": {
+      "text": "Cualquiera con el enlace",
+      "source": "5b7f7017",
+      "status": "ai-verified"
+    },
+    "xray.agencyApp": {
+      "text": "Tu ordenador",
+      "source": "49361195",
+      "status": "ai-verified"
+    },
+    "xray.agencyServer": {
+      "text": "Buzón seguro",
+      "source": "653ff77d",
+      "status": "ai-verified"
+    },
+    "xray.agencyWho": {
+      "text": "Oficina de permisos",
+      "source": "b2f443c9",
+      "status": "ai-verified"
+    },
+    "xray.studentApp": {
+      "text": "Portátil · Sincronización",
+      "source": "8fbbc5d6",
+      "status": "ai-verified"
+    },
+    "xray.studentServer": {
+      "text": "Servidor universitario",
+      "source": "7165a1c6",
+      "status": "ai-verified"
+    },
+    "xray.studentWho": {
+      "text": "Compañero de clase · Portátil",
+      "source": "6de0a370",
+      "status": "ai-verified"
+    },
+    "xray.guestApp": {
+      "text": "Servicio local",
+      "source": "60f037a5",
+      "status": "ai-verified"
+    },
+    "xray.guestServer": {
+      "text": "Servidor del edificio",
+      "source": "385db31f",
+      "status": "ai-verified"
+    },
+    "xray.guestWho": {
+      "text": "Quien tenga el enlace · Navegador",
+      "source": "0f42bd90",
+      "status": "ai-verified"
+    },
+    "day.accessStory": {
+      "text": "En el desayuno, Mira prueba otra distribución de la pantalla. Sigue necesitando la letra grande que eligió ayer.",
+      "source": "c842e438",
+      "status": "ai-verified"
+    },
+    "day.thesisStory": {
+      "text": "Mira vuelve a ver los 42 minutos en su trabajo. La fila que marcó ayer indica que era el trayecto de ida y vuelta.",
+      "source": "f7110d5c",
+      "status": "ai-verified"
+    },
+    "day.workStory": {
+      "text": "Una compañera quiere hablar con Sam mañana a las diez. Su calendario puede indicar que está ocupado sin revelar el motivo.",
+      "source": "f2fccd06",
+      "status": "ai-verified"
+    },
+    "day.budgetStory": {
+      "text": "Lea y su familia comparan dos planos de la cocina. ¿Qué presupuesto corresponde a la nueva distribución?",
+      "source": "7eee3fc1",
+      "status": "ai-verified"
+    },
+    "day.lunchStory": {
+      "text": "Sam recibe una invitación para comer mañana. La conversación es privada, aunque la lea en la misma pantalla que el correo del trabajo.",
+      "source": "3c9a0c45",
+      "status": "ai-verified"
+    },
+    "day.schoolStory": {
+      "text": "Tras limpiar la playa, Jo detecta un error de recuento. Al corregir la tabla también debería actualizarse el gráfico para la clase.",
+      "source": "bd0811da",
+      "status": "ai-verified"
+    },
+    "day.studioStory": {
+      "text": "Se corta internet cuando Noor cierra el estudio. ¿Qué podrá abrir mañana el equipo y qué cambios podrían entrar en conflicto?",
+      "source": "631b1944",
+      "status": "ai-verified"
+    },
+    "day.photosStory": {
+      "text": "Lea recuerda una foto de las vacaciones que compartió la semana pasada. ¿Quién puede verla esta noche?",
+      "source": "e171cac4",
+      "status": "ai-verified"
+    },
+    "day.musicStory": {
+      "text": "Alex oye un chasquido justo antes de la segunda estrofa. Una marca facilitará la comparación de dos tomas más tarde.",
+      "source": "e91d8d63",
+      "status": "ai-verified"
+    },
+    "day.memoryStory": {
+      "text": "Mira ha comprobado la cifra. Conserva su trabajo, pero el asistente ya no necesita recordar la pregunta.",
+      "source": "b9ac3183",
       "status": "ai-verified"
     }
   }

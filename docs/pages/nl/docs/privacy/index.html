@@ -30,7 +30,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site-4.css?v=11">
-  <link rel="stylesheet" href="/assets/xray.css?v=ea528e85">
+  <link rel="stylesheet" href="/assets/xray.css?v=61d989e1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://baryonos.org/nl/docs/privacy/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-privacy">
@@ -96,83 +96,119 @@
 <header class="say mid">
 <p class="label plan">Privacy X-Ray · Ontwerpvoorstel</p>
 <h2 id="xray-title">Wie kan dit bestand nog openen?</h2>
-<p class="js-only">Kies een fictief bestand. Probeer het doorgeven van wijzigingen te stoppen of de toegang te beëindigen. Dit voorbeeld werkt op deze pagina en opent nooit je eigen bestanden.</p>
+<p>Open een bestand om te zien wie erbij kan. Probeer één verbinding te wijzigen. Deze voorbeelden gebruiken verzonnen gegevens en openen nooit je eigen bestanden.</p>
 </header>
 <div class="xray-panel">
-<label id="xray-choice" hidden>Kies een bestand
-<select id="xray-file" autocomplete="off">
-<option value="family">Vakantiefoto</option>
-<option value="friends">Verjaardagsalbum</option>
-<option value="agency">Vergunningaanvraag</option>
-<option value="student">Studieproject</option>
-<option value="colleague">Vergaderagenda</option>
-<option value="guest">Tijdelijke gastenpas</option>
-</select></label>
-<article data-file="family" aria-labelledby="xray-family">
-<h3 id="xray-family">Vakantiefoto</h3>
+<details class="fold" id="xray-family" data-file="family" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Vakantiefoto</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Foto’s op je telefoon</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Thuisserver</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Familie · Tablets</li>
+</ol>
 <dl>
 <dt>Oorspronkelijke toestemming</dt>
 <dd>Je hebt je familie uitgenodigd om tot zondag één strandfoto te bekijken.</dd>
 <dt>Waar het bestand naartoe gaat</dt>
 <dd>De app Foto’s op je telefoon stuurt de foto naar je thuisserver. Je familieleden bekijken de foto op hun tablet.</dd>
 </dl>
-</article>
-<article data-file="friends" aria-labelledby="xray-friends">
-<h3 id="xray-friends">Verjaardagsalbum</h3>
-<dl>
-<dt>Oorspronkelijke toestemming</dt>
-<dd>Je hebt vrienden een link naar het album gestuurd. Iedereen met de link kan alle twaalf foto’s een week lang bekijken.</dd>
-<dt>Waar het bestand naartoe gaat</dt>
-<dd>Je laptop stuurt het album naar een fotodienst. Die verwerkt de foto’s op zijn servers.</dd>
-</dl>
-</article>
-<article data-file="agency" aria-labelledby="xray-agency">
-<h3 id="xray-agency">Vergunningaanvraag</h3>
-<dl>
-<dt>Oorspronkelijke toestemming</dt>
-<dd>Je hebt het vergunningenloket dertig dagen toegang gegeven tot één ondertekend formulier om je aanvraag te beoordelen.</dd>
-<dt>Waar het bestand naartoe gaat</dt>
-<dd>Je computer stuurt het formulier naar een beveiligde berichtenbox. Het loket kan een kopie in het eigen dossier bewaren.</dd>
-</dl>
-</article>
-<article data-file="student" aria-labelledby="xray-student">
-<h3 id="xray-student">Studieproject</h3>
-<dl>
-<dt>Oorspronkelijke toestemming</dt>
-<dd>Je hebt een medestudent uitgenodigd om het projectverslag te bewerken tot het einde van het vak.</dd>
-<dt>Waar het bestand naartoe gaat</dt>
-<dd>Een lokale synchronisatiedienst op je laptop stuurt wijzigingen naar de universiteitsserver. Je medestudent bewerkt een kopie op een andere laptop.</dd>
-</dl>
-</article>
-<article data-file="colleague" aria-labelledby="xray-colleague">
-<h3 id="xray-colleague">Vergaderagenda</h3>
+</div>
+</details>
+<details class="fold" id="xray-colleague" data-file="colleague" open>
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Vergaderagenda</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Agenda op je laptop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Kantoorserver</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Collega · Telefoon</li>
+</ol>
 <dl>
 <dt>Oorspronkelijke toestemming</dt>
 <dd>Je laat een collega de agenda lezen tot het einde van de vergadering. Je privénotities blijven op je laptop.</dd>
 <dt>Waar het bestand naartoe gaat</dt>
 <dd>De agenda-app stuurt de agenda naar de kantoorserver. Je collega leest de agenda op een telefoon.</dd>
 </dl>
-</article>
-<article data-file="guest" aria-labelledby="xray-guest">
-<h3 id="xray-guest">Tijdelijke gastenpas</h3>
+</div>
+</details>
+<details class="fold" id="xray-friends" data-file="friends">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Verjaardagsalbum</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Laptop</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Fotodienst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Iedereen met de link</li>
+</ol>
+<dl>
+<dt>Oorspronkelijke toestemming</dt>
+<dd>Je hebt vrienden een link naar het album gestuurd. Iedereen met de link kan alle twaalf foto’s een week lang bekijken.</dd>
+<dt>Waar het bestand naartoe gaat</dt>
+<dd>Je laptop stuurt het album naar een fotodienst. Die verwerkt de foto’s op zijn servers.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-agency" data-file="agency">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Vergunningaanvraag</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Je computer</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Beveiligde mailbox</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Vergunningenloket</li>
+</ol>
+<dl>
+<dt>Oorspronkelijke toestemming</dt>
+<dd>Je hebt het vergunningenloket dertig dagen toegang gegeven tot één ondertekend formulier om je aanvraag te beoordelen.</dd>
+<dt>Waar het bestand naartoe gaat</dt>
+<dd>Je computer stuurt het formulier naar een beveiligde berichtenbox. Het loket kan een kopie in het eigen dossier bewaren.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-student" data-file="student">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Studieproject</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Laptop · Synchronisatiedienst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Universiteitsserver</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Medestudent · Laptop</li>
+</ol>
+<dl>
+<dt>Oorspronkelijke toestemming</dt>
+<dd>Je hebt een medestudent uitgenodigd om het projectverslag te bewerken tot het einde van het vak.</dd>
+<dt>Waar het bestand naartoe gaat</dt>
+<dd>Een lokale synchronisatiedienst op je laptop stuurt wijzigingen naar de universiteitsserver. Je medestudent bewerkt een kopie op een andere laptop.</dd>
+</dl>
+</div>
+</details>
+<details class="fold" id="xray-guest" data-file="guest">
+<summary><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-doc"/></svg><span>Tijdelijke gastenpas</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<ol class="xray-path" role="list">
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-device"/></svg>Lokale dienst</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-archief"/></svg>Server van het gebouw</li>
+<li><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-user"/></svg>Iedereen met de link · Browser</li>
+</ol>
 <dl>
 <dt>Oorspronkelijke toestemming</dt>
 <dd>Je hebt een bezoeker voor twee uur een link naar de plattegrond gegeven. Iedereen met die link kan de plattegrond bekijken tot de link verloopt.</dd>
 <dt>Waar het bestand naartoe gaat</dt>
 <dd>Een lokale dienst op je computer stuurt de plattegrond naar de server van het gebouw. De bezoeker opent de link in een browser.</dd>
 </dl>
-</article>
-<div id="xray-actions" hidden>
-<div id="xray-status" role="status" aria-atomic="true">
-<p id="xray-access" data-open="De gedeelde toegang is actief." data-closed="Toegang beëindigd. Met deze toestemming kan de gedeelde kopie niet meer worden geopend."></p>
-<p id="xray-updates" data-open="Je apparaat stuurt wijzigingen naar de server." data-closed="Het doorgeven van wijzigingen is gestopt. De laatste gedeelde kopie blijft op de server staan."></p>
+</div>
+</details>
+<template id="xray-actions">
+<div class="xray-actions">
+<div role="status" aria-atomic="true">
+<p data-access data-open="De gedeelde toegang is actief." data-limited="De toegang duurt nu nog hooguit tien minuten. Een eerdere eindtijd blijft gelden." data-closed="Toegang beëindigd. Met deze toestemming kan de gedeelde kopie niet meer worden geopend."></p>
+<p data-updates data-open="Je apparaat stuurt wijzigingen naar de server." data-closed="Het doorgeven van wijzigingen is gestopt. De laatste gedeelde kopie blijft op de server staan."></p>
 </div>
 <div class="row">
-<button type="button" class="btn" id="xray-revoke">Toegang beëindigen</button>
-<button type="button" class="btn" id="xray-sync">Wijzigingen niet meer doorgeven</button>
-<button type="button" class="btn soft" id="xray-reset">Voorbeeld opnieuw instellen</button>
+<button type="button" class="btn soft" data-action="limit">Toegang beperken tot tien minuten</button>
+<button type="button" class="btn" data-action="revoke">Toegang beëindigen</button>
+<button type="button" class="btn soft" data-action="sync">Wijzigingen niet meer doorgeven</button>
+<button type="button" class="btn soft" data-action="reset">Voorbeeld opnieuw instellen</button>
 </div>
 </div>
+</template>
 <p>Als je de toegang beëindigt, verandert er niets aan het doorgeven van wijzigingen aan de server. Als je het doorgeven stopt, blijft de toegang ongewijzigd. Geen van beide acties verwijdert kopieën die al ergens anders zijn opgeslagen.</p>
 <p class="quiet">Dit overzicht toont bekende toestemmingen. Je kunt niet zien wie een link heeft doorgestuurd of een aparte kopie heeft opgeslagen.</p>
 </div>
@@ -246,6 +282,6 @@
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #","light":"één lichtpunt","lights":"# lichtpunten"}</script>
 <script src="/assets/site-4.js?v=7" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
-<script src="/assets/xray.js?v=6c722d01" defer></script>
+<script src="/assets/xray.js?v=a15d1a3b" defer></script>
 </body>
 </html>

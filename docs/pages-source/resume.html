@@ -7,37 +7,55 @@
 </header>
 <div class="resume-panel">
 <p>${resume.scope}</p>
-<div id="resume-interactive" hidden>
-<label>${resume.activity}
-<select id="resume-activity" autocomplete="off">
-<option value="thesis" data-note="${resume.thesisNote}" data-next="${resume.thesisNext}">${resume.thesis}</option>
-<option value="school" data-note="${resume.schoolNote}" data-next="${resume.schoolNext}">${resume.school}</option>
-<option value="work" data-note="${resume.workNote}" data-next="${resume.workNext}">${resume.work}</option>
-<option value="trip" data-note="${resume.tripNote}" data-next="${resume.tripNext}">${resume.trip}</option>
-<option value="home" data-note="${resume.homeNote}" data-next="${resume.homeNext}">${resume.home}</option>
-<option value="music" data-note="${resume.musicNote}" data-next="${resume.musicNext}">${resume.music}</option>
-<option value="album" data-note="${resume.albumNote}" data-next="${resume.albumNext}">${resume.album}</option>
-<option value="admin" data-note="${resume.adminNote}" data-next="${resume.adminNext}">${resume.admin}</option>
-<option value="craft" data-note="${resume.craftNote}" data-next="${resume.craftNext}">${resume.craft}</option>
-<option value="group" data-note="${resume.groupNote}" data-next="${resume.groupNext}">${resume.group}</option>
-</select></label>
+<div id="resume-interactive">
+<figure id="resume-thesis-scene" class="home-pair" data-p>
+<figcaption>${resume.scene}</figcaption>
+<div class="home-sources">
+<div><strong>${resume.chapter}</strong><p>${resume.sentence}</p></div>
+<div><strong>${resume.table}</strong>
+<dl><dt>${resume.oneWay}</dt><dd>21 min</dd><dt>${resume.roundTrip}</dt><dd><mark>42</mark> min</dd></dl>
+</div>
+</div>
+<div class="home-note"><strong>${resume.question}</strong><p>${resume.unanswered}</p></div>
+</figure>
+<figure id="resume-example" class="home-note" hidden>
+<figcaption><strong id="resume-example-title"></strong></figcaption>
+<p id="resume-example-note"></p>
+</figure>
+<fieldset id="resume-activity" hidden><legend>${resume.activity}</legend>
+<div class="resume-choices">
+<label><input type="radio" name="resume-activity" id="resume-activity-thesis" value="thesis" autocomplete="off" checked data-note="${resume.thesisNote}" data-next="${resume.thesisNext}"><span>${resume.thesis}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-home" value="home" autocomplete="off" data-note="${resume.homeNote}" data-next="${resume.homeNext}"><span>${resume.home}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-work" value="work" autocomplete="off" data-note="${resume.workNote}" data-next="${resume.workNext}"><span>${resume.work}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-music" value="music" autocomplete="off" data-note="${resume.musicNote}" data-next="${resume.musicNext}"><span>${resume.music}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-school" value="school" autocomplete="off" data-note="${resume.schoolNote}" data-next="${resume.schoolNext}"><span>${resume.school}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-trip" value="trip" autocomplete="off" data-note="${resume.tripNote}" data-next="${resume.tripNext}"><span>${resume.trip}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-admin" value="admin" autocomplete="off" data-note="${resume.adminNote}" data-next="${resume.adminNext}"><span>${resume.admin}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-craft" value="craft" autocomplete="off" data-note="${resume.craftNote}" data-next="${resume.craftNext}"><span>${resume.craft}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-group" value="group" autocomplete="off" data-note="${resume.groupNote}" data-next="${resume.groupNext}"><span>${resume.group}</span></label>
+<label><input type="radio" name="resume-activity" id="resume-activity-album" value="album" autocomplete="off" data-note="${resume.albumNote}" data-next="${resume.albumNext}"><span>${resume.album}</span></label>
+</div>
+</fieldset>
+<div id="resume-actions" hidden>
 <div id="resume-consent">
 <p>${resume.permission}</p>
 <button type="button" class="btn" id="resume-allow">${resume.allow}</button>
 </div>
 <div id="resume-session" hidden>
 <div class="resume-options">
-<label>${resume.when}
-<select id="resume-when" autocomplete="off">
-<option value="morning">${resume.morning}</option>
-<option value="weekend">${resume.weekend}</option>
-</select></label>
-<label>${resume.device}
-<select id="resume-device" autocomplete="off">
-<option value="here">${resume.here}</option>
-<option value="paired">${resume.paired}</option>
-<option value="expired">${resume.expired}</option>
-</select></label>
+<fieldset id="resume-when"><legend>${resume.when}</legend>
+<div class="resume-choices">
+<label><input type="radio" name="resume-when" id="resume-when-morning" value="morning" autocomplete="off" checked><span>${resume.morning}</span></label>
+<label><input type="radio" name="resume-when" id="resume-when-weekend" value="weekend" autocomplete="off"><span>${resume.weekend}</span></label>
+</div>
+</fieldset>
+<fieldset id="resume-device"><legend>${resume.device}</legend>
+<div class="resume-choices">
+<label><input type="radio" name="resume-device" id="resume-device-here" value="here" autocomplete="off" checked><span>${resume.here}</span></label>
+<label><input type="radio" name="resume-device" id="resume-device-paired" value="paired" autocomplete="off"><span>${resume.paired}</span></label>
+<label><input type="radio" name="resume-device" id="resume-device-expired" value="expired" autocomplete="off"><span>${resume.expired}</span></label>
+</div>
+</fieldset>
 </div>
 <p role="status" id="resume-access" data-denied="${resume.locked}" data-allowed="${resume.allowed}"></p>
 <div id="resume-review">
@@ -61,6 +79,7 @@
 <p role="status" id="resume-notice" data-forgotten="${resume.forgotten}" data-disabled="${resume.disabled}"></p>
 <button type="button" class="btn soft" id="resume-disable">${resume.disable}</button>
 <button type="button" class="btn" id="resume-enable" hidden>${resume.enable}</button>
+</div>
 </div>
 <noscript>
 <article>

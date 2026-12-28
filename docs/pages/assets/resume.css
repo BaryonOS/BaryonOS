@@ -5,6 +5,7 @@
 }
 .resume-panel,
 #resume-interactive,
+#resume-actions,
 #resume-session,
 #resume-review,
 .resume-options,
@@ -14,18 +15,47 @@
 }
 .resume-options {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  align-items: end;
+  align-items: start;
 }
-.resume-panel select {
-  min-height: 48px;
-  min-width: 0;
-  width: 100%;
-  color: var(--text);
-  background: var(--solid);
-  font: inherit;
-  padding-inline: 8px;
-  border: 1px solid var(--rim);
+.resume-panel legend {
+  margin-bottom: 0.6rem;
+  font-weight: 600;
+}
+.resume-choices {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+#resume-activity .resume-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.resume-choices label {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding: 0.45rem 0.7rem;
   border-radius: 12px;
+  cursor: pointer;
+}
+.resume-choices input {
+  accent-color: var(--act);
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
+.resume-choices label:has(:checked) {
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--act);
+}
+.resume-choices label:has(:focus-visible) {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+.resume-choices label:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+  box-shadow: none;
 }
 #resume-review label {
   grid-template-columns: auto 1fr;

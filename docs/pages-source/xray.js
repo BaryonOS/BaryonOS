@@ -1,40 +1,34 @@
 (() => {
   "use strict";
-  const get = name => document.getElementById("xray-" + name);
-  const choice = get("file");
-  const files = document.querySelectorAll("#xray [data-file]");
-  const revoke = get("revoke"), stop = get("sync");
-  const states = new Map();
+  const actions = document.getElementById("xray-actions");
+  for (const file of document.querySelectorAll("#xray [data-file]")) {
+    file.querySelector("dl").after(actions.content.cloneNode(true));
+    const access = file.querySelector("[data-access]");
+    const updates = file.querySelector("[data-updates]");
+    const button = name => file.querySelector(`[data-action="${name}"]`);
 
-  function render() {
-    const { revoked, stopped } = states.get(choice.value) || {};
-    for (const file of files) file.hidden = file.dataset.file !== choice.value;
-    for (const [action, note, closed] of [
-      [revoke, get("access"), revoked],
-      [stop, get("updates"), stopped],
-    ]) {
-      action.setAttribute("aria-disabled", String(!!closed));
-      note.dataset.state = closed ? "closed" : "open";
-      note.textContent = note.dataset[note.dataset.state];
+    function render(grant, sync) {
+      file.dataset.grant = grant;
+      file.dataset.sync = sync;
+      for (const [note, state] of [[access, grant], [updates, sync]]) {
+        note.dataset.state = state;
+        note.textContent = note.dataset[state];
+      }
+      button("limit").setAttribute("aria-disabled", String(grant !== "open"));
+      button("revoke").setAttribute("aria-disabled", String(grant === "closed"));
+      button("sync").setAttribute("aria-disabled", String(sync === "closed"));
     }
-  }
 
-  function end(key) {
-    const state = states.get(choice.value) || {};
-    if (state[key]) return;
-    state[key] = true;
-    states.set(choice.value, state);
-    render();
+    button("limit").onclick = () => {
+      if (file.dataset.grant === "open") render("limited", file.dataset.sync);
+    };
+    button("revoke").onclick = () => {
+      if (file.dataset.grant !== "closed") render("closed", file.dataset.sync);
+    };
+    button("sync").onclick = () => {
+      if (file.dataset.sync !== "closed") render(file.dataset.grant, "closed");
+    };
+    button("reset").onclick = () => render("open", "open");
+    render("open", "open");
   }
-
-  revoke.onclick = () => end("revoked");
-  stop.onclick = () => end("stopped");
-  get("reset").onclick = () => {
-    states.delete(choice.value);
-    render();
-  };
-  choice.addEventListener("change", render);
-  render();
-  get("choice").hidden = false;
-  get("actions").hidden = false;
 })();
