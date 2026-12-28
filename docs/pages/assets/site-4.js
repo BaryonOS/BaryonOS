@@ -7,7 +7,11 @@ root.classList.add("js");
 // Only carry named public destinations between equivalent translations.
 function languageSection() {
   const section = location.hash?.slice(1);
-  const shared = ["press", "website", "migration", "y2031", "y2036", "y2051", "horizons", "graph", "budget", "daily", "permission", "story", "far", "calculator", "resume", "travel"];
+  const shared = [
+    "press", "website", "migration", "y2031", "y2036", "y2051", "horizons", "graph", "budget",
+    "daily", "permission", "story", "far", "calculator", "resume", "travel", "method", "rejected",
+    "example-2", "topics", "check-parts", "priorities", "adaptive", "project", "org-demo", "xray",
+  ];
   for (const link of all("#langs a[data-offer]")) link.hash = shared.includes(section) && $("#" + section) ? section : "";
 }
 languageSection();

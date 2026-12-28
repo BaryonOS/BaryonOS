@@ -47,11 +47,18 @@ function expect(name, actual, wanted) {
   console.log(`${name}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(wanted)}`);
 }
 
-for (const [id, expected] of [["migration", "migration"], ["budget", "budget"], ["graph", "graph"], ["unrecognised", ""]]) {
+const destinations = [
+  "migration", "budget", "graph", "y2051", "method", "rejected", "example-2", "topics",
+  "check-parts", "priorities", "adaptive", "project", "org-demo", "xray", "unrecognised",
+];
+for (const id of destinations) {
   const link = element();
   open({ hash: "#" + id, found: { ["#" + id]: { id } }, lists: { "#langs a[data-offer]": [link] } });
-  expect("only public sections follow the reader", link.hash, expected);
+  expect("only public sections follow the reader: " + id, link.hash, id === "unrecognised" ? "" : id);
 }
+const missing = element();
+open({ hash: "#method", lists: { "#langs a[data-offer]": [missing] } });
+expect("omit an unavailable destination", missing.hash, "");
 const mark = { store: {}, tab: {} };
 open(mark);
 expect("nothing is kept before a visitor does something", mark, { store: {}, tab: {} });
