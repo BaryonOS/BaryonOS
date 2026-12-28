@@ -140,6 +140,16 @@ impl Broker {
         self.notice = Notice::Cleared;
         self.revoke(queues)
     }
+    /// First use hands an untouched clipboard to sign-in. Revoke gestures
+    /// just as on lock, without reporting a copy that never existed.
+    pub(crate) fn enter_sign_in(&mut self, queues: &[Queue]) -> Result<(), Exhausted> {
+        let unused = self.text.is_empty() && self.notice == Notice::None;
+        self.clear(queues)?;
+        if unused {
+            self.notice = Notice::None;
+        }
+        Ok(())
+    }
     pub fn accept(
         &mut self,
         index: usize,

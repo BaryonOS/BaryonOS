@@ -2615,8 +2615,10 @@ impl Scene {
             .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
-        if self.shell.signs_in() {
+        if self.shell.page() == crate::shell::Page::Lock {
             clipboard.clear(queues)
+        } else if self.shell.signs_in() {
+            clipboard.enter_sign_in(queues)
         } else {
             clipboard.revoke(queues)
         }
