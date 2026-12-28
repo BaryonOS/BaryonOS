@@ -4273,6 +4273,16 @@ mod tests {
         scene.shell.hidden[index] = true;
         assert!(!scene.keyboard_focus_visible(index));
         scene.shell.hidden[index] = false;
+        scene.open_windows();
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.switcher = None;
+        scene.shell.run[index] = crate::shell::Run::Starting;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.run[index] = crate::shell::Run::Running;
+        scene.retired[index] = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.retired[index] = false;
+        assert!(scene.keyboard_focus_visible(index));
         scene.shell.lock();
         assert!(!scene.keyboard_focus_visible(index));
     }
