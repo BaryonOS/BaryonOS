@@ -2926,6 +2926,11 @@
       "text": "Kun je de bestanden van gisteren terughalen?",
       "source": "19386b77",
       "status": "ai-verified"
+    },
+    "horizons.reference": {
+      "text": "Tabel 3 · Enkele reis 21 min · Heen en terug 42 min",
+      "source": "c5be806e",
+      "status": "ai-verified"
     }
   }
 }

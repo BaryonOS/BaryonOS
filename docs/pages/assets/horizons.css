@@ -21,6 +21,11 @@
   border: 1px solid var(--rim);
   border-radius: 1rem;
 }
+.h-reference {
+  font-weight: 600;
+  border-bottom: 1px solid var(--hair);
+  padding-bottom: .75rem;
+}
 .horizon-sheet dt,
 .horizon-sheet figcaption,
 #h-mode {

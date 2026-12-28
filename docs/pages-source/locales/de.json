@@ -2926,6 +2926,11 @@
       "text": "Kannst du die Dateien von gestern wiederherstellen?",
       "source": "19386b77",
       "status": "ai-verified"
+    },
+    "horizons.reference": {
+      "text": "Tabelle 3 · Einfache Fahrt 21 Min. · Hin- und Rückfahrt 42 Min.",
+      "source": "c5be806e",
+      "status": "ai-verified"
     }
   }
 }

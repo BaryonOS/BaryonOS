@@ -2926,6 +2926,11 @@
       "text": "Pouvez-vous retrouver les fichiers d’hier ?",
       "source": "19386b77",
       "status": "ai-verified"
+    },
+    "horizons.reference": {
+      "text": "Tableau 3 · Aller simple 21 min · Aller-retour 42 min",
+      "source": "c5be806e",
+      "status": "ai-verified"
     }
   }
 }

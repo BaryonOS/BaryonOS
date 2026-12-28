@@ -2912,6 +2912,11 @@
       "text": "Can you get yesterday’s files back?",
       "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
+    },
+    "horizons.reference": {
+      "text": "Table 3 · One way 21 min · Round trip 42 min",
+      "context": "Source values for checking the travel time in the report.",
+      "critical": false
     }
   }
 }
