@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0f38cf7694554c2e1aaa0adee7a3f761f8f28753",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-gate-objects-28",
+  "task": "Limit checkout to selection inputs in the 21 standalone queue and main gate jobs.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. No change to tests, protected checks, evidence or native functionality."
+}

@@ -3,12 +3,14 @@ import copy
 import json
 from pathlib import Path
 import sys
+import tempfile
 import tomllib
 import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import build
+from public_secret_scan import PUBLIC_SECRETS
 import recovery_image_check as ic
 from common import ROOT, sha256_bytes
 
@@ -101,14 +103,42 @@ class Repository(unittest.TestCase):
                 self.assertEqual([f for f in ic.closure(features, product) if f.startswith("test-")], [])
         self.assertEqual(features["default"], [])
 
-    def test_a_build_takes_the_marker_only_in_the_injection_profile(self):
+    def test_no_service_of_the_sign_in_reaches_a_test_feature(self):
+        path = ROOT / "sdk/examples/window-session/Cargo.toml"
+        features = tomllib.loads(path.read_text(encoding="utf-8"))["features"]
+        self.assertEqual([f for f in ic.closure(features, "sign-in") if "test" in f], [])
+
+    def test_product_checks_only_the_selected_binaries_before_packaging(self):
+        secret = next(iter(PUBLIC_SECRETS.values()))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "unused.elf").write_bytes(secret)
+            loader, kernel, app, service = files = [
+                root / name for name in ("loader.efi", "kernel", "app.elf", "service.elf")]
+            for path in files:
+                path.write_bytes(b"clean")
+            for path in files:
+                with self.subTest(path=path.name):
+                    path.write_bytes(secret)
+                    with self.assertRaisesRegex(ValueError, "Public test secret"):
+                        build.check_product_inputs(loader, kernel, [str(app), str(service)])
+                    path.write_bytes(b"clean")
+            build.check_product_inputs(loader, kernel, [str(app), str(service)])
+            with self.assertRaisesRegex(ValueError, "No files to scan"):
+                build.check_product_inputs(loader, kernel, [])
+
+    def test_a_build_takes_each_marker_only_in_its_test_profile(self):
         self.assertEqual(build.WINDOW_RECOVERY_MARKER, ic.MARKER)
-        for feature in (*build.PRODUCT_DISPLAY_FEATURES, build.WINDOW_RECOVERY_FEATURE, None):
-            injects = feature == build.WINDOW_RECOVERY_FEATURE
+        source = (ROOT / "kernel/src/m2/m3/window_sign_in.rs").read_bytes()
+        self.assertIn(b'*b"' + build.WINDOW_SIGN_IN_MARKER + b'"', source)
+        markers = {build.WINDOW_RECOVERY_FEATURE: ic.MARKER, build.WINDOW_SIGN_IN_FEATURE: build.WINDOW_SIGN_IN_MARKER}
+        for feature in (*build.PRODUCT_DISPLAY_FEATURES, *markers, None):
+            own = markers.get(feature, b"")
             with self.subTest(feature):
-                build.check_injection(feature, b"x" + ic.MARKER * injects)
-                with self.assertRaises(ValueError):
-                    build.check_injection(feature, b"x" + ic.MARKER * (not injects))
+                build.check_injection(feature, b"x" + own)
+                for wrong in {own, *markers.values()} - {own} | ({b""} if own else set()):
+                    with self.assertRaises(ValueError):
+                        build.check_injection(feature, b"x" + wrong)
 
 
 if __name__ == "__main__":

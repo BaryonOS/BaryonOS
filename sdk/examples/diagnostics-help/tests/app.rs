@@ -2,6 +2,7 @@ use nieuw_os_diagnostics_help::{
     help::{Text, TOPICS},
     App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
 };
+use nieuw_os_graphics::cursor::Role;
 use nieuw_os_graphics::text::labels::{following, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::{CancelReason, Event};
@@ -227,8 +228,49 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
 }
 
 #[test]
+fn help_focus_outline_follows_the_selected_topic_and_survives_return() {
+    for (light, high_contrast, palette) in [
+        (false, false, theme::ORBITAAL_DARK),
+        (true, false, theme::ORBITAAL_LIGHT),
+        (true, true, theme::ORBITAAL_CONTRAST),
+    ] {
+        let mut app = app();
+        app.input_with_theme(Event::Appearance { high_contrast }, light)
+            .unwrap();
+        press(&mut app, PhysicalKey::End);
+        let selected = (TOPICS[TOPICS.len() - 1].title)(&UI);
+        assert_eq!(app.semantics().topic, selected);
+        let focused = present(&mut app);
+        // All topics fit at 640 × 400. Probe both edges clear of the text.
+        let top = (108 + (TOPICS.len() - 1) * 36) * 640;
+        for row in [0, 1, 30, 31] {
+            assert_eq!(focused[top + row * 640 + 320], palette.accent);
+        }
+        assert_eq!(focused[top + 2 * 640 + 320], palette.accent_soft);
+
+        press(&mut app, PhysicalKey::Enter);
+        assert!(app.semantics().open);
+        press(&mut app, PhysicalKey::Escape);
+        assert_eq!(present(&mut app), focused);
+
+        app.input(Event::Cancel(CancelReason::Resync)).unwrap();
+        assert!(!app.semantics().presented);
+        assert_eq!(app.semantics().topic, selected);
+        let inactive = present(&mut app);
+        assert_eq!(inactive[top + 320], palette.accent_soft);
+        assert_eq!(inactive[top + 16 * 640 + 17], palette.accent);
+        press(&mut app, PhysicalKey::F1);
+        assert!(!app.semantics().presented);
+        assert_eq!(present(&mut app), focused);
+    }
+}
+
+#[test]
 fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
     let mut app = app();
+    press(&mut app, PhysicalKey::Up);
+    assert!(app.semantics().focused);
+    assert_eq!(app.semantics().topic, (TOPICS[0].title)(&UI));
     let start = app.generation();
     press(&mut app, PhysicalKey::Up);
     assert_eq!(app.generation(), start, "no change, no new frame");
@@ -306,6 +348,80 @@ fn scrolling_stops_at_the_last_page_of_entries() {
     assert_eq!(app.generation(), end);
     press(&mut app, PhysicalKey::PageUp);
     assert!(app.generation() > end);
+}
+
+fn motion(x: u32, y: u32, overflow: bool) -> Event {
+    Event::Mouse {
+        input: MouseEvent {
+            dx: 1,
+            dy: 0,
+            buttons: MouseButtons::default(),
+            changed: MouseButtons::default(),
+            x_overflow: overflow,
+            y_overflow: false,
+        },
+        x: 40 + x,
+        y: 20 + y,
+    }
+}
+
+#[test]
+fn help_cursor_tracks_targets_without_redrawing_or_clicking() {
+    let mut app = app();
+    assert_eq!(app.cursor_role(), Role::Default);
+    let first = app.generation();
+    app.input(motion(30, 112, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    assert!(!app.semantics().focused);
+    assert_eq!(app.generation(), first);
+    press(&mut app, PhysicalKey::Down);
+    let frame = app.generation();
+    for (x, y, role) in [
+        (30, 70, Role::Default), // Already on Help
+        (150, 70, Role::Link),   // Diagnostics tab
+        (400, 70, Role::Default),
+        (600, 380, Role::Link), // Language switch
+        (100, 380, Role::Default),
+        (100, 154, Role::Link), // Selected second topic
+    ] {
+        app.input(motion(x, y, false)).unwrap();
+        assert_eq!(app.cursor_role(), role);
+        assert_eq!(app.generation(), frame);
+    }
+    assert!(!app.semantics().open);
+    press(&mut app, PhysicalKey::Enter);
+    assert!(app.semantics().open);
+    assert_eq!(app.cursor_role(), Role::Default);
+    press(&mut app, PhysicalKey::Escape);
+    assert_eq!(app.cursor_role(), Role::Link);
+    press(&mut app, PhysicalKey::Enter);
+    app.input(motion(30, 112, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    assert!(app.semantics().open);
+    click(&mut app, 30, 112);
+    assert!(!app.semantics().open);
+}
+
+#[test]
+fn help_cursor_discards_stale_pointer_positions() {
+    let mut app = app();
+    for event in [
+        Event::PointerLeave,
+        Event::Cancel(CancelReason::Resync),
+        motion(150, 70, true),
+        motion(640, 70, false),
+    ] {
+        app.input(motion(150, 70, false)).unwrap();
+        assert_eq!(app.cursor_role(), Role::Link);
+        app.input(event).unwrap();
+        assert_eq!(app.cursor_role(), Role::Default);
+    }
+    app.input(motion(150, 70, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    let mut next = geometry(640, 400);
+    next.epoch += 1;
+    app.rebind(next).unwrap();
+    assert_eq!(app.cursor_role(), Role::Default);
 }
 
 #[test]
@@ -520,14 +636,14 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
 #[test]
 fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
     for scale in [1, 2] {
-        for height in [176, 200, 248, 400] {
+        for height in [176, 200, 248, 262, 319, 320, 400] {
             let width = 320;
             let mut app = App::new(
                 geometry((width * scale) as u16, (height * scale) as u16),
                 scale,
             )
             .unwrap();
-            let top = if height < 248 { 68 } else { 108 };
+            let top = if height < 320 { 68 } else { 108 };
             let page = ((height - 32 - top) / 36) as usize;
             for (topic, item) in TOPICS.iter().enumerate() {
                 let title = (item.title)(&UI);
@@ -594,7 +710,7 @@ fn wrapped_test_lines(lines: &[Text], scale: u32) -> Vec<String> {
 #[test]
 fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
     for scale in [1, 2] {
-        for height in [176, 200] {
+        for height in [176, 200, 262, 319] {
             let mut app = App::new(
                 geometry((320 * scale) as u16, (height * scale) as u16),
                 scale,
@@ -605,7 +721,7 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::Enter);
             for (key, first) in [
                 (PhysicalKey::Home, 0),
-                (PhysicalKey::End, lines.len() - page),
+                (PhysicalKey::End, lines.len().saturating_sub(page)),
             ] {
                 press(&mut app, key);
                 for (row, line) in lines.iter().skip(first).take(page).enumerate() {
@@ -630,7 +746,11 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
                 ],
                 scale,
             );
-            for (row, line) in lines.iter().skip(lines.len() - page).enumerate() {
+            for (row, line) in lines
+                .iter()
+                .skip(lines.len().saturating_sub(page))
+                .enumerate()
+            {
                 visible_text(
                     &app,
                     (320 * scale, height * scale),

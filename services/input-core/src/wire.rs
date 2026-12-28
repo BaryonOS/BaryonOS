@@ -50,6 +50,9 @@ pub enum Operation {
     PeekTheme = 50,
     /// WindowSession only. Includes text size and reduced motion.
     PeekLook = 51,
+    /// WindowSession only. Like PeekLook, with visual keyboard focus in
+    /// byte 40 (0 or 1) of an empty reply. No event or input authority.
+    PeekLookFocus = 52,
 }
 
 /// How the system looks now, in the reply to `PeekLook`. An app gets it to draw itself;
@@ -120,7 +123,10 @@ pub struct Request {
 
 impl Operation {
     pub const fn is_peek(self) -> bool {
-        matches!(self, Self::Peek | Self::PeekTheme | Self::PeekLook)
+        matches!(
+            self,
+            Self::Peek | Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus
+        )
     }
 }
 
@@ -172,6 +178,7 @@ impl Request {
             49 => Operation::Ack,
             50 if window => Operation::PeekTheme,
             51 if window => Operation::PeekLook,
+            52 if window => Operation::PeekLookFocus,
             _ => return Err(Error::Malformed),
         };
         let request = Self {
@@ -197,7 +204,8 @@ impl Request {
             | Operation::CompositorDead
             | Operation::Peek
             | Operation::PeekTheme
-            | Operation::PeekLook => request.arg0 == 0 && request.arg1 == 0,
+            | Operation::PeekLook
+            | Operation::PeekLookFocus => request.arg0 == 0 && request.arg1 == 0,
         };
         if !valid {
             return Err(Error::Malformed);
@@ -285,4 +293,30 @@ pub fn failure(request: Request, client: u64, error: Error) -> [u8; SIZE] {
     let mut bytes = response(request, client, None);
     put64(&mut bytes, 24, u64::from(error as u16));
     bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_peek_is_window_only_epoch_bound_and_argument_free() {
+        let request = Request {
+            operation: Operation::PeekLookFocus,
+            id: 1,
+            epoch: 7,
+            arg0: 0,
+            arg1: 0,
+        };
+        let raw = request.encode();
+        assert_eq!(&raw[6..8], &[52, 0]);
+        assert_eq!(Request::decode_window(&raw, 7), Ok(request));
+        assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
+        assert_eq!(Request::decode_window(&raw, 8), Err(Error::WrongEpoch));
+        for offset in 24..SIZE {
+            let mut bad = raw;
+            bad[offset] = 1;
+            assert_eq!(Request::decode_window(&bad, 7), Err(Error::Malformed));
+        }
+    }
 }
