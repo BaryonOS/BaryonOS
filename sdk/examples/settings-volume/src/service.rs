@@ -92,10 +92,14 @@ struct Native {
     send: SendEndpoint,
     receive: ReceiveEndpoint,
     service: u64,
+    available: bool,
 }
 
 impl Transport for Native {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        if !self.available {
+            return Err(Status::NoDevice);
+        }
         #[cfg(feature = "test-write-fault")]
         fault::fire(request)?;
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
@@ -234,11 +238,12 @@ fn run() -> ! {
     if !(1..=3).contains(&slot) || compositor == 0 {
         fail(2);
     }
-    let media = |epoch, service, send, receive| {
+    let media = |epoch, service, send, receive, available| {
         let transport = Native {
             send,
             receive,
             service,
+            available,
         };
         let client = Client::new(transport, epoch, 1 + slot * 1_000_000);
         VolumeMedia::new(client, (slot - 1) as usize)
@@ -246,12 +251,24 @@ fn run() -> ! {
     let read_storage = || Storage::read(|at| support::word(at - 760));
     // Before the first handles: a replacement during the first mount counts too.
     let mut storage = read_storage();
+    let (epoch, pid, send, receive) = storage.there.map_or_else(
+        || {
+            (
+                support::word(32),
+                support::word(176),
+                SendEndpoint::from_handle(endpoint(64, 3)),
+                ReceiveEndpoint::from_handle(endpoint(56, 4)),
+            )
+        },
+        |(pid, send, receive)| (storage.epoch(), pid, send, receive),
+    );
     let mut service = Service::new(
         media(
-            support::word(32),
-            support::word(176),
-            SendEndpoint::from_handle(endpoint(64, 3)),
-            ReceiveEndpoint::from_handle(endpoint(56, 4)),
+            epoch,
+            pid,
+            send,
+            receive,
+            !storage.configured() || storage.there.is_some(),
         ),
         compositor,
     );
@@ -288,7 +305,7 @@ fn run() -> ! {
         if now != storage {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
-                service.set_media(media(now.epoch(), pid, send, receive));
+                service.set_media(media(now.epoch(), pid, send, receive, true));
                 reports.reconnect(service.media_mut());
                 publish_counts(reports.counts());
             }
