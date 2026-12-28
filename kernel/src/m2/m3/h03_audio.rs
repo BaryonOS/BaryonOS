@@ -298,6 +298,8 @@ mod ipc {
         transfer_row: usize,
         exit_row: usize,
         broker_exited: bool,
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        exit_wait_rows: [usize; 2],
         #[cfg(feature = "test-h03-audio-pcm")]
         drained: bool,
         #[cfg(feature = "test-h03-audio-pcm")]
@@ -323,6 +325,8 @@ mod ipc {
         transfer_row: 0,
         exit_row: 0,
         broker_exited: false,
+        #[cfg(not(feature = "test-h03-audio-full"))]
+        exit_wait_rows: [usize::MAX; 2],
         #[cfg(feature = "test-h03-audio-pcm")]
         drained: false,
         #[cfg(feature = "test-h03-audio-pcm")]
@@ -542,7 +546,8 @@ mod ipc {
                 // The broker exits only after this, so nothing is revoked yet.
                 s.send(state, ingress[0], DONE, 0);
             }
-            s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            let exit_wait = s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
+            plan().exit_wait_rows[i] = exit_wait;
             #[cfg(feature = "test-h03-audio-pcm")]
             if i == 0 {
                 plan().drain_rows[client] = s.count - 1;
@@ -608,8 +613,12 @@ mod ipc {
             plan().drain_rows[BROKER] = s.count;
         }
         s.receive(state, b.ingress_recv[1][0], clients[1], TAG_DONE);
+        // Client 1's DONE does not prove that client 0 has consumed the
+        // broker-owned token. Keep it alive until both reach their exit wait.
+        s.call(state, 0x104, DATA + 96, 1, 0, 0, 0, 0);
         plan().exit_row = s.call(state, 2, 0, 0, 0, 0, 0, 0);
         s.finish(state);
+        check_exit_wait_guard(plan().exit_wait_rows);
         // Row 2's 14, two token roots, two token SENDs and the broker token
         // (row 5: plus the broker's AUDIO handle).
         // Two more endpoints: the client token roots.
@@ -618,6 +627,27 @@ mod ipc {
             8,
             14 + 2 + 2 + 1 + usize::from(cfg!(feature = "test-h03-audio-right")),
         );
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn both_at_exit_wait(wanted: [usize; 2], observed: [u64; 2]) -> bool {
+        wanted
+            .into_iter()
+            .zip(observed)
+            .all(|(row, position)| row < MAX_ROWS && position == row as u64)
+    }
+    #[cfg(not(feature = "test-h03-audio-full"))]
+    fn check_exit_wait_guard(wanted: [usize; 2]) {
+        let ready = wanted.map(|row| row as u64);
+        if !both_at_exit_wait(wanted, ready)
+            || both_at_exit_wait(wanted, [0, 0])
+            || both_at_exit_wait(wanted, [ready[0], 0])
+            || both_at_exit_wait(wanted, [0, ready[1]])
+            || both_at_exit_wait(wanted, [ready[0] + 1, ready[1]])
+            || both_at_exit_wait(wanted, [ready[0], ready[1] + 1])
+            || both_at_exit_wait([MAX_ROWS; 2], [MAX_ROWS as u64; 2])
+        {
+            fail(b"EXIT_WAIT_GUARD");
+        }
     }
 
     /// Engine census and frame baseline after scripting, then the manifest marker.
@@ -712,6 +742,13 @@ mod ipc {
         }
         let p = plan();
         if !p.broker_exited {
+            #[cfg(not(feature = "test-h03-audio-full"))]
+            if both_at_exit_wait(
+                p.exit_wait_rows,
+                CLIENTS.map(|client| word(state, client, DATA + 40)),
+            ) {
+                put(state, BROKER, DATA + 96, 1);
+            }
             #[cfg(feature = "test-h03-audio-pcm")]
             if snd::take_drain() {
                 p.drained = true;

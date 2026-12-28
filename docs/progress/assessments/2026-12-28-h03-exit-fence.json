@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "57e5aa51b8679b71e9f1fb27602bb65468f8a619",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-h03-exit",
+  "task": "Fence H03 TEST broker exit on both clients reaching their existing wait rows",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The non-full H03 fixture adds a broker-side pre-exit fence without new client rows, changed rights or weaker assertions. Negative guards reject partial or invalid waiter positions. The initial CI row-16 failure is retained; its cause is not established by local passes."
+}
