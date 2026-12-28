@@ -1440,6 +1440,61 @@ fn hub_reset_enabled_without_connection_never_addresses_the_child() {
     assert!(run.model.set(|w| w.reset_reply_seen));
 }
 
+const PORT_POWER: u32 = 1 << 8;
+const OVER_CURRENT: u32 = 1 << 3;
+
+#[test]
+fn hub_power_fault_after_reset_prevents_activation() {
+    for fault in [PORT_POWER, OVER_CURRENT] {
+        let mut run = hub_reset_keyboard(fault);
+        assert_eq!(ready(&run.events(3_000)), 0, "fault={fault:#x}");
+        assert!(run.model.set(|w| w.reset_reply_seen));
+    }
+}
+
+#[test]
+fn hub_power_fault_releases_only_the_affected_keyboard() {
+    let child = behind(3, 1);
+    let sibling = behind(3, 2);
+    for fault in [PORT_POWER, OVER_CURRENT] {
+        let mut run = hub_reset_keyboard(0);
+        run.model.set(|w| w.plug(sibling, keyboard()));
+        assert_eq!(ready(&run.events(3_000)), 2);
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        let pressed = run.events(1);
+        assert_eq!(keys(&pressed[0]), (&[4][..], &[][..]));
+        let Event::Input { device, .. } = pressed[0] else {
+            unreachable!()
+        };
+        run.model.set(|w| {
+            let status = w.hub_ports.get_mut(&child).unwrap();
+            assert_eq!(*status & (PORT_POWER | OVER_CURRENT), PORT_POWER);
+            // Keep connection and enable set. Signal the over-current change.
+            *status ^= fault;
+            *status |= 1 << 19;
+        });
+        let events = run.events(3_000);
+        let [release, Event::Removed(old)] = &events[..] else {
+            panic!("fault={fault:#x}: {events:?}");
+        };
+        assert_eq!(keys(release), (&[][..], &[4][..]));
+        assert_eq!(*old, device);
+        assert!(run.model.set(|w| w.report(sibling, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+        // The hub reports recovery without unplugging the keyboard.
+        run.model.set(|w| {
+            let status = w.hub_ports.get_mut(&child).unwrap();
+            *status ^= fault;
+            *status |= 1 << 19;
+        });
+        let recovered = run.events(3_000);
+        assert!(matches!(recovered[..], [Event::Ready(new)] if new != device));
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+    }
+}
+
 fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {
     let model = Model::new();
     let child = behind(3, 1);
