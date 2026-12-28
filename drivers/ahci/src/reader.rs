@@ -406,9 +406,12 @@ impl<A: Access> Reader<A> {
         self.set(self.base + 0x18, cmd & !0x10)?;
         self.wait_clear(1 << 14)?;
         let command = self.access().command().ok_or(Error::Io)?;
-        if command == u16::MAX
-            || !self.access().set_command(command & !4)
-            || self.access().command() != Some(command & !4)
+        if command == u16::MAX || command & !4 != self.pci_command {
+            return Err(Error::Uncertain);
+        }
+        let stopped_command = self.pci_command;
+        if !self.access().set_command(stopped_command)
+            || self.access().command() != Some(stopped_command)
         {
             return Err(Error::Io);
         }
@@ -418,6 +421,11 @@ impl<A: Access> Reader<A> {
             || self.reg(self.base + 0x34)? != 0
         {
             return Err(Error::Status);
+        }
+        if self.reg(4)? & 0x8000_0001 != 0x8000_0000
+            || self.access().command() != Some(stopped_command)
+        {
+            return Err(Error::Uncertain);
         }
         Ok(())
     }

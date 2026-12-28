@@ -14,6 +14,10 @@ enum Mode {
     ColdReady,
     ColdAtapi,
     ColdStuck,
+    LateCommand,
+    LateFlags,
+    LateDecode,
+    LateReset,
     Count,
     Fis,
     Status,
@@ -31,6 +35,7 @@ struct State {
     aperture: Range,
     mapped: u64,
     command: u16,
+    command_reads: usize,
     mutations: usize,
     fail: Option<usize>,
     mode: Mode,
@@ -99,7 +104,17 @@ impl Access for Fake {
         self.state.borrow().physical[p as usize]
     }
     fn command(&mut self) -> Option<u16> {
-        Some(self.state.borrow().command)
+        let mut s = self.state.borrow_mut();
+        s.command_reads += 1;
+        if s.command_reads == 2 {
+            if s.mode == Mode::LateCommand {
+                s.command &= !2;
+            }
+            if s.mode == Mode::LateFlags {
+                s.command |= 1;
+            }
+        }
+        Some(s.command)
     }
     fn set_command(&mut self, v: u16) -> bool {
         let mut s = self.state.borrow_mut();
@@ -112,7 +127,11 @@ impl Access for Fake {
         true
     }
     fn read32(&mut self, off: u32) -> Option<u32> {
-        Some(*self.state.borrow().regs.get(&off).unwrap_or(&0))
+        let s = self.state.borrow();
+        if s.command & 2 == 0 {
+            return Some(0);
+        }
+        Some(*s.regs.get(&off).unwrap_or(&0))
     }
     fn write32(&mut self, off: u32, v: u32) -> bool {
         let mut s = self.state.borrow_mut();
@@ -175,7 +194,14 @@ impl Access for Fake {
         true
     }
     fn publish(&mut self) {
-        self.state.borrow_mut().trace.push("publish".into());
+        let mut s = self.state.borrow_mut();
+        s.trace.push("publish".into());
+        if s.mode == Mode::LateDecode {
+            s.command &= !2;
+        }
+        if s.mode == Mode::LateReset {
+            s.regs.clear();
+        }
     }
 }
 fn device() -> PciDeviceDescriptor {
@@ -214,6 +240,7 @@ fn model() -> (Fake, Rc<RefCell<State>>, Rc<Cell<usize>>) {
         },
         mapped: 0x1100,
         command: 0x402,
+        command_reads: 0,
         mutations: 0,
         fail: None,
         mode: Mode::Good,
@@ -461,4 +488,59 @@ fn decode_loss_or_reset_cannot_prove_finish_with_mmio_zeroes() {
         assert_eq!(state.borrow().mutations, mutations);
         assert_eq!(drops.get(), 0);
     }
+}
+
+fn late_stop_fault(mode: Mode) {
+    let (a, state, drops) = model();
+    let r = attach(a);
+    let before = state.borrow().trace.len();
+    {
+        let mut s = state.borrow_mut();
+        s.mode = mode;
+        s.command_reads = 0;
+    }
+    let retained = match r.finish() {
+        Err((_, reader)) => {
+            drop(reader);
+            true
+        }
+        Ok(adapter) => {
+            drop(adapter);
+            false
+        }
+    };
+    assert!(
+        retained,
+        "late controller loss released adapter; drops={} trace={:?}",
+        drops.get(),
+        &state.borrow().trace[before..]
+    );
+    assert_eq!(drops.get(), 0);
+    let s = state.borrow();
+    let writes: Vec<_> = s.trace[before..]
+        .iter()
+        .filter(|v| v.starts_with("pci:"))
+        .map(String::as_str)
+        .collect();
+    if matches!(mode, Mode::LateCommand | Mode::LateFlags) {
+        assert!(writes.is_empty());
+    } else {
+        assert_eq!(writes, vec!["pci:402"]);
+    }
+}
+#[test]
+fn late_command_loss_before_bme_write_retains_without_pci_mutation() {
+    late_stop_fault(Mode::LateCommand);
+}
+#[test]
+fn late_command_flags_before_bme_write_retain_without_pci_mutation() {
+    late_stop_fault(Mode::LateFlags);
+}
+#[test]
+fn late_decode_loss_after_stop_does_not_make_zero_mmio_a_stop_proof() {
+    late_stop_fault(Mode::LateDecode);
+}
+#[test]
+fn late_reset_after_stop_does_not_make_zero_mmio_a_stop_proof() {
+    late_stop_fault(Mode::LateReset);
 }
