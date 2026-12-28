@@ -436,7 +436,10 @@ def beside_heading(body, visual):
 def with_studies(language, slug, body):
     """Design proposals remain distinct from the existing native test evidence."""
     if slug == "testing" and "<!-- test capture -->" in body:
-        return body.replace("<!-- test capture -->", proof_view(language, native_figure(language)))
+        # Keep the source link and the limitations of this run with the same capture on both pages.
+        home = language.bodies["/"].split('<figure><img src="/assets/native-desktop.png"', 1)[0]
+        evidence = home.rsplit("<p>", 1)[1].split("</p>", 1)[0]
+        return body.replace("<!-- test capture -->", proof_view(language, native_figure(language)) + f"<p>{evidence}</p>")
     if slug == "recovery" and "<!-- interrupted installation -->" in body:
         return body.replace("<!-- interrupted installation -->", study(language, "power"))
     if slug == "privacy" and "<!-- table access -->" in body:

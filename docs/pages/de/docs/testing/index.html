@@ -79,18 +79,18 @@
 </nav>
 <article class="text">
 <section class="visitor-example">
-<h2 id="example-1">Wiederhole den Vorgang</h2>
-<p>Halte Version, Umgebung, Eingabe und erwartetes Ergebnis fest. Prüfe auch einen Fall, in dem der Vorgang abbrechen muss. Wiederhole den Test auf der vorgesehenen Hardware, bevor du Aussagen darüber triffst.</p>
-</section>
-<section class="visitor-example">
 <h2 id="example-2">Was belegt ein Bildschirmfoto?</h2>
 <p>Diese Aufnahme zeigt, dass die Testversion beide Fenster gleichzeitig anzeigen konnte. An einem Standbild lässt sich weder ablesen, wie schnell die Apps reagieren, noch was nach einem Stromausfall passiert. Um den Test zu wiederholen, brauchst du denselben Quellcodestand und dieselbe virtuelle Maschine. Der Test heißt <code>native-window-session-net</code>.</p>
 <div class="proof-view" role="group" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
 <div class="proof-frames">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
 <figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Dateien</strong> · Der Ordner Dokumente ist leer. Oben kannst du ein Dokument erstellen oder suchen.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rechner</strong> · Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.</figcaption></figure>
-</div></div>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">GitHub · 74c5c8d66 ↗</a></p>
+</div></div><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
+Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p>
+</section>
+<section class="visitor-example">
+<h2 id="example-1">Wiederhole den Vorgang</h2>
+<p>Halte Version, Umgebung, Eingabe und erwartetes Ergebnis fest. Prüfe auch einen Fall, in dem der Vorgang abbrechen muss. Wiederhole den Test auf der vorgesehenen Hardware, bevor du Aussagen darüber triffst.</p>
 </section>
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">Warum sind die Nachweisstufen getrennt?</h2>

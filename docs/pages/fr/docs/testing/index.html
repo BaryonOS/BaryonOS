@@ -79,18 +79,18 @@
 </nav>
 <article class="text">
 <section class="visitor-example">
-<h2 id="example-1">Répéter l’opération</h2>
-<p>Notez la version, l’environnement, les données saisies et le résultat attendu. Testez aussi un cas où l’opération doit s’arrêter. Répétez le test sur le matériel visé avant de tirer des conclusions à son sujet.</p>
-</section>
-<section class="visitor-example">
 <h2 id="example-2">Que prouve une capture d’écran ?</h2>
 <p>Cette capture montre que la version de test pouvait afficher les deux fenêtres en même temps. Une image fixe ne permet pas de connaître le temps de réponse des applications ni de savoir ce qui se passe après une coupure de courant. Pour répéter le test, il faut la même version du code source et la même machine virtuelle. Ce test s’appelle <code>native-window-session-net</code>.</p>
 <div class="proof-view" role="group" aria-label="Test QEMU · Bureau et deux détails">
 <div class="proof-frames">
 <figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" loading="lazy">
 <figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Fichiers</strong> · Le dossier Documents est vide. En haut, vous pouvez créer ou rechercher un document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculatrice</strong> · La calculatrice reste à côté du document pendant que vous vérifiez un montant.</figcaption></figure>
-</div></div>
-<p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">GitHub · 74c5c8d66 ↗</a></p>
+</div></div><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Version du code source de la capture du bureau</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test associé à la capture et limites</a><br>
+La capture a été réalisée avant le test du menu. Lors de cet essai en thème clair, le nombre de flashs à l’écran dans le menu a dépassé la limite fixée.</p>
+</section>
+<section class="visitor-example">
+<h2 id="example-1">Répéter l’opération</h2>
+<p>Notez la version, l’environnement, les données saisies et le résultat attendu. Testez aussi un cas où l’opération doit s’arrêter. Répétez le test sur le matériel visé avant de tirer des conclusions à son sujet.</p>
 </section>
 <section id="part-1" aria-labelledby="h-1">
 <h2 id="h-1">Pourquoi les niveaux de preuve sont-ils séparés ?</h2>

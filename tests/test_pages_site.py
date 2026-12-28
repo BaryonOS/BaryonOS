@@ -279,6 +279,9 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn('srcset="/assets/study-power-small.webp"', recovery)
                 self.assertIn('class="study-zoom"', recovery)
                 self.assertNotIn('study-power', testing)
+                self.assertLess(testing.index('id="example-2"'), testing.index('class="proof-frames"'))
+                self.assertLess(testing.index('class="proof-frames"'), testing.index('/pull/1911'))
+                self.assertLess(testing.index('/pull/1911'), testing.index('id="example-1"'))
                 proof = testing.split('class="proof-frames"', 1)[1].split("</section>", 1)[0]
                 self.assertEqual(proof.count('src="/assets/native-desktop.png"'), 3)
                 for detail in ("files", "calculator"):
