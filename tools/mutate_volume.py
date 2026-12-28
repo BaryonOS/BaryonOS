@@ -103,8 +103,8 @@ MUTANTS = [
        "rust") for field, line in (("length", "length == 0"), ("name-length", "h.name_length == 0"),
                                    ("count", "h.count == 0"))],
     # S09 own-domain reads (docs/implementation/S09-OWN-DOMAIN-READS.md section 6).
-    ("domain-stat-request-base", WIRE, "        DOMAIN_STAT => {\n            base && h.revision == 0",
-     "        DOMAIN_STAT => {\n            h.revision == 0", "rust"),
+    ("domain-stat-request-base", WIRE, "        DOMAIN_STAT | SPACE => {\n            base && h.revision == 0",
+     "        DOMAIN_STAT | SPACE => {\n            h.revision == 0", "rust"),
     ("domain-stat-global-generation", SERVICE, "self.store.table.clocks[domain],", "self.store.table.generation,", "rust"),
     ("version-stat-prefix", SERVICE, "selector > Self::prefix(entry)", "selector > entry.history_count", "rust"),
     # FR-O03: an absent slot names only the version its DELETE pushed.

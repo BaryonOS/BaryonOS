@@ -179,6 +179,9 @@ fn every_text_is_whole_and_readable() {
     let states = states();
     let mut wrong = BTreeSet::new();
     probe::in_every_language(|tag| {
+        // Language selection is process-wide. Check rounding under each stable
+        // language before drawing the rest of the window in that language.
+        rounding_stays_visible_when_selection_and_copy_replace_the_status(tag);
         // The width decides whether a word fits: the narrowest in all three layouts.
         for (width, height) in &SIZES[..if tag == "en" { 7 } else { 3 }] {
             for (display, percent) in SCALES {
@@ -248,8 +251,7 @@ fn every_text_is_whole_and_readable() {
     assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
 
-#[test]
-fn rounding_stays_visible_when_selection_and_copy_replace_the_status() {
+fn rounding_stays_visible_when_selection_and_copy_replace_the_status(tag: &str) {
     for (expression, decimal) in [
         ("0.0000000001", "0"),
         ("9999999998/3", "3333333332,666666667"),
@@ -272,7 +274,8 @@ fn rounding_stays_visible_when_selection_and_copy_replace_the_status() {
                     let drawn = probe::record(|| draw(&model, view));
                     assert!(
                         probe::faults(&drawn).is_empty(),
-                        "{expression} at {display}x{percent}"
+                        "{tag} {expression} at {display}x{percent}: {:?}",
+                        probe::faults(&drawn)
                     );
                     assert!(probe::overlaps(&drawn).is_empty());
                     let area = Layout::new(view).result_bounds(view.text_scale());

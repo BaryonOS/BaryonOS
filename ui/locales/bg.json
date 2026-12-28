@@ -1843,6 +1843,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Отмени последната промяна",
+   "source": "1095dd19",
+   "status": "machine-translated"
+  },
   "settings_already_default": {
    "text": "Настройките вече са по подразбиране.",
    "source": "066830b2",

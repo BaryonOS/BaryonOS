@@ -353,7 +353,8 @@ def enroll(env, state_dir, which: str, directory) -> bytes:
     return bytes(record)
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None):
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None,
+         store: str | None = None):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
@@ -363,6 +364,12 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
     if cut is not None:
         (run_dir / "esp/CUT").write_text(cut)
     args = ru.qemu_command(qemu, run_dir, state_dir)
+    if store is not None:
+        matches = [i for i in range(1, len(args)) if args[i - 1] == "-drive" and "id=store" in args[i].split(",")]
+        ids = [part for part in store.split(",") if part.startswith("id=")]
+        if len(matches) != 1 or ids != ["id=store"] or "if=none" not in store.split(","):
+            raise ValueError("a store override requires exactly one id=store drive")
+        args[matches[0]] = store
     if rng:
         # A fixed slot, so that the boot disk stays where the seed boot found it (OVMF 2024.02 tries its shell first).
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",

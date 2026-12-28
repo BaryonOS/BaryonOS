@@ -1,9 +1,11 @@
 //! The title of the open file, its questions and its menu around the [`Frame`] with
 //! the cells, in the colours of the system theme.
 use crate::{
-    document::{Action, Ask, Document, Notice, Target},
-    render::{fit, write, Frame, Look},
+    document::{Action, Ask, Document, Notice, Target, PIN_LIMIT},
+    editor::FormulaGap,
+    render::{fit, write, Frame, Gap, Line, Look},
 };
+use core::fmt::Write;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
 use nieuw_os_graphics::{
@@ -20,6 +22,7 @@ use nieuw_os_graphics::{
     },
     Canvas, Rect,
 };
+use nieuw_os_spreadsheet::Address;
 use volume_core::Status;
 
 const PANEL_WIDTH: u32 = 400;
@@ -69,18 +72,62 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         Action::Discard => (None, l.editor_discard),
         Action::ReadNew => (None, l.sheets_read_new),
         // As in Files.
+        Action::Pin => (None, l.sheets_pin),
+        Action::Unpin => (None, l.sheets_unpin),
+        Action::PinsFull => (None, l.sheets_pins_full),
+        Action::NextMatch => (None, l.setup_next),
+        Action::Menu if ask == Some(Ask::Find) => (None, l.menu),
         Action::Menu => (None, "···"),
         Action::InsertRow => (None, l.sheets_insert_row),
         Action::InsertColumn => (None, l.sheets_insert_column),
         Action::DeleteRow => (None, l.sheets_delete_row),
         Action::DeleteColumn => (None, l.sheets_delete_column),
+        Action::Target => (None, l.sheet_target),
+        Action::UseTarget => (Some(Symbol::Check), l.sheet_use),
+        Action::NextTarget => (None, l.setup_next),
         Action::Undo => (None, l.undo),
         Action::Redo => (None, l.redo),
     }
 }
 
+fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3]> {
+    let (row, column) = document.cells().cursor();
+    let at = Address::new(column, row + 1)?;
+    let mut lines = [Line::new(); 3];
+    let input = document.target_text();
+    write!(lines[0], "{at}: {input}").ok()?;
+    if let Some(p) = document.target_proposal() {
+        write!(
+            lines[1],
+            "{}: {} -> {}",
+            p.cell,
+            p.from.format().as_str(),
+            p.to.format().as_str()
+        )
+        .ok()?;
+        let mark = if p.gives.rounded { "~" } else { "" };
+        write!(lines[2], "{at} = {mark}{}", p.gives.value.format().as_str()).ok()?;
+    } else {
+        lines[1]
+            .write_str(if let Some(reason) = document.target_refusal() {
+                crate::render::reason(reason, &UI)
+            } else if input.is_empty() {
+                UI.sheet_target_hint
+            } else {
+                UI.sheet_no_target
+            })
+            .ok()?;
+    }
+    Some(lines)
+}
+
 pub struct View<'a> {
+    find: Option<Rect>,
+    pins: [Option<(Action, Rect, bool)>; PIN_LIMIT],
+    search: Option<(&'a str, Option<Action>)>,
+    target: Option<[Line<96>; 3]>,
     cells: Option<Frame<'a>>,
+    gap: Option<Gap>,
     look: Look,
     sample: bool,
     name: &'a str,
@@ -88,8 +135,8 @@ pub struct View<'a> {
     ask: Option<Ask>,
     actions: &'static [Action],
     focus: Action,
-    /// Undo and redo have nothing to do.
-    unavailable: [Option<Action>; 2],
+    /// Unavailable choices remain visible in the menu and search.
+    unavailable: [Option<Action>; 3],
     width: u32,
     height: u32,
     scale: Scale,
@@ -112,14 +159,45 @@ impl<'a> View<'a> {
         height: u32,
         display: u32,
     ) -> Self {
+        Self::with_gap(
+            document,
+            width,
+            height,
+            display,
+            document.formula_gap().as_ref(),
+        )
+    }
+
+    /// The native renderer can reuse the same proposal for each batch of tiles.
+    pub fn with_gap<T: Transport>(
+        document: &'a Document<'_, T>,
+        width: u32,
+        height: u32,
+        display: u32,
+        gap: Option<&FormulaGap>,
+    ) -> Self {
         let scale = fitting(width, height, display, document.text_percent());
         let sample = document.is_sample();
         // No half-hidden cells behind a question, as in Files.
         let shown = sample || document.is_open();
         let shown = shown && matches!(document.ask(), None | Some(Ask::Menu));
-        Self {
-            cells: shown
-                .then(|| Frame::new(document.cells(), width, grid_height(height, scale), scale)),
+        let cells =
+            shown.then(|| Frame::new(document.cells(), width, grid_height(height, scale), scale));
+        let gap = gap
+            .filter(|_| document.ask().is_none() && document.allows_gap())
+            .and_then(|proposal| cells.as_ref()?.gap(proposal));
+        let mut view = Self {
+            find: None,
+            pins: [None; PIN_LIMIT],
+            search: (document.ask() == Some(Ask::Find))
+                .then(|| (document.menu_query(), document.menu_result())),
+            target: if document.ask() == Some(Ask::Target) {
+                target_lines(document)
+            } else {
+                None
+            },
+            cells,
+            gap,
             look: document.look(),
             sample,
             // Only the test profile has the sample, so its name is not translated.
@@ -130,12 +208,16 @@ impl<'a> View<'a> {
             ask: document.ask(),
             actions: document.actions(),
             focus: document.focus(),
-            unavailable: [Action::Undo, Action::Redo]
+            unavailable: [Action::Undo, Action::Redo, Action::PinsFull]
                 .map(|action| (!document.is_available(action)).then_some(action)),
             width: width / scale,
             height: height / scale,
             scale,
+        };
+        if document.can_find() {
+            view.title_controls(document);
         }
+        view
     }
 
     fn font(&self, size: Size, weight: Weight) -> Font {
@@ -176,7 +258,7 @@ impl<'a> View<'a> {
     }
 
     /// The panel of a question, its padding, and whether the window is so low that the
-    /// first two of three choices stand beside each other.
+    /// choices stand in pairs.
     fn panel(&self) -> (u32, u32, u32, u32, u32, bool) {
         let width = self
             .width
@@ -237,8 +319,9 @@ impl<'a> View<'a> {
         let (x, top, width, _, pad, low) = self.panel();
         let (index, inner) = (index as u32, width - 2 * pad);
         let half = (inner - tokens::SPACE_3) / 2;
-        let pair = low && self.actions.len() == 3;
+        let pair = low && self.actions.len() >= 3;
         let (row, column, width) = match index {
+            _ if low && self.actions.len() == 4 => (index / 2, index % 2, half),
             0 | 1 if pair => (0, index, half),
             _ => (index - u32::from(pair), 0, inner),
         };
@@ -250,14 +333,74 @@ impl<'a> View<'a> {
         )
     }
 
+    /// Offer shortcuts only while both choices and their consequences are visible.
+    pub fn gap_visible(&self) -> bool {
+        self.gap.is_some()
+    }
+
+    fn target_fits(&self) -> bool {
+        let (_, _, width, _, pad, _) = self.panel();
+        let room = (width - 2 * pad) * self.scale;
+        self.target.as_ref().is_some_and(|lines| {
+            lines.iter().enumerate().all(|(i, line)| {
+                self.font(
+                    Size::Body,
+                    if i == 0 {
+                        Weight::Semibold
+                    } else {
+                        Weight::Regular
+                    },
+                )
+                .measure(line.as_str())
+                    <= room
+            })
+        })
+    }
+
+    /// Applying a target requires a complete preview of both the edit and the result.
+    pub fn target_visible(&self) -> bool {
+        self.ask == Some(Ask::Target)
+            && self.target_fits()
+            && self
+                .target
+                .as_ref()
+                .is_some_and(|lines| !lines[2].as_str().is_empty())
+    }
+
     /// The choice or the cell at a physical position.
     pub fn hit(&self, x: u32, y: u32) -> Option<Target> {
+        if self
+            .find
+            .is_some_and(|rect| rect.contains(x as i32, y as i32))
+        {
+            return Some(Target::Find);
+        }
+        for &(action, rect, enabled) in self.pins.iter().flatten() {
+            if rect.contains(x as i32, y as i32) {
+                return enabled.then_some(Target::Pinned(action));
+            }
+        }
         let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32));
         if let Some(at) = at {
-            return Some(Target::Action(self.actions[at]));
+            let action = self.actions[at];
+            return (action != Action::PinsFull
+                && (action != Action::UseTarget || self.target_visible()))
+            .then_some(Target::Action(action));
         }
         let cells = self.cells.as_ref()?;
-        let at = cells.cell(x, y.checked_sub(window::BAR_HEIGHT * self.scale)?)?;
+        let y = y.checked_sub(window::BAR_HEIGHT * self.scale)?;
+        if let Some(gap) = &self.gap {
+            for (bounds, target) in gap
+                .buttons
+                .into_iter()
+                .zip([Target::UseGap, Target::LeaveGap])
+            {
+                if bounds.contains(x as i32, y as i32) {
+                    return Some(target);
+                }
+            }
+        }
+        let at = cells.cell(x, y)?;
         Some(Target::Cell(at, cells.view()))
     }
 
@@ -271,6 +414,9 @@ impl<'a> View<'a> {
         let bar = window::BAR_HEIGHT * self.scale;
         if let Some(cells) = &self.cells {
             cells.draw(&mut canvas, bar, &self.look);
+            if let Some(gap) = &self.gap {
+                cells.draw_gap(&mut canvas, bar, &self.look, gap);
+            }
         }
         if y < bar {
             self.bar(&mut canvas);
@@ -279,9 +425,13 @@ impl<'a> View<'a> {
             self.question(&mut canvas, ask);
         }
         for (index, action) in self.actions.iter().enumerate() {
+            if *action == Action::UseTarget && !self.target_visible() {
+                continue;
+            }
             let rect = self.button(index);
             if canvas.bounds().intersects(grown(rect, 4 * self.scale)) {
-                self.choice(&mut canvas, rect, *action);
+                let enabled = !self.unavailable.contains(&Some(*action));
+                self.choice(&mut canvas, rect, *action, enabled);
             }
         }
     }
@@ -294,6 +444,54 @@ impl<'a> View<'a> {
         (self.button(0).x as u32 / self.scale).saturating_sub(tokens::SPACE_2)
     }
 
+    fn title_notice(&self) -> Option<&'static str> {
+        match self.notice {
+            Some(notice) => Some(words(notice, &UI)),
+            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
+            // Like its name: only in the test profile, so not translated.
+            None => self.sample.then_some("Not saved after restart."),
+        }
+    }
+
+    // Reserve both title lines and the magnifier before offering any pins.
+    fn title_controls<T: Transport>(&mut self, document: &Document<'_, T>) {
+        let start = window::BAR_INSET_START + TITLE_SYMBOL + window::BAR_GAP;
+        let font = self.font(Size::Body, Weight::Semibold);
+        let name = font.measure(self.name);
+        let status = self.title_notice().map_or(0, |text| {
+            self.font(Size::Small, Weight::Regular).measure(text)
+        });
+        let left = start + self.scale.cover(name.max(status)) + tokens::SPACE_2;
+        let right = self.title_end();
+        if left + button::HEIGHT > right {
+            return;
+        }
+        let x = right - button::HEIGHT;
+        let y = (window::BAR_HEIGHT - button::HEIGHT) / 2;
+        self.find = Some(self.physical(x, y, button::HEIGHT, button::HEIGHT));
+        if document.pinned().is_empty() {
+            return;
+        }
+        // Keep pins stationary as the save status changes under the title.
+        let small = self.font(Size::Small, Weight::Regular);
+        let reserved = [UI.editor_unsaved, UI.fs_saving, UI.fs_saved_device]
+            .into_iter()
+            .fold(name.max(status), |width, text| {
+                width.max(small.measure(text))
+            });
+        let mut left = start + self.scale.cover(reserved) + tokens::SPACE_2;
+        for (i, &action) in document.pinned().iter().enumerate() {
+            let label = choice(action, None, &UI).1;
+            let width = 2 * button::INSET + self.scale.cover(font.measure(label));
+            if left + width + tokens::SPACE_2 > x {
+                break;
+            }
+            let bounds = self.physical(left, y, width, button::HEIGHT);
+            self.pins[i] = Some((action, bounds, document.is_available(action)));
+            left += width + tokens::SPACE_2;
+        }
+    }
+
     fn bar(&self, canvas: &mut Canvas<'_>) {
         canvas.fill_rect(
             self.physical(0, 0, self.width + 1, window::BAR_HEIGHT),
@@ -303,12 +501,19 @@ impl<'a> View<'a> {
             self.physical(0, window::BAR_HEIGHT - 1, self.width + 1, 1),
             self.look.palette.border,
         );
-        let status = match self.notice {
-            Some(notice) => Some(words(notice, &UI)),
-            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
-            // Like its name: only in the test profile, so not translated.
-            None => self.sample.then_some("Not saved after restart."),
-        };
+        if let Some(rect) = self.find.filter(|r| r.intersects(canvas.bounds())) {
+            let ink = self.secondary(canvas, rect, true);
+            let size = button::ICON * self.scale;
+            let x = rect.x + ((rect.width - size) / 2) as i32;
+            let y = rect.y + ((rect.height - size) / 2) as i32;
+            canvas.symbol(Rect::new(x, y, size, size), Symbol::Search, ink);
+        }
+        for &(action, rect, enabled) in self.pins.iter().flatten() {
+            if rect.intersects(canvas.bounds()) {
+                self.choice(canvas, rect, action, enabled);
+            }
+        }
+        let status = self.title_notice();
         let small = self.font(Size::Small, Weight::Regular);
         let symbol_x = window::BAR_INSET_START;
         let mut x = symbol_x + TITLE_SYMBOL + window::BAR_GAP;
@@ -382,6 +587,19 @@ impl<'a> View<'a> {
         canvas.stroke_rounded_rect(panel, radius, 1 * self.scale, self.look.line_strong);
     }
 
+    // Keep the search and its result on their own lines, even in the lowest window.
+    fn search_heading(&self, result: Option<Action>, labels: &Labels) -> &'static str {
+        match result {
+            Some(Action::Undo) if self.unavailable.contains(&result) => {
+                labels.sheets_nothing_to_undo
+            }
+            Some(Action::Redo) if self.unavailable.contains(&result) => {
+                labels.sheets_nothing_to_redo
+            }
+            _ => labels.search,
+        }
+    }
+
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
         if ask == Ask::Menu {
             let (x, y, width, height, _) = self.menu();
@@ -403,9 +621,35 @@ impl<'a> View<'a> {
         let mut line = |text: &str, font| {
             let at = ((left * self.scale) as i32, (y * self.scale) as i32);
             let color = self.look.palette.text;
-            write(canvas, at, fit(text, font, width), font, color);
+            let shown = if ask == Ask::Target {
+                (text, false)
+            } else {
+                fit(text, font, width)
+            };
+            write(canvas, at, shown, font, color);
             y += tokens::TYPE_BODY_LINE;
         };
+        if ask == Ask::Target {
+            if let Some(lines) = self.target.as_ref().filter(|_| self.target_fits()) {
+                for (i, text) in lines.iter().enumerate() {
+                    line(text.as_str(), if i == 0 { strong } else { plain });
+                }
+            } else {
+                line(UI.sheets_too_wide, plain);
+            }
+            return;
+        }
+        if let Some((query, result)) = self.search {
+            line(self.search_heading(result, &UI), strong);
+            line(query, plain);
+            line(
+                result.map_or(UI.fs_no_matches, |action| {
+                    choice(action, Some(Ask::Menu), &UI).1
+                }),
+                strong,
+            );
+            return;
+        }
         line(heading, strong);
         let mut rest = body;
         while !rest.is_empty() {
@@ -415,7 +659,20 @@ impl<'a> View<'a> {
         }
     }
 
-    fn choice(&self, canvas: &mut Canvas<'_>, rect: Rect, action: Action) {
+    fn secondary(&self, canvas: &mut Canvas<'_>, rect: Rect, enabled: bool) -> u32 {
+        let radius = button::RADIUS * self.scale;
+        let fill = self.look.secondary;
+        canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
+        // Without an outline as well: the colours of the text can be alike.
+        if !enabled {
+            self.look.disabled
+        } else {
+            canvas.stroke_rounded_rect(rect, radius, 1 * self.scale, self.look.line_strong);
+            self.look.palette.text
+        }
+    }
+
+    fn choice(&self, canvas: &mut Canvas<'_>, rect: Rect, action: Action, enabled: bool) {
         let scale = self.scale;
         let (symbol, label) = choice(action, self.ask, &UI);
         let radius = button::RADIUS * scale;
@@ -423,17 +680,14 @@ impl<'a> View<'a> {
             canvas.rounded_rect(rect, radius, self.look.primary);
             self.look.primary_text
         } else {
-            let fill = self.look.secondary;
-            canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
-            // Without an outline as well: the colours of the text can be alike.
-            if self.unavailable.contains(&Some(action)) {
-                self.look.disabled
-            } else {
-                canvas.stroke_rounded_rect(rect, radius, 1 * scale, self.look.line_strong);
-                self.look.palette.text
-            }
+            self.secondary(canvas, rect, enabled)
         };
-        if self.ask.is_some() && action == self.focus {
+        let focus = if self.focus == Action::UseTarget && !self.target_visible() {
+            Action::Keep
+        } else {
+            self.focus
+        };
+        if self.ask.is_some() && action == focus {
             canvas.stroke_rounded_rect(
                 grown(rect, 4 * scale),
                 radius + 4 * scale,
@@ -442,7 +696,7 @@ impl<'a> View<'a> {
             );
         }
         // Two choices of the menu stand beside each other.
-        let (inset, size) = if self.ask == Some(Ask::Menu) {
+        let (inset, size) = if matches!(self.ask, Some(Ask::Menu | Ask::Find)) {
             (tokens::SPACE_2, Size::Small)
         } else {
             (button::INSET, Size::Body)
@@ -541,7 +795,12 @@ mod tests {
         height: u32,
     ) -> View<'static> {
         View {
+            find: None,
+            pins: [None; PIN_LIMIT],
+            search: None,
+            target: None,
             cells: None,
+            gap: None,
             look: Look::DARK,
             sample: false,
             name: "A long name of a table that does not fit in the title.csv",
@@ -549,7 +808,7 @@ mod tests {
             ask,
             actions,
             focus: Action::Keep,
-            unavailable: [None; 2],
+            unavailable: [None; 3],
             width: 320,
             height,
             scale: scale.into(),
@@ -557,9 +816,71 @@ mod tests {
     }
 
     #[test]
+    fn search_explains_only_unavailable_history_actions_without_clipping() {
+        use Action::*;
+        for labels in [&ENGLISH, &DUTCH] {
+            for (action, reason) in [
+                (Undo, labels.sheets_nothing_to_undo),
+                (Redo, labels.sheets_nothing_to_redo),
+            ] {
+                for (width, height) in [(320, 183), (640, 360)] {
+                    for display in [1, 2] {
+                        let mut v =
+                            view(Some(Ask::Find), &[Menu, Pin, Keep], None, display, height);
+                        v.width = width;
+                        v.unavailable = [Some(Undo), Some(Redo), Some(PinsFull)];
+                        let text = v.search_heading(Some(action), labels);
+                        assert_eq!(text, reason);
+                        let (_, _, panel, _, pad, _) = v.panel();
+                        let room = panel - 2 * pad;
+                        for step in nieuw_os_graphics::scale::TEXT_STEPS {
+                            v.scale =
+                                Scale::fitting(display, step, (2560, 1440), (320, 183)).unwrap();
+                            let font = v.font(Size::Body, Weight::Semibold);
+                            assert_eq!(fit(text, font, room * v.scale), (text, false));
+                        }
+                        assert_eq!(v.search_heading(None, labels), labels.search);
+                        assert_eq!(v.search_heading(Some(InsertRow), labels), labels.search);
+                        v.unavailable = [None, None, Some(PinsFull)];
+                        assert_eq!(v.search_heading(Some(action), labels), labels.search);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn oversized_target_cannot_be_applied() {
+        let mut v = view(
+            Some(Ask::Target),
+            &[Action::UseTarget, Action::Keep],
+            None,
+            1,
+            183,
+        );
+        let mut lines = [Line::new(); 3];
+        lines[0].write_str("C3: 8").unwrap();
+        lines[1].write_str("A3: 4 -> 6").unwrap();
+        lines[2].write_str("C3 = ~7").unwrap();
+        v.target = Some(lines);
+        assert!(v.target_visible());
+        lines[1]
+            .write_str("999999999999999999999999999999999999999999")
+            .unwrap();
+        v.target = Some(lines);
+        assert!(!v.target_visible());
+        let rect = v.button(0);
+        assert!(v.hit(rect.x as u32 + 1, rect.y as u32 + 1).is_none());
+    }
+
+    #[test]
     fn every_choice_of_every_question_is_whole_in_the_smallest_window() {
         use Action::*;
-        let questions: [(Ask, &[Action]); 4] = [
+        let questions: [(Ask, &[Action]); 8] = [
+            (Ask::Find, &[Menu, NextMatch, Pin, Keep]),
+            (Ask::Find, &[Menu, NextMatch, Unpin, Keep]),
+            (Ask::Find, &[Menu, NextMatch, PinsFull, Keep]),
+            (Ask::Target, &[UseTarget, NextTarget, Keep]),
             (Ask::Close, &[Save, Keep, Discard]),
             (Ask::Close, &[Keep, Discard]),
             (Ask::Conflict, &[Keep, ReadNew]),
@@ -572,6 +893,7 @@ mod tests {
                     DeleteColumn,
                     Undo,
                     Redo,
+                    Target,
                     Keep,
                 ],
             ),
@@ -609,7 +931,7 @@ mod tests {
                     }
                     let (symbol, label) = choice(*action, Some(ask), &UI);
                     let (inset, size) = match ask {
-                        Ask::Menu => (tokens::SPACE_2, Size::Small),
+                        Ask::Menu | Ask::Find => (tokens::SPACE_2, Size::Small),
                         _ => (button::INSET, Size::Body),
                     };
                     let icon = symbol.map_or(0, |_| button::ICON + button::GAP);
@@ -644,7 +966,7 @@ mod tests {
                 let rect = Rect::new(0, 0, room, button::HEIGHT * scale);
                 let mut pixels = std::vec![0; (rect.width * rect.height) as usize];
                 let mut canvas = Canvas::new(rect, &mut pixels).unwrap();
-                view.choice(&mut canvas, rect, Action::Keep);
+                view.choice(&mut canvas, rect, Action::Keep, true);
                 // The columns from `from` to `to`, below the outline.
                 let empty = |from: u32, to: u32| {
                     let row = |y: u32| (from..to).map(move |x| (y * room + x) as usize);
