@@ -131,7 +131,7 @@ class RecoveryWrites(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             computer.start(35, "BOOT:REGISTRATION:STOPPED:7", read_fault=9)
                     if kind == "malformed":
-                        self.assertEqual(next((runner.OUT / "read-fault-evidence/host/read-fault-3").glob("*.log")).read_bytes(), b"bad")
+                        self.assertEqual(next((runner.OUT / "read-fault-evidence/host/read-fault-3").glob("*/*.log")).read_bytes(), b"bad")
 
     def test_raw_log_and_pending_evidence_survive_state_cleanup(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -146,7 +146,7 @@ class RecoveryWrites(unittest.TestCase):
             evidence = root / "retained"
             result = runner.retain_read_fault(state, log, evidence, self.blank, variables, "source")
             shutil.rmtree(state)
-            self.assertEqual(json.loads((evidence / "evidence.json").read_text()), result)
+            self.assertEqual(json.loads((Path(result["raw_write_log"]).parent / "evidence.json").read_text()), result)
             self.assertEqual(Path(result["raw_write_log"]).read_bytes(), b"")
             self.assertEqual(result["raw_write_log_sha256"], hashlib.sha256(b"").hexdigest())
             self.assertEqual(result["source_sha256"], "source")
@@ -172,7 +172,32 @@ class RecoveryWrites(unittest.TestCase):
             (state / "OVMF_VARS.fd").write_bytes(runner.ik.record(runner.ik.PENDING, b"bad"))
             with self.assertRaises(ValueError):
                 runner.retain_read_fault(state, log, state / "evidence", self.blank, variables, "source")
-            self.assertFalse((state / "evidence/evidence.json").exists())
+            self.assertFalse(list((state / "evidence").glob("*/evidence.json")))
+
+    def test_same_case_and_start_number_preserve_both_distinct_retained_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            state = root / "state"
+            state.mkdir()
+            variables = runner.pending()
+            (state / "OVMF_VARS.fd").write_bytes(variables)
+            log = state / "read-fault-1.log"
+            evidence = root / "read-fault-evidence/recovery-read-image/read-fault-1"
+            results = []
+            for content in (b"first", b"second"):
+                log.write_bytes(content)
+                (state / "store.img").write_bytes(content)
+                results.append(runner.retain_read_fault(state, log, evidence, content, variables, "same-source"))
+            shutil.rmtree(state)
+            self.assertNotEqual(results[0]["raw_write_log"], results[1]["raw_write_log"])
+            for result, content in zip(results, (b"first", b"second")):
+                retained = Path(result["raw_write_log"])
+                self.assertEqual(retained.read_bytes(), content)
+                self.assertEqual(result["raw_write_log_sha256"], hashlib.sha256(content).hexdigest())
+                self.assertEqual(json.loads((retained.parent / "evidence.json").read_text()), result)
+                for label in ("before", "after"):
+                    self.assertEqual(Path(result[label]["ovmf_variables"]).read_bytes(), variables)
+                    self.assertEqual(result[label]["disk_sha256"], hashlib.sha256(content).hexdigest())
 
     def test_each_read_failure_preserves_pending_then_reuses_the_filled_slot(self):
         for name, sector in (("recovery-read-manifest", 2), ("recovery-read-image", 9)):

@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import shutil
 import struct
+import uuid
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
@@ -78,6 +79,7 @@ def retain_read_fault(state, log, directory, before_store, before_variables, sou
     raw = log.read_bytes()
     after_store = (state / "store.img").read_bytes()
     after_variables = (state / "OVMF_VARS.fd").read_bytes()
+    directory = directory / uuid.uuid4().hex
     directory.mkdir(parents=True, exist_ok=False)
     retained = directory / log.name
     retained.write_bytes(raw)
