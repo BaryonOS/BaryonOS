@@ -1843,6 +1843,11 @@
    "source": "c4961cf5",
    "status": "ai-verified"
   },
+  "undo_change": {
+   "text": "Αναίρεση τελευταίας αλλαγής",
+   "source": "1095dd19",
+   "status": "machine-translated"
+  },
   "settings_already_default": {
    "text": "Οι προεπιλογές ισχύουν ήδη.",
    "source": "066830b2",
