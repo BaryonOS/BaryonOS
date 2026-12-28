@@ -12,10 +12,10 @@ use nieuw_os_graphics::{
     blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Scale, Size, Weight,
 };
 
-// Field first, then the Horizon grid. Index by stable focus ID so pointer,
+// Field, Horizon grid, then History and Memory. Index by stable focus ID so pointer,
 // damage and keyboard traversal all use the same positions.
-pub(crate) const TAB_POSITION: [usize; 21] = [
-    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
+pub(crate) const TAB_POSITION: [usize; MEMORY_BUTTON + 2] = [
+    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3, 21, 22,
 ];
 
 fn mask(color: u32) -> u32 {
@@ -748,7 +748,11 @@ impl Paint<'_> {
     }
     fn history_row(&mut self, rect: Rect, model: &Model, id: usize) {
         let r = self.physical(rect);
-        let focus = model.active() && model.history_focus() == Some(id);
+        let focus = model.active()
+            && match model.history_focus() {
+                Some(row) => row == id,
+                None => model.focus() == id + 1,
+            };
         let hot = model.hover() == Some(id) || model.pressed() == Some(id);
         let radius = if self.high_contrast {
             0

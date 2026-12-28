@@ -724,7 +724,8 @@ impl Model {
         // History replaces the keypad. Its rows share the same button damage bits.
         let focus = self.history_focus.map_or(self.focus, |index| index + 1);
         self.damage.history |= [HISTORY_BUTTON, MEMORY_BUTTON].into_iter().any(|button| {
-            (old.hover == Some(button)) != (self.hover == Some(button))
+            (old.focus == button + 1 && old.active) != (focus == button + 1 && self.active)
+                || (old.hover == Some(button)) != (self.hover == Some(button))
                 || (old.pressed == Some(button)) != (self.pressed == Some(button))
         });
         let length = old.length.max(self.length);
@@ -1299,6 +1300,7 @@ impl Model {
     }
     fn button(&mut self, index: usize) {
         let command = match index {
+            HISTORY_BUTTON | MEMORY_BUTTON => return self.toggle_panel(index == MEMORY_BUTTON),
             4 => Command::Reset,
             9 => Command::Backspace,
             17 => Command::Evaluate,
@@ -1352,8 +1354,6 @@ impl Model {
             if let Some(index) = activate.filter(|_| activate == button) {
                 if self.history_focus.is_some() {
                     self.history_command(index, Command::Activate);
-                } else if index >= HISTORY_BUTTON {
-                    self.toggle_panel(index == MEMORY_BUTTON);
                 } else {
                     self.button(index);
                 }
