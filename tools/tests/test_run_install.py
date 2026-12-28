@@ -230,7 +230,7 @@ class MediumTests(unittest.TestCase):
             loader = root / "esp-desktop/EFI/BOOT/BOOTX64.EFI"
             loader.parent.mkdir(parents=True)
             loader.write_bytes(b"loader")
-            for name in ("d1.elf", "d3.elf"):
+            for name in ("d1.elf", "d3.elf", "d4.elf"):
                 (root / name).write_bytes(b"release")
             manifest = dict(source_sha256="source", kernel_feature=ri.desktop.FEATURE,
                             kernel=dict(sha256=ri.digest(root / "d1.elf")),
@@ -239,32 +239,36 @@ class MediumTests(unittest.TestCase):
             path.parent.mkdir()
             path.write_text(json.dumps(manifest))
             ri.require_release("source")
+            (root / "d4.elf").write_bytes(b"untested")
+            with self.assertRaises(ValueError):
+                ri.require_release("source")
+            (root / "d4.elf").write_bytes(b"release")
             with self.assertRaises(ValueError):
                 ri.require_release("old")
             loader.write_bytes(b"other loader")
             with self.assertRaises(ValueError):
                 ri.require_release("source")
             loader.write_bytes(b"loader")
-            for name in ("d1.elf", "d3.elf"):
+            for name in ("d1.elf", "d3.elf", "d4.elf"):
                 (root / name).write_bytes(b"other kernel")
             with self.assertRaises(ValueError):
                 ri.require_release("source")
 
-    def test_only_the_release_moves_from_inbox_to_slot_a(self):
-        slots = {"A": 0, "inbox": 1, "recovery-0": 2}
+    def test_recovery_stays_in_its_inbox_until_the_loader_starts(self):
+        slots = {"A": 0, "inbox": 1, "recovery-0": 2, "recovery-inbox": 3}
 
         def place(store, region, name):
-            store[slots[region]] = {"d3": 1, "s3": 2}[name]
+            store[slots[region]] = {"d3": 1, "s3": 2, "d4": 4}[name]
 
         def sign(env, store, image, version):
-            self.assertEqual((env, bytes(store), image, version), ({}, bytes([0, 1, 2]), b"efi", 3))
+            self.assertEqual((env, bytes(store), image, version), ({}, bytes([0, 1, 2, 4]), b"efi", 3))
             store[0] = 3
 
         with unittest.mock.patch.object(ri.rpb, "place", side_effect=place), \
                 unittest.mock.patch.object(ri.service.medium, "sign_copy", side_effect=sign):
-            medium, installed = ri.stores({}, bytes(3), b"efi")
-        self.assertEqual(medium, bytes([3, 1, 2]))
-        self.assertEqual(installed, bytes([1, 0, 0]))
+            medium, installed = ri.stores({}, bytes(4), b"efi")
+        self.assertEqual(medium, bytes([3, 1, 2, 4]))
+        self.assertEqual(installed, bytes([1, 0, 0, 4]))
 
 
 class MarkTests(unittest.TestCase):

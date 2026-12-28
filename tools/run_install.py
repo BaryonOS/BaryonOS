@@ -226,8 +226,11 @@ def stores(env: dict, blank: bytes, image: bytes) -> tuple[bytes, bytes]:
     medium, installed = bytearray(blank), bytearray(blank)
     rpb.place(medium, "recovery-0", "s3")
     rpb.place(medium, "inbox", "d3")
+    rpb.place(medium, "recovery-inbox", "d4")
     service.medium.sign_copy(env, medium, image, version=3)
     rpb.place(installed, "A", "d3")
+    # Only the loader may promote the recovery image to a bootable slot.
+    rpb.place(installed, "recovery-inbox", "d4")
     return bytes(medium), bytes(installed)
 
 
@@ -326,10 +329,12 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
 
 
 def require_release(frozen: str) -> None:
-    """Both copies and the loader must still match the signed desktop build."""
+    """Release and recovery copies and the loader must still match the signed desktop build."""
     kernel = digest(rpb.OUT / "d1.elf")
     if kernel != digest(rpb.OUT / "d3.elf"):
         raise ValueError("the installation kernel differs from the tested release")
+    if kernel != digest(rpb.OUT / "d4.elf"):
+        raise ValueError("the recovery kernel differs from the tested release")
     manifest = desktop.BUILD / "logs/build-signed-desktop-manifest.json"
     build = json.loads(manifest.read_bytes())
     if (build["source_sha256"] != frozen or build["kernel_feature"] != desktop.FEATURE
