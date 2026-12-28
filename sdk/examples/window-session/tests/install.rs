@@ -643,14 +643,20 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
         );
         assert_eq!(installer.focus(), Some(Control::Shutdown));
         let shown = texts(&installer).join(" ");
-        assert!(shown.contains(&format!("Code for help: {code}")), "{shown}");
+        assert!(
+            shown.contains(&format!("{} {code}", UI.ins_code)),
+            "{shown}"
+        );
         if code == "D2" {
             assert!(shown.contains("4096") && shown.contains("512"), "{shown}");
         }
         // Nobody asked a drive anything, so no drive is said not to answer.
-        assert!(!shown.contains("does not answer"), "{shown}");
+        assert!(
+            !shown.contains("does not answer") && !shown.contains("Deze schijf reageert niet"),
+            "{shown}"
+        );
         // Three reasons concern a chip that can hold the key of somebody's files.
-        let warned = shown.contains("Do not clear the security chip.");
+        let warned = shown.contains(UI.ins_keep_chip);
         assert_eq!(warned, matches!(code, "C2" | "C3" | "C4"), "{shown}");
 
         assert!(act(&mut installer, Control::Code).is_none());
