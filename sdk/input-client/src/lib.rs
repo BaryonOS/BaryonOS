@@ -111,7 +111,7 @@ pub enum Error {
 }
 
 enum Reply {
-    Empty,
+    Empty(Option<bool>),
     Event(Offer),
     Acknowledged,
     Failure(ServiceError),
@@ -340,7 +340,22 @@ impl<T: Transport> Session<T> {
         self
     }
 
+    /// Opt in on a fresh binding to a paired compositor. An established
+    /// binding keeps its original mode.
+    pub fn with_window_look_focus(mut self) -> Self {
+        if self.next_id == 1 {
+            self.peek_operation = Operation::PeekLookFocus;
+        }
+        self
+    }
+
     pub fn peek(&mut self) -> Result<Peek, Error> {
+        self.peek_with_focus().map(|(peek, _)| peek)
+    }
+
+    /// Only a focus-aware empty reply reports visual keyboard focus.
+    /// This snapshot grants no input authority and needs no ACK.
+    pub fn peek_with_focus(&mut self) -> Result<(Peek, Option<bool>), Error> {
         if self.closed {
             return Err(Error::Closed);
         }
@@ -348,7 +363,7 @@ impl<T: Transport> Session<T> {
             return Err(Error::OutstandingOffer);
         }
         match self.exchange(self.peek_operation, 0)? {
-            Reply::Empty => Ok(Peek::Empty),
+            Reply::Empty(focus) => Ok((Peek::Empty, focus)),
             Reply::Event(offer) => {
                 if offer.sequence <= self.last_sequence {
                     return Err(self.interrupted(
@@ -375,7 +390,7 @@ impl<T: Transport> Session<T> {
                 self.last_sequence = offer.sequence;
                 self.outstanding = Some(offer);
                 self.clipboard_used = false;
-                Ok(Peek::Offer(offer))
+                Ok((Peek::Offer(offer), None))
             }
             Reply::Failure(status) => Err(Error::Service {
                 status,
