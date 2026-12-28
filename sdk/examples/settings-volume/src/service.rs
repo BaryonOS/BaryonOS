@@ -137,7 +137,7 @@ impl Transport for Native {
                     }
                     let mut body = [0; wire::SIZE];
                     body.copy_from_slice(reply.payload());
-                    // A late answer to a request that already ended in `Unknown`.
+                    // A late answer to a request that already ended without an answer.
                     if !answers(request, &body) {
                         continue;
                     }
@@ -149,7 +149,15 @@ impl Transport for Native {
                 Err(_) => return Err(Status::Unknown),
             }
         }
-        Err(Status::Unknown)
+        // A read timeout says nothing about the records. Keep mutation outcomes
+        // Unknown: a change may already have reached the volume.
+        Err(
+            if matches!(wire::header(request).operation, wire::STAT | wire::READ) {
+                Status::Timeout
+            } else {
+                Status::Unknown
+            },
+        )
     }
 }
 
@@ -192,8 +200,9 @@ impl SignIn {
     /// Takes at most one request, so the settings keep their turn. An unread request of a
     /// service that ended went with its channel, and one that was read is settled here,
     /// so a new service reads the store after every save of the one before it.
-    fn turn(&mut self, media: &mut VolumeMedia<Native>) -> bool {
+    fn turn(&mut self, media: &mut VolumeMedia<Native>, pending: bool) -> bool {
         self.records.turn();
+        self.records.set_pending(pending);
         let link = support::word(112);
         if link != self.link {
             let handle = |at| Handle::from_raw(support::word(at)).ok();
@@ -288,7 +297,6 @@ fn run() -> ! {
     support::put(40, 1);
     loop {
         tick();
-        let busy = sign_in.turn(service.media_mut());
         if support::word(192) != link {
             link = support::word(192);
             from = ReceiveEndpoint::from_handle(endpoint(72, 5));
@@ -310,6 +318,10 @@ fn run() -> ! {
                 publish_counts(reports.counts());
             }
         }
+        let busy = sign_in.turn(
+            service.media_mut(),
+            storage.configured() && storage.there.is_none(),
+        );
         match native::receive(from) {
             Ok(message) => {
                 let answer = service.handle(

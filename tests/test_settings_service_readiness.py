@@ -1,8 +1,9 @@
 """Host execution of Settings' production readiness code, with syscall stubs.
 
-Requirement: a configured unpublished volume causes no clock/send/receive;
-publication with the same held handles refreshes once. Descriptor-free profiles
-retain bootstrap access. This does not prove native IPC or mount timing.
+Requirement: a configured unpublished volume causes no volume clock/send/receive;
+AUTH reads report pending until publication. Publication with the same held handles
+refreshes once before AUTH reads. Descriptor-free profiles retain bootstrap access.
+This does not prove native IPC or mount timing.
 """
 from pathlib import Path
 import json
@@ -45,11 +46,13 @@ class SettingsReadiness(unittest.TestCase):
 
         actual = pick("fn passes()", "\n/// TEST-only") + pick("fn tick()", "\nfn reply(")
         construct = pick("    let media =", "    let mut from =")
-        publish = pick("        let now = read_storage();", "        match native::receive(from)")
+        publish = pick("        let now = read_storage();", "        let busy = sign_in.turn(")
+        sign_in = pick("/// The channel of the authentication service.", "\nfn run()")
+        auth_turn = pick("        let busy = sign_in.turn(", "        match native::receive(from)")
         program=r'''
 use std::sync::Mutex;
 use nieuw_os_sdk_runtime::{Handle,SendEndpoint,ReceiveEndpoint,Outgoing,peer::Storage};
-use nieuw_os_settings_volume_example::{answers,proto::Service,VolumeMedia};
+use nieuw_os_settings_volume_example::{answers,proto::Service,records::{self,Records},VolumeMedia};
 use volume_core::{client::{Client,Transport},wire,Status};
 const LIMIT:u64=100;
 mod support {
@@ -61,28 +64,44 @@ mod support {
 mod native {
  use super::*;
  pub static CALLS:Mutex<(u64,Vec<u64>,usize)>=Mutex::new((0,Vec::new(),0));
- #[derive(Debug)] pub struct Error;
- impl Error {pub fn is_again(&self)->bool{false}}
+ pub static AUTH:Mutex<(Option<u64>,Vec<Vec<u8>>)>=Mutex::new((None,Vec::new()));
+ pub static MODE:Mutex<u8>=Mutex::new(0);
+ #[derive(Debug)] pub struct Error(bool);
+ impl Error {pub fn is_again(&self)->bool{self.0}}
  pub fn monotonic_ticks()->Result<u64,Error>{let mut c=CALLS.lock().unwrap();c.0+=1;Ok(c.0)}
- pub fn send(to:SendEndpoint,_:&Outgoing)->Result<(),Error>{CALLS.lock().unwrap().1.push(to.handle().raw());Err(Error)}
- pub fn receive(_:ReceiveEndpoint)->Result<Received,Error>{CALLS.lock().unwrap().2+=1;Err(Error)}
- pub fn yield_now()->Result<(),Error>{panic!("unexpected yield")}
+ pub fn send(to:SendEndpoint,message:&Outgoing)->Result<(),Error>{
+  CALLS.lock().unwrap().1.push(to.handle().raw());
+  if to.handle().raw()==(1<<32)|6 {
+   AUTH.lock().unwrap().1.push(message.as_bytes()[64..64+records::SIZE].to_vec());return Ok(());
+  }
+  if *MODE.lock().unwrap()!=0 {Ok(())} else {Err(Error(false))}
+ }
+ pub fn receive(from:ReceiveEndpoint)->Result<Received,Error>{
+  CALLS.lock().unwrap().2+=1;
+  if from.handle().raw()==(1<<32)|5 {
+   if let Some(id)=AUTH.lock().unwrap().0.take() {
+    return Ok(Received{sender:42,tag:records::TAG,body:records::Message{op:records::OP_READ,id,epoch:1,status:0,side:0,revision:0,total:0,offset:0,data:&[]}.encode().to_vec()});
+   }
+  }
+  match *MODE.lock().unwrap(){1=>Err(Error(true)),2=>Ok(Received{sender:0,tag:0,body:vec![]}),_=>Err(Error(false))}
+ }
+ pub fn yield_now()->Result<(),Error>{assert_eq!(*MODE.lock().unwrap(),1);Ok(())}
  pub fn close_received_caps(_:&Received)->Result<(),Error>{panic!("unexpected close")}
- pub struct Received;
- impl Received {pub fn cap_count(&self)->usize{0} pub fn sender(&self)->u64{0} pub fn tag(&self)->u64{0} pub fn payload(&self)->&[u8]{&[]}}
+ pub struct Received {sender:u64,tag:u64,body:Vec<u8>}
+ impl Received {pub fn cap_count(&self)->usize{0} pub fn sender(&self)->u64{self.sender} pub fn tag(&self)->u64{self.tag} pub fn payload(&self)->&[u8]{&self.body}}
 }
 fn endpoint(at:u64,_:u64)->Handle{Handle::from_raw(support::word(at)).unwrap()}
-'''+actual+r'''
+'''+actual+sign_in+r'''
 fn scenario(mode:u8){
  *native::CALLS.lock().unwrap()=(0,Vec::new(),0);
  *support::WORDS.lock().unwrap()=[0;128];
  let held_send=(1<<32)|1; let held_receive=(1<<32)|2;
  support::put(32,9);support::put(176,44);support::put(64,held_send);support::put(56,held_receive);
- if mode==0 {support::put(216,held_send);support::put(224,held_receive);}
+ if mode==0 || mode==3 {support::put(216,held_send);support::put(224,held_receive);}
  if mode==1 {support::put(208,7);support::put(216,(1<<32)|3);support::put(224,(1<<32)|4);support::put(64,0);}
  let slot=3;let compositor=12;
 '''+construct+r'''
- if mode!=0 {
+ if mode!=0 && mode!=3 {
    let calls=native::CALLS.lock().unwrap(); assert!(!calls.1.is_empty());
    assert!(calls.1.iter().all(|h|*h==if mode==1 {(1<<32)|3} else {held_send}));
    return;
@@ -92,6 +111,24 @@ fn scenario(mode:u8){
  assert_eq!(*native::CALLS.lock().unwrap(),(0,vec![],0));
  let mut reports=nieuw_os_settings_volume_example::incidents::Reports::default();
  let publish_counts=|_: (u64,u64)|{};
+ if mode==3 {
+  support::put(88,(1<<32)|5);support::put(96,(1<<32)|6);support::put(104,42);support::put(112,1);
+  let mut sign_in=SignIn{link:0,from:None,to:None,records:Records::new(0)};
+  native::AUTH.lock().unwrap().0=Some(1);
+'''+auth_turn+r'''
+  assert!(busy);
+  let pending=native::AUTH.lock().unwrap().1.pop().unwrap();
+  assert_eq!(u64::from_le_bytes(pending[24..32].try_into().unwrap()),records::PENDING);
+  assert_eq!(native::CALLS.lock().unwrap().1.len(),1,"pending AUTH read sends only its reply");
+  support::put(208,7);
+  native::AUTH.lock().unwrap().0=Some(2);
+'''+publish+auth_turn+r'''
+  assert!(busy);
+  let answer=native::AUTH.lock().unwrap().1.pop().unwrap();
+  assert_eq!(u64::from_le_bytes(answer[24..32].try_into().unwrap()),records::FAILED,"publication before AUTH turn must try the transport and keep its failure");
+  assert_eq!(native::CALLS.lock().unwrap().1.iter().filter(|h|**h==held_send).count(),2,"one reconnect and one record STAT on the newly published held channel");
+  return;
+ }
  support::put(208,7);
  for _ in 0..2 {
 '''+publish+r'''
@@ -101,7 +138,18 @@ fn scenario(mode:u8){
   assert_eq!(calls.2,0);
  }
 }
-fn main(){scenario(0);scenario(1);scenario(2);}
+fn transport_outcomes(){
+ let mut media=Native{send:SendEndpoint::from_handle(Handle::from_raw((1<<32)|1).unwrap()),receive:ReceiveEndpoint::from_handle(Handle::from_raw((1<<32)|2).unwrap()),service:7,available:true};
+ for operation in [wire::STAT,wire::READ,wire::COMMIT] {
+  let mut request=[0;wire::SIZE];request[2..4].copy_from_slice(&operation.to_le_bytes());
+  *native::MODE.lock().unwrap()=1;
+  assert_eq!(media.call(&request),Err(if operation==wire::COMMIT{Status::Unknown}else{Status::Timeout}));
+  *native::MODE.lock().unwrap()=2;
+  assert_eq!(media.call(&request),Err(Status::Unknown),"malformed received answers stay failures");
+ }
+ *native::MODE.lock().unwrap()=0;
+}
+fn main(){scenario(0);scenario(1);scenario(2);scenario(3);transport_outcomes();}
 '''
         with tempfile.TemporaryDirectory(dir=logs) as folder:
             path = Path(folder) / "readiness.rs"
