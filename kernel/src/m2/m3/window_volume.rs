@@ -204,6 +204,9 @@ pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
     );
     // A public identifier for creating a volume. Existing roots carry their own.
     let id = large.map_or(0, |_| u128::from_le_bytes(crate::m2::volume_id()));
+    if large.is_some() && id == 0 {
+        serial::write(b"WINDOW:VOLUME:NEW_ID:UNAVAILABLE\n");
+    }
     for (at, value) in [
         (32, epoch),
         (48, block),
