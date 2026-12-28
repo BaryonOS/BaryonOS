@@ -158,6 +158,26 @@ def fingerprint(frame: bytes, box) -> str:
     return hashlib.sha256(lit(frame, box)).hexdigest()[:16]
 
 
+def failure_evidence(report, running, root=None):
+    """A failed QMP dump can leave a partial PPM. Keep the primary error in the report."""
+    if running is None:
+        return
+    if getattr(running, "last", None):
+        try:
+            report["status_line"] = fingerprint(running.last, STATUS)
+        except ValueError as error:
+            report["status_error"] = type(error).__name__
+    if root is not None:
+        try:
+            screens = sorted(running.directory.glob("screen-*.ppm"))
+            if screens:
+                path = private_path(screens[-1], regular=True)
+                publish(root / "failed-screen.png", encode_png(path.read_bytes()))
+                report["screen"] = str(path.relative_to(BUILD))
+        except (OSError, ValueError) as error:
+            report["screen_error"] = type(error).__name__
+
+
 class Desktop:
     """One start of a disk; every step waits for the screen, never for a guessed time."""
 
@@ -165,7 +185,8 @@ class Desktop:
         directory.mkdir(parents=True)
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
-        self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
+        self.directory, self.deadline = directory, time.monotonic() + args.timeout
+        self.steps, self.remaining_s = [], []
         command = [*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"]
         with (directory / "stderr.txt").open("xb") as stderr:
             self.process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
@@ -212,6 +233,7 @@ class Desktop:
             while not (found := test()):
                 self.serial()
                 time.sleep(0.3)
+            self.record_step(what)
         except (TimeoutError, ValueError) as error:
             if type(error) not in (TimeoutError, ValueError):
                 raise  # Subclasses such as UnicodeDecodeError require their original arguments.
@@ -219,8 +241,15 @@ class Desktop:
             elapsed = time.monotonic() - started
             detail = f"{error} while waiting for {what} ({elapsed:.1f}s waited, {self.deadline - started:.1f}s left at entry)"
             raise type(error)(detail) from error
-        self.steps.append(what)
         return found
+
+    def record_step(self, what: str) -> None:
+        # Keep repeated names in order and retain the original per-boot deadline.
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"desktop deadline elapsed before confirming {what}")
+        self.steps.append(what)
+        self.remaining_s.append(round(remaining, 1))
 
     def keys(self, *codes: str) -> None:
         for code in codes:
@@ -804,12 +833,13 @@ def main() -> int:
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, began_s={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, remaining_s={}, began_s={}, error=None)
     started = time.monotonic()
 
     def start(name: str, image: bytes | None, *extra: str) -> Desktop:
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
         report["starts"][name] = running.steps
+        report["remaining_s"][name] = running.remaining_s
         report["began_s"][name] = round(time.monotonic() - started, 1)
         return running
 
@@ -818,13 +848,7 @@ def main() -> int:
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
-        running = getattr(error, "desktop", None)
-        if running and getattr(running, "last", None):
-            report["status_line"] = fingerprint(running.last, STATUS)
-        if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
-            # CI keeps this one screen, and no file above 1 MB; those of the other steps stay on the machine.
-            publish(root / "failed-screen.png", encode_png(screens[-1].read_bytes()))
-            report["screen"] = str(screens[-1].relative_to(BUILD))
+        failure_evidence(report, getattr(error, "desktop", None), root)
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
     print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "began_s", "starts")}, indent=1))
