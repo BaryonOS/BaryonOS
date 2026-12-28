@@ -4384,7 +4384,7 @@ html:not(.js) :is(.btn:not(a), .spark, .screen video) {
   }
   .dock {
     display: grid;
-    grid-template-columns: 3fr 4fr 5fr 4fr;
+    grid-template-columns: repeat(4, auto);
     position: fixed;
     z-index: 20;
     left: 12px;
@@ -4578,10 +4578,6 @@ html:not(.js) :is(.lock, .ver, .paste button) {
 }
 /* a long word in the lower bar takes the room its neighbours leave; with large text it still breaks */
 @media (min-width: 21em) and (max-width: 60em) {
-  .dock {
-    grid-template-columns: repeat(4, auto) !important;
-    justify-content: stretch;
-  }
   .dock a,
   .dock button {
     white-space: nowrap;
@@ -4606,6 +4602,7 @@ html:not(.js) :is(.lock, .ver, .paste button) {
 @container dock (width < 15rem) {
   .dock :is(a, button) {
     grid-column: span 2;
+    hyphens: auto;
   }
 }
 /* longer words stay clear of the scene beside them */
@@ -4647,11 +4644,16 @@ body[data-page="home"] .sky {
   overflow-wrap: anywhere;
 }
 .research-story {
-  padding-top: clamp(8rem, 11vw, 11rem);
+  padding-top: clamp(108px, 11vw, 176px);
 }
 .research-story h1 {
   margin-block: 0.4em;
   font-size: clamp(2.4rem, 5vw, 4.5rem);
+}
+@media (max-width: 42em) {
+  .research-story h1 {
+    font-size: clamp(1.65rem, 6vw, 2.4rem);
+  }
 }
 .research-story h2 {
   margin-top: 2em;
