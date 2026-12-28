@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "b8166ead7198c991504f8dd490d390294d389538",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-component-fetch-28",
+  "task": "Allow checkout to retry stalled component transfers inside the existing job deadlines.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. This CI transport change adds no product acceptance evidence."
+}
