@@ -812,6 +812,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
 
+    /// Activate the original link without replacing the open document or its grants.
+    pub fn activate_volume(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: nieuw_os_sdk_runtime::SendEndpoint,
+        receive: nieuw_os_sdk_runtime::ReceiveEndpoint,
+    ) -> Result<(), StorageError> {
+        self.document.activate_volume(epoch, service, send, receive)
+    }
+
     /// The storage service was started again. An open text stays, and the disk
     /// decides whether a save without an answer was stored.
     pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
