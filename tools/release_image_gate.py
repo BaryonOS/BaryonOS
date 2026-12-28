@@ -2,7 +2,7 @@
 """Report-only release-image checks R-1..R-4 (J-70, #1209) for a built ESP and a product package.
 
 R-1  No debug sections in the shipped kernel, loader or app binaries.
-R-2  No build-host path prefixes in shipped bytes (generic patterns only; the
+R-2  No build-host path prefixes in shipped names or bytes (generic patterns only; the
      report names the pattern and file, never the matched bytes).
 R-3  The package carries third-party notices covering what it ships: OVMF
      (edk2 BSD-2-Clause-Patent and the OpenSSL notice) when OVMF is beside the
@@ -62,7 +62,21 @@ READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDeco
                lzma.LZMAError)
 
 
+def host_path(name: str) -> bool:
+    # ZIP writers often strip the leading slash. Names can contain Unicode
+    # account names outside the ASCII patterns used for arbitrary binary data.
+    path = "/" + PurePosixPath(name.replace("\\", "/")).as_posix().lstrip("/")
+    # PurePosixPath drops the trailing separator of ZIP directory records.
+    if name.endswith(("/", "\\")) and not path.endswith("/"):
+        path += "/"
+    return bool(re.search(r"/(?:home|users|workspace|tmp|\.git/worktrees|worktrees?/[^/]+/(?:src|tools|kernel))/",
+                          path, re.IGNORECASE))
+
+
 def finding(rule: str, where: str, detail: str) -> dict:
+    # Other rules may independently report the same private member.
+    if host_path(where):
+        where = "[redacted build path]"
     return {"rule": rule, "where": where, "detail": detail}
 
 
@@ -122,6 +136,8 @@ def check_esp(esp: Path) -> list[dict]:
     found = []
     for path in files:
         name = "esp/" + path.relative_to(esp).as_posix()
+        if host_path(name):
+            found.append(finding("R-2", name, "build-host path in image file name"))
         seen = scan(name, lambda path=path: path.open("rb"), found)
         # Marker bytes count only in binary content: documentation may name both strings.
         if OVMF_NAMES.search(name) or (seen and b"\0" in seen and {b"EDK II", b"OvmfPkg"} <= seen):
@@ -140,7 +156,11 @@ def check_package(package: Path) -> list[dict]:
     wanted = tuple(s.lower().encode() for _, _, spellings in required + ovmf + model for s in spellings)
     try:
         with zipfile.ZipFile(package) as archive:
-            members = [info for info in archive.infolist() if not info.is_dir()]
+            entries = archive.infolist()
+            for info in entries:
+                if host_path(info.filename):
+                    found.append(finding("R-2", info.filename, "build-host path in package member name"))
+            members = [info for info in entries if not info.is_dir()]
             names = [info.filename for info in members]
             for name in names:
                 # ZIP names use "/" only; a backslash or drive letter is a Windows path that extractors may honour.
