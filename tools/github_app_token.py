@@ -16,6 +16,7 @@ shared personal quota. Security invariants:
 * There is never a fallback to a personal token: every failure exits non-zero with a reason code.
 
 Usage:
+  python3 -B tools/github_app_token.py codeql-structure       # private, presence flags only
   python3 -B tools/github_app_token.py codeql-status NUMBER   # private, direct client only
   python3 -B tools/github_app_token.py exec --role monitor -- gh api graphql -f query=...
   python3 -B tools/github_app_token.py status --role monitor
@@ -155,24 +156,30 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def http(method: str, path: str, bearer: str, body: dict | None = None) -> tuple[int, object]:
+def http(method: str, path: str, bearer: str, body: dict | None = None, *,
+         sarif: bool = False) -> tuple[int, object]:
     """One GitHub API call. The bearer value stays in this process's request headers."""
     request = urllib.request.Request(API + path, method=method,
                                      data=None if body is None else json.dumps(body).encode())
     request.add_header("Authorization", f"Bearer {bearer}")
-    request.add_header("Accept", "application/vnd.github+json")
+    request.add_header("Accept", "application/sarif+json" if sarif else "application/vnd.github+json")
     request.add_header("X-GitHub-Api-Version", "2022-11-28")
     try:
         try:
             with urllib.request.build_opener(_NoRedirect()).open(request, timeout=30) as response:
-                raw = response.read()
+                if sarif:
+                    raw = response.read(32 * 1024**2 + 1)
+                    if len(raw) > 32 * 1024**2:
+                        raise Fail("analysis-too-large")
+                else:
+                    raw = response.read()
                 try:
                     return response.status, json.loads(raw) if raw else {}
                 except (ValueError, RecursionError) as exc:
                     raise Fail("invalid-json") from exc
         except urllib.error.HTTPError as exc:
             with exc:
-                if 300 <= exc.code < 400:
+                if 300 <= exc.code < 400 or sarif or path.startswith(f"/repos/{OWNER}/{REPOSITORY}/code-scanning/analyses"):
                     return exc.code, {}
                 try:
                     payload = json.loads(exc.read() or b"{}")
@@ -415,13 +422,7 @@ class TokenSource:
                 or any(not re.fullmatch(rb"[1-9][0-9]{0,9}", item) for item in numbers)
                 or str(number).encode("ascii") not in numbers):
             raise Fail("alert-not-approved")
-        grant = self._request_grant(codeql=True)
-        token = grant["token"]
-        if not valid_grant(token):
-            raise Fail("invalid-grant")
-        failure = None
-        try:
-            self._validated_grant(grant, _CODEQL_READ)
+        with self._private_codeql() as token:
             path = f"/repos/{OWNER}/{REPOSITORY}/code-scanning/alerts/{number}"
             status, alert = self.transport("GET", path, token)
             if status != 200 or not isinstance(alert, dict):
@@ -447,6 +448,68 @@ class TokenSource:
                 raise Fail("codeql-response")
             return {"number": number, "state": alert["state"], "ref": instance["ref"],
                     "commit_sha": instance["commit_sha"], "path": path, "start_line": line, "rule_id": rule_id}
+
+    def codeql_structure(self) -> dict:
+        """A separate approval pins one previously reviewed main SHA and exactly three approved numbers."""
+        if self.broker is not None or os.environ.get("GITHUB_ACTIONS"):
+            raise Fail("private-direct-only")
+        approval = self.directory / "reviewed-codeql-structure"
+        _check_private(approval, 0o600, want_dir=False)
+        with approval.open("rb") as handle:
+            raw = handle.read(75)
+        lines = raw.splitlines()
+        if (len(raw) > 74 or len(lines) != 4 or not re.fullmatch(rb"[0-9a-f]{40}", lines[0])
+                or any(not re.fullmatch(rb"[1-9][0-9]{0,9}", n) for n in lines[1:])
+                or len(set(lines[1:])) != len(lines) - 1):
+            raise Fail("analysis-not-approved")
+        sha = lines[0].decode("ascii")
+        approved = {n.decode("ascii") for n in lines[1:]}
+        root = f"/repos/{OWNER}/{REPOSITORY}/code-scanning/analyses"
+        with self._private_codeql() as token:
+            status, rows = self.transport("GET", root + "?tool_name=CodeQL&ref=refs%2Fheads%2Fmain&per_page=100", token)
+            if status != 200 or not isinstance(rows, list):
+                raise Fail("analysis-list", f"HTTP {status}")
+            matches = [row for row in rows if isinstance(row, dict) and row.get("commit_sha") == sha
+                       and row.get("ref") == "refs/heads/main" and row.get("category") == "/language:rust"
+                       and isinstance(row.get("tool"), dict) and row["tool"].get("name") == "CodeQL"]
+            if (len(matches) != 1 or matches[0].get("error") != ""
+                    or type(matches[0].get("id")) is not int or matches[0]["id"] <= 0):
+                raise Fail("analysis-unavailable")
+            status, data = self.transport("GET", f"{root}/{matches[0]['id']}", token, sarif=True)
+            if status != 200 or not isinstance(data, dict) or not isinstance(data.get("runs"), list):
+                raise Fail("analysis-response", f"HTTP {status}")
+            records = {}
+            for run in data["runs"]:
+                if not isinstance(run, dict) or not isinstance(run.get("results"), list):
+                    raise Fail("analysis-response")
+                for result in run["results"]:
+                    props = result.get("properties") if isinstance(result, dict) else None
+                    number = props.get("github/alertNumber") if isinstance(props, dict) else None
+                    if type(number) not in (int, str) or str(number) not in approved:
+                        continue
+                    key = str(number)
+                    if key in records:
+                        raise Fail("analysis-ambiguous")
+                    records[key] = {}
+                    for field in ("codeFlows", "relatedLocations"):
+                        items = result.get(field, [])
+                        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                            raise Fail("analysis-response")
+                        records[key][field] = bool(items)
+            if records.keys() != approved:
+                raise Fail("analysis-incomplete")
+            return records
+
+    @contextlib.contextmanager
+    def _private_codeql(self):
+        grant = self._request_grant(codeql=True)
+        token = grant["token"]
+        if not valid_grant(token):
+            raise Fail("invalid-grant")
+        failure = None
+        try:
+            self._validated_grant(grant, _CODEQL_READ)
+            yield token
         except Fail as exc:
             failure = exc.code
             raise
@@ -580,12 +643,17 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--role", required=True)
     scan = sub.add_parser("codeql-status", help="private status of one known CodeQL alert on main")
     scan.add_argument("number")
+    sub.add_parser("codeql-structure", help="private presence flags for a reviewed main analysis")
     args = parser.parse_args(argv)
     try:
         broker = monitor_socket(args.broker)
-        if args.command == "codeql-status":
+        if args.command in ("codeql-status", "codeql-structure"):
             if broker is not None or os.environ.get("GITHUB_ACTIONS"):
                 raise Fail("private-direct-only")
+            if args.command == "codeql-structure":
+                source = TokenSource("monitor", broker=broker)
+                print(json.dumps(source.codeql_structure(), sort_keys=True))
+                return 0
             if not re.fullmatch("[1-9][0-9]{0,9}", args.number):
                 raise Fail("bad-number")
             source = TokenSource("monitor", broker=broker)
