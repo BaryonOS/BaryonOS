@@ -3151,6 +3151,96 @@
       "text": "Kannst du den Vorjahresbericht noch öffnen, drucken und aus einer Sicherung wiederherstellen? Prüfe, welche Apps, Dateiformate und Geräte du auch für seltene Aufgaben brauchst. Behalte dein bisheriges System.",
       "source": "d4d77acc",
       "status": "ai-verified"
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Entwurf",
+      "source": "4218028f",
+      "status": "ai-verified"
+    },
+    "study.zoom": {
+      "text": "Bild vergrößern",
+      "source": "47d10747",
+      "status": "ai-verified"
+    },
+    "study.windows": {
+      "text": "Baryon OS schlägt vor, zwei Fenster zusammen anzuzeigen. Du siehst den Grund und kannst den Vorschlag ablehnen.",
+      "source": "308fb2c8",
+      "status": "ai-verified"
+    },
+    "study.resume": {
+      "text": "Gestern hattest du vier Dokumente offen. Welche brauchst du heute? Prüfe die Auswahl vor dem erneuten Öffnen. Der Zugriff muss erneut geprüft werden.",
+      "source": "86124cd5",
+      "status": "ai-verified"
+    },
+    "study.film": {
+      "text": "Zwei zusammengehörige Fenster · Entwurfsfilm ohne Ton",
+      "source": "e794f550",
+      "status": "ai-verified"
+    },
+    "study.sheets": {
+      "text": "Prüfe die gruppierten Zeilen, bevor du die Tabelle änderst.",
+      "source": "29d2efc6",
+      "status": "ai-verified"
+    },
+    "study.writer": {
+      "text": "Prüfe den Zeilenabstand, bevor du ihn auf den Absatz anwendest.",
+      "source": "6ef57f45",
+      "status": "ai-verified"
+    },
+    "study.slides": {
+      "text": "Prüfe, was in deiner Präsentation zuerst erscheint.",
+      "source": "c4307ebe",
+      "status": "ai-verified"
+    },
+    "study.layers": {
+      "text": "Sieh dir die Wirkung auf eine Ebene an, bevor du die Änderung übernimmst.",
+      "source": "101c2b47",
+      "status": "ai-verified"
+    },
+    "study.camera": {
+      "text": "Welche App möchte die Kamera wie lange verwenden?",
+      "source": "58f58131",
+      "status": "ai-verified"
+    },
+    "study.motion": {
+      "text": "Wähle in den Einstellungen, wie viel Bewegung du sehen möchtest.",
+      "source": "af8ddde7",
+      "status": "ai-verified"
+    },
+    "study.haven": {
+      "text": "So zeigt Haven eine App vor der Installation.",
+      "source": "70ef6ea9",
+      "status": "ai-verified"
+    },
+    "study.desktop": {
+      "text": "Schreibtisch",
+      "source": "9bd88f24",
+      "status": "ai-verified"
+    },
+    "study.files": {
+      "text": "Dateien",
+      "source": "abc7e989",
+      "status": "ai-verified"
+    },
+    "study.calculator": {
+      "text": "Rechner",
+      "source": "668b8045",
+      "status": "ai-verified"
+    },
+    "study.documents": {
+      "text": "Der Ordner Dokumente ist leer. Oben kannst du ein Dokument erstellen oder suchen.",
+      "source": "9464d44b",
+      "status": "ai-verified"
+    },
+    "study.sum": {
+      "text": "Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.",
+      "source": "943d1361",
+      "status": "ai-verified"
+    },
+    "study.group": {
+      "text": "QEMU-Test · Schreibtisch und zwei Ausschnitte",
+      "source": "5a445036",
+      "status": "ai-verified"
     }
   }
 }

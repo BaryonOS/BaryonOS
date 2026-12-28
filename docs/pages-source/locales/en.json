@@ -3137,6 +3137,96 @@
       "text": "Could you still open last year’s report, print it and restore a backup? Check the apps, file formats and devices you need, even for occasional tasks. Keep your current system.",
       "context": "Fictional travel report. Proposed system interactions, simulated locally.",
       "critical": false
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Design study",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.zoom": {
+      "text": "Enlarge image",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.windows": {
+      "text": "Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.resume": {
+      "text": "You had four documents open yesterday. Which ones do you need today? Check the selection before reopening them. Access must be checked again.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.film": {
+      "text": "Two related windows · Silent design film",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.sheets": {
+      "text": "Preview grouped rows before changing the table.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.writer": {
+      "text": "Check the line spacing before applying it to the paragraph.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.slides": {
+      "text": "Check what appears first in your presentation.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.layers": {
+      "text": "Preview a change to one layer before applying it.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.camera": {
+      "text": "Which app wants to use the camera, and for how long?",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.motion": {
+      "text": "Choose how much motion you want in Settings.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.haven": {
+      "text": "See how Haven presents an app before installation.",
+      "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
+      "critical": false
+    },
+    "study.desktop": {
+      "text": "Desktop",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.files": {
+      "text": "Files",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.calculator": {
+      "text": "Calculator",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.documents": {
+      "text": "Documents is empty. The controls above it let you create or find a document.",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.sum": {
+      "text": "Calculator stays beside your document while you check a figure.",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
+    },
+    "study.group": {
+      "text": "QEMU test · Desktop and two details",
+      "context": "Native QEMU desktop screenshot and detail views.",
+      "critical": false
     }
   }
 }

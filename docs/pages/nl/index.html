@@ -29,7 +29,7 @@
   <title>Baryon OS · Een Europees besturingssysteem voor de pc</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/nl/","inLanguage":"nl"}</script>
 </head>
 <body data-page="home">
@@ -58,22 +58,33 @@
 <div>
 <p class="home-kicker">Een Europees besturingssysteem in ontwikkeling</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Je wilt één document openen. Waarom zou een app dan de hele map mogen lezen?</p>
-<p>We bouwen aan een Europees alternatief voor iedereen die privacy, veiligheid en stabiliteit vooropstelt. We willen dat je zelf bepaalt wat elke app mag zien en dat je minder afhankelijk bent van een paar grote Amerikaanse technologiebedrijven.</p>
-<p class="home-availability">Er is nog geen versie die je voor dagelijks gebruik op je pc kunt installeren.</p>
-<div class="row"><a href="/nl/docs/functions/">Ontdek de apps</a><a href="/nl/status/">Hoe ver het is</a></div>
+<p class="home-lead">Je opent je verslag weer. Waar is de notitie die erbij hoorde?</p>
+<a class="btn" href="/nl/docs/design/">Bekijk Horizon 1.6 <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="home-availability">Er is nog geen versie die je voor dagelijks gebruik op je pc kunt installeren. <a href="/nl/status/">Hoe ver het is</a></p>
 </div>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het native bureaublad" fetchpriority="high">
-<figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure>
+<figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-windows-small.webp"><img width="1366" height="768" src="/assets/study-windows.webp" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <span class="description">Baryon OS stelt voor om twee vensters bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen.</span>
+<a href="/assets/study-windows.webp" class="study-zoom">Vergroot beeld<span class="sr"> · Baryon OS stelt voor om twee vensters bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen.</span></a></figcaption>
+</figure>
 </header>
 
 <section class="home-proof wrap" id="far">
 <h2>Wat er nu al draait</h2>
+<div class="proof-view" role="group" aria-label="QEMU-test · Bureaublad en twee uitsneden">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Bureaublad</button><button type="button" class="btn soft" aria-pressed="false">Bestanden</button><button type="button" class="btn soft" aria-pressed="false">Rekenmachine</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-test · Bureaublad en twee uitsneden">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het native bureaublad" loading="lazy">
+<figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Bestanden</strong> · De map Documenten is leeg. Bovenaan kun je een document maken of zoeken.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rekenmachine</strong> · De rekenmachine blijft naast je document staan terwijl je een bedrag controleert.</figcaption></figure>
+</div></div>
 <p>Baryon OS start in een virtuele machine met een eigen kernel, de kern die de computer aanstuurt. De afbeelding bovenaan toont dat bureaublad. Je kunt in Bestanden zoeken en de Rekenmachine ernaast gebruiken.</p>
 <p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Broncode van het getoonde bureaublad</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Testverslag en beperkingen</a><br>
 De schermafbeelding is gemaakt vóór de proef met het menu. Tijdens die proef flitste het menu in het lichte thema vaker dan toegestaan.</p>
 <div class="row"><a href="/nl/docs/apps/">Apps en toestemmingen</a><a href="/nl/docs/architecture/">Hoe de onderdelen in elkaar passen</a><a href="/nl/docs/try/">Testmogelijkheden <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <div class="row"><a href="/nl/docs/organisations/">Voor organisaties</a><a href="/nl/autoference/">Autoference in Baryon OS</a></div>
+<div class="row"><a href="/nl/docs/functions/">Ontdek de apps</a><a href="/nl/status/">Hoe ver het is</a></div>
+<p class="home-lead">Je wilt één document openen. Waarom zou een app dan de hele map mogen lezen?</p>
+<p>We bouwen aan een Europees alternatief voor iedereen die privacy, veiligheid en stabiliteit vooropstelt. We willen dat je zelf bepaalt wat elke app mag zien en dat je minder afhankelijk bent van een paar grote Amerikaanse technologiebedrijven.</p>
 </section>
 
 <section class="home-activity wrap" id="story">
@@ -175,8 +186,13 @@ De schermafbeelding is gemaakt vóór de proef met het menu. Tijdens die proef f
 <li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Sluiten</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

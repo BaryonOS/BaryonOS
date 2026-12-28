@@ -29,7 +29,7 @@
   <title>Choix par application · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Choix par application","item":"https://baryonos.org/fr/docs/functions/"}],"inLanguage":"fr"}</script>
 </head>
 <body data-page="docs-functions">
@@ -53,12 +53,17 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-functions">
-<header class="wrap app-intro">
+<header class="wrap app-intro study-opening"><div>
 <h1 id="h1">Les applications de Baryon OS</h1>
 <p class="lead">Le bureau de la version de développement démarre cinq applications : Fichiers, Calculatrice, Photos, Tableur et Diagnostic.</p>
 <p class="label plan">Pas encore prêt pour un usage quotidien</p>
 <div class="row"><a href="/fr/docs/fit/">Baryon OS est-il fait pour moi ?</a><a href="/fr/docs/apps/">Applications et autorisations</a><a href="/fr/docs/organisations/">Pour les organisations</a></div>
-</header>
+</div><div class="proof-view" role="group" aria-label="Test QEMU · Bureau et deux détails">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Bureau</button><button type="button" class="btn soft" aria-pressed="false">Fichiers</button><button type="button" class="btn soft" aria-pressed="false">Calculatrice</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="Test QEMU · Bureau et deux détails">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" loading="lazy">
+<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Fichiers</strong> · Le dossier Documents est vide. En haut, vous pouvez créer ou rechercher un document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculatrice</strong> · La calculatrice reste à côté du document pendant que vous vérifiez un montant.</figcaption></figure>
+</div></div></header>
 <section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
 <div class="wrap">
 <header class="say mid">
@@ -86,6 +91,15 @@
 <p>Il y a 24 langues, créées et vérifiées par l’IA, pas par des personnes. Elles n’ont pas besoin de connexion.</p>
 <p>Les animations et la commande tactile ne sont pas encore dans le système, et un lecteur d’écran non plus. Le clavier à l’écran, lui, y est.</p>
 <p>Un message important contient toujours des mots, jamais seulement une couleur.</p></div></details></div></div></section>
+<div class="wrap studies study-grid"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-sheets-small.webp"><img width="1366" height="768" src="/assets/study-sheets.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <span class="description">Vérifiez les lignes regroupées avant de modifier le tableau.</span>
+<a href="/assets/study-sheets.webp" class="study-zoom">Agrandir l’image<span class="sr"> · Vérifiez les lignes regroupées avant de modifier le tableau.</span></a></figcaption>
+</figure><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-writer-small.webp"><img width="1366" height="768" src="/assets/study-writer.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <span class="description">Vérifiez l’interligne avant de l’appliquer au paragraphe.</span>
+<a href="/assets/study-writer.webp" class="study-zoom">Agrandir l’image<span class="sr"> · Vérifiez l’interligne avant de l’appliquer au paragraphe.</span></a></figcaption>
+</figure></div>
 <section id="all" class="chap wide" data-p aria-labelledby="h-all">
 <div class="wrap">
 <header class="say mid">
@@ -217,8 +231,13 @@
 <li><a href="/fr/docs/functions/" lang="fr" hreflang="fr" aria-current="true">Français</a></li>
 <li><a href="/es/docs/functions/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Fermer</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Pages affichées : #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

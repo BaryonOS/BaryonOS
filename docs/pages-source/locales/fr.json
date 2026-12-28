@@ -3151,6 +3151,96 @@
       "text": "Pouvez-vous encore ouvrir et imprimer le rapport de l’an dernier et le restaurer depuis une sauvegarde ? Vérifiez les applications, formats et appareils nécessaires, même pour les tâches occasionnelles. Gardez votre système actuel.",
       "source": "d4d77acc",
       "status": "ai-verified"
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Étude de conception",
+      "source": "4218028f",
+      "status": "ai-verified"
+    },
+    "study.zoom": {
+      "text": "Agrandir l’image",
+      "source": "47d10747",
+      "status": "ai-verified"
+    },
+    "study.windows": {
+      "text": "Baryon OS propose de regrouper deux fenêtres. Vous pouvez voir pourquoi et refuser.",
+      "source": "308fb2c8",
+      "status": "ai-verified"
+    },
+    "study.resume": {
+      "text": "Hier, quatre documents étaient ouverts. Desquels avez-vous besoin aujourd’hui ? Vérifiez la sélection avant de les rouvrir. Les droits d’accès doivent être vérifiés à nouveau.",
+      "source": "86124cd5",
+      "status": "ai-verified"
+    },
+    "study.film": {
+      "text": "Deux fenêtres liées · Film de conception sans son",
+      "source": "e794f550",
+      "status": "ai-verified"
+    },
+    "study.sheets": {
+      "text": "Vérifiez les lignes regroupées avant de modifier le tableau.",
+      "source": "29d2efc6",
+      "status": "ai-verified"
+    },
+    "study.writer": {
+      "text": "Vérifiez l’interligne avant de l’appliquer au paragraphe.",
+      "source": "6ef57f45",
+      "status": "ai-verified"
+    },
+    "study.slides": {
+      "text": "Vérifiez ce qui apparaît en premier dans votre présentation.",
+      "source": "c4307ebe",
+      "status": "ai-verified"
+    },
+    "study.layers": {
+      "text": "Vérifiez l’effet sur un calque avant d’appliquer la modification.",
+      "source": "101c2b47",
+      "status": "ai-verified"
+    },
+    "study.camera": {
+      "text": "Quelle application veut utiliser la caméra et pendant combien de temps ?",
+      "source": "58f58131",
+      "status": "ai-verified"
+    },
+    "study.motion": {
+      "text": "Choisissez le niveau de mouvement dans les réglages.",
+      "source": "af8ddde7",
+      "status": "ai-verified"
+    },
+    "study.haven": {
+      "text": "Découvrez comment Haven présente une application avant son installation.",
+      "source": "70ef6ea9",
+      "status": "ai-verified"
+    },
+    "study.desktop": {
+      "text": "Bureau",
+      "source": "9bd88f24",
+      "status": "ai-verified"
+    },
+    "study.files": {
+      "text": "Fichiers",
+      "source": "abc7e989",
+      "status": "ai-verified"
+    },
+    "study.calculator": {
+      "text": "Calculatrice",
+      "source": "668b8045",
+      "status": "ai-verified"
+    },
+    "study.documents": {
+      "text": "Le dossier Documents est vide. En haut, vous pouvez créer ou rechercher un document.",
+      "source": "9464d44b",
+      "status": "ai-verified"
+    },
+    "study.sum": {
+      "text": "La calculatrice reste à côté du document pendant que vous vérifiez un montant.",
+      "source": "943d1361",
+      "status": "ai-verified"
+    },
+    "study.group": {
+      "text": "Test QEMU · Bureau et deux détails",
+      "source": "5a445036",
+      "status": "ai-verified"
     }
   }
 }

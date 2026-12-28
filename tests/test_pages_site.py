@@ -122,13 +122,19 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertEqual(route, "/contribute/")
 
-    def test_homepages_explain_origin_and_show_native_evidence_before_design(self):
+    def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "index.html"]
                 lead, story = page.split('id="story"', 1)
                 self.assertIn("europ", lead.split('class="home-kicker"', 1)[1].casefold())
-                self.assertIn('src="/assets/native-desktop.png"', lead)
+                opening, evidence = lead.split('id="far"', 1)
+                self.assertIn('src="/assets/study-windows.webp"', opening)
+                self.assertIn('srcset="/assets/study-windows-small.webp"', opening)
+                self.assertIn('/docs/design/', opening)
+                self.assertIn('Horizon 1.6', opening)
+                self.assertIn('src="/assets/native-desktop.png"', evidence)
+                self.assertNotIn('study-windows.webp', evidence)
                 self.assertIn('href="/assets/native-desktop.png"', lead)
                 self.assertIn('/commit/', lead)
                 self.assertIn('/pull/1911', lead)
@@ -374,7 +380,7 @@ class PagesSiteTests(unittest.TestCase):
                 for block in head.data:
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") not in ("application/ld+json", "application/json")]
-                expected = ["/assets/site-4.js?v=9", "/assets/language.js?v=2"]
+                expected = ["/assets/site-4.js?v=10", "/assets/language.js?v=2"]
                 if path.parent.name == "search":
                     suffix = "" if path.parent.parent == SITE else "-" + path.parent.parent.name
                     scripts = [f"search{suffix}.js"]
@@ -383,6 +389,7 @@ class PagesSiteTests(unittest.TestCase):
                         "byuf": ["project.js"],
                         "organisations": ["organisation.js"],
                         "privacy": ["xray.js"],
+                        "apps": ["horizons.js"],
                         "future": ["horizons.js", "day.js", "assistant.js", "resume.js", "gravity.js"],
                     }.get(path.parent.name, [])
                 for filename in scripts:
@@ -434,7 +441,12 @@ class PagesSiteTests(unittest.TestCase):
             for path, content in self.pages.items():
                 with self.subTest(topic=topic, path=path):
                     self.assertEqual(content.count(f'<section id="{section}"'), int(path in pages))
-                    self.assertEqual(content.count(stylesheet), int(path in pages))
+                    choice = name == "horizons" and path.parent.name == "apps"
+                    self.assertEqual(content.count(stylesheet), int(path in pages or choice))
+                    if choice:
+                        self.assertIn(f"{stylesheet}?v={version}", content)
+                        self.assertEqual(content.count('id="h-confirm"'), 1)
+                        self.assertNotIn('id="h-report"', content)
                     if path in pages:
                         self.assertIn(f'{stylesheet}?v={version}', content)
                         for key in keys:

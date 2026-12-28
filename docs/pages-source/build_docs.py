@@ -315,7 +315,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     if route != "/404.html":
         words = json_text({name: language.text(f"words.{name}") for name in WORDS})
         page_scripts.append(f'<script type="application/json" id="words">{words}</script>')
-        for name in ("site-4.js?v=9", *(["language.js?v=2"] if language_menu else []), *scripts):
+        for name in ("site-4.js?v=10", *(["language.js?v=2"] if language_menu else []), *scripts):
             page_scripts.append(f'<script src="/assets/{name}" defer></script>')
     return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
@@ -383,6 +383,108 @@ LINKS = re.compile(r'<div class="guide-links">\s*(.*?)\s*</div>', re.S)
 ARROW = re.compile(r'\s*<span aria-hidden="true">[→↗]</span>')
 
 
+def study(language, name, *, opening=False, size="adaptive"):
+    """Keep the original aspect ratio and a localised equivalent beside the artwork."""
+    label = language.html("study.label")
+    caption = language.html(f"study.{name}")
+    zoom = language.html("study.zoom")
+    path = f"/assets/study-{name}"
+    responsive = name not in ("slides", "layers") and size == "adaptive"
+    source = (f'<source media="(max-width: 760px)" width="390" height="844" srcset="{path}-small.webp">'
+              if responsive else "")
+    if size == "phone":
+        path += "-small"
+    width, height = (390, 844) if size == "phone" else (1280 if name == "layers" else 1366, 768)
+    load = 'fetchpriority="high"' if opening else 'loading="lazy"'
+    return f"""<figure class="study {size if responsive or size == 'phone' else 'wide-art'}">
+<picture>{source}<img width="{width}" height="{height}" src="{path}.webp" {load} alt=""></picture>
+<figcaption><strong>{label}</strong> <span class="description">{caption}</span>
+<a href="{path}.webp" class="study-zoom">{zoom}<span class="sr"> · {caption}</span></a></figcaption>
+</figure>"""
+
+
+def home_body(language):
+    body = language.bodies["/"].strip().replace("<!-- related windows -->", study(language, "windows", opening=True))
+    if "/assets/native-desktop.png" not in body:
+        return body
+    desktop = native_figure(language)
+    return body.replace(desktop, proof_view(language, desktop), 1)
+
+
+def native_figure(language):
+    opening = '<figure><img src="/assets/native-desktop.png"'
+    return opening + language.bodies["/"].split(opening, 1)[1].split("</figure>", 1)[0] + "</figure>"
+
+
+def proof_view(language, desktop):
+    buttons = "".join(
+        f'<button type="button" class="btn soft" aria-pressed="{str(view == "desktop").lower()}">{language.html("study." + view)}</button>'
+        for view in ("desktop", "files", "calculator")
+    )
+    details = "".join(
+        f'<figure><div class="detail {view}"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div>'
+        f'<figcaption><strong>{language.html("study." + view)}</strong> · {language.html("study." + caption)}</figcaption></figure>'
+        for view, caption in (("files", "documents"), ("calculator", "sum"))
+    )
+    label = language.html("study.group")
+    return f"""<div class="proof-view" role="group" aria-label="{label}">
+<div class="row" hidden>{buttons}</div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="{label}">
+{desktop}{details}
+</div></div>"""
+
+
+def beside_heading(body, visual):
+    heading, rest = body.split('<div class="wrap">', 1)
+    copy, article = rest.split("</div>\n</section>", 1)
+    return f'{heading}<div class="wrap study-opening"><div>{copy}</div>{visual}</div>\n</section>{article}'
+
+
+def with_studies(language, slug, body):
+    """Design proposals remain distinct from the existing native test evidence."""
+    pictures = {
+        "functions": ("sheets", "writer"), "apps": ("camera",), "profiles": ("motion",),
+        "haven": ("haven",), "mobile": ("resume", "motion"),
+    }
+    if slug == "design":
+        heading, article = body.split('<div class="wrap read">', 1)
+        film = language.html("study.film")
+        apps = "".join(study(language, key) for key in ("sheets", "writer", "slides", "layers"))
+        heading = beside_heading(heading, study(language, "resume", opening=True))
+        return f"""{heading}
+<div class="wrap studies">
+<div class="study-pair">{study(language, "windows", size="wide")}{study(language, "windows", size="phone")}</div>
+<figure><video data-scene controls playsinline muted preload="none" aria-label="{film}"
+ poster="/assets/study-windows.webp" src="/assets/study-windows.mp4"></video>
+<figcaption>{film}. {language.html("study.windows")}</figcaption></figure>
+<div class="study-grid">{apps}</div>
+</div>
+<div class="wrap read">{article}"""
+    if slug == "future":
+        # The paragraph and its source illustrate the interruption in the introduction.
+        opening = '<figure class="home-pair" data-p>'
+        pair = language.bodies["/"].split(opening, 1)[1].split("</figure>", 1)[0]
+        article, rest = body.split("<header>", 1)
+        intro, content = rest.split("</header>", 1)
+        return (article + '<header class="study-opening"><div>' + intro + '</div></header>'
+                + opening + pair + "</figure>" + content)
+    if slug not in pictures:
+        return body
+    size = "phone" if slug == "mobile" else "adaptive"
+    art = "".join(study(language, name, size=size) for name in pictures[slug])
+    grid = " study-grid" if len(pictures[slug]) > 1 else ""
+    gallery = f'<div class="wrap studies{grid}">{art}</div>'
+    if slug == "functions":
+        intro, rest = body.split("</header>", 1)
+        intro = intro.replace('class="wrap app-intro">', 'class="wrap app-intro study-opening"><div>')
+        viewer = proof_view(language, native_figure(language))
+        body = f'{intro}</div>{viewer}</header>{rest}'
+        return body.replace('<section id="all"', gallery + '\n<section id="all"', 1)
+    if slug == "mobile":
+        return body.replace("</section>", "</section>\n" + gallery, 1)
+    return body.replace('<div class="wrap read">', gallery + '\n<div class="wrap read">', 1)
+
+
 def chapter(language, slug):
     """A page with its own first heading is used as it is; any other becomes a page of questions and answers."""
     body = language.bodies[topic_route(slug)].strip()
@@ -413,12 +515,17 @@ def chapter(language, slug):
     why = f'\n<p class="why"><b>{language.html("reading.why")}.</b> {language.html(why)}</p>' if why in language.messages else ""
     rail = f'<nav class="rail" aria-label="{label}">\n<ol>\n{contents}\n</ol>\n</nav>' if parts else "<div></div>"
     inpage = f'\n<details class="fold inpage">\n<summary>{label}[[i-plus]]</summary>\n<ol>\n{contents}\n</ol>\n</details>' if parts else ""
+    lead = "horizons.today" if slug == "apps" else f"topic.{slug}.summary"
+    after = ""
+    if slug == "apps":
+        after = f'<div class="wrap">{why}{inpage}</div>'
+        why = inpage = ""
     return f"""<section class="head" aria-labelledby="h1">
 <div class="wrap">
 <h1 id="h1">{language.html(f"topic.{slug}.title")}</h1>
-<p class="lead">{language.html(f"topic.{slug}.summary")}</p>{why}{inpage}
+<p class="lead">{language.html(lead)}</p>{why}{inpage}
 </div>
-</section>
+</section>{after}
 <div class="wrap read">
 {rail}
 <article class="text">
@@ -638,7 +745,7 @@ def render_language(language, languages, assets):
             title=html("home.title"),
             heading="Baryon OS",
             description=html("home.description"),
-            body=language.bodies["/"].strip(),
+            body=home_body(language),
             structured=structured_data({
                 "@context": "https://schema.org",
                 "@type": "WebSite",
@@ -699,12 +806,20 @@ def render_language(language, languages, assets):
         body = chapter(language, slug)
         scripts, stylesheet = [], ""
         for name, (topic, anchor) in INTERACTIVE_TOPICS.items():
-            if slug != topic or name not in examples:
+            if name not in examples:
                 continue
-            before, marker, after = body.partition(f'<section id="{anchor}"')
-            if not marker:
-                raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
-            body = before + examples[name] + marker + after
+            if slug == "apps" and name == "horizons":
+                # Reuse the same fictional document choice as the 2031 chapter.
+                sheet = examples[name].split('<div class="horizon-sheet">', 1)[1].split("</section>", 1)[0]
+                sheet = sheet.replace("<h4 ", "<h2 ").replace("</h4>", "</h2>")
+                body = beside_heading(body, f'<div id="horizons"><div class="horizon-sheet">{sheet}</div>')
+            elif slug == topic:
+                before, marker, after = body.partition(f'<section id="{anchor}"')
+                if not marker:
+                    raise ValueError(f"{language.code}: missing {anchor} section in {slug}")
+                body = before + examples[name] + marker + after
+            else:
+                continue
             style = source_hash(assets[SITE / "assets" / f"{name}.css"].encode("utf-8"))
             if name not in STATIC_EXAMPLES:
                 script = source_hash(assets[SITE / "assets" / f"{name}.js"].encode("utf-8"))
@@ -721,7 +836,7 @@ def render_language(language, languages, assets):
             title=html("page.title", title=text(title)),
             heading=html(title),
             description=html(f"topic.{slug}.summary"),
-            body=body,
+            body=with_studies(language, slug, body),
         )
     return pages
 

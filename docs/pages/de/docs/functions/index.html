@@ -29,7 +29,7 @@
   <title>Entscheidungen je App · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle Themen","item":"https://baryonos.org/de/docs/"},{"@type":"ListItem","position":2,"name":"Entscheidungen je App","item":"https://baryonos.org/de/docs/functions/"}],"inLanguage":"de"}</script>
 </head>
 <body data-page="docs-functions">
@@ -53,12 +53,17 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-functions">
-<header class="wrap app-intro">
+<header class="wrap app-intro study-opening"><div>
 <h1 id="h1">Die Apps von Baryon OS</h1>
 <p class="lead">Der Desktop im Entwicklungs-Build startet fünf Anwendungen: Dateien, Rechner, Fotos, Tabellen und Diagnose.</p>
 <p class="label plan">Noch nicht bereit für den Alltag</p>
 <div class="row"><a href="/de/docs/fit/">Ist Baryon OS etwas für mich?</a><a href="/de/docs/apps/">Apps und Berechtigungen</a><a href="/de/docs/organisations/">Für Organisationen</a></div>
-</header>
+</div><div class="proof-view" role="group" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Schreibtisch</button><button type="button" class="btn soft" aria-pressed="false">Dateien</button><button type="button" class="btn soft" aria-pressed="false">Rechner</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Dateien</strong> · Der Ordner Dokumente ist leer. Oben kannst du ein Dokument erstellen oder suchen.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rechner</strong> · Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.</figcaption></figure>
+</div></div></header>
 <section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
 <div class="wrap">
 <header class="say mid">
@@ -86,6 +91,15 @@
 <p>Es gibt 24 Sprachen, von KI erstellt und geprüft, nicht von Menschen. Sie brauchen keine Verbindung.</p>
 <p>Animationen und Bedienung per Berührung gibt es im System noch nicht, einen Screenreader auch nicht. Die Bildschirmtastatur schon.</p>
 <p>Eine wichtige Meldung hat immer Worte, nie nur Farbe.</p></div></details></div></div></section>
+<div class="wrap studies study-grid"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-sheets-small.webp"><img width="1366" height="768" src="/assets/study-sheets.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <span class="description">Prüfe die gruppierten Zeilen, bevor du die Tabelle änderst.</span>
+<a href="/assets/study-sheets.webp" class="study-zoom">Bild vergrößern<span class="sr"> · Prüfe die gruppierten Zeilen, bevor du die Tabelle änderst.</span></a></figcaption>
+</figure><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-writer-small.webp"><img width="1366" height="768" src="/assets/study-writer.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <span class="description">Prüfe den Zeilenabstand, bevor du ihn auf den Absatz anwendest.</span>
+<a href="/assets/study-writer.webp" class="study-zoom">Bild vergrößern<span class="sr"> · Prüfe den Zeilenabstand, bevor du ihn auf den Absatz anwendest.</span></a></figcaption>
+</figure></div>
 <section id="all" class="chap wide" data-p aria-labelledby="h-all">
 <div class="wrap">
 <header class="say mid">
@@ -217,8 +231,13 @@
 <li><a href="/fr/docs/functions/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/functions/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Schließen</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

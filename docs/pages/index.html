@@ -29,7 +29,7 @@
   <title>Baryon OS · A European operating system for PCs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/","inLanguage":"en-GB"}</script>
 </head>
 <body data-page="home">
@@ -58,22 +58,33 @@
 <div>
 <p class="home-kicker">A European operating system in development</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">You want to open one document. Why should an app be able to read the whole folder?</p>
-<p>We’re building a European alternative for people who put privacy, security and stability first. Our aim is to give you control over what each app can see and reduce dependence on a few large US technology companies.</p>
-<p class="home-availability">There’s no release you can install on your PC for everyday use yet.</p>
-<div class="row"><a href="/docs/functions/">Explore the apps</a><a href="/status/">How far along it is</a></div>
+<p class="home-lead">You reopen your report. Where’s the note that went with it?</p>
+<a class="btn" href="/docs/design/">Explore Horizon 1.6 <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="home-availability">There’s no release you can install on your PC for everyday use yet. <a href="/status/">How far along it is</a></p>
 </div>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" fetchpriority="high">
-<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure>
+<figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-windows-small.webp"><img width="1366" height="768" src="/assets/study-windows.webp" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</span>
+<a href="/assets/study-windows.webp" class="study-zoom">Enlarge image<span class="sr"> · Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</span></a></figcaption>
+</figure>
 </header>
 
 <section class="home-proof wrap" id="far">
 <h2>What runs today</h2>
+<div class="proof-view" role="group" aria-label="QEMU test · Desktop and two details">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Desktop</button><button type="button" class="btn soft" aria-pressed="false">Files</button><button type="button" class="btn soft" aria-pressed="false">Calculator</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU test · Desktop and two details">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Files</strong> · Documents is empty. The controls above it let you create or find a document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculator</strong> · Calculator stays beside your document while you check a figure.</figcaption></figure>
+</div></div>
 <p>Baryon OS starts in a virtual machine with its own kernel, the core software that runs the computer. The image above shows that desktop. You can search in Files and use Calculator alongside it.</p>
 <p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Source version for the desktop screenshot</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Screenshot test and limitations</a><br>
 The screenshot was taken before the menu test. In that run, the menu exceeded the limit for visual flashes in the light theme.</p>
 <div class="row"><a href="/docs/apps/">Apps and permissions</a><a href="/docs/architecture/">How the parts fit together</a><a href="/docs/try/">Test options <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <div class="row"><a href="/docs/organisations/">For organisations</a><a href="/autoference/">Autoference in Baryon OS</a></div>
+<div class="row"><a href="/docs/functions/">Explore the apps</a><a href="/status/">How far along it is</a></div>
+<p class="home-lead">You want to open one document. Why should an app be able to read the whole folder?</p>
+<p>We’re building a European alternative for people who put privacy, security and stability first. Our aim is to give you control over what each app can see and reduce dependence on a few large US technology companies.</p>
 </section>
 
 <section class="home-activity wrap" id="story">
@@ -175,8 +186,13 @@ The screenshot was taken before the menu test. In that run, the menu exceeded th
 <li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

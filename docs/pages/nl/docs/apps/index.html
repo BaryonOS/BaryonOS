@@ -29,7 +29,8 @@
   <title>Apps en toestemmingen · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Apps en toestemmingen","item":"https://baryonos.org/nl/docs/apps/"}],"inLanguage":"nl"}</script>
 </head>
 <body data-page="docs-apps">
@@ -54,9 +55,40 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
-<div class="wrap">
+<div class="wrap study-opening"><div>
 <h1 id="h1">Apps en toestemmingen</h1>
-<p class="lead">Wat kan een app zien? We willen dat je één bestand kunt openen zonder de app toegang te geven tot de hele map.</p>
+<p class="lead">In een virtuele machine kan Bestanden al één tabel aan Spreadsheets doorgeven. De vraag van het systeem hieronder is een ontwerpvoorbeeld.</p>
+</div><div id="horizons"><div class="horizon-sheet">
+<h2 id="h-ask" tabindex="-1">Mag Spreadsheets deze tabel lezen?</h2>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Wacht een seconde voordat je kiest. Bij elke toets of knop begint die seconde opnieuw.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Zoek in de twee voorbeeldtabellen</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Reistijden</button>
+<button type="button" class="btn soft" id="h-budget">Reisbudget</button>
+</div>
+<p role="status" id="h-empty" hidden>Geen tabel gevonden</p>
+</div>
+<p id="h-choice" aria-live="polite">Reistijden</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Lezen toestaan</button>
+<button type="button" class="btn soft" id="h-other">Kies een andere tabel</button>
+<button type="button" class="btn soft" id="h-deny">Geen tabel</button>
+<button type="button" class="btn soft" id="h-later">Later</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Leestoegang tot" data-held="Alleen de herinnering blijft staan. Als je die opent, krijg je de vraag opnieuw.">Geen toegang</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Trek toegang in</button>
+<button type="button" class="btn soft" id="h-return" hidden>Open herinnering</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Begin opnieuw</button>
+</div>
+<p>Met ‘Geen tabel’ en ‘Later’ geef je geen toegang. Na intrekken mag de app niet verder lezen. Wat de app al heeft gezien, kun je daarmee niet wissen.</p>
+</div>
+</div></div>
+</section><div class="wrap">
 <p class="why"><b>Waarom dat telt.</b> Veel mensen installeren een app zonder te weten wat die kan zien. Hier moet dat een aparte keuze zijn.</p>
 <details class="fold inpage">
 <summary>Op deze pagina<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
@@ -66,9 +98,12 @@
 <li><a href="#part-3">Waar kunnen apps vandaan komen?</a></li>
 <li><a href="#part-4">Welk app-ecosysteem bestaat er nu?</a></li>
 </ol>
-</details>
-</div>
-</section>
+</details></div>
+<div class="wrap studies"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-camera-small.webp"><img width="1366" height="768" src="/assets/study-camera.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <span class="description">Welke app wil de camera gebruiken en voor hoelang?</span>
+<a href="/assets/study-camera.webp" class="study-zoom">Vergroot beeld<span class="sr"> · Welke app wil de camera gebruiken en voor hoelang?</span></a></figcaption>
+</figure></div>
 <div class="wrap read">
 <nav class="rail" aria-label="Op deze pagina">
 <ol>
@@ -182,8 +217,14 @@
 <li><a href="/fr/docs/apps/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/apps/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Sluiten</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Getoonde pagina’s: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=bdb54bf1" defer></script>
 </body>
 </html>

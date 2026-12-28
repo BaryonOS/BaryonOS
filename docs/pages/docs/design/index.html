@@ -29,7 +29,7 @@
   <title>Desktop and files · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Desktop and files","item":"https://baryonos.org/docs/design/"}]}</script>
 </head>
 <body data-page="docs-design">
@@ -54,7 +54,7 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-design">
 <section class="head" aria-labelledby="h1">
-<div class="wrap">
+<div class="wrap study-opening"><div>
 <h1 id="h1">Desktop and files</h1>
 <p class="lead">The desktop should feel familiar: windows, a taskbar and your files where you left them.</p>
 <p class="why"><b>Why it matters.</b> You should not have to learn everything again. What is new should help you when something goes wrong.</p>
@@ -67,8 +67,44 @@
 <li><a href="#part-4">What makes the design usable and accessible?</a></li>
 </ol>
 </details>
-</div>
+</div><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-resume-small.webp"><img width="1366" height="768" src="/assets/study-resume.webp" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">You had four documents open yesterday. Which ones do you need today? Check the selection before reopening them. Access must be checked again.</span>
+<a href="/assets/study-resume.webp" class="study-zoom">Enlarge image<span class="sr"> · You had four documents open yesterday. Which ones do you need today? Check the selection before reopening them. Access must be checked again.</span></a></figcaption>
+</figure></div>
 </section>
+
+<div class="wrap studies">
+<div class="study-pair"><figure class="study wide-art">
+<picture><img width="1366" height="768" src="/assets/study-windows.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</span>
+<a href="/assets/study-windows.webp" class="study-zoom">Enlarge image<span class="sr"> · Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</span></a></figcaption>
+</figure><figure class="study phone">
+<picture><img width="390" height="844" src="/assets/study-windows-small.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</span>
+<a href="/assets/study-windows-small.webp" class="study-zoom">Enlarge image<span class="sr"> · Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</span></a></figcaption>
+</figure></div>
+<figure><video data-scene controls playsinline muted preload="none" aria-label="Two related windows · Silent design film"
+ poster="/assets/study-windows.webp" src="/assets/study-windows.mp4"></video>
+<figcaption>Two related windows · Silent design film. Baryon OS suggests keeping two windows together. You can see why and decline the suggestion.</figcaption></figure>
+<div class="study-grid"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-sheets-small.webp"><img width="1366" height="768" src="/assets/study-sheets.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Preview grouped rows before changing the table.</span>
+<a href="/assets/study-sheets.webp" class="study-zoom">Enlarge image<span class="sr"> · Preview grouped rows before changing the table.</span></a></figcaption>
+</figure><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-writer-small.webp"><img width="1366" height="768" src="/assets/study-writer.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Check the line spacing before applying it to the paragraph.</span>
+<a href="/assets/study-writer.webp" class="study-zoom">Enlarge image<span class="sr"> · Check the line spacing before applying it to the paragraph.</span></a></figcaption>
+</figure><figure class="study wide-art">
+<picture><img width="1366" height="768" src="/assets/study-slides.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Check what appears first in your presentation.</span>
+<a href="/assets/study-slides.webp" class="study-zoom">Enlarge image<span class="sr"> · Check what appears first in your presentation.</span></a></figcaption>
+</figure><figure class="study wide-art">
+<picture><img width="1280" height="768" src="/assets/study-layers.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Preview a change to one layer before applying it.</span>
+<a href="/assets/study-layers.webp" class="study-zoom">Enlarge image<span class="sr"> · Preview a change to one layer before applying it.</span></a></figcaption>
+</figure></div>
+</div>
 <div class="wrap read">
 <nav class="rail" aria-label="On this page">
 <ol>
@@ -179,8 +215,13 @@
 <li><a href="/fr/docs/design/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/design/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

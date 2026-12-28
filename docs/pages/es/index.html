@@ -29,7 +29,7 @@
   <title>Baryon OS · Un sistema operativo europeo para PC</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/es/","inLanguage":"es"}</script>
 </head>
 <body data-page="home">
@@ -58,22 +58,33 @@
 <div>
 <p class="home-kicker">Un sistema operativo europeo en desarrollo</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Quieres abrir un documento. ¿Por qué debería una aplicación poder leer toda la carpeta?</p>
-<p>Estamos desarrollando una alternativa europea para quienes dan prioridad a la privacidad, la seguridad y la estabilidad. Queremos que decidas qué puede ver cada aplicación y que dependas menos de unas pocas grandes empresas tecnológicas estadounidenses.</p>
-<p class="home-availability">Todavía no hay una versión que puedas instalar en tu PC para el uso diario.</p>
-<div class="row"><a href="/es/docs/functions/">Explorar aplicaciones</a><a href="/es/status/">En qué punto está</a></div>
+<p class="home-lead">Vuelves a abrir el informe. ¿Dónde está la nota que lo acompañaba?</p>
+<a class="btn" href="/es/docs/design/">Explorar Horizon 1.6 <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="home-availability">Todavía no hay una versión que puedas instalar en tu PC para el uso diario. <a href="/es/status/">En qué punto está</a></p>
 </div>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Archivos y Calculadora en el escritorio nativo" fetchpriority="high">
-<figcaption>Archivos y Calculadora en el escritorio nativo · Versión de prueba en QEMU · <a href="/assets/native-desktop.png">Abrir la captura de pantalla completa</a></figcaption></figure>
+<figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-windows-small.webp"><img width="1366" height="768" src="/assets/study-windows.webp" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <span class="description">Baryon OS propone agrupar dos ventanas. Puedes ver el motivo y rechazar la propuesta.</span>
+<a href="/assets/study-windows.webp" class="study-zoom">Ampliar imagen<span class="sr"> · Baryon OS propone agrupar dos ventanas. Puedes ver el motivo y rechazar la propuesta.</span></a></figcaption>
+</figure>
 </header>
 
 <section class="home-proof wrap" id="far">
 <h2>Lo que ya funciona</h2>
+<div class="proof-view" role="group" aria-label="Prueba en QEMU · Escritorio y dos detalles">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Escritorio</button><button type="button" class="btn soft" aria-pressed="false">Archivos</button><button type="button" class="btn soft" aria-pressed="false">Calculadora</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="Prueba en QEMU · Escritorio y dos detalles">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Archivos y Calculadora en el escritorio nativo" loading="lazy">
+<figcaption>Archivos y Calculadora en el escritorio nativo · Versión de prueba en QEMU · <a href="/assets/native-desktop.png">Abrir la captura de pantalla completa</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Archivos</strong> · La carpeta Documentos está vacía. Arriba puedes crear o buscar un documento.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculadora</strong> · La calculadora permanece junto al documento mientras compruebas un importe.</figcaption></figure>
+</div></div>
 <p>Baryon OS arranca en una máquina virtual con su propio núcleo, el programa que controla el ordenador. La imagen de arriba muestra ese escritorio. Puedes buscar en Archivos y utilizar la Calculadora al lado.</p>
 <p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Versión del código fuente de la captura del escritorio</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Prueba asociada a la captura y sus límites</a><br>
 La captura se tomó antes de probar el menú. En esa prueba con el tema claro, el menú superó el límite de destellos en pantalla.</p>
 <div class="row"><a href="/es/docs/apps/">Aplicaciones y permisos</a><a href="/es/docs/architecture/">Cómo encajan las partes</a><a href="/es/docs/try/">Opciones de prueba <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <div class="row"><a href="/es/docs/organisations/">Para organizaciones</a><a href="/es/autoference/">Autoference en Baryon OS</a></div>
+<div class="row"><a href="/es/docs/functions/">Explorar aplicaciones</a><a href="/es/status/">En qué punto está</a></div>
+<p class="home-lead">Quieres abrir un documento. ¿Por qué debería una aplicación poder leer toda la carpeta?</p>
+<p>Estamos desarrollando una alternativa europea para quienes dan prioridad a la privacidad, la seguridad y la estabilidad. Queremos que decidas qué puede ver cada aplicación y que dependas menos de unas pocas grandes empresas tecnológicas estadounidenses.</p>
 </section>
 
 <section class="home-activity wrap" id="story">
@@ -175,8 +186,13 @@ La captura se tomó antes de probar el menú. En esa prueba con el tema claro, e
 <li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/" lang="es" hreflang="es" aria-current="true">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Cerrar</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Páginas mostradas: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

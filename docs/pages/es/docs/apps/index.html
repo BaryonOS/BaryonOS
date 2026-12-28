@@ -29,7 +29,8 @@
   <title>Aplicaciones y permisos · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Aplicaciones y permisos","item":"https://baryonos.org/es/docs/apps/"}],"inLanguage":"es"}</script>
 </head>
 <body data-page="docs-apps">
@@ -54,9 +55,40 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
-<div class="wrap">
+<div class="wrap study-opening"><div>
 <h1 id="h1">Aplicaciones y permisos</h1>
-<p class="lead">¿Qué puede ver una aplicación? El objetivo es que la aplicación pueda abrir el archivo que elijas sin acceder al resto de la carpeta.</p>
+<p class="lead">En una máquina virtual, Archivos ya puede pasar una tabla a Hojas de cálculo. La pregunta del sistema que sigue es una propuesta de diseño.</p>
+</div><div id="horizons"><div class="horizon-sheet">
+<h2 id="h-ask" tabindex="-1">¿Puede Hojas de cálculo leer esta tabla?</h2>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Espera un segundo antes de elegir. Cada vez que pulses una tecla o un botón, el plazo vuelve a empezar.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Buscar en las dos tablas de ejemplo</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Tiempos de viaje</button>
+<button type="button" class="btn soft" id="h-budget">Presupuesto de viaje</button>
+</div>
+<p role="status" id="h-empty" hidden>No se encontró ninguna tabla</p>
+</div>
+<p id="h-choice" aria-live="polite">Tiempos de viaje</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Permitir la lectura</button>
+<button type="button" class="btn soft" id="h-other">Elegir otra tabla</button>
+<button type="button" class="btn soft" id="h-deny">Ninguna tabla</button>
+<button type="button" class="btn soft" id="h-later">Más tarde</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Acceso de lectura a" data-held="Solo queda el recordatorio. Al abrirlo se repite la pregunta.">Sin acceso</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Retirar el acceso</button>
+<button type="button" class="btn soft" id="h-return" hidden>Abrir recordatorio</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Volver a empezar</button>
+</div>
+<p>«Ninguna tabla» y «Más tarde» no dan acceso. Retirarlo impide nuevas lecturas, pero no borra lo que la aplicación ya ha visto.</p>
+</div>
+</div></div>
+</section><div class="wrap">
 <p class="why"><b>Por qué importa.</b> Mucha gente instala una aplicación sin saber qué puede ver. Aquí eso debe ser una decisión aparte.</p>
 <details class="fold inpage">
 <summary>En esta página<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
@@ -66,9 +98,12 @@
 <li><a href="#part-3">¿De dónde pueden proceder las aplicaciones?</a></li>
 <li><a href="#part-4">¿Qué ecosistema de aplicaciones existe ahora?</a></li>
 </ol>
-</details>
-</div>
-</section>
+</details></div>
+<div class="wrap studies"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-camera-small.webp"><img width="1366" height="768" src="/assets/study-camera.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <span class="description">¿Qué aplicación quiere usar la cámara y durante cuánto tiempo?</span>
+<a href="/assets/study-camera.webp" class="study-zoom">Ampliar imagen<span class="sr"> · ¿Qué aplicación quiere usar la cámara y durante cuánto tiempo?</span></a></figcaption>
+</figure></div>
 <div class="wrap read">
 <nav class="rail" aria-label="En esta página">
 <ol>
@@ -182,8 +217,14 @@
 <li><a href="/fr/docs/apps/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/apps/" lang="es" hreflang="es" aria-current="true">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Cerrar</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Páginas mostradas: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=bdb54bf1" defer></script>
 </body>
 </html>

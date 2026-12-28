@@ -3151,6 +3151,96 @@
       "text": "¿Puedes abrir e imprimir el informe del año pasado y recuperarlo de una copia de seguridad? Comprueba qué aplicaciones, formatos y dispositivos necesitas incluso para tareas ocasionales. Conserva tu sistema actual.",
       "source": "d4d77acc",
       "status": "ai-verified"
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Estudio de diseño",
+      "source": "4218028f",
+      "status": "ai-verified"
+    },
+    "study.zoom": {
+      "text": "Ampliar imagen",
+      "source": "47d10747",
+      "status": "ai-verified"
+    },
+    "study.windows": {
+      "text": "Baryon OS propone agrupar dos ventanas. Puedes ver el motivo y rechazar la propuesta.",
+      "source": "308fb2c8",
+      "status": "ai-verified"
+    },
+    "study.resume": {
+      "text": "Ayer tenías cuatro documentos abiertos. ¿Cuáles necesitas hoy? Revisa la selección antes de volver a abrirlos. Hay que comprobar de nuevo los permisos.",
+      "source": "86124cd5",
+      "status": "ai-verified"
+    },
+    "study.film": {
+      "text": "Dos ventanas relacionadas · Vídeo de diseño sin sonido",
+      "source": "e794f550",
+      "status": "ai-verified"
+    },
+    "study.sheets": {
+      "text": "Comprueba las filas agrupadas antes de modificar la tabla.",
+      "source": "29d2efc6",
+      "status": "ai-verified"
+    },
+    "study.writer": {
+      "text": "Comprueba el interlineado antes de aplicarlo al párrafo.",
+      "source": "6ef57f45",
+      "status": "ai-verified"
+    },
+    "study.slides": {
+      "text": "Comprueba qué aparece primero en tu presentación.",
+      "source": "c4307ebe",
+      "status": "ai-verified"
+    },
+    "study.layers": {
+      "text": "Comprueba el efecto en una capa antes de aplicar el cambio.",
+      "source": "101c2b47",
+      "status": "ai-verified"
+    },
+    "study.camera": {
+      "text": "¿Qué aplicación quiere usar la cámara y durante cuánto tiempo?",
+      "source": "58f58131",
+      "status": "ai-verified"
+    },
+    "study.motion": {
+      "text": "Elige cuánto movimiento quieres ver en Ajustes.",
+      "source": "af8ddde7",
+      "status": "ai-verified"
+    },
+    "study.haven": {
+      "text": "Así presenta Haven una aplicación antes de instalarla.",
+      "source": "70ef6ea9",
+      "status": "ai-verified"
+    },
+    "study.desktop": {
+      "text": "Escritorio",
+      "source": "9bd88f24",
+      "status": "ai-verified"
+    },
+    "study.files": {
+      "text": "Archivos",
+      "source": "abc7e989",
+      "status": "ai-verified"
+    },
+    "study.calculator": {
+      "text": "Calculadora",
+      "source": "668b8045",
+      "status": "ai-verified"
+    },
+    "study.documents": {
+      "text": "La carpeta Documentos está vacía. Arriba puedes crear o buscar un documento.",
+      "source": "9464d44b",
+      "status": "ai-verified"
+    },
+    "study.sum": {
+      "text": "La calculadora permanece junto al documento mientras compruebas un importe.",
+      "source": "943d1361",
+      "status": "ai-verified"
+    },
+    "study.group": {
+      "text": "Prueba en QEMU · Escritorio y dos detalles",
+      "source": "5a445036",
+      "status": "ai-verified"
     }
   }
 }

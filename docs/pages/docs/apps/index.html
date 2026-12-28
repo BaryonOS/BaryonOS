@@ -29,7 +29,8 @@
   <title>Apps and permissions · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
+  <link rel="stylesheet" href="/assets/horizons.css?v=2d06164f">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Apps and permissions","item":"https://baryonos.org/docs/apps/"}]}</script>
 </head>
 <body data-page="docs-apps">
@@ -54,9 +55,40 @@
 </header>
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
-<div class="wrap">
+<div class="wrap study-opening"><div>
 <h1 id="h1">Apps and permissions</h1>
-<p class="lead">What can an app see? The aim is to let it open the file you choose without giving it access to the whole folder.</p>
+<p class="lead">Today, Files can already pass one table to Spreadsheets in a virtual machine. The system question below is a design example.</p>
+</div><div id="horizons"><div class="horizon-sheet">
+<h2 id="h-ask" tabindex="-1">May Spreadsheets read this table?</h2>
+<div data-controls hidden id="h-question">
+<p id="h-wait" tabindex="-1">Wait a second before choosing. Each key or button press restarts that second.</p>
+<div id="h-picker" hidden>
+<label for="h-find">Search the two example tables</label>
+<input id="h-find" type="search" autocomplete="off">
+<div class="row">
+<button type="button" class="btn soft" id="h-times">Travel times</button>
+<button type="button" class="btn soft" id="h-budget">Travel budget</button>
+</div>
+<p role="status" id="h-empty" hidden>No matching table</p>
+</div>
+<p id="h-choice" aria-live="polite">Travel times</p>
+<div class="row" id="h-options">
+<button type="button" class="btn" id="h-confirm">Allow reading</button>
+<button type="button" class="btn soft" id="h-other">Choose another table</button>
+<button type="button" class="btn soft" id="h-deny">No table</button>
+<button type="button" class="btn soft" id="h-later">Later</button>
+</div>
+</div>
+<p role="status" id="h-right" data-read="Read access to" data-held="Only a reminder remains. Opening it asks again.">No access</p>
+<div class="row" data-controls hidden>
+<button type="button" class="btn soft" id="h-revoke" hidden>Revoke access</button>
+<button type="button" class="btn soft" id="h-return" hidden>Open reminder</button>
+<button type="button" class="btn soft" id="h-reset" hidden>Start again</button>
+</div>
+<p>“No table” and “Later” grant no access. Revoking access stops further reading. It cannot erase what the app has already seen.</p>
+</div>
+</div></div>
+</section><div class="wrap">
 <p class="why"><b>Why it matters.</b> Many people install an app without knowing what it can see. Here that should be a separate choice.</p>
 <details class="fold inpage">
 <summary>On this page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
@@ -66,9 +98,12 @@
 <li><a href="#part-3">Where can apps come from?</a></li>
 <li><a href="#part-4">What application ecosystem exists now?</a></li>
 </ol>
-</details>
-</div>
-</section>
+</details></div>
+<div class="wrap studies"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-camera-small.webp"><img width="1366" height="768" src="/assets/study-camera.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Which app wants to use the camera, and for how long?</span>
+<a href="/assets/study-camera.webp" class="study-zoom">Enlarge image<span class="sr"> · Which app wants to use the camera, and for how long?</span></a></figcaption>
+</figure></div>
 <div class="wrap read">
 <nav class="rail" aria-label="On this page">
 <ol>
@@ -182,8 +217,14 @@
 <li><a href="/fr/docs/apps/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/apps/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
+<script src="/assets/horizons.js?v=bdb54bf1" defer></script>
 </body>
 </html>

@@ -29,7 +29,7 @@
   <title>Choices per app · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Choices per app","item":"https://baryonos.org/docs/functions/"}]}</script>
 </head>
 <body data-page="docs-functions">
@@ -53,12 +53,17 @@
 </div>
 </header>
 <main id="main" tabindex="-1" class="pg-docs-functions">
-<header class="wrap app-intro">
+<header class="wrap app-intro study-opening"><div>
 <h1 id="h1">The apps of Baryon OS</h1>
 <p class="lead">The desktop in the development build starts five applications: Files, Calculator, Photos, Spreadsheets and Diagnostics.</p>
 <p class="label plan">Not ready for daily use yet</p>
 <div class="row"><a href="/docs/fit/">Is Baryon OS for me?</a><a href="/docs/apps/">Apps and permissions</a><a href="/docs/organisations/">For organisations</a></div>
-</header>
+</div><div class="proof-view" role="group" aria-label="QEMU test · Desktop and two details">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Desktop</button><button type="button" class="btn soft" aria-pressed="false">Files</button><button type="button" class="btn soft" aria-pressed="false">Calculator</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU test · Desktop and two details">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
+<figcaption>Files and Calculator on the native desktop · QEMU test build · <a href="/assets/native-desktop.png">Open the full desktop image</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Files</strong> · Documents is empty. The controls above it let you create or find a document.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Calculator</strong> · Calculator stays beside your document while you check a figure.</figcaption></figure>
+</div></div></header>
 <section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
 <div class="wrap">
 <header class="say mid">
@@ -86,6 +91,15 @@
 <p>There are 24 languages, made and checked by AI, not by people. They need no connection.</p>
 <p>Animations and touch control are not in the system yet, and neither is a screen reader. The on-screen keyboard is.</p>
 <p>An important message always has words, never colour alone.</p></div></details></div></div></section>
+<div class="wrap studies study-grid"><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-sheets-small.webp"><img width="1366" height="768" src="/assets/study-sheets.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Preview grouped rows before changing the table.</span>
+<a href="/assets/study-sheets.webp" class="study-zoom">Enlarge image<span class="sr"> · Preview grouped rows before changing the table.</span></a></figcaption>
+</figure><figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-writer-small.webp"><img width="1366" height="768" src="/assets/study-writer.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">Check the line spacing before applying it to the paragraph.</span>
+<a href="/assets/study-writer.webp" class="study-zoom">Enlarge image<span class="sr"> · Check the line spacing before applying it to the paragraph.</span></a></figcaption>
+</figure></div>
 <section id="all" class="chap wide" data-p aria-labelledby="h-all">
 <div class="wrap">
 <header class="say mid">
@@ -217,8 +231,13 @@
 <li><a href="/fr/docs/functions/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/docs/functions/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Close</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Pages shown: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

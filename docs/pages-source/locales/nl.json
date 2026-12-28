@@ -3151,6 +3151,96 @@
       "text": "Kun je het jaarverslag nog openen, afdrukken en uit een reservekopie terughalen? Ga na welke apps, bestandsformaten en apparaten je nodig hebt, ook voor incidentele taken. Behoud je huidige systeem.",
       "source": "d4d77acc",
       "status": "ai-verified"
+    },
+    "study.label": {
+      "text": "Horizon 1.6 · Ontwerp",
+      "source": "4218028f",
+      "status": "ai-verified"
+    },
+    "study.zoom": {
+      "text": "Vergroot beeld",
+      "source": "47d10747",
+      "status": "ai-verified"
+    },
+    "study.windows": {
+      "text": "Baryon OS stelt voor om twee vensters bij elkaar te houden. Je ziet waarom en kunt het voorstel afwijzen.",
+      "source": "308fb2c8",
+      "status": "ai-verified"
+    },
+    "study.resume": {
+      "text": "Gisteren had je vier documenten open. Welke heb je vandaag nodig? Controleer je keuze voordat je ze weer opent. De toegang moet opnieuw worden gecontroleerd.",
+      "source": "86124cd5",
+      "status": "ai-verified"
+    },
+    "study.film": {
+      "text": "Twee verwante vensters · Stille ontwerpfilm",
+      "source": "e794f550",
+      "status": "ai-verified"
+    },
+    "study.sheets": {
+      "text": "Bekijk de gegroepeerde rijen voordat je de tabel wijzigt.",
+      "source": "29d2efc6",
+      "status": "ai-verified"
+    },
+    "study.writer": {
+      "text": "Bekijk de regelafstand voordat je die op de alinea toepast.",
+      "source": "6ef57f45",
+      "status": "ai-verified"
+    },
+    "study.slides": {
+      "text": "Bekijk wat als eerste in je presentatie verschijnt.",
+      "source": "c4307ebe",
+      "status": "ai-verified"
+    },
+    "study.layers": {
+      "text": "Bekijk het effect op één laag voordat je het overneemt.",
+      "source": "101c2b47",
+      "status": "ai-verified"
+    },
+    "study.camera": {
+      "text": "Welke app wil de camera gebruiken en voor hoelang?",
+      "source": "58f58131",
+      "status": "ai-verified"
+    },
+    "study.motion": {
+      "text": "Kies in Instellingen hoeveel beweging je wilt zien.",
+      "source": "af8ddde7",
+      "status": "ai-verified"
+    },
+    "study.haven": {
+      "text": "Bekijk hoe Haven een app vóór installatie presenteert.",
+      "source": "70ef6ea9",
+      "status": "ai-verified"
+    },
+    "study.desktop": {
+      "text": "Bureaublad",
+      "source": "9bd88f24",
+      "status": "ai-verified"
+    },
+    "study.files": {
+      "text": "Bestanden",
+      "source": "abc7e989",
+      "status": "ai-verified"
+    },
+    "study.calculator": {
+      "text": "Rekenmachine",
+      "source": "668b8045",
+      "status": "ai-verified"
+    },
+    "study.documents": {
+      "text": "De map Documenten is leeg. Bovenaan kun je een document maken of zoeken.",
+      "source": "9464d44b",
+      "status": "ai-verified"
+    },
+    "study.sum": {
+      "text": "De rekenmachine blijft naast je document staan terwijl je een bedrag controleert.",
+      "source": "943d1361",
+      "status": "ai-verified"
+    },
+    "study.group": {
+      "text": "QEMU-test · Bureaublad en twee uitsneden",
+      "source": "5a445036",
+      "status": "ai-verified"
     }
   }
 }

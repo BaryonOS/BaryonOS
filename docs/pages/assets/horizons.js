@@ -2,13 +2,6 @@
   "use strict";
   const root = document.getElementById("horizons");
   const get = name => root.querySelector("#h-" + name);
-  const copies = root.querySelectorAll("[data-report]");
-  const original = copies[0].textContent;
-  const wording = get("wording"), fixed = wording.textContent;
-  const mode = get("mode"), manual = mode.textContent;
-  const result = get("result");
-  let repeating = false, checks = 0;
-
   // Only fictional labels change. No document, permission or reminder leaves this page.
   const choice = get("choice"), first = choice.textContent;
   const right = get("right"), none = right.textContent;
@@ -79,6 +72,15 @@
     select(table.textContent);
     get("confirm").focus();
   });
+
+  for (const controls of root.querySelectorAll("[data-controls]")) controls.hidden = false;
+  if (!get("report")) return;
+  const copies = root.querySelectorAll("[data-report]");
+  const original = copies[0].textContent;
+  const wording = get("wording"), fixed = wording.textContent;
+  const mode = get("mode"), manual = mode.textContent;
+  const result = get("result");
+  let repeating = false, checks = 0;
 
   function resume(open) {
     get("report").hidden = !open;
@@ -160,5 +162,4 @@
     permission(false, false);
     get("write").focus();
   };
-  for (const controls of root.querySelectorAll("[data-controls]")) controls.hidden = false;
 })();

@@ -29,7 +29,7 @@
   <title>Baryon OS · Ein europäisches Betriebssystem für PCs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=20">
+  <link rel="stylesheet" href="/assets/site-4.css?v=21">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Baryon OS","url":"https://baryonos.org/de/","inLanguage":"de"}</script>
 </head>
 <body data-page="home">
@@ -58,22 +58,33 @@
 <div>
 <p class="home-kicker">Ein europäisches Betriebssystem in Entwicklung</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="home-lead">Du möchtest ein Dokument öffnen. Warum sollte eine App den ganzen Ordner lesen dürfen?</p>
-<p>Wir entwickeln eine europäische Alternative für alle, denen Datenschutz, Sicherheit und Stabilität besonders wichtig sind. Wir möchten, dass du selbst bestimmst, was jede App sehen darf, und weniger von einigen großen US-Technologiekonzernen abhängig bist.</p>
-<p class="home-availability">Eine Version für den Alltag auf deinem PC steht noch nicht zur Installation bereit.</p>
-<div class="row"><a href="/de/docs/functions/">Apps erkunden</a><a href="/de/status/">Wie weit es schon ist</a></div>
+<p class="home-lead">Du öffnest deinen Bericht wieder. Wo ist die Notiz dazu?</p>
+<a class="btn" href="/de/docs/design/">Horizon 1.6 entdecken <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<p class="home-availability">Eine Version für den Alltag auf deinem PC steht noch nicht zur Installation bereit. <a href="/de/status/">Wie weit es schon ist</a></p>
 </div>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" fetchpriority="high">
-<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure>
+<figure class="study adaptive">
+<picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-windows-small.webp"><img width="1366" height="768" src="/assets/study-windows.webp" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <span class="description">Baryon OS schlägt vor, zwei Fenster zusammen anzuzeigen. Du siehst den Grund und kannst den Vorschlag ablehnen.</span>
+<a href="/assets/study-windows.webp" class="study-zoom">Bild vergrößern<span class="sr"> · Baryon OS schlägt vor, zwei Fenster zusammen anzuzeigen. Du siehst den Grund und kannst den Vorschlag ablehnen.</span></a></figcaption>
+</figure>
 </header>
 
 <section class="home-proof wrap" id="far">
 <h2>Was heute schon läuft</h2>
+<div class="proof-view" role="group" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
+<div class="row" hidden><button type="button" class="btn soft" aria-pressed="true">Schreibtisch</button><button type="button" class="btn soft" aria-pressed="false">Dateien</button><button type="button" class="btn soft" aria-pressed="false">Rechner</button></div>
+<div class="proof-frames" tabindex="0" role="region" aria-label="QEMU-Test · Schreibtisch und zwei Ausschnitte">
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure><figure><div class="detail files"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Dateien</strong> · Der Ordner Dokumente ist leer. Oben kannst du ein Dokument erstellen oder suchen.</figcaption></figure><figure><div class="detail calculator"><img src="/assets/native-desktop.png" width="1280" height="720" loading="lazy" alt=""></div><figcaption><strong>Rechner</strong> · Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.</figcaption></figure>
+</div></div>
 <p>Baryon OS startet in einer virtuellen Maschine mit einem eigenen Kernel, dem Kern des Systems, der den Computer steuert. Das Bild oben zeigt diesen Desktop. Du kannst in der App Dateien suchen und daneben den Rechner verwenden.</p>
 <p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
 Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p>
 <div class="row"><a href="/de/docs/apps/">Apps und Berechtigungen</a><a href="/de/docs/architecture/">Wie die Teile zusammenpassen</a><a href="/de/docs/try/">Testmöglichkeiten <svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div>
 <div class="row"><a href="/de/docs/organisations/">Für Organisationen</a><a href="/de/autoference/">Autoference in Baryon OS</a></div>
+<div class="row"><a href="/de/docs/functions/">Apps erkunden</a><a href="/de/status/">Wie weit es schon ist</a></div>
+<p class="home-lead">Du möchtest ein Dokument öffnen. Warum sollte eine App den ganzen Ordner lesen dürfen?</p>
+<p>Wir entwickeln eine europäische Alternative für alle, denen Datenschutz, Sicherheit und Stabilität besonders wichtig sind. Wir möchten, dass du selbst bestimmst, was jede App sehen darf, und weniger von einigen großen US-Technologiekonzernen abhängig bist.</p>
 </section>
 
 <section class="home-activity wrap" id="story">
@@ -175,8 +186,13 @@ Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das 
 <li><a href="/fr/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
 <li><a href="/es/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
 </ul></div></nav>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>Schließen</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 <script type="application/json" id="words">{"count":"Angezeigte Seiten: #"}</script>
-<script src="/assets/site-4.js?v=9" defer></script>
+<script src="/assets/site-4.js?v=10" defer></script>
 <script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

@@ -312,3 +312,46 @@ for (const section of all("#org-demo, #assistant, #resume, #xray, #project, #ada
   // Reset, restore and calendar corrections can change more than one field.
   for (const event of ["input", "change", "click"]) section.addEventListener(event, refresh);
 }
+
+// A normal link still opens the image without scripting. Keep native pinch zoom and scroll.
+const studyView = $("#study-view");
+if (studyView?.showModal) {
+  for (const link of all(".study-zoom")) {
+    link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+      event.preventDefault();
+      const figure = link.closest("figure");
+      const image = $("img", figure);
+      const full = document.createElement("img");
+      full.alt = "";
+      full.src = image.currentSrc || image.src;
+      $("#study-title").textContent = $("strong", figure).textContent + " " + $(".description", figure).textContent;
+      const panel = $('[role="region"]', studyView);
+      panel.replaceChildren(full);
+      studyView.showModal();
+      panel.scrollTo(0, 0);
+    });
+  }
+}
+
+const frames = $(".proof-frames");
+if (frames) {
+  const bar = frames.previousElementSibling;
+  const buttons = all("button", bar);
+  bar.hidden = false;
+  function showFrame(index) {
+    frames.scrollTo({left: index * frames.clientWidth, behavior: normalMotion() ? "smooth" : "instant"});
+  }
+  buttons.forEach((button, index) => {
+    button.addEventListener("click", () => showFrame(index));
+  });
+  frames.addEventListener("scroll", () => {
+    const current = Math.round(frames.scrollLeft / frames.clientWidth);
+    buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(current === index)));
+  });
+  frames.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    showFrame(Math.round(frames.scrollLeft / frames.clientWidth) + (event.key === "ArrowRight" ? 1 : -1));
+  });
+}
