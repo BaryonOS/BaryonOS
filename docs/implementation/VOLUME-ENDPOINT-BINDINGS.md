@@ -596,6 +596,10 @@ the app processed. Both are advisory observations, published under the existing
 word-400 guard: zero before updating the group, existing `e.ready` last.
 They grant no authority and do not verify document contents.
 
+The producer uses the additive `App::ready_with_list()` accessor. The public
+`Observation` record retains its original six fields, including compatibility
+with existing complete struct literals.
+
 The separate `WINDOW:FILES:SNAPSHOT` contains PID, BINDING_EPOCH, READY, SCREEN
 and PRESENTED_GENERATION, in that order. The kernel checks the private current
 app identity and volume epoch; it reads no startup words of a dead, dying or
