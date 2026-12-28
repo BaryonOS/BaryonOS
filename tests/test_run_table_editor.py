@@ -89,7 +89,7 @@ class SmokeContract(unittest.TestCase):
                 depth += (char == "{") - (char == "}")
                 if depth == 0:
                     return body[:index]
-            self.fail(f"Unclosed block after {header}")
+            raise self.failureException(f"Unclosed block after {header}")
 
         ack = block(dispatch, "match input.ack(&offer)")
         self.assertIn("Ok(AckOutcome::Superseded)", ack)
