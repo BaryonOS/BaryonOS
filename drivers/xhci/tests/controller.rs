@@ -445,7 +445,12 @@ impl World {
                 state.port = (root | route << 8) as usize;
                 let speed = self.word(input + 64) >> 20 & 15;
                 match self.usb.get(&state.port) {
-                    Some(device) => assert!(!strict || speed == device.speed),
+                    Some(device) => {
+                        assert!(!strict || speed == device.speed);
+                        if strict && device.speed == 7 {
+                            assert_eq!(self.word(endpoint(1) + 4) >> 16, 64);
+                        }
+                    }
                     None => code = 4,
                 }
                 if let Some((hub, _)) = parent(state.port) {
@@ -482,7 +487,11 @@ impl World {
                     let dequeue = self.long(endpoint(index) + 8);
                     assert_eq!(self.word(endpoint(index) + 4) >> 3 & 7, 7);
                     let interval = self.word(endpoint(index)) >> 16;
-                    assert!(!strict || is_hub || interval == 6, "10 ms becomes 8 ms");
+                    if strict && !is_hub {
+                        // bInterval 10 is an exponent at high speed, milliseconds otherwise.
+                        let high = self.usb[&state.port].speed == 7;
+                        assert_eq!(interval, if high { 9 } else { 6 });
+                    }
                     state.rings[index as usize] = Some((dequeue & !1, dequeue as u32 & 1));
                 }
             }
@@ -997,6 +1006,95 @@ fn usb2_with_speed(world: &mut World, count: u32) {
     r[USB2] |= 5 << 8;
     r[USB2 + 2] = count << 28 | 1 << 8 | 3;
     r[USB2 + 4] = 480 << 16 | 2 << 4 | 3;
+}
+
+fn explicit_speed_run(port: usize, speed: u32, packet: u8) -> Run {
+    let model = Model::new();
+    model.set(|w| {
+        usb2_with_speed(w, 1);
+        w.registers[USB2 + 4] = 480 << 16 | 2 << 4 | 7;
+        w.plug(port, usb(speed, packet, &[interface(0, 1, 1, 8)]));
+    });
+    Run::new(model)
+}
+
+#[test]
+fn explicit_speed_high_id_is_local_to_its_root_port() {
+    explicit_speed_run(3, 7, 64).ready();
+}
+
+#[test]
+fn explicit_speed_other_port_keeps_default_full_speed() {
+    explicit_speed_run(4, 1, 8).ready();
+}
+
+#[test]
+fn explicit_speed_table_excludes_undeclared_default_ids() {
+    let mut run = explicit_speed_run(3, 1, 8);
+    let events = run.events(1200);
+    assert!(
+        matches!(events[..], [Event::Refused { port: 3, .. }]),
+        "{events:?}"
+    );
+    run.model
+        .set(|w| assert!(w.slots.iter().all(Option::is_none)));
+}
+
+fn invalid_speed_id(change: impl FnOnce(&mut World)) {
+    let model = Model::new();
+    model.set(|w| {
+        change(w);
+        w.forbid_writes = true;
+    });
+    assert!(matches!(
+        Controller::start(model, 7, 0),
+        Err(Error::Unsupported)
+    ));
+}
+
+#[test]
+fn explicit_speed_id_zero_is_invalid() {
+    invalid_speed_id(|w| {
+        usb2_with_speed(w, 1);
+        w.registers[USB2 + 4] &= !15;
+    });
+}
+
+#[test]
+fn explicit_speed_id_duplicate_is_invalid() {
+    invalid_speed_id(|w| {
+        w.registers[USB2 + 2] |= 2 << 28;
+        w.registers[USB2 + 4] = 480 << 16 | 2 << 4 | 7;
+        w.registers[USB2 + 5] = 12 << 16 | 2 << 4 | 7;
+    });
+}
+
+#[test]
+fn explicit_speed_accepts_both_full_speed_units_and_low_speed() {
+    for rate in [12 << 16 | 2 << 4, 12000 << 16 | 1 << 4, 1500 << 16 | 1 << 4] {
+        let model = Model::new();
+        model.set(|w| {
+            usb2_with_speed(w, 1);
+            w.registers[USB2 + 4] = rate | 9;
+            w.plug(3, usb(9, 8, &[interface(0, 1, 1, 8)]));
+        });
+        Run::new(model).ready();
+    }
+}
+
+#[test]
+fn explicit_speed_rejects_ambiguous_rates_and_invalid_link_fields() {
+    for extra in [1 << 6, 1 << 8, 1 << 14, 1 << 16] {
+        invalid_speed_id(|w| {
+            usb2_with_speed(w, 1);
+            w.registers[USB2 + 4] |= extra;
+        });
+    }
+    invalid_speed_id(|w| {
+        w.registers[USB2 + 2] |= 2 << 28;
+        w.registers[USB2 + 4] = 12 << 16 | 2 << 4 | 7;
+        w.registers[USB2 + 5] = 12000 << 16 | 1 << 4 | 8;
+    });
 }
 
 #[test]
