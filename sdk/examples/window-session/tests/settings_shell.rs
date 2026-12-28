@@ -820,3 +820,41 @@ fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
         assert_eq!(shell.query(), "");
     }
 }
+
+#[test]
+fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
+    use PhysicalKey::*;
+    for d in DISPLAYS {
+        for global in [false, true] {
+            for (query, label) in [
+                (
+                    &[M, O, T, I, O, N][..],
+                    expected("Reduce motion · On", "Beweging verminderen · Aan"),
+                ),
+                (
+                    &[A, A, N, W, I, J, Z, E, R],
+                    expected("Pointer size · Standard", "Aanwijzergrootte · Standaard"),
+                ),
+                (
+                    &[B, L, A, N, K],
+                    expected("Blank screen · Never", "Zwart scherm · Nooit"),
+                ),
+                (&[L, I, G, H, T], expected("Theme · Dark", "Thema · Donker")),
+            ] {
+                let mut shell = enter(d);
+                if global {
+                    shell.open(Page::Search);
+                }
+                for &k in query {
+                    key(&mut shell, d, k);
+                }
+                key(&mut shell, d, Enter);
+                assert_eq!(shell.page(), Page::Settings, "{query:?} {global}");
+                assert!(shell.query().is_empty());
+                let focused = controls(&shell, d)[shell.focus()];
+                assert_eq!(focused.label, label, "{query:?} {global}");
+                assert_ne!(focused.bounds.width, 0);
+            }
+        }
+    }
+}
