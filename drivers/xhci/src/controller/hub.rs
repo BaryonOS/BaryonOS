@@ -381,18 +381,20 @@ impl<A: Access> Controller<A> {
                 let Some(status) = self.status_word(done) else {
                     return self.hub_failed(job.place.hub);
                 };
+                if status & STATUS_CONNECTED == 0 {
+                    return Next::Fail(Reason::Transfer);
+                }
                 if status & (STATUS_RESET | STATUS_ENABLED) == STATUS_ENABLED {
+                    // USB 2.0 §11.24.2.7.1.8: HIGH is meaningful only when LOW is clear.
                     job.speed = Some(match status & (STATUS_LOW | STATUS_HIGH) {
                         0 => Speed::Full,
-                        STATUS_LOW => Speed::Low,
-                        _ => Speed::High,
+                        STATUS_HIGH => Speed::High,
+                        _ => Speed::Low,
                     });
                     let port = job.place.port;
                     self.port_request(job, now, CLEAR_FEATURE, FEATURE_RESET_CHANGE, port);
                     job.step = Step::Hub(HubStep::Enabled);
-                } else if status & STATUS_CONNECTED == 0
-                    || u64::from(turn) >= PORT_RESET_LIMIT / RESET_POLL
-                {
+                } else if u64::from(turn) >= PORT_RESET_LIMIT / RESET_POLL {
                     return Next::Fail(Reason::Transfer);
                 } else {
                     job.go(Step::Hub(HubStep::Wait(turn + 1)), now);

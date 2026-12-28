@@ -10,3 +10,12 @@ nieuw-os-usb-core = { path = "../usb" }
 pci-core = { path = "../../crates/pci-core" }
 
 [workspace]
+
+[features]
+arm64-guest = []
+
+[[example]]
+name = "arm64-xhci"
+path = "../../experiments/hardware/arm64-xhci/main.rs"
+required-features = ["arm64-guest"]
+test = false
