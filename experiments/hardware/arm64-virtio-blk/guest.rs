@@ -100,40 +100,77 @@ pub extern "C" fn check() -> ! {
     ));
     assert_eq!(rd(4) & 0x407, 0x402);
     report(b"POOL_REJECTED\n");
-    // SAFETY: five disjoint identity mapped guest pages outside image and stack.
-    // The guest retains exclusive ECAM access to 00:05.0 until poweroff.
-    // This guest alone owns the full synthetic machine. The trusted endpoint
-    // is authorized to DMA only to this dedicated pool until poweroff.
-    let mut d = unsafe { Device::initialize_profile(info, mapped, pool, true, false) }.unwrap();
-    assert!(d.unchanged() && d.capacity == 16384 && rd(4) & 0x407 == 0x406);
-    report(b"INIT\n");
-    d.submit(7, false, false).unwrap();
-    assert!(done(&mut d) == [0x6d; 512]);
-    report(b"READ\n");
-    d.prepare_operation(
-        Operation::Write {
-            sector: 8,
-            count: 1,
-        },
-        Some(&[0xa6; 512]),
-        false,
-    )
-    .unwrap();
-    d.publish_prepared(false).unwrap();
-    done(&mut d);
-    report(b"WRITE\n");
-    d.prepare_operation(Operation::Flush, None, false).unwrap();
-    d.publish_prepared(false).unwrap();
-    done(&mut d);
-    report(b"FLUSH\n");
-    d.submit(8, false, false).unwrap();
-    assert!(done(&mut d) == [0xa6; 512]);
-    report(b"READBACK\n");
-    d.begin_reset();
-    assert!(d.reset_acknowledged() && d.status() == 0 && rd(4) & 0x407 == 0x402);
-    report(b"RESET\n");
+    let (saved, pool) = {
+        // SAFETY: five disjoint identity mapped guest pages outside image and stack.
+        // The guest retains exclusive ECAM access to 00:05.0 until poweroff.
+        // This guest alone owns the full synthetic machine. The trusted endpoint
+        // is authorized to DMA only to this dedicated pool until poweroff.
+        let mut d = unsafe { Device::initialize_profile(info, mapped, pool, true, false) }.unwrap();
+        assert!(d.unchanged() && d.capacity == 16384 && rd(4) & 0x407 == 0x406);
+        report(b"INIT\n");
+        d.submit(7, false, false).unwrap();
+        assert!(done(&mut d) == [0x6d; 512]);
+        report(b"READ\n");
+        d.prepare_operation(
+            Operation::Write {
+                sector: 8,
+                count: 1,
+            },
+            Some(&[0xa6; 512]),
+            false,
+        )
+        .unwrap();
+        d.publish_prepared(false).unwrap();
+        done(&mut d);
+        report(b"WRITE\n");
+        d.prepare_operation(Operation::Flush, None, false).unwrap();
+        d.publish_prepared(false).unwrap();
+        done(&mut d);
+        report(b"FLUSH\n");
+        d.submit(8, false, false).unwrap();
+        assert!(done(&mut d) == [0xa6; 512]);
+        report(b"READBACK\n");
+        // A three-sector cycle changes the data expected at each reused ring slot.
+        assert_eq!(d.queue_indices(), [4; 3]);
+        for i in 0..64 {
+            let sector = 7 + i % 3;
+            let byte = match sector {
+                7 => 0x6d,
+                8 => 0xa6,
+                _ => 0,
+            };
+            d.submit(sector, false, false).unwrap();
+            assert!(done(&mut d) == [byte; 512]);
+        }
+        assert_eq!(d.queue_indices(), [68; 3]);
+        report(b"REUSE\n");
+        let saved = (d.negotiated(), d.pool());
+        reset(&mut d);
+        report(b"RESET\n");
+        saved
+    };
     // SAFETY: reset acknowledged, exclusive original discovery and mappings retained.
     assert!(unsafe { rediscover(&info) }.is_ok());
+    assert_eq!(rd(4) & 0x407, 0x402);
     report(b"REDISCOVER\n");
+    // SAFETY: the previous device is gone after acknowledged reset. The same
+    // exclusive ECAM, validated mappings and pinned DMA pages remain reserved.
+    let mut d = unsafe { Device::initialize_profile(info, mapped, pool, true, false) }.unwrap();
+    negotiated_matches(saved, d.negotiated()).unwrap();
+    assert!(d.unchanged() && rd(4) & 0x407 == 0x406);
+    assert_eq!(d.queue_indices(), [0; 3]);
+    report(b"REINIT\n");
+    d.submit(8, false, false).unwrap();
+    assert!(done(&mut d) == [0xa6; 512]);
+    assert_eq!(d.queue_indices(), [1; 3]);
+    report(b"READ2\n");
+    reset(&mut d);
+    report(b"RESET2\n");
     poweroff()
+}
+
+fn reset(d: &mut Device) {
+    assert!(!d.pending());
+    d.begin_reset();
+    assert!(d.reset_acknowledged() && d.status() == 0 && rd(4) & 0x407 == 0x402);
 }

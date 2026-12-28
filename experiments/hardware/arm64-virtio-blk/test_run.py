@@ -30,8 +30,9 @@ class Trial(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trace"):
             run.verify(False, b"BOOT\nABSENT\n", run.image(True))
 
-    def test_requires_reset_and_flush(self):
-        for marker in (b"POOL_REJECTED\n", b"FLUSH\n", b"RESET\n", b"REDISCOVER\n"):
+    def test_requires_reuse_reset_and_reinitialization(self):
+        for marker in (b"POOL_REJECTED\n", b"FLUSH\n", b"REUSE\n", b"RESET\n",
+                       b"REDISCOVER\n", b"REINIT\n", b"READ2\n", b"RESET2\n"):
             with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "trace"):
                 run.verify(False, run.MARKERS.replace(marker, b""), run.image(True))
 

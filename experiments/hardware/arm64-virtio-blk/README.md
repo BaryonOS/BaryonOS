@@ -21,10 +21,21 @@ python3 -B -m unittest discover -s "$d" -p test_run.py
 python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64_blk"
 ```
 
-The runner tests absence first. Before enabling bus mastering, the guest also
-checks that a pool outside its five dedicated pages is rejected. A second VM reads sector 7, writes sector 8,
-flushes, reads it back, resets the device, verifies that bus mastering is off
-and revalidates the PCI function. Each case checks every byte of its own 8 MiB
+The runner tests absence first. In the second VM the guest rejects a pool
+outside its five dedicated pages before enabling bus mastering. It reads
+sector 7, writes sector 8, flushes and reads it back. Another 64 reads cycle
+through sectors 7, 8 and 9. Each of the eight queue slots therefore receives
+different data on its next use. The guest checks every sector and all three
+queue indices.
+
+After reset acknowledgement and confirmation that bus mastering is off, the
+guest releases the old driver instance and revalidates the PCI function.
+It reinitializes the same pinned pool, compares the negotiated state, checks
+for empty queues, reads sector 8 again and confirms a second reset. This
+fixture tests rediscovery after reset. Kernel suspend and resume ordering
+requires separate evidence.
+
+Each case checks every byte of its own 8 MiB
 image and the complete serial trace. Keep the printed run directories local.
 They include artifact hashes and snapshots of source hashes at run time.
 These checks cover driver execution in this fixture only. They do not establish
