@@ -455,6 +455,9 @@ impl Queue {
         prepared: &[u8; wire::SIZE],
         focused: bool,
     ) -> Result<[u8; wire::SIZE], Error> {
+        if self.retired {
+            return Err(Error::ActorDead);
+        }
         let operation = u16::from_le_bytes([prepared[6], prepared[7]]) & !wire::REPLY;
         let status = u64::from_le_bytes(prepared[24..32].try_into().unwrap());
         if (operation != Operation::Peek as u16
@@ -532,6 +535,25 @@ mod tests {
             ..Shown::new(theme, 100, false)
         }
     }
+    #[test]
+    fn retirement_invalidates_prepared_window_replies() {
+        for operation in [
+            Operation::Peek,
+            Operation::PeekTheme,
+            Operation::PeekLook,
+            Operation::PeekLookFocus,
+        ] {
+            let mut queue = Queue::new(42, 1, 7).unwrap();
+            let reply = queue.handle(42, &req(operation, 1, 0)).unwrap();
+            queue.retire();
+            assert_eq!(
+                queue.refresh_for_window(&reply, true),
+                Err(Error::ActorDead)
+            );
+            assert!(!queue.has_pending());
+        }
+    }
+
     #[test]
     fn focus_sample_is_fresh_and_never_acknowledges_input() {
         let mut q = Queue::new(42, 1, 7).unwrap();
