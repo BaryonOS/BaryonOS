@@ -822,6 +822,76 @@ fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
 }
 
 #[test]
+fn both_search_fields_keep_long_queries_editable_at_either_edge() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[0];
+    for page in [Page::Settings, Page::Search] {
+        let mut shell = enter(d);
+        if page == Page::Search {
+            shell.open(page);
+        }
+        let before = *shell.settings();
+        for _ in 0..64 {
+            key(&mut shell, d, W);
+        }
+        assert_eq!(shell.query(), "w".repeat(64));
+        let end = render(&shell, d);
+        key(&mut shell, d, Home);
+        assert!(render(&shell, d) != end);
+        for k in [Left, Backspace, Delete, A, End, Right, Delete, Backspace, B] {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(shell.query(), format!("a{}b", "w".repeat(62)));
+        assert_eq!(shell.page(), page);
+        assert_eq!(shell.focus(), 0);
+        assert_eq!(shell.settings().region, before.region);
+    }
+}
+
+#[test]
+fn settings_search_edits_at_the_visible_caret_without_changing_the_zone() {
+    use PhysicalKey::*;
+    let d = (1280, 720, 1);
+    let mut shell = enter(d);
+    let region = shell.settings().region;
+    for k in [Z, N, E] {
+        key(&mut shell, d, k);
+    }
+    let field = controls(&shell, d)[0].bounds;
+    let end = render(&shell, d);
+    key(&mut shell, d, Left);
+    assert_eq!(shell.focus(), 0);
+    assert_eq!(shell.field(0), Some(Field::Text("zne")));
+    let left = render(&shell, d);
+    assert!(end != left, "Left must move the visible caret");
+    for (i, (a, b)) in end.iter().zip(&left).enumerate() {
+        if a != b {
+            let (x, y) = (i as u32 % d.0, i as u32 / d.0);
+            assert!(field.contains(x as i32, y as i32), "{x}, {y}");
+        }
+    }
+    key(&mut shell, d, Right);
+    assert!(render(&shell, d) == end, "Right must restore the caret");
+    for k in [Left, Left, O] {
+        key(&mut shell, d, k);
+    }
+    assert_eq!(shell.query(), "zone");
+    key(&mut shell, d, Right);
+    key(&mut shell, d, Backspace);
+    assert_eq!(shell.query(), "zoe");
+    key(&mut shell, d, N);
+    assert_eq!(shell.query(), "zone");
+    assert_eq!(shell.focus(), 0);
+    key(&mut shell, d, Enter);
+    assert_eq!(shell.page(), Page::Settings);
+    assert!(shell.query().is_empty());
+    let focused = controls(&shell, d)[shell.focus()];
+    assert_eq!(focused.label, UI.zone_utc);
+    assert_ne!(focused.bounds.width, 0);
+    assert_eq!(shell.settings().region, region);
+}
+
+#[test]
 fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
     use PhysicalKey::*;
     for query in [

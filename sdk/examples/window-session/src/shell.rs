@@ -3984,8 +3984,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Search || self.page == Page::Settings && self.focus == 0 {
             match key.key {
                 PhysicalKey::Backspace => self.edit_query(Key::Backspace),
-                PhysicalKey::Left if self.page == Page::Search => self.edit_query(Key::Left),
-                PhysicalKey::Right if self.page == Page::Search => self.edit_query(Key::Right),
+                PhysicalKey::Left => self.edit_query(Key::Left),
+                PhysicalKey::Right => self.edit_query(Key::Right),
+                PhysicalKey::Home => self.caret = 0,
+                PhysicalKey::End => self.caret = self.query_len,
+                PhysicalKey::Delete if self.caret < self.query_len => {
+                    self.caret = self.next_query_boundary();
+                    self.edit_query(Key::Backspace);
+                }
                 _ => {
                     if let Some(byte) = character(key.key) {
                         self.edit_query(Key::Text(char::from(byte)));
@@ -4474,6 +4480,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
 
+    fn next_query_boundary(&self) -> usize {
+        self.caret
+            + self.query()[self.caret..]
+                .chars()
+                .next()
+                .map_or(0, char::len_utf8)
+    }
+
     fn edit_query(&mut self, key: Key) {
         self.settings.show_start();
         let at = self.caret;
@@ -4491,7 +4505,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Key::Right => {
-                self.caret += self.query()[at..].chars().next().map_or(0, char::len_utf8);
+                self.caret = self.next_query_boundary();
             }
             Key::Text(ch) => {
                 let end = at + ch.len_utf8();
@@ -4640,7 +4654,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         });
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
-            self.settings.draw(c, p, scale, self.settings_view());
+            self.settings.draw_with_caret(
+                c,
+                p,
+                scale,
+                self.settings_view(),
+                (self.focus == 0).then_some(self.caret),
+            );
             if !self.notice().is_empty() {
                 c.text(
                     p.x + 28 * s,

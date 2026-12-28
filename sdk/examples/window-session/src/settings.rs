@@ -1402,6 +1402,16 @@ impl Settings {
         out
     }
     pub fn draw(&self, c: &mut Canvas<'_>, area: Rect, scale: u32, view: View<'_>) {
+        self.draw_with_caret(c, area, scale, view, None);
+    }
+    pub(super) fn draw_with_caret(
+        &self,
+        c: &mut Canvas<'_>,
+        area: Rect,
+        scale: u32,
+        view: View<'_>,
+        caret: Option<usize>,
+    ) {
         let flow = self.flow(area, scale, view);
         let l = &flow.l;
         let k = colors(self.theme);
@@ -1557,7 +1567,19 @@ impl Settings {
             let y = b.y + (b.height as i32 - font.height() as i32) / 2;
             // SEM1 always has the whole text; only the painted one is shortened.
             if entry.target == Target::Search && !view.query.is_empty() {
-                query_label(c, x, y, view.query, font, k.text, room);
+                if let Some(at) = caret {
+                    let (text, cursor) = crate::shell::visible_input(
+                        view.query,
+                        at,
+                        font,
+                        room.saturating_sub(3 * scale),
+                    );
+                    c.text(x, y, text, font, k.text);
+                    let cx = x + font.measure(&text[..cursor]) as i32;
+                    c.line(cx, y, cx, y + font.height() as i32 - 1, scale, k.text);
+                } else {
+                    query_label(c, x, y, view.query, font, k.text, room);
+                }
             } else if font.measure(entry.label) <= room {
                 c.text(x, y, entry.label, font, k.text);
             } else if !navigation || l.nav == 0 {
