@@ -255,4 +255,37 @@ expect("growth does not reset version history", [office.size.value, office.sites
   expect("suggestions available again", controls.actions.hidden, false);
 }
 
+// A different device must not expand the selected context for an activity.
+{
+  const controls = {};
+  const get = id => controls[id] ??= element({ focus() {}, replaceChildren() {} });
+  const choice = value => element({ value, parentElement: element(), dataset: { note: "Note", next: "Step" } });
+  let activity = choice("thesis"), device = choice("here");
+  get("activity").querySelector = () => activity;
+  get("device").querySelector = () => device;
+  get("when").querySelector = () => get("later");
+  new Function("document", require("fs").readFileSync(process.argv[4], "utf8"))({
+    getElementById: id => get(id.slice("resume-".length)),
+  });
+  get("allow").onclick();
+  get("next").checked = false;
+  get("next").onchange();
+  device = choice("expired");
+  get("device").onchange();
+  expect("expired access conceals context", [get("review").hidden, get("history").textContent], [true, ""]);
+  device = choice("paired");
+  get("device").onchange();
+  expect("keep only the note", [get("note").checked, get("next").checked, get("proposal").hidden],
+    [true, false, false]);
+  get("note").checked = false;
+  get("note").onchange();
+  activity = choice("work");
+  get("activity").onchange();
+  get("allow").onclick();
+  expect("independent selection", get("open").disabled, false);
+  activity = choice("thesis");
+  get("activity").onchange();
+  expect("empty selection stays empty", get("open").disabled, true);
+}
+
 process.exitCode = failures ? 1 : 0;

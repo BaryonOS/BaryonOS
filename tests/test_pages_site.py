@@ -579,7 +579,7 @@ class PagesSiteTests(unittest.TestCase):
     def test_page_filter_and_visit_memory_behaviour(self):
         result = subprocess.run(
             ["node", ROOT / "tests" / "pages_site_check.js", SITE / "assets" / "site-4.js",
-             SITE / "assets" / "organisation.js"],
+             SITE / "assets" / "organisation.js", SITE / "assets" / "resume.js"],
             capture_output=True, text=True, timeout=60,
         )
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))

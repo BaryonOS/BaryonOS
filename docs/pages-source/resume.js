@@ -30,9 +30,9 @@
     access.textContent = !session ? "" : allowed() ? access.dataset.allowed : access.dataset.denied;
     get("history").textContent = allowed() ? session.note : "";
     get("step").textContent = allowed() ? session.next : "";
-    note.checked = !!allowed();
-    next.checked = !!allowed() && !!session.next;
-    get("proposal").hidden = get("limit").hidden = !next.checked;
+    note.checked = !!allowed() && session.includeNote;
+    next.checked = !!allowed() && !!session.next && session.includeNext;
+    get("proposal").hidden = get("limit").hidden = !allowed() || !session.next;
     get("limited").hidden = !allowed() || !!session.next;
     pause.hidden = !allowed();
     get("paused").hidden = !allowed() || !session.paused;
@@ -62,13 +62,19 @@
     if (activity.disabled || current()) return;
     const choice = selected(activity);
     const { note, next } = choice.dataset;
-    sessions.set(choice.value, { note, next, paused: false });
+    sessions.set(choice.value, { note, next, paused: false, includeNote: true, includeNext: true });
     notice.textContent = "";
     review();
     selected(when).focus();
   };
   device.onchange = review;
-  when.onchange = note.onchange = next.onchange = clearResult;
+  when.onchange = clearResult;
+  note.onchange = next.onchange = () => {
+    if (!allowed()) return;
+    current().includeNote = note.checked;
+    current().includeNext = next.checked;
+    clearResult();
+  };
   get("open").onclick = () => finish("resumed");
   get("decline").onclick = () => finish("declined");
   get("limit").onclick = () => {
