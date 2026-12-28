@@ -22,7 +22,7 @@ const STATUS_POWER: u32 = 1 << 8;
 const STATUS_LOW: u32 = 1 << 9;
 const STATUS_HIGH: u32 = 1 << 10;
 const STATUS_CONNECT_CHANGE: u32 = 1 << 16;
-const POWER_LIMIT: u64 = 100;
+const POWER_LIMIT: u16 = 100;
 const RESET_POLL: u64 = 10;
 /// After this time without a failure, a hub starts to count its failures again.
 const PROVEN_TIME: u64 = 10_000;
@@ -62,7 +62,8 @@ pub(super) struct Hub {
     ring: Ring,
     pending: Option<u64>,
     ports: u8,
-    power_time: u64,
+    // bPwrOn2PwrGood is at most 510 ms. This state is inline in every device slot.
+    power_time: u16,
     over_current: bool,
     recover_ports: u16,
     /// Start of its work.
@@ -332,7 +333,7 @@ impl<A: Access> Controller<A> {
                 // whose disconnect bit fits in our single status transfer.
                 let limit = if hub.length == 1 { 7 } else { MAX_PORTS };
                 hub.ports = bytes[2].min(limit);
-                hub.power_time = POWER_LIMIT.max(u64::from(bytes[5]) * 2);
+                hub.power_time = POWER_LIMIT.max(u16::from(bytes[5]) * 2);
                 let last = u32::from(hub.endpoint);
                 // The controller needs the number of ports and the think time of the
                 // translator (6.2.2).
@@ -373,7 +374,7 @@ impl<A: Access> Controller<A> {
                 let Some(hub) = self.hub(job.slot) else {
                     return Next::Fail(Reason::Transfer);
                 };
-                if elapsed >= hub.power_time {
+                if elapsed >= u64::from(hub.power_time) {
                     hub.changed = ((2u32 << hub.ports) - 1) as u16;
                     hub.since = now;
                     if let Some(device) = &mut self.devices[index] {
@@ -415,7 +416,7 @@ impl<A: Access> Controller<A> {
                 let Some(hub) = self.hub(job.place.hub) else {
                     return Next::Done;
                 };
-                if elapsed >= hub.power_time {
+                if elapsed >= u64::from(hub.power_time) {
                     self.attend(job.place);
                     return Next::Done;
                 }
