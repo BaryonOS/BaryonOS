@@ -301,16 +301,19 @@ class InstalledDisk(unittest.TestCase):
                     starts(source=changed)
                 one.start.assert_not_called()
 
-    def test_token_fault_rearms_only_original_token_after_loader_provisioning(self):
+    def test_token_fault_quarantines_only_one_known_recovery_byte_and_restores_it(self):
         layout = dict(token=True, store=(1, 45), data=(50, 2))
-        token = (1 + runner.install_disk.INBOX_MANIFEST) * 512
-        content = bytearray(token + 1024)
+        token, recovery, other = (13 * 512, 31 * 512, 41 * 512)
+        content = bytearray(60 * 512)
         content[token:token + 512] = bytes(range(256)) * 2
-        with tempfile.TemporaryDirectory() as folder:
+        expected = bytearray(content)
+        expected[recovery:recovery + 512] = b"BOSMAN01".ljust(512, b"s")
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
+                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_0_MANIFEST", 30), \
+                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_1_MANIFEST", 40):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(target=path)
-            expected = bytearray(content)
-            expected[512:516] = b"slot"
             def provision(given, plan):
                 self.assertIs(given, one)
                 self.assertIs(plan, layout)
@@ -320,9 +323,25 @@ class InstalledDisk(unittest.TestCase):
                 path.write_bytes(changed)
             path.write_bytes(content)
             with unittest.mock.patch.object(runner, "first_starts", side_effect=provision) as start:
-                runner.prepare_token_fault(one, layout)
+                offset, backup = runner.prepare_token_fault(one, layout)
                 start.assert_called_once_with(one, layout)
+            quarantined = bytearray(expected)
+            quarantined[recovery] ^= 1
+            self.assertEqual(path.read_bytes(), quarantined)
+            self.assertEqual((offset, backup), (recovery, expected[recovery:recovery + 512]))
+            with path.open("r+b") as file:
+                file.seek(offset)
+                file.write(backup[:1])
             self.assertEqual(path.read_bytes(), expected)
+            # A second recovery manifest is not part of this synthetic fault fixture.
+            changed = bytearray(expected)
+            changed[token:token + 512] = bytes(512)
+            changed[other] = 1
+            path.write_bytes(content)
+            with unittest.mock.patch.object(runner, "first_starts", side_effect=lambda *_: path.write_bytes(changed)):
+                with self.assertRaisesRegex(ValueError, "another recovery"):
+                    runner.prepare_token_fault(one, layout)
+            self.assertEqual(path.read_bytes(), changed)
             for empty in (True, False):
                 path.write_bytes(bytes(len(content)) if empty else content)
                 with unittest.mock.patch.object(runner, "first_starts") as start:

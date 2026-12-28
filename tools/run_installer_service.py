@@ -514,8 +514,8 @@ def first_starts(one: Bench, layout: dict) -> None:
             raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
 
 
-def prepare_token_fault(one: Bench, layout: dict) -> None:
-    """Provision recovery through the loader, then re-arm only the TEST token."""
+def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
+    """Provision recovery, re-arm the TEST token and quarantine one recovery magic byte."""
     token = layout["store"][0] + install_disk.INBOX_MANIFEST
     with one.target.open("rb") as file:
         original = install_disk._read(file, token)
@@ -526,8 +526,16 @@ def prepare_token_fault(one: Bench, layout: dict) -> None:
     with one.target.open("r+b") as file:
         if any(install_disk._read(file, token)):
             raise ValueError("the token-fault prerequisite did not erase the token")
+        disk, base = rpb.disk, layout["store"][0]
+        if any(install_disk._read(file, base + disk.RECOVERY_1_MANIFEST, disk.MANIFEST_SECTORS)):
+            raise ValueError("the token-fault fixture has another recovery manifest")
+        recovery = base + disk.RECOVERY_0_MANIFEST
+        backup = install_disk._read(file, recovery)
         file.seek(token * install_disk.SECTOR)
         file.write(original)
+        file.seek(recovery * install_disk.SECTOR)
+        file.write(bytes([backup[0] ^ 1]))
+    return recovery * install_disk.SECTOR, backup
 
 def sign_in(machine: layouts.Machine, number: int) -> None:
     """Only on a new disposable VM. No captures during enrolment, key logs or TEST orders."""
@@ -732,12 +740,27 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         one.start("install", installed)
         layout = install_disk.check(one.target, store)
-        prepare_token_fault(one, layout)
+        recovery, backup = prepare_token_fault(one, layout)
         held, sector = medium.digest(one.target), layout["store"][0] + install_disk.INBOX_MANIFEST
+        outside = layouts.outside(one.target, (sector, 1))
         fault = f"iotype={kind}" + (f",inject-error.0.sector={sector}" if kind == "write" else "")
         result = one.start("broken", kept(kind), with_medium=False, person=Text, fault=fault)
         if kind == "write" and medium.digest(one.target) != held:
             raise ValueError("the disk was written")
+        if layouts.outside(one.target, (sector, 1)) != outside:
+            raise ValueError("the token fault changed other disk bytes")
+        raw = (one.directory / "start-broken-serial.txt").read_bytes()
+        if b"BOOT:MODE:RECOVERY:" in raw or any(line.startswith((b"BOOT:FAIL:", b"M1:FAIL:")) for line in raw.splitlines()):
+            raise ValueError("the kernel token fault entered recovery or another failure")
+        if kind == "write" and (raw.count(b"INSTALL_TOKEN:FAIL:WRITE"), raw.count(b"SESSION:RESTART\r\n")
+                               + raw.count(b"SESSION:RESTART\n"), raw.count(STOPPED)) != (5, 4, 1):
+            raise ValueError("unexpected token write restart limit")
+        result["recovery_quarantine"] = dict(byte_offset=recovery, original_sector=backup.hex(),
+                                              sector_sha256=hashlib.sha256(backup).hexdigest(),
+                                              outside_sha256=outside)
+        with one.target.open("r+b") as file:
+            file.seek(recovery)
+            file.write(backup[:1])
         first_starts(one, layout)
         return result
 
