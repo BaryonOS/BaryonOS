@@ -135,6 +135,9 @@ class PagesSiteTests(unittest.TestCase):
                 for section in ("day", "assistant", "assistant-friend", "assistant-work", "resume", "gravity", "history"):
                     self.assertIn(f'id="{section}"', activities)
                 self.assertLess(activities.index('id="resume-thesis-scene"'), activities.index('id="resume-activity"'))
+                # Revisiting the thesis after music must select the original activity.
+                shortcuts = re.findall(r'<a href="#resume" data-activity="([^"]+)"><time datetime="([^"]+)"', activities)
+                self.assertEqual(shortcuts, [("thesis", "08:00"), ("music", "20:00"), ("thesis", "22:00")])
                 for context in ("friend", "work"):
                     self.assertIn(f'href="#assistant-{context}"', activities)
                 for year in (2031, 2036, 2051):
