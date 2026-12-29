@@ -1,5 +1,5 @@
 //! The links of the sign-in service with the screen, init and the settings service,
-//! and its restart. TEST only: the profile that makes accounts on a disposable TPM.
+//! and its restart. The orders of the runner and the reports to it are TEST only.
 //!
 //! AUTH gets entropy, three receive handles of its own and one send handle to each of
 //! the three. It never holds the right to open a session: only init does, and the
@@ -58,6 +58,7 @@ struct Link {
     held: [(u64, u64); 4],
     /// The handle of AUTH to the compositor.
     to_screen: u64,
+    #[cfg(feature = "test-window-session-sign-in")]
     /// The object of the endpoint on which the compositor gets the answers.
     answers: usize,
     /// The lock epoch in which the last session was opened.
@@ -66,14 +67,19 @@ struct Link {
     active: bool,
     /// Init asked for a LOCK that is not complete.
     lock_waits: bool,
+    #[cfg(feature = "test-window-session-sign-in")]
     /// The calls that asked to open a session.
     openings: u64,
+    #[cfg(feature = "test-window-session-sign-in")]
     /// The last printed page of the screen.
     page: u64,
+    #[cfg(feature = "test-window-session-sign-in")]
     /// The last printed report of AUTH.
     report: [u64; 7],
+    #[cfg(feature = "test-window-session-sign-in")]
     /// The most stack that AUTH used, in bytes.
     stack: u64,
+    #[cfg(feature = "test-window-session-sign-in")]
     /// The marks for calls of AUTH, and for those of others on an endpoint of it.
     marks: [u64; 2],
 }
@@ -83,14 +89,20 @@ static mut LINK: Link = Link {
     screen: 0,
     held: [(0, 0); 4],
     to_screen: 0,
+    #[cfg(feature = "test-window-session-sign-in")]
     answers: usize::MAX,
     opened: 0,
     active: false,
     lock_waits: false,
+    #[cfg(feature = "test-window-session-sign-in")]
     openings: 0,
+    #[cfg(feature = "test-window-session-sign-in")]
     page: u64::MAX,
+    #[cfg(feature = "test-window-session-sign-in")]
     report: [0; 7],
+    #[cfg(feature = "test-window-session-sign-in")]
     stack: 0,
+    #[cfg(feature = "test-window-session-sign-in")]
     marks: [0; 2],
 };
 fn linked() -> &'static mut Link {
@@ -136,15 +148,18 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// last part of a write. 5 ends the screen. The others stop the whole machine at once, for a
 /// power cut at that place: 6 as 3, 7 when `op` is the last operation that the TPM did for
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it.
+#[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
 struct Order {
     mark: [u8; 24],
     number: u64,
 }
+#[cfg(feature = "test-window-session-sign-in")]
 static mut ORDER: Order = Order {
     mark: *b"TEST:SIGN_IN:ORDER:HERE:",
     number: 0,
 };
+#[cfg(feature = "test-window-session-sign-in")]
 fn obey(s: &mut State) {
     // SAFETY: KERNEL held, IF=0. Volatile, because only the runner writes the number.
     let (mark, order) = unsafe {
@@ -204,6 +219,7 @@ fn obey(s: &mut State) {
 
 /// TEST: a message of AUTH or to it went through the kernel, or was refused. The mark must
 /// go with the copies of that message; see [`poll`].
+#[cfg(feature = "test-window-session-sign-in")]
 pub(in crate::m2::m3) fn passed(s: &State, slot: usize, handle: u64) {
     let pid = s.processes[slot].pid;
     if slot == AUTH_SLOT
@@ -225,8 +241,9 @@ pub(in crate::m2::m3) fn passed(s: &State, slot: usize, handle: u64) {
     }
 }
 
-/// The page numbers of `shell::Page`, for the runner, and what AUTH says of itself:
+/// TEST: the page numbers of `shell::Page`, for the runner, and what AUTH says of itself:
 /// counts and status codes, nothing of a message.
+#[cfg(feature = "test-window-session-sign-in")]
 pub(super) fn poll(s: &mut State) {
     // 1: at the end of a process, 2: after a message of AUTH or to it.
     let left = super::super::system::mark_left();
@@ -278,6 +295,7 @@ pub(super) fn poll(s: &mut State) {
 
 /// TEST: a lock exactly between the check of init and its call, at the second opening of
 /// each boot. The sign-in that began before it must then be refused.
+#[cfg(feature = "test-window-session-sign-in")]
 pub(in crate::m2::m3) fn lock_in_call(s: &mut State) {
     linked().openings += 1;
     if linked().openings == 2 {
@@ -295,7 +313,7 @@ pub(in crate::m2::m3) fn current(s: &State, epoch: u64) -> bool {
 /// alone does not show this refusal: AUTH also drops a sign-in from before a lock.
 pub(in crate::m2::m3) fn may_open(s: &State, epoch: u64) -> bool {
     let current = current(s, epoch);
-    if !current {
+    if !current && cfg!(feature = "test-window-session-sign-in") {
         serial::write(b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED\n");
     }
     current
@@ -311,7 +329,7 @@ pub(in crate::m2::m3) fn closed() {
 pub(in crate::m2::m3) fn lock_asked(code: i64) {
     if matches!(code, 0 | -8) {
         linked().lock_waits = code != 0;
-        if code == 0 {
+        if code == 0 && cfg!(feature = "test-window-session-sign-in") {
             serial::write(b"WINDOW:SIGN_IN:LOCKED\n");
         }
     }
@@ -445,7 +463,10 @@ fn connect_screen(s: &State, auth: u64, comp: u64) -> Result<(), Error> {
 /// AUTH can close its own handles; then this compositor finds no service.
 pub(super) fn link(s: &State, comp: u64, answers: u64) {
     let e = m4::engine();
-    linked().answers = e.endpoint_object(comp, answers).unwrap_or(usize::MAX);
+    #[cfg(feature = "test-window-session-sign-in")]
+    {
+        linked().answers = e.endpoint_object(comp, answers).unwrap_or(usize::MAX);
+    }
     let grant = e.derive(comp, answers, SEND | capability_core::TRANSFER);
     // 0 is no handle, so an AUTH that starts later finds no screen either.
     linked().comp = grant.unwrap_or(0);

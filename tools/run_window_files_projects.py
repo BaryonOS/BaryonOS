@@ -399,8 +399,8 @@ def expect(name: str, got, wanted) -> None:
 
 
 def together(*rows) -> None:
-    """Run every row, three at a time; the first that failed ends the test after the others."""
-    with ThreadPoolExecutor(3) as pool:
+    """Run every row, four at a time; the first that failed ends the test after the others."""
+    with ThreadPoolExecutor(4) as pool:
         for done in [pool.submit(row) for row in rows]:
             done.result()
 
@@ -559,9 +559,9 @@ def works(start, report: dict) -> None:
             image[damaged_copy + v.TRAILER:damaged_copy + v.SECTOR] = b"\xff" * (v.SECTOR - v.TRAILER)
             expect("disk after a lost change", files.stop() == image, True)
 
-    # The longest first.
+    # Start the two-boot time zone check before the short lost-change check.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys, lost_change, lambda: time_zone(start, saved))
+             searches, recovery, damaged_keys, lambda: time_zone(start, saved), lost_change)
 
 
 def language(start, image: bytes) -> None:

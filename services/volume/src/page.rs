@@ -752,6 +752,27 @@ pub fn record_at(document: u32) -> (u32, core::ops::Range<usize>) {
     (document / RECORDS_PER_PAGE, at..at + RECORD)
 }
 
+/// Count allocated blocks in the first `valid` bits of a verified free map page.
+/// The last page may describe fewer blocks than fit in the bitmap.
+pub fn allocated(page: &Block, valid: u32) -> Option<u32> {
+    const _: () = assert!(BLOCKS_PER_PAGE.is_multiple_of(64));
+    if valid > BLOCKS_PER_PAGE {
+        return None;
+    }
+    let (words, _) = page[HEAD..TAIL].as_chunks::<8>();
+    let (whole, remaining) = words.split_at((valid / 64) as usize);
+    let mut count: u32 = whole
+        .iter()
+        .map(|word| u64::from_le_bytes(*word).count_ones())
+        .sum();
+    let bits = valid % 64;
+    if bits != 0 {
+        let mask = (1u64 << bits) - 1;
+        count += (u64::from_le_bytes(remaining[0]) & mask).count_ones();
+    }
+    Some(count)
+}
+
 /// One bit per content block of a free map page: 1 is in use.
 pub fn in_use(page: &Block, block: u32) -> bool {
     let bit = block % BLOCKS_PER_PAGE;

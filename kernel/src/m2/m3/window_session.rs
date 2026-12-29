@@ -56,7 +56,7 @@ mod services;
 #[cfg(feature = "native-window-session-settings")]
 #[path = "window_settings.rs"]
 mod settings;
-#[cfg(feature = "test-window-session-sign-in")]
+#[cfg(feature = "native-sign-in")]
 #[path = "window_sign_in.rs"]
 pub(super) mod sign_in;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
@@ -231,6 +231,9 @@ const SPAWN_FRAME_MARGIN: usize = 64;
 
 #[derive(Clone, Copy)]
 struct Runtime {
+    /// Captured boot-role identity; group/service/app replacement never replaces INIT.
+    #[cfg(not(feature = "native-smp-m3"))]
+    init_pid: u64,
     generation: u64,
     surface_epoch: u64,
     input_epoch: u64,
@@ -306,6 +309,8 @@ struct Runtime {
     input_progress: [[u64; 2]; 2],
 }
 static mut RUNTIME: Runtime = Runtime {
+    #[cfg(not(feature = "native-smp-m3"))]
+    init_pid: 0,
     generation: 1,
     surface_epoch: SURFACE_EPOCH,
     input_epoch: INPUT_EPOCH,
@@ -400,10 +405,7 @@ const PLACE: u64 = 1000;
 fn place(s: &State, slot: usize, pid: u64, send: u64) {
     place_at(s, slot, PLACE, pid, send);
 }
-#[cfg(any(
-    feature = "test-window-session-projects",
-    feature = "test-window-session-sign-in"
-))]
+#[cfg(any(feature = "test-window-session-projects", feature = "native-sign-in"))]
 fn place_at(s: &State, slot: usize, at: u64, pid: u64, send: u64) {
     let changing = word(s, slot, at) | 1;
     put(s, slot, at, changing);
@@ -668,6 +670,23 @@ fn display_scale() -> u64 {
     kernel_core::display::display_scale(geometry.width, geometry.height, preferred)
 }
 
+/// Scheduling only: INIT validates the group and queues GO before publishing 440.
+/// No app READY is required for GO. Never inspect a dead or replaced INIT page.
+#[cfg(not(feature = "native-smp-m3"))]
+pub(super) fn initial_apps_ready(s: &State) -> bool {
+    let pid = runtime().init_pid;
+    if pid == 0 {
+        return true; // No window-session manifest is active.
+    }
+    let init = &s.processes[INIT];
+    init.pid == pid
+        && !matches!(init.status, Status::Dead | Status::Dying)
+        && word(s, INIT, 440) == 1
+}
+#[cfg(not(feature = "native-smp-m3"))]
+pub(super) fn initial_app_admitted(slot: usize, selected: u64, go: bool) -> bool {
+    !APPS.contains(&slot) || selected != 0 || go
+}
 pub(super) fn manifest(s: &mut State) {
     require(
         s.amount == MAX
@@ -678,6 +697,10 @@ pub(super) fn manifest(s: &mut State) {
         b"BOOT_PROCESSES",
     );
     let [init, app, calc] = [INIT, MATERIAL, CALC].map(|i| s.processes[i].pid);
+    #[cfg(not(feature = "native-smp-m3"))]
+    {
+        runtime().init_pid = init;
+    }
     let e = m4::engine();
     // Engine identities are monotonic. Register the whole boot manifest in
     // slot/PID order before any role-specific grants, including NET before
@@ -818,7 +841,7 @@ pub(super) fn manifest(s: &mut State) {
     if !installer::installing() {
         #[cfg(feature = "native-window-session-net")]
         net::start(s, net::EPOCH).unwrap();
-        #[cfg(feature = "test-window-session-sign-in")]
+        #[cfg(feature = "native-sign-in")]
         sign_in::manifest(s);
         services::manifest(s);
     }
@@ -975,7 +998,7 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
-        #[cfg(feature = "test-window-session-sign-in")]
+        #[cfg(feature = "native-sign-in")]
         sign_in::link(s, comp, answers);
         // The links took the engine themselves.
         m4::engine().close(comp, answers).unwrap();
@@ -1161,7 +1184,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
-    #[cfg(feature = "test-window-session-sign-in")]
+    #[cfg(feature = "native-sign-in")]
     sign_in::unlink(s);
     // The unlinks took the engine themselves: take it again.
     let e = m4::engine();
@@ -1344,11 +1367,8 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
-    // TEST: the sign-in service ends between the gates, or is replaced.
-    #[cfg(any(
-        feature = "test-window-session-key-gates",
-        feature = "test-window-session-sign-in"
-    ))]
+    // The sign-in service is replaced (window_services.rs), or ends between the gates (TEST).
+    #[cfg(any(feature = "test-window-session-key-gates", feature = "native-sign-in"))]
     if slot == AUTH_SLOT {
         return true;
     }
@@ -1664,7 +1684,7 @@ pub(super) fn poll(s: &mut State) {
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
             // Otherwise an update that nobody can sign in to is kept, without a way back.
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }

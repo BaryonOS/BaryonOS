@@ -666,6 +666,45 @@ fn text_kept_behind_search_ends_at_every_stricter_page() {
     }
 }
 
+#[test]
+fn first_sign_in_revokes_input_without_announcing_an_empty_clipboard() {
+    use nieuw_os_window_session::clipboard::Notice;
+    for page in [Page::Users, Page::Unlocking] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut queues = queues();
+        let mut broker = Broker::new();
+        scene.shell = nieuw_os_window_session::shell::Shell::new(true);
+        scene.shell.open(Page::Welcome);
+        assert_eq!(scene.shell.page(), Page::Welcome);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        let old = offer(&mut queues[0], 0, key(PhysicalKey::C), Operation::Copy, 1);
+        queues[1].push(Event::Key(key(PhysicalKey::N))).unwrap();
+        scene.shell.open(page);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        assert_eq!(broker.notice(), Notice::None, "{page:?}");
+        assert_eq!(drain(&mut queues[1], 10), [3]);
+        assert_eq!(
+            status(&mut broker, &queues[0], 0, 0, PIDS[0], old),
+            Status::Denied
+        );
+    }
+}
+
 /// Search already covers the apps, so the lock is no new cover for them.
 #[test]
 fn a_lock_from_another_cover_clears_copied_text() {

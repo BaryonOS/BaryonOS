@@ -197,14 +197,20 @@ def cancelled_sibling(runs, latest, number):
     sequence = latest.get("run_number")
     if not created or type(sequence) is not int or sequence < 1 or latest.get("event") != "pull_request":
         return None
-    when(created)
+    first = when(created)
     higher = (run for run in runs if run.get("path") == GATE_WORKFLOW
               and run.get("event") == "pull_request" and run.get("head_sha") == latest["head_sha"]
               and (run.get("head_repository") or {}).get("full_name") == latest["head_repository"]["full_name"]
               and any(item.get("number") == number for item in run.get("pull_requests") or [])
               and type(run.get("run_number")) is int and run["run_number"] > sequence)
     last = max(higher, key=lambda run: run["run_number"], default=None)
-    if (last and last.get("created_at") == created and last["id"] > latest["id"]
+    if not last or not last.get("created_at"):
+        return None
+    # GitHub records creation to the second. A consecutive pair can straddle
+    # that boundary, with the lower run already retried after the higher one.
+    adjacent = (last["run_number"] == sequence + 1 and latest.get("run_attempt", 0) > 1
+                and when(last["created_at"]) - first == timedelta(seconds=1))
+    if ((last["created_at"] == created or adjacent) and last["id"] > latest["id"]
             and last.get("status") == "completed" and last.get("conclusion") == "cancelled"
             and last.get("run_attempt") == 1):
         return last
@@ -685,7 +691,7 @@ def deferral_markers(get, repo):
 
 
 def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, lines,
-                         resume_only=False, record=None):
+                         resume_only=False, record=None, gaps=()):
     """Defer not-yet-started pull_request runs while merge-group jobs wait; resume them later.
 
     Stateless apart from the deferral records: every decision is re-read from GitHub. Resume
@@ -700,8 +706,16 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
                      f"{100 * MARKER_PAGES}, older ones wait for a later pass.")
     if resume_only and not markers:
         return
-    stats["wait"] = wait = queue_wait(get, repo, queue_runs(), now)
-    waiting = wait > PRIORITY_WAIT
+    candidates = queue_runs()
+    if gaps:
+        # A partial listing can prove pressure, never spare capacity. Check the
+        # exact live ref before counting waits. Missing rows cannot justify an
+        # early restart; the age limit still applies to recorded deferrals.
+        lines.append("The run listing stayed incomplete. Only verified waits and overdue resumes count.")
+        waiting = False  # process overdue records before any extra ref reads
+    else:
+        stats["wait"] = queue_wait(get, repo, candidates, now)
+        waiting = stats["wait"] > PRIORITY_WAIT
     pulls, heads, resumed = {}, {}, set()
 
     def at_head(number, sha, fresh=False):
@@ -752,8 +766,8 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             return settled("deferred run superseded or pull request closed")
         age = now - when(run["updated_at"])
         stats["max_age"] = max(stats["max_age"], age)
-        if waiting and age <= RESUME_AFTER:
-            stats["skipped"]["held while merge-group jobs wait"] += 1
+        if (waiting or gaps) and age <= RESUME_AFTER:
+            stats["skipped"]["held while merge-group jobs wait" if waiting else "queue listing incomplete"] += 1
             return False
         if (path, sha) in resumed:
             return settled("workflow already resumed for this head")
@@ -792,7 +806,22 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             # Housekeeping of this automation's own record, not a run mutation.
             post(f"/repos/{repo}/actions/caches/{cache_id}", "DELETE")
 
-    if resume_only or not waiting:
+    if resume_only:
+        return
+    if gaps:
+        live = {}
+
+        def confirmed(run):
+            branch, sha, _ = queue_identity(run, repo)
+            if branch not in live:
+                live[branch] = queue_ref_sha(get, repo, branch)
+            return live[branch] == sha
+
+        candidates = [run for run in candidates if confirmed(run)]
+        wait = queue_wait(get, repo, candidates, now)
+        stats["wait"] = wait
+        waiting = wait > PRIORITY_WAIT
+    if not waiting:
         return
     queued = listed_runs(get, repo, "event=pull_request&status=queued")
     for run in sorted(queued.values(), key=lambda run: (when(run["created_at"]), run["id"])):
@@ -801,6 +830,11 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             stats["skipped"]["not a queued first-attempt same-repository pull_request run"] += 1
             continue
         path, sha, numbers = identity
+        # These small decisions release other runs. Deferral would trigger
+        # additional merge-hold re-checks instead of freeing a build slot.
+        if path in {".github/workflows/pr-metadata.yml", ".github/workflows/merge-hold.yml"}:
+            stats["skipped"]["PR decision"] += 1
+            continue
         if stats["deferred"] + stats["resumed"] >= limit:
             raise QueueBudgetExhausted
         # Recheck everything immediately before the cancellation.
@@ -863,7 +897,7 @@ def priority_summary(stats, apply):
     minutes = lambda value: f"{value.total_seconds() / 60:.1f} min"
     wait = "not measured" if stats["wait"] is None else minutes(stats["wait"])
     skipped = ", ".join(f"{reason} {count}" for reason, count in sorted(stats["skipped"].items()))
-    return (f"Priority: longest merge-group job wait {wait} (defer above {minutes(PRIORITY_WAIT)}, "
+    return (f"Priority: observed merge-group job wait {wait} (defer above {minutes(PRIORITY_WAIT)}, "
             f"resume unconditionally after {minutes(RESUME_AFTER)}); "
             f"deferred {stats['deferred']}, resumed {stats['resumed']}"
             f"{'' if apply else ' (dry run, planned only)'}; "
@@ -958,17 +992,15 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
                     raise ValueError("the cancelled run changed identity or attempt")
                 if confirmed.get("status") == "completed":
                     lines[-1] = f"{where}: terminal conclusion {json.dumps(confirmed.get('conclusion'))}."
-        if gaps:
-            # The priority pass measures the queue wait over all runs, so it needs a complete listing.
-            lines.append("The run listing stayed incomplete: missed runs and the priority pass wait "
-                         "for the next CI activity.")
-        elif priority:
+        if gaps and not priority:
+            lines.append("The run listing stayed incomplete. Missed runs wait for the next CI activity.")
+        if priority:
             prioritise_pull_runs(get, post, repo,
-                                 (lambda: active_queue_runs(get, repo)) if scheduled
+                                 (lambda: active_queue_runs(get, repo, gaps)) if scheduled
                                  else (lambda: [run for run in runs if run["id"] not in cancelled]),
                                  now or datetime.now(timezone.utc), apply,
                                  QUEUE_CANCEL_LIMIT - cancellations, stats, priority_lines,
-                                 resume_only=scheduled, record=record)
+                                 resume_only=scheduled, record=record, gaps=gaps)
     except BudgetExhausted:
         lines.append("Cleanup budget reached; remaining candidates are deferred to the next CI activity.")
     lines = lines or ["Scheduled resume check of recorded deferrals." if scheduled else

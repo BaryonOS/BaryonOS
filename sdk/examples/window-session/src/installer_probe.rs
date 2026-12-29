@@ -30,7 +30,7 @@ const LONG_ENOUGH: u64 = 1600;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// Sectors of the medium that the loader put in memory.
-const COPY: u64 = 163_849;
+const COPY: u64 = install_plan::PIECES_SECTORS;
 /// In 100 Hz ticks, longer than init waits.
 const LIMIT: u64 = 1500;
 

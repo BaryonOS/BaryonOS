@@ -15,8 +15,8 @@ pub struct Drawn {
     /// Pixels of ink that are on no canvas. A frame in tiles draws a text again
     /// for each tile.
     pub lost: usize,
-    /// Where those pixels are, so that a second drawing on one canvas does not hide them.
-    off: Vec<(i32, i32)>,
+    /// Ink coordinates and whether a tile in this frame has covered each pixel.
+    pixels: Vec<(i32, i32, bool)>,
     /// WCAG contrast with the ground, at the worst pixel of the ink, times 100.
     pub contrast: u32,
 }
@@ -97,11 +97,35 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
     };
     // A frame in tiles draws each text once per tile: most tiles hold none of its ink.
     let same = |d: &Drawn| d.at == (x, y) && d.font == font && d.text == value;
-    let known = drawn.iter().position(same);
-    if known.is_some_and(|i| !canvas.rect.intersects(drawn[i].ink)) {
-        DRAWN.with(|d| *d.borrow_mut() = Some(drawn));
-        return;
+    if let Some(d) = drawn.iter_mut().find(|d| same(d)) {
+        if canvas.rect.intersects(d.ink) {
+            d.observe(canvas, color);
+        }
+    } else if let Some(mut d) = rasterize(x, y, value, font) {
+        d.observe(canvas, color);
+        drawn.push(d);
     }
+    DRAWN.with(|d| *d.borrow_mut() = Some(drawn));
+}
+
+impl Drawn {
+    fn observe(&mut self, canvas: &Canvas<'_>, color: u32) {
+        for (px, py, covered) in &mut self.pixels {
+            if let Some(ground) = canvas.at(*px, *py) {
+                if !*covered {
+                    *covered = true;
+                    self.lost -= 1;
+                }
+                // A redraw can change either colour even on an already covered pixel.
+                self.contrast = self.contrast.min(contrast(color, ground));
+            }
+        }
+    }
+}
+
+// Letter sets change only between frames. The ink for the same text, font and
+// origin is fixed within record(), even when the tiles and colours differ.
+fn rasterize(x: i32, y: i32, value: &str, font: Font) -> Option<Drawn> {
     let edge = font.height();
     let area = Rect::new(
         x - edge as i32,
@@ -115,42 +139,48 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
         c.text(x, y, value, font, 255);
     }
     let (mut left, mut top, mut right, mut bottom) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-    let (mut off, mut worst) = (Vec::new(), u32::MAX);
+    let mut pixels = Vec::new();
     for (i, _) in mask.iter().enumerate().filter(|(_, m)| **m & 255 > 127) {
         let px = area.x + (i as u32 % area.width) as i32;
         let py = area.y + (i as u32 / area.width) as i32;
         (left, top) = (left.min(px), top.min(py));
         (right, bottom) = (right.max(px + 1), bottom.max(py + 1));
-        match canvas.at(px, py) {
-            Some(ground) => worst = worst.min(contrast(color, ground)),
-            None => off.push((px, py)),
-        }
+        pixels.push((px, py, false));
     }
-    if left < right {
-        let ink = Rect::new(left, top, (right - left) as u32, (bottom - top) as u32);
-        if let Some(d) = known.map(|i| &mut drawn[i]) {
-            d.off.retain(|&(px, py)| canvas.at(px, py).is_none());
-            d.lost = d.off.len();
-            d.contrast = d.contrast.min(worst);
-        } else {
-            drawn.push(Drawn {
-                text: value.into(),
-                at: (x, y),
-                font,
-                ink,
-                lost: off.len(),
-                off,
-                contrast: worst,
-            });
-        }
-    }
-    DRAWN.with(|d| *d.borrow_mut() = Some(drawn));
+    (left < right).then(|| Drawn {
+        text: value.into(),
+        at: (x, y),
+        font,
+        ink: Rect::new(left, top, (right - left) as u32, (bottom - top) as u32),
+        lost: pixels.len(),
+        pixels,
+        contrast: u32::MAX,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Size, Weight};
+
+    #[test]
+    fn a_redraw_checks_the_new_colours_without_counting_ink_twice() {
+        let font = Font::new(Size::Body, Weight::Regular, false);
+        let palette = crate::theme::OrbitalTheme::Contrast.palette();
+        for ground in [palette.text, palette.background] {
+            let drawn = record(|| {
+                let mut pixels = vec![palette.background; 64 * 32];
+                let mut canvas = Canvas::new(Rect::new(0, 0, 64, 32), &mut pixels).unwrap();
+                canvas.text(4, 4, "MMM", font, palette.text);
+                canvas.clear(ground);
+                canvas.text(4, 4, "MMM", font, ground);
+            });
+            assert_eq!(drawn.len(), 1);
+            assert_eq!(drawn[0].lost, 0);
+            assert_eq!(drawn[0].contrast, 100);
+            assert_eq!(faults(&drawn).len(), 1);
+        }
+    }
 
     #[test]
     fn a_cut_text_stays_cut_when_it_is_drawn_again_and_whole_in_tiles() {
