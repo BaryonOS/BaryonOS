@@ -805,6 +805,41 @@ fn search_opens_the_window_overview_without_switching_or_crossing_a_cover() {
 }
 
 #[test]
+fn overview_cancel_preserves_desktop_restore_and_selection_consumes_it() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+
+    for size @ (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let mut desktop = press(D);
+        desktop.modifiers.left_super = true;
+        assert!(scene.shell.key(desktop, w, h, s).changed);
+        for key in [Escape, Enter] {
+            assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_some());
+            choose_search_action(
+                &mut scene,
+                size,
+                &[W, I, N, D, O, W, S],
+                false,
+                UI.show_windows,
+                Command::Windows,
+            );
+            scene.show_windows(&mut damage);
+            assert!(scene.switcher_is_open());
+            assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+            assert!(!scene.visible(0) && !scene.visible(1));
+            assert!(scene.switcher_key(press(key), &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+        }
+        assert!(scene.visible(scene.focused));
+        assert!(!scene.visible(1 - scene.focused));
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+    }
+}
+
+#[test]
 fn search_opens_notifications_only_from_the_desktop() {
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::shell::Command;
