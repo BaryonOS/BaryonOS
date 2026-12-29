@@ -40,6 +40,45 @@ pub fn gop_mode_rank(
     mode_rank(preferences, width, height)
 }
 
+/// Maximum number of firmware mode numbers considered during preparation.
+pub const MAX_GOP_MODES: u32 = u128::BITS;
+
+/// Query each mode once using [`gop_mode_rank`] and a supported profile.
+/// Try rank zero immediately. A false result means SetMode rejected the
+/// mode as unsupported. Errors abort selection, including device failures.
+pub fn activate_gop_mode<E>(
+    count: u32,
+    mut query: impl FnMut(u32) -> Result<Option<usize>, E>,
+    mut set: impl FnMut(u32) -> Result<bool, E>,
+) -> Result<Option<(usize, u32)>, E> {
+    if count > MAX_GOP_MODES {
+        return Ok(None);
+    }
+    // One bit per mode number. Keep firmware order within each fallback rank.
+    let mut pending = [0u128; PRODUCT_MODES.len()];
+    for number in 0..count {
+        if let Some(rank) = query(number)? {
+            if rank == 0 {
+                if set(number)? {
+                    return Ok(Some((rank, number)));
+                }
+            } else if let Some(mask) = pending.get_mut(rank) {
+                *mask |= 1u128 << number;
+            }
+        }
+    }
+    for (rank, mut mask) in pending.into_iter().enumerate() {
+        while mask != 0 {
+            let number = mask.trailing_zeros();
+            if set(number)? {
+                return Ok(Some((rank, number)));
+            }
+            mask &= mask - 1;
+        }
+    }
+    Ok(None)
+}
+
 /// SetMode must activate the queried resolution, even when the profile allows
 /// several sizes. The active stride is checked separately by FramebufferInfo.
 pub fn matches_selected_mode(
