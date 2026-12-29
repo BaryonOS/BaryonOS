@@ -71,10 +71,10 @@ class WindowKeygatesEvidence(TestCase):
                                                          "--vga-rom", str(self.rom)]))
             stack.enter_context(redirect_stdout(io.StringIO()))
             if before:
-                with self.assertRaises((ValueError, OSError, KeyError)):
+                with self.assertRaises(ValueError) as refused:
                     gates.main()
                 mocked.assert_not_called()
-                return None
+                return refused.exception
             status = gates.main()
             mocked.assert_called_once()
         report = json.loads((self.build / f"{gates.FEATURE}-report.json").read_text())
@@ -117,7 +117,28 @@ class WindowKeygatesEvidence(TestCase):
         for name in ("esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI", "build-manifest.json"):
             for action in ("mutate", "missing", "symlink"):
                 with self.subTest(name=name, action=action):
-                    self.run_main(before=lambda directory: self.damage(directory, name, action))
+                    def damage_selected(directory):
+                        self.damage(directory, name, action)
+                        selected = directory / name
+                        if action == "symlink":
+                            self.assertTrue(selected.is_symlink())
+                        elif action == "missing":
+                            self.assertFalse(selected.exists())
+                        else:
+                            self.assertTrue(selected.read_bytes().endswith(b" "))
+                    refused = self.run_main(before=damage_selected)
+                    if name == "build-manifest.json":
+                        expected = {
+                            "mutate": "staged build manifest changed before launch",
+                            "missing": "Missing/nonregular FPU artifact",
+                            "symlink": "Symlink in FPU artifact path",
+                        }[action]
+                    elif action == "mutate":
+                        expected = f"ESP {name.removeprefix('esp/')} differs from the inspected build manifest"
+                    else:
+                        expected = ("Linked or special ESP entry" if action == "symlink"
+                                    else "ESP must contain exactly the inspected loader and kernel")
+                    self.assertEqual(str(refused), expected)
 
     def test_original_locked_wait_failure_survives_with_or_without_artifact_failure(self):
         failure = b"WINDOW:FAIL:GATES_STUCK:RUN:00000000000000000023:LOCKED:WAIT:COMP_BOOTSTRAP"
