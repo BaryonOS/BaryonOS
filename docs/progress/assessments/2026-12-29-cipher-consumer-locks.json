@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "bddf401ab35f1f95a3056513cbee98a870e49cd3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dep2126-lock-repair",
+  "task": "Complete the existing cipher 0.5.3 update across independent keyring consumers",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The existing update changed the exact keyring dependency and root lock to cipher 0.5.3 while seven standalone consumer locks retained 0.5.2, causing locked SDK checks to stop before compilation. Only those seven cipher version/checksum entries and the exact pin-contract expectations are updated; all other package entries, runtime code, features and security assertions remain unchanged. The contract test now covers root and all seven consumer locks. The downloaded archive matches the proposed root-lock checksum; existing no_std features, MIT/Apache licensing and absence of a build script were checked. Seven offline locked metadata checks, five contract tests, 610 Rust tests across keyring/SDK/client, targeted Clippy and the bare keyring check pass. The initial bare invocation omitted the existing mandatory software-backend flags and was correctly refused; only that step was repeated with the approved flags, preserving the refusal log. No cryptographic construction or algorithm is changed. Hosted checks/review and native acceptance remain pending; host correctness and compilation do not establish cryptographic security or hardware acceptance."
+}
