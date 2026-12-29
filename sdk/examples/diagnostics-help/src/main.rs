@@ -217,7 +217,7 @@ pub extern "C" fn help_main() -> ! {
             let offer = match input.peek_with_focus() {
                 Ok((Peek::Empty, focus)) => {
                     if let Some(focused) = focus {
-                        app.set_visual_focus(focused).unwrap_or_else(|_| fail(32));
+                        app.set_visual_focus(focused).unwrap_or_else(|_| fail(33));
                     }
                     input_empty = true;
                     break;

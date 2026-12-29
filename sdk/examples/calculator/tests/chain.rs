@@ -587,7 +587,20 @@ fn app_with_input<I: Transport>(
     App::new(input, surface, geometry, scale).unwrap()
 }
 fn finish(a: &mut App<impl Transport, Port>) {
-    for _ in 0..geometry().tiles() + 1 {
+    let viewport = a.viewport();
+    let frame = Geometry {
+        width: viewport.width(),
+        height: viewport.height(),
+        assigned: Rectangle {
+            x: 0,
+            y: 0,
+            width: viewport.width().try_into().unwrap(),
+            height: viewport.height().try_into().unwrap(),
+        },
+        epoch: SE,
+    };
+    // A turn paints up to eight tiles. Allow a final turn for input acknowledgement.
+    for _ in 0..frame.tiles().div_ceil(8) + 1 {
         a.step().unwrap();
         if a.evidence().ready {
             return;
@@ -2193,6 +2206,17 @@ fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
     step(scale, 100);
     step(scale, 200);
     assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
+}
+
+#[test]
+fn finish_presents_a_frame_larger_than_the_default_window() {
+    let mut g = geometry();
+    g.width = 960;
+    g.assigned.width = 928;
+    let h = Host::with_geometry(g);
+    let mut a = app(&h, 1);
+    finish(&mut a);
+    assert_eq!(a.surface_counts().committed_tiles, g.tiles());
 }
 
 fn wide_calculator() -> (Rc<RefCell<Host>>, App<Port, Port>) {
