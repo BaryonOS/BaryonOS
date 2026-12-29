@@ -618,14 +618,19 @@ def observe_usb_restart(observe):
     observe("presentation retirement", lambda raw: numbers(raw, "WINDOW:PRESENTATION_RETIRED") == [1])
     observe("restart generation", lambda raw: numbers(raw, "WINDOW:RESTART_GENERATION") == [2])
 
-    def twice_absent(raw):
-        return raw.split(b"\n")[:-1].count(b"PS2:ABSENT") == 2
+    def absent_in_both_generations(raw):
+        if numbers(raw, "WINDOW:RESTART_GENERATION") != [2]:
+            return False
+        records = raw.split(b"\n")[:-1]
+        restart = records.index(b"WINDOW:RESTART_GENERATION:00000000000000000002")
+        # Quiet PS/2 retries may add valid absence records in either generation.
+        return b"PS2:ABSENT" in records[:restart] and b"PS2:ABSENT" in records[restart + 1:]
 
-    observe("second PS/2 absence", twice_absent)
+    observe("second PS/2 absence", absent_in_both_generations)
 
     def restarted(raw):
         frames = snapshots(raw, "COMPOSITOR")
-        return frames and frames[-1]["GENERATION"] == 2 and twice_absent(raw)
+        return frames and frames[-1]["GENERATION"] == 2 and absent_in_both_generations(raw)
 
     observe("new compositor", restarted)
 
