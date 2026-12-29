@@ -399,8 +399,8 @@ def expect(name: str, got, wanted) -> None:
 
 
 def together(*rows) -> None:
-    """Run every row, three at a time; the first that failed ends the test after the others."""
-    with ThreadPoolExecutor(3) as pool:
+    """Run every row, four at a time; the first that failed ends the test after the others."""
+    with ThreadPoolExecutor(4) as pool:
         for done in [pool.submit(row) for row in rows]:
             done.result()
 
