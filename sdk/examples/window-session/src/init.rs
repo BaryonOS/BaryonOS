@@ -261,7 +261,7 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
     let mut boot = read();
     #[cfg(feature = "project-keys")]
-    let mut projects = projects::Projects::start();
+    let mut projects: Option<projects::Projects> = None;
     #[cfg(feature = "installer-test")]
     let mut install = installer_test::Test::default();
     #[cfg(feature = "document-apps")]
@@ -375,7 +375,7 @@ fn run() -> ! {
                 continue;
             }
             #[cfg(feature = "project-keys")]
-            if projects.take(&m) {
+            if projects.as_mut().is_some_and(|p| p.take(&m)) {
                 continue;
             }
             let index = boot.pids[..boot.app_count + 3]
@@ -573,7 +573,11 @@ fn run() -> ! {
                     documents.rebind(store(link, now.epoch()));
                 }
             }
-            documents.end_rights(gone, tick());
+            // The first link can already have handles while the volume is
+            // mounting. Even an early app exit must not start an exchange yet.
+            if now.there.is_some() {
+                documents.end_rights(gone, tick());
+            }
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
                 documents.pass_on(gone, |place, bytes| {
@@ -606,8 +610,7 @@ fn run() -> ! {
             support::put(736, ending + tick() - before);
             support::put(728, if closed { 1 } else { 2 });
         }
-        // The start waits for the display group only. An app that is not ready yet
-        // finds [2] in its queue when it is.
+        // Apps that are not ready yet will find [2] in their queues.
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
         if !running && !recovering && mask & group == group {
             for app in &boot.apps[..boot.app_count] {
@@ -615,6 +618,17 @@ fn run() -> ! {
             }
             running = true;
             support::put(440, 1);
+        }
+        // Restoring project keys needs the volume. Starting the desktop does not.
+        #[cfg(feature = "project-keys")]
+        if running && !recovering && !stopping && projects.is_none() {
+            #[cfg(feature = "document-apps")]
+            let ready = storage.there.is_some();
+            #[cfg(not(feature = "document-apps"))]
+            let ready = true;
+            if ready {
+                projects = Some(projects::Projects::start());
+            }
         }
         if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
@@ -858,7 +872,8 @@ fn run() -> ! {
                         fail(6)
                     }
                     #[cfg(feature = "document-apps")]
-                    if let Some(documents) = &mut documents {
+                    if let Some(documents) = documents.as_mut().filter(|_| storage.there.is_some())
+                    {
                         documents.close();
                     }
                     lock_before_exit();

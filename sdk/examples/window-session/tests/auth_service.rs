@@ -90,6 +90,8 @@ struct World {
     damaged: [bool; 2],
     /// The disk does not answer, or only with a failure.
     silent: bool,
+    /// A genuine initial storage publication is still pending until this tick.
+    pending_until: u64,
     /// The first answer after a silence: what the disk had when that began.
     late: Option<Stored>,
     failing: bool,
@@ -165,6 +167,9 @@ impl Records for Disk {
         }
         if world.failing {
             return Some(Err(StoreError::Failed));
+        }
+        if world.now < world.pending_until {
+            return Some(Err(StoreError::Pending));
         }
         let disk = world.late.take().unwrap_or_else(|| world.disk.clone());
         for (i, place) in places.iter_mut().enumerate() {
@@ -483,6 +488,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         disk: [None, None],
         damaged: [false; 2],
         silent: false,
+        pending_until: 0,
         late: None,
         failing: false,
         write: Write::Normal,
@@ -1904,4 +1910,117 @@ fn no_order_of_events_opens_without_the_right_secret_or_loses_the_account() {
     }
     // The walk reaches what it is about.
     assert!(accounts > 50 && sessions > 50);
+}
+
+#[test]
+fn initial_pending_outlives_one_reply_budget_without_another_list() {
+    for branch in [Branch::Closed, Branch::Open] {
+        let mut computer = new(Model::default());
+        let until = computer.world.borrow().now + 3 * nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS;
+        {
+            let mut world = computer.world.borrow_mut();
+            world.pending_until = until;
+            world.branch = Some(branch);
+        }
+        let id = computer.next_id();
+        assert_eq!(
+            computer.ask(wire::request(wire::LIST, id, &[0; 8])).status,
+            wire::BUSY
+        );
+        let before = computer.world.borrow().now;
+        computer.turns(until - before - HZ);
+        assert_eq!(computer.enrol().status, wire::BUSY);
+        assert_eq!(computer.world.borrow().writes, 0);
+        computer.turns(2 * HZ);
+        // No further LIST: normal readiness completed the original initial read.
+        let answer = computer.enrol();
+        if branch == Branch::Closed {
+            assert_eq!(answer.status, wire::GRANTED);
+        } else {
+            assert_eq!(
+                (answer.status, answer.extra),
+                (wire::UNAVAILABLE, vec![wire::TRIAL_START])
+            );
+        }
+        assert_eq!(computer.world.borrow().writes, 0);
+    }
+}
+
+#[test]
+fn an_existing_account_wins_when_initial_publication_finishes() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.restart();
+    let until = computer.world.borrow().now + 5 * HZ;
+    computer.world.borrow_mut().pending_until = until;
+    let id = computer.next_id();
+    assert_eq!(
+        computer.ask(wire::request(wire::LIST, id, &[0; 8])).status,
+        wire::BUSY
+    );
+    computer.turns(7 * HZ);
+    // No LIST since publication: the existing account is already registered.
+    assert_ne!(computer.enrol().status, wire::GRANTED);
+    computer.sign_in(account, Method::Password, PASSWORD);
+    assert_eq!(computer.world.borrow().writes, 1);
+}
+
+#[test]
+fn an_initial_transport_timeout_is_retried_without_another_list() {
+    let mut computer = new(Model::default());
+    let before = computer.world.borrow().now;
+    computer.world.borrow_mut().silent = true;
+    let id = computer.next_id();
+    assert_eq!(
+        computer.ask(wire::request(wire::LIST, id, &[0; 8])).status,
+        wire::BUSY
+    );
+    assert!(computer.world.borrow().now >= before + nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS);
+    computer.world.borrow_mut().silent = false;
+    computer.turns(2 * HZ);
+    assert_eq!(computer.enrol().status, wire::GRANTED);
+}
+
+#[test]
+fn definitive_initial_read_faults_are_not_automatically_reclassified_as_empty() {
+    for fault in 0..3 {
+        let mut computer = new(Model::default());
+        {
+            let mut world = computer.world.borrow_mut();
+            world.failing = fault == 0;
+            if fault != 0 {
+                world.disk[0] = Some((1, vec![1, 2, 3]));
+                world.damaged[0] = fault == 1;
+            }
+        }
+        assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+        {
+            let mut world = computer.world.borrow_mut();
+            world.failing = false;
+            world.damaged = [false; 2];
+            world.disk = [None, None];
+        }
+        computer.turns(3 * HZ);
+        assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+        assert_eq!(computer.world.borrow().writes, 0);
+    }
+}
+
+#[test]
+fn lock_during_initial_pending_never_creates_or_opens_an_account() {
+    let mut computer = new(Model::default());
+    let until = computer.world.borrow().now + 5 * HZ;
+    computer.world.borrow_mut().pending_until = until;
+    let id = computer.next_id();
+    assert_eq!(
+        computer.ask(wire::request(wire::LIST, id, &[0; 8])).status,
+        wire::BUSY
+    );
+    assert_eq!(computer.ask(lock()).status, wire::GRANTED);
+    assert_eq!(computer.enrol().status, wire::BUSY);
+    computer.turns(7 * HZ);
+    let world = computer.world.borrow();
+    assert!(world.opened.is_empty());
+    assert_eq!(world.writes, 0);
+    assert!(world.disk.iter().all(Option::is_none));
 }

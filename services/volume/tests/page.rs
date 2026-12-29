@@ -261,6 +261,146 @@ fn a_map_block_and_the_free_map_name_only_blocks_of_the_volume() {
     assert_eq!(free, [0; CHUNK]);
 }
 
+struct Batches {
+    memory: Memory,
+    maximum: usize,
+    error: Option<Status>,
+    calls: Vec<(u64, usize)>,
+}
+
+impl Disk for Batches {
+    fn read_batch_max(&self) -> usize {
+        self.maximum
+    }
+    fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+        self.memory.read(sector, out)
+    }
+    fn read_run(&mut self, first: u64, out: &mut [u8]) -> Result<(), Status> {
+        self.calls.push((first, out.len()));
+        if out.len() == 2 * CHUNK {
+            if let Some(error) = self.error {
+                // A failed combined read may already have modified its output.
+                out.fill(0xff);
+                return Err(error);
+            }
+        }
+        self.memory.read_run(first, out)
+    }
+    fn write(&mut self, sector: u64, out: &[u8; SECTOR]) -> Result<(), Status> {
+        self.memory.write(sector, out)
+    }
+    fn flush(&mut self) -> Result<(), Status> {
+        self.memory.flush()
+    }
+}
+
+#[test]
+fn paired_reads_preserve_both_places_and_recovery_decisions() {
+    let layout = Layout::of(131_072).unwrap();
+    for second in [false, true] {
+        for (current, other) in [
+            (5, 4),
+            (0, 4),
+            (5, 0),
+            (3, 4),
+            (5, 7),
+            (0, 0),
+            (UNREADABLE, 4),
+            (5, UNREADABLE),
+        ] {
+            let mut root = Root {
+                volume: VOLUME,
+                ..Root::EMPTY
+            };
+            root.places[0] = u8::from(second);
+            let mut bytes = vec![0; layout.sector(1, false) as usize * SECTOR];
+            let mut unreadable = None;
+            for (place, generation) in [(second, current), (!second, other)] {
+                if generation == UNREADABLE {
+                    unreadable = Some(layout.sector(0, place) + 7);
+                } else if generation != 0 {
+                    let mut page = [0; CHUNK];
+                    seal(&mut page, Kind::Records, 0, generation, &VOLUME);
+                    let at = layout.sector(0, place) as usize * SECTOR;
+                    bytes[at..at + CHUNK].copy_from_slice(&page);
+                }
+            }
+            let mut baseline = None;
+            for (maximum, error) in [
+                (CHUNK, None),
+                (2 * CHUNK, None),
+                (2 * CHUNK, Some(Status::Io)),
+            ] {
+                let mut disk = Batches {
+                    memory: Memory(bytes.clone(), unreadable),
+                    maximum,
+                    error,
+                    calls: Vec::new(),
+                };
+                let (mut page, mut spare) = ([0; CHUNK], [0; CHUNK]);
+                // The borrowed adapter must forward the negotiated read size.
+                let result = load(&mut &mut disk, &layout, &root, 6, 0, &mut page, &mut spare);
+                let outcome = (result, page, spare);
+                if let Some(expected) = &baseline {
+                    assert_eq!(&outcome, expected);
+                } else {
+                    baseline = Some(outcome);
+                }
+                let individual = [
+                    (layout.sector(0, second), CHUNK),
+                    (layout.sector(0, !second), CHUNK),
+                ];
+                let mut expected = Vec::new();
+                if maximum == 2 * CHUNK {
+                    expected.push((layout.sector(0, false), 2 * CHUNK));
+                }
+                if maximum == CHUNK || error.is_some() || unreadable.is_some() {
+                    for (sector, length) in individual {
+                        expected.push((sector, length));
+                        if unreadable == Some(sector + 7) {
+                            expected.push((sector, length));
+                        }
+                    }
+                }
+                assert_eq!(disk.calls, expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn combined_read_errors_other_than_io_are_terminal() {
+    let layout = Layout::of(131_072).unwrap();
+    let root = Root {
+        volume: VOLUME,
+        ..Root::EMPTY
+    };
+    for error in [
+        Status::Access,
+        Status::Range,
+        Status::Invalid,
+        Status::Stale,
+        Status::Timeout,
+        Status::Protocol,
+        Status::Quarantined,
+    ] {
+        let mut disk = Batches {
+            memory: Memory(Vec::new(), None),
+            maximum: 2 * CHUNK,
+            error: Some(error),
+            calls: Vec::new(),
+        };
+        let (mut page, mut spare) = ([9; CHUNK], [8; CHUNK]);
+        assert_eq!(
+            load(&mut disk, &layout, &root, 6, 0, &mut page, &mut spare),
+            Err(error)
+        );
+        assert_eq!(disk.calls, [(layout.sector(0, false), 2 * CHUNK)]);
+        assert_eq!(page, [9; CHUNK]);
+        assert_eq!(spare, [8; CHUNK]);
+    }
+}
+
 #[test]
 fn allocated_counts_only_the_valid_bits_of_a_free_map_page() {
     let mut page = [0; CHUNK];

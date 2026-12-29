@@ -346,6 +346,12 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             self.controller.presented_generation() == Some(evidence.presented_generation);
         evidence
     }
+    /// Diagnostic only. The current frame is complete and the catalogue has loaded.
+    pub fn ready_with_list(&self) -> bool {
+        let view = self.controller.view();
+        // evidence() already rejects dirty and superseded generations.
+        view.list_loaded && self.evidence().ready
+    }
     pub fn observation(&self) -> Observation {
         let view = self.controller.view();
         let draft = self.controller.document().draft();

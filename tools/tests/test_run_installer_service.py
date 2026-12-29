@@ -432,6 +432,23 @@ class InstalledDisk(unittest.TestCase):
                         start.assert_called_once()
                 self.assertEqual(path.read_bytes(), bytes(len(content)) if empty else content)
 
+    @staticmethod
+    def desktop_trace(*events, started=1):
+        return b"\r\n".join((b"BOOT:EBS_OK", b"KERNEL:ENTRY", b"BOOTINFO:OK", *events,
+                             b"WINDOW:MANIFEST:PASS", b"WINDOW:INIT:SNAPSHOT:BEGIN",
+                             b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:INIT_STARTED:%020d" % started,
+                             b"WINDOW:STORAGE_STATE:%020d" % 2,
+                             b"WINDOW:INIT:SNAPSHOT:END", b"WINDOW:SETTINGS:SERVED:%020d" % 1, b""))
+
+    def test_settings_and_full_mask_can_precede_application_start(self):
+        waiting = self.desktop_trace(started=0)
+        self.assertFalse(runner.desktop(waiting))
+        ready = self.desktop_trace()
+        self.assertTrue(runner.desktop(ready))
+        self.assertFalse(runner.desktop(ready + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"))
+        self.assertFalse(runner.desktop(ready.split(b"WINDOW:SETTINGS:")[0]))
+        self.assertFalse(runner.desktop(ready + b"INSTALLER:START\n"))
+
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
@@ -439,7 +456,7 @@ class InstalledDisk(unittest.TestCase):
 
         installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
         self.assertTrue(accepts(installed, captured))
-        boot = b"\n".join((installed, captured, b"WINDOW:MANIFEST:PASS", *runner.DESKTOP))
+        boot = self.desktop_trace(installed, captured)
         self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
         self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, nvme=True)[0])
         self.assertFalse(accepts(captured))
@@ -451,7 +468,7 @@ class InstalledDisk(unittest.TestCase):
         erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"
 
         def accepts(*events, erase=True):
-            serial = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS", *runner.DESKTOP))
+            serial = self.desktop_trace(*events)
             return runner.started(None, serial, {"actions": [{}]}, erase=erase)[0]
 
         self.assertTrue(accepts(erased, captured))
