@@ -2037,6 +2037,7 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
     hidden = ui.view();
     hidden.objects = &stale;
     check(hidden, None);
+    let stale_revision = revision_tile(hidden);
     hidden = ui.view();
     hidden.list_loaded = false;
     check(hidden, None);
@@ -2051,6 +2052,7 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         tile
     }
     let empty = revision_tile(hidden);
+    assert_eq!(stale_revision, empty);
     assert_ne!(revision_tile(ui.view()), empty);
     host.borrow_mut().disk.fail_reads = true;
     assert!(ui.open(1).is_err());

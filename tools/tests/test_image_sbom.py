@@ -414,6 +414,98 @@ class ImageSbomTests(unittest.TestCase):
     def test_every_service_package_is_one_the_notice_check_scans(self):
         self.assertLessEqual(set(image_sbom.SERVICE_PACKAGES.values()), set(crate_notices.service_packages()))
 
+    def account_fixture(self):
+        import run_installer_service as service
+
+        patch = unittest.mock.patch.object
+        m = service.medium
+        for module, attribute, value in ((m, "BUILD", self.dir), (m, "OUT", self.dir),
+                                         (service.rpb, "OUT", self.dir)):
+            self.enterContext(patch(module, attribute, value))
+        self.enterContext(patch(image_sbom, "source_hash", return_value=SOURCE))
+        self.enterContext(patch(image_sbom, "third_party", return_value=[]))
+        self.enterContext(patch(service.install_disk, "check_medium"))
+        check = self.enterContext(patch(service, "check_account_inputs"))
+        (self.dir / "medium.img").write_bytes(b"synthetic medium")
+        (self.dir / "build.json").write_text(json.dumps(dict(
+            source_sha256=SOURCE, kernel_feature=service.FEATURE, release_feature=m.RELEASE_FEATURE)))
+        self.esp.rename(self.dir / "esp-installer")
+        (self.dir / "logs").mkdir()
+        for role, name, feature in [("installer", "s2", service.FEATURE), ("release", "i2", m.RELEASE_FEATURE)]:
+            data = role.encode()
+            (self.dir / (name + ".elf")).write_bytes(data)
+            manifest = dict(self.manifest, profile="signed-" + role, loader_feature="signed-desktop-test",
+                            kernel_feature=feature, kernel={"sha256": hashlib.sha256(data).hexdigest()})
+            (self.dir / "logs" / f"build-signed-{role}-manifest.json").write_text(json.dumps(manifest))
+        (self.dir / "a2.elf").write_bytes(b"release")
+        for name in ("s2", "i2", "a2"):
+            (self.dir / f"{name}.bin").write_bytes(b"role")
+        return check
+
+    def test_account_inventory_binds_three_roles_and_the_medium(self):
+        check = self.account_fixture()
+        report = image_sbom.account_medium()
+        check.assert_called_once_with(self.dir / "medium.img", product=unittest.mock.ANY)
+        self.assertEqual(report["medium_sha256"], hashlib.sha256(b"synthetic medium").hexdigest())
+        self.assertEqual(set(report["images"]), {"installer", "release", "recovery"})
+        for role, doc in report["images"].items():
+            kernel, = [c for c in doc["components"] if c["bom-ref"] == "esp:kernel.elf"]
+            data = b"installer" if role == "installer" else b"release"
+            self.assertEqual(kernel["hashes"][0]["content"], hashlib.sha256(data).hexdigest())
+
+    def test_account_rejects_a_different_recovery_without_stale_output(self):
+        self.account_fixture()
+        (self.dir / "a2.elf").write_bytes(b"installer")
+        out = self.dir / "old.json"
+        out.write_text("stale")
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
+        self.assertIn("kernel SHA-256", errors.getvalue())
+        self.assertFalse(out.exists())
+
+    def test_account_rejects_non_object_build_metadata_without_stale_output(self):
+        self.account_fixture()
+        (self.dir / "build.json").write_text("[]")
+        out = self.dir / "old.json"
+        out.write_text("stale")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
+        self.assertFalse(out.exists())
+
+    def test_account_inventory_does_not_mask_internal_build_errors(self):
+        import run_installer_service as service
+
+        self.account_fixture()
+        with unittest.mock.patch.object(service.medium, "require_build", side_effect=AttributeError("internal")):
+            with self.assertRaisesRegex(AttributeError, "internal"):
+                image_sbom.account_medium()
+
+    def test_account_inventory_uses_only_the_checked_payloads(self):
+        check = self.account_fixture()
+
+        def replace(path, **kwargs):
+            (self.dir / "i2.elf").write_bytes(b"later build")
+            (self.dir / "esp-installer/EFI/BOOT/BOOTX64.EFI").write_bytes(b"later loader")
+
+        check.side_effect = replace
+        images = image_sbom.account_medium()["images"]
+        self.assertEqual(images["release"], images["recovery"])
+
+    def test_account_requires_the_signed_loader_in_every_manifest(self):
+        self.account_fixture()
+        path = self.dir / "logs/build-signed-release-manifest.json"
+        doc = json.loads(path.read_text())
+        doc["loader_feature"] = "desktop-mode"
+        path.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "unexpected release"):
+            image_sbom.account_medium()
+
+    def test_account_rejects_medium_change_during_inventory(self):
+        check = self.account_fixture()
+        check.side_effect = lambda path, **kwargs: path.write_bytes(b"changed")
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "medium changed"):
+            image_sbom.account_medium()
+
 
 class BindingTests(unittest.TestCase):
     """bound_commit on a throwaway git repository: dirty trees and source drift fail."""
