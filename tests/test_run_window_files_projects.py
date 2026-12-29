@@ -92,15 +92,17 @@ class WaitTests(unittest.TestCase):
                 value for _ in range(10) if (value := check()))
         # A partial repaint and a single wrong sample must not become the reference.
         first.frame.side_effect = ["utc", "partial", "utc", "local", "local", "late"]
-        second.frame.side_effect = ["local", "local", "local", "utc", "utc"]
-        first.serial.return_value = iter([2, 3, 4, 5, 4, 5, 5, 5, 5, 5])
-        second.serial.return_value = iter([0, 5, 5, 1, 1])
-        with mock.patch.object(files, "ZONE") as zones, mock.patch.object(
-                files, "fingerprint", side_effect=lambda frame, box: frame):
-            zones.findall.side_effect = lambda values: [next(values) << 9]
+        second.frame.side_effect = ["local"] * 4 + ["utc", "utc"]
+
+        def shown(zone):
+            return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
+
+        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5, 5, 5, 5, 5)]
+        second.serial.side_effect = [b"", shown(0), shown(5), shown(5), shown(1), shown(1)]
+        with mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame):
             files.time_zone(mock.Mock(side_effect=[first, second]), b"")
         self.assertEqual(first.frame.call_count, 5)
-        self.assertEqual(second.frame.call_count, 5)
+        self.assertEqual(second.frame.call_count, 6)
 
     def test_expired_wait_identifies_the_pending_step_without_claiming_it(self):
         desktop = object.__new__(files.Desktop)
@@ -116,7 +118,7 @@ class WaitTests(unittest.TestCase):
         desktop = object.__new__(files.Desktop)
         desktop.steps, desktop.remaining_s, desktop.deadline = [], [], 240.0
         with mock.patch.object(files.time, "monotonic", side_effect=[239.9, 240.01, 240.02]):
-            with self.assertRaisesRegex(TimeoutError, "late frame"):
+            with self.assertRaisesRegex(TimeoutError, "^desktop deadline elapsed before confirming late frame$"):
                 desktop.until("late frame", lambda: b"frame")
         self.assertEqual((desktop.steps, desktop.remaining_s), ([], []))
 

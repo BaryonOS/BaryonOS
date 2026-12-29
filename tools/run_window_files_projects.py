@@ -233,7 +233,6 @@ class Desktop:
             while not (found := test()):
                 self.serial()
                 time.sleep(0.3)
-            self.record_step(what)
         except (TimeoutError, ValueError) as error:
             if type(error) not in (TimeoutError, ValueError):
                 raise  # Subclasses such as UnicodeDecodeError require their original arguments.
@@ -241,6 +240,7 @@ class Desktop:
             elapsed = time.monotonic() - started
             detail = f"{error} while waiting for {what} ({elapsed:.1f}s waited, {self.deadline - started:.1f}s left at entry)"
             raise type(error)(detail) from error
+        self.record_step(what)
         return found
 
     def record_step(self, what: str) -> None:
@@ -626,9 +626,10 @@ def time_zone(start, image: bytes) -> None:
     def hours(files) -> str:
         return fingerprint(files.frame(), HOURS)
 
-    def zone(files) -> int:
+    def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""
-        return int(ZONE.findall(files.serial())[-1]) >> 9 & 31
+        records = ZONE.findall(files.serial())
+        return (int(records[-1]) >> 9 & 31) if records else None
 
     def confirmed_hour(files, step, number, matches):
         # The clock can still be repainting after the settings record changes.
