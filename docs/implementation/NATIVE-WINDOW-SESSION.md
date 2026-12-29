@@ -133,7 +133,10 @@ than wide, or too narrow for two windows, that order is reversed. The row names 
 other window or says why nothing can happen: this window has a fixed size, there is
 no second window that can change its size, or there is no room for both. Windows on
 opposite halves or quarters share one line, however they got there. Dragging that
-line, or Alt+F8 with the arrows, sizes all of them at once. For a single divider,
+line, or Alt+F8 with the arrows, sizes all of them at once. A double click on
+a shared edge centres its divider on the second release. Moving the pointer
+while holding the button instead drags the divider. Cancelling the gesture
+discards the pending click. For a single divider,
 Left or Up reduces the first share and Right or Down increases it. Each step is
 five percent of the available span rounded to the nearest pixel. Shift keeps
 fine adjustment. Home and End preview the two limits. Enter applies the change
