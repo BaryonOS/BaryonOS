@@ -29,7 +29,7 @@ use nieuw_os_window_session::{
 };
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_REFUSED},
-    apps::MAX_APPS,
+    apps::{APP_SLOTS, MAX_APPS},
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
@@ -91,8 +91,10 @@ impl<T, const N: usize> Kept<T, N> {
 }
 // With its `Result`, so that no second copy of the scene passes over the stack.
 static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
-static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
-static QUEUES: Kept<Queue, MAX_APPS> = Kept::new();
+// WINCOMP1 can describe more slots than this image can open. Scene::with_apps
+// rejects every unlisted slot before these arrays are indexed.
+static SURFACES: Kept<Receiver, { APP_SLOTS.len() }> = Kept::new();
+static QUEUES: Kept<Queue, { APP_SLOTS.len() }> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -505,6 +507,12 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
+    #[cfg(feature = "sign-in")]
+    let mut pins = nieuw_os_window_session::personal_pins::PersonalPins::new(
+        nieuw_os_sdk_runtime::preferences::Native {
+            word: support::word,
+        },
+    );
     let mut projects = boot.projects.map(|link| link.service);
     if let Some(service) = projects {
         scene.shell.connect_projects(service.pid());
@@ -1198,6 +1206,12 @@ fn run() -> ! {
             changed |= SIGN_IN
                 .0
                 .pump(turn_now.saturating_mul(10), &mut scene.shell);
+            let binding = nieuw_os_sdk_runtime::preferences::Transport::binding(
+                &mut nieuw_os_sdk_runtime::preferences::Native {
+                    word: support::word,
+                },
+            );
+            changed |= scene.shell.update_personal_pins(&mut pins, binding);
         }
         if let Some(link) = boot.settings {
             changed |= scene.shell.settings_tick(turn_now);

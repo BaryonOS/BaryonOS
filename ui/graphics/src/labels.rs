@@ -906,6 +906,10 @@ catalog! {
     apply_blank_5: "Apply · 5 min", "Kies · 5 min";
     apply_blank_15: "Apply · 15 min", "Kies · 15 min";
     apply_blank_60: "Apply · 60 min", "Kies · 60 min";
+    pins_loading: "Loading your pins…", "Snelknoppen laden…";
+    pins_saved: "Pins are saved to your account.", "Je snelknoppen zijn opgeslagen in je account.";
+    pins_error: "Could not confirm your pins. Reload to try again.", "Snelknoppen niet bevestigd. Probeer opnieuw te laden.";
+    pins_reload: "Reload pins", "Opnieuw laden";
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
