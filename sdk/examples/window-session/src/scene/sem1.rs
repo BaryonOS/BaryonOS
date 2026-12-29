@@ -661,7 +661,11 @@ impl Scene {
                 if shell.page() == Page::Settings
                     && matches!(
                         crate::settings::Target::from_action(control.action),
-                        Some(crate::settings::Target::Pin(_))
+                        Some(
+                            crate::settings::Target::Pin(_)
+                                | crate::settings::Target::Motion
+                                | crate::settings::Target::StopMotion
+                        )
                     )
                     && control.icon == nieuw_os_graphics::Icon::Check
                 {

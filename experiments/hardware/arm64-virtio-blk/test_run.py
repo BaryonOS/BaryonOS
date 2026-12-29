@@ -8,6 +8,14 @@ import run
 
 
 class Trial(unittest.TestCase):
+    def test_readonly_requires_refusal_and_an_unchanged_disk(self):
+        run.verify(False, run.READONLY_MARKERS, run.image(False), readonly=True)
+        for marker in (b"WRITABLE_REJECTED\n", b"READONLY_REFUSED\n", b"READONLY_RESET\n"):
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "trace"):
+                run.verify(False, run.READONLY_MARKERS.replace(marker, b""),
+                           run.image(False), readonly=True)
+        with self.assertRaisesRegex(ValueError, "disk"):
+            run.verify(False, run.READONLY_MARKERS, run.image(True), readonly=True)
     def test_source_snapshot_includes_nested_modules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

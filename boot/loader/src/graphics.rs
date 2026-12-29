@@ -38,7 +38,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
     }
     // SAFETY: Exclusive firmware preparation; copy integer mode count only.
     let count = unsafe { (*mode).max_mode };
-    if count == 0 || count > 128 {
+    if count == 0 || count > display_modes::MAX_GOP_MODES {
         return Err(b"GOP_MODE_COUNT");
     }
     let preferences: &[(u32, u32)] = if cfg!(feature = "desktop-hidpi") {
@@ -50,9 +50,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
     } else {
         &[(800, 600)]
     };
-    // (rank, mode number) of the best approved mode seen so far.
-    let mut selected: Option<(usize, u32)> = None;
-    for number in 0..count {
+    let query = |number| -> Result<Option<usize>> {
         let mut size = 0;
         let mut information = ptr::null_mut();
         // SAFETY: Valid live GOP and output slots; QueryMode allocates the info
@@ -60,7 +58,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         let status =
             unsafe { ((*protocol).query_mode)(protocol, number, &mut size, &mut information) };
         if status != efi::Status::SUCCESS {
-            continue;
+            return Ok(None);
         }
         if !aligned(information) || size < size_of::<gop::ModeInformation>() {
             return Err(b"GOP_QUERY_POINTER");
@@ -74,29 +72,27 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
             b"GOP_FREE",
         )?;
         if copy.version != 0 || pixel_format(&copy).is_none() {
-            continue;
+            return Ok(None);
         }
-        let rank = display_modes::gop_mode_rank(
+        Ok(display_modes::gop_mode_rank(
             preferences,
             copy.horizontal_resolution,
             copy.vertical_resolution,
             copy.pixels_per_scan_line,
-        );
-        if let Some(rank) = rank {
-            if selected.is_none_or(|(best, _)| rank < best) {
-                selected = Some((rank, number));
-            }
-            if rank == 0 {
-                break;
-            }
+        ))
+    };
+    let mut failure = b"GOP_REQUESTED_MODE" as Failure;
+    let selected = display_modes::activate_gop_mode(count, query, |number| {
+        // SAFETY: Successful bounded QueryMode on this live GOP before map capture.
+        let status = unsafe { ((*protocol).set_mode)(protocol, number) };
+        if status == efi::Status::UNSUPPORTED {
+            failure = b"GOP_SET_MODE";
+            return Ok(false);
         }
-    }
-    let (rank, selected) = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
-    // SAFETY: Mode came from bounded QueryMode, still before final map capture.
-    check(
-        unsafe { ((*protocol).set_mode)(protocol, selected) },
-        b"GOP_SET_MODE",
-    )?;
+        check(status, b"GOP_SET_MODE")?;
+        Ok(true)
+    })?;
+    let (rank, selected) = selected.ok_or(failure)?;
     #[cfg(feature = "product-boot-test")]
     super::screen::RESIZED.store(true, core::sync::atomic::Ordering::Relaxed);
     // SAFETY: SetMode leaves the protocol and its new mode record live; copy
