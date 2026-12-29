@@ -135,6 +135,8 @@ fn read(length:u64)->Operation { Operation::Read { sector:4,offset:0,length } }
     assert_eq!(d.calls,["pair"]);
     d.calls.clear(); assert_eq!(prepare_device(&mut d,read(8192),None,true),Err(Error::Protocol));
     assert!(d.calls.is_empty());
+    assert_eq!(prepare_device(&mut d,read(8192),Some(&[1]),false),Err(Error::Invalid));
+    assert!(d.calls.is_empty(), "READ input refusal must precede device access");
 }
 #[test] fn poll_variant_follows_the_pending_length_and_errors_are_preserved() {
     let mut d=Device::new(true,true); let mut data=[0;8192];

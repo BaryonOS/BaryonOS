@@ -3017,6 +3017,9 @@ fn prepare_device(
     bad_descriptor: bool,
 ) -> Result<(), virtio_core::Error> {
     if paired_read(op) {
+        if input.is_some() {
+            return Err(virtio_core::Error::Invalid);
+        }
         if bad_descriptor {
             return Err(virtio_core::Error::Protocol);
         }
