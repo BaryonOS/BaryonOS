@@ -611,6 +611,12 @@ jobs:
           cargo +1.100.0 clippy --locked --manifest-path drivers/rtc/Cargo.toml --all-targets -- -D warnings
           cargo +1.100.0 fmt --manifest-path drivers/rtc/Cargo.toml --all -- --check
           cargo +1.100.0 build --locked --release --target x86_64-unknown-none --manifest-path drivers/rtc/Cargo.toml
+      - name: Intel interrupt entry staging core
+        run: |
+          cargo +1.100.0 test --locked --manifest-path drivers/interrupt-remap/Cargo.toml
+          cargo +1.100.0 clippy --locked --manifest-path drivers/interrupt-remap/Cargo.toml --all-targets -- -D warnings
+          cargo +1.100.0 fmt --manifest-path drivers/interrupt-remap/Cargo.toml --all -- --check
+          cargo +1.100.0 build --locked --release --target x86_64-unknown-none --manifest-path drivers/interrupt-remap/Cargo.toml
       - name: Keyring SDK and isolated input service core
         run: |
           cargo +1.100.0 test --locked --manifest-path sdk/keyring-client/Cargo.toml
