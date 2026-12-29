@@ -369,8 +369,13 @@ impl Session {
                 return Err(Fault::Invalid);
             }
             if request.op == Op::Read {
-                store.load(&mut self.record)?;
-                validate(&self.record)?;
+                if let Err(error) = store
+                    .load(&mut self.record)
+                    .and_then(|_| validate(&self.record))
+                {
+                    self.clear();
+                    return Err(error);
+                }
                 self.uncertain = false;
                 let (revision, length) = selected(&self.record, user).map_or((0, 0), |at| {
                     let length =
@@ -465,5 +470,65 @@ impl Default for Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.clear();
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::*;
+
+    struct FilledThenFailed(bool);
+    impl Store for FilledThenFailed {
+        fn load(&mut self, out: &mut [u8; RECORD]) -> Result<u64, Fault> {
+            blank(out);
+            update(out, 2, 0, b"other principal canary").unwrap();
+            if self.0 {
+                Err(Fault::Unavailable)
+            } else {
+                out[RECORD - 1] = 1;
+                Ok(1)
+            }
+        }
+        fn save(&mut self, _: u64, _: &[u8; RECORD]) -> Result<(), Fault> {
+            panic!("failed READ must not write")
+        }
+    }
+
+    #[test]
+    fn failed_read_scrubs_filled_aggregate_without_settling_unknown_commit() {
+        for load_fails in [false, true] {
+            let mut session = Session::new();
+            session.bind(Some((2, 1)));
+            session.uncertain = true;
+            let result = session.handle(
+                &mut FilledThenFailed(load_fails),
+                Request {
+                    op: Op::Read,
+                    id: 1,
+                    epoch: 2,
+                    expected: 0,
+                    total: 0,
+                    offset: 0,
+                    data: &[],
+                },
+                true,
+            );
+            assert_eq!(
+                result,
+                Err(if load_fails {
+                    Fault::Unavailable
+                } else {
+                    Fault::Invalid
+                })
+            );
+            assert!(session.record.iter().all(|b| *b == 0));
+            assert!(session.value.iter().all(|b| *b == 0));
+            assert!(session.transfer.is_none());
+            assert!(
+                session.uncertain,
+                "failed read cannot settle an unknown commit"
+            );
+            assert_eq!(session.last, 1, "failed IDs remain consumed");
+        }
     }
 }

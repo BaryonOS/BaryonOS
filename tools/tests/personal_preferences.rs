@@ -83,6 +83,181 @@ mod m2 {
                 #[cfg(test)]
                 mod tests {
                     use super::*;
+
+                    fn denied_cap_packet(
+                        sender: u64,
+                        send: u64,
+                        packet: &capability_core::Message,
+                    ) {
+                        let engine = m4::engine();
+                        let stats = engine.stats();
+                        let mut before = capability_core::AuthoritySnapshot::new();
+                        engine.snapshot_into(&mut before);
+                        assert_eq!(engine.send(sender, send, packet), Err(Error::Access));
+                        assert!(
+                            before.matches(engine),
+                            "refusal changed authority or queue bytes"
+                        );
+                        assert_eq!(engine.stats(), stats);
+                        assert!(engine.check_invariants());
+                    }
+
+                    fn capless_pair_contract(pair: Pair) {
+                        use capability_core::{
+                            Cap, Message, DERIVE, MAX_PROCESSES, QUEUE_CAPACITY, TRANSFER,
+                        };
+
+                        // Only the two sole receives and two sends survive root closure.
+                        assert_eq!(m4::engine().stats().handles, 5); // plus the session issuer
+                        for pid in [pair.identity.comp, pair.identity.store] {
+                            assert_eq!(m4::engine().process_usage(pid).unwrap().handles, 2);
+                        }
+                        for right in [RECV, SEND] {
+                            // Closed roots remain as ancestry nodes, never held aliases.
+                            assert_eq!(
+                                m4::engine().right_holders(right, &mut [0; MAX_PROCESSES]),
+                                (2, 4)
+                            );
+                        }
+                        for (index, (pid, handle)) in pair.held.into_iter().enumerate() {
+                            let right = if index < 2 { RECV } else { SEND };
+                            assert_eq!(m4::engine().check_endpoint(pid, handle, right), Ok(()));
+                            for denied in [RECV | SEND, DERIVE, TRANSFER] {
+                                assert_eq!(
+                                    m4::engine().check_endpoint(pid, handle, denied),
+                                    Err(Error::Access)
+                                );
+                            }
+                            assert_eq!(m4::engine().derive(pid, handle, right), Err(Error::Access));
+                            assert_eq!(
+                                m4::engine().bootstrap_delegate(pid, handle, 1, right),
+                                Err(Error::Access)
+                            );
+                        }
+                        for direction in 0..2 {
+                            let (receiver, receive) = pair.held[direction];
+                            let (sender, send) = pair.held[direction + 2];
+                            let caps = [
+                                m4::engine().create_endpoint(sender).unwrap(),
+                                m4::engine().create_endpoint(sender).unwrap(),
+                            ];
+                            for full_table in [false, true] {
+                                for full_queue in [false, true] {
+                                    let mut filler = Vec::new();
+                                    if full_table {
+                                        let root = m4::engine().create_endpoint(receiver).unwrap();
+                                        filler.push(root);
+                                        while m4::engine().available_slots(receiver) != 0 {
+                                            filler.push(
+                                                m4::engine().derive(receiver, root, SEND).unwrap(),
+                                            );
+                                        }
+                                        assert_eq!(m4::engine().available_slots(receiver), 0);
+                                    }
+                                    let mut plain = Message::new();
+                                    plain.len = 1;
+                                    plain.data[0] = 42;
+                                    plain.tag = 11;
+                                    if full_queue {
+                                        for _ in 0..QUEUE_CAPACITY {
+                                            m4::engine().send(sender, send, &plain).unwrap();
+                                        }
+                                        assert_eq!(
+                                            m4::engine().stats().queued_messages,
+                                            QUEUE_CAPACITY
+                                        );
+                                        assert_eq!(
+                                            m4::engine().send(sender, send, &plain),
+                                            Err(Error::Again)
+                                        );
+                                    } else {
+                                        assert_eq!(
+                                            m4::engine().receive(receiver, receive),
+                                            Err(Error::Again)
+                                        );
+                                        assert_eq!(m4::engine().stats().queued_messages, 0);
+                                    }
+                                    for count in 1..=2 {
+                                        let mut packet = plain;
+                                        packet.cap_count = count;
+                                        for (to, handle) in
+                                            packet.caps.iter_mut().zip(caps).take(count as usize)
+                                        {
+                                            *to = Cap {
+                                                handle,
+                                                rights: SEND,
+                                            };
+                                        }
+                                        // Complete valid attachments: refusal must be capless Access,
+                                        // not malformed data, table Quota, or queue Again.
+                                        packet.validate_send().unwrap();
+                                        denied_cap_packet(sender, send, &packet);
+                                        for handle in caps {
+                                            assert_eq!(
+                                                m4::engine().check_endpoint(
+                                                    sender,
+                                                    handle,
+                                                    SEND | TRANSFER
+                                                ),
+                                                Ok(())
+                                            );
+                                        }
+                                    }
+                                    if !full_queue {
+                                        assert_eq!(
+                                            m4::engine().receive(receiver, receive),
+                                            Err(Error::Again)
+                                        );
+                                        assert_eq!(m4::engine().stats().queued_messages, 0);
+                                    }
+                                    // Free capacity, then prove a newly sent cap-free frame flows.
+                                    if full_table {
+                                        m4::engine()
+                                            .close(receiver, filler.pop().unwrap())
+                                            .unwrap();
+                                        assert_eq!(m4::engine().available_slots(receiver), 1);
+                                    }
+                                    let mut expected = plain;
+                                    expected.sender_pid = sender;
+                                    if full_queue {
+                                        assert_eq!(
+                                            m4::engine().receive(receiver, receive),
+                                            Ok(expected)
+                                        );
+                                    }
+                                    let mut control = plain;
+                                    control.tag = 12;
+                                    m4::engine().send(sender, send, &control).unwrap();
+                                    if full_queue {
+                                        for _ in 1..QUEUE_CAPACITY {
+                                            assert_eq!(
+                                                m4::engine().receive(receiver, receive),
+                                                Ok(expected)
+                                            );
+                                        }
+                                    }
+                                    control.sender_pid = sender;
+                                    assert_eq!(
+                                        m4::engine().receive(receiver, receive),
+                                        Ok(control)
+                                    );
+                                    assert_eq!(
+                                        m4::engine().receive(receiver, receive),
+                                        Err(Error::Again)
+                                    );
+                                    assert_eq!(m4::engine().stats().queued_messages, 0);
+                                    for handle in filler.into_iter().rev() {
+                                        m4::engine().close(receiver, handle).unwrap();
+                                    }
+                                    assert!(m4::engine().check_invariants());
+                                }
+                            }
+                            for handle in caps {
+                                m4::engine().close(sender, handle).unwrap();
+                            }
+                        }
+                    }
+
                     #[test]
                     fn actual_module_real_engine_negative_lifecycle() {
                         let mut s = State::new();
@@ -117,31 +292,10 @@ mod m2 {
                             ),
                             (0, 0)
                         );
-                        for (pid, handle) in pair.held {
-                            for rights in [RECV, SEND, RECV | SEND] {
-                                assert!(m4::engine().derive(pid, handle, rights).is_err());
-                            }
-                        }
+                        capless_pair_contract(pair);
                         let mut message = capability_core::Message::new();
                         message.len = 1;
                         message.data[0] = 42;
-                        let transferable = m4::engine().create_endpoint(5).unwrap();
-                        let mut with_cap = capability_core::Message::new();
-                        with_cap.cap_count = 1;
-                        with_cap.caps[0] = capability_core::Cap {
-                            handle: transferable,
-                            rights: SEND,
-                        };
-                        assert!(
-                            m4::engine()
-                                .send(pair.held[2].0, pair.held[2].1, &with_cap)
-                                .is_err(),
-                            "capless is enforced by Engine"
-                        );
-                        assert!(m4::engine()
-                            .receive(pair.held[0].0, pair.held[0].1)
-                            .is_err());
-                        m4::engine().close(5, transferable).unwrap();
                         m4::engine()
                             .send(pair.held[2].0, pair.held[2].1, &message)
                             .unwrap();

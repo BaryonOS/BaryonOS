@@ -455,6 +455,13 @@ fn run() -> ! {
                 if let Some(body) = answer {
                     reply(to, &body);
                 }
+                // One private request after SET1; AUTH keeps its turn first.
+                if !busy {
+                    let generation_ok = service.generation().is_ok();
+                    let auth_ok = sign_in.settlement.settled()
+                        && !(storage.configured() && storage.there.is_none());
+                    let _ = preferences.turn(service.media_mut(), generation_ok, auth_ok);
+                }
             }
             // The settings go first: the log only uses time without a request.
             Err(error)

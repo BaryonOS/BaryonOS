@@ -596,8 +596,8 @@ struct Endpoint {
     head: u8,
     len: u8,
     queue: [Queued; QUEUE_CAPACITY],
-    /// H03-T3b (owner decision #564 c7227712309): set only by the boot
-    /// manifest's `create_capless_endpoint`, fixed for this object's lifetime;
+    /// H03-T3b origin (#564 c7227712309): set only by reviewed kernel
+    /// `create_capless_endpoint` construction, fixed for this object's lifetime;
     /// `send` refuses any capability attachment to it.
     capless: bool,
 }
@@ -1907,7 +1907,7 @@ impl Engine {
     pub fn create_endpoint(&mut self, owner: u64) -> Result<u64, Error> {
         self.new_endpoint(owner, false)
     }
-    /// Boot-manifest constructor only (H03-T3b): an endpoint whose `send`
+    /// Reviewed kernel construction only (H03-T3b and authenticated PPR pairs): `send`
     /// refuses every capability-bearing message with `Access`, before any
     /// transfer, node or queue change. No syscall reaches it; the property
     /// cannot be set on an existing object and dies with it.

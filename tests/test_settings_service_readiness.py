@@ -7,6 +7,7 @@ This does not prove native IPC or mount timing.
 """
 from pathlib import Path
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -19,7 +20,7 @@ class SettingsReadiness(unittest.TestCase):
         root = ROOT
         logs = root / "build/ready/settings"
         logs.mkdir(parents=True, exist_ok=True)
-        target = root / "target/ready-settings-host"
+        target = Path(os.environ.get("CARGO_TARGET_DIR", root / "target/ready-settings-host"))
 
         def run(name, command):
             result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=600)
@@ -53,7 +54,12 @@ class SettingsReadiness(unittest.TestCase):
         first = preferences.index("#[derive(Default)]\npub struct AuthSettlement")
         last = preferences.index("\nimpl<T: Transport> Volume", first)
         settlement = "mod preferences {\n" + preferences[first:last] + "\n}\n"
-        auth_ok = pick("                    let auth_ok =", "\n                    if preferences.turn")
+        auth_start = source.index("                    let auth_ok =")
+        auth_ok = source[auth_start:source.index(";", auth_start) + 1]
+        loop_start = source.index("        match native::receive(from) {")
+        branch_start = source.index("                let answer =", loop_start)
+        branch_end = source.index("            // The settings go first:", branch_start)
+        compositor_branch = source[branch_start:branch_end].rsplit("            }", 1)[0]
         auth_turn = pick("        let busy = sign_in.turn(", "        match native::receive(from)")
         program=r'''
 use std::sync::Mutex;
@@ -181,7 +187,43 @@ fn transport_outcomes(){
  }
  *native::MODE.lock().unwrap()=0;
 }
-fn main(){scenario(0);scenario(1);scenario(2);scenario(3);transport_outcomes();}
+static ORDER:Mutex<Vec<&'static str>>=Mutex::new(Vec::new());
+struct DenseService{media:(),served:u64}
+impl DenseService {
+ fn handle(&mut self,_:u64,_:usize,_:u64,_:&[u8])->Option<Vec<u8>> {ORDER.lock().unwrap().push("SET1");self.served+=1;None}
+ fn served(&self)->u64{self.served} fn dropped(&self)->u64{0}
+ fn generation(&mut self)->Result<u64,()>{Ok(1)} fn media_mut(&mut self)->&mut(){&mut self.media}
+}
+struct DensePreferences {turns:usize}
+impl DensePreferences {
+ fn turn(&mut self,_:&mut(),generation_ok:bool,auth_ok:bool)->bool {
+  assert!(generation_ok&&auth_ok);ORDER.lock().unwrap().push("PPR");self.turns+=1;true
+ }
+}
+struct DenseSettlement;
+impl DenseSettlement{fn settled(&self)->bool{true}}
+struct DenseSignIn{settlement:DenseSettlement}
+struct DenseStorage{there:Option<()>}
+impl DenseStorage{fn configured(&self)->bool{true}}
+fn reply(_:SendEndpoint,_:&[u8]){panic!("no SET1 reply in dense scheduler fixture")}
+fn dense_compositor_traffic(){
+ for busy in [false,true] {
+  ORDER.lock().unwrap().clear();
+  let mut service=DenseService{media:(),served:0};let mut preferences=DensePreferences{turns:0};
+  let sign_in=DenseSignIn{settlement:DenseSettlement};let storage=DenseStorage{there:Some(())};
+  let to=SendEndpoint::from_handle(Handle::from_raw((1<<32)|9).unwrap());
+  *native::MODE.lock().unwrap()=2;
+  for _ in 0..128 {
+   let message=native::receive(ReceiveEndpoint::from_handle(Handle::from_raw((1<<32)|9).unwrap())).unwrap();
+'''+compositor_branch+r'''
+  }
+  assert_eq!(service.served,128);
+  assert_eq!(preferences.turns,if busy {0}else{128},"dense SET1 cannot starve PPR; AUTH retains its priority");
+  let expected:Vec<_>=(0..128).flat_map(|_|if busy {vec!["SET1"]}else{vec!["SET1","PPR"]}).collect();
+  assert_eq!(*ORDER.lock().unwrap(),expected,"SET1 runs first and PPR runs at most once per turn");
+ }
+}
+fn main(){scenario(0);scenario(1);scenario(2);scenario(3);transport_outcomes();dense_compositor_traffic();}
 '''
         with tempfile.TemporaryDirectory(dir=logs) as folder:
             path = Path(folder) / "readiness.rs"

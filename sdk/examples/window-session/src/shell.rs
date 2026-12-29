@@ -796,6 +796,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     /// Reconcile only the open account with the kernel's current PPR1 binding.
+    /// Returns whether the visible Settings page needs repainting.
     pub fn update_personal_pins<T: nieuw_os_sdk_runtime::preferences::Transport>(
         &mut self,
         pins: &mut crate::personal_pins::PersonalPins<T>,

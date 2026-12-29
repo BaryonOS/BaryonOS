@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class PersonalPreferencesKernel(unittest.TestCase):
     def test_actual_module_and_real_engine(self):
-        folder = ROOT / "build/preferences/kernel/host-tests"
+        folder = Path(os.environ.get("NOS_BUILD_DIR", ROOT / "build")) / "preferences/kernel/host-tests"
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / "target"
         env = dict(os.environ, RUST_MIN_STACK="16777216", CARGO_PROFILE_DEV_PANIC="unwind")

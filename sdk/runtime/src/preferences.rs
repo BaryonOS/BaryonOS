@@ -442,6 +442,7 @@ impl<T: Transport> Client<T> {
             if end == self.total {
                 self.op = 0;
                 self.readable = true;
+                // FIFO READ follows earlier COMMIT; an unsettled volume refuses READ.
                 self.uncertain = false;
                 return Ok(Poll::Read {
                     revision: self.revision,

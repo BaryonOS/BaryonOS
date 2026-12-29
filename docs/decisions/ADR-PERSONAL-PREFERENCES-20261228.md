@@ -10,6 +10,8 @@ The kernel captures the session issuer handle and obtains the selected user's re
 
 Each direction has one receiver with exactly RECV and one sender with exactly SEND. Construction roots are closed; neither published handle carries DERIVE or TRANSFER. Closing both sole receive handles discards unread requests and replies. The kernel also closes the send handles and invalidates publication on lock, including an incomplete key lock, session retirement or switch, loss of a participating principal, replacement, or failed construction. Resource exhaustion leaves preferences unavailable and grants no fallback authority.
 
+Both private PPR directions use the existing immutable capless endpoint property. A capability-bearing message is refused with `Access` before attachment resolution, transfer reservation or queue mutation, including when the receiver or queue is full. This PPR application is bound to the authenticated principal and connection lifetime above. It is separate from the H03 TEST bootstrap permission: the exact H03 feature closure remains isolated, ordinary IPC is unchanged, and the kernel constructor caller guard permits only `h03_audio.rs` and `window_preferences.rs`. No userspace constructor or additional application right is introduced.
+
 A complete valid COMMIT received before revocation may finish once. Queued or partial requests are not admitted. A reply remains addressed to the captured old endpoint; a late completion must never be redirected to a later user's connection. The UI clears its already received value on lock or principal change. Revocation cannot retract bytes already copied into an authorized process.
 
 ## Publication and protocol
