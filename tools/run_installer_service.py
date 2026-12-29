@@ -12,6 +12,8 @@ same keys must then complete the installation, or the disk must already be compl
 Every target saves a note and reopens it after shutdown. The separate --account case installs
 the signed release with sign-in, creates a disposable account, then signs in on both starts.
 It then boots the signed recovery copy after damaging the release on a clone.
+Add --disk-32-gib to the virtio account run to test the VM-FR capacity alone.
+Its separate account-32-gib.json is not a full VM-FR result.
 Use --account for both the build and the run. It does not replace the power-cut trial.
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
@@ -39,6 +41,7 @@ import run_installer_kernel as medium
 import run_product_boot as rpb
 import run_signed_desktop as signed
 import run_tpm
+from run_vm_fr import SYSTEM_DISK_BYTES
 import tpm_seed
 import run_window_session_net as net
 
@@ -747,13 +750,29 @@ def unchanged_registration(directory: Path, state: Path, env: dict):
         raise ValueError("recovery changed persistent TPM state")
 
 
+def clone_disk(source: Path, target: Path) -> None:
+    """Preserve zero ranges on a fresh sparse disk, including the final hole."""
+    expected = install_disk.digest(source)
+    zero = bytes(1024 * 1024)
+    with source.open("rb") as original, target.open("xb") as clone:
+        while block := original.read(len(zero)):
+            if block == zero:
+                clone.seek(len(block), 1)
+            else:
+                clone.write(block)
+        clone.truncate()
+    if install_disk.digest(target) != expected:
+        raise ValueError("the recovery clone differs from the installed disk")
+
+
 def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
     """Fault a disposable clone, retaining the installed firmware and TPM identity."""
     directory = one.directory / "recovery"
     directory.mkdir()
-    for name in ("target.img", "OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
+    for name in ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
         shutil.copyfile(one.directory / name, directory / name)
     disk = directory / "target.img"
+    clone_disk(one.target, disk)
     medium.change_byte(disk, layout["store"][0] + rpb.disk.REGIONS["A"][1] + 1)
     before = install_disk.digest(disk)
     state = run_tpm.fresh_state()
@@ -774,7 +793,7 @@ def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,
-        target: str = "virtio", *, account: bool = False) -> None:
+        target: str = "virtio", *, account: bool = False, size: int = SIZE) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout, target)
     # The release from the inbox of the medium, in the first slot.
@@ -786,8 +805,10 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     if account:
         check_account_inputs(medium.OUT / "medium.img")
     first = bench("empty")
-    first.empty()
+    first.empty(size)
     report["install"] = first.start("install", installed, log=True, bus="usb" if account else "virtio")
+    if first.target.stat().st_size != size:
+        raise ValueError("unexpected installed disk capacity")
     report["disk"] = install_disk.check(first.target, store)
     if account:
         check_firmware(medium.OUT / "medium.img", first.target, report["disk"]["firmware"])
@@ -974,7 +995,11 @@ def main() -> int:
     parser.add_argument("--account", action="store_true", help="Run the separate installed sign-in journey.")
     parser.add_argument("--target", choices=("virtio", "nvme", "nvme-bridge"), default="virtio",
                         help="Select the QEMU disk for this run. All targets use the same desktop image.")
+    parser.add_argument("--disk-32-gib", action="store_true", help="Use a 32 GiB virtio account target.")
     args = parser.parse_args()
+    if args.disk_32_gib and (not args.account or args.target != "virtio" or not 0 < args.timeout <= 300):
+        parser.error("--disk-32-gib requires --account, virtio and a positive timeout of at most 300 seconds")
+    size = SYSTEM_DISK_BYTES if args.disk_32_gib else SIZE
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -986,15 +1011,16 @@ def main() -> int:
     medium.require_build(frozen, FEATURE, account=args.account)
     directory = (medium.OUT / f"service-{uuid.uuid4().hex[:8]}").resolve()
     directory.mkdir()
-    report = dict(schema_version=1, source_sha256=frozen, target=args.target, kernel_feature=FEATURE,
+    report = dict(schema_version=1, source_sha256=frozen, target=args.target, target_bytes=size, kernel_feature=FEATURE,
                   release_feature=medium.RELEASE_FEATURE if args.account else FEATURE, passed=False)
     try:
         run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout, args.target,
-            account=args.account)
+            account=args.account, size=size)
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)
-    save_json(medium.OUT / ("account.json" if args.account else "service.json"), report)
+    output = "account.json" if args.account else "service.json"
+    save_json(medium.OUT / ("account-32-gib.json" if args.disk_32_gib else output), report)
     label = "installer account (TEST virtual TPM)" if args.account else "installer service"
     print(f"{label}: passed={report['passed']} {report.get('error', '')} {directory.name}", flush=True)
     return 0 if report["passed"] else 1
