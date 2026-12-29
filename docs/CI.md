@@ -68,8 +68,15 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 2. Repair, review and queue your own pull requests before you open another one. With three of
    them still waiting for tests, review or repair, continue on a local branch or push to an
    existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
-3. With more than four pull requests in the merge queue, push drafts only with the marker. The
-   queue tests four at a time.
+3. With more than four pull requests in the merge queue, push drafts only with the marker.
+
+The threshold for draft pushes is independent of build concurrency. On 29 December 2026,
+the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588) allowed
+six concurrent group builds and one to four passing entries per merge, with no wait for
+additional entries. Increasing the merge limit cannot combine builds. See GitHub,
+[Managing a merge queue](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+(Enterprise Cloud, consulted 29 December 2026). Check the effective rule again before
+using those values for capacity planning.
 
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
@@ -317,6 +324,21 @@ resolved and the branch had to be up to date. The required number of
 approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
+
+On 29 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
+required three status checks from GitHub Actions (app 15368). These were
+`host-quality`, `qemu-smoke` and `merge-hold`. The latter also enforced
+`privacy-commits` and `host-components`. All four core jobs in `ci.yml`
+have independent check names on both pull requests and merge groups.
+
+For a staged transition, verify these names against the effective rules
+and the checks on both event types. Add `privacy-commits` and
+`host-components` from the same app alongside the existing requirements
+before relying on them directly. Keep the existing hold until the remaining
+conditional gates, scan results and acceptance releases for the exact
+commit are enforced on both paths. A missing workflow after path filtering
+cannot supply a required status. The CodeQL alert threshold alone does
+not verify successful execution of every selected language job.
 
 GitHub applies the rule on review conversations when a pull request enters
 the merge queue. Queue polling reads entry identities only. At the final

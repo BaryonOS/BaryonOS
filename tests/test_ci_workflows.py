@@ -2729,13 +2729,22 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         # A second workflow can publish a check with the same Actions app ID.
         names = [job.get("name", key) for path, key, job in self.jobs()
                  if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
+        core = ("host-quality", "qemu-smoke", "privacy-commits", "host-components")
+        # A visible check can still lose enforcement if the plan treats it as advisory.
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                ci, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/ci.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(ci["events"]))
+                mandatory = {job["id"] for job in ci["job"]
+                             if job["class"] == "core" and job["activation"] == "automatic"}
+                self.assertLessEqual(set(core), mandatory)
         # Dynamic Code Quality also publishes Analyze (language) under the Actions app.
         codeql = self.workflows[".github/workflows/codeql.yml"]
         self.assertEqual(codeql["on"]["pull_request"], {"branches": ["main"]})
         self.assertEqual(codeql["on"]["merge_group"], {"types": ["checks_requested"]})
         self.assertEqual(codeql["jobs"]["analyze"]["strategy"].get("fail-fast"), "false")
-        contexts = [(workflow, name, name) for name in
-                    ("host-quality", "qemu-smoke", "privacy-commits", "host-components")]
+        contexts = [(workflow, name, name) for name in core]
         contexts.append((codeql, "analyze", "CodeQL Advanced (${{ matrix.language }})"))
         for owner, job_id, name in contexts:
             job = owner["jobs"][job_id]
