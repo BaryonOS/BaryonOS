@@ -2110,6 +2110,7 @@ python3() {
         script = (ROOT / "tools/ci/emulators/libraries.sh").read_text()
         fake = """
 curl() {
+    [[ " $* " == *" --connect-timeout 10 "* && " $* " == *" --max-time "* && " $* " == *" --retry-max-time "* ]] || exit 91
     [[ ${!#} == https://archive.ubuntu.com/ubuntu/* ]] || return 22
     echo fallback
     while [[ $# -gt 0 && $1 != -o ]]; do shift; done
