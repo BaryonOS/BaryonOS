@@ -4258,13 +4258,21 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if let Some(desktop) = &mut self.desktop {
                     desktop.cancel_input();
                 }
-                self.cursor = None;
-                self.close_menu();
+                let hovered = self.cursor.take().is_some();
+                let menu = self.close_menu();
                 // A window switch (FocusLost) or a compositor resync (shell overlay,
                 // window move, source Sync) is normal desktop behaviour, not an input
                 // failure (#541); like Calculator, only lost input shows the banner.
-                if !matches!(reason, CancelReason::FocusLost | CancelReason::Resync) && self.sound()
-                {
+                if matches!(reason, CancelReason::FocusLost | CancelReason::Resync) {
+                    // A clean surface can retain its pixels, never its input generation.
+                    if !self.dirty && !hovered && !menu {
+                        #[cfg(not(target_os = "none"))]
+                        if self.desktop.is_some() {
+                            return self.invalidate();
+                        }
+                        return self.invalidate_generation();
+                    }
+                } else if self.sound() {
                     self.status = Status::InputLost;
                 }
                 self.invalidate()?;
