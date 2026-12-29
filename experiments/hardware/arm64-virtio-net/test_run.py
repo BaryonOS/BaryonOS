@@ -1,14 +1,13 @@
 """Host counterexamples for the isolated fixture; not native evidence."""
 import importlib.util
 from pathlib import Path
-import unittest
-from unittest import mock
+from unittest import TestCase, main, mock
 
 spec=importlib.util.spec_from_file_location('arm_net_fixture',Path(__file__).with_name('run.py'))
 fixture=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixture)
 from net_test_peer import FrameDecoder, ProtocolError, framed
 
-class FixtureTests(unittest.TestCase):
+class FixtureTests(TestCase):
  def test_exact_emulator_version(self):
   fixture.verify_version('QEMU emulator version 10.2.1 (fixture)')
   for value in ('QEMU emulator version 10.2.0','QEMU emulator version 10.2.2','QEMU emulator version 10.2.10','garbage'):
@@ -131,4 +130,4 @@ class FixtureTests(unittest.TestCase):
    self.assertFalse((directory/'artifacts.json').exists());self.assertNotIn('PASS',output.getvalue())
    process.stdout.close.assert_called_once_with();self.assertTrue(peer.close.called);self.assertTrue(child.close.called)
 
-if __name__=='__main__':unittest.main()
+if __name__=='__main__':main()
