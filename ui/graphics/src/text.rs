@@ -220,6 +220,10 @@ impl Font {
     }
 }
 fn index(ch: char) -> usize {
+    // Both built-in atlases start with the printable ASCII range in order.
+    if (' '..='~').contains(&ch) {
+        return ch as usize - ' ' as usize;
+    }
     atlas::CHARS
         .binary_search(&(ch as u32))
         .unwrap_or(atlas::GLYPH_COUNT - 1)
@@ -537,6 +541,16 @@ pub(crate) fn draw(
 mod tests {
     extern crate std;
     use super::*;
+
+    #[test]
+    fn built_in_indices_match_the_atlas_and_fallback() {
+        for (i, &code) in atlas::CHARS.iter().enumerate() {
+            assert_eq!(index(char::from_u32(code).unwrap()), i);
+        }
+        for ch in ['\0', '\x1f', '\x7f', '🪐'] {
+            assert_eq!(index(ch), index('\u{fffd}'));
+        }
+    }
 
     #[test]
     fn clock_metrics_follow_the_physical_em_and_horizon_tracking() {
