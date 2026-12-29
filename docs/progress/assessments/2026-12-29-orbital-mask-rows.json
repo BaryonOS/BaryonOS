@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "c5fa8d6c781ae3755d929cb094c975af4bdb2bac",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/find-native-notifications",
+  "task": "Keep the combined desktop with notification search inside the compositor page budget",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The combined sign-in image exceeded its 2016-page limit. Sharing identical coverage spans at compile time saved 13476 bytes with all 124416 samples unchanged. On the combined TEST source 7d7c074c7164 the compositor occupied 2015 pages. Installation and two cold account starts saved six and seven bytes respectively and shut down. This is integration evidence for the same graphics source and assets, not a standalone branch, hardware or release acceptance result."
+}
