@@ -353,6 +353,7 @@ pub struct Scene {
     cancelled_keys: [bool; PhysicalKey::Menu as usize + 1],
     window_menu_open: bool,
     window_menu_target: usize,
+    window_menu_peer: Option<usize>,
     window_menu_selected: usize,
     close_request: Option<usize>,
     overlay_pointer: bool,
@@ -552,6 +553,7 @@ impl Scene {
             cancelled_keys: [false; PhysicalKey::Menu as usize + 1],
             window_menu_open: false,
             window_menu_target: 0,
+            window_menu_peer: None,
             window_menu_selected: 0,
             close_request: None,
             overlay_pointer: false,
@@ -887,12 +889,15 @@ impl Scene {
     pub fn close_button(&self, index: usize) -> Rect {
         self.title_button(index, 0)
     }
+    fn menu_rows(&self) -> usize {
+        5 + usize::from(self.window_menu_peer.is_some())
+    }
     /// Physical pixels; the anchor survives closing for shadow damage repair.
     pub fn window_menu_bounds(&self) -> Rect {
         let s = self.scale;
         let button = self.window_menu_button(self.window_menu_target);
         let width = self.shell.wide(300).min(self.width / s - 24) * s;
-        let height = (52 + 5 * self.shell.row(s) + self.taller().0) * s;
+        let height = (52 + self.menu_rows() as u32 * self.shell.row(s) + self.taller().0) * s;
         Rect::new(
             button
                 .x
@@ -932,6 +937,8 @@ impl Scene {
             self.palette_close();
             self.cancel_pointer();
             self.window_menu_target = self.focused;
+            // Keep the target and row order stable until dismissal.
+            self.window_menu_peer = self.swap_peer(self.focused);
             self.window_menu_selected = 0;
             self.window_menu_open = true;
         }
@@ -945,7 +952,7 @@ impl Scene {
     }
     fn activate_window_menu(&mut self) -> Result<(), Invalid> {
         self.window_menu_open = false;
-        match self.window_menu_selected {
+        match self.menu_action(self.window_menu_selected) {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
             2 => self.show_beside(self.window_menu_target)?,
@@ -957,6 +964,11 @@ impl Scene {
                 };
             }
             4 => self.request_close(self.window_menu_target),
+            5 => {
+                if let Some(peer) = self.window_menu_peer {
+                    self.swap_places(self.window_menu_target, peer);
+                }
+            }
             _ => return Err(Invalid),
         }
         Ok(())
@@ -1730,8 +1742,9 @@ impl Scene {
                     PhysicalKey::Up | PhysicalKey::Down | PhysicalKey::Tab => {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
-                        self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 4 } else { 1 }) % 5;
+                        self.window_menu_selected = (self.window_menu_selected
+                            + if reverse { self.menu_rows() - 1 } else { 1 })
+                            % self.menu_rows();
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -2312,7 +2325,9 @@ impl Scene {
         if self.drag.is_some_and(|(leaf, _, _)| leaf == index) {
             self.cancel_pointer();
         }
-        if self.window_menu_is_open() && self.window_menu_target == index {
+        if self.window_menu_is_open()
+            && (self.window_menu_target == index || self.window_menu_peer == Some(index))
+        {
             self.close_window_menu(damage);
         }
         if self
@@ -3108,8 +3123,8 @@ impl Scene {
         if self.window_menu_is_open() {
             if down {
                 self.overlay_pointer = true;
-                if let Some(index) =
-                    (0..5).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                if let Some(index) = (0..self.menu_rows())
+                    .find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -3939,7 +3954,16 @@ impl Scene {
         Ok(())
     }
     /// Label, additional text and availability in both the menu and its SEM1 tree.
-    fn window_menu_labels(&self) -> [(&'static str, Option<&'static str>, bool); 5] {
+    fn menu_action(&self, row: usize) -> usize {
+        if self.window_menu_peer.is_some() {
+            [0, 1, 2, 5, 3, 4][row]
+        } else {
+            row
+        }
+    }
+    fn window_menu_labels(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, Option<&'static str>, bool)> + '_ {
         let beside = self.beside(self.window_menu_target);
         let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
         let pair = if beside.is_ok_and(|(_, above)| above) {
@@ -3952,13 +3976,20 @@ impl Scene {
         } else {
             UI.focus_window
         };
-        [
+        let labels = [
             (UI.minimize_window, None, true),
             (UI.arrange_windows, None, true),
             (pair, Some(with), beside.is_ok()),
             (focus, None, true),
             (UI.close_window, None, true),
-        ]
+            (
+                UI.windows_swap,
+                None,
+                self.window_menu_peer
+                    .is_some_and(|peer| self.swap_peer(self.window_menu_target) == Some(peer)),
+            ),
+        ];
+        (0..self.menu_rows()).map(move |row| labels[self.menu_action(row)])
     }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
@@ -3982,7 +4013,7 @@ impl Scene {
         );
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let body = self.shell.font(Size::Body, Weight::Regular, s);
-        for (index, (label, detail, enabled)) in self.window_menu_labels().into_iter().enumerate() {
+        for (index, (label, detail, enabled)) in self.window_menu_labels().enumerate() {
             let row = self.window_menu_row(index);
             if index == self.window_menu_selected {
                 c.fill_rect(row, p.accent_soft);
@@ -4016,7 +4047,7 @@ impl Scene {
         let r = self.window_menu_bounds();
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let mut x = r.x + 20 * s as i32;
-        let y = r.y + ((20 + 5 * self.shell.row(s)) * s) as i32;
+        let y = r.y + ((20 + self.menu_rows() as u32 * self.shell.row(s)) * s) as i32;
         let size = resizable(self.window_menu_target).then_some(UI.size_window);
         core::iter::once(UI.move_window)
             .chain(size)

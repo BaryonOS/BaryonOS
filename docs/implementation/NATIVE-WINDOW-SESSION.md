@@ -145,6 +145,15 @@ and Escape cancels it. The line stays between
 It starts in the middle again when a window gets a place there and no other open
 window has one.
 
+The window menu offers **Swap places** when two running windows occupy
+opposite halves and both have finished resizing. The focus stays with the
+same application. The divider stays in place. Equal-sized windows exchange
+positions directly. Otherwise the larger window draws its smaller frame first,
+then the other window draws its larger frame. If the second request is refused,
+the compositor requests the original size of the first window again.
+The command uses the same hit area and label for the pointer and accessibility
+tree. The other menu actions keep their semantic identifiers.
+
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
 | `20, slot, width, height` | compositor, init | another size for this window |
