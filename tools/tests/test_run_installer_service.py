@@ -187,6 +187,10 @@ class InstalledDisk(unittest.TestCase):
                 with mock.patch.object(sys, "argv", args[:-1] + ["--account", *options]):
                     self.assertEqual(runner.main(), 0)
                 self.assertEqual(run.call_args.kwargs["size"], size)
+                self.assertEqual(run.call_args.args[6], "virtio")
+                self.assertTrue(run.call_args.kwargs["account"])
+                self.assertEqual(save.call_args.args[1]["target"], "virtio")
+                self.assertEqual(save.call_args.args[1]["target_bytes"], size)
                 self.assertEqual(save.call_args.args[0], Path(folder) / name)
 
     def test_recovery_clone_preserves_holes_and_bytes_without_overwriting(self):
