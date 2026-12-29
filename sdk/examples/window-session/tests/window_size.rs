@@ -783,6 +783,7 @@ fn fill_the_desktop(desk: &Desk, first: usize, second: usize, above: bool) {
     if above {
         assert_eq!((a.x, a.width), (b.x, b.width));
         assert_eq!((a.width, a.y + a.height as i32), (desk.scene.width, b.y));
+        assert_eq!(b.y + b.height as i32, desk.scene.dock().y);
     } else {
         assert_eq!((a.y, a.height), (b.y, b.height));
         assert_eq!((a.x, a.x + a.width as i32), (0, b.x));
@@ -833,7 +834,26 @@ fn two_windows_without_room_for_both_stay_as_they_are() {
 }
 #[test]
 fn the_line_between_two_windows_sizes_both_once() {
-    let (width, height) = (1280, 720);
+    check_divider(1280, 720);
+}
+
+#[test]
+fn odd_desktop_has_no_gap_after_moving_the_divider() {
+    check_divider(1281, 721);
+
+    // Two full halves exceed the store at 2×, but a corner still fits.
+    let mut desk = Desk::new(1601, 1001, 2);
+    let body = desk.scene.windows[0].body;
+    desk.pointer(body.x + 300, body.y - 20, true, true);
+    desk.pointer(1600, 1000, false, true);
+    desk.pointer(1600, 1000, false, false);
+    settle(&mut desk);
+    let frame = desk.scene.frame(0);
+    assert_eq!((frame.x, frame.width), (800, 801));
+    assert_eq!(frame.y + frame.height as i32, desk.scene.dock().y);
+}
+
+fn check_divider(width: u32, height: u32) {
     for (above, focus) in [(false, 1), (false, 0), (true, 1)] {
         let mut desk = Desk::new(width, height, 1);
         desk.scene.select(1).unwrap();
@@ -853,6 +873,10 @@ fn the_line_between_two_windows_sizes_both_once() {
             }
         };
         let start = line(&desk);
+        fill_the_desktop(&desk, 1, 0, above);
+        if !above {
+            assert_eq!(start, (width / 2) as i32);
+        }
         let far = height as i32 - 100;
         let at = |line: i32| if above { (300, line) } else { (line, far) };
         for (to, moves) in [(60, true), (-9_000, true), (9_000, true), (0, true)] {

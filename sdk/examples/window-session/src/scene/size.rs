@@ -133,23 +133,24 @@ impl Scene {
     pub(super) fn place_body_at(&self, Place(x, y): Place, split: (i32, i32)) -> Rect {
         let s = self.scale;
         let mut body = self.work_body();
-        if x != 0 {
-            let split = split.0;
-            body.width =
-                (body.width / 2 - FRAME_SIDE * s).saturating_add_signed(-i32::from(x) * split);
-            body.x += if x > 0 {
-                (self.width / 2) as i32 + split
-            } else {
-                0
-            };
-        }
-        if y != 0 {
-            let half = (body.height + (TITLE_HEIGHT + FRAME_BOTTOM) * s) / 2;
-            let split = split.1;
-            body.height = (half - (TITLE_HEIGHT + FRAME_BOTTOM) * s)
-                .saturating_add_signed(-i32::from(y) * split);
-            body.y += if y > 0 { half as i32 + split } else { 0 };
-        }
+        // Both frames use the same divider. The second keeps any odd pixel.
+        let divide = |start: &mut i32, length: &mut u32, edges: u32, side: i8, offset: i32| {
+            let first = ((*length + edges) / 2).saturating_add_signed(offset);
+            if side > 0 {
+                *start += first as i32;
+                *length -= first;
+            } else if side < 0 {
+                *length = first - edges;
+            }
+        };
+        divide(&mut body.x, &mut body.width, 2 * FRAME_SIDE * s, x, split.0);
+        divide(
+            &mut body.y,
+            &mut body.height,
+            (TITLE_HEIGHT + FRAME_BOTTOM) * s,
+            y,
+            split.1,
+        );
         body
     }
     /// Within the limits of an app and on the desktop.
