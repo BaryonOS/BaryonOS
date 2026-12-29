@@ -54,6 +54,9 @@ ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
 # Compile-time asserted as ASSIST_SLOT in kernel/src/m2/m3/window_session.rs.
 ASSIST_SLOT = 8
 XHCI_SESSION_FEATURE = "session-xhci-hid"
+PS2_LATE_FEATURE = "test-window-session-ps2-late"
+PS2_LATE_MARKERS = tuple(b"PS2:TEST_LATE:" + stage for stage in
+                         (b"BEGIN", b"ABSENT", b"RETRY", b"READY", b"KEY"))
 READONLY_FEATURE = window_library.READONLY_FEATURE
 READONLY_MODE_FEATURE = window_library.READONLY_MODE_FEATURE
 HIDPI_FEATURE = "native-window-session-hidpi-probe"
@@ -178,6 +181,24 @@ def input_kind(name: str, arguments) -> str | None:
     kinds = {{"key": "key", "rel": "pointer", "abs": "pointer", "btn": "button"}.get(event["type"], "other")
              for event in arguments["events"]}
     return kinds.pop() if len(kinds) == 1 else "mixed"
+
+
+def ps2_late_progress(raw: bytes, *, complete: bool = False) -> bool:
+    """Reject non-prefix TEST transcripts, including failures after recovery."""
+    lines = raw.split(b"\n")[:-1]
+    actual = tuple(line for line in lines if line.startswith(b"PS2:TEST_LATE:"))
+    if actual != PS2_LATE_MARKERS[:len(actual)]:
+        raise ValueError("Missing, repeated or out-of-order late PS/2 evidence")
+    if (b"USB:READY" in lines or any(line.startswith((b"USB:UNAVAILABLE:", b"USB:STOPPED:"))
+                                       for line in lines)):
+        raise ValueError("Late PS/2 requires an accepted xHCI controller without USB input")
+    ready = len(actual) >= 4 and b"USB:STARTED" in lines
+    return ready and (not complete or actual == PS2_LATE_MARKERS)
+
+
+def ps2_late_devices() -> list[str]:
+    # Reuse the accepted IOMMU/controller pair, without any USB endpoint or audio device.
+    return session_av_devices(".")[:4]
 
 
 class InputLost(Exception):
@@ -749,7 +770,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
     elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE, AUTH_TPM_FEATURE,
-                     ASSIST_FEATURE):
+                     ASSIST_FEATURE, PS2_LATE_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
         loader = "desktop-phase-test" if feature == AUTH_TPM_FEATURE else "desktop-mode"
@@ -802,9 +823,15 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
-        xhci_session: bool = False, no_input: str | None = None, leaf_loss: bool = False, keylock_shutdown: bool = False,
+        xhci_session: bool = False, ps2_late: bool = False, no_input: str | None = None, leaf_loss: bool = False, keylock_shutdown: bool = False,
         auth_shutdown: bool = False, assist_shutdown: bool = False, foreign_disk: str | None = None,
         foreign_marked: bool = False, tpm: Path | None = None, tpm_cut: bool = False) -> dict:
+    if ps2_late and (smoke or recovery_handshake or clipboard or workspace or switcher or scale != 1
+                     or session_route or library or library_parent is not None or calculator_recall
+                     or calculator_undo or calculator_result or readonly or readonly_parent is not None
+                     or readonly_mode or av or xhci_session or no_input or leaf_loss or keylock_shutdown
+                     or auth_shutdown or assist_shutdown or foreign_disk or foreign_marked or tpm or tpm_cut):
+        raise ValueError("--ps2-late is a separate 100% TEST interaction gate")
     if tpm is not None and (not smoke or foreign_disk or keylock_shutdown or auth_shutdown or assist_shutdown):
         raise ValueError("The AUTH_TPM cases are a plain smoke leg")
     if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
@@ -853,10 +880,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = (AUTH_TPM_FEATURE if tpm else AUTH_FEATURE if auth_shutdown else ASSIST_FEATURE if assist_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+    feature = (PS2_LATE_FEATURE if ps2_late else AUTH_TPM_FEATURE if tpm else AUTH_FEATURE if auth_shutdown else ASSIST_FEATURE if assist_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
                READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
-    diagnostic = smoke or recovery_handshake or session_route or library or readonly
+    diagnostic = smoke or recovery_handshake or session_route or library or readonly or ps2_late
     private_path(BUILD)
     frozen = source_hash()
     manifest = validate_build(frozen, feature, scale)
@@ -913,6 +940,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", volume_drive,
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
+    if ps2_late:
+        command += ps2_late_devices()
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
@@ -948,6 +977,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   readonly_parent=None if not readonly else {k: v for k, v in parent.items() if k != "image"},
                   native_scale200_gate=False, trusted_lock_gate=False, locked_f7_gate=False,
                   run_directory=report_location(directory), qemu_sha256=qemu_hash, immutable=immutable, phases={})
+    if ps2_late:
+        report.update(ps2_late_requested=True, ps2_late_gate=False,
+                      interaction_scope="TEST late PS/2 recovery with xHCI but no USB endpoints; real keyboard delivery to Calculator and clean exit, no hardware or complete session acceptance.")
     if calculator_recall:
         report.update(calculator_recall_requested=True, calculator_recall_gate=False,
                       interaction_scope="Native calculator recall, unfinished draft restoration, app-body pixel roundtrips and clean exit; not recovery/storage/full window-session acceptance.")
@@ -961,6 +993,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     report["boot_milestone_observations"] = {}
     def observed_serial():
         raw = serial(directory / "serial.txt")
+        if ps2_late:
+            ps2_late_progress(raw)
         # First-observed host bounds, never invented guest phase durations.
         for label, marker in (
             ("firmware_exit", b"BOOT:EBS_OK\n"),
@@ -1102,7 +1136,23 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 observe("mouse focus", lambda raw: comp(raw).get("GENERATION") == group_generation[0] and comp(raw).get("FOCUSED") == index)
 
             initial = None if recovery_handshake or session_route or library or readonly or keylock_shutdown or tpm else wait("boot", lambda raw, s: all(s.values()) and 31 in numbers(raw, "WINDOW:INITMASK"))
-            if library or readonly:
+            if ps2_late:
+                observe("late PS/2 recovered with xHCI", ps2_late_progress)
+                key("f6")
+                wait("ps2-late-focused", lambda raw, s: all(s.values())
+                     and comp(raw).get("FOCUSED") == 1)
+                baseline = snapshots(observed_serial(), "CALCULATOR")[-1]
+                for chord in (("1",), ("shift", "equal"), ("1",), ("ret",)):
+                    key(*chord)
+                wait("ps2-late-calculated", lambda raw, s: bool(s["CALCULATOR"])
+                     and ps2_late_progress(raw, complete=True)
+                     and calculator_recall_matches(s["CALCULATOR"][-1], baseline,
+                                                  b"1+1", True, baseline["EVALUATIONS"] + 1,
+                                                  2_000_000_000)
+                     and comp(raw).get("GENERATION") == 1
+                     and comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"])
+                key("f10")
+            elif library or readonly:
                 observe("library app frames", lambda raw:
                     all(snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR"))
                     and comp(raw).get("GENERATION") == 1)
@@ -2262,7 +2312,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             process.wait(timeout=max(0.1, deadline - time.monotonic()))
             raw = observed_serial()
             report["raw_qemu_exit"] = process.returncode
-            if readonly:
+            if ps2_late:
+                if (process.returncode != 0
+                        or b"\nWINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\nPOWER:S5:" not in raw
+                        or not raw.endswith(b"POWER:S5:WRITE\n")
+                        or not ps2_late_progress(raw, complete=True)
+                        or not keyboard_only_inputs(control.trace)
+                        or numbers(raw, "WINDOW:RESTARTS") not in ([], [0])
+                        or numbers(raw, "WINDOW:FAULT_SLOT")):
+                    raise ValueError("Late PS/2 recovery did not finish in the same clean session")
+                report["ps2_late_gate"] = True
+            elif readonly:
                 if process.returncode != 33 or not raw.endswith(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"):
                     raise ValueError("Read-only profile did not shut down with verified cleanup")
                 if b"WINDOW:FAIL:" in raw or b"PANIC" in raw or b"READONLY_" in raw:
@@ -2476,6 +2536,7 @@ if __name__ == "__main__":
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
     parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:09.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; with --av all input comes from USB, without it there is no USB")
+    parser.add_argument("--ps2-late", action="store_true", help="Separate TEST gate: late PS/2 recovery with xHCI present and no USB endpoints")
     parser.add_argument("--no-input", choices=("absent", "no-iommu", "invalid-ivrs", "stopped"),
                         help="--xhci-session without PS/2: USB is absent, refused, or stops (with --av)")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
@@ -2485,6 +2546,8 @@ if __name__ == "__main__":
         parser.error("--leaf-loss needs --workspace")
     if args.foreign_marked and args.foreign_disk is None:
         parser.error("--foreign-marked needs --foreign-disk")
+    if args.ps2_late and args.auth_tpm:
+        parser.error("--ps2-late cannot be combined with --auth-tpm")
     if args.auth_tpm:
         raise SystemExit(0 if run_auth_tpm(timeout=args.timeout, bios_rom=args.bios_rom,
                                            vga_rom=args.vga_rom)["passed"] else 1)
@@ -2499,7 +2562,7 @@ if __name__ == "__main__":
                             leaf_loss=args.leaf_loss,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
-                            xhci_session=args.xhci_session, no_input=args.no_input, keylock_shutdown=args.keylock_shutdown,
+                            xhci_session=args.xhci_session, ps2_late=args.ps2_late, no_input=args.no_input, keylock_shutdown=args.keylock_shutdown,
                             auth_shutdown=args.auth_shutdown,
                             assist_shutdown=args.assist_shutdown,
                             foreign_disk=args.foreign_disk, foreign_marked=args.foreign_marked)["passed"] else 1)

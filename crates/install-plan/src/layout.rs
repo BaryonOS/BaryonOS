@@ -3,8 +3,9 @@
 //! firmware volume, the update store and the data volume. The firmware volume is a
 //! copy of the installation medium. The store has the header of the medium, and in
 //! slot A the release that waits in the inbox of the medium: the installer image
-//! itself is never copied. Its own inbox holds the token that the first start
-//! registers the computer with. Everything else is zero, and the first start makes
+//! itself is never copied. The recovery inbox is copied to the recovery inbox;
+//! both recovery slots remain empty for the loader. Its own inbox holds the token
+//! that the first start registers the computer with. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
 use crate::{Classification, Failure, ReadOnlyTarget, CHUNK, SECTOR};
 use core::ops::Range;
@@ -46,6 +47,8 @@ const SLOT: u64 = (STORE_SECTORS - 2) / 6;
 const SLOT_A: u64 = 1;
 /// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
 pub const INBOX: u64 = SLOT_A + 2 * SLOT;
+/// `update_core::RECOVERY_INBOX_MANIFEST`: verified independently by the loader.
+pub const RECOVERY_INBOX: u64 = INBOX + SLOT;
 /// In front of the 32 bytes of the token, in the first sector of the inbox.
 pub const TOKEN_MAGIC: [u8; 16] = *b"BARYON-INSTALL-1";
 /// Sectors of the 128 partition entries; each copy has a header beside them.
@@ -70,13 +73,14 @@ pub enum Part {
 
 /// What an installation reads of the medium: the part, its first sector and the number
 /// of sectors. The loader puts these pieces in memory one after the other.
-pub const PIECES: [(Part, u64, u64); 4] = [
+pub const PIECES: [(Part, u64, u64); 5] = [
     (Part::Firmware, 0, FIRMWARE_SECTORS),
     (Part::Store, 0, 1),
     (Part::Store, INBOX, SLOT),
+    (Part::Store, RECOVERY_INBOX, SLOT),
     (Part::Store, STORE_SECTORS - 1, 1),
 ];
-pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + SLOT + 2;
+pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + 2 * SLOT + 2;
 
 /// Where these sectors are among the pieces. `None` when one piece does not have them all.
 pub fn packed(part: Part, first: u64, count: u64) -> Option<u64> {
@@ -173,6 +177,7 @@ pub(crate) fn content<M: Medium>(
         FIRMWARE_AT,
         STORE_AT,
         STORE_AT + SLOT_A,
+        STORE_AT + RECOVERY_INBOX,
         STORE_AT + STORE_SECTORS - 1,
     ];
     for ((part, source, count), at) in PIECES.into_iter().zip(places) {

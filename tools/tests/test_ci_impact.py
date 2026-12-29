@@ -1359,6 +1359,21 @@ class CatalogueValidationTests(TestCase):
                         self.assertIs(ci_impact.job_runs(jobs, job["id"], "merge_group"), True)
         self.assertGreaterEqual(checked, 38)
 
+    def test_sound_generator_inputs_select_small_suites(self):
+        with REAL_CATALOGUE.open("rb") as handle:
+            catalogue = tomllib.load(handle)
+
+        def read(path):
+            manifest = TOOLS.parent / path
+            return manifest.read_bytes() if manifest.is_file() else None
+
+        execs = ci_impact.executions(catalogue)
+        ci_impact.attach_globs(catalogue, execs, [read])
+        for path in ("masters/access.anchor.wav", "native/events.json", "native/pcm/access.anchor.s16le"):
+            with self.subTest(path=path):
+                _, hits, _ = ci_impact.classify(["ui/sounds/1.3.0/" + path], catalogue["policy"], execs)
+                self.assertIn("component-leaves#component-quality/small-suites", hits)
+
     def test_real_catalogue_registers_the_token_guard_script_for_its_native_users(self):
         # #494 C1 (D-2): tools/tokenguard.py runs this core_only script in both workflows.
         with REAL_CATALOGUE.open("rb") as handle:
@@ -2297,9 +2312,9 @@ class AppQueueSelectionTests(FixtureTestCase):
         with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
             for result in ((1, b""), (0, f"{self.base}\n{head}\n".encode())):
                 with mock.patch.object(ci_impact, "git", side_effect=[(0, (head + "\n").encode()), result]):
-                    self.assertFalse(ci_impact.queue_excludes_app(self.repo.root, plan, head))
+                    self.assertFalse(ci_impact.queue_exclusions(self.repo.root, plan, head))
             os.environ["GITHUB_SHA"] = self.base
-            self.assertFalse(ci_impact.queue_excludes_app(self.repo.root, plan, head))
+            self.assertFalse(ci_impact.queue_exclusions(self.repo.root, plan, head))
 
     def test_full_policy_rollback_keeps_the_job(self):
         self.base = self.repo.commit(files={".github/ci-impact.toml":
@@ -2329,6 +2344,35 @@ class AppQueueSelectionTests(FixtureTestCase):
                 self.branch({path: "changed"})
                 head = self.repo.commit(files={"docs/guide.md": "later"})
                 self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+
+class LeafQueueSelectionTests(FixtureTestCase):
+    workflow = ".github/workflows/component-leaves.yml"
+    catalogue = MERGE_GROUP_SELECT.replace('mode = "shadow"', 'mode = "select"', 1).replace(
+        ".github/workflows/leaves.yml", workflow).replace(
+        'events = ["pull_request", "push", "workflow_dispatch"]',
+        'events = ["pull_request", "merge_group", "push", "workflow_dispatch"]').replace(
+        'id = "quality"', 'id = "component-quality"').replace('id = "viewer"', 'id = "image-viewer"').replace(
+        'id = "crop"', 'id = "media-tools"')
+
+    def test_only_reviewed_unaffected_variants_can_skip(self):
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        head = self.branch({"apps/viewer/src/lib.rs": "// changed"})
+        head = self.repo.commit(files={"docs/guide.md": "later"})
+        plan = self.plan(head, event="merge_group", base_ref="refs/heads/main")
+        catalogue = tomllib.loads(self.catalogue)
+        for variant in catalogue["workflow"][1]["job"][0]["variant"]:
+            variant["matrix"] = {"component": variant["id"], "manifest": variant["cargo"][0]}
+
+        def components():
+            out = ci_impact.select_outputs(plan, catalogue, self.workflow, head, "select",
+                                           "refs/heads/main", repo=self.repo.root)
+            return [row["component"] for row in json.loads(out["matrix-component-quality"])["include"]]
+
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
+            self.assertEqual(components(), ["image-viewer", "sheet", "deck", "solo", "config"])
+            plan["excluded"] = []
+            self.assertIn("media-tools", components())
 
 
 class SelectOutputTests(TestCase):

@@ -50,6 +50,9 @@ jobs:
           persist-credentials: false
           # Full history for the decision below: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && matrix.language == 'rust' && '0' || '1' }}
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
 
       # Owner decision of 22 Dec 2026: a merge group in which no file can affect the Rust scan leaves it
       # out. The rule is merge_hold.rust_scan of the trusted base; pull requests, main and the schedule

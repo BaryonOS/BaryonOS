@@ -8,6 +8,9 @@ use driver_core::{PciAddress, PciDeviceDescriptor};
 const CAP: u32 = 0x00;
 const GHC: u32 = 0x04;
 const PI: u32 = 0x0c;
+const VS: u32 = 0x10;
+const CAP2: u32 = 0x24;
+const BOHC: u32 = 0x28;
 const AHCI_ENABLE: u32 = 1 << 31;
 const HBA_RESET: u32 = 1;
 
@@ -197,15 +200,51 @@ fn check_controller(device: &PciDeviceDescriptor) -> Result<(), Error> {
     Ok(())
 }
 
-fn scan(
+/// Independent semaphore and cleanup flags from a single BOHC read.
+/// An OS request can coexist with BIOS ownership during a transition.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Handoff {
+    pub bios_owned: bool,
+    pub os_owned: bool,
+    pub bios_busy: bool,
+}
+
+/// Observe firmware handoff under the BAR5 and ordering contract of [`probe`].
+/// Returns `None` if the controller does not advertise the mechanism. Neither
+/// absence nor a sample grants ownership. No semaphore is set or cleared.
+pub fn probe_handoff(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<Handoff>, Error> {
+    let mut register = registers(device, mapped_bytes, read)?;
+    // AHCI 1.3.1 §§3.1.5, 3.1.10–11. CAP2 and BOHC first appear in 1.2.
+    let supported = match register(VS)? {
+        0x0000_0905 | 0x0001_0000 | 0x0001_0100 => false,
+        0x0001_0200 | 0x0001_0300 | 0x0001_0301 => register(CAP2)? & 1 != 0,
+        _ => return Err(Error::Unavailable),
+    };
+    let handoff = if supported {
+        let flags = register(BOHC)?;
+        Some(Handoff {
+            bios_owned: flags & 1 != 0,
+            os_owned: flags & 2 != 0,
+            bios_busy: flags & (1 << 4) != 0,
+        })
+    } else {
+        None
+    };
+    register(GHC)?;
+    Ok(handoff)
+}
+
+fn registers(
     device: &PciDeviceDescriptor,
     mapped_bytes: u64,
     mut read: impl FnMut(u32) -> Option<u32>,
-    mut record: impl FnMut(usize, Link, u32),
-) -> Result<(u32, u32), Error> {
+) -> Result<impl FnMut(u32) -> Result<u32, Error>, Error> {
     check_controller(device)?;
-
-    let mut register = |offset: u32| {
+    let mut register = move |offset: u32| {
         if u64::from(offset) + 4 > mapped_bytes {
             return Err(Error::OutOfBounds);
         }
@@ -221,6 +260,16 @@ fn scan(
     };
 
     register(GHC)?;
+    Ok(register)
+}
+
+fn scan(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+    mut record: impl FnMut(usize, Link, u32),
+) -> Result<(u32, u32), Error> {
+    let mut register = registers(device, mapped_bytes, read)?;
     let cap = register(CAP)?;
     let capacity = (cap & 0x1f) + 1;
     let implemented = register(PI)?;
