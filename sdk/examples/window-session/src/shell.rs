@@ -3316,7 +3316,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {} // Returned above from the shared settings layout.
             Page::Session => {
-                add(0, 96, ui.cover_preview, Icon::Lock, 4);
+                add(
+                    0,
+                    96,
+                    if self.authenticated_session() {
+                        ui.lock
+                    } else {
+                        ui.cover_preview
+                    },
+                    Icon::Lock,
+                    4,
+                );
                 add(1, 152, ui.switch_user, Icon::User, 1);
                 add(2, 208, ui.settings, Icon::Settings, 11);
                 add(3, 264, ui.shutdown, Icon::Power, 12);
@@ -3469,6 +3479,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some((current, blank::proposed(self.query(), current)?))
     }
 
+    fn authenticated_session(&self) -> bool {
+        matches!(
+            self.flow.identity(),
+            Some(SessionIdentity::Authenticated(_))
+        )
+    }
+
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
         let ui = &*UI;
         let mut out = [None; 5];
@@ -3527,7 +3544,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 11,
             ),
             (
-                ui.cover_screen,
+                if self.authenticated_session() { ui.lock } else { ui.cover_screen },
                 "cover screen vergrendelen afschermen lock",
                 Icon::Lock,
                 4,
@@ -5814,7 +5831,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
         }
-        if setup_field_page(self.page) && self.keyboard.is_some() {
+        if self.authenticated_session() || (setup_field_page(self.page) && self.keyboard.is_some())
+        {
             return;
         }
         if self.text_percent() > 100
@@ -6938,6 +6956,48 @@ mod profile_input_tests {
         let mut shell = entry();
         shell.activate(1);
         assert_eq!(shell.broker.locks, 0);
+    }
+
+    #[test]
+    fn account_and_guest_lock_labels_follow_the_open_session() {
+        use nieuw_os_graphics::probe;
+        let (mut account, request) = opening();
+        assert!(account.broker_reply(BrokerReply::opened(request)));
+        assert!(account.finish_unlock());
+        let mut guest = Shell::new(false);
+        guest.open(Page::Users);
+        guest.activate(2);
+        guest.activate(5);
+        assert!(guest.finish_unlock());
+
+        fn check<B: AuthBroker>(shell: &mut Shell<B>, page: Page, expected: &str, warning: bool) {
+            shell.open(page);
+            let controls = shell.controls(1280, 720, 1);
+            let action = controls.iter().flatten().find(|c| c.action == 4).unwrap();
+            assert_eq!(action.label, expected);
+            let mut pixels = std::vec![0; 1280*720];
+            let texts = probe::record(|| {
+                let mut canvas = Canvas::new(Rect::new(0, 0, 1280, 720), &mut pixels).unwrap();
+                shell.render(&mut canvas, 1280, 720, 1, 0);
+            });
+            assert_eq!(texts.iter().any(|t| t.text == UI.guest_warning), warning);
+        }
+        for page in [Page::Session, Page::Search] {
+            check(&mut account, page, UI.lock, false);
+            check(
+                &mut guest,
+                page,
+                if page == Page::Session {
+                    UI.cover_preview
+                } else {
+                    UI.cover_screen
+                },
+                true,
+            );
+        }
+        account.activate(4);
+        assert_eq!(account.page(), Page::Lock);
+        assert!(account.flow.identity().is_none());
     }
 
     #[test]
