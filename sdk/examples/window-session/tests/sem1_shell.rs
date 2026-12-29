@@ -652,6 +652,86 @@ fn open_notifications(scene: &mut Scene, damage: &mut Damage) {
     assert!(scene.notifications_are_open());
 }
 
+fn choose_search_action(
+    scene: &mut Scene,
+    (w, h, s): (u32, u32, u32),
+    query: &[PhysicalKey],
+    click: bool,
+    label: &str,
+    expected: nieuw_os_window_session::shell::Command,
+) {
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    scene.shell.key(press(F3), w, h, s);
+    assert_eq!(scene.shell.page(), Page::Search);
+    for &key in query {
+        scene.shell.key(press(key), w, h, s);
+    }
+    let tree = nodes(scene);
+    let result = find(&tree, sem1::CONTROL + 1).unwrap();
+    assert_eq!(result.label, label);
+    assert!(result.states.contains(States::SELECTED));
+    assert!(result.states.contains(States::ENABLED));
+    let b = result.bounds;
+    let effect = if click {
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        assert_eq!(
+            scene.shell.mouse(at, true, true, w, h, s).command,
+            Command::None
+        );
+        scene.shell.mouse(at, false, false, w, h, s)
+    } else {
+        scene.shell.key(press(Enter), w, h, s)
+    };
+    assert_eq!(effect.command, expected);
+    assert_eq!(scene.shell.page(), Page::Desktop);
+}
+
+#[test]
+fn search_opens_the_window_overview_without_switching_or_crossing_a_cover() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    for size @ (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let focused = scene.focused;
+        for (query, click) in [
+            (&[W, I, N, D, O, W, S][..], false),
+            (&[V, E, N, S, T, E, R, S], true),
+        ] {
+            choose_search_action(
+                &mut scene,
+                size,
+                query,
+                click,
+                UI.show_windows,
+                Command::Windows,
+            );
+            scene.show_windows(&mut damage);
+            assert!(scene.switcher_is_open());
+            let tree = nodes(&scene);
+            let dialog = find(&tree, sem1::SWITCHER).unwrap();
+            assert_eq!(dialog.description, Some(UI.windows_hint));
+            assert_eq!(scene.focused, focused);
+            assert!(scene.switcher_key(press(Escape), &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+            assert_eq!(scene.focused, focused);
+            assert_eq!(scene.shell.page(), Page::Desktop);
+        }
+        scene.open_notifications(&mut damage);
+        scene.show_windows(&mut damage);
+        assert!(scene.notifications_are_open());
+        assert!(!scene.switcher_is_open());
+        scene.palette_key(press(Escape), &mut damage).unwrap();
+        assert!(!scene.notifications_are_open());
+        scene.shell.lock();
+        scene.show_windows(&mut damage);
+        assert!(!scene.switcher_is_open());
+        assert_eq!(scene.shell.page(), Page::Lock);
+    }
+}
+
 #[test]
 fn search_opens_notifications_only_from_the_desktop() {
     use nieuw_os_graphics::text::labels::UI;
@@ -664,29 +744,14 @@ fn search_opens_notifications_only_from_the_desktop() {
             (&[N, O, T, I, F, I, C, A, T, I, O, N, S][..], false),
             (&[M, E, L, D, I, N, G, E, N], true),
         ] {
-            scene.shell.key(press(F3), w, h, s);
-            assert_eq!(scene.shell.page(), Page::Search);
-            for &key in query {
-                scene.shell.key(press(key), w, h, s);
-            }
-            let tree = nodes(&scene);
-            let result = find(&tree, sem1::CONTROL + 1).unwrap();
-            assert_eq!(result.label, UI.system_notifications);
-            assert!(result.states.contains(States::SELECTED));
-            assert!(result.states.contains(States::ENABLED));
-            let b = result.bounds;
-            let effect = if click {
-                let at = (b.x + b.width / 2, b.y + b.height / 2);
-                assert_eq!(
-                    scene.shell.mouse(at, true, true, w, h, s).command,
-                    Command::None
-                );
-                scene.shell.mouse(at, false, false, w, h, s)
-            } else {
-                scene.shell.key(press(Enter), w, h, s)
-            };
-            assert_eq!(effect.command, Command::Notifications);
-            assert_eq!(scene.shell.page(), Page::Desktop);
+            choose_search_action(
+                &mut scene,
+                (w, h, s),
+                query,
+                click,
+                UI.system_notifications,
+                Command::Notifications,
+            );
             scene.open_notifications(&mut damage);
             assert!(scene.notifications_are_open());
             scene.palette_key(press(Escape), &mut damage).unwrap();

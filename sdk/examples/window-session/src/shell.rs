@@ -448,11 +448,13 @@ const ALLOW: u8 = 41;
 const SHOW_DESKTOP: u8 = 42;
 const RESTORE_WINDOWS: u8 = 43;
 const OPEN_NOTIFICATIONS: u8 = 44;
+const OPEN_WINDOWS: u8 = 45;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
     Activate(usize),
     Notifications,
+    Windows,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
     Hide(usize),
@@ -3462,6 +3464,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            if at < out.len() && (matches(ui.show_windows) || matches(alternate.show_windows)) {
+                out[at] = Some((ui.show_windows, Icon::Apps, OPEN_WINDOWS));
+                at += 1;
+            }
             let (label, other, icon, action) = if self.desktop_restore.is_some() {
                 (
                     ui.restore_windows,
@@ -3592,6 +3598,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Auth);
                     }
                 }
+            }
+            OPEN_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                return Command::Windows;
             }
             OPEN_NOTIFICATIONS if self.page == Page::Search => {
                 self.open(Page::Desktop);

@@ -1098,6 +1098,15 @@ impl Scene {
         self.switcher.and_then(|switcher| switcher.selected)
     }
 
+    /// Open the persistent overview without activating a window.
+    pub fn show_windows(&mut self, damage: &mut Damage) {
+        if !self.shell.blocks_apps() && !self.overlay_is_open() && !self.switcher_is_open() {
+            self.open_windows();
+            damage.mark(self.switcher_bounds());
+            damage.mark(self.dock());
+        }
+    }
+
     fn open_windows(&mut self) {
         self.cancel_pointer();
         self.switcher = Some(Switcher {
@@ -1311,12 +1320,10 @@ impl Scene {
             if key.modifiers.alt() || key.modifiers.shift() || self.overlay_is_open() {
                 return Ok(false);
             }
-            self.open_windows();
+            self.show_windows(damage);
             self.switcher_keys[index] = true;
             self.switcher_keys[PhysicalKey::LeftSuper as usize] = key.modifiers.left_super;
             self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
-            damage.mark(self.switcher_bounds());
-            damage.mark(self.dock());
             return Ok(true);
         }
         if !key.modifiers.alt() || self.switcher_windows().count() < 2 {
