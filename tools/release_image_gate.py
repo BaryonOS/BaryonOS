@@ -169,7 +169,11 @@ def check_account(inventory: Path, receipt: Path, hashes: dict[str, str]) -> lis
                 or not re.fullmatch("[0-9a-f]{64}", source) or not re.fullmatch("[0-9a-f]{64}", medium)
                 or bundle["medium_sha256"] != medium or report["release_sha256"] != hashes["i2.elf"]):
             return mismatch
-        for role, kernel in (("installer", "s2.elf"), ("release", "i2.elf"), ("recovery", "a2.elf")):
+        loader = "EFI/BOOT/BOOTX64.EFI"
+        roles = {"installer": "s2.elf", "release": "i2.elf", "recovery": "a2.elf"}
+        if hashes.keys() != {loader, *roles.values()}:
+            return mismatch
+        for role, kernel in roles.items():
             image = bundle["images"][role]
             installer = role == "installer"
             expected = {
@@ -182,7 +186,7 @@ def check_account(inventory: Path, receipt: Path, hashes: dict[str, str]) -> lis
             for name, value in expected.items():
                 if [p["value"] for p in properties if p["name"] == name] != [value]:
                     return mismatch
-            for part, file in (("kernel.elf", kernel), ("EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/BOOTX64.EFI")):
+            for part, file in (("kernel.elf", kernel), (loader, loader)):
                 component, = (c for c in image["components"] if c["bom-ref"] == "esp:" + part)
                 if component["hashes"] != [{"alg": "SHA-256", "content": hashes[file]}]:
                     return mismatch

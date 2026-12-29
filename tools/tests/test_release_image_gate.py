@@ -78,6 +78,10 @@ class Gate(unittest.TestCase):
                 self.assertIn(rule, [f["rule"] for f in findings])
 
         check(None)
+        extra = esp / "EFI/BOOT/extra.efi"
+        extra.write_bytes(files[loader])
+        check("scan")
+        extra.unlink()
         for name, original in files.items():
             with self.subTest(file=name):
                 (esp / name).write_bytes(original + b"changed")
