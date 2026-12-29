@@ -1729,6 +1729,24 @@ python3() {
                     self.assertEqual(done.returncode == 0, chosen is not None, done.stderr)
                     self.assertEqual(output.read_text(), f"commit={chosen}\n" if chosen else "")
 
+    def test_transfer_budget_keeps_codeql_history(self):
+        scan = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]["steps"][0]
+        self.assertEqual(scan["with"]["fetch-depth"],
+                         "${{ github.event_name == 'merge_group' && matrix.language == 'rust' && '0' || '1' }}")
+        self.assertNotIn("sparse-checkout", scan["with"])
+        self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+        self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
+
+    def test_transfer_budget_omits_only_sound_previews_from_component_builds(self):
+        jobs = self.workflows[".github/workflows/component-leaves.yml"]["jobs"]
+        checkout = jobs["component-quality"]["steps"][0]["with"]
+        self.assertEqual(checkout["sparse-checkout-cone-mode"], "false")
+        self.assertEqual(checkout["sparse-checkout"].splitlines(), [
+            "/*", "!/ui/sounds/1.3.0/index.html", "!/ui/sounds/1.3.0/listening/*.wav",
+            "!/ui/sounds/1.3.0/studies/**/*.wav",
+        ])
+        self.assertNotIn("sparse-checkout", jobs["nvme-qemu"]["steps"][0]["with"])
+
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
         concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
