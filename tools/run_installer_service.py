@@ -514,28 +514,49 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR
+        # Hash install_plan::PIECES in copy order, including all sector padding.
+        digest = hashlib.sha256()
         for offset in range(start, end, 1024 * 1024):
             chunk = image[offset:min(offset + 1024 * 1024, end)]
             if source.read(len(chunk)) != chunk:
                 raise ValueError("the account medium differs from the installer ESP")
+            digest.update(chunk)
         # The FAT payload stops before the end of the aligned firmware partition.
         padding = medium.STORE_START - esp.PART_END - 1
-        if any(install_disk._read(source, esp.PART_END + 1, padding)):
+        tail = install_disk._read(source, esp.PART_END + 1, padding)
+        if any(tail):
             raise ValueError("the account medium has nonzero firmware padding")
+        digest.update(tail)
+        digest.update(install_disk._read(source, medium.STORE_START, 1))
+        release_version = None
         # Installer role 3 is defined by update-core::TARGET_INSTALLER.
         for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
                                    ("recovery-inbox", "a2", disk.TARGET_RECOVERY)):
             manifest, payload = disk.REGIONS[region]
             header = (product / f"{name}.bin").read_bytes()
             info = disk.parse_manifest(header, role)
-            actual = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
-            if not info or actual != header.ljust(len(actual), b"\0"):
+            padded = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
+            if not info or padded != header.ljust(len(padded), b"\0"):
                 raise ValueError(f"the account medium differs from {name}.bin")
+            if region == "inbox":
+                release_version = info["version"]
             data = (product / f"{name}.elf").read_bytes()
             actual = install_disk._read(source, medium.STORE_START + payload, disk.IMAGE_CAPACITY_SECTORS)
             if (len(data) != info["image_length"] or hashlib.sha256(data).hexdigest() != info["image_sha256"]
                     or actual != data.ljust(len(actual), b"\0")):
                 raise ValueError(f"the account medium differs from {name}.elf")
+            if region in ("inbox", "recovery-inbox"):
+                digest.update(padded)
+                digest.update(actual)
+        digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, 1))
+        # Role 4 signs the digest as a 32-byte image. Signature verification stays in the loader.
+        proof = (product / "copy-account.bin").read_bytes()
+        copy = disk.parse_manifest(proof, 4)
+        actual = install_disk._read(source, medium.STORE_START + disk.SLOT_A_MANIFEST, disk.MANIFEST_SECTORS)
+        if (not copy or actual != proof.ljust(len(actual), b"\0") or copy["version"] != release_version
+                or copy["image_length"] != digest.digest_size
+                or copy["image_sha256"] != hashlib.sha256(digest.digest()).hexdigest()):
+            raise ValueError("the account copy does not match copy-account.bin")
 
 
 def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> None:
