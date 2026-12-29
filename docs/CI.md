@@ -68,8 +68,15 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 2. Repair, review and queue your own pull requests before you open another one. With three of
    them still waiting for tests, review or repair, continue on a local branch or push to an
    existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
-3. With more than four pull requests in the merge queue, push drafts only with the marker. The
-   queue tests four at a time.
+3. With more than four pull requests in the merge queue, push drafts only with the marker.
+
+The threshold for draft pushes is independent of build concurrency. On 29 December 2026,
+the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588) allowed
+six concurrent group builds and one to four passing entries per merge, with no wait for
+additional entries. Increasing the merge limit cannot combine builds. See GitHub,
+[Managing a merge queue](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+(Enterprise Cloud, consulted 29 December 2026). Check the effective rule again before
+using those values for capacity planning.
 
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
