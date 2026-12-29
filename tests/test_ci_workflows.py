@@ -2633,6 +2633,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             "process-management": ("k05-native-supervisor",),
             "reproducibility": ("build-ubuntu-24-04", "build-ubuntu-26-04", "compare"),
             "resource-pressure": ("k07-native",),
+            "signed-updates": ("b03-native-update", "b03-product-boot", "b03-signed-desktop", "b04-secure-boot-test"),
             "storage-resilience": ("s08",),
             "volume-acceptance": ("m6e", "m6e-mutants"),
         }.items():
