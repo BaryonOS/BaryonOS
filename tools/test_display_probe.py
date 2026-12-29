@@ -347,6 +347,15 @@ fn main() {
             with self.subTest(counter=name), self.assertRaises(ValueError):
                 d.validate_sequence(text.replace(line, f"DISPINPUT:{name}:{0:020d}"))
 
+    def test_expanded_input_requires_every_pointer_refusal(self):
+        for count in range(18, 24):
+            text = serial()
+            for name, value in (("POINTER_DENIED", count), ("OUTPUT_UNCHANGED", count + 29)):
+                before = next(line for line in text.splitlines() if line.startswith(f"DISPINPUT:{name}:"))
+                text = text.replace(before, f"DISPINPUT:{name}:{value:020d}")
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                d.validate_sequence(text)
+
     def test_batch_pixels_reject_early_partial_aborted_stale_and_unrestored_output(self):
         for generation in (1, 2):
             batch = batch_frames(generation)

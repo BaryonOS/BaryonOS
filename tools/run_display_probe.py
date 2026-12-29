@@ -162,7 +162,7 @@ def validate_sequence(stdout: str) -> dict:
              "FRAME_BEGINS": 12, "FRAME_STAGES": 10, "FRAME_PRESENTS": 4, "FRAME_ABORTS": 2,
              "FRAME_DENIED": 10, "FRAME_OLD_DENIED": 1, "FRAME_PHASES": 10, "FRAME_CLOSES": 2}
     require(all(values[name] == value for name, value in fixed.items()), "Incomplete native lifecycle/refusal counters")
-    require(18 <= values["POINTER_DENIED"] < 2_000_000
+    require(2 * (len(INPUT_BYTES) + 1) <= values["POINTER_DENIED"] < 2_000_000
             and values["OUTPUT_UNCHANGED"] == values["POINTER_DENIED"] + 29
             and 2 <= values["RESET_PENDING"] <= 16384
             and values["RESET_DISCARDED"] <= 512
