@@ -2114,12 +2114,13 @@ curl() {
     echo fallback
     while [[ $# -gt 0 && $1 != -o ]]; do shift; done
     mkdir -p "$(dirname "$2")"
-    echo corrupt > "$2"
+    if [[ $fixture == valid ]]; then printf %s "$2" > "$2"; else echo corrupt > "$2"; fi
 }
 sudo() { echo install; }
 """
         with tempfile.TemporaryDirectory() as root:
-            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script, "bash", root, "--install"], env=dict(os.environ, LC_ALL="C"),
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script, "bash", root, "--install"],
+                                    env=dict(os.environ, LC_ALL="C", fixture="invalid"),
                                     cwd=root, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines().count("fallback"), 2)
@@ -2136,14 +2137,18 @@ sudo() { echo install; }
                 path.write_bytes(package.encode())
             hashes = iter(hashlib.sha256(p.encode()).hexdigest() for p in packages)
             warm = re.sub(r'(?<=echo ")[0-9a-f]{64}', lambda _: next(hashes), script)
-            for corrupt in (False, True):
-                if corrupt:
-                    path.write_bytes(b"bad cache")
-                result = subprocess.run(["bash", "-c", fake + warm, "bash", root, "--install"],
-                                        env=dict(os.environ, LC_ALL="C"), text=True, capture_output=True)
-                self.assertNotIn("fallback", result.stdout)
-                self.assertEqual(result.returncode == 0, not corrupt, result.stderr)
-                self.assertEqual("install" in result.stdout.splitlines(), not corrupt)
+            for damaged in (None, *packages):
+                with self.subTest(damaged=damaged):
+                    if damaged:
+                        (Path(root) / damaged).write_bytes(b"bad cache")
+                    result = subprocess.run(["bash", "-c", fake + warm, "bash", root, "--install"],
+                                            env=dict(os.environ, LC_ALL="C", fixture="valid"),
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines().count("fallback"), 2 if damaged else 0)
+                    self.assertIn("install", result.stdout.splitlines())
+                    for package in packages:
+                        self.assertEqual((Path(root) / package).read_bytes(), package.encode())
 
     def test_unlock_and_sheet_images_share_the_verified_memory_mount(self):
         """The unlock verdict must not wait on four Sheets boots or lose its evidence."""
