@@ -447,10 +447,12 @@ const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
 const SHOW_DESKTOP: u8 = 42;
 const RESTORE_WINDOWS: u8 = 43;
+const OPEN_NOTIFICATIONS: u8 = 44;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
     Activate(usize),
+    Notifications,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
     Hide(usize),
@@ -3495,6 +3497,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     target.icon(),
                     target.action(),
                 ));
+                at += 1;
+            }
+            if at < out.len()
+                && (matches(ui.system_notifications) || matches(alternate.system_notifications))
+            {
+                out[at] = Some((
+                    ui.system_notifications,
+                    Icon::ChevronRight,
+                    OPEN_NOTIFICATIONS,
+                ));
             }
         }
         out
@@ -3580,6 +3592,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Auth);
                     }
                 }
+            }
+            OPEN_NOTIFICATIONS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                return Command::Notifications;
             }
             SHOW_DESKTOP | RESTORE_WINDOWS if self.page == Page::Search => {
                 self.open(Page::Desktop);

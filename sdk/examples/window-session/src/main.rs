@@ -942,6 +942,7 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Notifications => scene.open_notifications(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
                     ShellCommand::Type(key, modifiers) => {
                         scene.type_into_front(key, modifiers, queues);

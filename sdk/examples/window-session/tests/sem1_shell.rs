@@ -653,6 +653,53 @@ fn open_notifications(scene: &mut Scene, damage: &mut Damage) {
 }
 
 #[test]
+fn search_opens_notifications_only_from_the_desktop() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        for (query, click) in [
+            (&[N, O, T, I, F, I, C, A, T, I, O, N, S][..], false),
+            (&[M, E, L, D, I, N, G, E, N], true),
+        ] {
+            scene.shell.key(press(F3), w, h, s);
+            assert_eq!(scene.shell.page(), Page::Search);
+            for &key in query {
+                scene.shell.key(press(key), w, h, s);
+            }
+            let tree = nodes(&scene);
+            let result = find(&tree, sem1::CONTROL + 1).unwrap();
+            assert_eq!(result.label, UI.system_notifications);
+            assert!(result.states.contains(States::SELECTED));
+            assert!(result.states.contains(States::ENABLED));
+            let b = result.bounds;
+            let effect = if click {
+                let at = (b.x + b.width / 2, b.y + b.height / 2);
+                assert_eq!(
+                    scene.shell.mouse(at, true, true, w, h, s).command,
+                    Command::None
+                );
+                scene.shell.mouse(at, false, false, w, h, s)
+            } else {
+                scene.shell.key(press(Enter), w, h, s)
+            };
+            assert_eq!(effect.command, Command::Notifications);
+            assert_eq!(scene.shell.page(), Page::Desktop);
+            scene.open_notifications(&mut damage);
+            assert!(scene.notifications_are_open());
+            scene.palette_key(press(Escape), &mut damage).unwrap();
+            assert!(!scene.notifications_are_open());
+            assert_eq!(scene.shell.page(), Page::Desktop);
+        }
+        scene.shell.lock();
+        scene.open_notifications(&mut damage);
+        assert!(!scene.notifications_are_open());
+    }
+}
+
+#[test]
 fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
     use nieuw_os_graphics::text::labels::UI;
     for (w, h, s) in SIZES {

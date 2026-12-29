@@ -130,8 +130,9 @@ impl Scene {
         })
     }
 
-    pub(super) fn open_notifications(&mut self, damage: &mut Damage) {
-        if !self.overlay_is_open() {
+    /// Use the same notification panel for Search and Alt+N.
+    pub fn open_notifications(&mut self, damage: &mut Damage) {
+        if !self.shell.blocks_apps() && !self.overlay_is_open() {
             self.cancel_pointer();
             self.notifications_open = true;
             self.focus_newest_notification();
