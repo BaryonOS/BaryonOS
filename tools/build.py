@@ -8,11 +8,13 @@ import os
 import shutil
 import struct
 import sys
+from pathlib import Path
 from build_users import path_remaps
 from common import ROOT, BUILD, TARGET, environment, run_logged, save_json, sha256, source_hash
 from gate_contract import M3_CASES, M4_CASES
 from m6c_faults import FAULT_CASES as M6C_FAULT_CASES
 from m6_observer import LIVE_CASES, OBSERVER_CASES
+from public_secret_scan import refuse_public_files
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
@@ -101,15 +103,18 @@ WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session
 # TEST leaf: the two gates of an unlock; its init leaves the keys to the kernel fixture.
 WINDOW_KEY_GATES_FEATURE = "test-window-session-key-gates"
 WINDOW_PROJECTS_FEATURES += (WINDOW_KEY_GATES_FEATURE,)
-# TEST leaf: accounts, sign-in and lock over a disposable virtual TPM.
+# The release that the installation medium puts on the disk: the net profile behind a sign-in.
+WINDOW_PRODUCT_FEATURE = "native-window-session-product"
+# TEST leaf: that release with the orders of the runner, over a disposable virtual TPM.
 WINDOW_SIGN_IN_FEATURE = "test-window-session-sign-in"
+WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
 # Issue 1623, TEST: an installer start with a probe in the place of the installer.
 WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
-WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
+WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
-PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
-WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE)
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-ps2-late", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
@@ -117,7 +122,7 @@ WINDOW_FEATURES += ("test-window-session-assist",)
 # TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
 WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
 WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
-WINDOW_AUTH_FEATURES += (WINDOW_KEY_GATES_FEATURE, WINDOW_SIGN_IN_FEATURE)
+WINDOW_AUTH_FEATURES += (WINDOW_KEY_GATES_FEATURE, WINDOW_PRODUCT_FEATURE, WINDOW_SIGN_IN_FEATURE)
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -292,10 +297,20 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
 
 
 def check_injection(kernel_feature, kernel: bytes) -> None:
-    """The fault injection of window_faults.rs is in the kernel of its own TEST profile and in no other."""
-    expected = kernel_feature == WINDOW_RECOVERY_FEATURE
-    if (WINDOW_RECOVERY_MARKER in kernel) != expected:
-        raise ValueError(f"fault injection {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+    """The faults of window_faults.rs and the orders of window_sign_in.rs are each in the kernel of their own TEST
+    profile and in no other."""
+    for feature, marker in ((WINDOW_RECOVERY_FEATURE, WINDOW_RECOVERY_MARKER),
+                            (WINDOW_SIGN_IN_FEATURE, WINDOW_SIGN_IN_MARKER)):
+        expected = kernel_feature == feature
+        if (marker in kernel) != expected:
+            raise ValueError(f"{marker.decode()} {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+
+
+def check_product_inputs(loader: Path, kernel: Path, users: list[str]) -> None:
+    # A reused target directory can also contain unrelated TEST binaries.
+    if not users:
+        raise ValueError("No files to scan for product services")
+    refuse_public_files((path.name, path) for path in (loader, kernel, *map(Path, users)))
 
 
 def inspect_elf(path):
@@ -526,7 +541,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_materiaal_users(
             probe=kernel_feature not in ("native-system-materiaal", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
-            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "native-window-session-hidpi-probe",
+            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "test-window-session-ps2-late", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature == "native-session-route",
@@ -535,7 +550,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth=kernel_feature in WINDOW_AUTH_FEATURES,
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
-            sign_in=kernel_feature == WINDOW_SIGN_IN_FEATURE,
+            sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_SIGN_IN_FEATURE),
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
@@ -902,6 +917,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())
+    if kernel_feature == WINDOW_PRODUCT_FEATURE:
+        check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},

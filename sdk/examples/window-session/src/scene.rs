@@ -183,6 +183,8 @@ struct Switcher {
     pending_since: Option<u64>,
 }
 impl Switcher {
+    const COLUMNS: usize = 3;
+
     fn heading(self) -> &'static str {
         if self.commit_on_alt_release {
             UI.switch_window
@@ -692,6 +694,15 @@ impl Scene {
     pub fn focused_visible(&self) -> bool {
         !self.retired[self.focused] && self.visible(self.focused)
     }
+    /// Visual state only. The app receives no input or clipboard authority.
+    pub fn keyboard_focus_visible(&self, index: usize) -> bool {
+        index == self.focused
+            && self.focused_visible()
+            && matches!(self.shell.run[index], crate::shell::Run::Running)
+            && !self.shell.blocks_apps()
+            && !self.overlay_is_open()
+            && !self.switcher_is_open()
+    }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
             return Err(Invalid);
@@ -1105,15 +1116,33 @@ impl Scene {
         let taller = |size| self.shell.taller(size, self.scale);
         (taller(Size::Small), taller(Size::Body))
     }
+    fn switcher_windows(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.active_count).filter(|index| !self.shell.closed[*index])
+    }
+
+    fn switcher_row(&self, selected: usize, down: bool) -> Option<usize> {
+        let position = self
+            .switcher_windows()
+            .position(|index| index == selected)?;
+        let columns = Switcher::COLUMNS;
+        if !down {
+            return self.switcher_windows().nth(position.checked_sub(columns)?);
+        }
+        // Stop at the last card if the next row is shorter.
+        let first = (position / columns + 1) * columns;
+        self.switcher_windows()
+            .skip(first)
+            .take(position % columns + 1)
+            .last()
+    }
+
     pub fn switcher_bounds(&self) -> Rect {
         let s = self.scale;
-        let count = (0..self.active_count)
-            .filter(|index| !self.shell.closed[*index])
-            .count();
+        let count = self.switcher_windows().count();
         let width = if count <= 2 { 620 } else { 740 };
         let width = self.shell.wide(width).min(self.width / s - 32);
         let (small, name) = self.taller();
-        let height = if count <= 3 {
+        let height = if count <= Switcher::COLUMNS {
             292 + 3 * small + name
         } else {
             (440 + 4 * small + 2 * name).min(self.height / s - 104)
@@ -1132,10 +1161,8 @@ impl Scene {
         }
         let r = self.switcher_bounds();
         let s = self.scale;
-        let count = (0..self.active_count)
-            .filter(|index| !self.shell.closed[*index])
-            .count();
-        let columns = count.clamp(1, 3) as u32;
+        let count = self.switcher_windows().count();
+        let columns = count.clamp(1, Switcher::COLUMNS) as u32;
         let rows = (count as u32).div_ceil(columns);
         let position = (0..index)
             .filter(|other| !self.shell.closed[*other])
@@ -1244,6 +1271,15 @@ impl Scene {
                 (PhysicalKey::Enter | PhysicalKey::KeypadEnter, KeyAction::Press) => {
                     self.close_switcher(true, damage)?;
                 }
+                (PhysicalKey::Up | PhysicalKey::Down, KeyAction::Press | KeyAction::Repeat) => {
+                    if let Some(target) = switcher.selected.and_then(|selected| {
+                        self.switcher_row(selected, key.key == PhysicalKey::Down)
+                    }) {
+                        switcher.selected = Some(target);
+                        self.switcher = Some(switcher);
+                        damage.mark(self.switcher_bounds());
+                    }
+                }
                 (PhysicalKey::Tab, KeyAction::Press)
                 | (PhysicalKey::Left | PhysicalKey::Right, KeyAction::Press | KeyAction::Repeat) => {
                     let reverse = key.key == PhysicalKey::Left
@@ -1283,12 +1319,7 @@ impl Scene {
             damage.mark(self.dock());
             return Ok(true);
         }
-        if !key.modifiers.alt()
-            || (0..self.active_count)
-                .filter(|index| !self.shell.closed[*index])
-                .count()
-                < 2
-        {
+        if !key.modifiers.alt() || self.switcher_windows().count() < 2 {
             return Ok(false);
         }
         if self.palette_close() {
@@ -2615,8 +2646,10 @@ impl Scene {
             .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
-        if self.shell.signs_in() {
+        if self.shell.page() == crate::shell::Page::Lock {
             clipboard.clear(queues)
+        } else if self.shell.signs_in() {
+            clipboard.enter_sign_in(queues)
         } else {
             clipboard.revoke(queues)
         }
@@ -4247,6 +4280,35 @@ mod tests {
             PhysicalKey::A,
             KeyAction::Press
         ));
+    }
+    #[test]
+    fn visual_focus_returns_only_to_the_uncovered_live_window() {
+        let mut scene = opened(false);
+        let index = scene.focused;
+        assert!(scene.keyboard_focus_visible(index));
+        assert!(!scene.keyboard_focus_visible(1 - index));
+        scene.shell.open(crate::shell::Page::Settings);
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.open(crate::shell::Page::Desktop);
+        assert!(scene.keyboard_focus_visible(index));
+        scene.window_menu_open = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.window_menu_open = false;
+        scene.shell.hidden[index] = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.hidden[index] = false;
+        scene.open_windows();
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.switcher = None;
+        scene.shell.run[index] = crate::shell::Run::Starting;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.run[index] = crate::shell::Run::Running;
+        scene.retired[index] = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.retired[index] = false;
+        assert!(scene.keyboard_focus_visible(index));
+        scene.shell.lock();
+        assert!(!scene.keyboard_focus_visible(index));
     }
     #[test]
     fn full_hd_at_scale_one_holds_every_app_count() {

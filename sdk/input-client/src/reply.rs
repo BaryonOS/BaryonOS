@@ -199,12 +199,18 @@ pub(super) fn decode(
         return Err(ProtocolError::Header);
     }
     let result = u64at(b, 24);
+    if result == 1 && operation == Operation::PeekLookFocus {
+        if b[40] > 1 || !zeros(&b[41..]) {
+            return Err(ProtocolError::Body);
+        }
+        return Ok(Reply::Empty(Some(b[40] == 1)));
+    }
     if result != 0 {
         if !zeros(&b[40..]) {
             return Err(ProtocolError::Body);
         }
         return if result == 1 && operation.is_peek() {
-            Ok(Reply::Empty)
+            Ok(Reply::Empty(None))
         } else {
             status(result)
                 .map(Reply::Failure)
@@ -308,7 +314,7 @@ pub(super) fn decode(
             if b[41] > 1 {
                 return Err(ProtocolError::Body);
             }
-            if operation == Operation::PeekLook {
+            if matches!(operation, Operation::PeekLook | Operation::PeekLookFocus) {
                 look = Look::decode(b[Look::AT].try_into().unwrap())
                     .map_err(|_| ProtocolError::Body)?;
                 if !zeros(&b[42..48]) || (look.light && b[41] == 1) {
@@ -426,6 +432,92 @@ mod tests {
         language: *b"nl",
         text_percent: 150,
     };
+    #[test]
+    fn focus_is_a_snapshot_not_an_offer_or_a_cached_property() {
+        use crate::{Outgoing, Peek, RuntimeError, Session, Transport};
+
+        struct Window(Option<Received>);
+        impl Transport for Window {
+            fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+                let sent = Message::decode(message.as_bytes()).unwrap();
+                let request = Request::decode_window(&sent.data[..SIZE], binding().epoch).unwrap();
+                assert_eq!(request.operation, Operation::PeekLookFocus);
+                let mut reply = response();
+                let event = (request.id == 2).then_some((1, 1, Event::PointerLeave));
+                reply.data[..SIZE].copy_from_slice(&wire::response(
+                    request,
+                    binding().client_id,
+                    event,
+                ));
+                if request.id == 1 {
+                    reply.data[40] = 1;
+                }
+                self.0 = Some(Received::from_bytes(reply.encode(), SIZE as u64)?);
+                Ok(())
+            }
+            fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+                Ok(self.0.take().unwrap())
+            }
+            fn yield_now(&mut self) -> Result<(), RuntimeError> {
+                panic!("unexpected retry")
+            }
+            fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+        }
+
+        let mut session = Session::new(Window(None), binding(), 2)
+            .unwrap()
+            .with_window_look_focus();
+        assert_eq!(
+            session.peek_with_focus().unwrap(),
+            (Peek::Empty, Some(true))
+        );
+        assert!(matches!(
+            session.peek_with_focus(),
+            Ok((Peek::Offer(_), None))
+        ));
+        assert_eq!(
+            session.peek_with_focus(),
+            Err(crate::Error::OutstandingOffer)
+        );
+    }
+
+    #[test]
+    fn only_a_bound_empty_focus_reply_can_carry_a_focus_bit() {
+        let read = |message: &Message, op| {
+            let received = Received::from_bytes(message.encode(), u64::from(message.len)).unwrap();
+            decode(&received, binding(), op, 1)
+        };
+        let empty = |op| {
+            let mut message = response();
+            message.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
+            message.data[24] = 1;
+            message.data[40..SIZE].fill(0);
+            message
+        };
+        for op in [Operation::Peek, Operation::PeekTheme, Operation::PeekLook] {
+            let mut message = empty(op);
+            assert!(matches!(read(&message, op), Ok(Reply::Empty(None))));
+            message.data[40] = 1;
+            assert!(matches!(read(&message, op), Err(ProtocolError::Body)));
+        }
+        let op = Operation::PeekLookFocus;
+        let mut message = empty(op);
+        for focus in [false, true] {
+            message.data[40] = u8::from(focus);
+            assert!(matches!(read(&message, op), Ok(Reply::Empty(Some(bit))) if bit == focus));
+        }
+        for offset in [6, 8, 16, 24, 32].into_iter().chain(40..SIZE) {
+            let mut bad = message;
+            bad.data[offset] += 1;
+            assert!(read(&bad, op).is_err(), "accepted invalid byte {offset}");
+        }
+        let mut appearance = dressed(0, DUTCH.encode());
+        appearance.data[6..8].copy_from_slice(&(op as u16 | REPLY).to_le_bytes());
+        assert!(matches!(read(&appearance, op), Ok(Reply::Event(offer)) if offer.look == DUTCH));
+    }
+
     #[test]
     fn a_look_reaches_only_an_app_that_asked_for_it() {
         let message = dressed(0, DUTCH.encode());

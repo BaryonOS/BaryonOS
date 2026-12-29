@@ -1,8 +1,22 @@
 //! GOP is used only in live firmware preparation, before final memory-map freeze.
 use super::{aligned, check, Failure, Firmware, Result};
+use boot_protocol::display_modes;
 use boot_protocol::graphics::{FramebufferInfo, FRAMEBUFFER_MAGIC};
 use core::{ffi::c_void, mem::size_of, ptr};
 use r_efi::{efi, protocols::graphics_output as gop};
+
+fn pixel_format(info: &gop::ModeInformation) -> Option<u32> {
+    let mask = info.pixel_information;
+    display_modes::gop_pixel_format(
+        info.pixel_format,
+        [
+            mask.red_mask,
+            mask.green_mask,
+            mask.blue_mask,
+            mask.reserved_mask,
+        ],
+    )
+}
 
 pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
     let mut raw: *mut c_void = ptr::null_mut();
@@ -28,11 +42,11 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         return Err(b"GOP_MODE_COUNT");
     }
     let preferences: &[(u32, u32)] = if cfg!(feature = "desktop-hidpi") {
-        &boot_protocol::graphics::HIDPI_MODES
+        &display_modes::HIDPI_MODES
     } else if cfg!(feature = "desktop-product") {
-        &boot_protocol::graphics::PRODUCT_MODES
+        &display_modes::PRODUCT_MODES
     } else if cfg!(feature = "desktop-mode") {
-        &boot_protocol::graphics::DESKTOP_MODES
+        &display_modes::DESKTOP_MODES
     } else {
         &[(800, 600)]
     };
@@ -59,10 +73,10 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
             unsafe { (fw.services().free_pool)(information.cast()) },
             b"GOP_FREE",
         )?;
-        if copy.version != 0 || copy.pixel_format > 1 {
+        if copy.version != 0 || pixel_format(&copy).is_none() {
             continue;
         }
-        let rank = boot_protocol::display_modes::gop_mode_rank(
+        let rank = display_modes::gop_mode_rank(
             preferences,
             copy.horizontal_resolution,
             copy.vertical_resolution,
@@ -77,7 +91,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
             }
         }
     }
-    let (_, selected) = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
+    let (rank, selected) = selected.ok_or(b"GOP_REQUESTED_MODE" as Failure)?;
     // SAFETY: Mode came from bounded QueryMode, still before final map capture.
     check(
         unsafe { ((*protocol).set_mode)(protocol, selected) },
@@ -98,7 +112,15 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         }
         ((*mode), *info)
     };
-    if mode.mode != selected || information.version != 0 {
+    if mode.mode != selected
+        || information.version != 0
+        || !display_modes::matches_selected_mode(
+            preferences,
+            rank,
+            information.horizontal_resolution,
+            information.vertical_resolution,
+        )
+    {
         return Err(b"GOP_MODE_CHANGED");
     }
     let result = FramebufferInfo {
@@ -108,7 +130,7 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         width: information.horizontal_resolution,
         height: information.vertical_resolution,
         stride: information.pixels_per_scan_line,
-        pixel_format: information.pixel_format,
+        pixel_format: pixel_format(&information).ok_or(b"GOP_GEOMETRY" as Failure)?,
         reserved: [0; 3],
     };
     result.validate().map_err(|_| b"GOP_GEOMETRY" as Failure)?;

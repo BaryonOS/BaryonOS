@@ -82,7 +82,7 @@ SETTINGS_BOOT_3 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
 # Keep pointer visible, then return to Theme and advance once per boot.
 SETTINGS_OPEN = ("f3", "i", "n", "s", "ret")
 SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
-SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
+SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
 SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
 # Shell::panel at 1280x720, scale 1. Settings uses the same Horizon background
@@ -420,7 +420,8 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
     # These are state/paint observations, not visual acceptance or ignored pixels.
     app = APP_COLORS[contrast]
     pane = b"\xff\xfd\xf9" if light_shell else app["editor_pane" if editor else "pane"]
-    if any(pixel(x, 615) != pane for x in (60, 884)):
+    # The editor position line starts at x=52. Sample inside its empty left margin.
+    if any(pixel(x, 615) != pane for x in (48 if editor else 60, 884)):
         raise ValueError("Product Materiaal pane is still partially painted")
     if editor and (any(pixel(x, 148) != app["bar"] for x in (780, 870))
                    or pixel(300, 350) != app["surface"]):

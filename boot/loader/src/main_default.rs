@@ -14,6 +14,8 @@ compile_error!("product-boot-test extends PCR 13 itself, after its decision");
 compile_error!("product-boot-test cannot be combined with policy-ingress-test");
 
 #[cfg(feature = "product-boot-test")]
+mod abar;
+#[cfg(feature = "product-boot-test")]
 mod disk;
 #[cfg(feature = "framebuffer")]
 mod graphics;
@@ -602,7 +604,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // must see them all. A display that starts here may change the mode, so this comes first.
     #[cfg(feature = "product-boot-test")]
     let fw = fw.connected()?;
-    #[cfg(feature = "framebuffer")]
+    #[cfg(all(feature = "framebuffer", not(feature = "product-boot-test")))]
     let framebuffer = graphics::prepare(&fw)?;
     fw.pages(
         (KERNEL_LEN / PAGE_SIZE) as usize,
@@ -621,6 +623,8 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         disk,
         install,
         medium,
+        #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
+        framebuffer,
     } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
@@ -719,6 +723,16 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 616, clear of every other one (checked there).
         unsafe {
             ((info_address + MEDIUM_OFFSET) as *mut [u8; MEDIUM_SIZE]).write(medium.to_bytes());
+        }
+    }
+
+    #[cfg(feature = "product-boot-test")]
+    if let Some(window) = abar::collect(&fw) {
+        use boot_protocol::pci_bar::{ABAR_OFFSET, ABAR_SIZE};
+        // SAFETY: The zeroed BootInfo page is still ours. The protocol checks the
+        // record bounds at compile time, leaving 640..656 for the volume ID.
+        unsafe {
+            ((info_address + ABAR_OFFSET) as *mut [u8; ABAR_SIZE]).write(window.to_bytes());
         }
     }
 

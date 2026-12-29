@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "fa0dbee2aea0c5af936e6d4f00ced754595c42af",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-hub-config",
+  "task": "Check USB hub status endpoints at the negotiated speed before configuring the controller",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic configurations exercise packet limits, malformed tails and alternate settings. QEMU verifies normal input and containment. Physical acceptance remains open."
+}

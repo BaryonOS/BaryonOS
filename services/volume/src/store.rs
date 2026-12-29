@@ -5,11 +5,9 @@
 //! Documents above 1 MiB and removal in steps are not here yet. A volume that needs a
 //! repair is only read until `Store::repair`.
 //!
-//! shortcut: two lost writes of one free map page leave an old page that looks right. A save
-//! that meets the disagreement stops, but only this store knows it: the caller repairs at
-//! once. After a power cut in between, a later save can take a block that is in use. Its
-//! checksum then refuses it, so wrong content is never shown. Upgrade: the generation of
-//! every page in the root.
+//! Before reuse after a restart, check the free map against the blocks named by live
+//! versions. Two lost writes can leave both copies intact but stale, even when the
+//! total number of allocated blocks is unchanged.
 //!
 //! A version that uses a reserved field must raise the table version, because a repair marks
 //! a record that it cannot read as lost.
@@ -182,6 +180,8 @@ pub struct Store {
     pub change_lost: bool,
     /// The free map and the documents did not agree, so a repair counts every block.
     recount: bool,
+    /// Set bits in the committed free map, valid while the store is healthy.
+    allocated: u32,
     page: Block,
     spare: Block,
     /// No other open store has this number. It changes after a failed flush, because the
@@ -230,6 +230,7 @@ impl Store {
             health: Health::Uncertain,
             change_lost: false,
             recount: false,
+            allocated: 0,
             page: [0; CHUNK],
             spare: [0; CHUNK],
             epoch: 0,
@@ -238,6 +239,7 @@ impl Store {
 
     fn reset(&mut self, layout: Layout) {
         self.table = table::EMPTY_TABLE;
+        self.allocated = 0;
         (self.layout, self.health, self.recount) = (layout, Health::Uncertain, false);
         self.epoch = next_epoch();
     }
@@ -348,6 +350,13 @@ impl Store {
         self.health
     }
 
+    /// Committed blocks (including maps and history) and total blocks in the personal pool.
+    /// Staged uploads are not committed, so the difference is not a promise of writable space.
+    pub fn allocation(&self) -> Option<(u32, u32)> {
+        (self.table.format == VERSION_V7 && self.health == Health::Good && !self.needs_repair())
+            .then_some((self.allocated, self.layout.blocks))
+    }
+
     fn load(&mut self, disk: &mut impl Disk, number: u32) -> Result<Found, Status> {
         let (root, generation) = (&self.table.root, self.table.generation);
         page::load(
@@ -410,6 +419,9 @@ impl Store {
     /// The answer is whether a page did not fit.
     fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<bool, Status> {
         let (mut unclean, mut damaged) = (false, false);
+        let mut allocated = 0;
+        let mut cached = None;
+        let [mut bitmap, mut other] = [[0; CHUNK]; 2];
         let repair = self.needs_repair();
         let free = self.layout.record_pages();
         let root = &self.table.root;
@@ -430,15 +442,79 @@ impl Store {
             }
             // A valid page checksum does not guarantee that each record can be decoded.
             if !damaged && number < self.table.root.records {
+                let root = &self.table.root;
                 damaged = (0..RECORDS_PER_PAGE).any(|slot| {
                     let bytes = &self.page[record_at(slot).1];
-                    Record::decode(bytes, self.table.clocks[0], self.layout.blocks).is_err()
+                    let Ok(record) =
+                        Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
+                    else {
+                        return true;
+                    };
+                    for version in record.versions() {
+                        if !version.damaged
+                            && version.remaining != version.length
+                            && !(0..root.free).all(|index| root.listed(free + index).is_some())
+                        {
+                            return true;
+                        }
+                        if !version.damaged && version.remaining == version.length {
+                            // Read only maps. Adjacent versions usually share an allocation page.
+                            let mut mismatch = false;
+                            let check = self.walk(disk, version, |disk, (block, _), _| {
+                                let index = block / BLOCKS_PER_PAGE;
+                                if index >= root.free {
+                                    mismatch = true;
+                                    return Err(Status::Corrupt);
+                                }
+                                if cached != Some(index) {
+                                    cached = None;
+                                    let found = page::load(
+                                        disk,
+                                        &self.layout,
+                                        root,
+                                        self.table.generation,
+                                        free + index,
+                                        &mut bitmap,
+                                        &mut other,
+                                    )
+                                    .inspect_err(|_| mismatch = true)?;
+                                    if !matches!(found, Found::Current | Found::CurrentUnclean) {
+                                        mismatch = true;
+                                        return Err(Status::Corrupt);
+                                    }
+                                    cached = Some(index);
+                                }
+                                mismatch |= !in_use(&bitmap, block);
+                                Ok(())
+                            });
+                            // A root-confirmed allocation map retains even the blocks of
+                            // an unreadable old version. Otherwise its ownership is unknown.
+                            if mismatch
+                                || check.is_err()
+                                    && !(0..root.free)
+                                        .all(|index| root.listed(free + index).is_some())
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    false
                 });
+            } else if !damaged && number >= free {
+                // The disjoint ranges together cover at most layout.blocks.
+                let first = (number - free) * BLOCKS_PER_PAGE;
+                let valid = self
+                    .layout
+                    .blocks
+                    .saturating_sub(first)
+                    .min(BLOCKS_PER_PAGE);
+                allocated += page::allocated(&self.page, valid).ok_or(Status::Corrupt)?;
             }
         }
         if unclean && clean {
             self.flush(disk)?;
         }
+        self.allocated = allocated;
         self.health = if damaged || repair {
             Health::Damaged
         } else if unclean && !clean {
@@ -1061,17 +1137,18 @@ impl Store {
         request_id: u64,
     ) -> Result<(), Status> {
         let mut change = Change::new(&self.table.root);
-        let written = self
+        let allocated = self
             .write_records(disk, &mut change, records)
-            .and_then(|()| self.write_free(disk, &mut change, new, dropped));
-        if let Err(status) = written {
-            // Pages above the root may be on the disk now.
-            if self.health == Health::Good {
-                self.health = Health::Unclean;
-            }
-            return Err(status);
-        }
-        self.publish(disk, &change, request_id)
+            .and_then(|()| self.write_free(disk, &mut change, new, dropped))
+            .inspect_err(|_| {
+                // Pages above the root may be on the disk now.
+                if self.health == Health::Good {
+                    self.health = Health::Unclean;
+                }
+            })?;
+        self.publish(disk, &change, request_id)?;
+        self.allocated = allocated;
+        Ok(())
     }
 
     /// Make a `Damaged` volume writable again. Afterwards every page is good, every version
@@ -1439,15 +1516,25 @@ impl Store {
         change: &mut Change,
         new: &Blocks,
         dropped: &Dropped,
-    ) -> Result<(), Status> {
+    ) -> Result<u32, Status> {
         let mut from = 0;
+        let mut allocated = self.allocated;
+        let total = self.layout.blocks;
         while let Some(free) = self.next_free(disk, from, new, dropped)? {
             self.free_page(disk, free)?;
             let mut page = self.page;
             let mut agree = true;
             let mut set = |block: u32, used: bool| {
                 if block / BLOCKS_PER_PAGE == free {
-                    agree &= in_use(&page, block) != used;
+                    if block >= total || in_use(&page, block) == used {
+                        agree = false;
+                        return;
+                    }
+                    match used {
+                        true if allocated < total => allocated += 1,
+                        false if allocated > 0 => allocated -= 1,
+                        _ => agree = false,
+                    }
                     mark(&mut page, block, used);
                 }
             };
@@ -1465,7 +1552,7 @@ impl Store {
             self.write_page(disk, change, self.layout.record_pages() + free, false)?;
             from = free + 1;
         }
-        Ok(())
+        Ok(allocated)
     }
 
     /// The free map and the documents name different blocks.

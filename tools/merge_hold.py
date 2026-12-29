@@ -146,6 +146,10 @@ POLL_SECONDS = 60
 # Near the end of a merge_group wait: with at most TAIL_RUNS gate workflows open, a poll (about
 # three REST requests) every 15 s shortens each merge and stays far below 1,000 requests/hour.
 TAIL_RUNS, TAIL_POLL_SECONDS = 2, 15
+# A predecessor may finish just after this group. Spend at most one minute
+# polling its final hold more often (three extra polls at current intervals).
+# This budget is shared by all predecessors and never replenished on retries.
+AHEAD_FAST_POLLS = POLL_SECONDS // TAIL_POLL_SECONDS
 GATE_OPEN = "gate run still open or not started: "
 # Seconds before the 2nd and 3rd attempt of one API request (#936: one dropped
 # connection after a 24-minute wait cost a queue slot). Worst case per request:
@@ -476,6 +480,12 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     done = completed_runs(token, repo, sha)
     pending = [f"{name} on {sha}" for name in WAIT_CHECKS if name not in done]
     if pending:
+        # Only a full report can reject early. Never advance on its success.
+        if plan.get("policy_mode") != "shadow":
+            blocking = {name: check for name, check in done.items()
+                        if check.get("conclusion") in BLOCKING_CONCLUSIONS}
+            if blocking:
+                end_on_failed_gate(token, repo, sha, plan, queue_branch, blocking, {}, judged)
         return pending
     nodes = queue_nodes(token, repo)
     _, position = own_position(nodes, sha, number)
@@ -516,6 +526,7 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
     """
     deadline = time.monotonic() + budget
     absent, judged = 0, set()
+    ahead_left = AHEAD_FAST_POLLS
     while True:
         try:
             pending = still_running(token, repo, sha, number, plan, queue_branch, judged)
@@ -535,6 +546,9 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
         if time.monotonic() >= deadline:
             raise ValueError(f"required checks did not complete in time: {pending}")
         tail = len(pending) <= TAIL_RUNS and pending[0].startswith(GATE_OPEN)
+        if ahead_left and len(pending) == 1 and pending[0].startswith("merge-hold on "):
+            ahead_left -= 1
+            tail = True
         time.sleep(TAIL_POLL_SECONDS if tail else POLL_SECONDS)
 
 

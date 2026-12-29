@@ -40,10 +40,63 @@ pub fn gop_mode_rank(
     mode_rank(preferences, width, height)
 }
 
+/// SetMode must activate the queried resolution, even when the profile allows
+/// several sizes. The active stride is checked separately by FramebufferInfo.
+pub fn matches_selected_mode(
+    preferences: &[(u32, u32)],
+    rank: usize,
+    width: u32,
+    height: u32,
+) -> bool {
+    preferences.get(rank) == Some(&(width, height))
+}
+
+/// Translate UEFI GOP formats to the two 32-bit framebuffer wire formats.
+/// PixelBitMask must specify all four bytes, including the reserved byte.
+/// Masks are in red, green, blue, reserved order and ignored for direct formats.
+pub fn gop_pixel_format(format: u32, masks: [u32; 4]) -> Option<u32> {
+    match (format, masks) {
+        (0 | 1, _) => Some(format),
+        (2, [0xff, 0xff00, 0xff0000, 0xff000000]) => Some(0),
+        (2, [0xff0000, 0xff00, 0xff, 0xff000000]) => Some(1),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::graphics::MAX_FRAMEBUFFER;
+
+    #[test]
+    fn only_wire_compatible_gop_layouts_are_accepted() {
+        let rgb = [0xff, 0xff00, 0xff0000, 0xff000000];
+        let bgr = [0xff0000, 0xff00, 0xff, 0xff000000];
+        for (format, masks) in [(0, rgb), (1, bgr)] {
+            assert_eq!(gop_pixel_format(format, [0; 4]), Some(format));
+            assert_eq!(gop_pixel_format(2, masks), Some(format));
+            for channel in 0..4 {
+                for bit in 0..32 {
+                    let mut invalid = masks;
+                    invalid[channel] ^= 1 << bit;
+                    assert_eq!(gop_pixel_format(2, invalid), None);
+                }
+            }
+        }
+        assert_eq!(gop_pixel_format(2, [0xff, 0xff00, 0xff0000, 0]), None);
+        assert_eq!(gop_pixel_format(2, [0xf800, 0x7e0, 0x1f, 0]), None);
+        assert_eq!(gop_pixel_format(3, rgb), None);
+        assert_eq!(gop_pixel_format(u32::MAX, bgr), None);
+    }
+
+    #[test]
+    fn active_resolution_must_match_the_selected_fallback() {
+        let rank = gop_mode_rank(&PRODUCT_MODES, 1280, 720, 1344).unwrap();
+        assert!(matches_selected_mode(&PRODUCT_MODES, rank, 1280, 720));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 800, 600));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 1920, 1080));
+        assert!(!matches_selected_mode(&PRODUCT_MODES, rank, 1366, 768));
+    }
 
     #[test]
     fn unusable_stride_does_not_hide_a_working_mode() {

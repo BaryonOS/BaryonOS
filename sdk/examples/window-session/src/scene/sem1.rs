@@ -67,6 +67,7 @@ pub const WINDOW_MENU_HINT: u32 = 806;
 pub const NOTIFICATIONS: u32 = 810;
 pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
+pub const NEXT_NOTIFICATION: u32 = 813;
 /// Add the message source, not its changing position in the panel.
 pub const MESSAGE: u32 = 820;
 pub const SWITCHER: u32 = 830;
@@ -396,6 +397,15 @@ impl Scene {
                 rect(self.notification_close_button())?,
                 None,
             ))?;
+            if let Some(bounds) = self.notification_next_button() {
+                out.push(button(
+                    NEXT_NOTIFICATION,
+                    UI.setup_next,
+                    false,
+                    rect(bounds)?,
+                    None,
+                ))?;
+            }
             let mut selected = None;
             for (area, notice) in self.visible_notices() {
                 let id = MESSAGE + notice.source;
@@ -647,6 +657,15 @@ impl Scene {
                 };
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
+                }
+                if shell.page() == Page::Settings
+                    && matches!(
+                        crate::settings::Target::from_action(control.action),
+                        Some(crate::settings::Target::Pin(_))
+                    )
+                    && control.icon == nieuw_os_graphics::Icon::Check
+                {
+                    states = states | States::PRESSED;
                 }
                 if shell.selected_result(index) {
                     states = states | States::SELECTED;
