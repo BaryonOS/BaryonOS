@@ -47,7 +47,13 @@ class SettingsReadiness(unittest.TestCase):
         actual = pick("fn passes()", "\n/// TEST-only") + pick("fn tick()", "\nfn reply(")
         construct = pick("    let media =", "    let mut from =")
         publish = pick("        let now = read_storage();", "        let busy = sign_in.turn(")
-        sign_in = pick("/// The channel of the authentication service.", "\nfn run()")
+        sign_in = pick("/// The channel of the authentication service.",
+                       "\n/// A separate private channel;")
+        preferences = (root / "sdk/examples/settings-volume/src/preferences.rs").read_text()
+        first = preferences.index("#[derive(Default)]\npub struct AuthSettlement")
+        last = preferences.index("\nimpl<T: Transport> Volume", first)
+        settlement = "mod preferences {\n" + preferences[first:last] + "\n}\n"
+        auth_ok = pick("                    let auth_ok =", "\n                    if preferences.turn")
         auth_turn = pick("        let busy = sign_in.turn(", "        match native::receive(from)")
         program=r'''
 use std::sync::Mutex;
@@ -91,7 +97,12 @@ mod native {
  impl Received {pub fn cap_count(&self)->usize{0} pub fn sender(&self)->u64{self.sender} pub fn tag(&self)->u64{self.tag} pub fn payload(&self)->&[u8]{&self.body}}
 }
 fn endpoint(at:u64,_:u64)->Handle{Handle::from_raw(support::word(at)).unwrap()}
-'''+actual+sign_in+r'''
+'''+actual+settlement+sign_in+r'''
+fn auth_available(sign_in:&SignIn, storage:&Storage)->bool {
+'''+auth_ok+r'''
+ auth_ok
+}
+
 fn scenario(mode:u8){
  *native::CALLS.lock().unwrap()=(0,Vec::new(),0);
  *support::WORDS.lock().unwrap()=[0;128];
@@ -113,12 +124,22 @@ fn scenario(mode:u8){
  let publish_counts=|_: (u64,u64)|{};
  if mode==3 {
   support::put(88,(1<<32)|5);support::put(96,(1<<32)|6);support::put(104,42);support::put(112,1);
-  let mut sign_in=SignIn{link:0,from:None,to:None,records:Records::new(0)};
+  let mut sign_in=SignIn{link:0,auth:0,from:None,to:None,records:Records::new(0),settlement:preferences::AuthSettlement::default()};
+  // Feed external canonical AUTH replies to the real settlement keeper. A
+  // pending read or failed transport must not clear an uncertain publication.
+  let write=records::Message{op:records::OP_WRITE,id:3,epoch:1,status:0,side:0,revision:0,total:1,offset:0,data:b"x"};
+  let unknown=records::Message{op:write.op|nieuw_os_settings_volume_example::proto::REPLY,status:records::UNCERTAIN,data:&[],..write};
+  assert!(sign_in.settlement.settled());
+  assert!(!auth_available(&sign_in,&storage),"configured pending storage blocks admission independently");
+  sign_in.settlement.observe(&write.encode(),Some(&unknown.encode()));
+  assert!(!sign_in.settlement.settled());
   native::AUTH.lock().unwrap().0=Some(1);
 '''+auth_turn+r'''
   assert!(busy);
   let pending=native::AUTH.lock().unwrap().1.pop().unwrap();
   assert_eq!(u64::from_le_bytes(pending[24..32].try_into().unwrap()),records::PENDING);
+  assert!(!sign_in.settlement.settled(),"PENDING and the actual AUTH rebind preserve uncertainty");
+  assert!(!auth_available(&sign_in,&storage));
   assert_eq!(native::CALLS.lock().unwrap().1.len(),1,"pending AUTH read sends only its reply");
   support::put(208,7);
   native::AUTH.lock().unwrap().0=Some(2);
@@ -127,6 +148,17 @@ fn scenario(mode:u8){
   let answer=native::AUTH.lock().unwrap().1.pop().unwrap();
   assert_eq!(u64::from_le_bytes(answer[24..32].try_into().unwrap()),records::FAILED,"publication before AUTH turn must try the transport and keep its failure");
   assert_eq!(native::CALLS.lock().unwrap().1.iter().filter(|h|**h==held_send).count(),2,"one reconnect and one record STAT on the newly published held channel");
+  assert!(!sign_in.settlement.settled(),"FAILED does not prove a record's settled state");
+  assert!(!auth_available(&sign_in,&storage));
+  let read=records::Message{op:records::OP_READ,id:9,total:0,data:&[],..write};
+  let done=records::Message{op:read.op|nieuw_os_settings_volume_example::proto::REPLY,status:records::DONE,revision:1,total:1,data:b"x",..read};
+  let other=records::Message{side:1,..read};
+  let other_done=records::Message{side:1,..done};
+  sign_in.settlement.observe(&other.encode(),Some(&other_done.encode()));
+  assert!(!auth_available(&sign_in,&storage),"a complete read of the other side cannot settle this side");
+  sign_in.settlement.observe(&read.encode(),Some(&done.encode()));
+  assert!(sign_in.settlement.settled());
+  assert!(auth_available(&sign_in,&storage),"published storage and canonical same-side settlement enable the existing adapter gate");
   return;
  }
  support::put(208,7);

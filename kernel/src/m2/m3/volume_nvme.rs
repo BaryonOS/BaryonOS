@@ -58,7 +58,7 @@ pub(in crate::m2) fn open_nvme(
             && drive.identity.sector_bytes == 512
             && data.count > 0
             && nvme::vm_slot(last_bus)
-            && drive.identity.size() == Some(524_288) =>
+            && matches!(drive.identity.size(), Some(524_288 | 67_108_864)) =>
         {
             (nvme::find(last_bus, drive), Some(drive))
         }

@@ -908,6 +908,8 @@ catalog! {
     pins_error: "Could not confirm your pins. Reload to try again.", "Snelknoppen niet bevestigd. Probeer opnieuw te laden.";
     pins_reload: "Reload pins", "Opnieuw laden";
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
+    show_desktop: "Show desktop", "Bureaublad tonen";
+    restore_windows: "Restore windows", "Vensters herstellen";
 }
 
 /// The words of the current language. Read them again for every frame.

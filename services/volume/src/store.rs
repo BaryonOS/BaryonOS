@@ -17,7 +17,7 @@ use crate::page::{
     COMMIT_PAGES, ENTRIES, RECORDS_PER_PAGE,
 };
 use crate::table::{
-    self, address_v7, copy_sectors, recover_or_unclaimed, Collection, Entry, Making, Next,
+    self, address_v7, copy_sectors, recover_or_unclaimed_buffered, Collection, Entry, Making, Next,
     Recovered, Table, VERSION_V7,
 };
 use crate::{
@@ -182,8 +182,8 @@ pub struct Store {
     recount: bool,
     /// Set bits in the committed free map, valid while the store is healthy.
     allocated: u32,
-    page: Block,
-    spare: Block,
+    // The existing two page buffers also provide contiguous mount scratch.
+    scratch: [Block; 2],
     /// No other open store has this number. It changes after a failed flush, because the
     /// drive may then have dropped what every running upload wrote.
     epoch: u64,
@@ -231,8 +231,7 @@ impl Store {
             change_lost: false,
             recount: false,
             allocated: 0,
-            page: [0; CHUNK],
-            spare: [0; CHUNK],
+            scratch: [[0; CHUNK]; 2],
             epoch: 0,
         }
     }
@@ -292,10 +291,10 @@ impl Store {
         // The records up to the first new document, and one free map page.
         let mut change = Change::new(&self.table.root);
         for page in 0..Self::initial_record_pages() {
-            self.page = [0; CHUNK];
+            self.scratch[0] = [0; CHUNK];
             self.write_page(disk, &mut change, page, false)?;
         }
-        self.page = [0; CHUNK];
+        self.scratch[0] = [0; CHUNK];
         self.write_page(disk, &mut change, layout.record_pages(), false)?;
         self.publish(disk, &change, 1)?;
         // The second one replaces the mark.
@@ -315,7 +314,12 @@ impl Store {
         read_only: bool,
     ) -> Result<(), Status> {
         self.reset(Layout::of(sectors).ok_or(Status::Range)?);
-        match recover_or_unclaimed(disk, &mut self.table, sectors, &mut self.page)? {
+        match recover_or_unclaimed_buffered(
+            disk,
+            &mut self.table,
+            sectors,
+            self.scratch.as_flattened_mut(),
+        )? {
             Recovered::Mounted { change_lost, .. } if self.table.format == VERSION_V7 => {
                 self.change_lost |= change_lost;
             }
@@ -359,15 +363,8 @@ impl Store {
 
     fn load(&mut self, disk: &mut impl Disk, number: u32) -> Result<Found, Status> {
         let (root, generation) = (&self.table.root, self.table.generation);
-        page::load(
-            disk,
-            &self.layout,
-            root,
-            generation,
-            number,
-            &mut self.page,
-            &mut self.spare,
-        )
+        let [page, spare] = &mut self.scratch;
+        page::load(disk, &self.layout, root, generation, number, page, spare)
     }
 
     /// Changes when content that was not saved yet may be gone from the disk.
@@ -444,7 +441,7 @@ impl Store {
             if !damaged && number < self.table.root.records {
                 let root = &self.table.root;
                 damaged = (0..RECORDS_PER_PAGE).any(|slot| {
-                    let bytes = &self.page[record_at(slot).1];
+                    let bytes = &self.scratch[0][record_at(slot).1];
                     let Ok(record) =
                         Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
                     else {
@@ -508,7 +505,7 @@ impl Store {
                     .blocks
                     .saturating_sub(first)
                     .min(BLOCKS_PER_PAGE);
-                allocated += page::allocated(&self.page, valid).ok_or(Status::Corrupt)?;
+                allocated += page::allocated(&self.scratch[0], valid).ok_or(Status::Corrupt)?;
             }
         }
         if unclean && clean {
@@ -585,7 +582,7 @@ impl Store {
                 if (PER_DOMAIN as u32..FIRST_NEW).contains(&document) {
                     continue;
                 }
-                let bytes = &self.page[record_at(document).1];
+                let bytes = &self.scratch[0][record_at(document).1];
                 let record = Record::decode(bytes, self.table.clocks[0], self.layout.blocks)
                     .map_err(|status| self.record_error(status))?;
                 if usize::from(record.collection) == index {
@@ -610,7 +607,11 @@ impl Store {
             return Ok((Record::default(), false));
         }
         let found = self.load(disk, page)?;
-        let record = Record::decode(&self.page[range], self.table.clocks[0], self.layout.blocks)?;
+        let record = Record::decode(
+            &self.scratch[0][range],
+            self.table.clocks[0],
+            self.layout.blocks,
+        )?;
         Ok((record, matches!(found, Found::Recovered | Found::Unread)))
     }
 
@@ -764,7 +765,7 @@ impl Store {
             self.free_page(disk, free)?;
             let first = free * BLOCKS_PER_PAGE;
             let end = self.layout.blocks.min(first + BLOCKS_PER_PAGE);
-            let page = &self.page;
+            let page = &self.scratch[0];
             let is_free = |block: &u32| {
                 !in_use(page, *block) && !others.iter().any(|o| o.blocks.as_slice().contains(block))
             };
@@ -806,7 +807,7 @@ impl Store {
             let mut agree = true;
             for version in dropped.as_slice() {
                 self.walk(disk, version, |_, (block, _), _| {
-                    agree &= block / BLOCKS_PER_PAGE != free || in_use(&self.page, block);
+                    agree &= block / BLOCKS_PER_PAGE != free || in_use(&self.scratch[0], block);
                     Ok(())
                 })?;
             }
@@ -884,7 +885,7 @@ impl Store {
         if free < self.table.root.free {
             self.current(disk, self.layout.record_pages() + free)?;
         } else {
-            self.page = [0; CHUNK];
+            self.scratch[0] = [0; CHUNK];
         }
         Ok(())
     }
@@ -1248,7 +1249,7 @@ impl Store {
                 let known = !(PER_DOMAIN as u32..FIRST_NEW).contains(&document)
                     && document < self.layout.documents;
                 let old = if readable {
-                    Record::decode(&self.page[range.clone()], clock, self.layout.blocks)
+                    Record::decode(&self.scratch[0][range.clone()], clock, self.layout.blocks)
                 } else {
                     Err(Status::Corrupt)
                 };
@@ -1266,7 +1267,7 @@ impl Store {
                         }
                     }
                 };
-                record.encode(&mut self.page[range]);
+                record.encode(&mut self.scratch[0][range]);
             }
             if !rewrite {
                 continue;
@@ -1304,7 +1305,7 @@ impl Store {
             let end = self.table.root.free.min(first + many as u32);
             let mut change = Change::new(&self.table.root);
             for (free, claimed) in (first..end).zip(&*claims) {
-                self.page = *claimed;
+                self.scratch[0] = *claimed;
                 self.write_page(disk, &mut change, self.layout.record_pages() + free, false)?;
             }
             self.publish_repair(disk, &change)?;
@@ -1412,7 +1413,7 @@ impl Store {
                 self.current(disk, page)?;
             }
             let (clock, blocks) = (self.table.clocks[0], self.layout.blocks);
-            let old = Record::decode(&self.page[range.clone()], clock, blocks)?;
+            let old = Record::decode(&self.scratch[0][range.clone()], clock, blocks)?;
             let mut record = old;
             let versions = core::iter::once(&mut record.current).chain(&mut record.history);
             for version in versions.filter(|version| version.revision != 0) {
@@ -1425,7 +1426,7 @@ impl Store {
                 });
             }
             if record != old {
-                record.encode(&mut self.page[range]);
+                record.encode(&mut self.scratch[0][range]);
                 let mut change = Change::new(&self.table.root);
                 self.write_page(disk, &mut change, page, false)?;
                 // This reads the same page back into `page`.
@@ -1497,12 +1498,12 @@ impl Store {
                 return Err(Status::Range);
             }
             if page == self.table.root.records {
-                self.page = [0; CHUNK];
+                self.scratch[0] = [0; CHUNK];
             } else {
                 self.current(disk, page)?;
             }
             for (document, record) in records {
-                record.encode(&mut self.page[record_at(*document).1]);
+                record.encode(&mut self.scratch[0][record_at(*document).1]);
             }
             self.write_page(disk, change, page, false)?;
         }
@@ -1522,7 +1523,7 @@ impl Store {
         let total = self.layout.blocks;
         while let Some(free) = self.next_free(disk, from, new, dropped)? {
             self.free_page(disk, free)?;
-            let mut page = self.page;
+            let mut page = self.scratch[0];
             let mut agree = true;
             let mut set = |block: u32, used: bool| {
                 if block / BLOCKS_PER_PAGE == free {
@@ -1548,7 +1549,7 @@ impl Store {
             if !agree {
                 return Err(self.disagree());
             }
-            self.page = page;
+            self.scratch[0] = page;
             self.write_page(disk, change, self.layout.record_pages() + free, false)?;
             from = free + 1;
         }
@@ -1573,7 +1574,7 @@ impl Store {
         let kind = self.layout.kind(number);
         let generation = self.table.generation + 1;
         let volume = &self.table.root.volume;
-        let sum = seal(&mut self.page, kind, number, generation, volume);
+        let sum = seal(&mut self.scratch[0], kind, number, generation, volume);
         change.add(number, sum)?;
         if stay {
             change.stay();
@@ -1591,7 +1592,11 @@ impl Store {
             };
             *end.0 = end.1.max(*end.0);
         }
-        write_block(disk, self.layout.sector(number, second == stay), &self.page)
+        write_block(
+            disk,
+            self.layout.sector(number, second == stay),
+            &self.scratch[0],
+        )
     }
 
     /// Make the content and the pages durable, then write the root that makes them count.

@@ -50,7 +50,7 @@ fn fail(step: u64) -> ! {
 }
 /// Only the window compositor supports these operations after authenticated INFO.
 fn window_channels(mut channels: Channels) -> Channels {
-    channels.input = channels.input.with_window_look();
+    channels.input = channels.input.with_window_look_focus();
     channels
         .surface
         .enable_cursor()
@@ -214,12 +214,15 @@ pub extern "C" fn help_main() -> ! {
         let mut input_empty = false;
         let mut handled_input = false;
         for _ in 0..4 {
-            let offer = match input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    if let Some(focused) = focus {
+                        app.set_visual_focus(focused).unwrap_or_else(|_| fail(33));
+                    }
                     input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => offer,
+                Ok((Peek::Offer(offer), _)) => offer,
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
                     | nieuw_os_input_client::Error::Closed,

@@ -66,7 +66,11 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
     # per-component check would already be too late for an earlier linked log.
     private_path(output / "build-report.json")
     for package, name, _variable in specifications:
-        targets.setdefault(package, TARGET / ("materiaal-" + package))
+        if package not in targets:
+            # The installer occupies the volume service's address range and uses its script.
+            owner = "volume-docs" if package == "installer-service" else package
+            script = private_path(ROOT / "sdk/examples" / owner / "linker.ld", regular=True)
+            targets[package] = TARGET / f"materiaal-{package}-{sha256(script)}"
         private_path(targets[package])
         private_path(output / (name + ".elf"))
         for suffix in ("stdout.txt", "stderr.txt", "json"):
