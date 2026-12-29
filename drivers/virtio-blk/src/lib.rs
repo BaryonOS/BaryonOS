@@ -689,6 +689,13 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
+        if (matches!(operation, virtio_core::Operation::Write { .. })
+            && self.negotiated.features & virtio_core::READ_ONLY != 0)
+            || (matches!(operation, virtio_core::Operation::Flush)
+                && self.negotiated.features & virtio_core::FLUSH == 0)
+        {
+            return Err(Error::Unsupported);
+        }
         if operation
             .sector()
             .checked_add(operation.sectors())
@@ -976,6 +983,74 @@ unsafe fn write64(a: u64, v: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    #[test]
+    fn preparation_enforces_negotiated_mode_before_accessing_dma() {
+        let mut device = Device {
+            function: Function::Primary,
+            common: 0,
+            notify: 0,
+            config: 0,
+            pool: DmaPool {
+                descriptors: RAM_END,
+                available: RAM_END + 4096,
+                used: RAM_END + 8192,
+                request: RAM_END + 12288,
+                bounce: RAM_END + 16384,
+            },
+            capacity: 16384,
+            available: 0,
+            used: 0,
+            pending: false,
+            ready: true,
+            operation: Operation::Flush,
+            prepared: false,
+            negotiated: Negotiated {
+                offered: virtio_core::VERSION_1 | virtio_core::READ_ONLY,
+                features: virtio_core::VERSION_1 | virtio_core::READ_ONLY,
+                queue_max: QUEUE_SIZE,
+                notify_offset: 0,
+                block_size: 512,
+                capacity: 16384,
+            },
+        };
+        let operations = [
+            (
+                Operation::Write {
+                    sector: 8,
+                    count: 1,
+                },
+                Some(&[0xa6; 512][..]),
+            ),
+            (Operation::Flush, None),
+        ];
+        for (operation, input) in operations {
+            assert_eq!(
+                device.prepare_operation(operation, input, false),
+                Err(Error::Unsupported)
+            );
+            assert_eq!((device.available, device.used), (0, 0));
+            assert!(!device.prepared && !device.pending);
+        }
+        // The out-of-range pool is rejected before access after an allowed operation.
+        let read = Operation::Read {
+            sector: 7,
+            offset: 0,
+            length: 512,
+        };
+        assert_eq!(
+            device.prepare_operation(read, None, false),
+            Err(Error::Range)
+        );
+        device.negotiated.features = virtio_core::VERSION_1 | virtio_core::FLUSH;
+        for (operation, input) in operations {
+            assert_eq!(
+                device.prepare_operation(operation, input, false),
+                Err(Error::Range)
+            );
+        }
+    }
 
     #[test]
     fn bounce_copies_exactly_the_transfer_to_unaligned_output() {
