@@ -226,7 +226,7 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
             require(start_app(s, CALCULATOR) == -28, b"GATES_APP_LOCKED");
             require(only(s, INIT, control, transfer), b"GATES_APP_INIT");
             t.locked_wait = b"COMP_WAIT";
-            if end(s, COMP) {
+            if end_compositor(s) {
                 t.app = (1, control);
                 t.locked_wait = b"COMP_EXIT";
             }
@@ -349,6 +349,16 @@ fn end(s: &mut State, slot: usize) -> bool {
         s.processes[slot].context[17] = 0;
     }
     waits
+}
+// TEST compositor retirement must not depend on observing a transient wait.
+fn end_compositor(s: &mut State) -> bool {
+    if s.processes[COMP].status == Status::Ready {
+        // Saved, non-running state still goes through the real return validator and cleanup.
+        s.processes[COMP].context[17] = 0;
+        true
+    } else {
+        end(s, COMP)
+    }
 }
 /// Fills the handle table of the Key Service until `left` places are free, with
 /// handles from init: the Key Service cannot make an endpoint of its own.
