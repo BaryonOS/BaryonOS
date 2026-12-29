@@ -2980,6 +2980,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.screen = Screen::Material;
             self.focus = self.first_focus();
             self.refresh()?;
+            // Enter in Search opens the first match. Only return there if it
+            // still identifies the single document we just left.
+            if self.editable && self.workspace.query_len != 0 && self.object_count == 1 {
+                let entry = &self.objects[0];
+                if self.place == Some((entry.object, entry.revision)) {
+                    self.focus = Focus::Search;
+                }
+            }
         }
         self.end_press();
         self.invalidate()

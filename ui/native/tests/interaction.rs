@@ -3266,6 +3266,82 @@ scenario!(
     files_resume_impl
 );
 
+scenario!(
+    files_resume_search_returns_to_the_same_match,
+    files_resume_search_impl
+);
+
+fn files_resume_search_impl() {
+    use PhysicalKey::*;
+    #[derive(Clone, Copy, PartialEq)]
+    enum Case {
+        Same,
+        Changed,
+        Multiple,
+        ReadOnly,
+        Denied,
+    }
+    for case in [
+        Case::Same,
+        Case::Changed,
+        Case::Multiple,
+        Case::ReadOnly,
+        Case::Denied,
+    ] {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Report", b"sample");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            if case == Case::ReadOnly {
+                EditMode::ReadOnly
+            } else {
+                EditMode::ReadWrite
+            },
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("Report").unwrap();
+        ui.deliver(envelope(1, 1, key(Enter))).unwrap();
+        ui.deliver(envelope(2, 1, control(Home))).unwrap();
+        ui.deliver(envelope(3, 1, key(Right))).unwrap();
+        match case {
+            Case::Changed => host.borrow_mut().seed_named(0, b"Report", b"changed"),
+            Case::Multiple => host.borrow_mut().seed_named(1, b"Report 2", b"other"),
+            Case::Denied => host.borrow_mut().deny_list = true,
+            _ => {}
+        }
+        let back = ui.deliver(envelope(4, 1, key(Escape)));
+        assert_eq!(ui.view().screen, Screen::Material);
+        if case == Case::Denied {
+            assert!(back.is_err());
+            assert!(ui.view().objects.is_empty());
+            assert_ne!(ui.view().focus, Focus::Search);
+            continue;
+        }
+        back.unwrap();
+        if case != Case::Same {
+            assert_eq!(
+                ui.view().focus,
+                if case == Case::ReadOnly {
+                    Focus::Refresh
+                } else {
+                    Focus::New
+                }
+            );
+            continue;
+        }
+        assert_eq!(ui.view().focus, Focus::Search);
+        ui.deliver(envelope(5, 1, key(Enter))).unwrap();
+        assert_eq!(ui.view().contents, Some("sample"));
+        assert_eq!(ui.view().caret, 1);
+    }
+}
+
 fn files_resume_impl() {
     use PhysicalKey::*;
     #[derive(Debug)]
