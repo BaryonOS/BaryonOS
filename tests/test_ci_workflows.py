@@ -2773,13 +2773,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
-        """Required check names always exist and run without a serial dependency."""
+        """Keep all four CI core jobs independent and identifiable on both pre-merge events."""
         workflow = self.workflows[".github/workflows/ci.yml"]
         for event in ("pull_request", "merge_group", "push"):
             trigger = workflow["on"][event]
             with self.subTest(event=event):
                 self.assertNotIn("paths", trigger)
                 self.assertNotIn("paths-ignore", trigger)
+        pull = workflow["on"]["pull_request"]
+        self.assertLessEqual({"opened", "synchronize", "reopened"}, set(pull["types"]))
+        self.assertNotIn("branches-ignore", pull)
+        self.assertIn("main", pull.get("branches", ["main"]))
         self.assertEqual(workflow["on"]["merge_group"], {"types": ["checks_requested"]})
         self.assertIn("main", workflow["on"]["push"]["branches"])
         # Merge groups have unique refs, so concurrent groups never cancel each other.
@@ -2789,10 +2793,25 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job_id):
                 self.assertIn("github.event_name != 'merge_group'", workflow["jobs"][job_id]["if"])
                 self.assertEqual(workflow["jobs"][job_id]["timeout-minutes"], "10")
-        for job_id in ("host-quality", "qemu-smoke"):
+        # A second workflow can publish a check with the same Actions app ID.
+        names = [job.get("name", key) for path, key, job in self.jobs()
+                 if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
+        core = ("host-quality", "qemu-smoke", "privacy-commits", "host-components")
+        # A visible check can still lose enforcement if the plan treats it as advisory.
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                ci, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/ci.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(ci["events"]))
+                mandatory = {job["id"] for job in ci["job"]
+                             if job["class"] == "core" and job["activation"] == "automatic"}
+                self.assertLessEqual(set(core), mandatory)
+        for job_id in core:
             job = workflow["jobs"][job_id]
             with self.subTest(job=job_id):
                 self.assertEqual(job.get("name", job_id), job_id)
+                self.assertEqual(names.count(job_id), 1)
+                self.assertNotIn("matrix", job.get("strategy", {}))
                 self.assertNotIn("if", job)
                 self.assertFalse(job.get("needs"))
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
@@ -3015,7 +3034,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertLess(int(job["timeout-minutes"]), 100)  # the planned queue check timeout
         checkout, load, decide = job["steps"]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
-        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+        self.assertEqual(checkout["with"], {
+            "persist-credentials": "false", "fetch-depth": "0",
+            "sparse-checkout-cone-mode": "false", "sparse-checkout": SELECTOR_PATHS,
+        })
         for step in (checkout, load, decide):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
@@ -5276,6 +5298,10 @@ class CiImpactShadowTests(unittest.TestCase):
     def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
         """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
         steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"], {"fetch-depth": "0", "persist-credentials": "false"})
+        self.assertEqual(checkout["env"], {"GIT_HTTP_LOW_SPEED_LIMIT": "262144", "GIT_HTTP_LOW_SPEED_TIME": "120"})
+        self.assertNotIn("continue-on-error", checkout)
         step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
         self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
         self.assertNotIn("continue-on-error", step)
