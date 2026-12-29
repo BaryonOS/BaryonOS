@@ -893,3 +893,17 @@ fn multi_row_previews_grow_with_logical_desktop_space() {
             .width
     );
 }
+
+#[test]
+fn multi_row_bounds_use_logical_height_at_double_scale() {
+    let epochs = [1, 2, 3, 4];
+    let bounds = |s| {
+        Scene::with_apps(800 * s, 500 * s, s, &epochs)
+            .unwrap()
+            .switcher_bounds()
+    };
+    let normal = bounds(1);
+    let scaled = bounds(2);
+    assert_eq!(scaled.width, normal.width * 2);
+    assert_eq!(scaled.height, normal.height * 2);
+}
