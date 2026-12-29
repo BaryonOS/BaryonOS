@@ -187,6 +187,58 @@ class CliTest(TestCase):
             ct.main(["queue", "--since", "2026-12-10T08:00:00Z", "--until", "2026-12-10T12:00:00Z"], fetch=fetch)
         self.assertTrue(json.loads(out.getvalue())["prs_capped"])
 
+    def test_queue_gaps_across_pages_without_job_requests(self):
+        def fetch(path):
+            if "/pulls?" in path:
+                return [{"number": 1, "created_at": "2026-12-10T08:00:00Z",
+                         "merged_at": "2026-12-10T11:00:00Z"}]
+            if "runs?event=merge_group" in path:
+                return {"workflow_runs": [run(7, "g")]}
+            if "/timeline?" in path:
+                events = [{"event": action + "_merge_queue", "created_at": f"2026-12-10T{clock}:00Z"}
+                          for action, clock in zip(["added_to", "removed_from"] * 3,
+                                                   ["08:20", "09:00", "09:15", "09:30", "10:00", "11:00"])]
+                return [{}] * 98 + events[:2] if path.endswith("page=1") else events[2:]
+            raise AssertionError(path)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ct.main(["queue", "--since", SINCE.isoformat(), "--until", UNTIL.isoformat(),
+                     "--max-job-runs", "0"], fetch=fetch)
+        report = json.loads(out.getvalue())
+        self.assertEqual(report["job_runs_sampled"], 0)
+        self.assertIsNone(report["merge_group_job_minutes_per_merged_pr"])
+        self.assertEqual(report["created_to_merge_min"]["p50"], 180)
+        self.assertEqual(report["created_to_first_entry_min"]["p50"], 20)
+        self.assertEqual(report["first_entry_to_merge_min"]["p50"], 160)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["p50"], 45)
+        self.assertEqual(report["in_queue_min"]["p50"], 115)
+        self.assertEqual(report["last_entry_to_merge_min"]["p50"], 60)
+
+    def test_incomplete_queue_timelines_never_supply_false_zeroes(self):
+        entered = {"event": "added_to_merge_queue", "created_at": "2026-12-10T09:00:00Z"}
+        removed = {"event": "removed_from_merge_queue", "created_at": "2026-12-10T09:10:00Z"}
+        timelines = {1: [entered], 2: [entered, entered], 3: [entered, removed, entered],
+                     4: [entered, removed], 5: [entered] + [{}] * 99, 6: []}
+
+        def fetch(path):
+            if "/pulls?" in path:
+                return [{"number": n, "merged_at": "2026-12-10T09:30:00Z"} for n in timelines]
+            return timelines[int(path.split("/issues/")[1].split("/")[0])]
+
+        prs, capped = ct.fetch_merged_prs(fetch, SINCE, UNTIL)
+        self.assertFalse(capped)
+        report = ct.queue_report(prs, [], {}, SINCE, UNTIL, False)
+        self.assertEqual(report["merged_prs"], 6)
+        self.assertEqual(report["timelines_capped"], 1)
+        self.assertEqual(report["last_entry_to_merge_min"]["n"], 4)
+        self.assertEqual(report["in_queue_min"]["n"], 2)
+        self.assertEqual(report["in_queue_min"]["p50"], 10)
+        self.assertEqual(report["in_queue_min"]["p90"], 30)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["n"], 2)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["p50"], 0)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["p90"], 20)
+
     def test_queue_job_minutes_include_earlier_attempts(self):
         calls = []
 
