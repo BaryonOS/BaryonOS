@@ -1491,6 +1491,46 @@ fn lost_retained_reply_never_presents_or_drops_material_draft() {
     assert!(h.borrow().engine.check_invariants());
 }
 
+fn clean_focus_loss_retains_presented_pixels() {
+    let h = Host::new_window();
+    h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        Some(&mut cache),
+    );
+    a.enable_retained().unwrap();
+    finish_paint(&mut a);
+    assert_eq!(a.surface_counts().committed_tiles, geometry().tiles());
+    let before = a.surface_counts();
+    let generation = a.controller().view().generation;
+    h.borrow_mut().cancel_input();
+    a.step().unwrap();
+    finish_paint(&mut a);
+    let after = a.surface_counts();
+    assert_eq!(after.committed_tiles, before.committed_tiles);
+    assert_eq!(
+        after.retained_tiles - before.retained_tiles,
+        geometry().tiles()
+    );
+    assert_eq!(a.controller().presented_generation(), Some(generation + 1));
+    assert_eq!(h.borrow().surface.completed_frame(), Some(generation + 1));
+    assert_retained_material_pixels(&a, &h.borrow());
+    assert!(h.borrow().engine.check_invariants());
+}
+scenario!(
+    clean_focus_loss_keeps_complete_retained_coverage,
+    clean_focus_loss_retains_presented_pixels
+);
+
 fn retained_with_digest_cache_accounts_for_every_tile() {
     let h = Host::new();
     h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
