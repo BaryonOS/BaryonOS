@@ -287,6 +287,7 @@ jobs:
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
             build/run/product-boot/layout-*/serial-*.txt
+            build/run/product-boot/layout-*/failed-screen.png
 
   b04-secure-boot-test:
     # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).

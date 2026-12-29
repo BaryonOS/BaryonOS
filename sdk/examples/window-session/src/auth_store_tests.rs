@@ -5,7 +5,7 @@ use nieuw_os_settings_volume_example::{
     proto::REPLY,
     records::{parse_request, REJECTED, STALE},
 };
-use std::{cell::RefCell, collections::VecDeque, rc::Rc, vec::Vec};
+use std::{cell::RefCell, collections::VecDeque, rc::Rc, vec, vec::Vec};
 
 #[derive(Default)]
 struct Disk {
@@ -153,25 +153,27 @@ fn a_store_that_cannot_answer_is_never_absent() {
 
 #[test]
 fn a_lost_answer_is_unknown_only_after_a_later_read() {
-    let link = Link::default();
-    let mut store = Store::new(link.clone(), 1);
-    link.0.borrow_mut().lost = Some(UNCERTAIN);
-    store.save(0, 0, &[5; 10]);
-    assert_eq!(store.saved(), None);
-    link.0.borrow_mut().work(1);
-    // The answer was that nobody knows: that is no answer yet. The read goes out in the
-    // turn after it.
-    assert_eq!(store.saved(), None);
-    assert_eq!(store.saved(), None);
-    link.0.borrow_mut().unread = Some(4);
-    link.0.borrow_mut().work(1);
-    assert_eq!(store.saved(), None);
-    let mut places = places();
-    assert!(store.load(&mut places).is_none());
-    link.0.borrow_mut().work(1);
-    assert_eq!(store.saved(), Some(Err(StoreError::Unknown)));
-    assert_eq!(load(&mut store, &link, &mut places), Ok(()));
-    assert_eq!(places[0].presence, Presence::Present(10));
+    for status in [FAILED, PENDING] {
+        let link = Link::default();
+        let mut store = Store::new(link.clone(), 1);
+        link.0.borrow_mut().lost = Some(UNCERTAIN);
+        store.save(0, 0, &[5; 10]);
+        assert_eq!(store.saved(), None);
+        link.0.borrow_mut().work(1);
+        // The answer was that nobody knows: that is no answer yet. The read goes out in the
+        // turn after it.
+        assert_eq!(store.saved(), None);
+        assert_eq!(store.saved(), None);
+        link.0.borrow_mut().unread = Some(status);
+        link.0.borrow_mut().work(1);
+        assert_eq!(store.saved(), None);
+        let mut places = places();
+        assert!(store.load(&mut places).is_none());
+        link.0.borrow_mut().work(1);
+        assert_eq!(store.saved(), Some(Err(StoreError::Unknown)));
+        assert_eq!(load(&mut store, &link, &mut places), Ok(()));
+        assert_eq!(places[0].presence, Presence::Present(10));
+    }
 }
 
 #[test]
@@ -219,5 +221,81 @@ fn a_full_queue_and_an_old_answer_change_nothing() {
         data: &[],
     };
     link.0.borrow_mut().replies.push_back(old.encode());
+    assert_eq!(load(&mut store, &link, &mut places), Ok(()));
+}
+
+#[test]
+fn a_pending_initial_read_restarts_both_sides_without_replacing_the_channel() {
+    for existing in [false, true] {
+        let link = Link::default();
+        if existing {
+            link.0.borrow_mut().sides[1] = (2, vec![7; DATA + 1]);
+        }
+        let mut store = Store::new(link.clone(), 1);
+        let mut places = places();
+        link.0.borrow_mut().unread = Some(PENDING);
+        assert_eq!(
+            load(&mut store, &link, &mut places),
+            Err(StoreError::Pending)
+        );
+        assert!(places
+            .iter()
+            .all(|place| place.presence == Presence::Damaged));
+        assert_eq!(load(&mut store, &link, &mut places), Ok(()));
+        assert_eq!(places[0].presence, Presence::Absent);
+        assert_eq!(
+            places[1].presence,
+            if existing {
+                Presence::Present(DATA + 1)
+            } else {
+                Presence::Absent
+            }
+        );
+    }
+}
+
+#[test]
+fn pending_on_the_second_side_does_not_finish_a_partial_load() {
+    let link = Link::default();
+    let mut store = Store::new(link.clone(), 1);
+    let mut places = places();
+    assert_eq!(store.load(&mut places), None);
+    link.0.borrow_mut().work(1);
+    assert_eq!(store.load(&mut places), None);
+    link.0.borrow_mut().unread = Some(PENDING);
+    link.0.borrow_mut().work(1);
+    assert_eq!(store.load(&mut places), Some(Err(StoreError::Pending)));
+    // The next attempt must read side zero again, including a newly stored record.
+    link.0.borrow_mut().sides[0] = (1, vec![9]);
+    assert_eq!(load(&mut store, &link, &mut places), Ok(()));
+    assert_eq!(places[0].presence, Presence::Present(1));
+    assert_eq!(places[0].bytes[0], 9);
+}
+
+#[test]
+fn a_malformed_read_reply_does_not_supply_absence() {
+    let link = Link::default();
+    let mut store = Store::new(link.clone(), 1);
+    let mut places = places();
+    assert_eq!(store.load(&mut places), None);
+    link.0.borrow_mut().unread = Some(99);
+    link.0.borrow_mut().work(1);
+    assert_eq!(store.load(&mut places), Some(Err(StoreError::Failed)));
+    assert!(places
+        .iter()
+        .all(|place| place.presence == Presence::Damaged));
+}
+
+#[test]
+fn a_malformed_late_reply_does_not_fail_the_current_read() {
+    let link = Link::default();
+    let mut store = Store::new(link.clone(), 1);
+    let mut places = places();
+    assert_eq!(store.load(&mut places), None);
+    let request = link.0.borrow().requests[0];
+    let mut late = request;
+    late[8..16].copy_from_slice(&0u64.to_le_bytes());
+    link.0.borrow_mut().replies.push_back(late);
+    assert_eq!(store.load(&mut places), None);
     assert_eq!(load(&mut store, &link, &mut places), Ok(()));
 }

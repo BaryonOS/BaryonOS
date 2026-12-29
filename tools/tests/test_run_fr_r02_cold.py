@@ -246,8 +246,12 @@ class ColdStartRunner(unittest.TestCase):
             console = bundle / "state/serial-001.txt"
             preamble = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" if apps else b""
             mask = 255 if apps else 31
-            console.write_bytes(b"KERNEL:ENTRY\n" * entries + preamble + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
-                                + f"WINDOW:INITMASK:{mask:020d}\nWINDOW:INIT:SNAPSHOT:END\n".encode())
+            fields = (("INIT_PID", 1), ("INITMASK", mask), ("INIT_STARTED", 1),
+                      ("STORAGE_STATE", 1), ("GENERATION", 1), ("RECOVERIES", 0), ("REBIND_ACKS", 0))
+            snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
+                        + b"".join(f"WINDOW:{name}:{value:020d}\n".encode() for name, value in fields)
+                        + b"WINDOW:INIT:SNAPSHOT:END\n")
+            console.write_bytes(b"KERNEL:ENTRY\n" * entries + preamble + snapshot)
             fakes = {"Qmp": Qmp, "core_busy": lambda cores: (0, 1), "ppm": lambda data: (2, 1, b"\0" * 3 + b"\xff" * 3),
                      "process_usage": lambda pid: {"vm_rss_kib": 1, "vm_hwm_kib": 1, "cpu_ticks": 0}}
             for name, value in fakes.items():

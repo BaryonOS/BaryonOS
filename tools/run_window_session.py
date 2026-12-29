@@ -640,14 +640,54 @@ def check_keylock_shutdown(raw: bytes, status: int, *, apps: bool = False) -> No
         raise ValueError("Failed guest or unexpected exit during key erasure")
     # In a CRLF stream a trailing CR can still be half a delimiter.
     normalised = raw.replace(b"\r\n", b"\n") if b"\n" in raw else raw.replace(b"\r", b"\n")
+    if not normalised.endswith(b"\n"):
+        raise ValueError("Incomplete shutdown serial line")
     lines = normalised.split(b"\n")[:-1]
     mask = 255 if apps else 31
-    expected = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", f"WINDOW:INITMASK:{mask:020d}".encode(),
+    expected = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS",
                 b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
                 b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
                 b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
     if tuple(line for line in lines if line in expected) != expected:
         raise ValueError("Missing, repeated or out-of-order key erasure or shutdown evidence")
+    # Ready publishes changing observations, including a final snapshot after LOCK.
+    # Require the last complete local-UI state before LOCK; this is not evidence
+    # that optional storage is usable or that a document was durably stored.
+    fields = ("INIT_PID", "INITMASK", "INIT_STARTED", "STORAGE_STATE",
+              "GENERATION", "RECOVERIES", "REBIND_ACKS")
+    begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
+    field_pattern = re.compile(rb"WINDOW:([A-Z_]+):([0-9]{20})")
+    manifest, locked = lines.index(expected[1]), lines.index(expected[2])
+    current, ready = None, None
+    for position, line in enumerate(lines):
+        if line == begin:
+            if current is not None or position <= manifest:
+                raise ValueError("Nested or early init snapshot during shutdown")
+            current = {}
+        elif line == end:
+            if current is None or tuple(current) != fields:
+                raise ValueError("Incomplete init snapshot during shutdown")
+            if (not current["INIT_PID"] or not current["GENERATION"]
+                    or current["INIT_STARTED"] not in (0, 1)
+                    or current["STORAGE_STATE"] not in (0, 1, 2)
+                    or current["INITMASK"] & ~mask):
+                raise ValueError("Invalid init state during shutdown")
+            if position < locked:
+                ready = current
+            current = None
+        elif current is not None:
+            field = field_pattern.fullmatch(line)
+            if field is None or field[1].decode() not in fields:
+                raise ValueError("Malformed init snapshot during shutdown")
+            name, value = field[1].decode(), int(field[2])
+            if name in current or value >= 1 << 64:
+                raise ValueError("Duplicate or overflowing init snapshot field")
+            current[name] = value
+        elif (line.startswith(b"WINDOW:INIT:SNAPSHOT:")
+              or any(line.startswith(f"WINDOW:{name}:".encode()) for name in fields)):
+            raise ValueError("Unframed init shutdown evidence")
+    if current is not None or ready is None or ready["INITMASK"] != mask or ready["INIT_STARTED"] != 1:
+        raise ValueError("Missing complete local UI before key erasure")
 
 
 def check_auth_shutdown(raw: bytes, status: int) -> None:
