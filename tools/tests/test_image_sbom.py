@@ -156,6 +156,38 @@ class ImageSbomTests(unittest.TestCase):
                 with self.assertRaisesRegex(image_sbom.ImageSbomError, "incomplete licence record"):
                     self.run_build()
 
+    def test_signed_desktop_records_are_private_and_bound_to_the_loader(self):
+        crate = {"name": "extra", "version": "1.0", "sha256": "1" * 64,
+                 "upstream_licence": "MIT", "elected": "MIT"}
+        inventory = self.dir / "test.json"
+        self.enterContext(unittest.mock.patch.object(image_sbom, "TEST_INVENTORY", inventory))
+        lock = b'[[package]]\nname="extra"\nversion="1.0"\nchecksum="' + b"1" * 64 + b'"\n'
+        lock += f'source="{image_sbom.sbom.CRATES_IO}"\n'.encode()
+        (self.dir / "Cargo.lock").write_bytes(lock + lock.replace(b'extra', b'unused'))
+        self.linked.add(("extra", "1.0"))
+        self.manifest["loader_feature"] = "signed-desktop-test"
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "absent from the notice inventory"):
+            image_sbom.third_party(self.manifest, [], {}, ROOT)
+        profile = self.manifest["loader_feature"]
+        for rows, reason in (([], "differs from linked"), ([crate, crate], "duplicate"),
+                             ([dict(crate, sha256="2" * 64)], "differs from Cargo.lock"),
+                             ([crate, dict(crate, name="unused")], "differs from linked")):
+            inventory.write_text(json.dumps({"profile": profile, "crates": rows}))
+            with self.subTest(reason=reason), self.assertRaisesRegex(image_sbom.ImageSbomError, reason):
+                image_sbom.signed_test_entries(self.dir, KNOWN)
+        inventory.write_text(json.dumps({"profile": profile, "crates": [crate]}))
+        with (unittest.mock.patch.object(crate_notices, "NOTICES", ROOT / crate_notices.NOTICES),
+              unittest.mock.patch.object(image_sbom, "fonts", return_value=[])):
+            components = image_sbom.third_party(self.manifest, [], {}, self.dir, private_image=True)
+            self.assertIn("extra", {item["name"] for item in components})
+            self.manifest["loader_feature"] = "signed-boot"
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "absent from the notice inventory"):
+                image_sbom.third_party(self.manifest, [], {}, self.dir, private_image=True)
+        extra = image_sbom.signed_test_entries(self.dir, KNOWN)
+        self.assertEqual(extra[("extra", "1.0")]["profile"], profile)
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "duplicate"):
+            image_sbom.signed_test_entries(self.dir, self.linked)
+
     def test_only_this_image_link_set_is_scanned(self):
         self.run_build()
         self.assertIn(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET, "--features", "desktop-mode"],

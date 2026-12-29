@@ -11,9 +11,10 @@ The third-party crates are the per-image link set: `cargo tree -e normal` (as
 tools/crate_notices.py runs it) of the loader with the manifest's loader feature, the kernel
 with its kernel feature, and each embedded SDK package with the features its build passes.
 Each linked library needs a unique registry or vendored source at the image commit.
-Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
-name and version; a linked crate it does not list stops the SBOM. Font data compiled into the
-image is listed. The private bundle inventory adds the packaged OVMF files and
+The package inventory uses docs/legal/j20-crate-notices.json. Private signed-desktop-test
+images also require the exact additional loader inventory in signed-desktop-test-crates.json.
+A missing crate name or version stops the SBOM. Compiled font data is listed.
+The private bundle inventory adds the packaged OVMF files and
 notices after the cold runner validates the ZIP. It does not enumerate firmware internals.
 
 Per A-R6 the output is kept in private local storage: this tool writes a file or stdout,
@@ -27,6 +28,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -200,11 +202,41 @@ def link_set(manifest: dict, packages: set[str], root: Path) -> set[tuple[str, s
     return linked
 
 
-def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[str, bytes], root: Path) -> list[dict]:
+TEST_INVENTORY = "docs/legal/signed-desktop-test-crates.json"
+
+
+def signed_test_entries(root: Path, packaged: set[tuple[str, str]]) -> dict:
+    """Bind the additional TEST-only records to the loader tree and the locked archives."""
+    data = json.loads((root / TEST_INVENTORY).read_text(encoding="utf-8"))
+    profile = "signed-desktop-test"
+    if data["profile"] != profile:
+        raise ImageSbomError("wrong TEST loader inventory profile")
+    loader = crate_notices.tree(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET,
+                                 "--features", profile], root)
+    lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
+    checksums = {(p["name"], p["version"]): p["checksum"] for p in lock["package"]
+                 if p.get("source") == sbom.CRATES_IO}
+    extra = {}
+    for entry in data["crates"]:
+        key = entry["name"], entry["version"]
+        if key in extra or key in packaged:
+            raise ImageSbomError("duplicate TEST loader licence record")
+        if not HEX64.fullmatch(entry["sha256"]) or checksums.get(key) != entry["sha256"]:
+            raise ImageSbomError("TEST loader archive differs from Cargo.lock")
+        extra[key] = dict(entry, profile=profile)
+    if extra.keys() != loader - packaged:
+        raise ImageSbomError("TEST loader inventory differs from linked dependencies")
+    return extra
+
+
+def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[str, bytes], root: Path,
+                *, private_image: bool = False) -> list[dict]:
     """The licence-bearing image components shared by the private SBOM and public package."""
     font_data = fonts(blobs, root)
     notices = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))
     licences = {(c["name"], c["version"]): c for c in notices["crates"]}
+    if private_image and manifest["loader_feature"] == "signed-desktop-test":
+        licences.update(signed_test_entries(root, set(licences)))
     linked = link_set(manifest, {package for _, _, package in elves}, root)
     missing = sorted(linked - set(licences))
     if missing:
@@ -295,7 +327,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                                    {"name": "baryonos:embedded-in", "value": "kernel.elf"}]}
                    for name, value, package in elves]
     blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
-    components += third_party(manifest, elves, blobs, root)
+    components += third_party(manifest, elves, blobs, root, private_image=True)
     bind_sources(components, root, commit, {package for _, _, package in elves})
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
