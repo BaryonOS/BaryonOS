@@ -1546,33 +1546,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// A place for a new ordinary document.
     fn free_object(&mut self) -> Result<u64, Error> {
-        Ok(self.free_place(&mut [ListEntry::EMPTY; PER_DOMAIN])?.0)
-    }
-    /// That place, and how many files `all` holds now.
-    fn free_place(&mut self, all: &mut [ListEntry; PER_DOMAIN]) -> Result<(u64, usize), Error> {
-        // Allocation considers the complete granted domain, never a filtered view.
-        let count = self
-            .document
-            .list(all)
-            .map_err(|e| self.storage_failed(e))?;
-        // A Recently deleted slot stays reserved until an explicit purge.
-        let mut deleted = [nieuw_os_document_session::volume::Deleted::EMPTY; PER_DOMAIN];
-        let removed = self
-            .document
-            .deleted(&mut deleted)
-            .map_err(|e| self.storage_failed(e))?;
-        let free = (0..PER_DOMAIN).find(|index| {
-            !all[..count]
-                .iter()
-                .any(|entry| entry.object as usize == *index)
-                && !deleted[..removed]
-                    .iter()
-                    .any(|entry| entry.object as usize == *index)
-        });
-        match free {
-            Some(object) => Ok((object as u64, count)),
-            None => Err(self.failed(Error::NoFreeObject)),
-        }
+        self.document
+            .first_free_object()
+            .map_err(|e| self.storage_failed(e))?
+            .ok_or_else(|| self.failed(Error::NoFreeObject))
     }
     fn created(&mut self) -> Result<(), Error> {
         self.pending_accent = None;
@@ -2915,7 +2892,11 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     fn copy_draft(&mut self) -> Result<(), Error> {
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
-        let (object, count) = self.free_place(&mut all)?;
+        let count = self
+            .document
+            .list(&mut all)
+            .map_err(|e| self.storage_failed(e))?;
+        let object = self.free_object()?;
         let mut name = [0; volume_core::NAME];
         let length = match self.document.draft() {
             Some(draft) => crate::workspace::copy_name(draft.name, &all[..count], &mut name),

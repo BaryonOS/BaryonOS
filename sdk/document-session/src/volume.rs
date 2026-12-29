@@ -550,18 +550,6 @@ impl<T: Transport> VolumeSession<T> {
         })
     }
 
-    /// One "Recently deleted" entry for own `object`, or `None` when the slot
-    /// is present, never used or purged. Stamps first (S09-OWN-DOMAIN-READS
-    /// 2.2), then the name of the version its DELETE pushed (selector 1).
-    fn deleted_entry(&mut self, object: u64) -> Result<Option<Deleted>, Error> {
-        let revision = match self.stat(object) {
-            Ok(_) | Err(Error::NotFound { revision: 0, .. }) => return Ok(None),
-            Err(Error::NotFound { revision, .. }) => revision,
-            Err(error) => return Err(error),
-        };
-        self.deleted_at_revision(object, revision)
-    }
-
     fn deleted_at_revision(
         &mut self,
         object: u64,
@@ -1847,24 +1835,60 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// lists present, never-used or purged slots. All-or-nothing: `out` is
     /// unchanged on any error, and a concurrent change reports Conflict.
     pub fn deleted(&mut self, out: &mut [Deleted; PER_DOMAIN]) -> Result<usize, Error> {
+        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
+        let (count, _) = self.scan_slots(Some(&mut staged))?;
+        *out = staged;
+        Ok(count)
+    }
+
+    /// Find a personal slot without probing past the first gap. Creation
+    /// rechecks the revision and retained history before using it.
+    pub fn first_free_object(&mut self) -> Result<Option<u64>, Error> {
+        if self.session.domain != 0 {
+            return Err(Error::InvalidRequest);
+        }
+        Ok(self.scan_slots(None)?.1)
+    }
+
+    /// With a recovery buffer, collect every tombstone. Otherwise stop at
+    /// the first unused or purged slot. Neither result reserves the slot.
+    #[inline(never)]
+    fn scan_slots(
+        &mut self,
+        mut recovery: Option<&mut [Deleted; PER_DOMAIN]>,
+    ) -> Result<(usize, Option<u64>), Error> {
         self.available()?;
         self.idle()?;
-        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
         let mut count = 0;
+        let mut free = None;
         let base = (self.session.domain * PER_DOMAIN) as u64;
         let before = self.session.domain_clock(base)?;
         for object in base..base + PER_DOMAIN as u64 {
-            if let Some(entry) = self.session.deleted_entry(object)? {
-                staged[count] = entry;
-                count += 1;
+            let deleted = match self.session.stat(object) {
+                Ok(_) => continue,
+                Err(Error::NotFound { revision: 0, .. }) => None,
+                Err(Error::NotFound { revision, .. }) => {
+                    self.session.deleted_at_revision(object, revision)?
+                }
+                Err(error) => return Err(error),
+            };
+            match (recovery.as_mut(), deleted) {
+                (Some(rows), Some(entry)) => {
+                    rows[count] = entry;
+                    count += 1;
+                }
+                (None, None) => {
+                    free = Some(object);
+                    break;
+                }
+                _ => {}
             }
         }
         // A delete or purge can change even a slot omitted from the result.
         if self.session.domain_clock(base)? != before {
             return Err(Error::Conflict);
         }
-        *out = staged;
-        Ok(count)
+        Ok((count, free))
     }
 
     // RESTORE and PURGE also operate on live documents. Require a tombstone first.

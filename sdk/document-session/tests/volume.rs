@@ -1399,6 +1399,40 @@ fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
 }
 
 #[test]
+fn free_slot_stops_at_the_first_gap_and_checks_the_domain_clock() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().requests.clear();
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
+            let requests: Vec<_> = host
+                .borrow()
+                .requests
+                .iter()
+                .map(|h| (h.operation, h.object))
+                .collect();
+            assert_eq!(
+                requests,
+                [
+                    (wire::DOMAIN_STAT, 0),
+                    (wire::STAT, 0),
+                    (wire::STAT, 1),
+                    (wire::DOMAIN_STAT, 0),
+                ]
+            );
+            host.borrow_mut().fault = Fault::ConcurrentDelete;
+            assert_eq!(e.first_free_object(), Err(Error::Conflict));
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
+            for object in 1..PER_DOMAIN as u64 {
+                host.borrow_mut().seed(object, b"taken");
+            }
+            // The deleted first slot is still recoverable.
+            assert_eq!(e.first_free_object(), Ok(None));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+        });
+    });
+}
+
+#[test]
 fn recovery_list_rejects_concurrent_delete_of_an_already_read_slot() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
@@ -1791,7 +1825,9 @@ fn delete_lists_undeletes_and_purges_recently_deleted() {
             assert_eq!(e.purge(&first), Err(Error::Conflict));
             assert_eq!(e.deleted(&mut deleted), Ok(1));
             let second = deleted[0];
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
             assert_eq!(e.purge(&second), Ok(5));
+            assert_eq!(e.first_free_object(), Ok(Some(0)));
             assert_eq!(e.create_available(0, b"Replacement"), Ok(()));
             assert_eq!(e.draft().unwrap().loaded_revision, 5);
             e.discard_changes().unwrap();
@@ -3326,6 +3362,7 @@ fn deferred_volume_has_no_effect_until_exact_document_activation() {
             },
         )
         .unwrap();
+        assert_eq!(editor.first_free_object(), Err(Error::Busy));
         assert_eq!(editor.open(0), Err(Error::Busy));
         assert_eq!(editor.rename_closed(0, 1, b"Renamed"), Err(Error::Busy));
         assert_eq!(editor.delete_closed(0, 1), Err(Error::Busy));
