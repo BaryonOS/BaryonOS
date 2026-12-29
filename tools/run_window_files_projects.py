@@ -832,6 +832,17 @@ def disturbed(start, report: dict) -> None:
     absent(image, "orchard notes", "moved")
 
 
+def accelerator_args(command: list[str], expected: str) -> list[str]:
+    """Keep only the accelerator argument from the actual QEMU invocation."""
+    if command.count("-accel") != 1:
+        raise ValueError("expected one QEMU accelerator")
+    index = command.index("-accel")
+    pair = command[index:index + 2]
+    if pair != ["-accel", expected]:
+        raise ValueError("unexpected QEMU accelerator")
+    return pair
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -852,17 +863,24 @@ def main() -> int:
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, remaining_s={}, began_s={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1],
+                  starts={}, remaining_s={}, began_s={}, accelerators={}, error=None)
     started = time.monotonic()
 
     def start(name: str, image: bytes | None, *extra: str) -> Desktop:
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
+        try:
+            report["accelerators"][name] = accelerator_args(running.process.args, expected)
+        except ValueError:
+            running.__exit__()  # The caller has not entered the context yet.
+            raise
         report["starts"][name] = running.steps
         report["remaining_s"][name] = running.remaining_s
         report["began_s"][name] = round(time.monotonic() - started, 1)
         return running
 
     try:
+        expected = net.qemu_accel()
         CASES[feature](start, report)
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:

@@ -4994,6 +4994,9 @@ fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Scale) -> u32 
 #[inline(never)]
 fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&str, &str) {
     let font = Font::new(font.0, font.1, scale == Scale::Percent200);
+    // Keep fractional advances across the line, as Font::measure does.
+    let limit = u64::from(width) * u64::from(scale.factor()) * 64;
+    let mut advance = 0u64;
     let mut take = text.len();
     let mut space = None;
     for (index, ch) in text.char_indices() {
@@ -5001,15 +5004,12 @@ fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&s
             take = index;
             break;
         }
-        if ch.is_whitespace() {
+        if ch.is_whitespace() && index != 0 {
             space = Some(index);
         }
-        if font
-            .measure(&text[..index + ch.len_utf8()])
-            .div_ceil(scale.factor())
-            > width
-        {
-            take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
+        advance += u64::from(font.advance_64(ch));
+        if advance > limit {
+            take = space.unwrap_or(if index == 0 { ch.len_utf8() } else { index });
             break;
         }
     }
@@ -5025,6 +5025,30 @@ fn blend(front: u32, back: u32, alpha: u8) -> u32 {
         result |= channel << shift;
     }
     result
+}
+
+#[test]
+fn wrapping_matches_measured_prefixes_at_scalar_boundaries() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let font = Font::new(BODY.0, BODY.1, scale == Scale::Percent200);
+        let width = |s| font.measure(s).div_ceil(scale.factor());
+        for text in ["i界", "é🪐", "Aéλ€🪐", "Wiii…"] {
+            for available in 0..=width(text) {
+                let end = text
+                    .char_indices()
+                    .map(|(i, ch)| i + ch.len_utf8())
+                    .take_while(|&i| width(&text[..i]) <= available)
+                    .last()
+                    .unwrap_or(text.chars().next().unwrap().len_utf8());
+                assert_eq!(split_line(text, available, scale, BODY), text.split_at(end));
+            }
+        }
+        assert_eq!(
+            split_line("one two", width("one t"), scale, BODY),
+            ("one", "two")
+        );
+        assert_eq!(split_line("a\n  b", 800, scale, BODY), ("a", "b"));
+    }
 }
 
 #[test]

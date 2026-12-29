@@ -1,7 +1,9 @@
 """Only the three compatible app builds may share a private Cargo target."""
 import importlib.util
+import os
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -11,7 +13,186 @@ import build_materiaal as builder
 import run_fpu
 
 
+def checkout_fixture():
+    # Parallel reproducibility tests check Git status throughout each build.
+    parent = run_fpu.private_path(builder.ROOT / "build")
+    parent.mkdir(exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=parent)
+
+
+class FilesBuild(unittest.TestCase):
+    def setUp(self):
+        path = builder.ROOT / "sdk/examples/materiaal/build.py"
+        spec = importlib.util.spec_from_file_location("files_builder", path)
+        self.files = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.files)
+
+    def test_native_workspace_encloses_dependencies_and_preserves_package(self):
+        source = self.files.EXAMPLE
+        before = (source / "Cargo.toml").read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            deps = tomllib.loads(before.decode())["dependencies"].values()
+            manifests = {(source / dep["path"] / "Cargo.toml").resolve().relative_to(builder.ROOT)
+                         for dep in deps}
+            manifests.add(Path("sdk/examples/materiaal/Cargo.toml"))
+            builder.stage(root, source, manifests)
+            member = root / "sdk/examples/materiaal"
+            original = tomllib.loads(before.decode())
+            workspace = tomllib.loads((root / "Cargo.toml").read_text())
+            self.assertEqual(workspace["profile"], original.pop("profile"))
+            self.assertEqual(workspace["workspace"]["resolver"], original.pop("workspace")["resolver"])
+            self.assertEqual(tomllib.loads((member / "Cargo.toml").read_text()), original)
+            self.assertEqual((root / "Cargo.lock").read_bytes(), (source / "Cargo.lock").read_bytes())
+            for dep in original["dependencies"].values():
+                path = (member / dep["path"]).resolve()
+                self.assertTrue(path.is_relative_to(root))
+                self.assertEqual((path / "Cargo.toml").read_bytes(),
+                                 (source / dep["path"] / "Cargo.toml").read_bytes())
+        self.assertEqual((source / "Cargo.toml").read_bytes(), before)
+
+    def test_source_selection_uses_the_locked_native_profile(self):
+        manifest = self.files.EXAMPLE / "Cargo.toml"
+        metadata = self.files.json.dumps({"packages": [
+            {"manifest_path": str(manifest), "source": None, "targets": []},
+            {"source": "registry+external"},
+        ]})
+        for features in ("native", "native,test-save-conflict"):
+            with self.subTest(features=features), patch.object(
+                    self.files.subprocess, "check_output", return_value=metadata) as command:
+                inputs = builder.sources(self.files.EXAMPLE, {}, features)
+                args = command.call_args.args[0]
+                self.assertEqual(args[args.index("--features") + 1], features)
+                self.assertIn("--locked", args)
+                self.assertIn("--offline", args)
+                self.assertIn(manifest.relative_to(builder.ROOT), inputs)
+                self.assertIn(Path("sdk/examples/materiaal/src/lib.rs"), inputs)
+
+    def test_nested_assets_and_explicit_native_sources_are_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "crates/example"
+            package.mkdir(parents=True)
+            assets = root / "ui/graphics/assets"
+            paths = [assets / "icons/close.bin", package / "build.rs", package / "custom/lib.rs"]
+            for path in paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            targets = [{"src_path": str(path), "kind": [kind]}
+                       for path, kind in zip(paths[1:], ("custom-build", "lib"))]
+            metadata = self.files.json.dumps({"packages": [{
+                "source": None, "manifest_path": str(package / "Cargo.toml"), "targets": targets,
+            }]})
+            with patch.object(builder, "ROOT", root), patch.object(
+                    self.files.subprocess, "check_output", return_value=metadata):
+                selected = builder.sources(root / "sdk/examples/materiaal", {}, "native")
+            self.assertLessEqual({path.relative_to(root) for path in paths}, selected)
+
+    def test_refuse_input_outside_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in (Path("../Cargo.toml"), builder.ROOT / "Cargo.toml"):
+                with self.assertRaises(ValueError):
+                    builder.stage(Path(tmp) / "workspace", self.files.EXAMPLE, {name})
+
+    def test_refuse_source_links(self):
+        with checkout_fixture() as tmp:
+            root = Path(tmp)
+            (root / "link").symlink_to(self.files.EXAMPLE / "Cargo.toml")
+            with self.assertRaises(ValueError):
+                builder.stage(root / "out", self.files.EXAMPLE, {(root / "link").relative_to(builder.ROOT)})
+
+    def test_stable_path_tracks_inputs_and_never_takes_over_an_existing_directory(self):
+        paths = []
+
+        def build(root, env, features):
+            sources.assert_called_with(self.files.EXAMPLE, env, features)
+            self.assertTrue(root.is_dir())
+            paths.append(root)
+            return 0
+
+        with checkout_fixture() as tmp, \
+                patch.dict(os.environ, NOS_BUILD_DIR=tmp), \
+                patch.object(self.files, "build", side_effect=build), \
+                patch.object(builder, "sources") as sources:
+            sources.return_value = {Path("sdk/examples/materiaal/Cargo.toml")}
+            self.files.main()
+            self.assertFalse(paths[-1].exists())
+            self.files.main()
+            self.assertEqual(paths[0], paths[1])
+            owner = paths[0].parent
+            self.assertEqual(owner.parent, Path(tmp))
+            owner.mkdir()
+            marker = owner / "existing"
+            marker.write_bytes(b"other build")
+            self.assertEqual(self.files.main(), 0)
+            self.assertNotEqual(paths[-1], paths[0])
+            self.assertFalse(paths[-1].exists())
+            self.assertEqual(marker.read_bytes(), b"other build")
+            sources.return_value.add(Path("sdk/examples/materiaal/linker.ld"))
+            self.files.main()
+            self.assertNotEqual(paths[0], paths[-1])
+            self.assertEqual(paths[-1].parent.parent, Path(tmp))
+            self.assertTrue(owner.is_dir())
+
+
+def local_metadata(path):
+    import json
+    return json.dumps({"packages": [{
+        "manifest_path": str(path.with_name("Cargo.toml")), "source": None, "targets": [],
+    }]})
+
+
 class DocumentAppBuild(unittest.TestCase):
+    def test_workspace_preserves_profiles_shared_sources_and_test_picture(self):
+        for app, features in (("image-viewer", "native,test-picture"),
+                              ("table-editor", "native,sample"),
+                              ("diagnostics-help", "native")):
+            example = builder.ROOT / "sdk/examples" / app
+            manifest = example / "Cargo.toml"
+            native = tomllib.loads(manifest.read_text())
+            with (self.subTest(app=app), checkout_fixture() as tmp,
+                  patch.dict(os.environ, NOS_BUILD_DIR=tmp),
+                  patch.object(builder.subprocess, "check_output", return_value=local_metadata(manifest)),
+                  builder.native_workspace(example, {}, features) as root):
+                workspace = tomllib.loads((root / "Cargo.toml").read_text())
+                self.assertEqual(workspace["profile"], native.pop("profile"))
+                self.assertEqual(workspace["workspace"]["resolver"], native.pop("workspace")["resolver"])
+                member = root / example.relative_to(builder.ROOT)
+                self.assertEqual(tomllib.loads((member / "Cargo.toml").read_text()), native)
+                self.assertEqual((root / "Cargo.lock").read_bytes(), (example / "Cargo.lock").read_bytes())
+                bootstrap = Path("sdk/examples/calculator/src/bootstrap.rs")
+                self.assertEqual((root / bootstrap).read_bytes(), (builder.ROOT / bootstrap).read_bytes())
+                fixture = root / "services/image-codec/fixtures/alpha.png"
+                self.assertEqual(fixture.exists(), app == "image-viewer")
+
+
+    def test_document_workspace_changes_with_content_even_at_equal_timestamp(self):
+        with checkout_fixture() as tmp:
+            root = Path(tmp)
+            data = root / "ui/graphics/assets/pixels.bin"
+            data.parent.mkdir(parents=True)
+            data.write_bytes(b"first")
+            stamp = data.stat().st_mtime_ns
+            paths = []
+            for name in ("image-viewer", "table-editor"):
+                sample = builder.ROOT / "sdk/examples" / name
+                example = root / "sdk/examples" / name
+                example.mkdir(parents=True, exist_ok=True)
+                for file in ("Cargo.toml", "Cargo.lock"):
+                    (example / file).write_bytes((sample / file).read_bytes())
+            with patch.object(builder, "ROOT", root), patch.dict(os.environ, NOS_BUILD_DIR=str(root / "build")):
+                for name in ("image-viewer", "table-editor", "image-viewer"):
+                    if len(paths) == 2:
+                        data.write_bytes(b"other")
+                        os.utime(data, ns=(stamp, stamp))
+                    example = root / "sdk/examples" / name
+                    inputs = {(example / "Cargo.toml").relative_to(root), data.relative_to(root)}
+                    with patch.object(builder, "sources", return_value=inputs), \
+                            builder.native_workspace(example, {}, "native") as staged:
+                        paths.append(staged)
+            self.assertEqual(paths[0], paths[1])
+            self.assertNotEqual(paths[0], paths[2])
+
     def test_only_the_final_binary_receives_its_linker_script(self):
         for app in ("image-viewer", "table-editor", "diagnostics-help"):
             path = builder.ROOT / "sdk/examples" / app / "build.py"
@@ -20,6 +201,7 @@ class DocumentAppBuild(unittest.TestCase):
             spec.loader.exec_module(module)
             with (self.subTest(app=app), patch.object(sys, "argv", [str(path)]),
                   patch.object(module, "toolchain_environment", return_value={}),
+                  patch.object(builder.subprocess, "check_output", return_value=local_metadata(path)),
                   patch.object(module.subprocess, "run", return_value=Mock(returncode=7)) as run,
                   patch("builtins.print")):
                 self.assertEqual(module.main(), 7)

@@ -1644,6 +1644,20 @@ fn focus_lost_cancels_input_without_input_lost_banner_impl() {
         // Returning focus with a newer generation resumes input normally.
         ui.deliver(envelope(4, 2, key(PhysicalKey::B))).unwrap();
         assert_eq!(ui.view().contents, Some("ab"));
+
+        // A second cancellation has no hover or menu to erase. It must still
+        // invalidate the old generation and reject input from that focus.
+        let before = ui.view().generation;
+        assert!(ui.presented(before, ui.viewport().epoch()));
+        ui.deliver(envelope(5, 2, Event::Cancel(reason))).unwrap();
+        assert_eq!(ui.view().generation, before + 1);
+        assert!(ui.presented_generation().is_none());
+        assert_eq!(ui.paint_damage().intersects(0, 0, 800, 510), banner);
+        assert_eq!(
+            ui.deliver(envelope(6, 2, key(PhysicalKey::C))),
+            Err(Error::StaleInput)
+        );
+        assert_eq!(ui.view().contents, Some("ab"));
     }
 }
 scenario!(

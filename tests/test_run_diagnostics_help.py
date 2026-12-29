@@ -64,9 +64,13 @@ class NativeBuilderFlags(unittest.TestCase):
                 output = io.StringIO()
                 with patch.object(builder, "toolchain_environment", return_value=env), \
                         patch.object(builder, "path_remaps", return_value=[]), \
+                        patch.object(builder.subprocess, "check_output", return_value=json.dumps({
+                            "packages": [{"source": None, "manifest_path": str(path.with_name("Cargo.toml")),
+                                          "targets": []}]})) as metadata, \
                         patch.object(builder.subprocess, "run", return_value=Mock(returncode=0)) as run, \
                         patch.object(sys, "argv", [str(path), "clippy"]), redirect_stdout(output):
                     self.assertEqual(builder.main(), 0)
+                    self.assertFalse({"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"} & metadata.call_args.kwargs["env"].keys())
                 report = json.loads(output.getvalue())
                 self.assertEqual(report["overridden_rustflag_variables"], list(names))
                 self.assertNotIn("private-value-not-for-logs", output.getvalue())
@@ -75,7 +79,10 @@ class NativeBuilderFlags(unittest.TestCase):
                     expected_flags = flags
                 self.assertEqual(flags, expected_flags, "ambient flags must not change the pinned ABI/scalar build")
                 self.assertIn("target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", flags)
-                self.assertIn("link-arg=-T", flags)
+                self.assertNotIn("link-arg=-T", flags)
+                command = run.call_args.args[0]
+                self.assertEqual(command[command.index("--") + 1:],
+                                 ["-C", f"link-arg=-T{path.parent / 'linker.ld'}", "-D", "warnings"])
                 self.assertNotIn("private-value-not-for-logs", flags)
 
 
