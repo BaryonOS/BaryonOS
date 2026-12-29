@@ -1737,16 +1737,6 @@ python3() {
         self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
         self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
 
-    def test_transfer_budget_omits_only_sound_previews_from_component_builds(self):
-        jobs = self.workflows[".github/workflows/component-leaves.yml"]["jobs"]
-        checkout = jobs["component-quality"]["steps"][0]["with"]
-        self.assertEqual(checkout["sparse-checkout-cone-mode"], "false")
-        self.assertEqual(checkout["sparse-checkout"].splitlines(), [
-            "/*", "!/ui/sounds/1.3.0/index.html", "!/ui/sounds/1.3.0/listening/*.wav",
-            "!/ui/sounds/1.3.0/studies/**/*.wav",
-        ])
-        self.assertNotIn("sparse-checkout", jobs["nvme-qemu"]["steps"][0]["with"])
-
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
         concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
@@ -3506,7 +3496,16 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job):
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                inputs = {"persist-credentials": "false"}
+                if job == "component-quality":
+                    # Retain every build input, including masters and native PCM.
+                    inputs["sparse-checkout-cone-mode"] = "false"
+                    inputs["sparse-checkout"] = (
+                        "/*\n!/ui/sounds/1.3.0/index.html\n"
+                        "!/ui/sounds/1.3.0/listening/*.wav\n"
+                        "!/ui/sounds/1.3.0/studies/**/*.wav\n"
+                    )
+                self.assertEqual(checkout["with"], inputs)
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
