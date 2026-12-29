@@ -5218,6 +5218,10 @@ class CiImpactShadowTests(unittest.TestCase):
     def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
         """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
         steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"], {"fetch-depth": "0", "persist-credentials": "false"})
+        self.assertEqual(checkout["env"], {"GIT_HTTP_LOW_SPEED_LIMIT": "262144", "GIT_HTTP_LOW_SPEED_TIME": "120"})
+        self.assertNotIn("continue-on-error", checkout)
         step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
         self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
         self.assertNotIn("continue-on-error", step)
