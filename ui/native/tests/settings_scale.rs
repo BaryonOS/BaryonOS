@@ -205,3 +205,64 @@ fn persisted_200_percent_renders_workspace_screens_without_clipped_labels() {
         }
     });
 }
+
+#[test]
+fn open_history_reflows_both_versions_when_system_text_size_changes() {
+    run(|| {
+        let host = Host::new();
+        let earlier = format!("{}\nOLD", "earlier ".repeat(48));
+        let current = format!("{}\nNEW", "current ".repeat(48));
+        for text in [&earlier, &current] {
+            host.borrow_mut().seed_named(0, b"Trip", text.as_bytes());
+        }
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(800, 500, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let original = *ui.view().workspace.comparison();
+        ui.system_look(false, false, 200).unwrap();
+        let enlarged = *ui.view().workspace.comparison();
+        assert!(enlarged.total > original.total);
+        assert!(enlarged.more());
+
+        let mut seen = [false; 2];
+        loop {
+            let view = ui.view();
+            assert_eq!(view.screen, Screen::History);
+            assert_eq!(view.contents, Some(current.as_str()));
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            for node in &nodes[..count] {
+                if matches!(node.id, SemanticId::Comparison(_)) {
+                    seen[0] |= node.value == Some("OLD");
+                    seen[1] |= node.value == Some("NEW");
+                }
+            }
+            let page = view.workspace.comparison();
+            if !page.more() {
+                break;
+            }
+            let top = page.top;
+            let generation = view.generation;
+            ui.activate_semantic(SemanticId::NextPage, generation)
+                .unwrap();
+            assert!(ui.view().workspace.comparison().top > top);
+        }
+        assert_eq!(seen, [true, true]);
+        ui.system_look(false, false, 100).unwrap();
+        let view = ui.view();
+        assert_eq!(view.screen, Screen::History);
+        assert_eq!(view.workspace.comparison().total, original.total);
+        assert_eq!(view.contents, Some(current.as_str()));
+    });
+}

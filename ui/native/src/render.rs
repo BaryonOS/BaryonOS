@@ -513,10 +513,17 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
+    /// Keep a full line visible even in the shortest split window.
+    pub(crate) fn comparison_line(&self) -> (u32, Font) {
+        let room = self.preview.height.saturating_sub(8).max(d::LINE_HEIGHT);
+        let percent = u32::from(self.text_percent).min(room * 100 / d::LINE_HEIGHT);
+        (d::LINE_HEIGHT * percent / 100, self.body_at(percent as u16))
+    }
     /// Whether both texts are stacked instead of side by side, the visual lines
     /// of text and the width of one text.
     pub fn comparison(&self) -> (bool, usize, u32) {
-        let lines = (self.preview.height.saturating_sub(8) / d::LINE_HEIGHT).max(1) as usize;
+        let lines =
+            (self.preview.height.saturating_sub(8) / self.comparison_line().0).max(1) as usize;
         let width = self.preview.width - 24;
         if width < 496 || lines < 3 {
             (true, lines, width - COMPARE_TAG)
@@ -2180,6 +2187,7 @@ impl<'a> Frame<'a> {
                         &l.preview,
                         true,
                     );
+                    let pitch = l.comparison_line().0;
                     let (stacked, _, width) = l.comparison();
                     if texts.is_some() {
                         for (side, label) in workspace.comparison_sides.iter().enumerate() {
@@ -2197,8 +2205,8 @@ impl<'a> Frame<'a> {
                             break;
                         };
                         let row = Rect {
-                            y: l.preview.y + 4 + (at as u32 + u32::from(!stacked)) * d::LINE_HEIGHT,
-                            height: d::LINE_HEIGHT,
+                            y: l.preview.y + 4 + (at as u32 + u32::from(!stacked)) * pitch,
+                            height: pitch,
                             ..l.preview
                         };
                         let (same, [current, proposed]) = match line {
@@ -2250,9 +2258,9 @@ impl<'a> Frame<'a> {
                                     } else {
                                         row.x + 12 + width + COMPARE_GAP
                                     },
-                                    y: row.y + (first - at) as u32 * d::LINE_HEIGHT,
+                                    y: row.y + (first - at) as u32 * pitch,
                                     width: if stacked || same { row.width } else { width },
-                                    height: (last + 1 - first) as u32 * d::LINE_HEIGHT,
+                                    height: (last + 1 - first) as u32 * pitch,
                                 },
                                 true,
                             );
@@ -3109,6 +3117,7 @@ impl Paint<'_> {
             }
             return self.wrapped(x, l.preview.y + 12, message, room, palette.muted);
         };
+        let (pitch, font) = l.comparison_line();
         let (stacked, _, width) = l.comparison();
         let columns = if stacked {
             [x + COMPARE_TAG; 2]
@@ -3128,7 +3137,7 @@ impl Paint<'_> {
                     palette.muted,
                 );
             }
-            y += d::LINE_HEIGHT;
+            y += pitch;
         }
         let page = workspace.comparison();
         for (at, line) in page.lines().iter().enumerate() {
@@ -3159,9 +3168,9 @@ impl Paint<'_> {
                         {
                             self.small(x, y + 4, names[side], palette.muted);
                         }
-                        self.compared(text, part, (columns[side], y, width), row.kind);
+                        self.compared(text, part, (columns[side], y, width), row.kind, font);
                     }
-                    y += d::LINE_HEIGHT;
+                    y += pitch;
                     continue;
                 }
             };
@@ -3173,7 +3182,7 @@ impl Paint<'_> {
                 (Size::Small, Weight::Semibold),
                 palette.text,
             );
-            y += d::LINE_HEIGHT;
+            y += pitch;
         }
         self.elided(
             l.preview.x,
@@ -3185,18 +3194,24 @@ impl Paint<'_> {
         );
     }
     /// One visual line of compared text at `(x, y, width)`.
-    fn compared(&mut self, text: &str, (start, end): Span, at: (u32, u32, u32), kind: Kind) {
+    fn compared(
+        &mut self,
+        text: &str,
+        (start, end): Span,
+        at: (u32, u32, u32),
+        kind: Kind,
+        font: Font,
+    ) {
         let (x, y, width) = at;
         let scale = self.scale.factor();
         if kind != Kind::Same && crate::compare::blank(&text[start..end]) {
             return self.small(x, y + 4, UI.compare_empty, self.colors.palette.muted);
         }
-        let metrics =
-            text::Proportional::new(self.font(Size::Body, Weight::Regular), width * scale);
+        let metrics = text::Proportional::new(font, width * scale);
         for cell in metrics.cells(&text[start..end]) {
             if !matches!(cell.character, '\r' | '\t') {
                 self.proportional_character(
-                    self.font(Size::Body, Weight::Regular),
+                    font,
                     x * scale + (cell.position.x_64 / 64) as u32,
                     y * scale,
                     cell.character,

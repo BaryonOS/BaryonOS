@@ -1159,6 +1159,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         let resized = self.viewport.text_percent != percent;
         if resized {
             self.viewport.text_percent = percent;
+            if matches!(self.screen, Screen::History | Screen::Conflict) {
+                self.end_press();
+                self.compare(self.workspace.comparison.top);
+            }
             self.ensure_caret();
         }
         let previous = self.high_contrast;
@@ -1962,14 +1966,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Lay out the comparison from visual line `top`.
     fn compare(&mut self, top: usize) {
-        let (stacked, rows, width) =
-            Layout::for_screen(self.viewport, Screen::History).comparison();
+        let layout = Layout::for_screen(self.viewport, self.screen);
+        let (stacked, rows, width) = layout.comparison();
         let scale = self.viewport.scale();
-        let font = nieuw_os_graphics::Font::new(
-            nieuw_os_graphics::Size::Body,
-            nieuw_os_graphics::Weight::Regular,
-            scale == crate::Scale::Percent200,
-        );
+        let font = layout.comparison_line().1;
         let current = self
             .document
             .draft()
