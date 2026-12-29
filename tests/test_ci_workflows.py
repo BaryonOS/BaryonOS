@@ -1549,11 +1549,13 @@ python3() {
         *) return 42 ;;
     esac
     printf '%s %s %s %s\n' "$role" "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" >> calls
+    if [[ "$FAIL" == both && "$role" == tcp ]]; then return 23; fi
+    if [[ "$FAIL" == both && "$role" == system ]]; then return 19; fi
     if [[ "$role" == "$FAIL" ]]; then return 19; fi
 }
 '''
         lanes = (["system", "capture"], ["tcp", "verify", "loss"])
-        for fail in ("none", *lanes[0], *lanes[1]):
+        for fail in ("none", "both", *lanes[0], *lanes[1]):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 env = {key: value.replace("${{ github.workspace }}", tmp) for key, value in job["env"].items()}
                 result = subprocess.run(
@@ -1562,9 +1564,13 @@ python3() {
                     capture_output=True, text=True, timeout=10, check=False,
                 )
                 self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                if fail == "both":
+                    self.assertIn("Joint service exit 19, TCP exit 23", result.stdout)
                 calls = (Path(tmp) / "calls").read_text().splitlines()
                 for lane in lanes:
                     expected = lane[:lane.index(fail) + 1] if fail in lane else lane
+                    if fail == "both":
+                        expected = lane[:1]
                     self.assertEqual([line.split()[0] for line in calls if line.split()[0] in lane], expected)
                 for call in calls:
                     role, *paths = call.split()

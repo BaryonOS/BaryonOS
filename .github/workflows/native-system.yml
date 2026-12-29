@@ -148,10 +148,13 @@ jobs:
             python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure
           ) &
           tcp_pid=$!
-          status=0
-          wait "$system_pid" || status=$?
-          wait "$tcp_pid" || status=$?
-          exit "$status"
+          system_status=0
+          tcp_status=0
+          wait "$system_pid" || system_status=$?
+          wait "$tcp_pid" || tcp_status=$?
+          echo "Joint service exit $system_status, TCP exit $tcp_status"
+          if (( system_status != 0 )); then exit "$system_status"; fi
+          exit "$tcp_status"
       - name: Actual TPM CRB MMIO property query release and absent-device quarantine
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/tpm-ci
