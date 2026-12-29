@@ -2080,12 +2080,18 @@ python3() {
                         packages = step.get("with", {}).get("emulators") == ""
                         self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
         # The packages are only the way back; the libraries come from the same bundle.
-        packages, prepare, *newest = [step for step in action["runs"]["steps"] if "inputs.emulators" in step.get("if", "")]
+        packages, firmware, prepare, *newest = [step for step in action["runs"]["steps"] if "inputs.emulators" in step.get("if", "")]
         self.assertEqual(packages["if"], "${{ inputs.emulators == '' }}")
-        self.assertEqual({step["if"] for step in (prepare, *newest)}, {"${{ inputs.emulators != '' }}"})
-        bundle_sum, = re.findall(r"echo '([0-9a-f]{64})  bundle\.tar' \| sha256sum --check", prepare["run"])
+        self.assertEqual({step["if"] for step in (firmware, prepare, *newest)}, {"${{ inputs.emulators != '' }}"})
+        helper = "tools/ci/emulators/libraries.sh"
+        command = f'bash {helper} "$RUNNER_TEMP/firmware"'
+        self.assertIn(command + " --install", prepare["run"])
+        self.assertIn(command, [step.get("run") for step in job["steps"]])
+        self.assertIn(helper, firmware["with"]["key"])
+        bundle_sum, = re.findall(r"echo '([0-9a-f]{64})  bundle\.tar' \| sha256sum --check", (ROOT / helper).read_text())
         self.assertIn(f"bundle_sum='{bundle_sum}'", packages["run"])
-        restore, firmware = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        first, restore = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        self.assertEqual(first, firmware)
         for step in restore, firmware:
             self.assertTrue(step["uses"].startswith("actions/cache/restore@"))
         kept, = [step for step in job["steps"] if step["name"] == "Keep the firmware packages"]
@@ -2101,9 +2107,7 @@ python3() {
 
     def test_emulator_library_fallback_rejects_bad_bytes_before_install(self):
         """#1919: an unavailable bundle must never admit unchecked archive packages."""
-        action = self.actions[".github/actions/setup-qemu/action.yml"]
-        prepare, = [s for s in action["runs"]["steps"] if s["name"] == "Prepare for the newest emulators"]
-        script = prepare["run"].split('cd "$(mktemp -d)"', 1)[1]
+        script = (ROOT / "tools/ci/emulators/libraries.sh").read_text()
         fake = """
 curl() {
     [[ ${!#} == https://archive.ubuntu.com/ubuntu/* ]] || return 22
@@ -2115,12 +2119,31 @@ curl() {
 sudo() { echo install; }
 """
         with tempfile.TemporaryDirectory() as root:
-            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script], env=dict(os.environ, LC_ALL="C"),
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script, "bash", root, "--install"], env=dict(os.environ, LC_ALL="C"),
                                     cwd=root, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines().count("fallback"), 2)
         self.assertIn("FAILED", result.stdout)
         self.assertNotIn("install", result.stdout.splitlines())
+
+        # A warm restore must need no network. Use small fixture bytes with their own real hashes.
+        with tempfile.TemporaryDirectory() as root:
+            packages = re.findall(r"^(?:fdt|uring)=(.+)$", script, re.MULTILINE)
+            self.assertEqual(len(packages), 2)
+            for package in packages:
+                path = Path(root) / package
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(package.encode())
+            hashes = iter(hashlib.sha256(p.encode()).hexdigest() for p in packages)
+            warm = re.sub(r'(?<=echo ")[0-9a-f]{64}', lambda _: next(hashes), script)
+            for corrupt in (False, True):
+                if corrupt:
+                    path.write_bytes(b"bad cache")
+                result = subprocess.run(["bash", "-c", fake + warm, "bash", root, "--install"],
+                                        env=dict(os.environ, LC_ALL="C"), text=True, capture_output=True)
+                self.assertNotIn("fallback", result.stdout)
+                self.assertEqual(result.returncode == 0, not corrupt, result.stderr)
+                self.assertEqual("install" in result.stdout.splitlines(), not corrupt)
 
     def test_unlock_and_sheet_images_share_the_verified_memory_mount(self):
         """The unlock verdict must not wait on four Sheets boots or lose its evidence."""
