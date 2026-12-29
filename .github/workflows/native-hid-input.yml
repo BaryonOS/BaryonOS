@@ -82,7 +82,7 @@ jobs:
         with:
           persist-credentials: false
         env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
