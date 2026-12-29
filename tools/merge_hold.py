@@ -361,6 +361,13 @@ def left_queue(nodes, head_sha, number):
                for node, pull in zip(nodes, pulls) if pull["number"] == number)
 
 
+def validate_positions(entries):
+    positions = [m["position"] for m in entries]
+    if (any(type(pos) is not int or pos < 1 for pos in positions)
+            or len(set(positions)) != len(positions)):
+        raise ValueError("ambiguous queue positions")
+
+
 def own_position(nodes, head_sha, number):
     """Position of the single entry whose commit is head_sha (other entries may be unbuilt)."""
     if left_queue(nodes, head_sha, number):
@@ -369,10 +376,8 @@ def own_position(nodes, head_sha, number):
     own = [node for node in nodes if commit_oid(node) == head_sha]
     if len(own) != 1:
         raise ValueError(f"no single queue entry has commit {head_sha}")
-    position = own[0]["position"]
-    if not isinstance(position, int):
-        raise TypeError("queue position is not an integer")
-    return own[0], position
+    validate_positions(nodes)
+    return own[0], own[0]["position"]
 
 
 def group_members(token, repo, head_ref, head_sha, *, review=False):
@@ -544,6 +549,10 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
         done = completed_runs(token, repo, oid)
         pending = [f"{name} on {oid}" for name in AHEAD_CHECKS if name not in done]
         if pending:
+            # Only a lone "merge-hold on ..." at the front spends the short
+            # poll budget. A later predecessor can itself be waiting in line.
+            if node["position"] > 1:
+                return [f"position {node['position']}: {check}" for check in pending]
             return pending
         if done["merge-hold"].get("conclusion") == "success":
             return []
@@ -1298,10 +1307,7 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
 
     def identities(entries):
         # Positions can shift after a merge. Their order, not the API list order, decides.
-        positions = [m["position"] for m in entries]
-        if (any(type(pos) is not int or pos < 1 for pos in positions)
-                or len(set(positions)) != len(positions)):
-            raise ValueError("ambiguous queue positions during landing")
+        validate_positions(entries)
         return [(m["pullRequest"], commit_oid(m))
                 for m in sorted(entries, key=lambda m: m["position"])]
 

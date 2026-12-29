@@ -683,6 +683,32 @@ class MergeGroupTests(TestCase):
                 self.assertEqual((calls.count("sleep"), self.clock[0]), (len(polls), seconds))
                 self.assertLabelsReadAfterWait(calls)
 
+    def test_queue_poll_rejects_ambiguous_positions_before_walking(self):
+        for ahead, own in ((0, 2), (-1, 2), (False, 2), (True, 2), (1, 1), (2, True)):
+            with self.subTest(ahead=ahead, own=own):
+                nodes = [entry(ahead, 7, E, HEAD), entry(own, 8, GROUP, OTHER)]
+                with self.assertRaises(ValueError):
+                    merge_hold.own_position(nodes, GROUP, 8)
+
+    def test_saves_short_polls_until_predecessor_reaches_the_front(self):
+        queue = [entry(1, 6, "6" * 40, "7" * 40), entry(2, 7, E, HEAD),
+                 entry(3, 8, GROUP, OTHER)]
+        waiting = runs("completed", "completed", "in_progress")
+        sleeps = []
+
+        def advance(labels, comments, nodes):
+            sleeps.append(self.clock[0])
+            if len(sleeps) == 2:
+                nodes[:] = self.QUEUE[:2]
+            if len(sleeps) == 6:
+                labels[8] = [merge_hold.LABEL]
+
+        code, out, calls = self.run_group(queue, ahead=[waiting] * 7 + [DONE], on_sleep=advance)
+        self.assertEqual(sleeps, [60, 120, 135, 150, 165, 180, 240])
+        self.assertEqual(code, 1, out)
+        self.assertIn("#8: ::error::", out)
+        self.assertLabelsReadAfterWait(calls)
+
     def test_waits_for_the_entry_ahead_before_reading_labels(self):
         # PR 7 ahead still runs merge-hold; a hold set on PR 8 meanwhile is seen.
         def add_hold(labels, comments, nodes):
