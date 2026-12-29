@@ -2,7 +2,9 @@
 """Host tests for tools/release_image_gate.py on synthetic ESP trees and package ZIPs; no build or QEMU."""
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import sys
 import random
 import tempfile
@@ -34,6 +36,91 @@ class Gate(unittest.TestCase):
             for name, data in members.items():
                 archive.writestr(name, data)
         return path
+
+    def test_account_scan_binds_all_images_to_one_successful_install(self):
+        loader = "EFI/BOOT/BOOTX64.EFI"
+        files = {loader: b"MZloader", "s2.elf": b"installer", "i2.elf": b"product", "a2.elf": b"product"}
+        esp = self.tree(files)
+        evidence = self.tree({})
+        inventory, report = evidence / "inventory.json", evidence / "account.json"
+
+        def digest(name):
+            return hashlib.sha256(files[name]).hexdigest()
+
+        receipt = {"schema_version": 1, "passed": True, "medium": "usb", "source_sha256": "a" * 64,
+                   "kernel_feature": "native-window-session-net", "release_feature": "native-window-session-product",
+                   "release_sha256": digest("i2.elf"), "install": {"medium_sha256": "b" * 64}}
+        images = {}
+        manifest = {"schema_version": 1, "medium_sha256": "b" * 64, "images": images}
+        for role, name in (("installer", "s2.elf"), ("release", "i2.elf"), ("recovery", "a2.elf")):
+            properties = {"profile": "signed-installer" if role == "installer" else "signed-release",
+                          "kernel-feature": receipt["kernel_feature" if role == "installer" else "release_feature"],
+                          "loader-feature": "signed-desktop-test", "source-sha256": receipt["source_sha256"]}
+            images[role] = {
+                "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+                "metadata": {"properties": [{"name": "baryonos:" + k, "value": v} for k, v in properties.items()]},
+                "components": [{"bom-ref": "esp:" + path, "type": "file", "name": path,
+                                "hashes": [{"alg": "SHA-256", "content": digest(actual)}]}
+                               for path, actual in ((loader, loader), ("kernel.elf", name))],
+            }
+
+        def check(rule):
+            inventory.write_text(json.dumps(manifest))
+            report.write_text(json.dumps(receipt))
+            with redirect_stdout(io.StringIO()) as output:
+                status = main(["--esp", str(esp), "--account-evidence", str(inventory), str(report),
+                               "--enforce", "--json"])
+            self.assertEqual(status, 0 if rule is None else 1)
+            findings = json.loads(output.getvalue())
+            if rule is None:
+                self.assertEqual(findings, [])
+            else:
+                self.assertIn(rule, [f["rule"] for f in findings])
+
+        check(None)
+        for name, original in files.items():
+            with self.subTest(file=name):
+                (esp / name).write_bytes(original + b"changed")
+                check("scan")
+                (esp / name).write_bytes(original)
+        for key, wrong in (("passed", False), ("medium", "other"),
+                           ("source_sha256", "c" * 64), ("release_sha256", "d" * 64)):
+            with self.subTest(field=key), unittest.mock.patch.dict(receipt, {key: wrong}):
+                check("scan")
+        with unittest.mock.patch.dict(manifest, medium_sha256="e" * 64):
+            check("scan")
+        for role, image in images.items():
+            for prop in image["metadata"]["properties"]:
+                with self.subTest(role=role, field=prop["name"]), unittest.mock.patch.dict(prop, value="wrong"):
+                    check("scan")
+        # Changing the declared profile on both sides must not turn a different build into this one.
+        for role, key in (("installer", "kernel_feature"), ("release", "release_feature")):
+            props = [prop for image in images.values() for prop in image["metadata"]["properties"]
+                     if prop["name"] == "baryonos:kernel-feature" and prop["value"] == receipt[key]]
+            with self.subTest(role=role), unittest.mock.patch.dict(receipt, {key: "other"}):
+                for prop in props:
+                    prop["value"] = "other"
+                check("scan")
+            for prop in props:
+                prop["value"] = receipt[key]
+        for component in images["recovery"]["components"]:
+            for count in (0, 2):
+                with self.subTest(component=component["name"], count=count), unittest.mock.patch.dict(
+                    component, hashes=component["hashes"] * count
+                ):
+                    check("scan")
+        # Even a matched file and inventory must use the installed account kernel for recovery.
+        original = files["a2.elf"]
+        files["a2.elf"] = b"other release"
+        (esp / "a2.elf").write_bytes(files["a2.elf"])
+        with unittest.mock.patch.dict(images["recovery"]["components"][1]["hashes"][0], content=digest("a2.elf")):
+            check("scan")
+        files["a2.elf"] = original
+        (esp / "a2.elf").write_bytes(original)
+        files["s2.elf"] += b".debug_info"
+        (esp / "s2.elf").write_bytes(files["s2.elf"])
+        images["installer"]["components"][1]["hashes"][0]["content"] = digest("s2.elf")
+        check("R-1")
 
     def test_clean_image_and_package_have_no_findings(self):
         esp = self.tree({"kernel.elf": b"\x7fELF" + b"\0" * 64, "EFI/BOOT/BOOTX64.EFI": b"MZ" + b"\0" * 64})

@@ -1379,7 +1379,8 @@ tar() { echo extracted; exit 99; }
             'cp -R "$product/esp-installer/." "$scan/"',
             'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
             'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
-            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce '
+            '--account-evidence "$sbom" "$NOS_BUILD_DIR/run/installer-kernel/account.json"',
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         self.assertLess(steps.index(account), steps.index(upload))
