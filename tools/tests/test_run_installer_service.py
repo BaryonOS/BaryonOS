@@ -168,6 +168,48 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_capacity_is_a_separate_virtio_account_run(self):
+        mock = unittest.mock
+        args = ["installer", "--bios-rom", "bios", "--vga-rom", "vga", "--disk-32-gib"]
+        for invalid in ([], ["--account", "--target", "nvme"], ["--account", "--timeout", "301"]):
+            with mock.patch.object(sys, "argv", args + invalid), mock.patch.object(sys, "stderr"), \
+                    self.assertRaises(SystemExit) as exc:
+                runner.main()
+            self.assertEqual(exc.exception.code, 2)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(runner.medium, "OUT", Path(folder)), \
+                mock.patch.object(runner.medium, "require_build"), mock.patch.object(runner, "run") as run, \
+                mock.patch.object(runner, "source_hash", return_value="fixed"), \
+                mock.patch.object(runner, "environment", return_value={"PATH": ""}), \
+                mock.patch.object(runner.shutil, "which", return_value="qemu"), \
+                mock.patch.object(runner, "save_json") as save, mock.patch.object(sys, "stdout"):
+            for options, size, name in (([], runner.SIZE, "account.json"),
+                                        (["--disk-32-gib"], 32 << 30, "account-32-gib.json")):
+                with mock.patch.object(sys, "argv", args[:-1] + ["--account", *options]):
+                    self.assertEqual(runner.main(), 0)
+                self.assertEqual(run.call_args.kwargs["size"], size)
+                self.assertEqual(run.call_args.args[6], "virtio")
+                self.assertTrue(run.call_args.kwargs["account"])
+                self.assertEqual(save.call_args.args[1]["target"], "virtio")
+                self.assertEqual(save.call_args.args[1]["target_bytes"], size)
+                self.assertEqual(save.call_args.args[0], Path(folder) / name)
+
+    def test_recovery_clone_preserves_holes_and_bytes_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, clone = Path(folder) / "original", Path(folder) / "copy"
+            with source.open("xb") as file:
+                file.write(b"first")
+                file.seek(4 << 20)
+                file.write(b"last")
+                file.truncate(8 << 20)
+            runner.clone_disk(source, clone)
+            self.assertEqual(runner.install_disk.digest(source), runner.install_disk.digest(clone))
+            if source.stat().st_blocks * 512 < source.stat().st_size:
+                self.assertLess(clone.stat().st_blocks * 512, clone.stat().st_size)
+            with self.assertRaises(FileExistsError):
+                runner.clone_disk(source, clone)
+            clone.write_bytes(b"changed")
+            self.assertEqual(source.stat().st_size, 8 << 20)
+
     def test_incomplete_settle_preserves_the_first_failure(self):
         result = dict(serial=b"", evidence={}, settle_completed=False, control_error="")
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(
