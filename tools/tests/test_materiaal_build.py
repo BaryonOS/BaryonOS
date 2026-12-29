@@ -138,8 +138,69 @@ class FilesBuild(unittest.TestCase):
 def local_metadata(path):
     import json
     return json.dumps({"packages": [{
-        "manifest_path": str(path.with_name("Cargo.toml")), "source": None, "targets": [],
+        "manifest_path": str(path.with_name("Cargo.toml")), "source": None, "targets": [], "dependencies": [],
     }]})
+
+
+class AccountBuild(unittest.TestCase):
+    def test_log_matches_actual_sdk_command_and_scoped_flags(self):
+        import json
+        from contextlib import nullcontext
+        command = ["cargo", "build", "--manifest-path", "sdk/Cargo.toml",
+                   "-p", "nieuw-os-keyring-example", "--features", "native"]
+        env = {"CARGO_TARGET_DIR": "target", "CARGO_ENCODED_RUSTFLAGS": "pinned"}
+        with (patch.object(builder, "native_workspace", return_value=nullcontext(Path("private"))),
+              patch.object(builder.subprocess, "run") as run, patch("builtins.print") as log):
+            builder.run_native(Path("keyring"), command, env)
+        actual = run.call_args.args[0]
+        self.assertEqual(json.loads(log.call_args.args[0])["command"], actual)
+        self.assertEqual(actual[3], str(Path("private/Cargo.toml")))
+        self.assertEqual(actual[4:], command[4:])
+        self.assertEqual(run.call_args.kwargs["env"]["CARGO_ENCODED_RUSTFLAGS"],
+                         "pinned\x1f--remap-path-prefix=private=/baryon-os")
+        self.assertEqual(env["CARGO_ENCODED_RUSTFLAGS"], "pinned")
+
+    def test_sdk_path_dependencies_do_not_pull_in_other_workspace_members(self):
+        def package(name, *deps):
+            path = builder.ROOT / name
+            return {"manifest_path": str(path / "Cargo.toml"),
+                    "dependencies": [{"path": str(builder.ROOT / d), "kind": None} for d in deps] + [{"name": "registry"}]}
+
+        app = package("sdk/examples/keyring", "services/keyring")
+        service = package("services/keyring", "services/keyring/vendor/hkdf-0.13.0")
+        vendor = package("services/keyring/vendor/hkdf-0.13.0")
+        other = package("kernel")
+        service["dependencies"].append({"path": str(builder.ROOT / "kernel"), "kind": "dev"})
+        workspace = builder.json.dumps({"packages": [service, vendor, other]})
+        with patch.object(builder.subprocess, "check_output", return_value=workspace) as query:
+            self.assertEqual(list(builder.sdk_packages([app], {})), [app, service, vendor])
+            query.assert_called_once()
+            for flag in ("--offline", "--locked", "--no-deps"):
+                self.assertIn(flag, query.call_args.args[0])
+
+    def test_native_resolver_profile_and_workspace_members(self):
+        for app in ("network-service", "input-service", "keyring", "volume-docs"):
+            example = builder.ROOT / "sdk/examples" / app
+            sdk = app in ("keyring", "volume-docs")
+            source = builder.ROOT / "sdk" if sdk else example
+            original = tomllib.loads((source / "Cargo.toml").read_text())
+            members = ["sdk/" + name for name in original["workspace"]["members"]] if sdk else [
+                "sdk/examples/" + app]
+            with (self.subTest(app=app), checkout_fixture() as tmp,
+                  patch.dict(os.environ, NOS_BUILD_DIR=tmp),
+                  patch.object(builder.subprocess, "check_output",
+                               return_value=local_metadata(example / "Cargo.toml")) as metadata,
+                  builder.native_workspace(example, {}, "native") as root):
+                staged = tomllib.loads((root / "Cargo.toml").read_text())
+                self.assertEqual(staged["workspace"]["members"], members)
+                self.assertEqual(staged["workspace"]["resolver"], "3" if app == "network-service" else "2")
+                self.assertEqual(staged["profile"], original["profile"])
+                self.assertEqual((root / "Cargo.lock").read_bytes(), (source / "Cargo.lock").read_bytes())
+                if sdk:
+                    self.assertIn("--no-deps", metadata.call_args.args[0])
+                    self.assertIn(f"nieuw-os-{app}-example/native", metadata.call_args.args[0])
+                    self.assertEqual((root / example.relative_to(builder.ROOT) / "Cargo.toml").read_bytes(),
+                                     (example / "Cargo.toml").read_bytes())
 
 
 class DocumentAppBuild(unittest.TestCase):
