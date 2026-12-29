@@ -2358,6 +2358,31 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Snelknoppen",
+   "source": "4b79a9d9",
+   "status": "machine-translated"
+  },
+  "edit_pins": {
+   "text": "Knoppen kiezen",
+   "source": "1f6956ed",
+   "status": "machine-translated"
+  },
+  "finish_pins": {
+   "text": "Klaar",
+   "source": "11a6767d",
+   "status": "machine-translated"
+  },
+  "pins_scope": {
+   "text": "Vastgezet tot je het scherm vergrendelt of je afmeldt.",
+   "source": "6835cd69",
+   "status": "machine-translated"
+  },
+  "choose_pins": {
+   "text": "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.",
+   "source": "c5782d40",
+   "status": "machine-translated"
+  },
   "about": {
    "text": "Over Baryon OS",
    "source": "4195dcee",
@@ -2382,6 +2407,21 @@
    "text": "Thema · Hoog contrast",
    "source": "b017ac11",
    "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Normale beweging gebruiken",
+   "source": "067a6c95",
+   "status": "machine-translated"
+  },
+  "motion_stop": {
+   "text": "Animaties stoppen",
+   "source": "1c509382",
+   "status": "machine-translated"
+  },
+  "motion_stopped": {
+   "text": "Animaties uit",
+   "source": "37a8b9e7",
+   "status": "machine-translated"
   },
   "reduce_on": {
    "text": "Beweging verminderen · Aan",
@@ -2447,6 +2487,61 @@
    "text": "Blijft ingedrukt tot je de toets weer indrukt",
    "source": "64a7e51d",
    "status": "ai-verified"
+  },
+  "review_blank": {
+   "text": "Schermtimer bekijken",
+   "source": "9ae436d8",
+   "status": "machine-translated"
+  },
+  "blank_proposal": {
+   "text": "Scherm uit",
+   "source": "d658cfab",
+   "status": "machine-translated"
+  },
+  "keep_blank_never": {
+   "text": "Behoud · Nooit",
+   "source": "6630225d",
+   "status": "machine-translated"
+  },
+  "keep_blank_1": {
+   "text": "Behoud · 1 min",
+   "source": "6abe9446",
+   "status": "machine-translated"
+  },
+  "keep_blank_5": {
+   "text": "Behoud · 5 min",
+   "source": "e15ddc65",
+   "status": "machine-translated"
+  },
+  "keep_blank_15": {
+   "text": "Behoud · 15 min",
+   "source": "bd9a5453",
+   "status": "machine-translated"
+  },
+  "keep_blank_60": {
+   "text": "Behoud · 60 min",
+   "source": "0176714a",
+   "status": "machine-translated"
+  },
+  "apply_blank_1": {
+   "text": "Kies · 1 min",
+   "source": "3afdaa05",
+   "status": "machine-translated"
+  },
+  "apply_blank_5": {
+   "text": "Kies · 5 min",
+   "source": "3c894fe8",
+   "status": "machine-translated"
+  },
+  "apply_blank_15": {
+   "text": "Kies · 15 min",
+   "source": "683d463a",
+   "status": "machine-translated"
+  },
+  "apply_blank_60": {
+   "text": "Kies · 60 min",
+   "source": "4f8ddef8",
+   "status": "machine-translated"
   },
   "blank_never": {
    "text": "Zwart scherm · Nooit",
