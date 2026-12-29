@@ -4,13 +4,13 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment, sha256
+from build_materiaal import run_native
 from build_users import inspect_user, path_remaps
 
 def main() -> int:
@@ -31,8 +31,7 @@ def main() -> int:
                "--bin", "calculator-app", "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
-    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
-    result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
+    result = run_native(EXAMPLE, command, environment)
     if result.returncode or action == "clippy":
         return result.returncode
     target = Path(environment["CARGO_TARGET_DIR"])

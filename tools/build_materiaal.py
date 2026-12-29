@@ -7,10 +7,14 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import sys
+import tomllib
 
 from common import ROOT, BUILD, TARGET, run_logged, sha256, sha256_bytes, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json
+
+
+SDK_MEMBERS = {"keyring", "volume-docs"}
 
 
 def sources(example: Path, environment: dict, features: str) -> set[Path]:
@@ -18,10 +22,20 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
     command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--format-version", "1",
                "--manifest-path", str(example / "Cargo.toml"), "--features", features,
                "--filter-platform", "x86_64-unknown-none"]
+    if example.name in SDK_MEMBERS:
+        package = tomllib.loads((example / "Cargo.toml").read_text(encoding="utf-8"))["package"]["name"]
+        command[command.index("--features") + 1] = ",".join(f"{package}/{f}" for f in features.split(","))
     clean = {k: v for k, v in environment.items() if k not in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS")}
     metadata = json.loads(subprocess.check_output(command, cwd=ROOT, env=clean))
-    inputs = {Path("sdk/examples/system/src/support.rs"), (example / "linker.ld").relative_to(ROOT)}
-    if example.name != "materiaal":
+    linker = example.parent / "volume-docs" if example.name == "installer-service" else example
+    inputs = {Path("sdk/examples/system/src/support.rs"), (linker / "linker.ld").relative_to(ROOT)}
+    if example.name == "calculator":
+        inputs.add(Path("sdk/examples/window-session/src/probe.rs"))
+    if example.name == "window-session":
+        inputs.add(Path("ui/native/src/session.rs"))
+    if example.name in SDK_MEMBERS:
+        inputs.add(Path("sdk/examples/window-session/src/init_link.rs"))
+    if example.name in {"diagnostics-help", "table-editor", "image-viewer"}:
         inputs.add(Path("sdk/examples/calculator/src/bootstrap.rs"))
     if "test-picture" in features.split(","):
         inputs.add(Path("services/image-codec/fixtures/alpha.png"))
@@ -29,6 +43,10 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
         if package["source"] is None:
             manifest = Path(package["manifest_path"]).relative_to(ROOT)
             inputs.add(manifest)
+            # Local dependencies can embed their README as crate documentation.
+            readme = manifest.with_name("README.md")
+            if (ROOT / readme).is_file():
+                inputs.add(readme)
             for target in package["targets"]:
                 # Cargo discovers tests, examples and benches even for --bin.
                 if not {"test", "example", "bench"}.intersection(target["kind"]):
@@ -41,27 +59,62 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
 def stage(root: Path, example: Path, inputs: set[Path]) -> None:
     """Anchor local crate identities inside one workspace without editing the checkout."""
     relative = example.relative_to(ROOT)
-    for name in inputs | {relative / "Cargo.lock"}:
+    sdk = example.name in SDK_MEMBERS
+    workspace = Path("sdk") if sdk else relative
+    for name in inputs | {workspace / "Cargo.lock"}:
         if name.is_absolute() or ".." in name.parts:
             raise ValueError("Application input must stay inside the workspace")
         source = private_path(ROOT / name, regular=True)
         dest = root / name
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if source == example / "Cargo.toml":
+        if not sdk and source == example / "Cargo.toml":
             shutil.copyfile(source, dest)
         else:
             shutil.copy2(source, dest)
-    member = root / relative
-    manifest = member / "Cargo.toml"
-    # Fail on a changed resolver or manifest layout instead of silently changing the build.
-    package, rest = manifest.read_text(encoding="utf-8").split('[workspace]\nresolver = "2"\n')
-    dependencies, profile = rest.split("[profile.", 1)
-    manifest.write_text(package + dependencies, encoding="utf-8")
-    (root / "Cargo.toml").write_text(
-        f'[workspace]\nresolver = "2"\nmembers = ["{relative.as_posix()}"]\n'
-        'exclude = ["crates", "ui", "services", "sdk"]\n[profile.' + profile,
-        encoding="utf-8")
-    shutil.copyfile(member / "Cargo.lock", root / "Cargo.lock")
+    manifest = private_path(ROOT / workspace / "Cargo.toml", regular=True)
+    raw = manifest.read_text(encoding="utf-8")
+    original = tomllib.loads(raw)
+    options = original.pop("workspace")
+    profiles = original.pop("profile")
+    resolver = options.get("resolver")
+    if resolver is None and not sdk and original["package"]["edition"] == "2021":
+        resolver = "2"
+    if resolver not in ("2", "3") or options.keys() - {"resolver", "members", "exclude"}:
+        raise ValueError("Unsupported native workspace")
+    if sdk:
+        members = ["sdk/" + item for item in options["members"]]
+        if original:
+            raise ValueError("Unexpected SDK configuration")
+    else:
+        if options.get("members", ["."]) != ["."] or "exclude" in options:
+            raise ValueError("Unexpected standalone workspace")
+        members = [relative.as_posix()]
+        package, rest = raw.split("[workspace]\n")
+        package += ("[" + rest.split("\n[", 1)[1]).split("[profile.", 1)[0]
+        if tomllib.loads(package) != original:
+            raise ValueError("Native package changed during staging")
+        (root / relative / "Cargo.toml").write_text(package, encoding="utf-8")
+    config = (f'[workspace]\nresolver = "{resolver}"\nmembers = {json.dumps(members)}\n'
+              'exclude = ["crates", "ui", "services", "sdk", "drivers"]\n[profile.'
+              + raw.split("[profile.", 1)[1])
+    staged = tomllib.loads(config)
+    if staged.keys() != {"workspace", "profile"} or staged["profile"] != profiles:
+        raise ValueError("Native profiles changed during staging")
+    (root / "Cargo.toml").write_text(config, encoding="utf-8")
+    shutil.copyfile(root / workspace / "Cargo.lock", root / "Cargo.lock")
+
+
+def run_native(example: Path, command: list[str], environment: dict, **details):
+    """Keep package selection, target directory and link flags from the calling builder."""
+    features = command[command.index("--features") + 1]
+    with native_workspace(example, environment, features) as root:
+        command = command.copy()
+        manifest = root if example.name in SDK_MEMBERS else root / example.relative_to(ROOT)
+        command[command.index("--manifest-path") + 1] = str(manifest / "Cargo.toml")
+        env = environment.copy()
+        env["CARGO_ENCODED_RUSTFLAGS"] += f"\x1f--remap-path-prefix={root}=/baryon-os"
+        print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"], **details}), flush=True)
+        return subprocess.run(command, cwd=ROOT, env=env, check=False)
 
 
 @contextmanager

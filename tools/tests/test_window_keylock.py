@@ -149,6 +149,7 @@ class WindowKeylock(unittest.TestCase):
         with patch.object(sys, "argv", [str(script), "--auth-principal"]), \
                 patch.dict(build["main"].__globals__, toolchain_environment=lambda: env,
                            sha256=lambda _: "fixture", path_remaps=lambda _: []), \
+                patch("build_materiaal.native_workspace", return_value=nullcontext(script.parents[3])), \
                 patch.object(build_users, "inspect_user", return_value={}) as inspect, \
                 patch.object(Path, "is_file", return_value=True), patch("builtins.print"), \
                 patch("subprocess.run", side_effect=outputs) as run:
