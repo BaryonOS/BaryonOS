@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0497b5608c998186dc2e17ae6aea185dc32d0205",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/nvme-read-pair-20261228",
+  "task": "Batch verified NVMe metadata page reads",
+  "previous_score": 49,
+  "summary": "Host driver49, kernel/virtio220, SDK52, volume421 and paired-page8 tests passed; joint page/partition/large40 tests passed. Strict ordinary build and source-reviewed limits passed. Native NVMe13 cases passed raw33 before the v7-parent merge. Final ordinary KVM release plus virtio and USB-to-NVMe installations retained cold6/7-byte revisions and S5. Independent v7 layout matched43 actual8192-byte metadata reads across two cold NVMe sessions. No wall-clock speedup, physical/IOMMU/real-key or full-release claim. Parent2045 hosted save timeout remains a dependency. No score change."
+}

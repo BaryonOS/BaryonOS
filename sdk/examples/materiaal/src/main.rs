@@ -252,16 +252,20 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
         Err(_) => fail(95),
     }
 }
-/// The grants of a replaced display. Everything else stays as it was.
 #[inline(never)]
-fn replacement(config: &Bootstrap) -> Bootstrap {
-    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
-    // The storage service can have been replaced too (`Storage`).
+fn bootstrap(code: u64) -> Bootstrap {
+    Bootstrap::read(support::word).unwrap_or_else(|| fail(code))
+}
+
+/// The registry and process identities stay fixed when grants change.
+#[inline(never)]
+fn reread(config: &Bootstrap, replacing_display: bool) -> Bootstrap {
+    let next = bootstrap(if replacing_display { 17 } else { 2 });
     if next.registry_send != config.registry_send
         || next.control_receive != config.control_receive
         || next.self_pid != config.self_pid
         || next.init_pid != config.init_pid
-        || next.compositor_pid == config.compositor_pid
+        || (replacing_display && next.compositor_pid == config.compositor_pid)
     {
         fail(18);
     }
@@ -305,36 +309,58 @@ fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<Native
 }
 #[inline(never)]
 fn open_volume(config: &Bootstrap, abi: u64, code: u64) -> VolumeSession<StorageWait> {
-    let (send, receive) = (config.document_send, config.document_receive);
-    let wait = StorageWait::new(config, abi);
     connect(
-        wait,
+        config,
+        abi,
         config.document_epoch,
-        config.volume_pid,
-        send,
-        receive,
+        (
+            config.volume_pid,
+            config.document_send,
+            config.document_receive,
+        ),
     )
     .unwrap_or_else(|_| fail(code))
 }
 #[inline(never)]
 fn connect(
-    wait: StorageWait,
+    config: &Bootstrap,
+    abi: u64,
     epoch: u64,
-    pid: u64,
-    send: SendEndpoint,
-    receive: ReceiveEndpoint,
+    (pid, send, receive): (u64, SendEndpoint, ReceiveEndpoint),
 ) -> Result<VolumeSession<StorageWait>, StorageError> {
+    let wait = StorageWait::new(config, abi);
     VolumeSession::new(wait, epoch, pid, 0, send, receive, POLL)
 }
+fn replace_volume(
+    controller: &mut Controller<'_, StorageWait>,
+    config: &Bootstrap,
+    abi: u64,
+    service: &Storage,
+) -> bool {
+    if let Some(link) = service.there {
+        if let Ok(session) = connect(config, abi, service.epoch(), link) {
+            return controller.replace_volume(session).is_err();
+        }
+    }
+    controller.volume_ended();
+    false
+}
+
 #[inline(never)]
-fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
+fn publish(
+    e: Evidence,
+    observation: Observation,
+    batch_ticks: u64,
+    ready_with_list: bool,
+    storage_epoch: u64,
+) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
     // The offsets are data and not code, for the code budget; the values have their order.
-    static AT: [u64; 21] = [
+    static AT: [u64; 23] = [
         408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 504, UNSAVED, 520, 528, 536, 624,
-        632, 640, 680, 688,
+        632, 640, 680, 688, 704, 712,
     ];
     for (&offset, value) in AT.iter().zip([
         e.frames,
@@ -359,6 +385,9 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
         // R02 L1 B3: longest batched commit, in monotonic ticks.
         batch_ticks,
         e.saved_object,
+        // Advisory only. Neither word authorises access to the volume.
+        u64::from(ready_with_list),
+        storage_epoch,
     ]) {
         support::put(offset, value);
     }
@@ -406,14 +435,18 @@ fn open_controller(
     config: &Bootstrap,
     abi: u64,
     viewport: Viewport,
+    deferred: bool,
 ) -> Controller<'static, StorageWait> {
-    let volume = open_volume(config, abi, 9);
+    let mut volume = open_volume(config, abi, 9);
+    if deferred {
+        volume.defer_initial().unwrap_or_else(|_| fail(9));
+    }
     // SAFETY: This is the sole access to this static. The nonreturning entry
     // splits it once into three disjoint borrowed arrays, retained by the sole
     // document owner. No references to kernel/foreign memory or host allocation.
     let buffers = unsafe { &mut *materiaal_document_buffers.0.get() };
     let [draft, original, staging] = buffers;
-    Controller::new(
+    let mut controller = Controller::new(
         volume,
         if config.read_only {
             EditMode::ReadOnly
@@ -428,13 +461,17 @@ fn open_controller(
         viewport,
         config.input_epoch,
     )
-    .unwrap_or_else(|_| fail(10))
+    .unwrap_or_else(|_| fail(10));
+    if deferred {
+        controller.wait_for_initial_list();
+    }
+    controller
 }
 
 /// Open the connections and make the app in its static memory. Not inlined: its
 /// copies of the controller leave the stack before the first input arrives.
 #[inline(never)]
-fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
+fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp {
     let (mut surface, geometry) = open_surface(config, abi, 5).unwrap_or_else(|code| fail(code));
     if WINDOW_PROBE && support::word(664) == 1 {
         let count = window_probe::run(
@@ -462,7 +499,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     } else {
         input
     };
-    let controller = open_controller(config, abi, viewport);
+    let controller = open_controller(config, abi, viewport, deferred);
     let cache: &mut [u64] = if window_session {
         // SAFETY: The loader maps the initial heap as zeroed private RW/NX
         // pages before entry. The bounds and alignment are checked above.
@@ -498,21 +535,14 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
-    // A replacement of the storage service while Files starts counts too.
-    let (mut storage, mut config) = loop {
-        let storage = Storage::read(support::word);
-        let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
-        if Storage::read(support::word) == storage {
-            break (storage, config);
-        }
-    };
+    let initial = bootstrap(2);
     support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
-    send(config.registry_send, &[1]);
+    send(initial.registry_send, &[1]);
     let mut go = false;
     for _ in 0..POLL {
         tick();
-        if let Some(message) = control(&config) {
+        if let Some(message) = control(&initial) {
             if message != 2 {
                 fail(3);
             }
@@ -524,7 +554,19 @@ pub extern "C" fn materiaal_main() -> ! {
     if !go {
         fail(4);
     }
-    let app = start(&config, abi);
+    // Mount can still be in progress when init starts the local UI.
+    let (mut storage, mut config) = loop {
+        let storage = Storage::read(support::word);
+        let config = reread(&initial, false);
+        if Storage::read(support::word) != storage {
+            continue;
+        }
+        // Bootstrap owns the validated handles. Projects can rewire the
+        // reply endpoint after the storage descriptor was published.
+        break (storage, config);
+    };
+    let mut deferred = storage.configured() && storage.there.is_none();
+    let app = start(&config, abi, deferred);
     let mut listed = false;
     let window_session = support::word(656) == 1;
     let mut projects = config.projects;
@@ -544,17 +586,21 @@ pub extern "C" fn materiaal_main() -> ! {
         }
         let service = Storage::read(support::word);
         if service != storage && !paused {
+            let epoch = service.epoch();
+            let initial = deferred && service.configured() && epoch == storage.epoch();
             storage = service;
-            let next = service.there.and_then(|(pid, send, receive)| {
-                let wait = StorageWait::new(&config, abi);
-                connect(wait, service.epoch(), pid, send, receive).ok()
-            });
-            volume_pending = if let Some(session) = next {
-                app.controller_mut().replace_volume(session).is_err()
+            if initial {
+                // Incomplete publication must not close the initial handles.
+                if let Some((pid, send, receive)) = service.there {
+                    deferred = app
+                        .controller_mut()
+                        .activate_volume(epoch, pid, send, receive)
+                        .is_err();
+                }
             } else {
-                app.controller_mut().volume_ended();
-                false
-            };
+                deferred = false;
+                volume_pending = replace_volume(app.controller_mut(), &config, abi, &storage);
+            }
         } else if volume_pending && !paused && support::word(8) % 256 == 0 {
             volume_pending = app.controller_mut().settle_volume().is_err();
         }
@@ -592,19 +638,24 @@ pub extern "C" fn materiaal_main() -> ! {
             // The controller shows its own error.
             let _ = app.controller_mut().handed_over(notice, sent);
         }
-        if !listed && app.evidence().ready {
+        let observation = app.observation();
+        let evidence = app.evidence();
+        // Observation encodes the Files list (Screen::Material) as 1.
+        if !listed && !deferred && evidence.ready && observation.screen == 1 {
             // The window is on the screen before storage is asked for anything. A list
             // failure is a genuine controller error screen, never an empty list
             // substituted for unavailable storage. Keep the application alive.
             listed = true;
-            support::put(UNSAVED, u64::from(app.observation().dirty));
+            support::put(UNSAVED, u64::from(observation.dirty));
             let _ = app.controller_mut().refresh();
             continue;
         }
         publish(
-            app.evidence(),
-            app.observation(),
+            evidence,
+            observation,
             app.surface_counts().max_batch_ticks,
+            !deferred && app.ready_with_list(),
+            storage.epoch(),
         );
         let message = control(&config);
         let control_empty = message.is_none();
@@ -630,7 +681,7 @@ pub extern "C" fn materiaal_main() -> ! {
                     config.surface_epoch += RESIZE_EPOCH;
                     config.input_epoch += RESIZE_EPOCH;
                 } else {
-                    config = replacement(&config);
+                    config = reread(&config, true);
                 }
                 let (mut surface, geometry) = match open_surface(&config, abi, 19) {
                     Ok(opened) => opened,

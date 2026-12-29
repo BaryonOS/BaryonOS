@@ -233,6 +233,20 @@ impl<const N: usize> Frames<N> {
         self.owners[i] = owner;
         Ok(address)
     }
+    /// Reserve two adjacent kernel frames, zeroing both before publishing ownership.
+    /// Exhaustion leaves ownership and the zero callback untouched.
+    pub fn allocate_kernel_pair(&mut self, mut zero: impl FnMut(u64)) -> Result<[u64; 2], Error> {
+        let first = self
+            .owners
+            .windows(2)
+            .position(|run| run.iter().all(|owner| *owner == Owner::Free))
+            .ok_or(Error::Exhausted)?;
+        let pages = [first as u64 * PAGE, (first as u64 + 1) * PAGE];
+        pages.into_iter().for_each(&mut zero);
+        self.owners[first..first + 2].fill(Owner::Kernel);
+        Ok(pages)
+    }
+
     /// Reserve a batch of noncontiguous frames in ascending physical order.
     /// Resource errors leave owners, aliases, output and zero-callback untouched.
     /// For User owners: at most three bounded N-entry scans, rather than one
@@ -679,6 +693,74 @@ mod tests {
             assert_eq!(p.owner(PAGE), Ok(Owner::Reserved));
         }
     }
+    #[test]
+    fn kernel_pair_is_adjacent_zeroed_and_exclusive() {
+        let mut p = pool::<8>();
+        p.allocate(Owner::Kernel, |_| {}).unwrap();
+        let mut zeroed = [0; 2];
+        let mut count = 0;
+        let pair = p
+            .allocate_kernel_pair(|address| {
+                zeroed[count] = address;
+                count += 1;
+            })
+            .unwrap();
+        assert_eq!(pair, [2 * PAGE, 3 * PAGE]);
+        assert_eq!(zeroed, pair);
+        assert_eq!(count, 2);
+        for address in pair {
+            assert_eq!(p.owner(address), Ok(Owner::Kernel));
+            assert_eq!(p.aliases[(address / PAGE) as usize], EMPTY);
+        }
+        assert_eq!(p.allocate(Owner::Kernel, |_| {}).unwrap(), 4 * PAGE);
+    }
+
+    #[test]
+    fn kernel_pair_fragmentation_and_exhaustion_publish_nothing() {
+        let mut p = Frames::<8>::new();
+        p.admit(
+            Range::pages(0, 8).unwrap(),
+            7,
+            8,
+            &[
+                Range::pages(2 * PAGE, 1).unwrap(),
+                Range::pages(4 * PAGE, 1).unwrap(),
+                Range::pages(6 * PAGE, 1).unwrap(),
+            ],
+        );
+        let owners = p.owners;
+        let aliases = p.aliases;
+        assert_eq!(p.allocate_kernel_pair(|_| panic!()), Err(Error::Exhausted));
+        assert_eq!(p.owners, owners);
+        assert_eq!(p.aliases, aliases);
+        assert_eq!(
+            pool::<1>().allocate_kernel_pair(|_| panic!()),
+            Err(Error::Exhausted)
+        );
+        assert_eq!(
+            Frames::<0>::new().allocate_kernel_pair(|_| panic!()),
+            Err(Error::Exhausted)
+        );
+    }
+
+    #[test]
+    fn kernel_pair_ownership_waits_for_both_zero_callbacks() {
+        extern crate std;
+        let mut p = pool::<4>();
+        let owners = p.owners;
+        let aliases = p.aliases;
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            p.allocate_kernel_pair(|address| {
+                if address == 2 * PAGE {
+                    panic!("second zero failed");
+                }
+            })
+        }));
+        assert!(stopped.is_err());
+        assert_eq!(p.owners, owners);
+        assert_eq!(p.aliases, aliases);
+    }
+
     #[test]
     fn unique_exhaustion_ownership_and_zero_order() {
         let mut p = pool::<4>();

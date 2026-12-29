@@ -14,6 +14,13 @@ import run_window_session as session
 import tpm_seed
 
 
+def init_snapshot(mask=31, started=1, state=1):
+    fields = (("INIT_PID", 1), ("INITMASK", mask), ("INIT_STARTED", started),
+              ("STORAGE_STATE", state), ("GENERATION", 1), ("RECOVERIES", 0), ("REBIND_ACKS", 0))
+    return (b"WINDOW:INIT:SNAPSHOT:BEGIN", *(f"WINDOW:{name}:{value:020d}".encode() for name, value in fields),
+            b"WINDOW:INIT:SNAPSHOT:END")
+
+
 class WindowKeylock(unittest.TestCase):
     def test_a_wrong_tpm_count_fails_both_reports(self):
         for last, passed in ((3, True), (2, False), (4, False)):
@@ -51,7 +58,7 @@ class WindowKeylock(unittest.TestCase):
 
     def test_shutdown_requires_complete_serial_lines(self):
         for apps, mask in ((False, 31), (True, 255)):
-            lines = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", f"WINDOW:INITMASK:{mask:020d}".encode(),
+            lines = (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", *init_snapshot(mask),
                      b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
                      b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
                      b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
@@ -258,3 +265,61 @@ fn fixture()->(State,Test) {
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
             result = subprocess.run([str(path / "test")], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class FramedInitShutdown(unittest.TestCase):
+    terminal = (b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
+                b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
+                b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE")
+
+    def raw(self, before=None, after=()):
+        return b"\n".join((b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS",
+                            *(init_snapshot() if before is None else before),
+                            self.terminal[0], *after, *self.terminal[1:], b""))
+
+    def test_ci_ready_and_final_observations_do_not_repeat_terminal_evidence(self):
+        # Hosted qsim 52346588314: ready before LOCK, storage closed afterwards.
+        for apps, mask in ((False, 31), (True, 255)):
+            for state in (0, 1, 2):
+                raw = self.raw(init_snapshot(mask, state=state), init_snapshot(mask, state=0))
+                session.check_keylock_shutdown(raw, 0, apps=apps)
+
+    def test_latest_prelock_snapshot_must_show_the_complete_local_ui(self):
+        ready = init_snapshot()
+        for latest in (init_snapshot(15), init_snapshot(started=0)):
+            with self.subTest(latest=latest), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw((*ready, *latest)), 0)
+        for before in ((), init_snapshot(15), init_snapshot(started=0)):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw(before, ready), 0)
+
+    def test_partial_nested_malformed_or_unframed_init_is_rejected(self):
+        ready = init_snapshot()
+        cases = [ready[:-1], ready[1:], (*ready[:2], *ready, *ready[2:]),
+                 (ready[0], *ready[2:]), (*ready[:2], ready[1], *ready[2:]),
+                 (b"WINDOW:INITMASK:00000000000000000031",),
+                 (*ready, b"WINDOW:INIT:SNAPSHOT:BROKEN")]
+        for offset, value in ((1, b"WINDOW:INIT_PID:00000000000000000000"),
+                              (3, b"WINDOW:INIT_STARTED:00000000000000000002"),
+                              (4, b"WINDOW:STORAGE_STATE:00000000000000000003"),
+                              (5, b"WINDOW:GENERATION:18446744073709551616"),
+                              (6, b"WINDOW:RECOVERIES:1")):
+            cases.append((*ready[:offset], value, *ready[offset + 1:]))
+        for before in cases:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw(before), 0)
+        for after in (ready[:-1], ready[1:], (b"WINDOW:INITMASK:00000000000000000031",)):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(self.raw(after=after), 0)
+
+    def test_every_terminal_marker_stays_unique_complete_and_ordered(self):
+        raw = self.raw()
+        for marker in (b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", *self.terminal):
+            for bad in (raw.replace(marker + b"\n", b""), raw.replace(marker, marker + b"\n" + marker)):
+                with self.subTest(marker=marker), self.assertRaises(ValueError):
+                    session.check_keylock_shutdown(bad, 0)
+        for suffix in (b"PANIC\n", b"WINDOW:FAIL:UNKNOWN\n", b"\0\n"):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                session.check_keylock_shutdown(raw + suffix, 0)
+        with self.assertRaises(ValueError):
+            session.check_keylock_shutdown(raw, 33)

@@ -1594,35 +1594,30 @@ impl<'a> Frame<'a> {
                 layout.modal.width - 32,
                 p.text,
             );
-            for (bounds, label, focus, style) in [
-                (
-                    layout.modal_save,
-                    ui.editor_save,
-                    Focus::SaveAndBack,
-                    ButtonStyle::Primary,
-                ),
-                (
-                    layout.modal_cancel,
-                    ui.editor_cancel,
-                    Focus::KeepEditing,
-                    ButtonStyle::Secondary,
-                ),
-                (
-                    layout.modal_discard,
-                    ui.editor_discard,
-                    Focus::Discard,
-                    ButtonStyle::Danger,
-                ),
-            ] {
-                paint.shaped(
-                    bounds,
-                    label,
-                    self.view.focus == focus,
-                    focus != Focus::SaveAndBack || self.view.can_save,
-                    style,
-                    d::DIALOG_BUTTON_RADIUS,
-                );
-            }
+            paint.shaped(
+                layout.modal_save,
+                ui.editor_save,
+                self.view.focus == Focus::SaveAndBack,
+                self.view.can_save,
+                ButtonStyle::Primary,
+                d::DIALOG_BUTTON_RADIUS,
+            );
+            paint.shaped(
+                layout.modal_cancel,
+                ui.editor_cancel,
+                self.view.focus == Focus::KeepEditing,
+                true,
+                ButtonStyle::Secondary,
+                d::DIALOG_BUTTON_RADIUS,
+            );
+            paint.shaped(
+                layout.modal_discard,
+                ui.editor_discard,
+                self.view.focus == Focus::Discard,
+                true,
+                ButtonStyle::Danger,
+                d::DIALOG_BUTTON_RADIUS,
+            );
         }
         if let Some(menu) = self
             .view
@@ -1748,7 +1743,7 @@ impl<'a> Frame<'a> {
             &(SemanticId::Window, Role::Window, None),
             ui.files,
             None,
-            self.view.viewport.bounds(),
+            &self.view.viewport.bounds(),
             true,
         );
         if let Some(menu) = self
@@ -1760,40 +1755,33 @@ impl<'a> Frame<'a> {
                 &(SemanticId::DocumentMenuDialog, Role::Dialog, None),
                 ui.editor_actions,
                 None,
-                menu.bounds,
+                &menu.bounds,
                 true,
             );
             // Reading order; Verwijderen sits left of Annuleren on the last row.
-            for (index, id) in [
+            const ITEMS: [(usize, SemanticId); 6] = [
                 (0, SemanticId::SelectAll),
-                (
-                    1,
-                    if self.view.opens_in_sheets() {
-                        SemanticId::OpenInSheets
-                    } else {
-                        SemanticId::DocumentTool
-                    },
-                ),
+                (1, SemanticId::DocumentTool),
                 (2, SemanticId::Save),
                 (5, SemanticId::DuplicateDocument),
                 (4, SemanticId::DeleteDocument),
                 (3, SemanticId::CancelDocumentMenu),
-            ] {
+            ];
+            for &(index, id) in &ITEMS {
+                let id = if id == SemanticId::DocumentTool && self.view.opens_in_sheets() {
+                    SemanticId::OpenInSheets
+                } else {
+                    id
+                };
                 let enabled = self.view.menu_enabled(index);
-                (out.visit)(SemanticNode {
-                    id,
-                    parent: Some(SemanticId::DocumentMenuDialog),
-                    role: Role::Button,
-                    label: menu_label(index, &self.view),
-                    bounds: menu.item(index).physical(self.view.viewport.scale()),
+                out.emit(
+                    &(id, Role::Button, Some(SemanticId::DocumentMenuDialog)),
+                    menu_label(index, &self.view),
+                    None,
+                    &menu.item(index),
                     enabled,
-                    focused: menu.selected == index,
-                    actions: SemanticActions {
-                        activate: enabled,
-                        set_value: false,
-                    },
-                    ..SemanticNode::EMPTY
-                });
+                    menu.selected == index,
+                );
             }
             out.status();
             return;
@@ -1804,7 +1792,7 @@ impl<'a> Frame<'a> {
                     &(SemanticId::Heading, Role::Heading, None),
                     self.view.workspace.list_heading().1,
                     None,
-                    Rect {
+                    &Rect {
                         x: l.content_left,
                         y: l.title_y,
                         width: if l.detail_x.is_some() {
@@ -1828,13 +1816,13 @@ impl<'a> Frame<'a> {
                 out.button(
                     &(SemanticId::NewDocument, Focus::New),
                     ui.new_document,
-                    l.new,
+                    &l.new,
                     self.view.editable,
                 );
                 out.button(
                     &(SemanticId::Refresh, Focus::Refresh),
                     ui.fs_refresh,
-                    l.refresh,
+                    &l.refresh,
                     true,
                 );
                 out.push(
@@ -1845,13 +1833,13 @@ impl<'a> Frame<'a> {
                     ),
                     ui.search_hint,
                     Some(self.view.workspace.query()),
-                    l.search,
+                    &l.search,
                     true,
                 );
                 out.button(
                     &(SemanticId::CollectionFilter, Focus::Filter),
                     ui.choose_project,
-                    l.filter,
+                    &l.filter,
                     true,
                 );
                 out.push(
@@ -1865,7 +1853,7 @@ impl<'a> Frame<'a> {
                         self.view.workspace.list_heading().1
                     },
                     None,
-                    Rect {
+                    &Rect {
                         x: l.content_left,
                         y: l.list_top,
                         width: l.object(0).width,
@@ -1903,7 +1891,7 @@ impl<'a> Frame<'a> {
                                     .then(|| text.as_str())
                             },
                         ),
-                        bounds,
+                        &bounds,
                         true,
                     );
                     for action in self
@@ -1917,13 +1905,13 @@ impl<'a> Frame<'a> {
                         } else {
                             (SemanticId::History, ui.fs_view_versions)
                         };
-                        out.button(&(id, action.focus), label, action.bounds, true);
+                        out.button(&(id, action.focus), label, &action.bounds, true);
                     }
                 }
                 out.button(
                     &(SemanticId::RecentlyDeleted, Focus::RecentlyDeleted),
                     ui.fs_recent_hint,
-                    l.recently_deleted,
+                    &l.recently_deleted,
                     true,
                 );
             }
@@ -1933,13 +1921,13 @@ impl<'a> Frame<'a> {
                 out.button(
                     &(SemanticId::Back, Focus::Back),
                     ui.back_files,
-                    l.back,
+                    &l.back,
                     true,
                 );
                 out.button(
                     &(SemanticId::DocumentTool, Focus::Tool),
                     tool_action(self.view.tool),
-                    l.tool,
+                    &l.tool,
                     !self.view.saving,
                 );
                 out.button(
@@ -1956,50 +1944,38 @@ impl<'a> Frame<'a> {
                     } else {
                         self.view.save_label()
                     },
-                    l.save,
+                    &l.save,
                     self.view.save_works() || self.view.saving,
                 );
                 if self.view.viewport.logical_width() >= 700 {
-                    for (id, focus, bounds, label) in [
-                        (
-                            SemanticId::Rename,
-                            Focus::Rename,
-                            l.rename,
-                            ui.editor_rename_hint,
-                        ),
-                        (
-                            SemanticId::Organize,
-                            Focus::Organize,
-                            l.organize,
-                            if self.view.protected {
-                                ui.editor_export_hint
-                            } else {
-                                ui.move_project
-                            },
-                        ),
-                        (
-                            SemanticId::History,
-                            Focus::History,
-                            l.history,
-                            ui.editor_history_hint,
-                        ),
-                    ] {
-                        out.button(
-                            &(id, focus),
-                            label,
-                            bounds,
-                            (if focus == Focus::History {
-                                self.view.can_inspect
-                            } else {
-                                self.view.can_save
-                            }) && !self.view.saving,
-                        );
-                    }
+                    let can_edit = self.view.can_save && !self.view.saving;
+                    out.button(
+                        &(SemanticId::Rename, Focus::Rename),
+                        ui.editor_rename_hint,
+                        &l.rename,
+                        can_edit,
+                    );
+                    out.button(
+                        &(SemanticId::Organize, Focus::Organize),
+                        if self.view.protected {
+                            ui.editor_export_hint
+                        } else {
+                            ui.move_project
+                        },
+                        &l.organize,
+                        can_edit,
+                    );
+                    out.button(
+                        &(SemanticId::History, Focus::History),
+                        ui.editor_history_hint,
+                        &l.history,
+                        self.view.can_inspect && !self.view.saving,
+                    );
                 }
                 out.button(
                     &(SemanticId::DocumentMenu, Focus::ContextMenu),
                     ui.editor_open_actions,
-                    l.context_menu,
+                    &l.context_menu,
                     !self.view.saving,
                 );
                 out.push(
@@ -2010,7 +1986,7 @@ impl<'a> Frame<'a> {
                     ),
                     ui.editor_document,
                     self.view.contents,
-                    l.editor,
+                    &l.editor,
                     !self.view.saving,
                 );
             }
@@ -2037,7 +2013,7 @@ impl<'a> Frame<'a> {
                         &(SemanticId::Heading, Role::Heading, None),
                         title,
                         warning,
-                        l.workspace_panel,
+                        &l.workspace_panel,
                         true,
                     );
                 }
@@ -2045,7 +2021,7 @@ impl<'a> Frame<'a> {
                     out.button(
                         &(SemanticId::PurgeAll, Focus::PurgeAll),
                         ui.fs_purge_all,
-                        l.purge_all,
+                        &l.purge_all,
                         self.view.editable && !workspace.deleted().is_empty(),
                     );
                     let scroll = workspace.deleted_scroll();
@@ -2059,7 +2035,7 @@ impl<'a> Frame<'a> {
                         out.button(
                             &(SemanticId::DeletedItem(entry.object), Focus::DeletedItem(i)),
                             workspace.deleted_labels[i].as_str(),
-                            l.deleted_slot(i - scroll),
+                            &l.deleted_slot(i - scroll),
                             true,
                         );
                     }
@@ -2068,7 +2044,7 @@ impl<'a> Frame<'a> {
                             &(SemanticId::HistoryPreview, Role::Status, None),
                             ui.fs_deleted_empty,
                             None,
-                            l.deleted_slot(0),
+                            &l.deleted_slot(0),
                             true,
                         );
                     }
@@ -2086,7 +2062,7 @@ impl<'a> Frame<'a> {
                             ui.project_name
                         },
                         Some(workspace.form()),
-                        l.form_input,
+                        &l.form_input,
                         true,
                     );
                 }
@@ -2100,7 +2076,7 @@ impl<'a> Frame<'a> {
                             } else {
                                 name
                             },
-                            l.collection_slot(i),
+                            &l.collection_slot(i),
                             true,
                         );
                     }
@@ -2116,32 +2092,20 @@ impl<'a> Frame<'a> {
                         );
                     }
                     if self.view.screen == Screen::Conflict {
-                        for (id, label, effect, slot, focus, enabled) in [
-                            (
-                                SemanticId::KeepMine,
-                                ui.conflict_mine,
-                                ui.conflict_mine_help,
-                                1,
-                                Focus::KeepMine,
-                                self.view.can_keep_mine(),
-                            ),
-                            (
-                                SemanticId::UseStored,
-                                ui.conflict_stored,
-                                ui.conflict_help,
-                                2,
-                                Focus::UseStored,
-                                self.view.can_use_stored(),
-                            ),
-                        ] {
-                            out.push(
-                                &(id, Role::Button, Some(focus)),
-                                label,
-                                Some(effect),
-                                l.history_slot(slot),
-                                enabled,
-                            );
-                        }
+                        out.push(
+                            &(SemanticId::KeepMine, Role::Button, Some(Focus::KeepMine)),
+                            ui.conflict_mine,
+                            Some(ui.conflict_mine_help),
+                            &l.history_slot(1),
+                            self.view.can_keep_mine(),
+                        );
+                        out.push(
+                            &(SemanticId::UseStored, Role::Button, Some(Focus::UseStored)),
+                            ui.conflict_stored,
+                            Some(ui.conflict_help),
+                            &l.history_slot(2),
+                            self.view.can_use_stored(),
+                        );
                     } else if let Some(stat) = workspace.metadata() {
                         for i in 1..=stat.history_count.min(volume_core::HISTORY) {
                             out.push(
@@ -2157,7 +2121,7 @@ impl<'a> Frame<'a> {
                                 }, // The chosen version says which revision it is.
                                 (i == workspace.selected_history())
                                     .then(|| workspace.comparison_sides[1].as_str()),
-                                l.history_slot(i),
+                                &l.history_slot(i),
                                 true,
                             );
                         }
@@ -2175,7 +2139,7 @@ impl<'a> Frame<'a> {
                                 crate::workspace::no_preview(self.view.screen == Screen::Conflict)
                             }
                         }),
-                        l.preview,
+                        &l.preview,
                         true,
                     );
                     let (stacked, _, width) = l.comparison();
@@ -2185,7 +2149,7 @@ impl<'a> Frame<'a> {
                                 &(SemanticId::Comparison(2 * LINES + side), Role::Text, None),
                                 label.as_str(),
                                 None,
-                                l.preview,
+                                &l.preview,
                                 true,
                             );
                         }
@@ -2214,7 +2178,7 @@ impl<'a> Frame<'a> {
                                         _ => workspace.comparison_captions[at].as_str(),
                                     },
                                     None,
-                                    row,
+                                    &row,
                                     true,
                                 );
                                 continue;
@@ -2242,7 +2206,7 @@ impl<'a> Frame<'a> {
                                 } else {
                                     &text[span.0..span.1]
                                 }),
-                                Rect {
+                                &Rect {
                                     x: if stacked || side == 0 {
                                         row.x
                                     } else {
@@ -2265,7 +2229,7 @@ impl<'a> Frame<'a> {
                         out.button(
                             &(SemanticId::FilterSlot(i), Focus::FilterSlot(i)),
                             label,
-                            l.filter_slot(i),
+                            &l.filter_slot(i),
                             true,
                         );
                     }
@@ -2275,13 +2239,13 @@ impl<'a> Frame<'a> {
                     out.button(
                         &(SemanticId::RestoreDeleted, Focus::RestoreDeleted),
                         ui.fs_restore,
-                        l.form_restore,
+                        &l.form_restore,
                         any,
                     );
                     out.button(
                         &(SemanticId::FormConfirm, Focus::FormConfirm),
                         ui.fs_purge_short,
-                        l.form_confirm,
+                        &l.form_confirm,
                         any,
                     );
                     let rows = l.deleted_rows();
@@ -2302,7 +2266,7 @@ impl<'a> Frame<'a> {
                         Screen::Deleted => ui.back_files,
                         _ => ui.editor_return,
                     },
-                    l.form_cancel,
+                    &l.form_cancel,
                     true,
                 );
                 if self.view.screen == Screen::ConfirmPurge {
@@ -2314,7 +2278,7 @@ impl<'a> Frame<'a> {
                         ),
                         ui.fs_purge,
                         workspace.purge_target().0,
-                        l.form_confirm,
+                        &l.form_confirm,
                         true,
                     );
                 }
@@ -2323,7 +2287,7 @@ impl<'a> Frame<'a> {
                     out.button(
                         &(SemanticId::RestoreHistory, Focus::RestoreHistory),
                         ui.editor_restore,
-                        l.form_confirm,
+                        &l.form_confirm,
                         self.view.can_restore(),
                     );
                 }
@@ -2336,7 +2300,7 @@ impl<'a> Frame<'a> {
                         ),
                         ui.conflict_both,
                         Some(ui.conflict_both_help),
-                        l.form_confirm,
+                        &l.form_confirm,
                         true,
                     );
                 }
@@ -2348,7 +2312,7 @@ impl<'a> Frame<'a> {
                         } else {
                             ui.save_project
                         },
-                        l.form_confirm,
+                        &l.form_confirm,
                         self.view.can_save && !workspace.form().is_empty(),
                     );
                 }
@@ -2365,25 +2329,25 @@ impl<'a> Frame<'a> {
                         .workspace
                         .uncertain
                         .then_some(ui.fs_answer_unknown),
-                    l.modal,
+                    &l.modal,
                     true,
                 );
                 out.button(
                     &(SemanticId::SaveAndBack, Focus::SaveAndBack),
                     ui.editor_save,
-                    l.modal_save,
+                    &l.modal_save,
                     self.view.can_save,
                 );
                 out.button(
                     &(SemanticId::KeepEditing, Focus::KeepEditing),
                     ui.editor_cancel,
-                    l.modal_cancel,
+                    &l.modal_cancel,
                     true,
                 );
                 out.button(
                     &(SemanticId::Discard, Focus::Discard),
                     ui.editor_discard,
-                    l.modal_discard,
+                    &l.modal_discard,
                     true,
                 );
             }
@@ -2406,7 +2370,7 @@ impl<'a> Outline<'_, 'a> {
             &(SemanticId::Status, Role::Status, None),
             self.frame.status_text(),
             None,
-            self.frame.status_area(),
+            &self.frame.status_area(),
             true,
         );
     }
@@ -2421,13 +2385,13 @@ impl<'a> Outline<'_, 'a> {
         self.button(
             &(SemanticId::PreviousPage, Focus::Previous),
             previous,
-            self.frame.layout.list_previous,
+            &self.frame.layout.list_previous,
             can_previous,
         );
         self.button(
             &(SemanticId::NextPage, Focus::Next),
             next,
-            self.frame.layout.list_next,
+            &self.frame.layout.list_next,
             can_next,
         );
     }
@@ -2436,7 +2400,7 @@ impl<'a> Outline<'_, 'a> {
         &mut self,
         &(id, focus): &(SemanticId, Focus),
         label: &'a str,
-        bounds: Rect,
+        bounds: &Rect,
         enabled: bool,
     ) {
         self.push(
@@ -2453,31 +2417,52 @@ impl<'a> Outline<'_, 'a> {
         &(id, role, focus): &(SemanticId, Role, Option<Focus>),
         label: &'a str,
         value: Option<&'a str>,
-        bounds: Rect,
+        bounds: &Rect,
         enabled: bool,
+    ) {
+        let parent = match id {
+            SemanticId::Window => None,
+            SemanticId::Object(_) => Some(SemanticId::MaterialList),
+            SemanticId::SaveAndBack | SemanticId::KeepEditing | SemanticId::Discard => {
+                Some(SemanticId::CloseDialog)
+            }
+            _ => Some(SemanticId::Window),
+        };
+        self.emit(
+            &(id, role, parent),
+            label,
+            value,
+            bounds,
+            enabled,
+            focus == Some(self.frame.view.focus),
+        );
+    }
+
+    #[inline(never)]
+    fn emit(
+        &mut self,
+        &(id, role, parent): &(SemanticId, Role, Option<SemanticId>),
+        label: &'a str,
+        value: Option<&'a str>,
+        bounds: &Rect,
+        enabled: bool,
+        focused: bool,
     ) {
         let view = &self.frame.view;
         (self.visit)(SemanticNode {
             id,
-            parent: match id {
-                SemanticId::Window => None,
-                SemanticId::Object(_) => Some(SemanticId::MaterialList),
-                SemanticId::SaveAndBack | SemanticId::KeepEditing | SemanticId::Discard => {
-                    Some(SemanticId::CloseDialog)
-                }
-                _ => Some(SemanticId::Window),
-            },
+            parent,
             role,
             label,
             value,
             bounds: if id == SemanticId::Window {
                 // The viewport is already in physical pixels; layout
                 // rectangles below are logical and need one conversion.
-                bounds
+                *bounds
             } else {
                 bounds.physical(view.viewport.scale())
             },
-            focused: focus == Some(view.focus),
+            focused,
             enabled,
             masked: None,
             actions: SemanticActions {
