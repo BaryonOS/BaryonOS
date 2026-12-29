@@ -1,5 +1,19 @@
 # Current project status
 
+## Personal-preferences accepted-main integration — 29 December 2026
+
+The personal-preferences candidate now joins the accepted Files correction from
+public main and the released authenticated-session label correction. Session and
+Search display Lock only for an authenticated account; guest cover labels and
+warning remain, and the existing broker still performs locking.
+
+The combined source passes 185 library tests, Clippy, 203 workflow tests,
+actionlint and formatting. A 4 GiB signed product build was refused before
+execution by storage admission. Quota, native Sheets and installed preference
+checks remain required on this combination; earlier results retain their original
+source bindings. No criterion or score is accepted by this source join.
+See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
+
 ## TEST compositor retirement — 29 December 2026
 
 The RUN23 key-gates fixture accepts the compositor's saved Ready state as well

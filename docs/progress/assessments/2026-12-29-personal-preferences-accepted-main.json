@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "e947a7315e8407106b316fb823fa6392aae707da",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/personal-preferences-main-parent-20261229",
+  "task": "Integrate accepted Files correction and authenticated-session labels into personal preferences",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The PPR branch joins accepted public main 97807be9379a7c8269b20c014fb3617960798455, including the accepted Files correction previously required by the late Sheets failure. The released shell-only account-label delta is then applied without private ancestry: Session and Search use Lock only for SessionIdentity::Authenticated, and the guest warning remains on guest sessions. Existing broker locking, principal binding, revocation and PPR persistence are unchanged. The combined source passes 185 window-session library tests, all-target Clippy, 203 workflow contract tests, actionlint, formatter and diff checks, all exit 0. A newly estimated 4 GiB canonical native-window-session-product/signed-desktop-test build was refused before execution by SSD admission. Product quota, native Sheets and installed PPR checks on this source are NOT RUN; older source-bound evidence remains historical and is not acceptance of this combination. The PR remains outside the queue and requires fresh hosted checks and review. No timeout, quota, oracle, authentication or capability grant is relaxed."
+}
