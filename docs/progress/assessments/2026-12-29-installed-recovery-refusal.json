@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b228e0fcbc16575db81d54faa9c0306d9bef97bf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-installed-recovery-refusal",
+  "task": "Check refusal after damage to both the installed release and its selected recovery payload.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The account test requires recovery from a damaged release and a separate stop when both payloads fail verification. This disposable VM check does not establish hardware or release acceptance."
+}

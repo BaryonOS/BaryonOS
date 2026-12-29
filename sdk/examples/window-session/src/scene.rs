@@ -201,9 +201,11 @@ impl Switcher {
             UI.windows_hint
         }
     }
-    fn status(self, index: usize, retired: bool) -> &'static str {
-        if retired {
+    fn status(self, index: usize, scene: &Scene) -> &'static str {
+        if scene.retired[index] {
             UI.switch_unavailable
+        } else if scene.shell.hidden[index] {
+            UI.minimized
         } else if self.selected == Some(index) {
             UI.switch_selected
         } else {
@@ -1149,12 +1151,18 @@ impl Scene {
         let s = self.scale;
         let count = self.switcher_windows().count();
         let width = if count <= 2 { 620 } else { 740 };
-        let width = self.shell.wide(width).min(self.width / s - 32);
+        // Grow the live grid beyond 720p without changing single-row cards.
+        let extra = if count > Switcher::COLUMNS {
+            (self.height / s).saturating_sub(720)
+        } else {
+            0
+        };
+        let width = (self.shell.wide(width) + extra).min(self.width / s - 32);
         let (small, name) = self.taller();
         let height = if count <= Switcher::COLUMNS {
             292 + 3 * small + name
         } else {
-            (440 + 4 * small + 2 * name).min(self.height / s - 104)
+            (440 + extra / 2 + 4 * small + 2 * name).min(self.height / s - 104)
         };
         Rect::new(
             (self.width - width * s) as i32 / 2,
@@ -1645,7 +1653,6 @@ impl Scene {
         if self.keyboard_size_is_active() {
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
                 self.palette_keys[index] = true;
-                let step = (if key.modifiers.shift() { 1 } else { 16 }) * self.scale as i32;
                 match key.key {
                     PhysicalKey::Escape => self.finish_sizing(true),
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
@@ -1653,7 +1660,7 @@ impl Scene {
                     {
                         self.finish_sizing(false)
                     }
-                    arrow => self.size_key(arrow, step),
+                    key_code => self.size_key(key_code, key.modifiers.shift()),
                 }
             }
             if !self.keyboard_size_is_active() {
@@ -3538,6 +3545,16 @@ impl Scene {
                 border,
             );
             c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
+            if self.show_resize_grip(index) {
+                // Keep the two logical rows beside the app clear during resize.
+                for offset in [14, 16] {
+                    for step in 0..4 {
+                        let x = frame.x + (frame.width - (offset - step) * s) as i32;
+                        let y = frame.y + (frame.height - (1 + step) * s) as i32;
+                        c.fill_rect(Rect::new(x, y, s, s), ink);
+                    }
+                }
+            }
             if focused && !contrast {
                 title_mist(&mut c, frame, s, &k);
             }
@@ -3677,10 +3694,15 @@ impl Scene {
                         UI.move_hint_short
                     }
                 } else if self.keyboard_size_is_active() {
-                    if font.measure(UI.size_hint).saturating_add(8 * s) <= bounds.width {
-                        UI.size_hint
+                    let (full, short) = if self.sizing_divider() {
+                        (UI.divider_hint, UI.divider_hint_short)
                     } else {
-                        UI.size_hint_short
+                        (UI.size_hint, UI.size_hint_short)
+                    };
+                    if font.measure(full).saturating_add(8 * s) <= bounds.width {
+                        full
+                    } else {
+                        short
                     }
                 } else {
                     look = self.appearing_look();
@@ -3916,7 +3938,7 @@ impl Scene {
             c.text(
                 card.x + 16 * s as i32,
                 card.y + card.height as i32 - ((22 + small_more) * s) as i32,
-                switcher.status(index, self.retired[index]),
+                switcher.status(index, self),
                 small,
                 p.muted,
             );

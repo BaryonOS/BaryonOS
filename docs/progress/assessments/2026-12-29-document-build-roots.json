@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "dfcf634a1cd4d832e6bdfaef5bc3e99d4e213bb4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-document-build-roots",
+  "task": "Use a common isolated build root for native document apps and their test profiles.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Equal executable hashes in different build roots establish a property of the selected applications only. The complete system image still requires independent reproduction."
+}

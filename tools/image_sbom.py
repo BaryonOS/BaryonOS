@@ -426,7 +426,7 @@ def account_medium() -> dict:
         esp = product / "esp-installer"
         (esp / "EFI/BOOT").mkdir(parents=True)
         for name in ("esp-installer/EFI/BOOT/BOOTX64.EFI", "s2.elf", "s2.bin", "i2.elf", "i2.bin",
-                     "a2.elf", "a2.bin"):
+                     "a2.elf", "a2.bin", "copy-account.bin"):
             shutil.copyfile(service.rpb.OUT / name, product / name)
         service.check_account_inputs(usb, product=product)
         # Recovery has its own role manifest but must carry the same account kernel.

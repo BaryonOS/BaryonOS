@@ -361,6 +361,8 @@ catalog! {
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
+    divider_hint: "Divider · Arrows 5% · Shift for fine steps · Home/End limits · Enter to keep · Esc to cancel", "Verdeling · Pijlen 5% · Shift voor kleine stappen · Home/End grenzen · Enter bewaren · Esc terug";
+    divider_hint_short: "Split · Home/End · Enter · Esc", "Verdelen · Home/End · Enter · Esc";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     app_stopped: "This app stopped.", "Deze app is gestopt.";
     app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";

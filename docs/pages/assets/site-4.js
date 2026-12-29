@@ -69,11 +69,19 @@ if (studyView?.showModal) {
       image.removeAttribute("width");
       image.removeAttribute("height");
       image.loading = "eager";
-      $("#study-title").textContent = $("strong", figure).textContent + " " + $(".description", figure).textContent;
+      $("#study-title").textContent = $("strong", figure).textContent + " · " + $(".description", figure).textContent;
       const panel = $('[role="region"]', studyView);
       panel.replaceChildren(full);
       studyView.showModal();
       panel.scrollTo(0, 0);
+      // Menu and Search are at the bottom left. Start there only on first load.
+      if (link.closest(".home-origin")) {
+        const showOrbit = () => {
+          if (panel.contains(image)) panel.scrollTo(0, panel.scrollHeight);
+        };
+        if (image.complete) showOrbit();
+        else image.addEventListener("load", showOrbit, { once: true });
+      }
     });
   }
 }

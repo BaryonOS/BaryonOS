@@ -268,7 +268,7 @@ impl Scene {
                         States::ENABLED
                     },
                     label: app_name(index),
-                    description: Some(chooser.status(index, self.retired[index])),
+                    description: Some(chooser.status(index, self)),
                     bounds: rect(card)?,
                     ..Node::default()
                 })?;

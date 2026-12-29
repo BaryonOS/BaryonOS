@@ -123,7 +123,16 @@ for (const less of [true, false]) {
   expect("modified click keeps normal link behaviour", [intercepted, !!dialog.open], [false, false]);
   zoom.fire("click", { preventDefault });
   expect("zoom opens the labelled dialog at the start", [intercepted, dialog.open, title.textContent, panel.position],
-    [true, true, "Design A document", [0, 0]]);
+    [true, true, "Design · A document", [0, 0]]);
+  Object.assign(panel, { scrollHeight: 768, contains: img => img === image });
+  zoom.closest = selector => selector === "figure" ? figure : selector === ".home-origin";
+  zoom.fire("click", { preventDefault });
+  image.fire("load");
+  expect("desktop enlargement starts at Orbit", panel.position, [0, 768]);
+  panel.contains = () => false;
+  zoom.fire("click", { preventDefault });
+  image.fire("load");
+  expect("a late desktop load cannot move another study", panel.position, [0, 0]);
   expect("enlarged picture retains media selection at intrinsic size",
     [panel.child === enlarged, "width" in image, "height" in image, image.loading], [true, false, false, "eager"]);
 }
