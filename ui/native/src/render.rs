@@ -789,20 +789,19 @@ impl<'a> Frame<'a> {
     pub fn status_area(&self) -> Rect {
         self.status.1
     }
-    pub fn status_text(&self) -> &'a str {
+    /// The fitted static label, without session-specific storage details.
+    pub fn status_text(&self) -> &'static str {
+        self.fit_status(None).0
+    }
+
+    /// The same fitted text used for painting and accessibility.
+    pub fn displayed_status_text(&self) -> &'a str {
         self.status.0
     }
-    /// Fit the painted and announced label once per frame, before drawing any tile.
-    fn fit_status(&self) -> (&'a str, Rect) {
+
+    fn fit_status<'s>(&self, detail: Option<&'s str>) -> (&'s str, Rect) {
         let [full, compact] = status_labels(self.view.status).map(|text| *text);
-        let full = if self.view.screen == Screen::Material
-            && matches!(self.view.status, Status::Ready)
-            && self.view.workspace.space.len != 0
-        {
-            self.view.workspace.space.as_str()
-        } else {
-            full
-        };
+        let full = detail.unwrap_or(full);
         let viewport = self.view.viewport;
         let scale = viewport.scale();
         if is_workspace(self.view.screen) {
@@ -897,7 +896,12 @@ impl<'a> Frame<'a> {
                 frame.rows[end.row - view.scroll].get_or_insert((contents.len(), contents.len()));
             }
         }
-        frame.status = frame.fit_status();
+        // Fit the painted and announced label once, before drawing any tile.
+        let space = (view.screen == Screen::Material
+            && matches!(view.status, Status::Ready)
+            && view.workspace.space.len != 0)
+            .then(|| view.workspace.space.as_str());
+        frame.status = frame.fit_status(space);
         // Try the largest requested step that leaves the full message on one
         // line. The save progress bar needs the second line for itself.
         if layout.text_percent > 100
@@ -911,7 +915,7 @@ impl<'a> Frame<'a> {
                     continue;
                 }
                 let font = layout.body_at(percent);
-                if font.measure(frame.status_text()) <= width * scale.factor() {
+                if font.measure(frame.displayed_status_text()) <= width * scale.factor() {
                     frame.status_percent = percent;
                     break;
                 }
@@ -928,7 +932,7 @@ impl<'a> Frame<'a> {
             && layout.status.height >= 48
             && !matches!(view.status, Status::Saving { .. })
             && wrapped_lines(
-                frame.status_text(),
+                frame.displayed_status_text(),
                 layout.editor.width,
                 view.viewport.scale(),
             ) <= 1
@@ -1554,12 +1558,18 @@ impl<'a> Frame<'a> {
         );
         if self.status_percent > 100 && self.position.len == 0 {
             let font = layout.body_at(self.status_percent);
-            paint.text_in(status_x, status_y, self.status_text(), font, status_ink);
+            paint.text_in(
+                status_x,
+                status_y,
+                self.displayed_status_text(),
+                font,
+                status_ink,
+            );
         } else {
             paint.wrapped(
                 status_x,
                 status_y,
-                self.status_text(),
+                self.displayed_status_text(),
                 status_width,
                 status_ink,
             );
@@ -1609,7 +1619,7 @@ impl<'a> Frame<'a> {
             paint.workspace(
                 &self.view,
                 layout,
-                (self.status_text(), self.status_area(), status_ink),
+                (self.displayed_status_text(), self.status_area(), status_ink),
             );
         }
         if self.view.screen == Screen::ConfirmClose {
@@ -2409,7 +2419,7 @@ impl<'a> Outline<'_, 'a> {
     fn status(&mut self) {
         self.push(
             &(SemanticId::Status, Role::Status, None),
-            self.frame.status_text(),
+            self.frame.displayed_status_text(),
             None,
             &self.frame.status_area(),
             true,

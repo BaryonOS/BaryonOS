@@ -85,7 +85,7 @@ fn check() {
         ui.set_language(Some(tag)).unwrap();
         assert_eq!(UI.language_tag, tag);
         assert_eq!(
-            Frame::new(ui.view()).status_text(),
+            Frame::new(ui.view()).displayed_status_text(),
             format!("{} 4 KiB · {} 156 KiB", UI.space_used, UI.quota_left)
         );
         assert_eq!(host.borrow().requests.len(), requests);

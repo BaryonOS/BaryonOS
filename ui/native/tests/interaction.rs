@@ -3502,7 +3502,7 @@ fn files_resume_replacement_impl() {
 
 fn explicit_refresh_reports_only_authorized_personal_space_impl() {
     fn check_status(frame: Frame<'_>, expected: &str) {
-        assert_eq!(frame.status_text(), expected);
+        assert_eq!(frame.displayed_status_text(), expected);
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
         let status = nodes[..count]
@@ -3536,6 +3536,8 @@ fn explicit_refresh_reports_only_authorized_personal_space_impl() {
     assert_eq!(requests(), 0);
     ui.deliver(envelope(2, 1, key(PhysicalKey::Enter))).unwrap();
     assert_eq!(requests(), 1);
+    let ready: &'static str = Frame::new(ui.view()).status_text();
+    assert_eq!(ready, UI.ready);
     check_status(
         Frame::new(ui.view()),
         &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
@@ -3653,7 +3655,7 @@ fn plain_f5_refreshes_files_once_and_leaves_the_editor_alone_impl() {
     assert_eq!(requests(), 0);
     ui.deliver(envelope(1, 1, key(F5))).unwrap();
     assert_eq!(requests(), 1);
-    let status = Frame::new(ui.view()).status_text().to_owned();
+    let status = Frame::new(ui.view()).displayed_status_text().to_owned();
     for (sequence, action) in [(2, KeyAction::Repeat), (3, KeyAction::Release)] {
         ui.deliver(envelope(
             sequence,
@@ -3681,7 +3683,7 @@ fn plain_f5_refreshes_files_once_and_leaves_the_editor_alone_impl() {
     ui.activate_semantic(SemanticId::Refresh, ui.view().generation)
         .unwrap();
     assert_eq!(requests(), 2);
-    assert_eq!(Frame::new(ui.view()).status_text(), status);
+    assert_eq!(Frame::new(ui.view()).displayed_status_text(), status);
 
     ui.open(0).unwrap();
     ui.insert("Draft ").unwrap();
@@ -3757,7 +3759,7 @@ fn f5_replaces_the_restore_confirmation_with_current_usage_impl() {
     .unwrap();
     let space = session.personal_space().unwrap();
     assert_eq!(
-        Frame::new(ui.view()).status_text(),
+        Frame::new(ui.view()).displayed_status_text(),
         format!(
             "{} {} KiB · {} {} KiB",
             UI.space_used,
