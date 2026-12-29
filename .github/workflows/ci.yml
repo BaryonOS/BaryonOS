@@ -43,6 +43,9 @@ jobs:
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           persist-credentials: false
           fetch-depth: 0

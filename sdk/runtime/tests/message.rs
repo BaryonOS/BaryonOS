@@ -317,3 +317,32 @@ fn a_flush_counts_only_when_the_disk_was_not_reset_since_the_first_use() {
     disk.used(6);
     assert_eq!(disk.flushed(Ok(6)), Ok(()));
 }
+
+#[test]
+fn whole_read_batches_keep_short_remainders_within_eight_sectors() {
+    use nieuw_os_sdk_runtime::block::{read_batch, READ_RUN_MAX, RUN_MAX, SECTOR_SIZE};
+    for maximum in [RUN_MAX, READ_RUN_MAX] {
+        for sectors in 9..=15 {
+            for total in [sectors, 16 + sectors] {
+                let mut offset = 0;
+                let mut lengths = Vec::new();
+                while offset < total * SECTOR_SIZE {
+                    let length = read_batch(maximum, total * SECTOR_SIZE - offset);
+                    assert!(length > 0 && length.is_multiple_of(SECTOR_SIZE));
+                    assert!(length <= RUN_MAX || length == READ_RUN_MAX);
+                    lengths.push(length / SECTOR_SIZE);
+                    offset += length;
+                }
+                assert_eq!(offset, total * SECTOR_SIZE);
+                let expected = if maximum == READ_RUN_MAX && total >= 16 {
+                    vec![16, 8, sectors - 8]
+                } else if total >= 16 {
+                    vec![8, 8, 8, sectors - 8]
+                } else {
+                    vec![8, sectors - 8]
+                };
+                assert_eq!(lengths, expected);
+            }
+        }
+    }
+}

@@ -1603,21 +1603,54 @@ dnsmasq() { :; }
         preserve_tpm, = [step for step in system["steps"]
                          if step.get("uses") == "./.github/actions/preserve-evidence"]
         self.assertIn("build/tpm-ci/tpm-*-report.json", preserve_tpm["with"]["path"].splitlines())
-        tcp_steps = [step for step in system["steps"]
-                     if "tools/test_tcp_system.py" in step.get("run", "")]
-        self.assertEqual([step["run"] for step in tcp_steps], [
-            "python3 -B -u tools/test_tcp_system.py",
-            "python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure",
-        ])
-        for step in tcp_steps:
-            self.assertNotIn("if", step)
-        for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR", "CARGO_TARGET_DIR"):
-            self.assertEqual(len({step["env"][key] for step in tcp_steps}), 2)
         preserve, = [step for step in system["steps"]
                      if step.get("uses") == "./.github/actions/preserve-evidence"]
         required = {"build/tcp-ci/tcp-system-gate.json", "build/tcp-loss-ci/tcp-system-gate.json"}
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
+
+    def test_system_and_tcp_guests_join_with_separate_evidence(self):
+        job = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]
+        pair, = (step for step in job["steps"] if "tools/test_tcp_system.py" in step.get("run", ""))
+        self.assertNotIn("if", pair)
+        fixture = r'''
+python3() {
+    case "$*" in
+        "-B -u tools/test_system.py") role=system ;;
+        "-B tools/capture_system.py --destination docs/verification/full-release-system-ci") role=capture ;;
+        "-B -u tools/test_tcp_system.py") role=tcp ;;
+        "-B tools/capture_system.py --tcp --destination docs/verification/full-release-tcp-ci") role=verify ;;
+        "-B -u tools/test_tcp_system.py --scenario loss-backpressure") role=loss ;;
+        *) return 42 ;;
+    esac
+    printf '%s %s %s %s\n' "$role" "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" >> calls
+    if [[ "$FAIL" == both && "$role" == tcp ]]; then return 23; fi
+    if [[ "$FAIL" == both && "$role" == system ]]; then return 19; fi
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        lanes = (["system", "capture"], ["tcp", "verify", "loss"])
+        for fail in ("none", "both", *lanes[0], *lanes[1]):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                env = {key: value.replace("${{ github.workspace }}", tmp) for key, value in job["env"].items()}
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", fixture + pair["run"]], cwd=tmp,
+                    env={**env, "PATH": os.defpath, "GITHUB_WORKSPACE": tmp, "FAIL": fail},
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                if fail == "both":
+                    self.assertIn("Joint service exit 19, TCP exit 23", result.stdout)
+                calls = (Path(tmp) / "calls").read_text().splitlines()
+                for lane in lanes:
+                    expected = lane[:lane.index(fail) + 1] if fail in lane else lane
+                    if fail == "both":
+                        expected = lane[:1]
+                    self.assertEqual([line.split()[0] for line in calls if line.split()[0] in lane], expected)
+                for call in calls:
+                    role, *paths = call.split()
+                    folder = "system-ci" if role in lanes[0] else "tcp-loss-ci" if role == "loss" else "tcp-ci"
+                    self.assertEqual(paths, [f"{tmp}/{base}/{folder}" for base in ("build", "target", "target")])
 
     def test_native_system_fetches_independent_manifests_before_offline_tests(self):
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
@@ -2786,13 +2819,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
-        """Required check names always exist and run without a serial dependency."""
+        """Keep all four CI core jobs independent and identifiable on both pre-merge events."""
         workflow = self.workflows[".github/workflows/ci.yml"]
         for event in ("pull_request", "merge_group", "push"):
             trigger = workflow["on"][event]
             with self.subTest(event=event):
                 self.assertNotIn("paths", trigger)
                 self.assertNotIn("paths-ignore", trigger)
+        pull = workflow["on"]["pull_request"]
+        self.assertLessEqual({"opened", "synchronize", "reopened"}, set(pull["types"]))
+        self.assertNotIn("branches-ignore", pull)
+        self.assertIn("main", pull.get("branches", ["main"]))
         self.assertEqual(workflow["on"]["merge_group"], {"types": ["checks_requested"]})
         self.assertIn("main", workflow["on"]["push"]["branches"])
         # Merge groups have unique refs, so concurrent groups never cancel each other.
@@ -2802,10 +2839,25 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job_id):
                 self.assertIn("github.event_name != 'merge_group'", workflow["jobs"][job_id]["if"])
                 self.assertEqual(workflow["jobs"][job_id]["timeout-minutes"], "10")
-        for job_id in ("host-quality", "qemu-smoke"):
+        # A second workflow can publish a check with the same Actions app ID.
+        names = [job.get("name", key) for path, key, job in self.jobs()
+                 if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
+        core = ("host-quality", "qemu-smoke", "privacy-commits", "host-components")
+        # A visible check can still lose enforcement if the plan treats it as advisory.
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                ci, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/ci.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(ci["events"]))
+                mandatory = {job["id"] for job in ci["job"]
+                             if job["class"] == "core" and job["activation"] == "automatic"}
+                self.assertLessEqual(set(core), mandatory)
+        for job_id in core:
             job = workflow["jobs"][job_id]
             with self.subTest(job=job_id):
                 self.assertEqual(job.get("name", job_id), job_id)
+                self.assertEqual(names.count(job_id), 1)
+                self.assertNotIn("matrix", job.get("strategy", {}))
                 self.assertNotIn("if", job)
                 self.assertFalse(job.get("needs"))
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
@@ -3028,7 +3080,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertLess(int(job["timeout-minutes"]), 100)  # the planned queue check timeout
         checkout, load, decide = job["steps"]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
-        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+        self.assertEqual(checkout["with"], {
+            "persist-credentials": "false", "fetch-depth": "0",
+            "sparse-checkout-cone-mode": "false", "sparse-checkout": SELECTOR_PATHS,
+        })
         for step in (checkout, load, decide):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
@@ -3659,16 +3714,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job):
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-                inputs = {"persist-credentials": "false"}
-                if job == "component-quality":
-                    # Retain every build input, including masters and native PCM.
-                    inputs["sparse-checkout-cone-mode"] = "false"
-                    inputs["sparse-checkout"] = (
-                        "/*\n!/ui/sounds/1.3.0/index.html\n"
-                        "!/ui/sounds/1.3.0/listening/*.wav\n"
-                        "!/ui/sounds/1.3.0/studies/**/*.wav\n"
-                    )
-                self.assertEqual(checkout["with"], inputs)
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
@@ -5299,6 +5345,10 @@ class CiImpactShadowTests(unittest.TestCase):
     def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
         """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
         steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"], {"fetch-depth": "0", "persist-credentials": "false"})
+        self.assertEqual(checkout["env"], {"GIT_HTTP_LOW_SPEED_LIMIT": "262144", "GIT_HTTP_LOW_SPEED_TIME": "120"})
+        self.assertNotIn("continue-on-error", checkout)
         step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
         self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
         self.assertNotIn("continue-on-error", step)

@@ -326,6 +326,61 @@ fn orbit_desktop_and_super_d_share_one_restore_state() {
 }
 
 #[test]
+fn desktop_restore_button_follows_the_snapshot_and_preserves_focus() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.minimize(0, &mut Damage::new(w, h).unwrap()).unwrap();
+        let before = scene.shell.hidden;
+        let focus = scene.focused;
+        assert!(scene.visible(1));
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+        let mut key = press(PhysicalKey::D);
+        key.modifiers.left_super = true;
+        assert!(scene.shell.key(key, w, h, s).changed);
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        assert!(!scene.visible(0) && !scene.visible(1));
+        let tree = nodes(&scene);
+        let button = find(&tree, sem1::RESTORE_DESKTOP).unwrap();
+        assert_eq!(button.label, UI.restore_windows);
+        assert_eq!(button.role, Role::Button);
+        assert!(button.states.contains(States::ENABLED));
+        let b = button.bounds;
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        let status = find(&tree, sem1::HEADER_STATUS).unwrap().bounds;
+        let outside = (status.x + status.width / 2, status.y + status.height / 2);
+        assert!(scene.veld_owns_pointer(outside.0, outside.1));
+        assert!(scene.shell.mouse(at, true, true, w, h, s).consumed);
+        assert!(!scene.visible(1));
+        assert!(!scene.veld_owns_pointer(outside.0, outside.1));
+        assert!(scene.shell.mouse(outside, false, true, w, h, s).consumed);
+        assert!(scene.shell.mouse(outside, false, false, w, h, s).consumed);
+        assert!(scene.veld_owns_pointer(outside.0, outside.1));
+        scene.shell.mouse(at, false, false, w, h, s);
+        assert!(!scene.visible(1));
+
+        scene.shell.mouse(at, true, true, w, h, s);
+        scene.cancel_shell_pointer(&mut Damage::new(w, h).unwrap());
+        scene.shell.mouse(at, false, false, w, h, s);
+        assert!(!scene.visible(1));
+        scene.shell.mouse(at, true, true, w, h, s);
+        assert!(scene.shell.key(press(PhysicalKey::F3), w, h, s).changed);
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        scene.shell.mouse(at, false, false, w, h, s);
+        assert!(!scene.visible(1));
+        scene.shell.mouse(at, true, true, w, h, s);
+        assert!(scene.shell.mouse(at, false, false, w, h, s).consumed);
+        assert_eq!(scene.shell.hidden, before);
+        assert_eq!(scene.focused, focus);
+        assert!(!scene.visible(0) && scene.visible(1));
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+        assert!(scene.shell.key(key, w, h, s).changed);
+        scene.shell.lock();
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+    }
+}
+
+#[test]
 fn search_shows_and_restores_the_desktop_without_reopening_a_minimized_window() {
     use nieuw_os_graphics::text::labels::UI;
     use PhysicalKey::*;
@@ -416,6 +471,23 @@ fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
     assert!(!nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
     scene.shell.key(press(Enter), 1280, 720, 1);
     assert_eq!(scene.shell.page(), Page::Search);
+    assert!(!scene.visible(0) && !scene.visible(1));
+    scene.shell.key(press(Escape), 1280, 720, 1);
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+    let tree = nodes(&scene);
+    let desktop = find(&tree, sem1::DESKTOP).unwrap();
+    assert!(desktop.states.contains(States::SELECTED));
+    assert!(!desktop.states.contains(States::ENABLED));
+    let b = desktop.bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    let click = scene.shell.mouse(at, true, true, 1280, 720, 1);
+    assert!(click.consumed && !click.changed);
+    scene.shell.mouse(at, false, false, 1280, 720, 1);
+    let mut chord = press(D);
+    chord.modifiers.left_super = true;
+    let shortcut = scene.shell.key(chord, 1280, 720, 1);
+    assert!(shortcut.consumed && !shortcut.changed);
     assert!(!scene.visible(0) && !scene.visible(1));
 }
 
@@ -695,6 +767,189 @@ fn open_notifications(scene: &mut Scene, damage: &mut Damage) {
     assert!(scene.notifications_are_open());
 }
 
+fn choose_search_action(
+    scene: &mut Scene,
+    (w, h, s): (u32, u32, u32),
+    query: &[PhysicalKey],
+    click: bool,
+    label: &str,
+    expected: nieuw_os_window_session::shell::Command,
+) {
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    scene.shell.key(press(F3), w, h, s);
+    assert_eq!(scene.shell.page(), Page::Search);
+    for &key in query {
+        scene.shell.key(press(key), w, h, s);
+    }
+    let tree = nodes(scene);
+    let result = find(&tree, sem1::CONTROL + 1).unwrap();
+    assert_eq!(result.label, label);
+    assert!(result.states.contains(States::SELECTED));
+    assert!(result.states.contains(States::ENABLED));
+    let b = result.bounds;
+    let effect = if click {
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        assert_eq!(
+            scene.shell.mouse(at, true, true, w, h, s).command,
+            Command::None
+        );
+        scene.shell.mouse(at, false, false, w, h, s)
+    } else {
+        scene.shell.key(press(Enter), w, h, s)
+    };
+    assert_eq!(effect.command, expected);
+    assert_eq!(scene.shell.page(), Page::Desktop);
+}
+
+#[test]
+fn search_keypad_enter_activates_once_and_keeps_the_release() {
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    let (w, h, s) = SIZES[0];
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    let shell = &mut scene.shell;
+    for key in [F3, W, I, N, D, O, W, S] {
+        shell.key(press(key), w, h, s);
+    }
+    let mut enter = press(KeypadEnter);
+    enter.modifiers.left_alt = true;
+    assert_eq!(shell.key(enter, w, h, s).command, Command::None);
+    enter.action = KeyAction::Release;
+    shell.key(enter, w, h, s);
+    assert_eq!(shell.page(), Page::Search);
+    assert_eq!(
+        shell.key(press(KeypadEnter), w, h, s).command,
+        Command::Windows
+    );
+    for action in [KeyAction::Repeat, KeyAction::Release] {
+        let effect = shell.key(
+            KeyboardEvent {
+                action,
+                ..press(KeypadEnter)
+            },
+            w,
+            h,
+            s,
+        );
+        assert!(effect.consumed);
+        assert_eq!(effect.command, Command::None);
+    }
+    assert_eq!(shell.page(), Page::Desktop);
+}
+
+#[test]
+fn search_opens_the_window_overview_without_switching_or_crossing_a_cover() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    for size @ (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let focused = scene.focused;
+        for (query, click) in [
+            (&[W, I, N, D, O, W, S][..], false),
+            (&[V, E, N, S, T, E, R, S], true),
+        ] {
+            choose_search_action(
+                &mut scene,
+                size,
+                query,
+                click,
+                UI.show_windows,
+                Command::Windows,
+            );
+            scene.show_windows(&mut damage);
+            assert!(scene.switcher_is_open());
+            let tree = nodes(&scene);
+            let dialog = find(&tree, sem1::SWITCHER).unwrap();
+            assert_eq!(dialog.description, Some(UI.windows_hint));
+            assert_eq!(scene.focused, focused);
+            assert!(scene.switcher_key(press(Escape), &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+            assert_eq!(scene.focused, focused);
+            assert_eq!(scene.shell.page(), Page::Desktop);
+        }
+        scene.open_notifications(&mut damage);
+        scene.show_windows(&mut damage);
+        assert!(scene.notifications_are_open());
+        assert!(!scene.switcher_is_open());
+        scene.palette_key(press(Escape), &mut damage).unwrap();
+        assert!(!scene.notifications_are_open());
+        scene.shell.lock();
+        scene.show_windows(&mut damage);
+        assert!(!scene.switcher_is_open());
+        assert_eq!(scene.shell.page(), Page::Lock);
+    }
+}
+
+#[test]
+fn overview_cancel_preserves_desktop_restore_and_selection_consumes_it() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+
+    for size @ (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let mut desktop = press(D);
+        desktop.modifiers.left_super = true;
+        assert!(scene.shell.key(desktop, w, h, s).changed);
+        for key in [Escape, Enter] {
+            assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_some());
+            choose_search_action(
+                &mut scene,
+                size,
+                &[W, I, N, D, O, W, S],
+                false,
+                UI.show_windows,
+                Command::Windows,
+            );
+            scene.show_windows(&mut damage);
+            assert!(scene.switcher_is_open());
+            assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+            assert!(!scene.visible(0) && !scene.visible(1));
+            assert!(scene.switcher_key(press(key), &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+        }
+        assert!(scene.visible(scene.focused));
+        assert!(!scene.visible(1 - scene.focused));
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+    }
+}
+
+#[test]
+fn search_opens_notifications_only_from_the_desktop() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        for (query, click) in [
+            (&[N, O, T, I, F, I, C, A, T, I, O, N, S][..], false),
+            (&[M, E, L, D, I, N, G, E, N], true),
+        ] {
+            choose_search_action(
+                &mut scene,
+                (w, h, s),
+                query,
+                click,
+                UI.system_notifications,
+                Command::Notifications,
+            );
+            scene.open_notifications(&mut damage);
+            assert!(scene.notifications_are_open());
+            scene.palette_key(press(Escape), &mut damage).unwrap();
+            assert!(!scene.notifications_are_open());
+            assert_eq!(scene.shell.page(), Page::Desktop);
+        }
+        scene.shell.lock();
+        scene.open_notifications(&mut damage);
+        assert!(!scene.notifications_are_open());
+    }
+}
+
 #[test]
 fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
     use nieuw_os_graphics::text::labels::UI;
@@ -710,6 +965,10 @@ fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
         scene.retire_leaf(1, &mut damage).unwrap();
         round_trip(&scene);
         let tree = nodes(&scene);
+        assert_eq!(
+            find(&tree, sem1::NOTIFICATIONS).unwrap().description,
+            Some(UI.notice_hint)
+        );
         let selected = find(&tree, id).unwrap();
         assert_eq!(selected.label, UI.clipboard_title);
         assert_eq!(selected.description, Some(Notice::Copied.label()));
@@ -781,14 +1040,14 @@ fn older_notifications_are_reachable_without_dismissing_newer_sources() {
 
 #[test]
 fn empty_notifications_offer_only_close() {
+    use nieuw_os_graphics::text::labels::UI;
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     open_notifications(&mut scene, &mut Damage::new(1280, 720).unwrap());
     round_trip(&scene);
     let tree = nodes(&scene);
-    assert_eq!(
-        find(&tree, sem1::NOTIFICATIONS).unwrap().value,
-        Some(nieuw_os_graphics::text::labels::UI.no_notifications)
-    );
+    let panel = find(&tree, sem1::NOTIFICATIONS).unwrap();
+    assert_eq!(panel.value, Some(UI.no_notifications));
+    assert_eq!(panel.description, Some(UI.esc_back));
     assert!(find(&tree, sem1::CLOSE_NOTIFICATIONS)
         .unwrap()
         .states

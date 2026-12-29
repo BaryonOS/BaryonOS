@@ -1088,7 +1088,7 @@ impl Scene {
     /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
-            || (self.desktop_control_at(x, y) && !self.shell.holds_a_key())
+            || (self.desktop_control_at(x, y) && !self.shell.holds_pointer())
             || self.switcher_owns_pointer()
             || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
                 && !self.shell.blocks_apps())
@@ -1096,6 +1096,15 @@ impl Scene {
 
     pub fn switcher_selected(&self) -> Option<usize> {
         self.switcher.and_then(|switcher| switcher.selected)
+    }
+
+    /// Open the persistent overview without activating a window.
+    pub fn show_windows(&mut self, damage: &mut Damage) {
+        if !self.shell.blocks_apps() && !self.overlay_is_open() && !self.switcher_is_open() {
+            self.open_windows();
+            damage.mark(self.switcher_bounds());
+            damage.mark(self.dock());
+        }
     }
 
     fn open_windows(&mut self) {
@@ -1311,12 +1320,10 @@ impl Scene {
             if key.modifiers.alt() || key.modifiers.shift() || self.overlay_is_open() {
                 return Ok(false);
             }
-            self.open_windows();
+            self.show_windows(damage);
             self.switcher_keys[index] = true;
             self.switcher_keys[PhysicalKey::LeftSuper as usize] = key.modifiers.left_super;
             self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
-            damage.mark(self.switcher_bounds());
-            damage.mark(self.dock());
             return Ok(true);
         }
         if !key.modifiers.alt() {

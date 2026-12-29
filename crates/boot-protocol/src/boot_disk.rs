@@ -19,6 +19,13 @@ const MAGIC: [u8; 8] = *b"BOSDISK\0";
 const VERSION: u16 = 2;
 const _: () = assert!(DISK_OFFSET + BOOT_DISK_SIZE as u64 <= PAGE_SIZE);
 
+/// Optional 16-byte identifier for a new volume, after the installation medium record.
+/// It is public, grants no authority and is all zero when unavailable.
+#[cfg(not(feature = "smp-legacy-wire"))]
+pub const VOLUME_ID_OFFSET: u64 = crate::medium::MEDIUM_OFFSET + crate::medium::MEDIUM_SIZE as u64;
+#[cfg(not(feature = "smp-legacy-wire"))]
+const _: () = assert!(VOLUME_ID_OFFSET + 16 <= PAGE_SIZE);
+
 /// Bytes of the sectors that a [`Range`] counts, whatever the disk uses.
 const SECTOR: u64 = 512;
 /// Least bytes that a partition table keeps for its entries. The ranges come from the firmware,
@@ -354,19 +361,26 @@ impl BootDisk {
         }
     }
 
-    /// The 512-byte sector of the disk at [`Self::volume_disk`] from which the volume service
-    /// counts, when the service uses `needed` of them. `None`: no volume. `found` is what the
-    /// kernel itself read from that disk, and `None` when it has no partition table. The
-    /// recorded disk must be equal in full; absolute sectors need a disk without a table.
-    /// A disk that failed, or whose table is damaged, is not one without a table: no volume.
-    pub fn volume_start(&self, found: Option<Drive>, needed: u64) -> Option<u64> {
+    /// The entire data partition in 512-byte sectors when the kernel confirms
+    /// the exact recorded drive and the partition holds at least `needed` sectors.
+    /// With no boot record and no partition table, return only `needed` sectors at zero.
+    /// A failed read or damaged table must never be reported as `found = None`.
+    pub fn volume_range(&self, found: Option<Drive>, needed: u64) -> Option<Range> {
         match *self {
-            Self::Unavailable if found.is_none() => Some(0),
+            Self::Unavailable if found.is_none() => Some(Range {
+                first: 0,
+                count: needed,
+            }),
             Self::Captured { data, drive, .. } if found == Some(drive) && needed <= data.count => {
-                Some(data.first)
+                Some(data)
             }
             _ => None,
         }
+    }
+
+    /// The first 512-byte sector of [`Self::volume_range`] on [`Self::volume_disk`].
+    pub fn volume_start(&self, found: Option<Drive>, needed: u64) -> Option<u64> {
+        self.volume_range(found, needed).map(|data| data.first)
     }
 
     /// As [`Self::volume_start`], for the slot and the size in sectors of 512 bytes of a virtio

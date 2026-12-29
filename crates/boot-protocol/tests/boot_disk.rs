@@ -270,6 +270,10 @@ fn record_layout_is_fixed() {
 fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
     let (store, data, drive) = tight(512);
     let disk = BootDisk::new(store, data, drive, LAST_BUS);
+    assert_eq!(disk.volume_range(Some(drive), 680), Some(data));
+    assert_eq!(disk.volume_range(Some(drive), data.count), Some(data));
+    assert_eq!(disk.volume_range(Some(drive), data.count + 1), None);
+    assert_eq!(disk.volume_range(None, 680), None);
     assert_eq!(disk.volume_start(Some(drive), 680), Some(data.first));
     assert_eq!(disk.volume_start(Some(drive), data.count), Some(data.first));
     assert_eq!(disk.volume_start(Some(drive), data.count + 1), None);
@@ -282,9 +286,11 @@ fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
     others[4].identity.sectors += 1;
     others[5].identity.guid = Guid::new(*b"synthetic-guid-2").unwrap();
     for other in others {
+        assert_eq!(disk.volume_range(Some(other), 680), None, "{other:?}");
         assert_eq!(disk.volume_start(Some(other), 680), None, "{other:?}");
     }
     for found in [None, Some(drive)] {
+        assert_eq!(Rejected.volume_range(found, 680), None);
         assert_eq!(Rejected.volume_start(found, 680), None);
     }
     assert_eq!(disk.volume_disk(), Some((drive.path, drive.kind)));
@@ -295,6 +301,12 @@ fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
 fn absolute_sectors_are_only_for_the_virtio_disk_without_a_table() {
     let place = Path::new(&[KERNEL_SLOT]).unwrap();
     assert_eq!(Unavailable.volume_disk(), Some((place, Kind::Virtio)));
+    for needed in [0, 680, u64::MAX] {
+        assert_eq!(
+            Unavailable.volume_range(None, needed),
+            Some(range(0, needed))
+        );
+    }
     assert_eq!(Unavailable.volume_start(None, u64::MAX), Some(0));
     let (_, _, nvme) = tight(512);
     let virtio = Drive {
@@ -303,6 +315,7 @@ fn absolute_sectors_are_only_for_the_virtio_disk_without_a_table() {
         ..nvme
     };
     for partitioned in [nvme, virtio] {
+        assert_eq!(Unavailable.volume_range(Some(partitioned), 1), None);
         assert_eq!(Unavailable.volume_start(Some(partitioned), 1), None);
     }
 }
@@ -353,6 +366,7 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
         routed[offset] = 1;
         assert_eq!(BootDisk::decode(&routed), Rejected);
     }
+    assert_eq!(disk.volume_range(Some(drive), 1), None);
     assert_eq!(disk.volume_start(Some(drive), 1), None);
     assert_eq!(disk.volume_disk(), None);
     // The place of the disk that is installed to, for the driver that looks there.

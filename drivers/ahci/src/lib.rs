@@ -3,6 +3,9 @@
 //! Read-only AHCI controller inventory (AHCI 1.3.1, sections 3.1 and 3.3).
 //! A link observation does not identify a disk or grant access to it.
 
+pub mod command;
+pub mod reader;
+
 use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const CAP: u32 = 0x00;

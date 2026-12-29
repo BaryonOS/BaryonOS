@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "bb587920931c8fa0777a259658b344a6b80e86f9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/find-native-notifications",
+  "task": "Activate a Search result with keypad Enter without forwarding repeat or release to an application",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU at 200% text size on source f31bd464d44c, keypad Enter for the English query and regular Enter for the Dutch query opened the same window overview as Super+Tab with windows both visible and hidden. Escape restored the previous work area and the disk remained unchanged. Host tests verified modifier, repeat and release handling. Installed keypad and hardware acceptance remain open."
+}

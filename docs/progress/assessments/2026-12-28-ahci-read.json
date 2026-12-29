@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "952691967b5b625d6840c08ec9e5c6b3b054cec5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-read",
+  "task": "Execute bounded read-only AHCI commands with retained DMA ownership",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Pure descriptors and a controller-local read engine have host refusal, completion and quarantine tests. Linux-host QEMU 10.2.1/11.2.0 exercise cold IDENTIFY, boundary reads, invalid requests, other-port refusal and quiescence on synthetic 512-byte-sector disks. 4096-byte geometry is host-tested only. Native guest, hardware timing, kernel/IOMMU integration and physical acceptance remain unverified; P3 HOLD."
+}

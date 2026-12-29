@@ -55,6 +55,7 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
+pub const RESTORE_DESKTOP: u32 = 59;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
@@ -371,7 +372,7 @@ impl Scene {
                 role: Role::Dialog,
                 states: States::ENABLED | States::MODAL,
                 label: UI.system_notifications,
-                description: Some(UI.notice_hint),
+                description: Some(self.notification_hint()),
                 value: (!self.notification_is_present()).then_some(UI.no_notifications),
                 bounds: rect(self.notifications_bounds())?,
                 ..Node::default()
@@ -484,6 +485,18 @@ impl Scene {
                 out.keyboard(board)?;
                 return out.finish((self.width, self.height));
             }
+            if let Some(bounds) = shell.desktop_return(self.width, self.height, s) {
+                out.push(Node {
+                    id: RESTORE_DESKTOP,
+                    parent: ROOT,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.restore_windows,
+                    description: Some("Super+D"),
+                    bounds: rect(bounds)?,
+                    ..Node::default()
+                })?;
+            }
             let orbit = self.orbit();
             let dock = orbit.bar;
             out.push(Node {
@@ -508,7 +521,9 @@ impl Scene {
                 id: DESKTOP,
                 parent: DOCK,
                 role: Role::Button,
-                states: if shell.hidden[self.focused] || shell.closed[self.focused] {
+                states: if !shell.has_desktop_windows() {
+                    States::SELECTED
+                } else if shell.hidden[self.focused] || shell.closed[self.focused] {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED
