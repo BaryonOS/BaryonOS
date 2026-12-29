@@ -2706,13 +2706,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
-        """Required check names always exist and run without a serial dependency."""
+        """Keep all four CI core jobs independent and identifiable on both pre-merge events."""
         workflow = self.workflows[".github/workflows/ci.yml"]
         for event in ("pull_request", "merge_group", "push"):
             trigger = workflow["on"][event]
             with self.subTest(event=event):
                 self.assertNotIn("paths", trigger)
                 self.assertNotIn("paths-ignore", trigger)
+        pull = workflow["on"]["pull_request"]
+        self.assertLessEqual({"opened", "synchronize", "reopened"}, set(pull["types"]))
+        self.assertNotIn("branches-ignore", pull)
+        self.assertIn("main", pull.get("branches", ["main"]))
         self.assertEqual(workflow["on"]["merge_group"], {"types": ["checks_requested"]})
         self.assertIn("main", workflow["on"]["push"]["branches"])
         # Merge groups have unique refs, so concurrent groups never cancel each other.
@@ -2722,10 +2726,15 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job_id):
                 self.assertIn("github.event_name != 'merge_group'", workflow["jobs"][job_id]["if"])
                 self.assertEqual(workflow["jobs"][job_id]["timeout-minutes"], "10")
-        for job_id in ("host-quality", "qemu-smoke"):
+        # A second workflow can publish a check with the same Actions app ID.
+        names = [job.get("name", key) for path, key, job in self.jobs()
+                 if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
+        for job_id in ("host-quality", "qemu-smoke", "privacy-commits", "host-components"):
             job = workflow["jobs"][job_id]
             with self.subTest(job=job_id):
                 self.assertEqual(job.get("name", job_id), job_id)
+                self.assertEqual(names.count(job_id), 1)
+                self.assertNotIn("matrix", job.get("strategy", {}))
                 self.assertNotIn("if", job)
                 self.assertFalse(job.get("needs"))
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
