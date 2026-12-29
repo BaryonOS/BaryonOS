@@ -2191,6 +2191,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
         for name, job in (("milestone-acceptance", "milestone-acceptance"),
                           ("storage-resilience", "s08"), ("volume-acceptance", "m6e"),
+                          ("native-window-session", "window-files-projects"),
                           ("native-system", "native-system")):
             job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
