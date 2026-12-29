@@ -1621,10 +1621,15 @@ fn free_resize_corner_marks_only_the_frame_of_resizable_windows() {
             };
             assert_eq!(pixel(15, 7), OLD);
             let background = pixel(18, 2);
-            for offset in [12, 16] {
+            // Keep the two rows next to the app clear across a resize.
+            for dx in 9..=16 {
+                assert_eq!(pixel(dx, 5), background);
+                assert_eq!(pixel(dx, 6), background);
+            }
+            for offset in [14, 16] {
                 for step in 0..4 {
                     assert_eq!(
-                        pixel(offset - step, 2 + step) != background,
+                        pixel(offset - step, 1 + step) != background,
                         index != 2,
                         "{scale}x slot {index} offset {offset} step {step}"
                     );

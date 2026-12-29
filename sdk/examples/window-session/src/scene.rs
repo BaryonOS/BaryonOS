@@ -3518,11 +3518,11 @@ impl Scene {
             );
             c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
             if self.show_resize_grip(index) {
-                // Both strokes fit inside the bottom frame, outside the app surface.
-                for offset in [12, 16] {
+                // Keep the two logical rows beside the app clear during resize.
+                for offset in [14, 16] {
                     for step in 0..4 {
                         let x = frame.x + (frame.width - (offset - step) * s) as i32;
-                        let y = frame.y + (frame.height - (2 + step) * s) as i32;
+                        let y = frame.y + (frame.height - (1 + step) * s) as i32;
                         c.fill_rect(Rect::new(x, y, s, s), ink);
                     }
                 }
