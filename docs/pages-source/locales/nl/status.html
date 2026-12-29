@@ -1,53 +1,31 @@
-<!-- source: c4cee48a status: ai-verified -->
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Nog niet te installeren</h1>
-<p class="lead">Baryon OS draait in een testcomputer: een computer die in een andere computer wordt nagedaan. Vertrouw er nog geen werk of foto’s aan toe.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
-<div class="wrap">
-<header class="say mid">
+<!-- source: 494475d7 status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Kan ik al overstappen?</h1>
+<p class="lead">Baryon OS draait in een virtuele testcomputer. Er is nog geen versie beschikbaar voor dagelijks gebruik op je pc.</p>
+<p>Bewaar je huidige installatie. Een geslaagde virtuele proef zegt nog niet of jouw apparatuur werkt.</p>
+<p><a href="/docs/hardware/">Controleer de hardwarevereisten [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap"><div class="say">
 <h2 id="h-parts">Hoe ver is elk onderdeel?</h2>
-<p class="needs">Schuif het licht. Onderdelen die zo ver zijn, lichten op.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="Hoe ver" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Ontwerp</li>
-<li>Bij ons</li>
-<li>Testcomputer</li>
-<li>Echte pc</li>
-<li>Mensen</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit>[[sys-key]]<b>De kern</b><span>Start zelf op</span></li>
-<li data-far="3" data-lit>[[i-versies]]<b>Documenten</b><span>Een eerdere versie terughalen</span></li>
-<li data-far="3" data-lit>[[try-undo]]<b>Na een storing</b><span>Een dienst start vanzelf opnieuw</span></li>
-<li data-far="3" data-lit>[[i-window]]<b>Bureaublad en vensters</b><span>Met vijf eenvoudige apps</span></li>
-<li data-far="3" data-lit>[[i-internet]]<b>Netwerk</b><span>Een app zonder toestemming komt er niet op</span></li>
-<li data-far="3" data-lit>[[try-adjust]]<b>Instellingen</b><span>Openen en wijzigen</span></li>
-<li data-far="3" data-lit>[[i-download]]<b>Installeren</b><span>Alleen het installatie­medium start</span></li>
-<li data-far="2">[[i-user]]<b>Aanmelden</b><span>Kan nog niet</span></li>
-<li data-far="3" data-lit>[[sg-lang]]<b>Talen en toetsenbord</b><span>24 talen, en een toetsenbord op het scherm</span></li>
-<li data-far="2">[[i-assistent]]<b>AI op je eigen apparaat</b><span>Nog geen bruikbare versie</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Acht onderdelen zijn in een testcomputer te zien.</p>
-<details class="fold">
-<summary>Waar houdt elk onderdeel op?[[i-plus]]</summary>
-<div>
+<p>De testopname uit QEMU toont Bestanden en Rekenmachine naast elkaar. In de testversie kan Bestanden alle documenten openen en één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.</p>
+<p><a href="/docs/testing/#example-2">Bekijk de testopname [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
+<p>Bij een afzonderlijke proef in een virtuele machine is Baryon OS op een lege virtuele schijf geïnstalleerd en zonder installatiemedium gestart.</p>
+<p>In een testversie met een virtuele beveiligingschip lukte het om een account te maken, opnieuw aan te melden en bewaard werk te heropenen.</p>
+<p>Bij een proef met een beschadigde installatie op een kopie van de virtuele schijf startte Baryon OS vanaf het herstelbeeld zonder naar die schijf te schrijven. Het terughalen van verloren documenten viel buiten de proef.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Herstelproef · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>De kern.</b> De bewezen delen vormen samen nog niet één compleet systeem.</p>
 <p><b>Documenten.</b> Je bewaart nog zelf. Tekst die je niet bewaarde, kan na stroomuitval weg zijn.</p>
 <p><b>Na een storing.</b> Een uitgevallen netwerkdienst wordt vervangen, met een grens aan hoe vaak. Volledig herstel, zoals een release dat nodig heeft, staat nog open.</p>
 <p><b>Bureaublad en vensters.</b> Het nieuwe ontwerp zit er nog niet in.</p>
 <p><b>Netwerk.</b> Dit is getoond in een testversie. Vensters die jou om toestemming vragen, zijn er alleen in proeven.</p>
 <p><b>Instellingen.</b> Of ze bewaard blijven na opnieuw starten, is nog niet volledig aangetoond.</p>
-<p><b>Installeren.</b> Een eerdere versie werd naar een lege schijf gekopieerd en startte daarvan op. Met de huidige versie start het installatiemedium ook op een virtuele computer die nieuw is voor het systeem, maar het geïnstalleerde systeem start nog niet. Die computer heeft een beveiligingschip (TPM) nodig. Op een echte computer is nog niets geïnstalleerd.</p>
-<p><b>Aanmelden.</b> Er zijn schermen, een dienst en code voor een beveiligingschip. De onderdelen werken nog niet samen.</p>
 <p><b>Talen en toetsenbord.</b> Deels geprobeerd in een testcomputer. Geen mens heeft de vertalingen nagekeken.</p>
-<p><b>AI op je eigen apparaat.</b> In een testversie draaide een kleine rekentest. Er draait nog geen echt model in het systeem.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<p><b>AI op je eigen apparaat.</b> In een testversie draaide een kleine rekentest. Er draait nog geen echt model in het systeem.</p>
+</div>
+</div></div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-left">Wat is er nog nodig voor dagelijks gebruik?</h2>
@@ -75,24 +53,4 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Huidige stand van het project</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Alles wat een release moet doorstaan</a></li>
 <li><a href="/docs/progress/">Roadmap en bewijs</a></li>
-<li><a href="/docs/testing/">Hoe we testen</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"ontworpen",
-"in elk geval deels op onze eigen computer te zien",
-"in een testcomputer te zien",
-"op een echte pc te zien",
-"met mensen geprobeerd"
-],
-"names": [
-"Ontwerp",
-"Bij ons",
-"Testcomputer",
-"Echte pc",
-"Mensen"
-],
-"all": "Alle tien onderdelen zijn {x}.",
-"some": "{n} onderdelen zijn {x}.",
-"none": "Nog niets is {x}.",
-"eight": "Acht"
-}</script>
+<li><a href="/docs/testing/">Testmethoden</a></li></ul></div></div></section>

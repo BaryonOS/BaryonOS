@@ -240,7 +240,7 @@ fn fixture()->(State,Test) {
 #[test] fn locked_failure_keeps_original_terminal_and_adds_only_static_wait() {
  let(_,mut t)=fixture(); t.locked_wait=b"GATE2_BUSY";
  assert!(std::panic::catch_unwind(||stuck(&t)).is_err());
- OUTPUT.with(|v|assert_eq!(&*v.borrow(),b"WINDOW:GATES:LOCKED_WAIT:GATE2_BUSY\nGATES_STUCK:RUN:00000000000000000023:LOCKED"));
+ OUTPUT.with(|v|assert_eq!(&*v.borrow(),b"GATES_STUCK:RUN:00000000000000000023:LOCKED:WAIT:GATE2_BUSY"));
 }
 #[test] fn other_steps_keep_their_original_failure_without_locked_diagnostic() {
  let(_,mut t)=fixture(); t.step=Step::Save;

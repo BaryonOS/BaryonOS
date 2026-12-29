@@ -949,8 +949,9 @@ base selects:
   ahead, with the `pull_request` fail-closed rules (`always_full`,
   `unknown-path`); a diff that cannot be determined from T makes it full. The
   wait budget is read from T's catalogue. The `select-ci` input `base-sha`
-  above stays `merge_group.base_sha`: the `select` jobs never narrow on
-  `merge_group`, so only this plan decides.
+  for the three select jobs is T from the trusted-base action. Only the
+  app job described below may narrow on a queue commit. Merge-hold
+  independently enforces its own plan.
 - Under a `select` plan a workflow whose `core` or `rwa` gates are excluded
   as `no-input-match`, none of them selected, and that the plan lists in
   `pull_request_filter_blocked` (its own `pull_request` path filter certainly
@@ -966,6 +967,10 @@ base selects:
   observed on a live run yet. If GitHub fills them differently, no run counts
   and the group fails closed at the deadline, so the first queue trial must
   capture one real run payload.
+- While either core check remains pending, an enforcing plan uses completed
+  checks with blocking conclusions from the existing poll to trigger the same
+  full report once per new signal. Only a confirmed failure can end this wait.
+  A clean or pending report cannot advance the group (ADR-CI-EARLY-GATE-20261228).
 - After `host-quality` and `qemu-smoke` have completed, every poll first reads
   the queue: two consecutive well-formed reads, one poll apart, that lack the
   queue commit (the entry was removed or rebuilt) end the wait with a failure,
@@ -1065,14 +1070,14 @@ owner never uses that bypass.
 
 ## Selection (phase 4)
 
-**Scope.** Three workflows narrow, on `pull_request` only:
+**Scope.** Three workflows narrow on `pull_request`:
 `component-leaves.yml` per variant (16 registered leaves),
 `app-management-quality.yml` and `net-tls-quality.yml` per job. The integrated
 native suites, CodeQL, `ci.yml` and every other workflow are not narrowed by
 job: their input relations are not provable more narrowly (the `native` input
 set covers almost all code); only their path filters decide whether they start
-(see "Tooling metadata" below). `push`, `merge_group`, `schedule` and
-`workflow_dispatch` always run everything; on `merge_group` merge-hold requires
+(see "Tooling metadata" below). These selectors keep all jobs on `push`,
+`schedule` and `workflow_dispatch`. On `merge_group`, merge-hold requires
 only the gates that the plan from the trusted base selects (**merge_group**
 above, ADR-CI-MERGE-GROUP-SELECT-20261126).
 
@@ -1117,7 +1122,14 @@ runs `./.github/actions/select-ci` (the trusted base selector, now with
 `component-quality` takes `strategy.matrix` from
 `${{ fromJSON(needs.select.outputs.matrix-component-quality) }}`.
 
-`jobs` narrows only when select-ci's `mode` output is `select` (forced to
+On a queue commit, [ADR-CI-APP-QUEUE-20261228](decisions/ADR-CI-APP-QUEUE-20261228.md)
+and [ADR-CI-LEAF-QUEUE-20261228](decisions/ADR-CI-LEAF-QUEUE-20261228.md)
+allow the app package job and reviewed component variants to skip only when the
+trusted plan and a fresh plan for the complete group agree on an explicit
+`no-input-match`. Selectors, unreviewed variants, `small-suites` and NVMe
+retain full queue execution. Any disagreement runs the complete matrix.
+
+On pull requests, `jobs` narrows only when select-ci's `mode` output is `select` (forced to
 `full` when the base selector did not run) and the plan is a trusted
 (`selector.trusted`) `pull_request` plan in `mode = "select"` under
 `policy_mode = "select"`, for this run's `github.sha` and target branch, computed

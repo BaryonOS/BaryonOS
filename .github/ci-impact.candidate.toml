@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 59
+revision = 60
 
 [policy]
 mode = "select"
@@ -293,9 +293,9 @@ evidence = ["sdk/examples/project-service/tests/process.rs:2", "sdk/examples/pro
 
 [[crate_escape]]
 crate = "services/system-sound"
-when = "root"
-inputs = ["ui/sounds/1.3.0/native/pcm/**"]
-evidence = ["services/system-sound/tests/sound.rs:21"]
+when = "always"
+inputs = ["ui/sounds/1.3.0/masters/**", "ui/sounds/1.3.0/native/events.json", "ui/sounds/1.3.0/native/pcm/**"]
+evidence = ["services/system-sound/build.rs:5", "services/system-sound/generate.py:20", "services/system-sound/generate.py:26"]
 
 [[workflow]]
 path = ".github/workflows/app-management-quality.yml"
@@ -1574,8 +1574,8 @@ evidence = []
 id = "native-network-service"
 class = "rwa"
 activation = "automatic"
-needs = ["net-broker-quality"]
-condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 20
 input_sets = ["native"]
 evidence = ["native-network-service-evidence"]
@@ -1584,8 +1584,8 @@ evidence = ["native-network-service-evidence"]
 id = "native-network-extensions"
 class = "rwa"
 activation = "automatic"
-needs = ["net-broker-quality"]
-condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 20
 input_sets = ["native"]
 evidence = ["native-network-extensions-evidence"]

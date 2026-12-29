@@ -1,259 +1,38 @@
-<!-- source: bbcd65a1 status: ai-verified -->
-<section class="overview wrap" aria-labelledby="h1">
-<header>
+<!-- source: bccb61c6 status: ai-verified -->
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">In ontwikkeling</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="lead">Een onafhankelijk besturingssysteem voor de pc. Baryon OS start met een eigen kernel. Je kunt het bureaublad al gebruiken in een virtuele machine.</p>
-<div class="row"><a class="btn" href="/docs/apps/">Ontdek de apps [[i-fwd]]</a><a href="/status/">Ontwikkelstatus</a></div>
-</header>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het eigen bureaublad" fetchpriority="high">
-<figcaption>Bestanden en Rekenmachine op het eigen bureaublad · Testversie in QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
-</section>
-<div class="overview-text wrap">
-<section><h2>Werken met documenten</h2><p>Zoek in Bestanden op naam of inhoud. Houd Rekenmachine naast je documenten open en wissel met Alt+Tab tussen vensters.</p></section>
-<section><h2>De toekomst van het bureaublad</h2><div><p>In het ontwerp gebruikt het bureaublad de context van je activiteit. Lees je een uitnodiging, dan kan het systeem een afspraak in je agenda voorstellen. Jij controleert de tijd en beslist of je het toevoegt.</p><a href="/docs/future/">Toekomstvisie [[i-fwd]]</a></div></section>
-<section><h2>Privacy en zeggenschap</h2><div><p>Bestanden kan nu nog bij alle documenten. Het doel is dat je een andere app alleen toegang geeft tot het document dat je kiest.</p><div class="row"><a href="/docs/privacy/">Privacy</a><a href="/docs/architecture/">Architectuur</a></div></div></section>
-<section id="far"><h2>Testen en distributie</h2><div><p>Het project test opstarten, installeren en herstellen op virtuele schijven. Er is nog geen versie voor dagelijks gebruik op een fysieke pc.</p><p class="label plan">In ontwikkeling, nog niet te installeren</p><a href="/docs/try/">Testmogelijkheden [[i-fwd]]</a></div></section>
-</div>
-<details class="examples"><summary class="wrap">Bekijk ontwerpvoorbeelden</summary>
-<section class="open o-home" data-p aria-labelledby="h-demo">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
-<fieldset class="world" id="panes"><legend class="sr">Kies wat je geeft</legend>
-<label class="pane p1" data-w="zwart gat ruimte sterren nacht heelal loonstrook salaris loon"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
-<img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Loonstrook</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Zwart gat</span><span class="work">Loonstrook</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p2" data-w="branding strand zee golven contract werk"><input type="radio" name="photo" value="2"><span class="turn"><span class="face front">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Contract</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h30M8 22h44M8 27h44M8 32h44M8 37h30"/><path d="M32 52q4-9 6-2t6-3 8 1"/></svg></span></span></span><span class="sr"><span class="home">Branding</span><span class="work">Contract</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p3" data-w="noorderlicht ijs sneeuw lucht poollicht rooster diensten week"><input type="radio" name="photo" value="3"><span class="turn"><span class="face front">
-<img src="/assets/foto-3.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Rooster</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span></span></span><span class="sr"><span class="home">Noorderlicht</span><span class="work">Rooster</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p4" data-w="dorp heuvel maan nacht lichtjes klantenlijst klanten"><input type="radio" name="photo" value="4"><span class="turn"><span class="face front">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Klantenlijst</b><svg viewBox="0 0 60 62" aria-hidden="true"><circle cx="13" cy="18" r="4"/><circle cx="13" cy="33" r="4"/><circle cx="13" cy="48" r="4"/><path d="M23 18h29M23 33h24M23 48h29"/></svg></span></span></span><span class="sr"><span class="home">Dorp op de heuvel</span><span class="work">Klantenlijst</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p5" data-w="duinen duin strand zee gras zomer tekening keuken ontwerp"><input type="radio" name="photo" value="5" checked><span class="turn"><span class="face front">
-<img src="/assets/foto-5.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Tekening</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span></span></span><span class="sr"><span class="home">Duinen</span><span class="work">Tekening</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p6" data-w="heuvels bergen mist nevel grijs offerte prijs"><input type="radio" name="photo" value="6"><span class="turn"><span class="face front">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Offerte</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span></span></span><span class="sr"><span class="home">Heuvels in de mist</span><span class="work">Offerte</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p7" data-w="pier avond zee zonsondergang ziekmelding ziek briefje"><input type="radio" name="photo" value="7"><span class="turn"><span class="face front">
-<img src="/assets/foto-7.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Ziekmelding</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h24M8 24h44M8 30h44M8 36h26"/><path d="M42 42v12M36 48h12"/></svg></span></span></span><span class="sr"><span class="home">Pier bij zonsondergang</span><span class="work">Ziekmelding</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p8" data-w="huis water maan nacht meer notulen vergadering overleg"><input type="radio" name="photo" value="8"><span class="turn"><span class="face front">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Notulen</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span></span></span><span class="sr"><span class="home">Huis aan het water</span><span class="work">Notulen</span></span><span class="veil">[[i-lock]]</span></label></fieldset>
-<div class="ring" id="ring">
-<div class="q">
-<p><span class="home">De kaartjesapp vraagt om één foto</span><span class="work">De drukker vraagt één document</span></p>
-<button type="button" class="btn" id="give"><span class="home">Geef alleen deze foto</span><span class="work">Geef alleen dit document</span></button>
-<div class="out">
-<button type="button" class="btn soft" id="another">Kies een andere</button>
-<button type="button" class="btn soft" id="no">Nee</button></div></div>
-<div class="choice">
-<p id="which">Pak een andere, of zoek</p><input id="find-photo" type="search" aria-label="Zoek in wat van jou is" placeholder="strand" autocomplete="off" spellcheck="false" maxlength="30">
-<p class="hush">De app kijkt niet mee</p>
-<button type="button" class="btn soft" id="anyway">Toch deze</button></div>
-<div class="a">
-<p id="got"></p>
-<button type="button" class="btn soft" id="back">[[try-undo]]Haal terug</button></div></div>
-<button type="button" class="spark red" data-spark="0"><span class="sr">Rood lichtpunt</span></button></div>
-<div class="wrap front-say"><h2 id="h-demo">Probeer één bestand te delen</h2>
-<p class="lead"><span>Geef één foto, niet je hele album.</span> <span>Eén tekening, niet de hele klantmap.</span></p>
-<div class="seg" role="group" aria-label="Vanuit welke plek je kijkt">
-<label><input type="radio" name="place" value="home" checked><span>[[i-huis]]Thuis</span></label>
-<label><input type="radio" name="place" value="work"><span>[[i-doc]]Op het werk</span></label></div>
-</div>
-<p class="sr" role="status" id="said"></p></div></section>
-
-<section id="signs" class="chap signs" aria-labelledby="h-signs">
-<div class="wrap">
-<h2 id="h-signs">De rand om een foto laat zien hoe het ermee staat</h2>
-<ul>
-<li><span class="t-may">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Wacht op jou</li>
-<li><span class="t-is">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Klaar</li>
-<li><span class="t-locked">[[i-lock]]</span>Op slot</li></ul></div></section>
-<section id="doors" class="chap doors" aria-label="Voor wie het is">
-<div class="wrap two"><a class="door d1" href="#story"><span class="pics" aria-hidden="true">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Voor jezelf</b><span>Jouw foto’s, jouw keuze.</span>[[i-fwd]]</a><a class="door d2" href="/docs/organisations/"><span class="pics" aria-hidden="true"><i class="building"></i></span><b>Voor je organisatie</b><span>Je eigen server, je eigen sleutels.</span><em class="label plan">Voorstel, nog niet gebouwd</em>[[i-fwd]]</a></div></section>
-<section id="story" class="chap tall" data-p aria-labelledby="h-story">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-regret-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-regret-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-regret-light.webp">
-<img src="/assets/stage-regret-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo">
-<header class="say">
-<h2 id="h-story">Spijt? Je haalt het terug</h2>
-<p>Je veranderde per ongeluk de tijd op je eigen uitnodiging. Eén tik en de goede tijd staat er weer.</p>
-<p class="label plan">Ontwerp, nagespeeld</p>
-<p class="sr" role="status" id="restored"></p>
-<details class="fold">
-<summary>Hoe werkt dat?[[i-plus]]</summary>
-<div>
-<p>Eerdere versies horen vanzelf bewaard te blijven. Nu bewaar je in de testcomputer nog zelf, met hoogstens twee eerdere versies.</p>
-<p>Een mail die weg is, haal je zo niet terug.</p></div></details></header>
-<div class="stack3" id="sheets">
-<div class="sheet s2" aria-hidden="true"><span class="tag">Zo stond het eerst</span>
-<p>Zaterdag om <b data-old>drie uur</b></p></div>
-<div class="sheet s1"><span class="tag">[[i-user]]Jouw uitnodiging, aan de familie</span>
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<p>Oma wordt 80!<br>Zaterdag om <b data-now>vier uur</b></p><small id="oops">Oeps, het feest is om drie uur.</small>
-<button type="button" class="btn" id="restore">[[try-undo]]<span>Maak het weer drie uur</span></button></div></div></div></div></section>
-
-<section id="pc" class="chap wide" data-p aria-labelledby="h-pc">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-pc">Het blijft een gewone computer</h2>
-<p>Vensters, mappen en een taakbalk. Nieuw is een antwoord dat je computer voor je klaarzet. Rowan krijgt pas iets als jij op Verstuur drukt.</p></header>
-<div class="desk" id="desk">
-<div class="d-top" aria-hidden="true"><b>Woensdag 23 december</b><span>[[i-plus]]Nieuwe notitie</span><span>[[i-zoeken]]Zoek een bestand</span></div>
-<div class="d-work" aria-hidden="true">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy">
-<div><small>Je schreef aan</small><b>Foto­tentoon­stelling</b>
-<p>De foto’s hangen in de hal. Begin links, bij de zee.</p></div></div>
-<section class="d-card" aria-label="Bericht van Rowan">
-<p class="d-from"><i aria-hidden="true">RV</i><span><b>Rowan</b> Kun je de ingelijste foto’s dinsdag om 14:00 uur ophalen in de studio?</span></p>
-<div class="d-may"><small id="d-head">[[i-user]]<span>Dit krijgt Rowan</span></small><blockquote id="d-text">Hallo Rowan, ja, ik haal de ingelijste foto’s dinsdag om 14:00 uur op in de studio.</blockquote>
-<p class="d-day">[[i-klok]]<span id="d-agenda">In je agenda: foto’s ophalen, dinsdag 14:00 uur, studio</span></p>
-<div class="d-time" role="group" aria-label="Andere tijd" hidden>
-<button type="button" data-t="10:00">10:00</button>
-<button type="button" data-t="14:00" aria-pressed="true">14:00</button>
-<button type="button" data-t="16:00">16:00</button></div>
-<div class="d-do">
-<button type="button" class="btn" id="d-send">Verstuur</button>
-<button type="button" class="btn soft" id="d-other" aria-expanded="false">Andere tijd</button>
-<button type="button" class="btn soft" id="d-no">Nee</button></div></div>
-<p class="sr" role="status" id="d-said"></p></section>
-<div class="d-bar" aria-hidden="true"><span class="playing">[[i-window]]Bureaublad</span><span>[[i-bestanden]]Bestanden</span><span>[[i-doc]]Notities</span><span class="clock">19:42</span></div></div>
-<div class="under">
-<p class="label plan">Een ontwerp. Je kunt het hier proberen</p>
-<details class="fold">
-<summary>Welke apps komen er?[[i-plus]]</summary>
-<div>
-<p>De eerste volledige pc-versie moet een browser, mail, agenda, documenten, foto’s, video en muziek bevatten. Nu starten vijf eenvoudige apps in een testcomputer.</p>
-<p><a href="/docs/functions/">Wat elke app doet</a></p></div></details></div></div></section>
-
-<section id="core" class="chap tall" data-p aria-labelledby="h-core">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-core-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-core-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-core-light.webp">
-<img src="/assets/stage-core-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo flip">
-<header class="say">
-<h2 id="h-core">Eigen werk, tot in de kern</h2>
-<p>De kern is de portier van je computer. Een app komt alleen bij wat hij heeft gekregen. We schreven de kern zelf.</p>
-<p class="label is">Werkt in een testcomputer</p>
-<details class="fold">
-<summary>Is dat veiliger?[[i-plus]]</summary>
-<div>
-<p>Een eigen kern bewijst niet dat iets veiliger is. Dat moet nog blijken.</p>
-<p>Vensters die jou om toestemming vragen, zijn er alleen in proeven. De app Bestanden kan nu nog bij alle documenten.</p>
-<p>De kern is geschreven in Rust, met gescheiden processen, en draait nu in een testcomputer (QEMU). We gebruiken wel openbare standaarden en nagekeken bibliotheken.</p>
-<p>In de testversie opent Spreadsheets één CSV-tabel vanuit Bestanden. Sluit je de tabel, dan vervalt die toegang.</p>
-<p><a href="/docs/architecture/">Hoe de onderdelen in elkaar passen</a></p></div></details></header>
-<div class="layers"><ol>
-<li class="l0"><span>[[i-user]]Jij</span></li>
-<li class="l1"><span>[[i-window]]Apps</span></li>
-<li class="l2"><span>[[v-swap]]Bestanden</span></li>
-<li class="l3"><span>[[sys-key]]De portier</span></li>
-<li class="l4"><span>[[sys-chip]]Je computer</span></li></ol><i class="drop yes">[[i-check]]<b>Gekregen</b></i><i class="drop no">[[i-lock]]<b>Niet gekregen</b></i></div></div></div></section>
-
-</details>
-<section id="ask-all" class="chap wide" aria-labelledby="h-ask">
-<div class="wrap">
-<h2 id="h-ask">Veel gevraagd</h2>
-<div class="asks">
-<details class="fold big">
-<summary>[[i-klok]]<span>Kan ik het vandaag gebruiken?</span>[[i-plus]]</summary>
-<div>
-<p>Nog niet. Het draait in een testcomputer, niet op de jouwe. Vertrouw er nog geen werk of foto’s aan toe. <a href="/status/">Hoe ver het is</a></p></div></details>
-<details class="fold big">
-<summary>[[i-check]]<span>Wat merk ik ervan?</span>[[i-plus]]</summary>
-<div>
-<p>In het ontwerp zie je wat er verandert voordat het gebeurt, haal je terug wat er stond, en zie je wie bij je dingen kan. <a href="/docs/choices/">De keuzes erachter</a></p></div></details>
-<details class="fold big">
-<summary>[[i-loc]]<span>Waar gaan mijn bestanden heen?</span>[[i-plus]]</summary>
-<div>
-<p>Ze horen op je eigen apparaat te blijven, tot jij besluit ergens anders een kopie neer te zetten. <a href="/docs/storage/">Kijk hoe dat gaat</a></p></div></details>
-<details class="fold big">
-<summary>[[i-doc]]<span>En op het werk?</span>[[i-plus]]</summary>
-<div>
-<p>De pc komt eerst, voor thuis en voor het werk. Beheren zonder in privébestanden te kijken is nog een voorstel. <a href="/docs/organisations/">Voor organisaties</a></p></div></details>
-<details class="fold big">
-<summary>[[i-zoeken]]<span>Hoe ziet een pc er in 2051 uit?</span>[[i-plus]]</summary>
-<div>
-<p>Niemand weet het. We zochten uit wat onderzoek wel steunt. <a href="/docs/future/">Loop erdoorheen</a></p></div></details>
-<details class="fold big">
-<summary>[[v-near]]<span>Hoe kan ik helpen?</span>[[i-plus]]</summary>
-<div>
-<p>Vertel welke pagina onduidelijk is, of wat niet werkt met je schermlezer of toetsenbord. <a href="/contribute/">Zo kun je helpen</a></p></div></details></div></div></section>
-<section class="chap next" aria-labelledby="h-next">
-<div class="wrap">
-<p class="year">Hierna</p>
-<a class="go1" href="/docs/functions/">
-<h2 id="h-next">De apps van Baryon OS</h2><span>Vijf gaan er al open. Bekijk waar elke app ophoudt.</span>[[i-fwd]]</a></div></section>
-<script type="application/json" id="say">{
-"docs": [
-"loonstrook",
-"contract",
-"rooster",
-"klantenlijst",
-"tekening",
-"offerte",
-"ziekmelding",
-"notulen"
-],
-"gave": "Oma’s kaart heeft alleen deze foto.",
-"gavework": "De drukker heeft alleen je {doc}.",
-"kept": "Onthouden tijdens dit bezoek.",
-"took": "De app kan er niet meer bij. Een kaart die al weg is, komt niet terug.",
-"tookwork": "De drukker kan er niet meer bij. Wat al gedrukt is, blijft daar.",
-"refused": "Er is niets gegeven.",
-"home": "strand",
-"work": "offerte",
-"search": "Pak een andere, of zoek",
-"found": "{n} gevonden. Pak er een",
-"none": "Niets gevonden. Er is niets gegeven",
-"look": "Pak een andere, of zoek. De app kijkt niet mee.",
-"wrong": [
-"Zo stond het eerst",
-"Oeps, het feest is om drie uur.",
-"Maak het weer drie uur"
-],
-"right": [
-"Ook bewaard",
-"Klopt weer. De andere tijd is niet weg.",
-"Toch vier uur"
-],
-"swapped": "Op je uitnodiging staat nu {text}.",
-"desk": {
-"first": {
-"yes": "Hallo Rowan, ja, ik haal de ingelijste foto’s dinsdag om 14:00 uur op in de studio.",
-"other": "Hallo Rowan, dinsdag kan ik. Kunnen we er {t} uur van maken?",
-"no": "Hallo Rowan, dinsdag lukt niet. Kan het een andere dag?"
-},
-"again": {
-"yes": "Hallo Rowan, toch anders: ik haal de ingelijste foto’s dinsdag om 14:00 uur op in de studio.",
-"other": "Hallo Rowan, toch anders: lukt het dinsdag om {t} uur?",
-"no": "Hallo Rowan, toch anders: dinsdag lukt niet. Kan het een andere dag?"
-},
-"agenda": {
-"yes": "In je agenda: foto’s ophalen, dinsdag {t} uur, studio",
-"other": "In je agenda, tot Rowan antwoordt: misschien dinsdag {t} uur",
-"no": "Er komt niets in je agenda"
-},
-"will": "Dit krijgt Rowan",
-"sent": "Verstuurd aan Rowan",
-"send": "Verstuur",
-"change": "Toch anders",
-"decline": "Nee",
-"accept": "Toch wel",
-"follow": "Rowan heeft je eerste bericht al. Kies een andere tijd, of Nee.",
-"same": "Rowan heeft dit antwoord al. Kies een andere tijd, of Nee."
-}
-}</script>
+<p class="home-lead">Baryon OS is een Europees besturingssysteem voor je pc, nog in ontwikkeling. Het uitgangspunt is dat je zelf bepaalt waar je werk staat en welke apps het mogen lezen.</p>
+<p class="home-availability">Het bureaublad draait in een virtuele testcomputer. Je kunt Baryon OS nog niet voor dagelijks gebruik installeren.</p>
+<div class="row"><a class="btn" href="/status/">Bekijk wat al werkt [[i-fwd]]</a><a href="/docs/functions/">Ontdek de apps [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Vergroot beeld</a>
+<span class="description">Het bureaublad met de taakbalk.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/docs/design/">Bureaublad [[i-fwd]]</a><a href="#far">Bekijk de testopname [[i-fwd]]</a><a href="/docs/architecture/">Systeemarchitectuur [[i-fwd]]</a><a href="/docs/progress/">Recente wijzigingen [[i-fwd]]</a></div>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Je dagelijkse werk · ontwerp</p><h2>Klopt het bedrag in je verslag?</h2><p>Je maakt een begroting voor een tentoonstelling. De kosten tellen op tot € 1.729. In je verslag staat € 1.901,90. Waar komt het verschil vandaan?</p><p>In het ontwerp van Rekenblad zie je welke posten meetellen. De extra € 172,90 is de reserve van tien procent.</p><a href="/docs/functions/#budget">Bekijk de berekening [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Vergroot beeld</a>
+<span class="description">Vijf posten vormen samen € 1.729,00. Met € 172,90 reserve wordt dat € 1.901,90. De bedragen zijn een rekenvoorbeeld.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Bestanden en privacy</p><h2>Wie mag de begroting lezen?</h2><p>Je geeft een app je begroting om de bedragen op te tellen. Mag die app dan ook de uitnodigingen in dezelfde map lezen?</p><p>In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app kan dan alleen die tabel lezen.</p><p>In dit ontwerp vraagt Baryon OS namens de app welk document je wilt geven. Je kunt weigeren of de vraag bewaren voor later.</p><a href="/docs/apps/">Bestanden en privacy [[i-fwd]]</a></div>
+<!-- document study --></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Toekomstvisie · scenario</p><h2>Waar was je gebleven?</h2><p>Je wordt gebeld terwijl je de reserve controleert. De volgende ochtend open je het verslag weer. In welke rij van de begroting stond dat bedrag ook alweer?</p><p>Zou het helpen om de alinea en de bijbehorende rij samen terug te zien? Dat is nog een open vraag. Je kunt de tabel weglaten en alleen het verslag openen.</p><a class="go1" href="/docs/future/#travel">De toekomst van de pc [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Vergroot beeld</a>
+<span class="description">Gisteren had je vier documenten open. Welke heb je vandaag nodig? Controleer je keuze voordat je ze weer opent. De toegang moet opnieuw worden gecontroleerd.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Getest in een virtuele computer</p><h2>Wat liet de testversie zien?</h2><p>Dit is een opname van een eerdere testversie. Je ziet twee vensters op het eigen bureaublad van Baryon OS. QEMU is het programma dat de testcomputer nabootst. De opname toont het beginscherm van Rekenmachine. Of de grafische rekenmachine op jouw pc werkt, kun je er niet uit afleiden.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Broncode van het getoonde bureaublad</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Testverslag en beperkingen</a><br>
+De schermafbeelding is gemaakt vóór de proef met het menu. Tijdens die proef flitste het menu in het lichte thema vaker dan toegestaan.</p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Bestanden en Rekenmachine op het native bureaublad" loading="lazy">
+<figcaption>Bestanden en Rekenmachine op het native bureaublad · Testversie in QEMU · <a href="/assets/native-desktop.png">Bekijk de volledige schermafbeelding</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafische rekenmachine · ontwerp</p><h2>Waar kruisen de grafieken elkaar?</h2><p>In het ontwerp van Rekenmachine staan de formules naast hun grafiek. Op elk snijpunt hoort bij dezelfde invoer dezelfde uitkomst.</p><a href="/docs/functions/#graph">Bekijk de grafiek en de tabel [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Ontwerp</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Vergroot beeld</a>
+<span class="description">In de grafische rekenmachine zie je twee formules en hun grafieken bij elkaar. De stip geeft aan welk punt je bekijkt.</span></figcaption></figure></div></section><section class="wrap next-read"><h2>Wat wil je weten?</h2><div><a href="/docs/fit/">Kan ik straks overstappen? [[i-fwd]]</a><p>Ga na welke apps, bestanden en apparaten je nodig hebt.</p></div><div><a href="/docs/try/">Een proef voorbereiden [[i-fwd]]</a><p>Volg een les van opdracht tot beoordeling.</p></div><div><a href="/docs/architecture/">De techniek achter Baryon OS [[i-fwd]]</a><p>Volg een document van aanvraag tot toegangscontrole.</p></div><div><a href="/autoference/">Autoference bekijken [[i-fwd]]</a><p>Onderzoek instellingen voor een lokaal AI-model op een bestaande computer.</p></div><div><a href="/docs/independence/">Waarom een Europees systeem? [[i-fwd]]</a><p>Lees waarom Baryon OS een eigen technische basis heeft en welke keuzes die je moet bieden.</p></div></section>
+<p class="home-promise wrap">Zodat we samen ongestoord in verbinding kunnen blijven.</p>
+</article>

@@ -91,8 +91,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Err(Error::Binding);
         };
         Ok(Self {
-            // An empty input queue cannot establish focus. The first authenticated
-            // key or pointer offer activates the field and repaints its caret.
+            // The first input or an explicit compositor snapshot can show focus.
             model: Model::with_focus(false),
             input,
             surface,
@@ -211,13 +210,16 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Ok(());
         }
         for _ in 0..4 {
-            let offer = match self.input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match self.input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    if let Some(visible) = focus {
+                        self.model.show_focus(visible);
+                    }
                     self.input_responded = true;
                     self.input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => {
+                Ok((Peek::Offer(offer), _)) => {
                     self.input_responded = true;
                     offer
                 }
@@ -233,7 +235,8 @@ impl<I: Transport, S: Transport> App<I, S> {
                 Event::Key(key) => {
                     increment(&mut self.evidence.keys)?;
                     self.model.focus_gained();
-                    self.model.keyboard(key);
+                    self.model
+                        .keyboard_in_view(key, Layout::new(self.viewport).split(&self.model));
                 }
                 Event::Cancel(_) => self.cancel_focus(),
                 Event::Appearance { .. } => {}
@@ -257,18 +260,27 @@ impl<I: Transport, S: Transport> App<I, S> {
                     } else {
                         let layout = Layout::new(self.viewport);
                         let (x, y) = self.track_pointer(x - r.x, y - r.y, &layout);
-                        let history = self.model.history_focus().is_some();
                         let (down, up) = (
                             input.changed.left() && input.buttons.left(),
                             input.changed.left() && !input.buttons.left(),
                         );
-                        if history {
+                        let split = layout.split(&self.model) && self.model.panel_visible();
+                        let panel = layout.panel_column(x);
+                        if split && down {
+                            if let Some(panel) = panel {
+                                self.model.focus_column(panel);
+                            }
+                        }
+                        if split && panel != Some(self.model.history_focus().is_some()) {
+                            self.model.pointer(None, false, up);
+                        } else if self.model.history_focus().is_some() {
                             let hit = (0..self.model.history_actions()).find(|&index| {
                                 layout.history_action(&self.model, index).contains(x, y)
                             });
                             self.model.pointer(hit, down, up);
                         } else if layout.history.contains(x, y) {
-                            self.model.pointer(layout.bar_hit(x, y), down, up);
+                            self.model
+                                .pointer_in_view(layout.bar_hit(x, y), down, up, split);
                         } else if layout
                             .result_bounds(self.viewport.text_scale())
                             .contains(x, y)
@@ -461,7 +473,9 @@ impl<I: Transport, S: Transport> App<I, S> {
         if !self.surface_failed {
             if let Some(code) = self.cursor {
                 // Keyboard shortcuts can cover or reveal the field without mouse input.
-                let code = if self.model.history_focus().is_some() {
+                let code = if self.model.history_focus().is_some()
+                    && !Layout::new(self.viewport).split(&self.model)
+                {
                     CURSOR_DEFAULT
                 } else {
                     code

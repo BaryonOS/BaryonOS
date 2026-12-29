@@ -423,11 +423,6 @@ pub(super) fn poll(s: &mut State) {
 // The runner keeps only the first failure line. Include test coordinates, never messages.
 #[cold]
 fn stuck(t: &Test) -> ! {
-    if t.step == Step::Locked {
-        serial::write(b"WINDOW:GATES:LOCKED_WAIT:");
-        serial::write(t.locked_wait);
-        serial::write(b"\n");
-    }
     let step: &[u8] = match t.step {
         Step::Boot => b"BOOT",
         Step::Locked => b"LOCKED",
@@ -450,6 +445,9 @@ fn stuck(t: &Test) -> ! {
         .push(step);
     if t.step == Step::Save {
         line.push(b":").decimal(u64::from(t.save.stage));
+    }
+    if t.step == Step::Locked {
+        line.push(b":WAIT:").push(t.locked_wait);
     }
     fail(line.as_bytes());
 }

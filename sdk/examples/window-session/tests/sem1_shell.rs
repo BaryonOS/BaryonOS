@@ -206,6 +206,49 @@ fn settings_tell_the_whole_text_and_whether_the_choices_are_kept() {
 }
 
 #[test]
+fn settings_expose_only_the_checked_motion_choice_as_pressed() {
+    use nieuw_os_graphics::text::labels::UI;
+    let (w, h, s) = (1920, 1080, 1);
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    scene.shell.open(Page::Settings);
+    let click = |scene: &mut Scene, label: &str| {
+        let tree = nodes(scene);
+        let b = tree
+            .iter()
+            .find(|n| n.label == label && n.role == Role::Button)
+            .unwrap()
+            .bounds;
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        scene.shell.mouse(at, true, true, w, h, s);
+        scene.shell.mouse(at, false, false, w, h, s);
+    };
+    click(&mut scene, UI.accessibility);
+    for (i, stopped) in [false, true, false].into_iter().enumerate() {
+        let tree = nodes(&scene);
+        let motion = if stopped {
+            UI.motion_normal
+        } else {
+            UI.reduce_on
+        };
+        let stop = if stopped {
+            UI.motion_stopped
+        } else {
+            UI.motion_stop
+        };
+        for (label, pressed) in [(motion, !stopped), (stop, stopped)] {
+            let button = tree
+                .iter()
+                .find(|n| n.label == label && n.role == Role::Button)
+                .unwrap();
+            assert_eq!(button.states.contains(States::PRESSED), pressed, "{label}");
+        }
+        if i < 2 {
+            click(&mut scene, stop);
+        }
+    }
+}
+
+#[test]
 fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets() {
     let label = match nieuw_os_graphics::text::labels::UI.language_tag {
         "nl" => "Vensters",
@@ -280,6 +323,100 @@ fn orbit_desktop_and_super_d_share_one_restore_state() {
         assert_eq!(scene.shell.page(), Page::Lock);
         assert_eq!(scene.shell.hidden, before);
     }
+}
+
+#[test]
+fn search_shows_and_restores_the_desktop_without_reopening_a_minimized_window() {
+    use nieuw_os_graphics::text::labels::UI;
+    use PhysicalKey::*;
+
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.minimize(1, &mut Damage::new(w, h).unwrap()).unwrap();
+        let before = scene.shell.hidden;
+        let home = nodes(&scene)
+            .iter()
+            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop)
+            .unwrap()
+            .id;
+        for (query, label, restore) in [
+            (&[D, E, S, K, T, O, P][..], UI.show_desktop, false),
+            (&[B, U, R, E, A, U, B, L, A, D], UI.restore_windows, true),
+        ] {
+            scene.shell.key(press(F3), w, h, s);
+            assert_eq!(scene.shell.page(), Page::Search);
+            if (w, h, s) == (1280, 720, 1) {
+                let tree = nodes(&scene);
+                for (i, expected) in [
+                    UI.files,
+                    UI.calculator,
+                    UI.open_documents,
+                    UI.settings,
+                    UI.cover_screen,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    assert_eq!(
+                        find(&tree, sem1::CONTROL + 1 + i as u32).unwrap().label,
+                        expected
+                    );
+                }
+            }
+            for &key in query {
+                scene.shell.key(press(key), w, h, s);
+            }
+            let tree = nodes(&scene);
+            let result = find(&tree, sem1::CONTROL + 1).unwrap();
+            assert_eq!(result.label, label);
+            assert_eq!(result.role, Role::Button);
+            assert!(result.states.contains(States::SELECTED));
+            assert!(result.states.contains(States::ENABLED));
+            assert!(find(&tree, sem1::CONTROL)
+                .unwrap()
+                .states
+                .contains(States::FOCUSED));
+            let b = result.bounds;
+            if restore {
+                let at = (b.x + b.width / 2, b.y + b.height / 2);
+                scene.shell.mouse(at, true, true, w, h, s);
+                scene.shell.mouse(at, false, false, w, h, s);
+            } else {
+                scene.shell.key(press(Enter), w, h, s);
+            }
+            assert_eq!(scene.shell.page(), Page::Desktop);
+            assert_eq!(scene.visible(0), restore);
+            assert!(!scene.visible(1));
+            assert_eq!(
+                find(&nodes(&scene), home)
+                    .unwrap()
+                    .states
+                    .contains(States::SELECTED),
+                !restore
+            );
+            round_trip(&scene);
+        }
+        assert_eq!(scene.shell.hidden, before);
+    }
+}
+
+#[test]
+fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
+    use nieuw_os_graphics::text::labels::UI;
+    use PhysicalKey::*;
+
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.minimize(1, &mut damage).unwrap();
+    for key in [F3, D, E, S, K, T, O, P, Enter, F3, D, E, S, K, T, O, P] {
+        scene.shell.key(press(key), 1280, 720, 1);
+    }
+    assert!(nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
+    scene.close_leaf(0, &mut damage).unwrap();
+    assert!(!nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
+    scene.shell.key(press(Enter), 1280, 720, 1);
+    assert_eq!(scene.shell.page(), Page::Search);
+    assert!(!scene.visible(0) && !scene.visible(1));
 }
 
 #[test]

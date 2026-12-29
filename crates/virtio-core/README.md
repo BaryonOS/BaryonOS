@@ -92,3 +92,14 @@ this crate together with the workspace/driver dependency managed by the lead age
 Source for the interpreted fields/protocol boundary:
 [OASIS VIRTIO1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html),
 particularly §§2.4,2.7,3.3,4.1 and5.2. No external implementation code was copied.
+
+## Explicit two-page READ shape
+
+`ReadPairLayout::new(pool, second, ram_end)` checks six disjoint pages with
+physically contiguous bounce pages. It establishes shape, not ownership or DMA
+permission. `read_pair_plan` and `validate_read_pair_descriptors` describe only
+an exact 8192-byte READ. `validate_read_pair_used` requires successful used
+length 8193 and otherwise applies the existing strict completion rules.
+`Operation`, `MAX_SECTORS`, `DmaPool::validate` and ordinary descriptor/completion
+APIs retain their existing meaning. Platform admission and a policy ticket for
+this separate operation are not supplied by these helpers.

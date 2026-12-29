@@ -8,6 +8,9 @@ use driver_core::{PciAddress, PciDeviceDescriptor};
 const CAP: u32 = 0x00;
 const GHC: u32 = 0x04;
 const PI: u32 = 0x0c;
+const VS: u32 = 0x10;
+const CAP2: u32 = 0x24;
+const BOHC: u32 = 0x28;
 const AHCI_ENABLE: u32 = 1 << 31;
 const HBA_RESET: u32 = 1;
 
@@ -197,15 +200,51 @@ fn check_controller(device: &PciDeviceDescriptor) -> Result<(), Error> {
     Ok(())
 }
 
-fn scan(
+/// Independent semaphore and cleanup flags from a single BOHC read.
+/// An OS request can coexist with BIOS ownership during a transition.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Handoff {
+    pub bios_owned: bool,
+    pub os_owned: bool,
+    pub bios_busy: bool,
+}
+
+/// Observe firmware handoff under the BAR5 and ordering contract of [`probe`].
+/// Returns `None` if the controller does not advertise the mechanism. Neither
+/// absence nor a sample grants ownership. No semaphore is set or cleared.
+pub fn probe_handoff(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<Handoff>, Error> {
+    let mut register = registers(device, mapped_bytes, read)?;
+    // AHCI 1.3.1 §§3.1.5, 3.1.10–11. CAP2 and BOHC first appear in 1.2.
+    let supported = match register(VS)? {
+        0x0000_0905 | 0x0001_0000 | 0x0001_0100 => false,
+        0x0001_0200 | 0x0001_0300 | 0x0001_0301 => register(CAP2)? & 1 != 0,
+        _ => return Err(Error::Unavailable),
+    };
+    let handoff = if supported {
+        let flags = register(BOHC)?;
+        Some(Handoff {
+            bios_owned: flags & 1 != 0,
+            os_owned: flags & 2 != 0,
+            bios_busy: flags & (1 << 4) != 0,
+        })
+    } else {
+        None
+    };
+    register(GHC)?;
+    Ok(handoff)
+}
+
+fn registers(
     device: &PciDeviceDescriptor,
     mapped_bytes: u64,
     mut read: impl FnMut(u32) -> Option<u32>,
-    mut record: impl FnMut(usize, Link, u32),
-) -> Result<(u32, u32), Error> {
+) -> Result<impl FnMut(u32) -> Result<u32, Error>, Error> {
     check_controller(device)?;
-
-    let mut register = |offset: u32| {
+    let mut register = move |offset: u32| {
         if u64::from(offset) + 4 > mapped_bytes {
             return Err(Error::OutOfBounds);
         }
@@ -221,6 +260,10 @@ fn scan(
     };
 
     register(GHC)?;
+    Ok(register)
+}
+
+fn port_map(register: &mut impl FnMut(u32) -> Result<u32, Error>) -> Result<(u32, u32), Error> {
     let cap = register(CAP)?;
     let capacity = (cap & 0x1f) + 1;
     let implemented = register(PI)?;
@@ -228,7 +271,97 @@ fn scan(
     if implemented == 0 || implemented.count_ones() > capacity {
         return Err(Error::InvalidPorts);
     }
+    Ok((cap, implemented))
+}
 
+/// Initial device signature reported by the controller, not an identity or readiness test.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Signature {
+    Ata,
+    Atapi,
+}
+
+/// Sample PxSIG under the same mapping and ordering contract as [`probe`].
+/// Only classify a known signature between matching active link samples.
+/// Hotplug between samples can go undetected. Never use this to select a write target.
+pub fn probe_signature(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    port: u8,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<Signature>, Error> {
+    Ok(
+        match active_port_register(device, mapped_bytes, port, 0x24, read)? {
+            Some(0x0000_0101) => Some(Signature::Ata),
+            Some(0xeb14_0101) => Some(Signature::Atapi),
+            _ => None,
+        },
+    )
+}
+
+/// Flags from the controller's last task file copy (AHCI 1.3.1 section 3.3.8).
+/// They can be stale and do not establish readiness or permission to issue commands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TaskFile {
+    pub busy: bool,
+    pub data_request: bool,
+    /// The error register only when the status ERR bit is set. Zero is possible.
+    pub error: Option<u8>,
+}
+
+/// Sample PxTFD between matching active link samples under the mapping and
+/// ordering contract of [`probe`]. A replacement between reads can go undetected.
+pub fn probe_task_file(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    port: u8,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<TaskFile>, Error> {
+    Ok(
+        active_port_register(device, mapped_bytes, port, 0x20, read)?.map(|value| TaskFile {
+            busy: value & (1 << 7) != 0,
+            data_request: value & (1 << 3) != 0,
+            error: (value & 1 != 0).then_some((value >> 8) as u8),
+        }),
+    )
+}
+
+fn active_port_register(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    port: u8,
+    offset: u32,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<u32>, Error> {
+    if port >= 32 {
+        return Err(Error::InvalidPorts);
+    }
+    let mut register = registers(device, mapped_bytes, read)?;
+    let (_, implemented) = port_map(&mut register)?;
+    let mut sample = None;
+    if implemented & (1 << port) != 0 {
+        // AHCI 1.3.1 sections 3.3.9-10. DET=3 and IPM=1.
+        let base = 0x100 + 0x80 * u32::from(port);
+        let status = register(base + 0x28)?;
+        if status & 0xf0f == 0x103 {
+            let value = register(base + offset)?;
+            if register(base + 0x28)? == status {
+                sample = Some(value);
+            }
+        }
+    }
+    register(GHC)?;
+    Ok(sample)
+}
+
+fn scan(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+    mut record: impl FnMut(usize, Link, u32),
+) -> Result<(u32, u32), Error> {
+    let mut register = registers(device, mapped_bytes, read)?;
+    let (cap, implemented) = port_map(&mut register)?;
     for index in 0..32 {
         if implemented & (1 << index) == 0 {
             continue;

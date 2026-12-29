@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "486b3537d627fa623bf69bbe9db2b527fcac2f07",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installer-display-fit",
+  "task": "Scale the installer and its drive pages together on Full HD displays",
+  "previous_score": 49,
+  "summary": "All 43 installer and page host tests passed in each of English and Dutch. Signed QEMU TEST on e47aa46ac912 before the localized test adjustment passed empty-disk installation with recovery. The 720p installer retained the reference panels. Separate 1080p observation measured a centered 1376 by 468 plan and a 1376 by 764 drive list. Escape restored the identical frame and the target remained sparse during inspection. No reference changes, hardware or human acceptance. The independent 1080p runner still expects the original scale. No score change."
+}

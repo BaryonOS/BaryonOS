@@ -168,6 +168,80 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_incomplete_settle_preserves_the_first_failure(self):
+        result = dict(serial=b"", evidence={}, settle_completed=False, control_error="")
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(
+                runner.net, "stopped_boot", return_value=result):
+            bench = runner.Bench.__new__(runner.Bench)
+            bench.directory, bench.transport = Path(folder), "virtio"
+            bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
+            for passed, control, expected in (
+                (True, "", "settle interval"),
+                (False, "", "missing desktop"),
+                (False, "control failed", "control failed"),
+            ):
+                for filename in ("serial.txt", "stderr.txt"):
+                    (bench.directory / filename).touch()
+                result["control_error"] = control
+                check = unittest.mock.Mock(return_value=(passed, "missing desktop"))
+                with self.assertRaisesRegex(ValueError, "disk: " + expected):
+                    bench.start("disk", check, with_medium=False, tpm=False)
+
+    def test_account_scan_inputs_must_match_the_medium(self):
+        disk, medium = runner.rpb.disk, runner.medium
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
+                unittest.mock.patch.object(medium.esp_image, "build_image", return_value=b"x" * 512), \
+                unittest.mock.patch.object(medium.esp_image, "PART_START", 0), \
+                unittest.mock.patch.object(medium, "STORE_START", 3), \
+                unittest.mock.patch.object(medium.esp_image, "PART_END", 0):
+            path = Path(folder) / "medium.img"
+            offsets = [0, 512, 3 * disk.SECTOR - 1]
+            with path.open("wb") as target:
+                target.truncate(medium.MEDIUM)
+                target.write(b"x" * 512)
+                for role, name, kind in (("recovery-0", "s2", 3), ("inbox", "i2", 1), ("recovery-inbox", "a2", 2)):
+                    payload = name.encode() + bytes(8)
+                    manifest = bytearray(disk.MANIFEST_LEN)
+                    manifest[:8] = disk.MANIFEST_MAGIC
+                    struct.pack_into("<IIIQQ", manifest, 8, disk.FORMAT_VERSION, kind, len(payload), 2, 0)
+                    manifest[36:68] = runner.hashlib.sha256(payload).digest()
+                    for sector, (suffix, data) in zip(disk.REGIONS[role], ((".bin", manifest), (".elf", payload))):
+                        (Path(folder) / (name + suffix)).write_bytes(data)
+                        offset = (medium.STORE_START + sector) * disk.SECTOR
+                        target.seek(offset)
+                        target.write(data)
+                        offsets.append(offset)
+            runner.check_account_inputs(path)
+            for offset in offsets:
+                with self.subTest(offset=offset), path.open("r+b") as target:
+                    target.seek(offset)
+                    original = target.read(1)
+                    target.seek(offset)
+                    target.write(b"!")
+                    target.flush()
+                    with self.assertRaises(ValueError):
+                        runner.check_account_inputs(path)
+                    target.seek(offset)
+                    target.write(original)
+            # Removing a terminal zero leaves the padded slot identical.
+            (Path(folder) / "a2.elf").write_bytes(payload[:-1])
+            with self.assertRaises(ValueError):
+                runner.check_account_inputs(path)
+
+    def test_account_medium_selects_its_own_recovery_before_signing(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
+                unittest.mock.patch.object(runner.rpb, "place") as place:
+            (Path(folder) / "store.img").write_bytes(b"")
+            for case, recovery in (("account", "a2"), ("", "r2")):
+                place.reset_mock()
+                store = runner.medium.inbox_store(case)
+                self.assertEqual(place.call_args_list, [
+                    unittest.mock.call(store, "recovery-inbox", recovery),
+                    unittest.mock.call(store, "inbox", "i2"),
+                ])
+
     def test_wrong_password_cannot_show_the_desktop_then_hide_it(self):
         import run_window_sign_in as auth
 
@@ -210,40 +284,153 @@ class InstalledDisk(unittest.TestCase):
                     self.assertEqual(account, "y")
                 self.assertFalse((Path(folder) / "login.ppm").exists())
 
-    def test_both_starts_check_the_whole_token_and_both_sides_of_the_data(self):
-        layout = dict(token=True, store=(1, 3), data=(5, 2))
+    def test_both_starts_check_recovery_token_and_both_sides_of_the_data(self):
+        disk = runner.rpb.disk
+        layout = dict(token=True, store=(1, 45), data=(50, 2))
+        image = b"elf"
+        manifest = bytearray(disk.MANIFEST_LEN)
+        manifest[:8] = disk.MANIFEST_MAGIC
+        struct.pack_into("<IIIQQ", manifest, 8, 1, 2, len(image), 2, 0)
+        manifest[36:68] = runner.hashlib.sha256(image).digest()
+        expected = bytes(manifest).ljust(7 * 512, b"\0") + image.ljust(2 * 512, b"\0")
         with tempfile.TemporaryDirectory() as folder, \
-                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 1), \
+                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
+                unittest.mock.patch.object(disk, "IMAGE_CAPACITY_SECTORS", 2), \
+                unittest.mock.patch.object(disk, "RECOVERY_INBOX_MANIFEST", 15), \
+                unittest.mock.patch.object(disk, "RECOVERY_0_MANIFEST", 30), \
                 unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
-            def starts(change=None, on="disk", token=True):
-                path.write_bytes(bytes(1024) + bytes([token]) + bytes(8 * 512 - 1025))
-                seen = []
+            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix="",
+                       account=False, different=False):
+                content = bytearray(60 * 512)
+                content[13 * 512] = token
+                release = bytearray(manifest)
+                struct.pack_into("<I", release, 12, 1)
+                if different:
+                    release[36:68] = runner.hashlib.sha256(b"alt").digest()
+                content[2 * 512:2 * 512 + len(release)] = release
+                content[16 * 512:25 * 512] = expected if source is None else source
+                if preseed:
+                    content[31 * 512:40 * 512] = expected
+                path.write_bytes(content)
+                seen, retained = [], {}
 
                 def boot(name, check, *, with_medium):
                     self.assertFalse(with_medium)
                     seen.append(check.keywords["erase"])
-                    with path.open("r+b") as disk:
-                        disk.seek(1024)
-                        disk.write(bytes(512))
-                        disk.seek(5 * 512)
-                        disk.write(b"data")
+                    self.assertNotIn(name, retained, "a later start would overwrite an earlier log")
+                    retained[name] = f"start-{name}-serial.txt"
+                    with path.open("r+b") as file:
+                        file.seek(13 * 512)
+                        file.write(bytes(512))
+                        file.seek(50 * 512)
+                        file.write(b"data")
+                        if name == prefix + "disk" and install:
+                            file.seek(31 * 512)
+                            file.write(expected)
                         if change is not None and name == on:
-                            disk.seek(change)
-                            disk.write(b"x")
+                            file.seek(change)
+                            file.write(b"x")
 
                 one.start.side_effect = boot
-                runner.first_starts(one, layout)
+                digest = runner.first_starts(one, layout, prefix=prefix, account=account)
+                self.assertEqual(digest, runner.hashlib.sha256(b"alt" if different else image).hexdigest())
                 self.assertEqual(seen, [token, False])
+                self.assertEqual(list(retained), [prefix + "disk", prefix + "disk-again"])
+                if prefix:
+                    runner.first_starts(one, layout)
+                    self.assertEqual(list(retained.values()), ["start-token-ready-disk-serial.txt",
+                                     "start-token-ready-disk-again-serial.txt", "start-disk-serial.txt",
+                                     "start-disk-again-serial.txt"])
 
             starts()
             starts(token=False)
+            starts(preseed=True)
+            starts(account=True)
+            starts(different=True)  # The standalone installer probe has its own recovery kernel.
+            with self.assertRaisesRegex(ValueError, "recovery kernel"):
+                starts(account=True, different=True)
+            starts(prefix="token-ready-")
             for name in ("disk", "disk-again"):
-                for position in (1023, 1535, 1536, 7 * 512):
+                for position in (13 * 512 - 1, 14 * 512 - 1, 14 * 512, 16 * 512,
+                                 31 * 512, 38 * 512, 40 * 512 - 1, 40 * 512, 52 * 512):
                     with self.subTest(name=name, position=position), self.assertRaises(ValueError):
                         starts(position, name)
+            with self.assertRaises(ValueError):
+                starts(install=False)
+            for at in (12, 20, disk.MANIFEST_LEN, 7 * 512, len(expected) - 1):
+                changed = bytearray(expected)
+                changed[at] ^= 1
+                with self.subTest(source=at), self.assertRaises(ValueError):
+                    starts(source=changed)
+            for name in ("absent", "outdated", "wrong-role", "oversized"):
+                changed = bytearray(expected)
+                if name == "absent":
+                    changed[:] = bytes(len(changed))
+                elif name == "outdated":
+                    struct.pack_into("<Q", changed, 20, 1)
+                else:
+                    struct.pack_into("<I", changed, 12 if name == "wrong-role" else 16,
+                                     1 if name == "wrong-role" else 2 * 512 + 1)
+                one.start.reset_mock()
+                with self.subTest(source=name), self.assertRaises(ValueError):
+                    starts(source=changed)
+                one.start.assert_not_called()
+
+    def test_token_fault_quarantines_only_one_known_recovery_byte_and_restores_it(self):
+        layout = dict(token=True, store=(1, 45), data=(50, 2))
+        token, recovery, other = (13 * 512, 31 * 512, 41 * 512)
+        content = bytearray(60 * 512)
+        content[token:token + 512] = bytes(range(256)) * 2
+        expected = bytearray(content)
+        expected[recovery:recovery + 512] = b"BOSMAN01".ljust(512, b"s")
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
+                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_0_MANIFEST", 30), \
+                unittest.mock.patch.object(runner.rpb.disk, "RECOVERY_1_MANIFEST", 40):
+            path = Path(folder) / "target.img"
+            one = unittest.mock.Mock(target=path)
+            def provision(given, plan, *, prefix):
+                self.assertIs(given, one)
+                self.assertIs(plan, layout)
+                self.assertEqual(prefix, "token-ready-")
+                self.assertEqual(path.read_bytes(), content)
+                changed = bytearray(expected)
+                changed[token:token + 512] = bytes(512)
+                path.write_bytes(changed)
+            path.write_bytes(content)
+            with unittest.mock.patch.object(runner, "first_starts", side_effect=provision) as start:
+                offset, backup = runner.prepare_token_fault(one, layout)
+                start.assert_called_once_with(one, layout, prefix="token-ready-")
+            quarantined = bytearray(expected)
+            quarantined[recovery] ^= 1
+            self.assertEqual(path.read_bytes(), quarantined)
+            self.assertEqual((offset, backup), (recovery, expected[recovery:recovery + 512]))
+            with path.open("r+b") as file:
+                file.seek(offset)
+                file.write(backup[:1])
+            self.assertEqual(path.read_bytes(), expected)
+            # A second recovery manifest is not part of this synthetic fault fixture.
+            changed = bytearray(expected)
+            changed[token:token + 512] = bytes(512)
+            changed[other] = 1
+            path.write_bytes(content)
+            with unittest.mock.patch.object(runner, "first_starts", side_effect=lambda *_, **__: path.write_bytes(changed)):
+                with self.assertRaisesRegex(ValueError, "another recovery"):
+                    runner.prepare_token_fault(one, layout)
+            self.assertEqual(path.read_bytes(), changed)
+            for empty in (True, False):
+                path.write_bytes(bytes(len(content)) if empty else content)
+                with unittest.mock.patch.object(runner, "first_starts") as start:
+                    with self.assertRaises(ValueError):
+                        runner.prepare_token_fault(one, layout)
+                    if empty:
+                        start.assert_not_called()
+                    else:
+                        start.assert_called_once()
+                self.assertEqual(path.read_bytes(), bytes(len(content)) if empty else content)
 
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):

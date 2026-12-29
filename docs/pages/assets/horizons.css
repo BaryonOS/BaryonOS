@@ -1,0 +1,28 @@
+#horizons section {
+  max-width: 46rem;
+  margin-inline: auto;
+  border-inline-start: 2px solid var(--hair);
+  padding: 1.5rem clamp(1rem, 3vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+#horizons h3 {
+  font-size: clamp(1.55rem, 3vw, 2.75rem);
+  line-height: 1.15;
+  margin-block: .75rem 1rem;
+  text-wrap: balance;
+}
+#horizons p + p { margin-block-start: 1rem; }
+#horizons .year { color: var(--act); font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (animation-timeline: view()) {
+    #horizons section {
+      animation: reading-line linear both;
+      animation-timeline: view();
+      animation-range: entry 20% exit 80%;
+    }
+    @keyframes reading-line {
+      0%, 100% { border-inline-start-color: var(--hair); }
+      30%, 70% { border-inline-start-color: var(--act); }
+    }
+  }
+}

@@ -40,6 +40,45 @@ pub fn gop_mode_rank(
     mode_rank(preferences, width, height)
 }
 
+/// Maximum number of firmware mode numbers considered during preparation.
+pub const MAX_GOP_MODES: u32 = u128::BITS;
+
+/// Query each mode once using [`gop_mode_rank`] and a supported profile.
+/// Try rank zero immediately. A false result means SetMode rejected the
+/// mode as unsupported. Errors abort selection, including device failures.
+pub fn activate_gop_mode<E>(
+    count: u32,
+    mut query: impl FnMut(u32) -> Result<Option<usize>, E>,
+    mut set: impl FnMut(u32) -> Result<bool, E>,
+) -> Result<Option<(usize, u32)>, E> {
+    if count > MAX_GOP_MODES {
+        return Ok(None);
+    }
+    // One bit per mode number. Keep firmware order within each fallback rank.
+    let mut pending = [0u128; PRODUCT_MODES.len()];
+    for number in 0..count {
+        if let Some(rank) = query(number)? {
+            if rank == 0 {
+                if set(number)? {
+                    return Ok(Some((rank, number)));
+                }
+            } else if let Some(mask) = pending.get_mut(rank) {
+                *mask |= 1u128 << number;
+            }
+        }
+    }
+    for (rank, mut mask) in pending.into_iter().enumerate() {
+        while mask != 0 {
+            let number = mask.trailing_zeros();
+            if set(number)? {
+                return Ok(Some((rank, number)));
+            }
+            mask &= mask - 1;
+        }
+    }
+    Ok(None)
+}
+
 /// SetMode must activate the queried resolution, even when the profile allows
 /// several sizes. The active stride is checked separately by FramebufferInfo.
 pub fn matches_selected_mode(
@@ -51,10 +90,43 @@ pub fn matches_selected_mode(
     preferences.get(rank) == Some(&(width, height))
 }
 
+/// Translate UEFI GOP formats to the two 32-bit framebuffer wire formats.
+/// PixelBitMask must specify all four bytes, including the reserved byte.
+/// Masks are in red, green, blue, reserved order and ignored for direct formats.
+pub fn gop_pixel_format(format: u32, masks: [u32; 4]) -> Option<u32> {
+    match (format, masks) {
+        (0 | 1, _) => Some(format),
+        (2, [0xff, 0xff00, 0xff0000, 0xff000000]) => Some(0),
+        (2, [0xff0000, 0xff00, 0xff, 0xff000000]) => Some(1),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::graphics::MAX_FRAMEBUFFER;
+
+    #[test]
+    fn only_wire_compatible_gop_layouts_are_accepted() {
+        let rgb = [0xff, 0xff00, 0xff0000, 0xff000000];
+        let bgr = [0xff0000, 0xff00, 0xff, 0xff000000];
+        for (format, masks) in [(0, rgb), (1, bgr)] {
+            assert_eq!(gop_pixel_format(format, [0; 4]), Some(format));
+            assert_eq!(gop_pixel_format(2, masks), Some(format));
+            for channel in 0..4 {
+                for bit in 0..32 {
+                    let mut invalid = masks;
+                    invalid[channel] ^= 1 << bit;
+                    assert_eq!(gop_pixel_format(2, invalid), None);
+                }
+            }
+        }
+        assert_eq!(gop_pixel_format(2, [0xff, 0xff00, 0xff0000, 0]), None);
+        assert_eq!(gop_pixel_format(2, [0xf800, 0x7e0, 0x1f, 0]), None);
+        assert_eq!(gop_pixel_format(3, rgb), None);
+        assert_eq!(gop_pixel_format(u32::MAX, bgr), None);
+    }
 
     #[test]
     fn active_resolution_must_match_the_selected_fallback() {

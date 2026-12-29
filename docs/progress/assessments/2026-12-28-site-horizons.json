@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "29219db57c5caf99747bc43a5b2b7e76953f2fc9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Direct the three horizon links to the research narrative and distinguish legal scope from design intent.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Five-language rendering, visitor tests and keyboard and touch navigation in browser emulation do not substantiate native implementation or legal conformity."
+}

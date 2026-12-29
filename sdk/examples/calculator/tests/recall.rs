@@ -364,3 +364,39 @@ fn clearing_history_needs_a_separate_choice_and_never_uses_a_stale_press() {
         assert!(!model.clearing_history());
     }
 }
+
+#[test]
+fn history_clear_requires_an_unmodified_confirmation_after_reverse_tab() {
+    use PhysicalKey::*;
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        ..Default::default()
+    };
+    for confirm in [Enter, KeypadEnter, Space] {
+        let mut model = Model::new();
+        calculate(&mut model, "2+3");
+        for press in [H, Tab, Enter] {
+            key(&mut model, press);
+        }
+        assert_eq!(model.history_focus(), Some(1));
+        model.keyboard(KeyboardEvent {
+            key: Tab,
+            action: KeyAction::Press,
+            modifiers: shift,
+        });
+        assert_eq!(model.history_focus(), Some(0));
+        for action in [KeyAction::Press, KeyAction::Repeat, KeyAction::Release] {
+            model.keyboard(KeyboardEvent {
+                key: confirm,
+                action,
+                modifiers: shift,
+            });
+            assert_eq!(model.recent_count(), 1, "{confirm:?} {action:?}");
+            assert!(model.clearing_history());
+            assert_eq!(model.history_focus(), Some(0));
+        }
+        key(&mut model, confirm);
+        assert!(model.history_focus().is_none());
+        assert_eq!(model.recent_count(), 0);
+    }
+}

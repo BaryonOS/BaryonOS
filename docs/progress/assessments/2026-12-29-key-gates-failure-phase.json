@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b25bc8464089fba2c1ee967e600439c09fe3e1a7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/keygates-stuck09-20261228",
+  "task": "Retain the fixed locked prerequisite in the first key-gates failure line",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The recurring RUN23 LOCKED report does not retain the internal wait phase. The existing diagnostic now appends a fixed WAIT label to the first terminal failure line. Rights, step transitions, PATIENCE, cleanup, acceptance and failure precedence remain unchanged. Eleven Python host tests pass, including five Rust tests compiled from the actual source. Supplying the old formatter read-only makes exactly the new retention test fail, with no production source mutation. The actual runner independently retains the complete suffixed failure and rejects it even before complete positive input. Host checks do not identify the native stall cause. The earlier source-bound native pass did not reproduce the failure. Current combined native execution, hosted CI and hardware are NOT RUN. The failed hosted artifact contains the report but lacks the internal UART timeline and exact key-gates ELF binding; no underlying repair or acceptance is claimed. Native evidence binding is being integrated separately into this same result."
+}
