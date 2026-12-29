@@ -4407,6 +4407,21 @@
    "text": "Tekstgrootte · 200%",
    "source": "1343b88a",
    "status": "machine-translated"
+  },
+  "space_used": {
+   "text": "Bezet",
+   "source": "ae7d8dfa",
+   "status": "machine-translated"
+  },
+  "space_free": {
+   "text": "Vrij",
+   "source": "f411a1fb",
+   "status": "machine-translated"
+  },
+  "quota_left": {
+   "text": "Quotum over",
+   "source": "2c338e96",
+   "status": "machine-translated"
   }
  }
 }

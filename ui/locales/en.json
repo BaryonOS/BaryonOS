@@ -3179,6 +3179,15 @@
   },
   "text_size_200": {
    "text": "Text size · 200%"
+  },
+  "space_used": {
+   "text": "Used"
+  },
+  "space_free": {
+   "text": "Free"
+  },
+  "quota_left": {
+   "text": "Quota left"
   }
  }
 }

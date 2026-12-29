@@ -175,6 +175,10 @@ fn fail(code: u64) -> ! {
     support::put(240, code);
     native::exit(1)
 }
+#[inline(never)]
+fn current_ticks() -> u64 {
+    native::monotonic_ticks().unwrap_or_else(|_| fail(96))
+}
 fn tick() {
     let next = support::word(8).checked_add(1).unwrap_or_else(|| fail(98));
     support::put(8, next);
@@ -222,7 +226,7 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
             }
             match message.payload() {
                 [STOP, bytes @ ..] => {
-                    let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
+                    let now = current_ticks();
                     let sent = if support::word(656) == 1 {
                         let at = app_stop::sent(bytes).unwrap_or_else(|| fail(94));
                         // An expired request must not shorten a storage read.
@@ -331,6 +335,7 @@ fn connect(
     let wait = StorageWait::new(config, abi);
     VolumeSession::new(wait, epoch, pid, 0, send, receive, POLL)
 }
+#[inline(never)]
 fn replace_volume(
     controller: &mut Controller<'_, StorageWait>,
     config: &Bootstrap,
@@ -531,6 +536,55 @@ fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp 
     app
 }
 
+#[inline(never)]
+fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -> bool {
+    let old = *config;
+    if resized {
+        if !app.release_presentation() {
+            return false;
+        }
+        config.surface_epoch += RESIZE_EPOCH;
+        config.input_epoch += RESIZE_EPOCH;
+    } else {
+        *config = reread(config, true);
+    }
+    let (mut surface, geometry) = match open_surface(config, abi, 19) {
+        Ok(opened) => opened,
+        // shortcut: without a surface the app keeps its work but draws no
+        // more until the display is replaced; ask init for a new one then.
+        Err(_) if resized => return false,
+        Err(code) => fail(code),
+    };
+    if WINDOW_PROBE && !resized && support::word(664) == 1 {
+        let stale = window_probe::stale(&[
+            old.input_send.handle(),
+            old.input_receive.handle(),
+            old.surface_send.handle(),
+            old.surface_receive.handle(),
+        ])
+        .unwrap_or_else(|e| fail(80 + e.code()));
+        let refused = window_probe::run(
+            &mut surface,
+            config.input_send,
+            config.input_receive,
+            config.compositor_pid,
+            config.input_epoch,
+            config.input_client,
+        )
+        .unwrap_or_else(|e| fail(80 + e.code()));
+        let count = support::word(672)
+            .checked_add(stale + refused)
+            .unwrap_or_else(|| fail(98));
+        support::put(672, count);
+    }
+    let input = open_input(config, geometry, 21);
+    let bound = app.rebind_presentation(input.with_window_look(), surface, geometry);
+    if bound.is_err() && !resized {
+        fail(22);
+    }
+    true
+}
+
 #[no_mangle]
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
@@ -673,49 +727,8 @@ pub extern "C" fn materiaal_main() -> ! {
             // epoch. A display that ends meanwhile is replaced through [7] and [8].
             let resized = message == RESIZE_CONTROL;
             if window_session && (resized && !paused || message == 8 && paused) {
-                let old = config;
-                if resized {
-                    if !app.release_presentation() {
-                        continue;
-                    }
-                    config.surface_epoch += RESIZE_EPOCH;
-                    config.input_epoch += RESIZE_EPOCH;
-                } else {
-                    config = reread(&config, true);
-                }
-                let (mut surface, geometry) = match open_surface(&config, abi, 19) {
-                    Ok(opened) => opened,
-                    // shortcut: without a surface the app keeps its work but draws no
-                    // more until the display is replaced; ask init for a new one then.
-                    Err(_) if resized => continue,
-                    Err(code) => fail(code),
-                };
-                if WINDOW_PROBE && !resized && support::word(664) == 1 {
-                    let stale = window_probe::stale(&[
-                        old.input_send.handle(),
-                        old.input_receive.handle(),
-                        old.surface_send.handle(),
-                        old.surface_receive.handle(),
-                    ])
-                    .unwrap_or_else(|e| fail(80 + e.code()));
-                    let refused = window_probe::run(
-                        &mut surface,
-                        config.input_send,
-                        config.input_receive,
-                        config.compositor_pid,
-                        config.input_epoch,
-                        config.input_client,
-                    )
-                    .unwrap_or_else(|e| fail(80 + e.code()));
-                    let count = support::word(672)
-                        .checked_add(stale + refused)
-                        .unwrap_or_else(|| fail(98));
-                    support::put(672, count);
-                }
-                let input = open_input(&config, geometry, 21);
-                let bound = app.rebind_presentation(input.with_window_look(), surface, geometry);
-                if bound.is_err() && !resized {
-                    fail(22);
+                if !rebind(app, &mut config, abi, resized) {
+                    continue;
                 }
                 paused = false;
                 send(
@@ -732,10 +745,7 @@ pub extern "C" fn materiaal_main() -> ! {
             } else if message == STOP {
                 // StorageWait may have taken this request long before dispatch.
                 if window_session
-                    && !app_stop::current(
-                        INIT_ASKED_AT.load(Relaxed),
-                        native::monotonic_ticks().unwrap_or_else(|_| fail(96)),
-                    )
+                    && !app_stop::current(INIT_ASKED_AT.load(Relaxed), current_ticks())
                 {
                     continue;
                 }
@@ -772,7 +782,7 @@ pub extern "C" fn materiaal_main() -> ! {
             native::exit(0);
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
-            let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
+            let now = current_ticks();
             let poll = idle::Poll::new(now, config.control_receive).unwrap_or_else(|| fail(96));
             poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
         } else {

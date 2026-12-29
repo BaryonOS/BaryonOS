@@ -10,6 +10,9 @@ pub const QUERY: usize = 64;
 pub(crate) const PROTECTED_SLOT: usize = COLLECTIONS + 2;
 pub(crate) const FILTER_SLOTS: usize = PROTECTED_SLOT + 1;
 
+// Both comparison names store a byte count within the volume name limit.
+const _: () = assert!(NAME <= u8::MAX as usize);
+
 pub struct Workspace {
     /// Confirmed Files base theme, retained while high contrast is active.
     pub(crate) light: bool,
@@ -21,6 +24,8 @@ pub struct Workspace {
     pub(crate) name_replay: Option<crate::undo::Direction>,
     pub(crate) collections: [CollectionInfo; COLLECTIONS],
     pub(crate) metadata: Option<Stat>,
+    pub(crate) space: Label,
+    pub(crate) allocation: Option<volume_core::client::Space>,
     /// Only the visible list row, keyed by its listed object and revision.
     pub(crate) file_detail: Option<(u64, u64, Label)>,
     pub(crate) detail_needs_refresh: bool,
@@ -37,11 +42,11 @@ pub struct Workspace {
     /// The revision on each side, then the place of the page in the comparison.
     pub(crate) comparison_sides: [Label; 3],
     /// The name the selected version would bring back, when the volume tells it.
-    pub(crate) history_name: Option<([u8; NAME], usize)>,
+    pub(crate) history_name: Option<([u8; NAME], u8)>,
     /// The version of another writer that the conflict screen shows.
     pub(crate) stored_revision: Option<u64>,
     /// The name of the draft there, which can differ from every stored one.
-    pub(crate) draft_name: Option<([u8; NAME], usize)>,
+    pub(crate) draft_name: Option<([u8; NAME], u8)>,
     /// The file changed after the comparison: Restore waits until the person
     /// chooses a version. Not derived from the notice, which others replace.
     pub(crate) choose_again: bool,
@@ -79,6 +84,8 @@ impl Workspace {
                 name: [0; NAME],
             }; COLLECTIONS],
             metadata: None,
+            space: Label::new(),
+            allocation: None,
             file_detail: None,
             detail_needs_refresh: false,
             filter: ListFilter::All,
@@ -172,6 +179,23 @@ impl Workspace {
     pub fn compared_names(&self) -> (&str, Option<&str>) {
         compared_names(&self.metadata, &self.draft_name, &self.history_name)
     }
+    pub(crate) fn clear_space(&mut self) {
+        self.allocation = None;
+        self.space = Label::new();
+    }
+
+    #[inline(never)]
+    pub(crate) fn localize_space(&mut self) {
+        self.space = Label::new();
+        if let Some(space) = self.allocation {
+            self.space.usage(
+                space.used_bytes,
+                space.capacity_bytes - space.used_bytes,
+                space.quota,
+            );
+        }
+    }
+
     pub(crate) fn set_deleted_count(&mut self, count: usize) {
         self.deleted_count = count;
         self.deleted_labels.fill(Label::new());
@@ -384,18 +408,19 @@ pub(crate) fn copy_name(
 }
 pub(crate) fn compared_names<'a>(
     stat: &'a Option<Stat>,
-    draft: &'a Option<([u8; NAME], usize)>,
-    name: &'a Option<([u8; NAME], usize)>,
+    draft: &'a Option<([u8; NAME], u8)>,
+    name: &'a Option<([u8; NAME], u8)>,
 ) -> (&'a str, Option<&'a str>) {
     let text = |name: &'a [u8], length: usize| {
         core::str::from_utf8(name.get(..length).unwrap_or_default()).unwrap_or("")
     };
     (
         match (draft, stat) {
-            (Some((name, length)), _) => text(name, *length),
+            (Some((name, length)), _) => text(name, usize::from(*length)),
             (None, Some(stat)) => text(&stat.name, stat.name_length),
             _ => "",
         },
-        name.as_ref().map(|(name, length)| text(name, *length)),
+        name.as_ref()
+            .map(|(name, length)| text(name, usize::from(*length))),
     )
 }

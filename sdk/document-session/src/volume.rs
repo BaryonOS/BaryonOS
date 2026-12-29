@@ -104,6 +104,7 @@ fn reads(operation: u16) -> bool {
             | wire::LIST
             | wire::COLLECTION_STAT
             | wire::DOMAIN_STAT
+            | wire::SPACE
             | wire::VERSION_STAT
             | wire::PROVENANCE_STAT
             | wire::SEARCH
@@ -419,9 +420,19 @@ impl<T: Transport> VolumeSession<T> {
         Ok(self.exchange(&h, name)?.0.revision)
     }
 
+    #[inline(never)]
+    // Share header-only requests within the native Files code budget.
+    fn query(
+        &mut self,
+        operation: u16,
+        object: u64,
+    ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
+        let h = self.header(operation, object)?;
+        self.exchange(&h, &[])
+    }
+
     pub fn stat(&mut self, object: u64) -> Result<Stat, Error> {
-        let h = self.header(wire::STAT, object)?;
-        let (reply, body) = self.exchange(&h, &[])?;
+        let (reply, body) = self.query(wire::STAT, object)?;
         let data = wire::data(&body, wire::STAT_LENGTH as usize);
         let mut name = [0; NAME];
         name.copy_from_slice(&data[..NAME]);
@@ -539,18 +550,6 @@ impl<T: Transport> VolumeSession<T> {
         })
     }
 
-    /// One "Recently deleted" entry for own `object`, or `None` when the slot
-    /// is present, never used or purged. Stamps first (S09-OWN-DOMAIN-READS
-    /// 2.2), then the name of the version its DELETE pushed (selector 1).
-    fn deleted_entry(&mut self, object: u64) -> Result<Option<Deleted>, Error> {
-        let revision = match self.stat(object) {
-            Ok(_) | Err(Error::NotFound { revision: 0, .. }) => return Ok(None),
-            Err(Error::NotFound { revision, .. }) => revision,
-            Err(error) => return Err(error),
-        };
-        self.deleted_at_revision(object, revision)
-    }
-
     fn deleted_at_revision(
         &mut self,
         object: u64,
@@ -605,14 +604,15 @@ impl<T: Transport> VolumeSession<T> {
     }
 
     fn domain_clock(&mut self, base: u64) -> Result<(u64, u64), Error> {
-        let h = self.header(wire::DOMAIN_STAT, base)?;
-        let (reply, _) = self.exchange(&h, &[]).map_err(stale_is_conflict)?;
+        let (reply, _) = self
+            .query(wire::DOMAIN_STAT, base)
+            .map_err(stale_is_conflict)?;
         Ok((reply.revision, reply.aux))
     }
 
     fn change_lost(&mut self) -> Result<bool, Error> {
-        let h = self.header(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
-        Ok(self.exchange(&h, &[])?.0.count != 0)
+        let (reply, _) = self.query(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
+        Ok(reply.count != 0)
     }
 
     fn read(&mut self, object: u64, revision: u64, out: &mut [u8]) -> Result<(), Error> {
@@ -1813,6 +1813,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
+    /// Committed personal storage, including previous versions. This reserves no space.
+    pub fn personal_space(&mut self) -> Result<client::Space, Error> {
+        self.available()?;
+        self.idle()?;
+        if self.session.domain != 0 {
+            return Err(Error::InvalidRequest);
+        }
+        let (reply, _) = self.session.query(wire::SPACE, 0)?;
+        client::Space::from_reply(&reply).map_err(Error::Service)
+    }
+
     /// The volume may show an older state than the last saved one (#1862).
     pub fn change_lost(&mut self) -> Result<bool, Error> {
         self.available()?;
@@ -1824,24 +1835,60 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// lists present, never-used or purged slots. All-or-nothing: `out` is
     /// unchanged on any error, and a concurrent change reports Conflict.
     pub fn deleted(&mut self, out: &mut [Deleted; PER_DOMAIN]) -> Result<usize, Error> {
+        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
+        let (count, _) = self.scan_slots(Some(&mut staged))?;
+        *out = staged;
+        Ok(count)
+    }
+
+    /// Find a personal slot without probing past the first gap. Creation
+    /// rechecks the revision and retained history before using it.
+    pub fn first_free_object(&mut self) -> Result<Option<u64>, Error> {
+        if self.session.domain != 0 {
+            return Err(Error::InvalidRequest);
+        }
+        Ok(self.scan_slots(None)?.1)
+    }
+
+    /// With a recovery buffer, collect every tombstone. Otherwise stop at
+    /// the first unused or purged slot. Neither result reserves the slot.
+    #[inline(never)]
+    fn scan_slots(
+        &mut self,
+        mut recovery: Option<&mut [Deleted; PER_DOMAIN]>,
+    ) -> Result<(usize, Option<u64>), Error> {
         self.available()?;
         self.idle()?;
-        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
         let mut count = 0;
+        let mut free = None;
         let base = (self.session.domain * PER_DOMAIN) as u64;
         let before = self.session.domain_clock(base)?;
         for object in base..base + PER_DOMAIN as u64 {
-            if let Some(entry) = self.session.deleted_entry(object)? {
-                staged[count] = entry;
-                count += 1;
+            let deleted = match self.session.stat(object) {
+                Ok(_) => continue,
+                Err(Error::NotFound { revision: 0, .. }) => None,
+                Err(Error::NotFound { revision, .. }) => {
+                    self.session.deleted_at_revision(object, revision)?
+                }
+                Err(error) => return Err(error),
+            };
+            match (recovery.as_mut(), deleted) {
+                (Some(rows), Some(entry)) => {
+                    rows[count] = entry;
+                    count += 1;
+                }
+                (None, None) => {
+                    free = Some(object);
+                    break;
+                }
+                _ => {}
             }
         }
         // A delete or purge can change even a slot omitted from the result.
         if self.session.domain_clock(base)? != before {
             return Err(Error::Conflict);
         }
-        *out = staged;
-        Ok(count)
+        Ok((count, free))
     }
 
     // RESTORE and PURGE also operate on live documents. Require a tombstone first.
