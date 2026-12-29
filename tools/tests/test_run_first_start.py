@@ -1,4 +1,6 @@
-"""Exact recovery writes in the first-registration harness; synthetic bytes, no signatures."""
+"""First-registration scheduling and exact recovery writes with synthetic inputs."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 import hashlib
 import json
@@ -6,11 +8,54 @@ import shutil
 import struct
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_first_start as runner
+
+
+class CaseScheduling(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name)
+        self.enterContext(redirect_stdout(StringIO()))
+        self.enterContext(redirect_stderr(StringIO()))
+        (self.out / "build.json").write_text('{"source_sha256":"frozen"}', encoding="utf-8")
+        for obj, name, value in ((runner, "OUT", self.out), (runner.rpb, "ROOT", self.out),
+                                 (runner, "source_hash", Mock(return_value="frozen")),
+                                 (runner, "environment", Mock(return_value={"PATH": ""})),
+                                 (runner, "firmware", Mock(return_value=(None, self.out / "build.json"))),
+                                 (runner.shutil, "which", Mock(return_value="qemu")),
+                                 (runner, "Computer", lambda name, env, qemu, template, report: report)):
+            self.enterContext(patch.object(obj, name, value))
+
+    def test_independent_cases_overlap_and_one_failure_still_fails_the_batch(self):
+        together = threading.Barrier(2, timeout=5)
+
+        def run(name, report):
+            self.assertEqual(report["case"], name)
+            together.wait()
+            if name == "new":
+                raise ValueError("unexpected marker")
+
+        with patch.object(runner, "run", run), patch.object(sys, "argv", ["test", "--case", "new", "--case", "lost"]):
+            self.assertEqual(runner.main(), 1)
+        failed = json.loads((self.out / "new.json").read_text())
+        self.assertFalse(failed["passed"])
+        self.assertIn("unexpected marker", str(failed["error"]))
+        self.assertTrue(json.loads((self.out / "lost.json").read_text())["passed"])
+
+    def test_repeated_case_cannot_share_or_clear_state(self):
+        state = self.out / "state"
+        state.mkdir()
+        with patch.object(runner, "run"), patch.object(sys, "argv", ["test", "--case", "new", "--case", "new"]):
+            with self.assertRaises(SystemExit) as stopped:
+                runner.main()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertTrue(state.is_dir())
 
 
 class RecoveryWrites(unittest.TestCase):
