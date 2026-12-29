@@ -583,11 +583,12 @@ def apps_ready(serial: bytes) -> bool:
 
 def storage_start_pending(serial: bytes) -> bool:
     """Closed, consistent startup snapshots; storage never became usable or off."""
-    if not apps_ready(serial):
+    serial = normalise_serial(serial)
+    if b"\x00" in serial or not serial.endswith(b"\n") or not apps_ready(serial):
         return False
-    current, snapshots, started = None, [], False
+    current, snapshots, started, previous_mask = None, [], False, 0
     fields = {"INIT_PID", "INITMASK", "INIT_STARTED", "STORAGE_STATE", "GENERATION", "RECOVERIES", "REBIND_ACKS"}
-    for line in normalise_serial(serial).split(b"\n")[:-1]:
+    for line in serial.split(b"\n")[:-1]:
         if line == b"WINDOW:INIT:SNAPSHOT:BEGIN":
             if current is not None:
                 return False
@@ -601,20 +602,30 @@ def storage_start_pending(serial: bytes) -> bool:
                 return False
             if started and not current["INIT_STARTED"]:
                 return False
+            mask = current["INITMASK"]
+            if mask > 255 or mask & previous_mask != previous_mask:
+                return False
+            previous_mask = mask
             if current["INIT_STARTED"]:
-                if current["STORAGE_STATE"] != 1 or current["INITMASK"] != 255:
+                # INIT queues GO after the three group roles (bits 5..7),
+                # before the five apps acknowledge. Only the latest full mask
+                # permits input; intermediate app acknowledgements are progress.
+                if current["STORAGE_STATE"] != 1 or mask & 224 != 224:
                     return False
                 started = True
             snapshots.append(current)
             current = None
         else:
             match = re.fullmatch(rb"WINDOW:([A-Z_]+):(\d{20})", line)
-            if match and match[1].decode() in fields:
+            if any(line.startswith(b"WINDOW:" + key.encode() + b":") for key in fields):
+                if match is None:
+                    return False
                 key, value = match[1].decode(), int(match[2])
                 if current is None or key in current or value >= 1 << 64:
                     return False
                 current[key] = value
-    return current is None and bool(snapshots) and snapshots[-1]["INIT_STARTED"] == snapshots[-1]["STORAGE_STATE"] == 1
+    return (current is None and bool(snapshots) and snapshots[-1]["INITMASK"] == 255
+            and snapshots[-1]["INIT_STARTED"] == snapshots[-1]["STORAGE_STATE"] == 1)
 
 
 def recovery_ui(serial: bytes) -> tuple[int, int] | None:
