@@ -2045,17 +2045,10 @@ impl<'a> Frame<'a> {
             | Screen::ConfirmPurge
             | Screen::Conflict => {
                 let workspace = self.view.workspace;
-                let heading = match self.view.screen {
-                    Screen::Rename => Some((rename_heading(&self.view), None)),
-                    Screen::History => Some((ui.editor_versions, Some(ui.editor_restore_help))),
-                    Screen::Conflict => Some((ui.conflict_title, Some(ui.conflict_help))),
-                    Screen::Filter => Some((ui.projects, Some(ui.browse))),
-                    Screen::ConfirmPurge => {
-                        Some((ui.fs_purge_title, Some(workspace.purge_target().1)))
-                    }
-                    _ => None,
-                };
-                if let Some((title, warning)) = heading {
+                if let Some((title, explanation)) = workspace_heading(&self.view)
+                    .filter(|_| !matches!(self.view.screen, Screen::Organize | Screen::Deleted))
+                {
+                    let warning = (self.view.screen != Screen::Rename).then_some(explanation);
                     out.push(
                         &(SemanticId::Heading, Role::Heading, None),
                         title,
@@ -3260,22 +3253,8 @@ impl Paint<'_> {
         );
         let panel = l.workspace_panel;
         self.surface(panel, palette.surface, 12);
-        let (heading, explanation) = match view.screen {
-            Screen::Rename => (rename_heading(view), ui.editor_rename_help),
-            Screen::Organize => (ui.save_project, ui.pick_project),
-            Screen::History => (ui.editor_versions, ui.editor_restore_help),
-            Screen::Conflict => (ui.conflict_title, ui.conflict_help),
-            Screen::Filter => (ui.projects, ui.browse),
-            Screen::Deleted => (
-                ui.fs_recent,
-                if view.editable {
-                    ui.fs_deleted_help
-                } else {
-                    ui.fs_readonly_device
-                },
-            ),
-            Screen::ConfirmPurge => (ui.fs_purge_title, view.workspace.purge_target().1),
-            _ => return,
+        let Some((heading, explanation)) = workspace_heading(view) else {
+            return;
         };
         let compact = view.viewport.logical_height() < 360;
         let heading_width = if matches!(view.screen, Screen::History | Screen::Conflict) {
@@ -4938,6 +4917,27 @@ pub(crate) fn readable(name: Option<&[u8]>) -> &str {
     name.and_then(|name| core::str::from_utf8(name).ok())
         .unwrap_or(UI.fs_unreadable_name)
 }
+fn workspace_heading(view: &View<'_>) -> Option<(&'static str, &'static str)> {
+    let ui: &'static Labels = &UI;
+    Some(match view.screen {
+        Screen::Rename => (rename_heading(view), ui.editor_rename_help),
+        Screen::Organize => (ui.save_project, ui.pick_project),
+        Screen::History => (ui.editor_versions, ui.editor_restore_help),
+        Screen::Conflict => (ui.conflict_title, ui.conflict_help),
+        Screen::Filter => (ui.projects, ui.browse),
+        Screen::Deleted => (
+            ui.fs_recent,
+            if view.editable {
+                ui.fs_deleted_help
+            } else {
+                ui.fs_readonly_device
+            },
+        ),
+        Screen::ConfirmPurge => (ui.fs_purge_title, view.workspace.purge_target().1),
+        _ => return None,
+    })
+}
+
 fn rename_heading(view: &View<'_>) -> &'static str {
     if view.workspace.name_replay.is_some() {
         UI.editor_name_taken
