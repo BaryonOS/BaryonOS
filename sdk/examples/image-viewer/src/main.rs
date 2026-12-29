@@ -160,7 +160,7 @@ pub extern "C" fn viewer_main() -> ! {
         geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     if window_session {
-        input = input.with_window_look();
+        input = input.with_window_look_focus();
     }
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     #[cfg(feature = "test-picture")]
@@ -216,7 +216,7 @@ pub extern "C" fn viewer_main() -> ! {
                         let _ = replacement_surface.close();
                         fail(66)
                     }
-                    input = replacement_input.with_window_look();
+                    input = replacement_input.with_window_look_focus();
                     surface = replacement_surface;
                     config = next;
                     wait = bootstrap::RecoveryWait::default();
@@ -237,12 +237,15 @@ pub extern "C" fn viewer_main() -> ! {
             if paused || lost {
                 break;
             }
-            let offer = match input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    if let Some(focused) = focus {
+                        viewer.visual_focus(focused).unwrap_or_else(|_| fail(31));
+                    }
                     input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => offer,
+                Ok((Peek::Offer(offer), _)) => offer,
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
                     | nieuw_os_input_client::Error::Closed,

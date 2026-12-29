@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "07fdf1950689393cf0fd5bbdb28416cf16f3939f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-signed-checkout-29",
+  "task": "Bound slow Git transfers during the four signed update and Secure Boot job checkouts.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Transfer handling leaves the native tests, evidence and acceptance criteria unchanged."
+}

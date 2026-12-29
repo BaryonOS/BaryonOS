@@ -450,7 +450,7 @@ impl World {
         let endpoint = |index: u64| input + (index + 1) * 64;
         let kind = entry[3] >> 10 & 63;
         if kind == 9 {
-            let slot_type = entry[3] >> 16 & 31;
+            let slot_type = entry[3] >> 16; // Reserved bits must stay zero.
             assert!(!strict || slot_type == 5, "slot type of the USB 2 ports");
             let limit = self.registers[(OPERATIONAL + 0x38) / 4] as usize;
             let Some(free) = (1..=limit).find(|slot| self.slots[*slot].is_none()) else {
@@ -1041,6 +1041,43 @@ fn append_usb2(world: &mut World, first: u8, count: u8) {
     registers.copy_within(USB2..USB2 + 4, USB2 + 8);
     registers[USB2] |= 8 << 8;
     registers[USB2 + 8 + 2] = u32::from(count) << 8 | u32::from(first);
+}
+
+fn high_speed_only_model(device: Usb) -> Model {
+    let model = Model::new();
+    model.set(|w| {
+        append_usb2(w, 4, 1);
+        w.registers[USB2 + 2] = 1 << 17 | 1 << 8 | 3;
+        w.plug(3, device);
+    });
+    model
+}
+
+#[test]
+fn high_speed_only_rejects_direct_low_and_full_speed() {
+    for device in [keyboard(), receiver()] {
+        let mut run = Run::new(high_speed_only_model(device));
+        let events = run.events(1200);
+        assert!(
+            matches!(events[..], [Event::Refused { port: 3, .. }]),
+            "{events:?}"
+        );
+        run.model
+            .set(|w| assert!(w.slots.iter().all(Option::is_none)));
+    }
+}
+
+#[test]
+fn high_speed_only_allows_slower_hub_children_and_other_root_ports() {
+    let model = high_speed_only_model(hub(3));
+    model.set(|w| {
+        w.plug(behind(3, 1), keyboard());
+        w.plug(behind(3, 2), receiver());
+        w.plug(4, keyboard());
+    });
+    let events = Run::new(model).events(3000);
+    assert_eq!(ready(&events), 3, "{events:?}");
+    assert_eq!(events.len(), 3);
 }
 
 fn usb2_with_speed(world: &mut World, count: u32) {

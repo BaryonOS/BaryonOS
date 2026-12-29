@@ -115,11 +115,23 @@ jobs:
           set -euo pipefail
           python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature session-xhci-hid
           # Each line is the report name and the options of one run of the same image.
+          report="$NOS_BUILD_DIR/window-session-report.json"
           while read -r name options; do
+            if [[ -e "$report" || -L "$report" ]]; then
+              echo "::error::Unexpected report before $name"
+              exit 1
+            fi
+            status=0
             python3 -B tools/tokenguard.py run -- python3 -B tools/run_window_session.py --smoke-only --xhci-session $options --timeout 180 \
-              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin < /dev/null
-            # Every run writes the same file name.
-            mv "$NOS_BUILD_DIR/window-session-report.json" "$NOS_BUILD_DIR/session-$name-report.json"
+              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin < /dev/null || status=$?
+            # Keep the failing run's report for the evidence step before stopping.
+            if [[ -f "$report" && ! -L "$report" ]]; then
+              mv -- "$report" "$NOS_BUILD_DIR/session-$name-report.json"
+            elif (( status == 0 )); then
+              echo "::error::Missing report for $name"
+              exit 1
+            fi
+            if (( status != 0 )); then exit "$status"; fi
           done <<'RUNS'
           no-usb
           usb-only --av
