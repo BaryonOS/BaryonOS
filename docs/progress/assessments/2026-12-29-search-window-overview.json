@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "fb69eb2b159cf10c1ab6beffd6756d87be132ced",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/find-native-notifications",
+  "task": "Open the window overview through Search while preserving the previous desktop",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU at 200% text size on source 1524e6e49905, English and Dutch queries produced the same work area as Super+Tab with windows shown and hidden. Escape restored the previous view and the disk remained unchanged. Host checks covered pointer activation and refusal under lock or notifications. Installed-image and human acceptance remain open."
+}
