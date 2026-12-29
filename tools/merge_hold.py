@@ -162,8 +162,12 @@ DECISION_RESERVE_SECONDS = 3 * POLL_SECONDS
 # shortcut: the pr-<N>-<sha> suffix is observed GitHub practice, not documented;
 # an unexpected ref fails closed and stalls the queue instead of merging.
 QUEUE_REF = re.compile(r"refs/heads/gh-readonly-queue/main/pr-([1-9][0-9]*)-[0-9a-f]{40}")
-QUEUE_QUERY = """query($owner: String!, $name: String!) {
+QUEUE_QUERY = """query($owner: String!, $name: String!, $number: Int!, $review: Boolean!) {
   repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) @include(if: $review) {
+      number headRefOid
+      reviewThreads(last: 100) { nodes { isResolved } }
+    }
     mergeQueue(branch: "main") {
       entries(first: 100) {
         pageInfo { hasNextPage }
@@ -172,7 +176,6 @@ QUEUE_QUERY = """query($owner: String!, $name: String!) {
           headCommit { oid }
           pullRequest {
             number state baseRefName headRefOid
-            reviewThreads(last: 100) { nodes { isResolved } }
           }
         }
       }
@@ -309,17 +312,18 @@ def commit_oid(node):
     return (node.get("headCommit") or {}).get("oid")
 
 
-def queue_nodes(token, repo):
+def queue_nodes(token, repo, number, *, review=False):
     """Read every entry of the main merge queue live; raise on any doubt."""
     owner, name = repo.split("/")
-    answer = call(token, API + "/graphql",
-                  {"query": QUEUE_QUERY, "variables": {"owner": owner, "name": name}})
+    variables = {"owner": owner, "name": name, "number": number, "review": review}
+    answer = call(token, API + "/graphql", {"query": QUEUE_QUERY, "variables": variables})
     if answer.get("errors"):
         raise ValueError(f"GraphQL errors: {answer['errors']}")
-    entries = answer["data"]["repository"]["mergeQueue"]["entries"]
+    repository = answer["data"]["repository"]
+    entries = repository["mergeQueue"]["entries"]
     if entries["pageInfo"]["hasNextPage"]:
         raise ValueError("merge queue has more entries than one page")
-    return entries["nodes"]
+    return entries["nodes"], repository["pullRequest"] if review else None
 
 
 class LeftQueue(ValueError):
@@ -367,7 +371,7 @@ def own_position(nodes, head_sha, number):
     return own[0], position
 
 
-def group_members(token, repo, head_ref, head_sha):
+def group_members(token, repo, head_ref, head_sha, *, review=False):
     """Return the open queue entries whose changes the group commit contains.
 
     An entry ahead whose pull request has already MERGED into main is skipped:
@@ -378,10 +382,13 @@ def group_members(token, repo, head_ref, head_sha):
     match = QUEUE_REF.fullmatch(head_ref)
     if not match or not SHA.fullmatch(head_sha):
         raise ValueError(f"unexpected merge group ref {head_ref!r} or SHA {head_sha!r}")
-    nodes = queue_nodes(token, repo)
-    own, position = own_position(nodes, head_sha, int(match.group(1)))
-    if (own.get("pullRequest") or {}).get("number") != int(match.group(1)):
+    number = int(match.group(1))
+    nodes, reviewed = queue_nodes(token, repo, number, review=review)
+    own, position = own_position(nodes, head_sha, number)
+    if (own.get("pullRequest") or {}).get("number") != number:
         raise ValueError(f"no single queue entry matches {head_ref} at {head_sha}")
+    if review and (reviewed["number"] != number or reviewed["headRefOid"] != own["pullRequest"]["headRefOid"]):
+        raise ValueError("review does not match the queue entry")
     members = []
     for node in nodes:
         if node["position"] > position:
@@ -398,7 +405,7 @@ def group_members(token, repo, head_ref, head_sha):
         if not SHA.fullmatch(commit_oid(node) or ""):
             raise ValueError(f"queue entry for #{pull['number']} has no commit")
         members.append(node)
-    return members
+    return members, reviewed
 
 
 def tree(token, repo, sha):
@@ -487,7 +494,7 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
             if blocking:
                 end_on_failed_gate(token, repo, sha, plan, queue_branch, blocking, {}, judged)
         return pending
-    nodes = queue_nodes(token, repo)
+    nodes, _ = queue_nodes(token, repo, number)
     _, position = own_position(nodes, sha, number)
     if plan.get("policy_mode") != "shadow":
         newest = newest_gate_runs(token, repo, None, sha, plan, queue_branch)
@@ -1243,7 +1250,7 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
             and merged["base"]["ref"] == "main" and merged["base"]["repo"]["full_name"] == repo
             and merged["head"]["sha"] == pull["headRefOid"] and merged["merge_commit_sha"] == commit_oid(node)):
         return False
-    current = group_members(token, repo, head_ref, head_sha)
+    current, _ = group_members(token, repo, head_ref, head_sha)
 
     def identities(entries):
         # Positions can shift after a merge. Their order, not the API list order, decides.
@@ -1251,8 +1258,7 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
         if (any(type(pos) is not int or pos < 1 for pos in positions)
                 or len(set(positions)) != len(positions)):
             raise ValueError("ambiguous queue positions during landing")
-        # A review remark made between the two reads does not change which entry it is.
-        return [({key: value for key, value in m["pullRequest"].items() if key != "reviewThreads"}, commit_oid(m))
+        return [(m["pullRequest"], commit_oid(m))
                 for m in sorted(entries, key=lambda m: m["position"])]
 
     return identities(current) == identities(members)[1:]
@@ -1475,7 +1481,7 @@ def merge_group_hold(token, repo):
     _, report, tail = gate_lines(plan, passed_gates, pending, failed)
     enforce, clean = plan.get("policy_mode") != "shadow", not failed and not pending
     ok = clean or not enforce
-    members = group_members(token, repo, head_ref, head_sha)
+    members, reviewed = group_members(token, repo, head_ref, head_sha, review=True)
     # The rule's answer for this base; the scan job may have used a newer base and prints its own reason.
     lines = [f"Rule at base {trusted[:9]}, the job Analyze (rust) shows what it did: "
              f"{rust_scan(plan, trusted, head_sha)[1]}"]
@@ -1486,10 +1492,14 @@ def merge_group_hold(token, repo):
         # GitHub's own rule on conversations is applied when a pull request enters the queue, not later.
         # Only this group's own pull request: one ahead was judged by its own merge-hold and lands anyway.
         # shortcut: the newest 100 conversations; read more pages when a pull request ever has more.
-        waiting = sum(not thread["isResolved"] for thread in pull["reviewThreads"]["nodes"])
-        if passed and waiting and entry_commit == head_sha:
-            passed, message = False, (f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
-                                      "then queue this pull request again.")
+        if entry_commit == head_sha:
+            threads = reviewed["reviewThreads"]["nodes"]
+            if not isinstance(threads, list):
+                raise ValueError("invalid review thread listing")
+            waiting = sum(thread["isResolved"] is not True for thread in threads)
+            if passed and waiting:
+                passed, message = False, (f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
+                                          "then queue this pull request again.")
         # A released hold covers only the tree it ran on, so this PR's own queue
         # entry (the commit main becomes when it merges) must land that tree. An
         # unheld member may land another tree only when the enforced queue-commit

@@ -319,9 +319,10 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CodeRabbit` check only means that the review task has finished.
 
 GitHub applies the rule on review conversations when a pull request enters
-the merge queue, not afterwards. `merge-hold` therefore reads the
-conversations of the pull request of a merge group again, after all other
-gates have finished, and fails when one is open. The review bot needs about
+the merge queue. Queue polling reads entry identities only. At the final
+decision, `merge-hold` reads the group's own conversations in the same query
+as the queue. An open conversation, a missing response or a different PR
+number or head SHA blocks the group. The review bot needs about
 five minutes after a pull request is marked ready: wait for its check, answer
 and resolve its remarks, and only then queue. A check that ends without a
 review because the bot's limit was reached counts as finished. Graphify's check

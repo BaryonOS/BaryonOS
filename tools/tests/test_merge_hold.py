@@ -192,7 +192,7 @@ class MergeGroupTests(TestCase):
                   env=None, answer=None, checks=None, ahead=None, on_sleep=None,
                   commits=None, gate_runs=None, group_runs=None, group_jobs=None, plan=None, ancestor=0,
                   rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE, landed=None, remaining=None,
-                  moved=None):
+                  moved=None, review_override=None):
         """checks answer polls of the group commit, commits[sha] those of sha, ahead the rest.
 
         Run listings are keyed by the URL's event and head_sha and returned verbatim, as
@@ -251,6 +251,8 @@ class MergeGroupTests(TestCase):
                 return [{"name": name} for name in labels.get(number, [])]
             return comments.get(number, [])
 
+        self.reviews = []
+
         def call(token, url, payload=None):
             calls.append(url)
             if "/check-runs?" in url:
@@ -289,10 +291,19 @@ class MergeGroupTests(TestCase):
                 return landed
             if url.endswith("/graphql"):
                 current = remaining if any(c.endswith("/pulls/7") for c in calls) else nodes
-                self.assertEqual(payload["variables"], {"owner": "o", "name": "r"})
-                return answer if answer is not None else {"data": {"repository": {
-                    "mergeQueue": {"entries": {"pageInfo": {"hasNextPage": False},
-                                               "nodes": current}}}}}
+                variables = payload["variables"]
+                self.assertEqual((variables["owner"], variables["name"]), ("o", "r"))
+                if answer is not None:
+                    return answer
+                pulls = [node.get("pullRequest") or {} for node in current]
+                listing = [dict(node, pullRequest={k: v for k, v in pull.items() if k != "reviewThreads"})
+                           for node, pull in zip(current, pulls)]
+                data = {"mergeQueue": {"entries": {"pageInfo": {"hasNextPage": False}, "nodes": listing}}}
+                if variables["review"]:
+                    self.reviews.append(variables["number"])
+                    reviewed = next((p for p in pulls if p.get("number") == variables["number"]), None)
+                    data["pullRequest"] = {**reviewed, **review_override} if review_override else reviewed
+                return {"data": {"repository": data}}
             sha = url.rsplit("/", 1)[1]
             return {"tree": {"sha": trees.get(sha, "1" * 40)}}
 
@@ -316,6 +327,21 @@ class MergeGroupTests(TestCase):
 
     QUEUE = [entry(1, 7, "e" * 40, HEAD), entry(2, 8, GROUP, OTHER),
              entry(3, 9, "f" * 40, "9" * 40)]
+
+    def test_queue_polling_leaves_reviews_to_one_final_read_of_own_pull(self):
+        code, out, calls = self.run_group(self.QUEUE, ahead=[runs("completed", "completed", "queued"), DONE])
+        self.assertEqual(code, 0, out)
+        self.assertIn("sleep", calls)
+        self.assertEqual(self.reviews, [8])
+
+    def test_review_must_match_the_queue_entry_and_be_readable(self):
+        for changed in ({"number": 7}, {"headRefOid": HEAD}, {"reviewThreads": None},
+                        {"reviewThreads": {"nodes": {}}}, {"reviewThreads": {"nodes": ""}},
+                        {"reviewThreads": {"nodes": [{"isResolved": "false"}]}}):
+            with self.subTest(changed=changed):
+                code, out, _ = self.run_group(self.QUEUE, review_override=changed)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(self.reviews, [8])
 
     def test_a_conversation_opened_after_queueing_blocks_only_its_own_group(self):
         for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 0)):
