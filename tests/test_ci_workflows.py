@@ -934,6 +934,41 @@ tar() { echo extracted; exit 99; }
         self.assertLess(commands.index("cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml"),
                         commands.index("--kernel-feature \"test-h03-audio-"))
 
+    def test_hid_report_tracks_the_current_run_on_failure(self):
+        steps = self.workflows[".github/workflows/native-hid-input.yml"]["jobs"]["native-hid-input"]["steps"]
+        script, = (step["run"] for step in steps if "--xhci-session" in step.get("run", ""))
+        stub = """
+        python3() {
+          [[ "$*" == *tools/build.py* ]] && return 0
+          echo "$name" >> calls
+          if [[ "$name" != usb-only || "$MODE" == report ]]; then
+            echo "$name" > window-session-report.json
+          fi
+          if [[ "$name" == usb-only && "$MODE" != missing ]]; then return 42; fi
+        }
+        """
+        for mode, status in (("report", 42), ("no-report", 42), ("missing", 1), ("stale", 1)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                if mode == "stale":
+                    (root / "window-session-report.json").write_text("stale")
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
+                    env={"PATH": os.defpath, "NOS_BUILD_DIR": tmp, "MODE": mode},
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                if mode == "stale":
+                    self.assertFalse((root / "calls").exists())
+                    continue
+                self.assertEqual((root / "calls").read_text().splitlines(), ["no-usb", "usb-only"])
+                self.assertEqual((root / "session-no-usb-report.json").read_text().strip(), "no-usb")
+                failed = root / "session-usb-only-report.json"
+                if mode == "report":
+                    self.assertEqual(failed.read_text().strip(), "usb-only")
+                else:
+                    self.assertFalse(failed.exists())
+
     def test_native_audio_reports_are_required_individually(self):
         """#1853: the absent-device case shares the PCM build but has its own report."""
         steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
@@ -4174,7 +4209,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/"):
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4186,9 +4221,12 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 calls = (Path(tmp) / "calls").read_text().splitlines()
                 self.assertTrue(any("materiaal/" in line for line in calls))
                 self.assertTrue(any("window-session/" in line for line in calls))
+                self.assertTrue(any("--features assist-link" in line for line in calls))
+                self.assertTrue(any("window-session/" in line and "--features" not in line for line in calls))
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
-                    self.assertEqual(line.split()[0], "target-apps" if app else "target")
+                    target = "target-apps" if app else "target"
+                    self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
