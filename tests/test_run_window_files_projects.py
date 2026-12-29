@@ -84,6 +84,24 @@ class DesktopCleanupTests(unittest.TestCase):
 
 
 class WaitTests(unittest.TestCase):
+    def test_clock_uses_the_confirmed_hour_and_waits_for_the_restored_zone(self):
+        first, second = mock.MagicMock(), mock.MagicMock()
+        for desktop in (first, second):
+            desktop.__enter__.return_value = desktop
+            desktop.until.side_effect = lambda name, check: next(
+                value for _ in range(10) if (value := check()))
+        # A partial repaint and a single wrong sample must not become the reference.
+        first.frame.side_effect = ["utc", "partial", "utc", "local", "local", "late"]
+        second.frame.side_effect = ["local", "local", "local", "utc", "utc"]
+        first.serial.return_value = iter([2, 3, 4, 5, 4, 5, 5, 5, 5, 5])
+        second.serial.return_value = iter([0, 5, 5, 1, 1])
+        with mock.patch.object(files, "ZONE") as zones, mock.patch.object(
+                files, "fingerprint", side_effect=lambda frame, box: frame):
+            zones.findall.side_effect = lambda values: [next(values) << 9]
+            files.time_zone(mock.Mock(side_effect=[first, second]), b"")
+        self.assertEqual(first.frame.call_count, 5)
+        self.assertEqual(second.frame.call_count, 5)
+
     def test_expired_wait_identifies_the_pending_step_without_claiming_it(self):
         desktop = object.__new__(files.Desktop)
         desktop.steps, desktop.remaining_s, desktop.deadline = ["opened"], [50.0], 240.0

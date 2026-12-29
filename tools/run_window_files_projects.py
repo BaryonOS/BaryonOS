@@ -630,6 +630,23 @@ def time_zone(start, image: bytes) -> None:
         """The zone in the last record that the service stored and the desktop shows."""
         return int(ZONE.findall(files.serial())[-1]) >> 9 & 31
 
+    def confirmed_hour(files, step, number, matches):
+        # The clock can still be repainting after the settings record changes.
+        previous = None
+
+        def observe():
+            nonlocal previous
+            current = hours(files)
+            if zone(files) != number or not matches(current):
+                previous = None
+                return None
+            if previous == current:
+                return current
+            previous = current
+            return None
+
+        return files.until(step, observe)
+
     # Far from a new hour, and in summer: Athens is three hours ahead.
     clock = ("-rtc", "base=2026-07-01T09:30:00")
     with start("time zone", image, *clock) as files:
@@ -648,14 +665,13 @@ def time_zone(start, image: bytes) -> None:
             files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
         files.settle()
-        files.until("the hour of Athens", lambda: hours(files) != universal)
-        athens = hours(files)
+        athens = confirmed_hour(files, "the hour of Athens", 5, lambda hour: hour != universal)
         changed = files.stop()
     with start("next start in the zone", changed, *clock) as files:
         files.ready(1)
-        files.until("the hour of Athens again", lambda: hours(files) == athens)
+        confirmed_hour(files, "the hour of Athens again", 5, lambda hour: hour == athens)
         files.keys(*run_settings.ZONE_KEYS, "esc")  # goes round to universal time
-        files.until("universal time", lambda: hours(files) == universal)
+        confirmed_hour(files, "universal time", 1, lambda hour: hour == universal)
         files.stop()
 
 
