@@ -182,73 +182,84 @@ fn every_text_is_whole_and_readable() {
         // Language selection is process-wide. Check rounding under each stable
         // language before drawing the rest of the window in that language.
         rounding_stays_visible_when_selection_and_copy_replace_the_status(tag);
-        // The width decides whether a word fits: the narrowest in all three layouts.
-        for (width, height) in &SIZES[..if tag == "en" { 7 } else { 3 }] {
-            for (display, percent) in SCALES {
-                // Letters and room grow together, so between the steps only the rounding
-                // differs: every language at one step, English and German at all.
-                let one = percent == 100 || (display, percent) == (1, 150);
-                if !one && !["en", "de"].contains(&tag) {
+        // Adjacent states often have similar cost. Join both lanes before changing the language.
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| check_states(tag, &states, 0));
+            wrong.extend(check_states(tag, &states, 1));
+            wrong.extend(worker.join().unwrap());
+        });
+    });
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
+}
+
+fn check_states(tag: &str, states: &[(String, Model)], first: usize) -> BTreeSet<String> {
+    let mut wrong = BTreeSet::new();
+    // The width decides whether a word fits: the narrowest in all three layouts.
+    for (width, height) in &SIZES[..if tag == "en" { 7 } else { 3 }] {
+        for (display, percent) in SCALES {
+            // Letters and room grow together, so between the steps only the rounding
+            // differs: every language at one step, English and German at all.
+            let one = percent == 100 || (display, percent) == (1, 150);
+            if !one && !["en", "de"].contains(&tag) {
+                continue;
+            }
+            let scale = format!("{display}x{percent}");
+            let grown = |length: u32| (length * display * u32::from(percent)).div_ceil(100);
+            let (w, h) = (grown(*width), grown(*height));
+            let Some(view) = Viewport::with_text(w, h, display, percent) else {
+                continue;
+            };
+            assert_eq!(view.text_scale().percent(), percent);
+            for (name, model) in states.iter().skip(first).step_by(2) {
+                // The keys and their colours do not depend on the language.
+                let key = name.starts_with("button") || name.starts_with("tab");
+                if key && tag != "en" {
                     continue;
                 }
-                let scale = format!("{display}x{percent}");
-                let grown = |length: u32| (length * display * u32::from(percent)).div_ceil(100);
-                let (w, h) = (grown(*width), grown(*height));
-                let Some(view) = Viewport::with_text(w, h, display, percent) else {
-                    continue;
-                };
-                assert_eq!(view.text_scale().percent(), percent);
-                for (name, model) in &states {
-                    // The keys and their colours do not depend on the language.
-                    let key = name.starts_with("button") || name.starts_with("tab");
-                    if key && tag != "en" {
+                let mut model = model.clone();
+                for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
+                    model.system_theme(*contrast, *light);
+                    if model.clearing_history() {
+                        let layout = Layout::new(view);
+                        let clear = layout.history_action(&model, 0);
+                        assert!(clear.y + clear.height <= *height);
+                        let mut history = model.clone();
+                        history.command(Command::Cancel);
+                        assert!(!history.clearing_history());
+                        let original = layout.history_action(&history, history.recent_count());
+                        assert!(
+                            clear.y >= original.y + original.height
+                                || original.y >= clear.y + clear.height
+                        );
+                    }
+                    let drawn = probe::record(|| draw(&model, view));
+                    let mut faults = probe::faults(&drawn);
+                    faults.extend(probe::overlaps(&drawn));
+                    for text in faults {
+                        wrong.insert(format!("{tag} {width}x{height}@{scale} {name}: {text}"));
+                    }
+                    if model.history_focus().is_some() {
                         continue;
                     }
-                    let mut model = model.clone();
-                    for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
-                        model.system_theme(*contrast, *light);
-                        if model.clearing_history() {
-                            let layout = Layout::new(view);
-                            let clear = layout.history_action(&model, 0);
-                            assert!(clear.y + clear.height <= *height);
-                            let mut history = model.clone();
-                            history.command(Command::Cancel);
-                            assert!(!history.clearing_history());
-                            let original = layout.history_action(&history, history.recent_count());
-                            assert!(
-                                clear.y >= original.y + original.height
-                                    || original.y >= clear.y + clear.height
-                            );
+                    // Of the status, a sentence that does not fit may be left out.
+                    let (status, mut shown) = (model.status(), 0);
+                    for t in &drawn {
+                        let rest = status[shown..].trim_start();
+                        if rest.starts_with(&t.text) {
+                            shown = status.len() - rest.len() + t.text.len();
                         }
-                        let drawn = probe::record(|| draw(&model, view));
-                        let mut faults = probe::faults(&drawn);
-                        faults.extend(probe::overlaps(&drawn));
-                        for text in faults {
-                            wrong.insert(format!("{tag} {width}x{height}@{scale} {name}: {text}"));
-                        }
-                        if model.history_focus().is_some() {
-                            continue;
-                        }
-                        // Of the status, a sentence that does not fit may be left out.
-                        let (status, mut shown) = (model.status(), 0);
-                        for t in &drawn {
-                            let rest = status[shown..].trim_start();
-                            if rest.starts_with(&t.text) {
-                                shown = status.len() - rest.len() + t.text.len();
-                            }
-                        }
-                        if shown < status.len() && !status[..shown].ends_with('.') {
-                            let shown = &status[..shown];
-                            wrong.insert(format!(
-                                "{tag} {width}x{height}@{scale} {name}: {shown:?} of {status:?}"
-                            ));
-                        }
+                    }
+                    if shown < status.len() && !status[..shown].ends_with('.') {
+                        let shown = &status[..shown];
+                        wrong.insert(format!(
+                            "{tag} {width}x{height}@{scale} {name}: {shown:?} of {status:?}"
+                        ));
                     }
                 }
             }
         }
-    });
-    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
+    }
+    wrong
 }
 
 fn rounding_stays_visible_when_selection_and_copy_replace_the_status(tag: &str) {
