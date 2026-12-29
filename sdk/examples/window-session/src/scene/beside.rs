@@ -61,17 +61,19 @@ impl Scene {
         (step(now.0, dx, limit.0), step(now.1, dy, limit.1))
     }
     /// Moves the line. Without room for every new picture nothing changes.
-    pub(super) fn move_split(&mut self, by: (i32, i32)) {
+    pub(super) fn move_split(&mut self, by: (i32, i32), keyboard: bool) {
         let old = self.sizes.split;
         let (dx, dy) = self.split_step(by);
         self.sizes.split = (old.0 + dx, old.1 + dy);
-        if !self.fill_places() {
+        // After the ordinary pass a confirmed keyboard jump may still need
+        // to wait for the other half to shrink. Only ask for missing sizes.
+        if !(self.fill_places(None) || keyboard && self.fill_places(Some(old))) {
             self.sizes.split = old;
-            self.fill_places();
+            self.fill_places(None);
         }
     }
     /// Asks every window with a place for the size of that place now.
-    fn fill_places(&mut self) -> bool {
+    fn fill_places(&mut self, old: Option<(i32, i32)>) -> bool {
         let mut all = true;
         for index in 0..self.active_count {
             if self.shell.closed[index] || self.retired[index] {
@@ -80,7 +82,7 @@ impl Scene {
             if let Some(place) = self.current_place(index) {
                 let body = self.fit_body(self.place_body(place));
                 if self.coming_body(index) != body {
-                    self.want_body(index, body, Some(place));
+                    self.request_body(index, body, Some(place), old);
                     all &= self.coming_body(index) == body;
                 }
             }

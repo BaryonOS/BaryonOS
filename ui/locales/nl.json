@@ -2063,6 +2063,16 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Verdeling · Pijlen 5% · Shift voor kleine stappen · Home/End grenzen · Enter bewaren · Esc terug",
+   "source": "32404a2e",
+   "status": "machine-translated"
+  },
+  "divider_hint_short": {
+   "text": "Verdelen · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "machine-translated"
+  },
   "size_hint_short": {
    "text": "Grootte · Enter bewaren · Esc terug",
    "source": "d3024bfe",
