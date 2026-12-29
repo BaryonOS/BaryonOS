@@ -142,6 +142,48 @@ def local_metadata(path):
     }]})
 
 
+class AccountBuild(unittest.TestCase):
+    def test_log_matches_actual_sdk_command_and_scoped_flags(self):
+        import json
+        from contextlib import nullcontext
+        command = ["cargo", "build", "--manifest-path", "sdk/Cargo.toml",
+                   "-p", "nieuw-os-keyring-example", "--features", "native"]
+        env = {"CARGO_TARGET_DIR": "target", "CARGO_ENCODED_RUSTFLAGS": "pinned"}
+        with (patch.object(builder, "native_workspace", return_value=nullcontext(Path("private"))),
+              patch.object(builder.subprocess, "run") as run, patch("builtins.print") as log):
+            builder.run_native(Path("keyring"), command, env)
+        actual = run.call_args.args[0]
+        self.assertEqual(json.loads(log.call_args.args[0])["command"], actual)
+        self.assertEqual(actual[3], str(Path("private/Cargo.toml")))
+        self.assertEqual(actual[4:], command[4:])
+        self.assertEqual(run.call_args.kwargs["env"]["CARGO_ENCODED_RUSTFLAGS"],
+                         "pinned\x1f--remap-path-prefix=private=/baryon-os")
+        self.assertEqual(env["CARGO_ENCODED_RUSTFLAGS"], "pinned")
+
+    def test_native_resolver_profile_and_workspace_members(self):
+        for app in ("network-service", "input-service", "keyring", "volume-docs"):
+            example = builder.ROOT / "sdk/examples" / app
+            sdk = app in ("keyring", "volume-docs")
+            source = builder.ROOT / "sdk" if sdk else example
+            original = tomllib.loads((source / "Cargo.toml").read_text())
+            members = ["sdk/" + name for name in original["workspace"]["members"]] if sdk else [
+                "sdk/examples/" + app]
+            with (self.subTest(app=app), checkout_fixture() as tmp,
+                  patch.dict(os.environ, NOS_BUILD_DIR=tmp),
+                  patch.object(builder.subprocess, "check_output",
+                               return_value=local_metadata(example / "Cargo.toml")) as metadata,
+                  builder.native_workspace(example, {}, "native") as root):
+                staged = tomllib.loads((root / "Cargo.toml").read_text())
+                self.assertEqual(staged["workspace"]["members"], members)
+                self.assertEqual(staged["workspace"]["resolver"], "3" if app == "network-service" else "2")
+                self.assertEqual(staged["profile"], original["profile"])
+                self.assertEqual((root / "Cargo.lock").read_bytes(), (source / "Cargo.lock").read_bytes())
+                if sdk:
+                    self.assertIn(f"nieuw-os-{app}-example/native", metadata.call_args.args[0])
+                    self.assertEqual((root / example.relative_to(builder.ROOT) / "Cargo.toml").read_bytes(),
+                                     (example / "Cargo.toml").read_bytes())
+
+
 class DocumentAppBuild(unittest.TestCase):
     def test_workspace_preserves_profiles_shared_sources_and_test_picture(self):
         for app, features in (("image-viewer", "native,test-picture"),

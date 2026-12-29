@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "421f9a94b984d3557f4276794d2987efe6461fc6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-build-roots",
+  "task": "Preserve native service and application build inputs across independent account build roots.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Fourteen native executables matched across two paths with the same compiler, package selection and profiles. Complete image reproduction and hardware acceptance remain separate."
+}
