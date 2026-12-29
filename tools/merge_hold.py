@@ -27,10 +27,10 @@ A hold added after that final read, until GitHub merges the group, is not seen
 plan: the plan, the group's own checks and gate runs and the whole chain ahead
 (each position adding up to one poll) share it, less a 3-minute reserve kept for
 the decision after the wait (see merge_group_hold).
-A group whose commit has left the queue (ejected or rebuilt) can never merge;
-once its own checks have completed, every poll reads the queue first, also
-while gate runs are open, and two consecutive well-formed reads, one poll
-apart, that both lack it end the wait with a failure. Under an enforcing plan
+A group whose commit has left the queue (ejected or rebuilt) can never merge.
+Two consecutive well-formed reads, one poll apart, that lack it end the
+wait with a failure. While a core check is pending, each such read must
+also show a retired ref and a built replacement for the same pull request. Under an enforcing plan
 a gate of the queue commit that has already failed ends the wait too: a newest
 gate run that completed without success, or a completed check run with a
 blocking conclusion (any conclusion but success for an expected gate), makes
@@ -461,9 +461,38 @@ def end_on_failed_gate(token, repo, sha, plan, queue_branch, checks, newest, jud
         raise GateFailed(report)
 
 
+REPLACEMENT_QUERY = """query($owner: String!, $name: String!, $number: Int!, $ref: String!) {
+  repository(owner: $owner, name: $name) {
+    ref(qualifiedName: $ref) { id }
+    pullRequest(number: $number) {
+      number state baseRefName
+      mergeQueueEntry { headCommit { oid } }
+    }
+  }
+}"""
+
+
+def check_replacement(token, repo, sha, number, queue_branch):
+    """During core checks, require both retirement of this ref and a built replacement."""
+    owner, name = repo.split("/")
+    variables = {"owner": owner, "name": name, "number": number, "ref": "refs/heads/" + queue_branch}
+    answer = call(token, API + "/graphql", {"query": REPLACEMENT_QUERY, "variables": variables})
+    if answer.get("errors"):
+        return
+    repository = answer["data"]["repository"]
+    pull = repository["pullRequest"]
+    if (repository["ref"] is None and pull and pull["number"] == number
+            and pull["state"] == "OPEN" and pull["baseRefName"] == "main"):
+        replacement = commit_oid(pull["mergeQueueEntry"] or {})
+        if SHA.fullmatch(replacement or "") and replacement != sha:
+            raise LeftQueue(f"merge group commit {sha} is no longer in the merge queue (rebuilt)")
+
+
 def still_running(token, repo, sha, number, plan, queue_branch, judged):
     """What this group still waits for: its own checks and gate runs, then the entries ahead.
 
+    While core checks are pending a compact query detects retired refs whose
+    pull request already has a replacement. It cannot authorize a merge.
     Once host-quality and qemu-smoke have completed, every poll reads the queue
     first, so a group that has left it raises LeftQueue also while its gate runs
     are open. Under an enforcing plan every gated workflow run of this group's own
@@ -493,6 +522,7 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
                         if check.get("conclusion") in BLOCKING_CONCLUSIONS}
             if blocking:
                 end_on_failed_gate(token, repo, sha, plan, queue_branch, blocking, {}, judged)
+        check_replacement(token, repo, sha, number, queue_branch)
         return pending
     nodes, _ = queue_nodes(token, repo, number)
     _, position = own_position(nodes, sha, number)

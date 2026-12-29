@@ -192,7 +192,7 @@ class MergeGroupTests(TestCase):
                   env=None, answer=None, checks=None, ahead=None, on_sleep=None,
                   commits=None, gate_runs=None, group_runs=None, group_jobs=None, plan=None, ancestor=0,
                   rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE, landed=None, remaining=None,
-                  moved=None, review_override=None):
+                  moved=None, review_override=None, replacement=None):
         """checks answer polls of the group commit, commits[sha] those of sha, ahead the rest.
 
         Run listings are keyed by the URL's event and head_sha and returned verbatim, as
@@ -293,6 +293,11 @@ class MergeGroupTests(TestCase):
                 current = remaining if any(c.endswith("/pulls/7") for c in calls) else nodes
                 variables = payload["variables"]
                 self.assertEqual((variables["owner"], variables["name"]), ("o", "r"))
+                if payload["query"] == merge_hold.REPLACEMENT_QUERY:
+                    self.assertEqual(variables["ref"], "refs/heads/" + QUEUE_BRANCH)
+                    self.assertEqual(variables["number"], 8)
+                    return replacement() if replacement else {"data": {"repository": {
+                        "ref": {"id": "live"}, "pullRequest": None}}}
                 if answer is not None:
                     return answer
                 pulls = [node.get("pullRequest") or {} for node in current]
@@ -619,9 +624,9 @@ class MergeGroupTests(TestCase):
         polls = [i for i, url in enumerate(calls) if f"/commits/{GROUP}/check-runs?" in url]
         self.assertEqual(len(polls), 3)
         self.assertEqual(calls.count("sleep"), 2)
-        # The queue is read only once the group's own checks are done.
-        self.assertGreater(min(i for i, url in enumerate(calls) if url.endswith("/graphql")),
-                           polls[-1])
+        # Only queue identity may be read before the core checks finish.
+        self.assertEqual(self.reviews, [8])
+        self.assertEqual(sum(url.endswith("/graphql") for url in calls[:polls[-1]]), 2)
         self.assertLabelsReadAfterWait(calls)
         poll = calls[polls[0]]
         self.assertIn(f"/commits/{GROUP}/check-runs?", poll)
@@ -900,6 +905,25 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(calls.count("sleep"), 1)
                 self.assertEqual(len([url for url in calls if url.endswith("/graphql")]), 2)
                 self.assertFalse([url for url in calls if url.endswith("/labels")])
+
+    def test_rebuilt_group_leaves_during_core_wait_only_after_two_confirmations(self):
+        pull = {"number": 8, "state": "OPEN", "baseRefName": "main",
+                "mergeQueueEntry": {"headCommit": {"oid": E}}}
+        retired = {"data": {"repository": {"ref": None, "pullRequest": pull}}}
+        for uncertain in ({"errors": [{"message": "read failed"}], **retired},
+                          {"data": {"repository": {"ref": {"id": "live"}, "pullRequest": pull}}},
+                          *({"data": {"repository": {"ref": None, "pullRequest": dict(pull, **change)}}}
+                            for change in ({"number": 7}, {"baseRefName": "release"}, {"state": "MERGED"},
+                                           {"mergeQueueEntry": None}, {"mergeQueueEntry": {"headCommit": None}},
+                                           {"mergeQueueEntry": {"headCommit": {"oid": GROUP}}}))):
+            with self.subTest(uncertain=uncertain):
+                code, out, calls = self.run_group(self.QUEUE, checks=[runs("in_progress")],
+                                                  replacement=per_read(retired, uncertain, retired, retired))
+                self.assertEqual(code, 1, out)
+                self.assertIn("no longer in the merge queue", out)
+                self.assertEqual(calls.count("sleep"), 3)
+                self.assertEqual(self.reviews, [])
+                self.assertFalse(any(c.endswith("/labels") for c in calls))
 
     def test_one_absent_read_does_not_eject(self):
         # A listing can lag: an absent read followed by one listing the group waits on.
