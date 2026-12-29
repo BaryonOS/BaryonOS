@@ -901,6 +901,13 @@ tar() { echo extracted; exit 99; }
                 source.encode(), fingerprint.encode())
             path.write_bytes(data)
             expected[path.relative_to(workspace).as_posix()] = data
+        if leg == "qsim":
+            for relative in ("build/window-session-ci/evidence/run_window_key_gates.txt",
+                             "build/run/key/test-window-session-key-gates-report.json"):
+                path = workspace / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                expected[relative] = b'{"synthetic_archive_metadata": true}\n'
+                path.write_bytes(expected[relative])
         return workspace, env, reports, expected, combination
 
     @staticmethod
@@ -933,6 +940,41 @@ tar() { echo extracted; exit 99; }
         commands = "\n".join(step.get("run", "") for step in steps)
         self.assertLess(commands.index("cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml"),
                         commands.index("--kernel-feature \"test-h03-audio-"))
+
+    def test_hid_report_tracks_the_current_run_on_failure(self):
+        steps = self.workflows[".github/workflows/native-hid-input.yml"]["jobs"]["native-hid-input"]["steps"]
+        script, = (step["run"] for step in steps if "--xhci-session" in step.get("run", ""))
+        stub = """
+        python3() {
+          [[ "$*" == *tools/build.py* ]] && return 0
+          echo "$name" >> calls
+          if [[ "$name" != usb-only || "$MODE" == report ]]; then
+            echo "$name" > window-session-report.json
+          fi
+          if [[ "$name" == usb-only && "$MODE" != missing ]]; then return 42; fi
+        }
+        """
+        for mode, status in (("report", 42), ("no-report", 42), ("missing", 1), ("stale", 1)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                if mode == "stale":
+                    (root / "window-session-report.json").write_text("stale")
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
+                    env={"PATH": os.defpath, "NOS_BUILD_DIR": tmp, "MODE": mode},
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                if mode == "stale":
+                    self.assertFalse((root / "calls").exists())
+                    continue
+                self.assertEqual((root / "calls").read_text().splitlines(), ["no-usb", "usb-only"])
+                self.assertEqual((root / "session-no-usb-report.json").read_text().strip(), "no-usb")
+                failed = root / "session-usb-only-report.json"
+                if mode == "report":
+                    self.assertEqual(failed.read_text().strip(), "usb-only")
+                else:
+                    self.assertFalse(failed.exists())
 
     def test_native_audio_reports_are_required_individually(self):
         """#1853: the absent-device case shares the PCM build but has its own report."""
@@ -1296,17 +1338,50 @@ tar() { echo extracted; exit 99; }
         self.assertFalse(install.get("continue-on-error"))
         self.assertEqual(install["run"].splitlines(), [
             'python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
-            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
             'product="$NOS_BUILD_DIR/run/product-boot"',
             'scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")',
             'cp -R "$product/esp-desktop/." "$scan/"',
             'cp "$product/d1.elf" "$scan/kernel.elf"',
             'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+            'python3 -B -u tools/run_vm_fr_install.py --cancel',
+            'python3 -B -u tools/run_vm_fr_install.py',
+            'python3 -B -u tools/run_vm_fr_install.py --full-hd',
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
-        for case in ("desktop-release", "install-empty", "install-usb-nvme"):
+        for case in ("desktop-release", "install-empty", "install-usb-nvme",
+                     "vm-fr-cancel", "vm-fr-720", "vm-fr-1080"):
             for selection in ("path", "required-paths"):
                 self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"][selection].splitlines())
+
+    def test_nightly_signs_in_on_the_installed_usb_to_nvme_image(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        steps = job["steps"]
+        setup, = (step for step in steps if step.get("uses") == "./.github/actions/setup-qemu")
+        self.assertEqual(setup["with"]["swtpm"], "true")
+        account, = (step for step in steps if "tools/run_installer_service.py" in step.get("run", ""))
+        self.assertEqual(job["env"]["NOS_QEMU_ACCEL"], "kvm")
+        self.assertEqual(account["if"], "${{ !cancelled() }}")
+        self.assertFalse(account.get("continue-on-error"))
+        self.assertEqual(account["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build/a")
+        self.assertEqual(account["env"]["CARGO_NET_OFFLINE"], "true")
+        command = ('python3 -B -u tools/run_installer_service.py --account --target nvme '
+                   '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"')
+        self.assertEqual(account["run"].splitlines(), [
+            command + " --build", command,
+            'product="$NOS_BUILD_DIR/run/product-boot"',
+            'scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")',
+            'cp -R "$product/esp-installer/." "$scan/"',
+            'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
+            'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+        ])
+        upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
+        self.assertLess(steps.index(account), steps.index(upload))
+        report = "build/a/run/installer-kernel/account.json"
+        for key in ("path", "required-paths"):
+            self.assertEqual([path for path in upload["with"][key].splitlines()
+                              if path.startswith("build/a/")], [report])
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
@@ -1528,21 +1603,54 @@ dnsmasq() { :; }
         preserve_tpm, = [step for step in system["steps"]
                          if step.get("uses") == "./.github/actions/preserve-evidence"]
         self.assertIn("build/tpm-ci/tpm-*-report.json", preserve_tpm["with"]["path"].splitlines())
-        tcp_steps = [step for step in system["steps"]
-                     if "tools/test_tcp_system.py" in step.get("run", "")]
-        self.assertEqual([step["run"] for step in tcp_steps], [
-            "python3 -B -u tools/test_tcp_system.py",
-            "python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure",
-        ])
-        for step in tcp_steps:
-            self.assertNotIn("if", step)
-        for key in ("NOS_BUILD_DIR", "NOS_TARGET_DIR", "CARGO_TARGET_DIR"):
-            self.assertEqual(len({step["env"][key] for step in tcp_steps}), 2)
         preserve, = [step for step in system["steps"]
                      if step.get("uses") == "./.github/actions/preserve-evidence"]
         required = {"build/tcp-ci/tcp-system-gate.json", "build/tcp-loss-ci/tcp-system-gate.json"}
         self.assertLessEqual(required, set(preserve["with"]["required-paths"].splitlines()))
         self.assertLessEqual(required, set(preserve["with"]["path"].splitlines()))
+
+    def test_system_and_tcp_guests_join_with_separate_evidence(self):
+        job = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]
+        pair, = (step for step in job["steps"] if "tools/test_tcp_system.py" in step.get("run", ""))
+        self.assertNotIn("if", pair)
+        fixture = r'''
+python3() {
+    case "$*" in
+        "-B -u tools/test_system.py") role=system ;;
+        "-B tools/capture_system.py --destination docs/verification/full-release-system-ci") role=capture ;;
+        "-B -u tools/test_tcp_system.py") role=tcp ;;
+        "-B tools/capture_system.py --tcp --destination docs/verification/full-release-tcp-ci") role=verify ;;
+        "-B -u tools/test_tcp_system.py --scenario loss-backpressure") role=loss ;;
+        *) return 42 ;;
+    esac
+    printf '%s %s %s %s\n' "$role" "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" >> calls
+    if [[ "$FAIL" == both && "$role" == tcp ]]; then return 23; fi
+    if [[ "$FAIL" == both && "$role" == system ]]; then return 19; fi
+    if [[ "$role" == "$FAIL" ]]; then return 19; fi
+}
+'''
+        lanes = (["system", "capture"], ["tcp", "verify", "loss"])
+        for fail in ("none", "both", *lanes[0], *lanes[1]):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                env = {key: value.replace("${{ github.workspace }}", tmp) for key, value in job["env"].items()}
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", fixture + pair["run"]], cwd=tmp,
+                    env={**env, "PATH": os.defpath, "GITHUB_WORKSPACE": tmp, "FAIL": fail},
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
+                if fail == "both":
+                    self.assertIn("Joint service exit 19, TCP exit 23", result.stdout)
+                calls = (Path(tmp) / "calls").read_text().splitlines()
+                for lane in lanes:
+                    expected = lane[:lane.index(fail) + 1] if fail in lane else lane
+                    if fail == "both":
+                        expected = lane[:1]
+                    self.assertEqual([line.split()[0] for line in calls if line.split()[0] in lane], expected)
+                for call in calls:
+                    role, *paths = call.split()
+                    folder = "system-ci" if role in lanes[0] else "tcp-loss-ci" if role == "loss" else "tcp-ci"
+                    self.assertEqual(paths, [f"{tmp}/{base}/{folder}" for base in ("build", "target", "target")])
 
     def test_native_system_fetches_independent_manifests_before_offline_tests(self):
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
@@ -1993,32 +2101,59 @@ sudo() { echo install; }
         self.assertNotIn("install", result.stdout.splitlines())
 
     def test_unlock_and_sheet_images_share_the_verified_memory_mount(self):
-        """#1853: follow each build directory through the run and its evidence collector."""
-        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
-        setup, = [s for s in steps if s.get("uses") == "./.github/actions/setup-qemu"]
-        self.assertEqual(setup["with"]["run-in-memory"], "true")
-        self.assertEqual(setup["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build")
-        script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
+        """The unlock verdict must not wait on four Sheets boots or lose its evidence."""
+        jobs = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]
+        matrix, readonly = jobs["native-window-session"], jobs["readonly-compile"]
+        self.assertEqual((matrix["needs"], matrix["if"]), (readonly["needs"], readonly["if"]))
+        self.assertEqual(matrix["strategy"]["fail-fast"], "false")
+        for job, mounted in ((readonly, "true"), (matrix, "${{ matrix.mode == 'qsim' }}")):
+            setup, = [s for s in job["steps"] if s.get("uses") == "./.github/actions/setup-qemu"]
+            self.assertEqual(setup["with"]["run-in-memory"], mounted)
+            self.assertEqual(setup["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build")
+        step, = [s for s in matrix["steps"] if "tools/run_window_key_gates.py" in s.get("run", "")]
+        self.assertEqual(step["if"], "${{ !cancelled() && matrix.mode == 'qsim' && steps.locked.outcome == 'success' }}")
+        self.assertIn("tools/build.py --kernel-feature test-window-session-key-gates", step["run"])
+        self.assertEqual(step["env"]["KEY_DIR"], "${{ github.workspace }}/build/run/key")
+        self.assertNotIn("run_window_key_gates", str(readonly))
+        script, = [s["run"] for s in readonly["steps"] if "run run_window_documents" in s.get("run", "")]
         self.assertIn('export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/$2"', script)
-        for runner, folder in (("key_gates", "key"), ("documents", "window_documents"), ("sheets", "window_sheets")):
-            self.assertIn(f"run run_window_{runner} run/{folder} ", script)
+        for runner in ("documents", "sheets"):
+            self.assertIn(f"run run_window_{runner} run/window_{runner} ", script)
         self.assertIn("run run_installer_kernel i ", script)
-        evidence, = [s["with"] for s in steps if s.get("uses") == "./.github/actions/preserve-evidence"]
-        report = "build/run/key/test-window-session-key-gates-report.json"
-        self.assertIn(report, evidence["required-paths"].splitlines())
-        self.assertIn(report, evidence["path"].splitlines())
+        evidence, = [s["with"] for s in readonly["steps"] if s.get("uses") == "./.github/actions/preserve-evidence"]
         self.assertIn("build/run/window_*/*-report.json", evidence["path"].splitlines())
+        workspace, env, _, _, combination = self.window_evidence_fixture("qsim")
+        inputs = dict(self.window_evidence_callers(workspace, env, combination))["final"]
+        report = "build/run/key/test-window-session-key-gates-report.json"
+        self.assertIn("build/window-session-ci/evidence/run_window_key_gates.txt", inputs["required-paths"].splitlines())
+        self.assertIn(report, inputs["path"].splitlines())
+        (workspace / report).unlink()
+        result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-key")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(report, receipt["unretained_required_paths"])
 
     def test_window_and_installer_join_failures(self):
-        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
-        script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
-        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run"):
+        jobs = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]
+        script, = [s["run"] for s in jobs["readonly-compile"]["steps"] if "run run_window_documents" in s.get("run", "")]
+        unlock, = [s for s in jobs["native-window-session"]["steps"] if "tools/run_window_key_gates.py" in s.get("run", "")]
+        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run",
+                     "window_documents-build", "window_documents-run", "window_sheets-build", "window_sheets-run",
+                     "i-run window_documents-run window_sheets-run",
+                     "qsim-build", "qsim-run", "qsim-check", "qsim-run key-run"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 fake = Path(tmp, "python3")
                 fake.write_text("""#!/bin/bash
 set -eu
 lane=$(basename "$NOS_BUILD_DIR")
-case "$*" in *--build*|*tools/build.py*) phase=build ;; *) phase=run ;; esac
+case "$*" in *--build*|*tools/build.py*) phase=build ;; "-B -") phase=check ;; *) phase=run ;; esac
+if [[ -z "$FAIL" && "$phase" == run && ( "$lane" == key || "$lane" == qsim ) ]]; then
+  touch "$lane"
+  for ((n=0; n<200; n++)); do
+    if [[ -f key && -f qsim ]]; then break; fi
+    sleep 0.01
+  done
+  [[ -f key && -f qsim ]] || exit 9
+fi
 echo "$lane-$phase $NOS_TARGET_DIR $CARGO_TARGET_DIR $CARGO_BUILD_JOBS" >> "$GITHUB_WORKSPACE/records"
 if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
 """, encoding="utf-8")
@@ -2026,8 +2161,20 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], FAIL=fail,
                            GITHUB_WORKSPACE=tmp, CI_EVIDENCE_DIR=tmp, NOS_TARGET_DIR="native", CARGO_TARGET_DIR="host")
                 result = subprocess.run(["bash", "-c", script], env=env, cwd=tmp, capture_output=True, timeout=10)
-                self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
+                self.assertEqual(result.returncode, int(any(f.startswith(("i-", "window_")) for f in fail.split())),
+                                 result.stderr)
+                env.update(NOS_BUILD_DIR=tmp + "/qsim", KEY_DIR=tmp + "/build/run/key",
+                           PROBE_BUILD="failure" if "qsim-build" in fail else "success",
+                           CARGO_BUILD_JOBS=unlock["env"]["CARGO_BUILD_JOBS"])
+                key = subprocess.run(["bash", "-eo", "pipefail", "-c", unlock["run"]], env=env, cwd=tmp,
+                                     capture_output=True, timeout=10)
+                self.assertEqual(key.returncode, 1 if "qsim-build" in fail else
+                                 7 if "key-" in fail or "qsim-" in fail else 0, key.stderr)
                 expected = []
+                if "qsim-build" not in fail:
+                    expected.append("qsim-run native host 2")
+                    if "qsim-run" not in fail:
+                        expected.append("qsim-check native host 2")
                 for lane in ("key", "window_documents", "window_sheets", "i"):
                     suffix = "-installer" if lane == "i" else ""
                     for phase in ("build", "run"):
@@ -2633,6 +2780,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             "process-management": ("k05-native-supervisor",),
             "reproducibility": ("build-ubuntu-24-04", "build-ubuntu-26-04", "compare"),
             "resource-pressure": ("k07-native",),
+            "signed-updates": ("b03-native-update", "b03-product-boot", "b03-signed-desktop", "b04-secure-boot-test"),
             "storage-resilience": ("s08",),
             "volume-acceptance": ("m6e", "m6e-mutants"),
         }.items():
@@ -2671,13 +2819,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
-        """Required check names always exist and run without a serial dependency."""
+        """Keep the CI core jobs and CodeQL variants identifiable on both pre-merge events."""
         workflow = self.workflows[".github/workflows/ci.yml"]
         for event in ("pull_request", "merge_group", "push"):
             trigger = workflow["on"][event]
             with self.subTest(event=event):
                 self.assertNotIn("paths", trigger)
                 self.assertNotIn("paths-ignore", trigger)
+        pull = workflow["on"]["pull_request"]
+        self.assertLessEqual({"opened", "synchronize", "reopened"}, set(pull["types"]))
+        self.assertNotIn("branches-ignore", pull)
+        self.assertIn("main", pull.get("branches", ["main"]))
         self.assertEqual(workflow["on"]["merge_group"], {"types": ["checks_requested"]})
         self.assertIn("main", workflow["on"]["push"]["branches"])
         # Merge groups have unique refs, so concurrent groups never cancel each other.
@@ -2687,10 +2839,42 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job_id):
                 self.assertIn("github.event_name != 'merge_group'", workflow["jobs"][job_id]["if"])
                 self.assertEqual(workflow["jobs"][job_id]["timeout-minutes"], "10")
-        for job_id in ("host-quality", "qemu-smoke"):
-            job = workflow["jobs"][job_id]
+        # A second workflow can publish a check with the same Actions app ID.
+        names = [job.get("name", key) for path, key, job in self.jobs()
+                 if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
+        core = ("host-quality", "qemu-smoke", "privacy-commits", "host-components")
+        codeql = self.workflows[".github/workflows/codeql.yml"]
+        languages = codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"]
+        expanded = [(language, f"CodeQL Advanced ({language})") for language in languages]
+        # A literal job name can collide with a matrix result even if the templates differ.
+        for _, check in expanded:
+            self.assertNotIn(check, names)
+        # A visible check can still lose enforcement if the plan treats it as advisory.
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                ci, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/ci.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(ci["events"]))
+                mandatory = {job["id"] for job in ci["job"]
+                             if job["class"] == "core" and job["activation"] == "automatic"}
+                self.assertLessEqual(set(core), mandatory)
+                scan, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/codeql.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(scan["events"]))
+                analyze, = [job for job in scan["job"] if job["id"] == "analyze"]
+                self.assertEqual((analyze["class"], analyze["activation"]), ("core", "automatic"))
+                self.assertCountEqual([(v["id"], v["check_name"]) for v in analyze["variant"]], expanded)
+        self.assertEqual(codeql["on"]["pull_request"], {"branches": ["main"]})
+        self.assertEqual(codeql["on"]["merge_group"], {"types": ["checks_requested"]})
+        self.assertEqual(codeql["jobs"]["analyze"]["strategy"].get("fail-fast"), "false")
+        contexts = [(workflow, name, name) for name in core]
+        contexts.append((codeql, "analyze", "CodeQL Advanced (${{ matrix.language }})"))
+        for owner, job_id, name in contexts:
+            job = owner["jobs"][job_id]
             with self.subTest(job=job_id):
-                self.assertEqual(job.get("name", job_id), job_id)
+                self.assertEqual(job.get("name", job_id), name)
+                self.assertEqual(names.count(name), 1)
+                if owner is workflow:
+                    self.assertNotIn("matrix", job.get("strategy", {}))
                 self.assertNotIn("if", job)
                 self.assertFalse(job.get("needs"))
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
@@ -2913,7 +3097,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertLess(int(job["timeout-minutes"]), 100)  # the planned queue check timeout
         checkout, load, decide = job["steps"]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
-        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+        self.assertEqual(checkout["with"], {
+            "persist-credentials": "false", "fetch-depth": "0",
+            "sparse-checkout-cone-mode": "false", "sparse-checkout": SELECTOR_PATHS,
+        })
         for step in (checkout, load, decide):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
@@ -3544,16 +3731,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job):
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-                inputs = {"persist-credentials": "false"}
-                if job == "component-quality":
-                    # Retain every build input, including masters and native PCM.
-                    inputs["sparse-checkout-cone-mode"] = "false"
-                    inputs["sparse-checkout"] = (
-                        "/*\n!/ui/sounds/1.3.0/index.html\n"
-                        "!/ui/sounds/1.3.0/listening/*.wav\n"
-                        "!/ui/sounds/1.3.0/studies/**/*.wav\n"
-                    )
-                self.assertEqual(checkout["with"], inputs)
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
@@ -3907,7 +4085,7 @@ WINDOW_LEGS = {
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
     "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800 + 6 * 90),
-    "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
+    "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", max(900, 180)),
     "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
@@ -4174,7 +4352,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/"):
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4186,9 +4364,12 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 calls = (Path(tmp) / "calls").read_text().splitlines()
                 self.assertTrue(any("materiaal/" in line for line in calls))
                 self.assertTrue(any("window-session/" in line for line in calls))
+                self.assertTrue(any("--features assist-link" in line for line in calls))
+                self.assertTrue(any("window-session/" in line and "--features" not in line for line in calls))
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
-                    self.assertEqual(line.split()[0], "target-apps" if app else "target")
+                    target = "target-apps" if app else "target"
+                    self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
@@ -4270,7 +4451,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         """FR-L04 (#1197): own mode, 900 s harness, S5 exit 0, located by kernel feature first."""
         qsim = self.step("native-window-session", "tools/run_window_qsim.py")
         self.assertEqual(qsim["id"], "qsim-gate")
-        self.assertEqual(qsim["if"], "${{ matrix.mode == 'qsim' }}")
+        self.assertEqual(qsim["if"], "${{ !cancelled() && matrix.mode == 'qsim' && steps.locked.outcome == 'success' }}")
+        self.assertIn("run_window_key_gates.py --timeout 180", qsim["run"])
         self.assertIn("--timeout 900", qsim["run"])
         self.assertIn('report["raw_qemu_exit"] == 0', qsim["run"])
         locator = self.step("native-window-session", "Unsafe or oversized native proof path")["run"]
@@ -5180,6 +5362,10 @@ class CiImpactShadowTests(unittest.TestCase):
     def test_per_commit_privacy_scan_runs_the_base_copy_on_this_repository(self):
         """The base copy of the scanner must read this checkout's Git objects, never a planted repository."""
         steps = self.ci["jobs"]["privacy-commits"]["steps"]
+        checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"], {"fetch-depth": "0", "persist-credentials": "false"})
+        self.assertEqual(checkout["env"], {"GIT_HTTP_LOW_SPEED_LIMIT": "262144", "GIT_HTTP_LOW_SPEED_TIME": "120"})
+        self.assertNotIn("continue-on-error", checkout)
         step, = [s for s in steps if "build/privacy-base/" in s.get("run", "")]
         self.assertEqual(step["env"]["GIT_DIR"], "${{ github.workspace }}/.git")
         self.assertNotIn("continue-on-error", step)

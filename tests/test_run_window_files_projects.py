@@ -5,8 +5,10 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_window_files_projects as files
+import run_window_sheets as sheets
 
 
 def screen(*lit) -> bytes:
@@ -33,6 +35,32 @@ class DesktopCleanupTests(unittest.TestCase):
     def desktop(self):
         return files.Desktop(self.directory, b"disk", mock.Mock(timeout=10), Path("qemu"), {})
 
+    def test_partial_screendump_preserves_the_original_failure(self):
+        with self.desktop() as desktop:
+            report = {"error": "QMP timed out", "passed": False}
+            desktop.last = screen()[:-1]
+            (desktop.directory / "screen-01.ppm").write_bytes(desktop.last)
+            files.failure_evidence(report, desktop, desktop.directory.parent)
+        self.assertEqual(report["error"], "QMP timed out")
+        self.assertFalse(report["passed"])
+        self.assertNotIn("screen", report)
+        self.assertNotIn("status_line", report)
+        self.assertIn("screen_error", report)
+        self.assertFalse((desktop.directory.parent / "failed-screen.png").exists())
+
+    def test_complete_failure_screen_keeps_status_and_png(self):
+        with self.desktop() as desktop:
+            report = {"error": "timeout", "passed": False}
+            desktop.last = screen()
+            path = desktop.directory / "screen-01.ppm"
+            path.write_bytes(desktop.last)
+            with mock.patch.object(files, "BUILD", desktop.directory.parent):
+                files.failure_evidence(report, desktop, desktop.directory.parent)
+        self.assertEqual(report["screen"], "guest/screen-01.ppm")
+        self.assertEqual(report["status_line"], files.fingerprint(desktop.last, files.STATUS))
+        self.assertEqual((desktop.directory.parent / "failed-screen.png").read_bytes(),
+                         files.encode_png(desktop.last))
+
     def assert_reaped(self):
         self.process.terminate.assert_called_once_with()
         self.process.wait.assert_called_once()
@@ -57,20 +85,68 @@ class DesktopCleanupTests(unittest.TestCase):
 
 
 class WaitTests(unittest.TestCase):
+    def test_clock_uses_the_confirmed_hour_and_waits_for_the_restored_zone(self):
+        first, second = mock.MagicMock(), mock.MagicMock()
+        for desktop in (first, second):
+            desktop.__enter__.return_value = desktop
+            desktop.until.side_effect = lambda name, check: next(
+                value for _ in range(10) if (value := check()))
+        # A partial repaint and a single wrong sample must not become the reference.
+        first.frame.side_effect = ["utc", "partial", "utc", "local", "local", "late"]
+        second.frame.side_effect = ["local"] * 4 + ["utc", "utc"]
+
+        def shown(zone):
+            return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
+
+        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5, 5, 5, 5, 5)]
+        second.serial.side_effect = [b"", shown(0), shown(5), shown(5), shown(1), shown(1)]
+        with mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame):
+            files.time_zone(mock.Mock(side_effect=[first, second]), b"")
+        self.assertEqual(first.frame.call_count, 5)
+        self.assertEqual(second.frame.call_count, 6)
+
     def test_expired_wait_identifies_the_pending_step_without_claiming_it(self):
         desktop = object.__new__(files.Desktop)
-        desktop.steps, desktop.deadline = ["opened"], 240.0
+        desktop.steps, desktop.remaining_s, desktop.deadline = ["opened"], [50.0], 240.0
         with mock.patch.object(files.time, "monotonic", side_effect=[202.5, 240.1]):
             with self.assertRaisesRegex(TimeoutError, "before send.*cold cells.*37.6s.*37.5s"):
                 desktop.until("cold cells", mock.Mock(side_effect=TimeoutError("before send")))
         self.assertEqual(desktop.steps, ["opened"])
+        self.assertEqual(desktop.remaining_s, [50.0])
         self.assertEqual(desktop.deadline, 240.0)
 
-    def test_completed_wait_records_only_the_step(self):
+    def test_matching_frame_after_deadline_is_not_a_pass(self):
         desktop = object.__new__(files.Desktop)
-        desktop.steps, desktop.deadline = [], files.time.monotonic() + 10
-        self.assertEqual(desktop.until("ready", lambda: b"frame"), b"frame")
-        self.assertEqual(desktop.steps, ["ready"])
+        desktop.steps, desktop.remaining_s, desktop.deadline = [], [], 240.0
+        with mock.patch.object(files.time, "monotonic", side_effect=[239.9, 240.01, 240.02]):
+            with self.assertRaisesRegex(TimeoutError, "^desktop deadline elapsed before confirming late frame$"):
+                desktop.until("late frame", lambda: b"frame")
+        self.assertEqual((desktop.steps, desktop.remaining_s), ([], []))
+
+    def test_completed_wait_records_repeated_steps_and_remaining_time(self):
+        desktop = object.__new__(files.Desktop)
+        desktop.steps, desktop.remaining_s, desktop.deadline = [], [], 240.0
+        with mock.patch.object(files.time, "monotonic", side_effect=[202.5, 225.8, 226.0, 233.0]):
+            for _ in range(2):
+                self.assertEqual(desktop.until("ready", lambda: b"frame"), b"frame")
+        self.assertEqual(desktop.steps, ["ready", "ready"])
+        self.assertEqual(desktop.remaining_s, [14.2, 7.0])
+
+    def test_sheets_checks_the_header_on_the_same_capture_as_the_cells(self):
+        desktop = object.__new__(sheets.Desktop)
+        desktop.steps, desktop.remaining_s, desktop.deadline = [], [], 240.0
+        desktop.pace = 1.0
+        first = screen((104, 218))
+        second = screen((104, 218), (320, 130))
+        desktop.frame = mock.Mock(side_effect=[first, second])
+        desktop.serial = mock.Mock(return_value=b"")
+        with mock.patch.object(files.time, "sleep"), mock.patch.object(
+                files.time, "monotonic", side_effect=range(20)):
+            cells = desktop.settled("wider", lambda now: now == files.lit(first, sheets.CELLS)
+                                    and desktop.last == second)
+        self.assertEqual(cells, files.lit(second, sheets.CELLS))
+        self.assertEqual(desktop.frame.call_count, 2)
+        self.assertEqual(desktop.steps, ["wider"])
 
 
 class ScreenTests(unittest.TestCase):
@@ -119,6 +195,32 @@ class ScreenTests(unittest.TestCase):
         files.absent(b"sealed", "orchard notes")
         with self.assertRaises(ValueError):
             files.absent(b"..notes..", "orchard notes")
+
+
+class InitialInputTests(unittest.TestCase):
+    def test_initial_input_requires_one_current_desktop_and_files_snapshot(self):
+        from tools.tests.test_run_disk_layouts import files_frame, ready_init
+
+        desktop = object.__new__(files.Desktop)
+        init = ready_init()
+        shown = b"WINDOW:SETTINGS:SHOWN:00000000000000000001\n"
+        for state in (1, 2):  # Damaged project keys still allow ordinary Files.
+            serving = f"WINDOW:PROJECTS:SERVING:{state:020d}\n".encode()
+            base = init + shown + serving
+            ready = files_frame()
+            for raw, expected in (
+                (base, False),
+                (base + files_frame(screen=2), False),
+                (base + ready + files_frame(ready=0, screen=0, generation=0), False),
+                (init + serving + ready, False),
+                (init + shown + ready, False),
+                (base + ready, True),
+            ):
+                desktop.serial = mock.Mock(return_value=raw)
+                with self.subTest(state=state, expected=expected, size=len(raw)):
+                    desktop.until = lambda step, look: self.assertEqual(look(), expected)
+                    desktop.ready(state)
+                    desktop.serial.assert_called_once_with()
 
 
 if __name__ == "__main__":

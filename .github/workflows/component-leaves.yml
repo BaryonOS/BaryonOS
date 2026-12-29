@@ -119,14 +119,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Keep the sound masters, event table and native PCM used by the build.
-          # Only the presentation page, listening copies and studies are unused here.
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/ui/sounds/1.3.0/index.html
-            !/ui/sounds/1.3.0/listening/*.wav
-            !/ui/sounds/1.3.0/studies/**/*.wav
           persist-credentials: false
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '262144'

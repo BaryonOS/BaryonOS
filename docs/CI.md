@@ -43,7 +43,7 @@ execution result.
 | Nightly at 01:17 UTC, and by hand before a release (`main-round.yml`, optional commit SHA) | The full round: everything left out on the newest `main` commit runs there. A failure opens or updates the issue "Full test round on main failed" with the landings since the last round that passed |
 | Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, installer refusals and power cuts, signed desktop installation on empty virtio and USB-to-NVMe test systems with cold document checks after removing the medium, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
-| Merge group in which no changed file can affect the Rust scan | `Analyze (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
+| Merge group in which no changed file can affect the Rust scan | `CodeQL Advanced (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
 | `docs/pages/**` changed on `main`, or `pages-publish.yml` started by hand | Checks, packs and publishes `docs/pages` of that commit, and compares the live site with it. By hand, an earlier commit of `main` is a rollback. From another branch: only a package to look at (ADR-CI-PAGES-PUBLISH-20261222) |
 | Copilot setup changed | Targeted setup check; after merging, the configuration becomes the Copilot development environment |
@@ -68,8 +68,15 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 2. Repair, review and queue your own pull requests before you open another one. With three of
    them still waiting for tests, review or repair, continue on a local branch or push to an
    existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
-3. With more than four pull requests in the merge queue, push drafts only with the marker. The
-   queue tests four at a time.
+3. With more than four pull requests in the merge queue, push drafts only with the marker.
+
+The threshold for draft pushes is independent of build concurrency. On 29 December 2026,
+the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588) allowed
+six concurrent group builds and one to four passing entries per merge, with no wait for
+additional entries. Increasing the merge limit cannot combine builds. See GitHub,
+[Managing a merge queue](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+(Enterprise Cloud, consulted 29 December 2026). Check the effective rule again before
+using those values for capacity planning.
 
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
@@ -318,10 +325,26 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
 
+On 29 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
+required three status checks from GitHub Actions (app 15368). These were
+`host-quality`, `qemu-smoke` and `merge-hold`. The latter also enforced
+`privacy-commits` and `host-components`. All four core jobs in `ci.yml`
+have independent check names on both pull requests and merge groups.
+
+For a staged transition, verify these names against the effective rules
+and the checks on both event types. Add `privacy-commits` and
+`host-components` from the same app alongside the existing requirements
+before relying on them directly. Keep the existing hold until the remaining
+conditional gates, scan results and acceptance releases for the exact
+commit are enforced on both paths. A missing workflow after path filtering
+cannot supply a required status. The CodeQL alert threshold alone does
+not verify successful execution of every selected language job.
+
 GitHub applies the rule on review conversations when a pull request enters
-the merge queue, not afterwards. `merge-hold` therefore reads the
-conversations of the pull request of a merge group again, after all other
-gates have finished, and fails when one is open. The review bot needs about
+the merge queue. Queue polling reads entry identities only. At the final
+decision, `merge-hold` reads the group's own conversations in the same query
+as the queue. An open conversation, a missing response or a different PR
+number or head SHA blocks the group. The review bot needs about
 five minutes after a pull request is marked ready: wait for its check, answer
 and resolve its remarks, and only then queue. A check that ends without a
 review because the bot's limit was reached counts as finished. Graphify's check

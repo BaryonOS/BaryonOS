@@ -80,6 +80,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Rust 1.100.0 and targets
@@ -149,6 +152,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Rust 1.100.0 and targets
@@ -231,6 +237,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Rust 1.100.0 and targets
@@ -287,6 +296,7 @@ jobs:
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
             build/run/product-boot/layout-*/serial-*.txt
+            build/run/product-boot/layout-*/failed-screen.png
 
   b04-secure-boot-test:
     # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
@@ -305,6 +315,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned QEMU 10.2.1 and OVMF
         uses: ./.github/actions/setup-qemu
         with:

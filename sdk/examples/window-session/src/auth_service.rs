@@ -67,6 +67,8 @@ impl Place {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StoreError {
+    /// A read has no definitive answer yet; it supplies no absence evidence.
+    Pending,
     /// A load read nothing, or a save certainly stored nothing.
     Failed,
     /// The answer to a save was lost: only a load tells what is stored. Never while the
@@ -379,13 +381,20 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         self.ready.is_ok() && self.desk.service.store() == Store::Read
     }
 
-    /// Asks the random device, the disk and the TPM once a second until each gives a good answer.
+    /// Resumes an initial pending read once a second. Only an open update trial
+    /// also asks the random device and TPM whether the release can sign in.
     fn ask_ready(&mut self, tpm: &mut impl Tpm) {
         let now = self.desk.now();
-        if self.desk.machine.branch() == Some(Branch::Open)
+        let trial = self.desk.machine.branch() == Some(Branch::Open);
+        if (trial || self.desk.service.store() == Store::Reading)
             && self.ready.is_err_and(|again| now >= again)
         {
-            let ready = (self.drbg.is_some() || self.seed()) && self.load(false);
+            let read = if self.desk.service.store() == Store::Reading {
+                self.read_accounts()
+            } else {
+                self.load(false).is_ok()
+            };
+            let ready = trial && (self.drbg.is_some() || self.seed()) && read;
             self.ready = match ready && protector::answers(tpm) {
                 true => Ok(()),
                 false => Err(self.desk.now().saturating_add(self.desk.hz)),
@@ -409,7 +418,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 ref mut secret,
             }) => {
                 let ready = self.drbg.is_some() || self.seed();
-                if !(ready && self.load(true) && current(&self.places).is_ok()) {
+                if !(ready && self.load(true).is_ok() && current(&self.places).is_ok()) {
                     secret.wipe();
                     self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
                     let reply = self.desk.service.unchecked(self.desk.now());
@@ -477,15 +486,19 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
     /// waits for the task any more.
-    fn load(&mut self, withdraw: bool) -> bool {
+    fn load(&mut self, withdraw: bool) -> Result<(), StoreError> {
         let until = self.desk.stored_by();
         loop {
             match self.desk.records.load(&mut self.places) {
                 Some(_) if self.late => self.late = false,
-                Some(result) => return result.is_ok(),
+                Some(result) => return result,
                 None if self.desk.now() >= until || (withdraw && self.desk.service.withdrawn()) => {
                     self.late = true;
-                    return false;
+                    return Err(if withdraw && self.desk.service.withdrawn() {
+                        StoreError::Failed
+                    } else {
+                        StoreError::Pending
+                    });
                 }
                 None => self.desk.go_on(),
             }
@@ -499,14 +512,15 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             .all(|place| place.presence == Presence::Absent)
     }
 
-    fn read_accounts(&mut self) {
+    fn read_accounts(&mut self) -> bool {
         self.desk.service.set_store(Store::Reading);
         if self.unanswered {
             self.saved();
         }
         let read = self.load(false);
         let store = match current(&self.places) {
-            _ if !read => Store::Unreadable,
+            _ if read == Err(StoreError::Pending) => Store::Reading,
+            _ if read.is_err() => Store::Unreadable,
             Ok((_, state)) if self.desk.service.add_account(state.account, state.name) => {
                 Store::Read
             }
@@ -514,6 +528,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             _ => Store::Unreadable,
         };
         self.desk.service.set_store(store);
+        store == Store::Read
     }
 
     /// `U` when the secret opens the records just read, of `account`. The work is the same for an
@@ -576,7 +591,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         if self.desk.service.stopped() {
             return None;
         }
-        if !read || !self.empty() {
+        if read.is_err() || !self.empty() {
             self.desk.service.set_store(Store::Unreadable);
             return None;
         }
@@ -628,10 +643,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         self.saved();
         let read = self.load(false);
         let stored = &self.places[0];
-        let same = read
+        let same = read.is_ok()
             && stored.presence == Presence::Present(record.len())
             && stored.bytes[..record.len()] == *record;
-        if !same && !(read && self.nothing()) {
+        if !same && !(read.is_ok() && self.nothing()) {
             self.desk.service.set_store(Store::Unreadable);
         }
         same

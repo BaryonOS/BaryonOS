@@ -87,10 +87,11 @@ fn theme_label(shell: &Shell) -> &'static str {
     }
 }
 fn motion_label(shell: &Shell) -> &'static str {
-    if shell.reduced_motion {
-        UI.reduce_on
-    } else {
-        UI.reduce
+    use nieuw_os_settings_core::Motion;
+    match shell.motion() {
+        Motion::Normal => UI.reduce,
+        Motion::Reduced => UI.reduce_on,
+        Motion::None => UI.motion_normal,
     }
 }
 fn click_theme(shell: &mut Shell) {
@@ -1849,6 +1850,40 @@ fn search_timer_needs_a_complete_sentence_then_explicit_confirmation() {
 }
 
 #[test]
+fn returning_to_the_query_disarms_the_selected_timer_change() {
+    use PhysicalKey::{Delete, Digit5, End, Enter, Home, Tab};
+    for navigation in [Some(Home), Some(End), Some(Delete), None] {
+        let mut shell = connected(COMMITTED, committed_light());
+        search_blank(&mut shell, Digit5);
+        let query = shell.query().to_owned();
+        key(&mut shell, Enter);
+        key(&mut shell, Tab);
+        assert_eq!(
+            shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+            UI.apply_blank_5
+        );
+        if let Some(keycode) = navigation {
+            key(&mut shell, keycode);
+        } else {
+            let b = shell.controls(D.0, D.1, D.2)[0].unwrap().bounds;
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            shell.mouse(at, true, true, D.0, D.1, D.2);
+            shell.mouse(at, false, false, D.0, D.1, D.2);
+        }
+        assert_eq!(shell.focus(), 0, "{navigation:?}");
+        assert_eq!(shell.query(), query);
+        assert_eq!(shell.heading(), UI.search_actions);
+        key(&mut shell, Enter);
+        assert!(shell.take_settings_request().is_none());
+        assert_eq!(shell.heading(), UI.blank_proposal);
+        assert_eq!(
+            shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+            UI.keep_blank_never
+        );
+    }
+}
+
+#[test]
 fn timer_proposals_reject_extra_input_and_stale_reviews() {
     use PhysicalKey::{Digit5, Enter, Escape, Period, Tab};
     let mut shell = connected(COMMITTED, committed_light());
@@ -2071,6 +2106,31 @@ fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
         request(&mut shell).0.value,
         record(RecordTheme::Dark, 100, false, Contrast::Standard)
     );
+}
+
+#[test]
+fn stopped_motion_offers_normal_without_showing_two_active_profiles() {
+    use nieuw_os_settings_core::Motion;
+    let off = encode(proto::defaults().with_motion(Motion::None));
+    let mut shell = connected(COMMITTED, off);
+    fn checked(shell: &Shell) -> Vec<&str> {
+        shell
+            .controls(D.0, D.1, D.2)
+            .into_iter()
+            .flatten()
+            .filter(|c| c.icon == nieuw_os_graphics::Icon::Check)
+            .map(|c| c.label)
+            .collect()
+    }
+    assert_eq!(checked(&shell), [UI.motion_stopped]);
+    click(&mut shell, UI.motion_normal);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Normal);
+    assert_eq!(checked(&shell), [UI.motion_stopped]);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.motion(), Motion::Normal);
+    assert!(checked(&shell).is_empty());
 }
 
 #[test]

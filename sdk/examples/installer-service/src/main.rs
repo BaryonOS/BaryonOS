@@ -19,6 +19,8 @@ use nieuw_os_sdk_runtime::{
 
 const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
+/// Kernel bootstrap hint for target reads only; zero and unknown values retain 4 KiB.
+const READ_LIMIT: u64 = 464;
 const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
 const SEND: u64 = 72;
@@ -129,6 +131,13 @@ impl ReadOnlyTarget for Disk {
         let drive = describe(self.0)?;
         Some((drive.identity?, drive.sectors))
     }
+    fn read_limit(&self) -> usize {
+        if support::word(READ_LIMIT) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64 {
+            nieuw_os_sdk_runtime::block::READ_RUN_MAX
+        } else {
+            nieuw_os_sdk_runtime::block::RUN_MAX
+        }
+    }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         read(self.0, first, out)
     }
@@ -208,7 +217,7 @@ impl Host for Page {
 /// The disk that the kernel gave the right for.
 fn confirmed() -> Option<DiskIdentity> {
     let mut bytes = [0; 64];
-    for (i, part) in bytes.chunks_exact_mut(8).enumerate() {
+    for (i, part) in bytes.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&support::word(IDENTITY + i as u64 * 8).to_le_bytes());
     }
     DiskIdentity::new(bytes.get(..support::word(LENGTH) as usize)?)
@@ -217,7 +226,7 @@ fn confirmed() -> Option<DiskIdentity> {
 /// Goes only to the installed disk: never into a message or a log.
 fn token() -> [u8; 32] {
     let mut token = [0; 32];
-    for (i, part) in token.chunks_exact_mut(8).enumerate() {
+    for (i, part) in token.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&support::word(TOKEN + i as u64 * 8).to_le_bytes());
     }
     token

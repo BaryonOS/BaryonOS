@@ -65,6 +65,13 @@ impl Scene {
     pub fn notification_is_present(&self) -> bool {
         self.notification(0).is_some()
     }
+    pub(super) fn notification_hint(&self) -> &'static str {
+        if self.notification_is_present() {
+            UI.notice_hint
+        } else {
+            UI.esc_back
+        }
+    }
     pub fn notifications_bounds(&self) -> Rect {
         let s = self.scale;
         let width = self.shell.wide(440).min(self.width / s - 56) * s;
@@ -102,10 +109,7 @@ impl Scene {
         )
     }
     pub fn notification_close_button(&self) -> Rect {
-        let r = self.notifications_bounds();
-        let s = self.scale;
-        let x = r.x + (r.width - 44 * s) as i32;
-        Rect::new(x, r.y + 12 * s as i32, 32 * s, 32 * s)
+        self.panel_close_button(self.notifications_bounds())
     }
     pub fn notification_dismiss_button(&self) -> Rect {
         let r = self.notifications_bounds();
@@ -130,8 +134,9 @@ impl Scene {
         })
     }
 
-    pub(super) fn open_notifications(&mut self, damage: &mut Damage) {
-        if !self.overlay_is_open() {
+    /// Use the same notification panel for Search and Alt+N.
+    pub fn open_notifications(&mut self, damage: &mut Damage) {
+        if !self.shell.blocks_apps() && !self.overlay_is_open() {
             self.cancel_pointer();
             self.notifications_open = true;
             self.focus_newest_notification();
@@ -346,17 +351,7 @@ impl Scene {
             p.text,
         );
         let close = self.notification_close_button();
-        c.rounded_rect(close, 6 * s, p.background);
-        c.symbol(
-            Rect::new(
-                close.x + 8 * s as i32,
-                close.y + 8 * s as i32,
-                16 * s,
-                16 * s,
-            ),
-            Symbol::Close,
-            p.text,
-        );
+        self.paint_panel_close(c, close);
         if self.notification_close_has_focus() {
             c.stroke_rounded_rect(close, 6 * s, 3 * s, p.accent);
         }
@@ -407,7 +402,7 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + (self.notice_hint_top() * s) as i32,
-            UI.notice_hint,
+            self.notification_hint(),
             small,
             p.muted,
         );

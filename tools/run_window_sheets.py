@@ -81,7 +81,9 @@ class Desktop(files.Desktop):
         time.sleep(2)  # it comes to the front
 
     def cells(self) -> bytes:
-        return files.lit(self.frame(), CELLS)
+        # Use one capture for the cells, title buttons and Files heading.
+        self.last = self.frame()
+        return files.lit(self.last, CELLS)
 
     def settled(self, what: str, test) -> bytes:
         """The cells once they stay the same for a tenth of the time of a start and `test`
@@ -160,13 +162,13 @@ def works(start, *, reopen: bool = False) -> None:
         # The right-hand title buttons move with the edge. Require both the
         # resize and the same unsaved cells before sending Save on the new binding.
         buttons = (316, 126, 450, 168)
-        original = files.fingerprint(d.frame(), buttons)
+        original = files.fingerprint(d.last, buttons)
         d.keys("alt+f8", "right", "ret")
         d.settled("wider with the edit", lambda now: now == edited
-                  and files.fingerprint(d.frame(), buttons) != original)
+                  and files.fingerprint(d.last, buttons) != original)
         d.keys("alt+f8", "left", "ret")
         d.settled("restored with the edit", lambda now: now == edited
-                  and files.fingerprint(d.frame(), buttons) == original)
+                  and files.fingerprint(d.last, buttons) == original)
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.keys("up", "up")
@@ -196,7 +198,7 @@ def works(start, *, reopen: bool = False) -> None:
         d.saved(THIRD, SECOND, FIRST)
         d.keys("alt+f4")
         d.settled("Sheets is closed", lambda now: now != unsaved
-                  and files.fingerprint(d.frame(), files.HEADING) == files.DOCUMENTS)
+                  and files.fingerprint(d.last, files.HEADING) == files.DOCUMENTS)
         d.keys("ctrl+f", "ret")
         d.says("opened")
         d.open_in_sheets("sheets closed")
@@ -326,7 +328,7 @@ def faults(start) -> None:
         says = d.until("an answer about the save", look)
         found = d.disk()  # refuses a table or a text that is not whole
         files.expect("the disk, when Files says " + says, found, old if says == "unsaved" else whole)
-        d.steps.append("Files says " + says)
+        d.record_step("Files says " + says)
         if says == "unsaved":
             d.keys("ctrl+s")
         d.saved(draft, FIRST)
@@ -359,7 +361,7 @@ def main() -> int:
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, remaining_s={}, error=None)
     started = time.monotonic()
     running = None
 
@@ -369,6 +371,7 @@ def main() -> int:
                           ("-fw_cfg", "name=opt/baryonos/fault,string=" + FAULTS[name])
                           if feature == FAULT else ())
         report["starts"][name] = running.steps
+        report["remaining_s"][name] = running.remaining_s
         return running
 
     try:
@@ -384,8 +387,7 @@ def main() -> int:
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
-        if running and getattr(running, "last", None):
-            report["status_line"] = files.fingerprint(running.last, files.STATUS)
+        files.failure_evidence(report, running)
         report["run_directory"] = str(root.relative_to(BUILD))
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)

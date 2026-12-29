@@ -343,18 +343,32 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
         return Err(Failure::Disk);
     }
     let (mut ids, mut done, mut complete) = (None, 0, false);
-    // Keep each read on one user page without dynamically realigning the stack.
-    let mut buffer = [0u8; CHUNK * SECTOR + 4095];
+    // Bulk target reads may span two aligned pages; medium and write chunks stay unchanged.
+    const READ_CHUNK: usize = 16;
+    let large = target.read_limit() >= READ_CHUNK * SECTOR;
+    let mut buffer = [0u8; READ_CHUNK * SECTOR + 4095];
     let offset = buffer.as_ptr().align_offset(4096);
-    let have = &mut buffer[offset..offset + CHUNK * SECTOR];
+    let have = &mut buffer[offset..offset + READ_CHUNK * SECTOR];
     let mut want = [0; CHUNK * SECTOR];
     for range in ranges {
-        for first in range.clone().step_by(CHUNK) {
-            let count = (range.end - first).min(CHUNK as u64);
-            let (have, want) = (
-                &mut have[..count as usize * SECTOR],
-                &mut want[..count as usize * SECTOR],
-            );
+        let mut first = range.start;
+        while first < range.end {
+            // A complete old copy is ignored, even when its boundary splits a bulk read.
+            // Stop before it rather than reading bytes that the old scan never needed.
+            let end = if complete && first < FIRMWARE_AT {
+                range.end.min(FIRMWARE_AT)
+            } else if complete && first < DATA_AT {
+                range.end.min(DATA_AT)
+            } else {
+                range.end
+            };
+            let remaining = end - first;
+            let count = if large && remaining >= READ_CHUNK as u64 {
+                READ_CHUNK as u64
+            } else {
+                remaining.min(CHUNK as u64)
+            };
+            let have = &mut have[..count as usize * SECTOR];
             // The consent is for a new copy, so the old one may be of any version.
             let copy = complete && first >= FIRMWARE_AT && first + count <= DATA_AT;
             if !copy {
@@ -372,27 +386,33 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                     ids = Some(Ids::found(target, capacity).ok_or(Failure::Disk)?);
                 }
                 let ids = ids.as_ref().ok_or(Failure::Disk)?;
-                content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
-                // The first header comes last: with it the installation is complete.
-                // Its first start removes the token, before any system can run.
-                let header = SECTOR..2 * SECTOR;
-                if first == 0 && have[header.clone()] == want[header] {
-                    if ids.1 == [0; 32] {
+                // Build expected bytes in the original chunks: no medium read grows.
+                for (part, have) in have.chunks(CHUNK * SECTOR).enumerate() {
+                    let first = first + (part * CHUNK) as u64;
+                    let want = &mut want[..have.len()];
+                    content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
+                    // The first header comes last: with it the installation is complete.
+                    // Its first start removes the token, before any system can run.
+                    let header = SECTOR..2 * SECTOR;
+                    if first == 0 && have[header.clone()] == want[header] {
+                        if ids.1 == [0; 32] {
+                            return Ok(Classification::Unknown);
+                        }
+                        complete = true;
+                    }
+                    // A power cut leaves each byte old, which was zero, or new. `Ids::found`
+                    // also needs pieces of at least 128 bytes, not smaller ones.
+                    let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
+                    if !have.iter().zip(&*want).all(ours) {
                         return Ok(Classification::Unknown);
                     }
-                    complete = true;
-                }
-                // A power cut leaves each byte old, which was zero, or new. `Ids::found`
-                // also needs pieces of at least 128 bytes, not smaller ones.
-                let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
-                if !have.iter().zip(&*want).all(ours) {
-                    return Ok(Classification::Unknown);
                 }
             }
             done += count;
             if !go_on(done) {
                 return Err(Failure::Cancelled);
             }
+            first += count;
         }
     }
     Ok(match ids {

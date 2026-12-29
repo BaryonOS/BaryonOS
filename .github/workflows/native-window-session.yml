@@ -151,7 +151,7 @@ jobs:
       - name: Real scene and protocol host checks
         run: |
           # Run independent app and scene tests on this runner. Separate Cargo
-          # outputs avoid build locks. Join both before collecting evidence.
+          # outputs avoid build locks. Join all three before collecting evidence.
           (
             set -eo pipefail
             export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-apps"
@@ -165,13 +165,18 @@ jobs:
           apps=$!
           (
             set -eo pipefail
+            export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-assist"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
+            cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
+          ) &
+          assist=$!
+          (
+            set -eo pipefail
             # Pixel-heavy host tests dominate this job. Keep test assertions and overflow checks.
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
             cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy.txt"
-            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
-            cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
             cargo +1.100.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
             cargo +1.100.0 test --offline --locked --manifest-path ui/surface-protocol/Cargo.toml --features client 2>&1 | tee "$CI_EVIDENCE_DIR/surface-host.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
@@ -181,6 +186,7 @@ jobs:
           status=0
           wait "$apps" || status=$?
           wait "$scene" || status=$?
+          wait "$assist" || status=$?
           exit "$status"
       - name: Preserve tracked source integrity
         run: |
@@ -268,7 +274,7 @@ jobs:
             scale: 1
             probe_feature: native-window-session-qsim
             proof: native-window-qsim-proof
-            timeout: 30 # 900 s harness + 15 min (FR-L04 desktop launcher, #1197)
+            timeout: 30 # max(900 s launcher, 180 s unlock) + 15 min for setup, builds and evidence
           - leg: session-route
             mode: session-route
             scale: 1
@@ -326,6 +332,11 @@ jobs:
           key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: ${{ matrix.mode == 'qsim' }}
+          run-in-memory: ${{ matrix.mode == 'qsim' }}
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build
       - name: Ubuntu emulator package diagnostics
         if: ${{ runner.os == 'Linux' }}
         shell: bash
@@ -342,8 +353,10 @@ jobs:
           { qemu-system-x86_64 --version; dpkg-query -W ovmf seabios; } > "$CI_EVIDENCE_DIR/packages.txt"
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Fetch every locked app dependency before offline builders
+        id: locked
         uses: ./.github/actions/fetch-locked-deps
       - name: Build the eight-process native window probe
+        id: probe-build
         # No image/target cache: the existing builder inspects and embeds all
         # eight fresh CPL3 ELFs plus the current own kernel and UEFI loader.
         env:
@@ -445,11 +458,34 @@ jobs:
           assert report["raw_qemu_exit"] == 33
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           PY
-      - name: Two local simulator jobs from the native desktop launcher (FR-L04)
+      - name: Desktop launcher (FR-L04) and independent unlock gates
         id: qsim-gate
-        if: ${{ matrix.mode == 'qsim' }}
+        if: ${{ !cancelled() && matrix.mode == 'qsim' && steps.locked.outcome == 'success' }}
+        env:
+          PROBE_BUILD: ${{ steps.probe-build.outcome }}
+          KEY_DIR: ${{ github.workspace }}/build/run/key
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_BUILD_JOBS: '2'
         run: |
-          python3 -B -u tools/run_window_qsim.py --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/qsim-gate.txt"
+          # Build in sequence. Boot the two independent images together so the
+          # harness budget is the longer deadline, even when either guest fails.
+          key_status=0
+          NOS_BUILD_DIR="$KEY_DIR" python3 -B -u tools/build.py --kernel-feature test-window-session-key-gates 2>&1 |
+            tee "$CI_EVIDENCE_DIR/run_window_key_gates.txt" || key_status=$?
+          (
+            test "$PROBE_BUILD" = success
+            python3 -B -u tools/run_window_qsim.py --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/qsim-gate.txt"
+          ) &
+          launcher_pid=$!
+          if [ "$key_status" -eq 0 ]; then
+            NOS_BUILD_DIR="$KEY_DIR" python3 -B -u tools/run_window_key_gates.py --timeout 180 \
+              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 |
+              tee -a "$CI_EVIDENCE_DIR/run_window_key_gates.txt" || key_status=$?
+          fi
+          launcher_status=0
+          wait "$launcher_pid" || launcher_status=$?
+          echo "Launcher exit $launcher_status, unlock exit $key_status"
+          if [ "$launcher_status" -ne 0 ]; then exit "$launcher_status"; fi
           python3 -B - <<'PY'
           import json, os
           from pathlib import Path
@@ -459,6 +495,7 @@ jobs:
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"] == "native-window-session-qsim"
           assert len(report["observed"]) == 2
           PY
+          exit "$key_status"
       - name: Native material names, collections, search and revision recovery
         # Library walkthrough and cold parent are 100%-profile gates.
         if: ${{ matrix.mode == 'library' }}
@@ -706,12 +743,15 @@ jobs:
               run = matches[0] if matches else "build/window-session-ci/missing/" + expected_mode
               outputs[role + "-report"] = run + "/result.json"
               outputs[role + "-serial"] = run + "/serial.txt"
-          common = ["evidence/source.json", leg + "/manifest.json"]
+          common = ["build/window-session-ci/evidence/source.json", f"build/window-session-ci/{leg}/manifest.json"]
+          if leg == "qsim":
+              common.extend(["build/window-session-ci/evidence/run_window_key_gates.txt",
+                             "build/run/key/test-window-session-key-gates-report.json"])
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as target:
               for key, value in outputs.items():
                   target.write(key + "=" + value + "\n")
               target.write("common-required<<WINDOW_REQUIRED\n")
-              target.write("\n".join("build/window-session-ci/" + path for path in common))
+              target.write("\n".join(common))
               target.write("\nWINDOW_REQUIRED\n")
           if missing and os.environ["CI_JOB_STATUS"] == "success":
               raise SystemExit("Missing native proof: " + ", ".join(missing))
@@ -797,6 +837,7 @@ jobs:
           required-paths: ${{ steps.window-proof-paths.outputs.common-required }}
           path: |
             build/window-session-ci/evidence/
+            build/run/key/test-window-session-key-gates-report.json
             build/window-session-ci/${{ matrix.leg }}/manifest.json
             build/window-session-ci/${{ matrix.leg }}/users/materiaal/build-report.json
             build/window-session-ci/${{ matrix.leg }}/logs/
@@ -1078,7 +1119,7 @@ jobs:
           run-in-memory: 'true'
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build
-      - name: Unlock checks, document rights, Sheets and the installer disk (#1853)
+      - name: Document rights, Sheets and the installer disk (#1853)
         timeout-minutes: 30
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -1108,7 +1149,6 @@ jobs:
             exit "$code"
           ) &
           installer_pid=$!
-          run run_window_key_gates run/key "tools/build.py --kernel-feature test-window-session-key-gates"
           run run_window_documents run/window_documents "tools/build.py --kernel-feature test-window-session-documents"
           # Its second start does most of the work: 120 s was too short on a slow machine.
           run run_window_sheets run/window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
@@ -1139,8 +1179,6 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
-            build/window-session-ci/evidence/run_window_key_gates.txt
-            build/run/key/test-window-session-key-gates-report.json
             build/window-session-ci/evidence/run_window_documents.txt
             build/window-session-ci/evidence/run_window_sheets.txt
             build/window-session-ci/evidence/run_installer_kernel.txt
@@ -1149,7 +1187,6 @@ jobs:
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
             build/run/window_*/*-report.json
-            build/run/key/test-window-session-key-gates-report.json
             build/i/run/installer-kernel/*.json
 
   normal-and-package:

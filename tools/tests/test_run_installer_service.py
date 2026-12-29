@@ -168,6 +168,67 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_incomplete_settle_preserves_the_first_failure(self):
+        result = dict(serial=b"", evidence={}, settle_completed=False, control_error="")
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(
+                runner.net, "stopped_boot", return_value=result):
+            bench = runner.Bench.__new__(runner.Bench)
+            bench.directory, bench.transport = Path(folder), "virtio"
+            bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
+            for passed, control, expected in (
+                (True, "", "settle interval"),
+                (False, "", "missing desktop"),
+                (False, "control failed", "control failed"),
+            ):
+                for filename in ("serial.txt", "stderr.txt"):
+                    (bench.directory / filename).touch()
+                result["control_error"] = control
+                check = unittest.mock.Mock(return_value=(passed, "missing desktop"))
+                with self.assertRaisesRegex(ValueError, "disk: " + expected):
+                    bench.start("disk", check, with_medium=False, tpm=False)
+
+    def test_account_scan_inputs_must_match_the_medium(self):
+        disk, medium = runner.rpb.disk, runner.medium
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
+                unittest.mock.patch.object(medium.esp_image, "build_image", return_value=b"x" * 512), \
+                unittest.mock.patch.object(medium.esp_image, "PART_START", 0), \
+                unittest.mock.patch.object(medium, "STORE_START", 3), \
+                unittest.mock.patch.object(medium.esp_image, "PART_END", 0):
+            path = Path(folder) / "medium.img"
+            offsets = [0, 512, 3 * disk.SECTOR - 1]
+            with path.open("wb") as target:
+                target.truncate(medium.MEDIUM)
+                target.write(b"x" * 512)
+                for role, name, kind in (("recovery-0", "s2", 3), ("inbox", "i2", 1), ("recovery-inbox", "a2", 2)):
+                    payload = name.encode() + bytes(8)
+                    manifest = bytearray(disk.MANIFEST_LEN)
+                    manifest[:8] = disk.MANIFEST_MAGIC
+                    struct.pack_into("<IIIQQ", manifest, 8, disk.FORMAT_VERSION, kind, len(payload), 2, 0)
+                    manifest[36:68] = runner.hashlib.sha256(payload).digest()
+                    for sector, (suffix, data) in zip(disk.REGIONS[role], ((".bin", manifest), (".elf", payload))):
+                        (Path(folder) / (name + suffix)).write_bytes(data)
+                        offset = (medium.STORE_START + sector) * disk.SECTOR
+                        target.seek(offset)
+                        target.write(data)
+                        offsets.append(offset)
+            runner.check_account_inputs(path)
+            for offset in offsets:
+                with self.subTest(offset=offset), path.open("r+b") as target:
+                    target.seek(offset)
+                    original = target.read(1)
+                    target.seek(offset)
+                    target.write(b"!")
+                    target.flush()
+                    with self.assertRaises(ValueError):
+                        runner.check_account_inputs(path)
+                    target.seek(offset)
+                    target.write(original)
+            # Removing a terminal zero leaves the padded slot identical.
+            (Path(folder) / "a2.elf").write_bytes(payload[:-1])
+            with self.assertRaises(ValueError):
+                runner.check_account_inputs(path)
+
     def test_account_medium_selects_its_own_recovery_before_signing(self):
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.rpb, "OUT", Path(folder)), \
@@ -241,11 +302,14 @@ class InstalledDisk(unittest.TestCase):
             path = Path(folder) / "target.img"
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
-            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix=""):
+            def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix="",
+                       account=False, different=False):
                 content = bytearray(60 * 512)
                 content[13 * 512] = token
                 release = bytearray(manifest)
                 struct.pack_into("<I", release, 12, 1)
+                if different:
+                    release[36:68] = runner.hashlib.sha256(b"alt").digest()
                 content[2 * 512:2 * 512 + len(release)] = release
                 content[16 * 512:25 * 512] = expected if source is None else source
                 if preseed:
@@ -271,10 +335,8 @@ class InstalledDisk(unittest.TestCase):
                             file.write(b"x")
 
                 one.start.side_effect = boot
-                if prefix:
-                    runner.first_starts(one, layout, prefix=prefix)
-                else:
-                    runner.first_starts(one, layout)
+                digest = runner.first_starts(one, layout, prefix=prefix, account=account)
+                self.assertEqual(digest, runner.hashlib.sha256(b"alt" if different else image).hexdigest())
                 self.assertEqual(seen, [token, False])
                 self.assertEqual(list(retained), [prefix + "disk", prefix + "disk-again"])
                 if prefix:
@@ -286,6 +348,10 @@ class InstalledDisk(unittest.TestCase):
             starts()
             starts(token=False)
             starts(preseed=True)
+            starts(account=True)
+            starts(different=True)  # The standalone installer probe has its own recovery kernel.
+            with self.assertRaisesRegex(ValueError, "recovery kernel"):
+                starts(account=True, different=True)
             starts(prefix="token-ready-")
             for name in ("disk", "disk-again"):
                 for position in (13 * 512 - 1, 14 * 512 - 1, 14 * 512, 16 * 512,
@@ -366,6 +432,23 @@ class InstalledDisk(unittest.TestCase):
                         start.assert_called_once()
                 self.assertEqual(path.read_bytes(), bytes(len(content)) if empty else content)
 
+    @staticmethod
+    def desktop_trace(*events, started=1):
+        return b"\r\n".join((b"BOOT:EBS_OK", b"KERNEL:ENTRY", b"BOOTINFO:OK", *events,
+                             b"WINDOW:MANIFEST:PASS", b"WINDOW:INIT:SNAPSHOT:BEGIN",
+                             b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:INIT_STARTED:%020d" % started,
+                             b"WINDOW:STORAGE_STATE:%020d" % 2,
+                             b"WINDOW:INIT:SNAPSHOT:END", b"WINDOW:SETTINGS:SERVED:%020d" % 1, b""))
+
+    def test_settings_and_full_mask_can_precede_application_start(self):
+        waiting = self.desktop_trace(started=0)
+        self.assertFalse(runner.desktop(waiting))
+        ready = self.desktop_trace()
+        self.assertTrue(runner.desktop(ready))
+        self.assertFalse(runner.desktop(ready + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"))
+        self.assertFalse(runner.desktop(ready.split(b"WINDOW:SETTINGS:")[0]))
+        self.assertFalse(runner.desktop(ready + b"INSTALLER:START\n"))
+
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
         def accepts(*events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
@@ -373,7 +456,7 @@ class InstalledDisk(unittest.TestCase):
 
         installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
         self.assertTrue(accepts(installed, captured))
-        boot = b"\n".join((installed, captured, b"WINDOW:MANIFEST:PASS", *runner.DESKTOP))
+        boot = self.desktop_trace(installed, captured)
         self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
         self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, nvme=True)[0])
         self.assertFalse(accepts(captured))
@@ -385,7 +468,7 @@ class InstalledDisk(unittest.TestCase):
         erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"
 
         def accepts(*events, erase=True):
-            serial = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS", *runner.DESKTOP))
+            serial = self.desktop_trace(*events)
             return runner.started(None, serial, {"actions": [{}]}, erase=erase)[0]
 
         self.assertTrue(accepts(erased, captured))

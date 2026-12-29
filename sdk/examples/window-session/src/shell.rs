@@ -445,10 +445,16 @@ const KEEP_BLANK: u8 = 38;
 const APPLY_BLANK: u8 = 39;
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
+const SHOW_DESKTOP: u8 = 42;
+const RESTORE_WINDOWS: u8 = 43;
+const OPEN_NOTIFICATIONS: u8 = 44;
+const OPEN_WINDOWS: u8 = 45;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
     Activate(usize),
+    Notifications,
+    Windows,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
     Hide(usize),
@@ -1762,7 +1768,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let place = [152 + first, 178 + second, 330 + last][line.min(2)];
             (20 + self.wide(20), place)
         } else {
-            (28, self.text_rows(panel.width, scale).1[line.min(3)])
+            (28, self.panel_rows(panel, scale).1[line.min(3)])
         };
         let room = panel.width - 2 * x * scale;
         Rect::new(
@@ -2661,11 +2667,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         settings::wrap(text, font, room)
     }
+    fn text_step(&self, font: Font, scale: u32) -> u32 {
+        if self.text_percent() > 100 && matches!(self.page, Page::Question | Page::Capability) {
+            font.em() + 4 * scale
+        } else {
+            settings::line_height(font, scale) * scale
+        }
+    }
+
     /// Physical height of a text above the controls.
     fn text_height(&self, text: &str, room: u32, scale: u32) -> u32 {
         let font = self.font(Size::Body, Weight::Regular, scale);
         let more = self.wrapped(text, room, scale).count().max(1) as u32 - 1;
-        font.height() + more * settings::line_height(font, scale) * scale
+        font.height() + more * self.text_step(font, scale)
     }
     /// The sign-in form: how far the label, the field, the second line, the notice,
     /// the button and the last row move down.
@@ -2710,6 +2724,41 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             top
         });
         (detail, lines, down)
+    }
+
+    fn compact_request(&self, panel: Rect, scale: u32, down: u32) -> bool {
+        let last = match self.page {
+            Page::Question => 288,
+            Page::Capability => 352,
+            _ => return false,
+        };
+        self.text_percent() > 100
+            && panel.y + ((last + down + self.row(scale) + 4) * scale) as i32
+                > self.notice_bounds(panel, scale).y
+    }
+
+    fn panel_rows(&self, panel: Rect, scale: u32) -> (u32, [u32; 4], u32) {
+        let rows = self.text_rows(panel.width, scale);
+        if !self.compact_request(panel, scale, rows.2) {
+            return rows;
+        }
+        // Keep the entire request above both actions, including wrapped names.
+        let detail = 4 + self
+            .font(Size::Title, Weight::Regular, scale)
+            .height()
+            .div_ceil(scale);
+        let step = self
+            .text_step(self.font(Size::Body, Weight::Regular, scale), scale)
+            .div_ceil(scale);
+        let height =
+            |text| self.wrapped(text, panel.width - 56 * scale, scale).count() as u32 * step;
+        let mut y = detail + height(self.detail()) + 4;
+        let lines = self.lines().map(|text| {
+            let at = y;
+            y += height(text);
+            at
+        });
+        (detail, lines, rows.2)
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
@@ -2976,21 +3025,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let last = match self.page {
             _ if self.text_percent() <= 100 => 0,
             Page::Summary => 344,
-            Page::Question => 288,
-            Page::Capability => 352,
             _ => 0,
         };
         let room = (p.height / scale) as i32 - self.row(scale) as i32 - 24;
         let over = (last + down - room).max(0);
         let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
-            let first = if self.page == Page::Capability {
-                48
+            let y = if self.compact_request(p, scale, down as u32) {
+                self.notice_bounds(p, scale).y - (2 - index as i32) * (high as i32 + 8 * s)
             } else {
-                16
+                p.y + (y + down - over.min(16 + 9 * index as i32)) * s
             };
-            let y = y - over.min(first + 9 * index as i32);
-            let y = p.y + (y + down) * s;
             out[index] = Some(Control {
                 bounds: if self.entry_page() {
                     Rect::new(p.x + 12 * s, y, field, high)
@@ -3138,6 +3183,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(2, 344, ui.editor_cancel, Icon::Close, 18);
                 if over > 0 {
                     action_row(&mut out, scale);
+                    let body = self.font(Size::Body, Weight::Regular, scale);
+                    let widths = [0, 1, 2].map(|i| body.measure(out[i].unwrap().label));
+                    let padding = (32 + self.wide(20)) * scale;
+                    if widths
+                        .iter()
+                        .zip(&out)
+                        .any(|(width, c)| width + padding > c.unwrap().bounds.width)
+                    {
+                        let space = p.width - 72 * scale;
+                        let spare = space.saturating_sub(widths.iter().sum()) / 3;
+                        let mut x = p.x + 28 * s;
+                        for (control, width) in out.iter_mut().flatten().zip(widths) {
+                            control.bounds.x = x;
+                            control.bounds.width = width + spare;
+                            x += (control.bounds.width + 8 * scale) as i32;
+                        }
+                    }
                 }
             }
             Page::RecoveryKey => {
@@ -3458,6 +3520,35 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            if at < out.len() && (matches(ui.show_windows) || matches(alternate.show_windows)) {
+                out[at] = Some((ui.show_windows, Icon::Apps, OPEN_WINDOWS));
+                at += 1;
+            }
+            let (label, other, icon, action) = if self.desktop_restore.is_some() {
+                (
+                    ui.restore_windows,
+                    alternate.restore_windows,
+                    Icon::Maximize,
+                    RESTORE_WINDOWS,
+                )
+            } else {
+                (
+                    ui.show_desktop,
+                    alternate.show_desktop,
+                    Icon::Minimize,
+                    SHOW_DESKTOP,
+                )
+            };
+            if at < out.len()
+                && (matches(label)
+                    || matches(other)
+                    || matches(ui.desktop)
+                    || matches(alternate.desktop))
+                && self.has_desktop_windows()
+            {
+                out[at] = Some((label, icon, action));
+                at += 1;
+            }
             // Search opens the matching page. Only Settings can apply a change.
             for (row, target) in out[at..]
                 .iter_mut()
@@ -3467,6 +3558,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     target.label(self.settings.theme(), self.reduced_motion, self.pointer),
                     target.icon(),
                     target.action(),
+                ));
+                at += 1;
+            }
+            if at < out.len()
+                && (matches(ui.system_notifications) || matches(alternate.system_notifications))
+            {
+                out[at] = Some((
+                    ui.system_notifications,
+                    Icon::ChevronRight,
+                    OPEN_NOTIFICATIONS,
                 ));
             }
         }
@@ -3554,6 +3655,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
+            OPEN_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                return Command::Windows;
+            }
+            OPEN_NOTIFICATIONS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                return Command::Notifications;
+            }
+            SHOW_DESKTOP | RESTORE_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                self.toggle_desktop();
+            }
             REVIEW_BLANK if self.page == Page::Search => {
                 self.reviewing_blank = self.blank_offer();
                 self.keyboard = None;
@@ -3605,7 +3718,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_restore = None;
         self.hidden[index] = false;
     }
-    fn toggle_desktop(&mut self) {
+    pub(crate) fn has_desktop_windows(&self) -> bool {
+        (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
+    }
+
+    /// Only offer a return to windows that were visible and still exist.
+    pub(crate) fn desktop_return(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.desktop_restore.is_none() || !self.has_desktop_windows() {
+            return None;
+        }
+        let font = self.font(Size::Body, Weight::Semibold, scale);
+        let w = font.measure(UI.restore_windows) + 60 * scale;
+        let h = self.row(scale) * scale;
+        let y = 68 * scale;
+        (w <= width && y + h <= Orbit::bounds(width, height, scale).y as u32)
+            .then(|| Rect::new(((width - w) / 2) as i32, y as i32, w, h))
+    }
+
+    fn toggle_desktop(&mut self) -> bool {
+        if !self.has_desktop_windows() {
+            return false;
+        }
         if let Some(hidden) = self.desktop_restore.take() {
             // A window can exit while the desktop is showing.
             self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
@@ -3613,6 +3746,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.desktop_restore = Some(self.hidden);
             self.hidden.fill(true);
         }
+        true
     }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
@@ -3856,7 +3990,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
+        let cancel_restore = self.restoring() && key.action == KeyAction::Press;
+        if cancel_restore {
+            self.pressed = None;
+        }
         let mut effect = self.key_event(key, width, height, scale);
+        effect.changed |= cancel_restore;
         effect.changed |= toggled && self.sign_in_form();
         effect
     }
@@ -3923,7 +4062,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.activators |= activation;
                 match key.key {
                     PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
-                    PhysicalKey::D => self.toggle_desktop(),
+                    PhysicalKey::D => return Effect::take(self.toggle_desktop(), Command::None),
                     _ => self.open(Page::Settings),
                 }
                 return Effect::take(true, Command::None);
@@ -4018,6 +4157,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let field = self.field_action(self.focus);
         if key.key == PhysicalKey::Enter
+            || self.page == Page::Search && key.key == PhysicalKey::KeypadEnter
             // Space types into a focused text field but activates other controls.
             || key.key == PhysicalKey::Space && field.is_none()
         {
@@ -4070,12 +4210,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 PhysicalKey::Backspace => self.edit_query(Key::Backspace),
                 PhysicalKey::Left => self.edit_query(Key::Left),
                 PhysicalKey::Right => self.edit_query(Key::Right),
-                PhysicalKey::Home => self.caret = 0,
-                PhysicalKey::End => self.caret = self.query_len,
+                PhysicalKey::Home => self.place_query_caret(0),
                 PhysicalKey::Delete if self.caret < self.query_len => {
                     self.caret = self.next_query_boundary();
                     self.edit_query(Key::Backspace);
                 }
+                PhysicalKey::End | PhysicalKey::Delete => self.place_query_caret(self.query_len),
                 _ => {
                     // Do not silently drop punctuation from a sentence before matching it.
                     if let Some(byte) = ui_core::us_character(key.key, key.modifiers.shift(), false)
@@ -4260,6 +4400,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 &self.closed[..self.app_count],
             );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
+            if self.restoring() {
+                if !held || down {
+                    self.pressed = None;
+                    if !held && self.desktop_return(width, height, scale).is_some_and(hit) {
+                        self.toggle_desktop();
+                    }
+                }
+                return Effect::take(!held || down, Command::None);
+            }
+            if down
+                && self.keyboard.is_none()
+                && self.desktop_return(width, height, scale).is_some_and(hit)
+            {
+                self.pressed = Some(RESTORE_WINDOWS);
+                return Effect::take(true, Command::None);
+            }
             if hit(orbit.bar) {
                 if !down {
                     return Effect::take(false, Command::None);
@@ -4276,7 +4432,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.app_modifiers = Default::default();
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
-                    self.toggle_desktop();
+                    return Effect::take(self.toggle_desktop(), Command::None);
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
                 } else if hit(orbit.settings) {
@@ -4329,7 +4485,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         });
         if down {
             if let Some((_, field)) = control.filter(|(i, _)| self.is_search_field(*i)) {
-                self.caret = self.query_hit(field.bounds, x as i32, scale);
+                self.place_query_caret(self.query_hit(field.bounds, x as i32, scale));
             }
             self.pressed = action;
             if self.page == Page::Settings {
@@ -4429,6 +4585,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.restoring() {
+            return self.desktop_return(width, height, scale);
+        }
         if self.page == Page::Search && self.pressed == Some(0) {
             return Some(search_close(self.panel(width, height, scale), scale));
         }
@@ -4485,9 +4644,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.front = front;
     }
-    /// Whether a press on a key goes on. Its end belongs to the board, wherever it is.
-    pub(crate) fn holds_a_key(&self) -> bool {
-        self.pressed_key.is_some()
+    fn restoring(&self) -> bool {
+        self.page == Page::Desktop && self.pressed == Some(RESTORE_WINDOWS)
+    }
+    /// A press on a key or the restore button keeps its release, even over Orbit.
+    pub(crate) fn holds_pointer(&self) -> bool {
+        self.pressed_key.is_some() || self.restoring()
     }
     pub(crate) fn front(&self) -> Option<usize> {
         self.front
@@ -4599,6 +4761,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .chars()
                 .next()
                 .map_or(0, char::len_utf8)
+    }
+
+    // Returning to the field must not leave Enter armed on Apply.
+    fn place_query_caret(&mut self, at: usize) {
+        self.caret = at;
+        self.focus = 0;
+        self.reviewing_blank = None;
     }
 
     fn edit_query(&mut self, key: Key) {
@@ -4713,6 +4882,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(board) = self.keyboard(width, height, scale) {
                 board.draw(c, self.settings.theme(), self.pressed_key);
                 return;
+            }
+            if let Some(r) = self
+                .desktop_return(width, height, scale)
+                .filter(|r| r.intersects(c.bounds()))
+            {
+                let mid = r.y + r.height as i32 / 2;
+                let fill = if self.restoring() {
+                    k.dock_hover
+                } else {
+                    k.dock_bar
+                };
+                c.rounded_rect(r, 14 * scale, fill);
+                c.stroke_rounded_rect(r, 14 * scale, scale, k.dock_accent);
+                c.symbol(
+                    Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
+                    Symbol::Window,
+                    k.dock_accent,
+                );
+                c.text(
+                    r.x + 44 * s,
+                    mid - 10 * s - up(Size::Body),
+                    UI.restore_windows,
+                    bold,
+                    k.dock_text,
+                );
             }
             if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
                 return;
@@ -4904,12 +5098,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.draw_text(c, at, self.detail(), scale, pal.muted);
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
-            let (top, _, down) = self.text_rows(p.width, scale);
+            let (top, _, down) = self.panel_rows(p, scale);
             let compact = self.compact_setup(p, scale, down);
             if !self.offers_more_time() {
                 c.text(
                     p.x + 28 * s,
-                    p.y + if compact { 8 } else { 24 } * s,
+                    p.y + if self.compact_request(p, scale, down) {
+                        4
+                    } else if compact {
+                        8
+                    } else {
+                        24
+                    } * s,
                     self.heading(),
                     title,
                     pal.text,
@@ -5549,7 +5749,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// A text above the controls, in as many lines as `text_rows` counted.
     fn draw_text(&self, c: &mut Canvas<'_>, at: Rect, text: &str, scale: u32, ink: u32) {
         let body = self.font(Size::Body, Weight::Regular, scale);
-        let line = (settings::line_height(body, scale) * scale) as i32;
+        let line = self.text_step(body, scale) as i32;
         for (n, text) in self.wrapped(text, at.width, scale).enumerate() {
             c.text(at.x, at.y + n as i32 * line, text, body, ink);
         }

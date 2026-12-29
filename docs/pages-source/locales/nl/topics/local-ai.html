@@ -1,9 +1,11 @@
-<!-- source: 89825eda status: ai-verified -->
+<!-- source: 07c0093d status: ai-verified -->
 <h2>Wat hoort lokale AI te doen?</h2>
 <p>De productrichting behandelt AI als een optioneel hulpmiddel voor expliciet geselecteerd werk, zoals materiaal verduidelijken, samenvatten, vergelijken of vertalen. Gewoon bewerken moet zonder AI bruikbaar blijven. De uitvoer van een model geeft geen toestemming en autoriseert geen systeemhandeling.</p>
 
-<h2>Kan inferentie de cloud gebruiken?</h2>
-<p>Nee. Vereist is dat de inferentie van systeem-AI op het apparaat van de gebruiker draait, zonder netwerktoestemming voor inferentie, zonder terugval op een NAS en zonder stil verzoek aan een provider. Het downloaden van een model is een afzonderlijk, expliciet geautoriseerd proces dat geen documentcontext, geschiedenis, indexen of inhoudssleutels mag ontvangen.</p>
+<h2>Wanneer heb je internet nodig?</h2>
+<p>Volgens het ontwerp kun je een geselecteerde tekst offline laten samenvatten zodra het model op je computer staat. De systeemassistent krijgt geen netwerktoegang, ook niet als er te weinig geheugen is.</p>
+<p>Voor het downloaden van een model geef je apart toestemming. Het downloadprogramma kan niet bij je documenten, geschiedenis, indexen of inhoudssleutels. Andere apps kunnen eigen netwerkrechten hebben.</p>
+<p><a href="/docs/privacy/">Wie kan je gegevens zien? <span aria-hidden="true">→</span></a></p>
 
 <h2>Wat is het eerste experiment?</h2>
 <p>Het goedgekeurde eerste experiment is de evaluatie van een klein model met een vastgezette versie en een kandidaat voor een Rust-engine, met eisen voor begrensd geheugen, begrensde context, annulering en numeriek gedrag. De eerste native taken zijn bewust beperkt. De herkomst van het model, de koppeling van tokenizer en configuratie, de kwaliteit van antwoorden, de latentie en het resourcegebruik moeten nog worden gemeten.</p>

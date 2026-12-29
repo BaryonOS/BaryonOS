@@ -827,6 +827,7 @@ fn run() -> ! {
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
+                let switcher_before_shell = scene.switcher_is_open();
                 let was_panel = scene.shell_bounds();
                 let pass = nieuw_os_window_session::shell::Effect {
                     consumed: false,
@@ -942,6 +943,8 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Notifications => scene.open_notifications(&mut damage),
+                    ShellCommand::Windows => scene.show_windows(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
                     ShellCommand::Type(key, modifiers) => {
                         scene.type_into_front(key, modifiers, queues);
@@ -1103,11 +1106,10 @@ fn run() -> ! {
                         &mut clipboard,
                     )
                     .unwrap_or_else(|_| fail(23));
-                // Keyboard-opened switchers already cancelled app input above.
-                let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
-                    && !palette_was_open
-                    && scene.switcher_is_open();
-                if (!overlay_was_open && scene.overlay_is_open()) || pointer_opened_switcher {
+                // Super+Tab already cancelled input above. Search and Orbit open later.
+                if (!overlay_was_open && scene.overlay_is_open())
+                    || (!switcher_before_shell && scene.switcher_is_open())
+                {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_shell_pointer(&mut damage);

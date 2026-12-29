@@ -79,3 +79,26 @@ is no IOMMU, and the evidence is local QEMU only. The volume harness attaches
 the second disk with an explicit `addr=0x6`; QEMU refuses an explicit slot
 that is already taken, so a passing boot shows that the boot ESP is not on
 `00:06.0`.
+
+## Opt-in exact 8192-byte READ
+
+Ordinary initialization still binds five pages and refuses an 8192-byte
+`Operation::Read`. A caller may explicitly construct non-copy `ReadPairPages`
+with `unsafe new(pool, first_cpu, second_physical, second_cpu)` and pass it to
+`initialize_profile_read_pair(info, mapped, pool, pages, writable, no_flush)`.
+The caller must own and retain both pinned bounce pages and their CPU mappings,
+with exclusive DMA authorization for this endpoint. Physical and CPU addresses
+must both be contiguous; this adapter retains identity mappings. Bounds alone
+confer no authority. All six pages are validated before initialization access.
+The constructor has no destructor that releases memory: every error and any
+unconfirmed reset still requires caller retention, as for the original pool.
+
+Only `prepare_read_pair(sector)` selects the new path. It reads exactly sixteen
+512-byte sectors; existing WRITE, FLUSH and ordinary READ paths are unchanged.
+`publish_prepared` remains the publication boundary. `poll_read_pair_into`
+requires at least 8192 output bytes and copies exactly that prefix only after a
+valid successful completion. The ordinary and pair completion APIs refuse a
+mismatched active request without consuming it. The reset path retains the pair,
+and pair payload cannot be read after admission stops. Host synthetic RAM tests
+do not establish real DMA, reset acknowledgement, kernel integration or IOMMU
+protection. Native x86 and opt-in ARM guest validation remain separate evidence.

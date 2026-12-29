@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "95efc40a1757c981086b46c4394b8a7e9da4a359",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-native-gates-29",
+  "task": "Reserve bounded short checks of a predecessor for the front of the queue.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The simulated queue retains the poll cap and rejects a late acceptance hold. Hosted timing and product acceptance remain unverified."
+}

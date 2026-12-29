@@ -4,7 +4,7 @@ use core::arch::asm;
 use zeroize::Zeroizing;
 
 use crate::{
-    block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, RUN_MAX, SECTOR_SIZE},
+    block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, READ_RUN_MAX, SECTOR_SIZE},
     decode_return,
     entropy::{EntropySource, ENTROPY_MAX},
     network::{NetworkSource, NET_FRAME_MAX},
@@ -272,8 +272,9 @@ pub fn close_received_caps(message: &Received) -> Result<(), Error> {
 }
 
 /// Submit a READ of `length` (1..=128) bytes at `offset` within the scoped
-/// `sector`, or of 1 to 8 whole sectors from offset 0 (native-volume broker
-/// only). Returns the broker ticket; data arrives through `block_wait`.
+/// `sector`, or of 1 to 8 whole sectors from offset 0 (native-volume broker).
+/// NVMe also accepts exactly 16 sectors at a namespace-aligned absolute start.
+/// Returns the broker ticket; data arrives through `block_wait`.
 pub fn block_read(
     device: BlockDevice,
     sector: u64,
@@ -302,6 +303,13 @@ pub fn block_write(device: BlockDevice, sector: u64, data: &[u8]) -> Result<u64,
 
 pub fn block_flush(device: BlockDevice) -> Result<u64, Error> {
     call(0x43, [device.handle().raw(), 0, 0, 0, 0, 0])
+}
+
+/// Exchange the window volume service's initial read handle for its selected
+/// scope. On success the probe handle is closed. Read-only policy still applies.
+pub fn select_volume(probe: BlockDevice, sectors: u64) -> Result<BlockDevice, Error> {
+    let raw = call(0x55, [probe.handle().raw(), sectors, 0, 0, 0, 0])?;
+    Handle::from_raw(raw).map(BlockDevice::from_handle)
 }
 
 /// S09 O13 syscall 0x44 (native-volume broker only; other profiles answer
@@ -378,7 +386,7 @@ pub fn block_wait(
     limit: usize,
 ) -> Result<u32, Error> {
     let whole = !out.is_empty() && out.len().is_multiple_of(SECTOR_SIZE);
-    if out.len() > if whole { RUN_MAX } else { READ_MAX } {
+    if out.len() > if whole { READ_RUN_MAX } else { READ_MAX } {
         return Err(Error::MessageSize);
     }
     for _ in 0..limit {

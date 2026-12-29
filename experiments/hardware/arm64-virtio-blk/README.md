@@ -5,7 +5,11 @@ Run only the trusted guest built below. The bare guest uses QEMU TCG, one CPU,
 The experiment assumes a conforming emulator and identity mappings with the
 MMU off. The runner verifies the RAM, ECAM and PCI windows from the machine
 device tree. Five dedicated pages starting at 0x42000000 remain pinned through
-poweroff. The guest owns the machine and grants the endpoint those pages.
+poweroff. The writable case subsequently opts into a six-page DMA pool for an
+8192-byte READ. Its two bounce pages are one owned, aligned array at
+0x42004000..0x42006000; an additional owned guard page is outside the DMA grant.
+All pages remain reserved through poweroff, including reset failure. The guest owns
+the machine and grants the endpoint only the DMA pool pages.
 No IOMMU enforces this contract. Do not use passthrough or physical devices.
 
 From the repository root with the project toolchain, QEMU 10.2.1 and fdtget,
@@ -38,7 +42,17 @@ After reset acknowledgement and confirmation that bus mastering is off, the
 guest releases the old driver instance and revalidates the PCI function.
 It reinitializes the same pinned pool, compares the negotiated state, checks
 for empty queues, reads sector 8 again and confirms a second reset. This
-fixture tests rediscovery after reset. Kernel suspend and resume ordering
+fixture tests rediscovery after reset.
+
+The ordinary device first refuses `prepare_read_pair` without changing the five
+DMA pages or queue indices, and refuses publication. After the ordinary cases,
+the explicit read-pair profile reads sectors 32 through 47. Every byte of the
+nonuniform 8192-byte pattern is checked, together with output canaries, the
+unused tails of the four queue/request pages and the ungranted guard page.
+After acknowledged reset and rediscovery, the same pinned allocation is
+reinitialized and the complete read and canary checks repeat before a second
+acknowledged reset. The ordinary operation API and its limits are unchanged.
+Kernel suspend and resume ordering
 requires separate evidence.
 
 Each case checks every byte of its own 8 MiB

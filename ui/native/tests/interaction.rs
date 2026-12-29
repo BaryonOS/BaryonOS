@@ -54,6 +54,51 @@ fn assert_semantic_tree(nodes: &[SemanticNode<'_>], count: usize) {
     }
 }
 
+fn pending_refresh_keeps_the_library_loading_impl() {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Original");
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut link = volume(&host);
+    link.defer_initial().unwrap();
+    let mut ui = nieuw_os_materiaal::controller::Controller::new(
+        link,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Viewport::new(800, 600, Scale::Percent100, 1).unwrap(),
+        INPUT_EPOCH,
+    )
+    .unwrap();
+    ui.wait_for_initial_list();
+    assert!(!ui.view().editable);
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    assert_eq!(
+        ui.deliver(envelope(1, 1, key(PhysicalKey::Enter))),
+        Err(Error::Storage(StorageError::Busy))
+    );
+    let initial = ui.view().status;
+    assert_eq!(ui.refresh(), Err(Error::Storage(StorageError::Busy)));
+    assert_eq!(ui.create(), Err(Error::Storage(StorageError::Busy)));
+    assert_eq!(ui.view().status, initial);
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert!(!ui.view().list_loaded);
+    assert_eq!(host.borrow().sends, 0);
+    let (send, receive) = volume_endpoints(&host);
+    ui.activate_volume(EPOCH, 2, send, receive).unwrap();
+    assert!(host.borrow().closed.is_empty());
+    assert_eq!(host.borrow().sends, 0);
+    ui.refresh().unwrap();
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert!(ui.view().editable);
+    assert_eq!(ui.view().focus, Focus::New);
+    assert_eq!(ui.view().objects.len(), 1);
+    ui.open(0).unwrap();
+    assert_eq!(ui.view().contents, Some("Original"));
+}
+
 fn real_ps2_edit_stream_commit_list_and_reopen_impl() {
     let host = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -1638,6 +1683,10 @@ scenario!(
     sr05_dialog_tab_and_shift_tab_wrap_without_leaving_modal_impl
 );
 scenario!(
+    pending_refresh_keeps_the_library_loading,
+    pending_refresh_keeps_the_library_loading_impl
+);
+scenario!(
     real_ps2_edit_stream_commit_list_and_reopen,
     real_ps2_edit_stream_commit_list_and_reopen_impl
 );
@@ -3217,6 +3266,82 @@ scenario!(
     files_resume_impl
 );
 
+scenario!(
+    files_resume_search_returns_to_the_same_match,
+    files_resume_search_impl
+);
+
+fn files_resume_search_impl() {
+    use PhysicalKey::*;
+    #[derive(Clone, Copy, PartialEq)]
+    enum Case {
+        Same,
+        Changed,
+        Multiple,
+        ReadOnly,
+        Denied,
+    }
+    for case in [
+        Case::Same,
+        Case::Changed,
+        Case::Multiple,
+        Case::ReadOnly,
+        Case::Denied,
+    ] {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Report", b"sample");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            if case == Case::ReadOnly {
+                EditMode::ReadOnly
+            } else {
+                EditMode::ReadWrite
+            },
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("Report").unwrap();
+        ui.deliver(envelope(1, 1, key(Enter))).unwrap();
+        ui.deliver(envelope(2, 1, control(Home))).unwrap();
+        ui.deliver(envelope(3, 1, key(Right))).unwrap();
+        match case {
+            Case::Changed => host.borrow_mut().seed_named(0, b"Report", b"changed"),
+            Case::Multiple => host.borrow_mut().seed_named(1, b"Report 2", b"other"),
+            Case::Denied => host.borrow_mut().deny_list = true,
+            _ => {}
+        }
+        let back = ui.deliver(envelope(4, 1, key(Escape)));
+        assert_eq!(ui.view().screen, Screen::Material);
+        if case == Case::Denied {
+            assert!(back.is_err());
+            assert!(ui.view().objects.is_empty());
+            assert_ne!(ui.view().focus, Focus::Search);
+            continue;
+        }
+        back.unwrap();
+        if case != Case::Same {
+            assert_eq!(
+                ui.view().focus,
+                if case == Case::ReadOnly {
+                    Focus::Refresh
+                } else {
+                    Focus::New
+                }
+            );
+            continue;
+        }
+        assert_eq!(ui.view().focus, Focus::Search);
+        ui.deliver(envelope(5, 1, key(Enter))).unwrap();
+        assert_eq!(ui.view().contents, Some("sample"));
+        assert_eq!(ui.view().caret, 1);
+    }
+}
+
 fn files_resume_impl() {
     use PhysicalKey::*;
     #[derive(Debug)]
@@ -3374,3 +3499,319 @@ fn files_resume_replacement_impl() {
     assert_eq!((ui.view().caret, ui.view().anchor), (0, 0));
     assert!(!ui.document().is_dirty());
 }
+
+fn explicit_refresh_reports_only_authorized_personal_space_impl() {
+    fn check_status(frame: Frame<'_>, expected: &str) {
+        assert_eq!(frame.displayed_status_text(), expected);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = frame.semantics(&mut nodes).unwrap();
+        let status = nodes[..count]
+            .iter()
+            .find(|node| node.id == SemanticId::Status)
+            .unwrap();
+        assert_eq!(status.label, expected);
+        assert!(!status.actions.activate);
+    }
+
+    let host = Host::new();
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let requests = || {
+        host.borrow()
+            .requests
+            .iter()
+            .filter(|header| header.operation == wire::SPACE)
+            .count()
+    };
+    ui.deliver(envelope(1, 1, key(PhysicalKey::Tab))).unwrap();
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    assert_eq!(requests(), 0);
+    ui.deliver(envelope(2, 1, key(PhysicalKey::Enter))).unwrap();
+    assert_eq!(requests(), 1);
+    let ready: &'static str = Frame::new(ui.view()).status_text();
+    assert_eq!(ready, UI.ready);
+    check_status(
+        Frame::new(ui.view()),
+        &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
+    );
+
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let mut view = ui.view();
+        view.viewport =
+            Viewport::new(320 * scale.factor(), 240 * scale.factor(), scale, 2).unwrap();
+        check_status(
+            Frame::new(view),
+            &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
+        );
+    }
+
+    // Compare painted glyphs, not just the setting or the semantic label.
+    let mut ink = Vec::new();
+    for (generation, width, percent) in [(2, 440, 100), (3, 440, 200), (4, 1280, 200)] {
+        ui.resize(Viewport::new(width, 720, Scale::Percent100, generation).unwrap())
+            .unwrap();
+        ui.system_look(false, false, percent).unwrap();
+        let frame = Frame::for_files(ui.view());
+        let area = frame.status_area();
+        let mut rows = 0;
+        for y in (area.y..area.y + area.height).step_by(8) {
+            let mut painted = [false; 8];
+            for x in (area.x.next_multiple_of(32)..area.x + area.width - 31).step_by(32) {
+                let mut tile = [0; TILE_PIXELS];
+                frame.render_tile(x, y, &mut tile).unwrap();
+                for (line, row) in painted.iter_mut().zip(tile.as_chunks::<32>().0) {
+                    *line |= row.iter().any(|pixel| *pixel != row[0]);
+                }
+            }
+            rows += painted.into_iter().filter(|line| *line).count();
+        }
+        ink.push(rows);
+    }
+    assert!(ink[0] > 0 && ink[1] > ink[0] && ink[2] > ink[1], "{ink:?}");
+    ui.system_look(false, false, 100).unwrap();
+
+    // An older volume can still list documents, but its last measurement
+    // must not be presented as a fresh one.
+    host.borrow_mut()
+        .refuse
+        .push((wire::SPACE, 0, volume_core::Status::NoSys));
+    ui.deliver(envelope(3, 1, key(PhysicalKey::Enter))).unwrap();
+    assert_eq!(requests(), 2);
+    check_status(
+        Frame::new(ui.view()),
+        nieuw_os_materiaal::render::status_label(Status::Ready),
+    );
+    host.borrow_mut().refuse.clear();
+    host.borrow_mut()
+        .refuse
+        .push((wire::SPACE, 0, volume_core::Status::Busy));
+    assert_eq!(
+        ui.deliver(envelope(4, 1, key(PhysicalKey::Enter))),
+        Err(Error::Storage(StorageError::Service(
+            volume_core::Status::Busy
+        )))
+    );
+    assert_eq!(requests(), 3);
+    host.borrow_mut().refuse.clear();
+    ui.deliver(envelope(5, 1, key(PhysicalKey::Enter))).unwrap();
+    assert_eq!(requests(), 4);
+    check_status(
+        Frame::new(ui.view()),
+        &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
+    );
+
+    host.borrow_mut()
+        .refuse
+        .push((wire::SPACE, 0, volume_core::Status::Access));
+    let denied = Error::Storage(StorageError::Service(volume_core::Status::Access));
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    assert_eq!(
+        ui.deliver(envelope(6, 1, key(PhysicalKey::Enter))),
+        Err(denied)
+    );
+    assert_eq!(requests(), 5);
+    assert_eq!(ui.view().status, Status::Failed(denied));
+    assert!(ui.view().objects.is_empty());
+    assert!(!ui.view().can_save);
+    check_status(
+        Frame::new(ui.view()),
+        nieuw_os_materiaal::render::status_label(Status::Failed(denied)),
+    );
+}
+scenario!(
+    explicit_refresh_reports_only_authorized_personal_space,
+    explicit_refresh_reports_only_authorized_personal_space_impl
+);
+
+fn plain_f5_refreshes_files_once_and_leaves_the_editor_alone_impl() {
+    use PhysicalKey::F5;
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Original");
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let requests = || {
+        host.borrow()
+            .requests
+            .iter()
+            .filter(|header| header.operation == wire::SPACE)
+            .count()
+    };
+    assert_eq!(requests(), 0);
+    ui.deliver(envelope(1, 1, key(F5))).unwrap();
+    assert_eq!(requests(), 1);
+    let status = Frame::new(ui.view()).displayed_status_text().to_owned();
+    for (sequence, action) in [(2, KeyAction::Repeat), (3, KeyAction::Release)] {
+        ui.deliver(envelope(
+            sequence,
+            1,
+            Event::Key(KeyboardEvent {
+                key: F5,
+                action,
+                modifiers: KeyboardModifiers::default(),
+            }),
+        ))
+        .unwrap();
+    }
+    ui.deliver(envelope(4, 1, control(F5))).unwrap();
+    ui.deliver(envelope(
+        5,
+        1,
+        Event::Key(KeyboardEvent {
+            key: F5,
+            action: KeyAction::Release,
+            modifiers: KeyboardModifiers::default(),
+        }),
+    ))
+    .unwrap();
+    assert_eq!(requests(), 1);
+    ui.activate_semantic(SemanticId::Refresh, ui.view().generation)
+        .unwrap();
+    assert_eq!(requests(), 2);
+    assert_eq!(Frame::new(ui.view()).displayed_status_text(), status);
+
+    ui.open(0).unwrap();
+    ui.insert("Draft ").unwrap();
+    let draft = ui.view().contents.unwrap().to_owned();
+    let before = requests();
+    ui.deliver(envelope(6, 1, key(F5))).unwrap();
+    assert_eq!(requests(), before);
+    assert_eq!(ui.view().contents, Some(draft.as_str()));
+    assert!(ui.document().is_dirty());
+}
+scenario!(
+    plain_f5_refreshes_files_once_and_leaves_the_editor_alone,
+    plain_f5_refreshes_files_once_and_leaves_the_editor_alone_impl
+);
+
+fn f5_replaces_the_restore_confirmation_with_current_usage_impl() {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Original");
+    host.borrow_mut().seed(0, b"Changed");
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let requests = || {
+        host.borrow()
+            .requests
+            .iter()
+            .filter(|h| h.operation == wire::SPACE)
+            .count()
+    };
+    ui.open(0).unwrap();
+    let history = Event::Key(KeyboardEvent {
+        key: PhysicalKey::H,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_alt: true,
+            ..Default::default()
+        },
+    });
+    ui.deliver(envelope(1, 1, history)).unwrap();
+    assert_eq!(ui.view().screen, Screen::History);
+    assert_eq!(ui.view().proposed, Some("Original"));
+    ui.restore_selected_history().unwrap();
+    assert_eq!(ui.view().contents, Some("Original"));
+    assert_eq!(ui.view().status, Status::Restored { revision: 3 });
+    ui.deliver(envelope(2, 1, key(PhysicalKey::Escape)))
+        .unwrap();
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert_eq!(ui.view().status, Status::Restored { revision: 3 });
+    assert_eq!(Frame::new(ui.view()).status_text(), UI.fs_restored_revision);
+    assert_eq!(requests(), 0);
+    ui.deliver(envelope(3, 1, key(PhysicalKey::F5))).unwrap();
+    assert_eq!(requests(), 1);
+    assert_eq!(ui.view().status, Status::Ready);
+
+    // Check the amounts against a fresh service reading the restored disk.
+    let (mut draft, mut original, mut staging) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut session = nieuw_os_document_session::volume::DocumentSession::new(
+        volume(&replacement(&host)),
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    )
+    .unwrap();
+    let space = session.personal_space().unwrap();
+    assert_eq!(
+        Frame::new(ui.view()).displayed_status_text(),
+        format!(
+            "{} {} KiB · {} {} KiB",
+            UI.space_used,
+            space.used_bytes / 1024,
+            UI.quota_left,
+            (space.capacity_bytes - space.used_bytes) / 1024
+        )
+    );
+}
+scenario!(
+    f5_replaces_the_restore_confirmation_with_current_usage,
+    f5_replaces_the_restore_confirmation_with_current_usage_impl
+);
+
+fn creation_checks_personal_space_before_opening_a_draft_impl() {
+    let host = Host::new();
+    for object in 0..5 {
+        host.borrow_mut().seed(object, &vec![b'a'; 8 * 4096]);
+    }
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let before = ui.view().screen;
+    host.borrow_mut()
+        .refuse
+        .push((wire::SPACE, 0, volume_core::Status::Busy));
+    assert_eq!(
+        ui.create(),
+        Err(Error::Storage(StorageError::Service(
+            volume_core::Status::Busy
+        )))
+    );
+    assert_eq!(ui.view().screen, before);
+    host.borrow_mut().refuse.clear();
+    assert_eq!(ui.create(), Err(Error::NoFreeObject));
+    assert_eq!(ui.view().screen, before);
+    assert_eq!(ui.view().status, Status::Failed(Error::NoFreeObject));
+    assert!(!ui.view().document_dirty);
+    assert!(!host
+        .borrow()
+        .requests
+        .iter()
+        .any(|r| r.operation == wire::BEGIN));
+}
+scenario!(
+    creation_checks_personal_space_before_opening_a_draft,
+    creation_checks_personal_space_before_opening_a_draft_impl
+);

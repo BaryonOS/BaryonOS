@@ -376,6 +376,12 @@
    "text": "Failed. Your text stays open.",
    "critical": true
   },
+  "show_desktop": {
+   "text": "Show desktop"
+  },
+  "restore_windows": {
+   "text": "Restore windows"
+  },
   "desktop": {
    "text": "Desktop"
   },
@@ -1601,6 +1607,9 @@
   },
   "contrast": {
    "text": "Theme · High contrast"
+  },
+  "motion_normal": {
+   "text": "Use normal motion"
   },
   "motion_stop": {
    "text": "Stop animations"
@@ -3170,6 +3179,15 @@
   },
   "text_size_200": {
    "text": "Text size · 200%"
+  },
+  "space_used": {
+   "text": "Used"
+  },
+  "space_free": {
+   "text": "Free"
+  },
+  "quota_left": {
+   "text": "Quota left"
   }
  }
 }

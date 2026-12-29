@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "ec418523046470499bd80c05577fa976ed5b23fc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-site-europe",
+  "task": "Present the European origin, improve mobile access and keep search, navigation and examples usable in five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website interactions and localization checks are separate from native product and hardware acceptance."
+}

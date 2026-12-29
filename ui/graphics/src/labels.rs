@@ -136,6 +136,9 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    space_used: "Used", "Bezet";
+    space_free: "Free", "Vrij";
+    quota_left: "Quota left", "Quotum over";
     editor_column: "Column", "Kolom";
     editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";
@@ -903,6 +906,9 @@ catalog! {
     apply_blank_5: "Apply · 5 min", "Kies · 5 min";
     apply_blank_15: "Apply · 15 min", "Kies · 15 min";
     apply_blank_60: "Apply · 60 min", "Kies · 60 min";
+    motion_normal: "Use normal motion", "Normale beweging gebruiken";
+    show_desktop: "Show desktop", "Bureaublad tonen";
+    restore_windows: "Restore windows", "Vensters herstellen";
 }
 
 /// The words of the current language. Read them again for every frame.
