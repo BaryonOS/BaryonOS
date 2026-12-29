@@ -290,29 +290,68 @@ pub fn probe_signature(
     port: u8,
     read: impl FnMut(u32) -> Option<u32>,
 ) -> Result<Option<Signature>, Error> {
+    Ok(
+        match active_port_register(device, mapped_bytes, port, 0x24, read)? {
+            Some(0x0000_0101) => Some(Signature::Ata),
+            Some(0xeb14_0101) => Some(Signature::Atapi),
+            _ => None,
+        },
+    )
+}
+
+/// Flags from the controller's last task file copy (AHCI 1.3.1 section 3.3.8).
+/// They can be stale and do not establish readiness or permission to issue commands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TaskFile {
+    pub busy: bool,
+    pub data_request: bool,
+    /// The error register only when the status ERR bit is set. Zero is possible.
+    pub error: Option<u8>,
+}
+
+/// Sample PxTFD between matching active link samples under the mapping and
+/// ordering contract of [`probe`]. A replacement between reads can go undetected.
+pub fn probe_task_file(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    port: u8,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<TaskFile>, Error> {
+    Ok(
+        active_port_register(device, mapped_bytes, port, 0x20, read)?.map(|value| TaskFile {
+            busy: value & (1 << 7) != 0,
+            data_request: value & (1 << 3) != 0,
+            error: (value & 1 != 0).then_some((value >> 8) as u8),
+        }),
+    )
+}
+
+fn active_port_register(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    port: u8,
+    offset: u32,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<u32>, Error> {
     if port >= 32 {
         return Err(Error::InvalidPorts);
     }
     let mut register = registers(device, mapped_bytes, read)?;
     let (_, implemented) = port_map(&mut register)?;
-    let mut signature = None;
+    let mut sample = None;
     if implemented & (1 << port) != 0 {
         // AHCI 1.3.1 sections 3.3.9-10. DET=3 and IPM=1.
         let base = 0x100 + 0x80 * u32::from(port);
         let status = register(base + 0x28)?;
         if status & 0xf0f == 0x103 {
-            let value = register(base + 0x24)?;
+            let value = register(base + offset)?;
             if register(base + 0x28)? == status {
-                signature = match value {
-                    0x0000_0101 => Some(Signature::Ata),
-                    0xeb14_0101 => Some(Signature::Atapi),
-                    _ => None,
-                };
+                sample = Some(value);
             }
         }
     }
     register(GHC)?;
-    Ok(signature)
+    Ok(sample)
 }
 
 fn scan(

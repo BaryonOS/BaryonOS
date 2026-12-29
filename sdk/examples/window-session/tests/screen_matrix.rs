@@ -99,7 +99,26 @@ fn every_text_is_whole_and_readable() {
                     for what in probe::overlaps(&texts) {
                         note(format!("{name}: {what}"));
                     }
-                    for control in scene.shell.controls(w, h, s).iter().flatten() {
+                    let controls = scene.shell.controls(w, h, s);
+                    if matches!(
+                        scene.shell.page(),
+                        Page::Summary | Page::Question | Page::Capability
+                    ) {
+                        let panel = scene.shell.panel(w, h, s);
+                        for (i, c) in controls.iter().flatten().enumerate() {
+                            assert!(
+                                inside(c.bounds, panel),
+                                "{name} {w} {percent} {:?}",
+                                c.bounds
+                            );
+                            assert!(controls
+                                .iter()
+                                .flatten()
+                                .take(i)
+                                .all(|other| !other.bounds.intersects(c.bounds)));
+                        }
+                    }
+                    for control in controls.iter().flatten() {
                         let b = control.bounds;
                         for t in texts.iter().filter(|t| t.ink.intersects(b)) {
                             if !inside(t.ink, b) {
@@ -262,7 +281,9 @@ fn enlarged_window_names_stop_before_the_menu_button() {
     scene.select(1).unwrap();
     let button = scene.window_menu_button(1);
     let texts = drawn(&scene);
-    assert!(texts.iter().any(|t| t.text.starts_with("Calc")));
+    let prefix: String = UI.calculator.chars().take(4).collect();
+    assert_eq!(prefix.chars().count(), 4);
+    assert!(texts.iter().any(|t| t.text.starts_with(&prefix)));
     assert!(!texts.iter().any(|t| t.ink.intersects(button)));
 }
 
@@ -384,7 +405,8 @@ fn populated_lock_date_and_zone_fit() {
     scene.shell.open(Page::Lock);
     let texts = drawn(&scene);
     let zone = texts.iter().find(|t| t.text == UI.clock_utc).unwrap();
-    let date = texts.iter().find(|t| t.text.contains("September")).unwrap();
+    let september = UI.long_months.split_whitespace().nth(8).unwrap();
+    let date = texts.iter().find(|t| t.text.contains(september)).unwrap();
     let sign = scene.shell.controls(800, 500, 1)[0].unwrap().bounds;
     assert!(!zone.ink.intersects(date.ink));
     assert!(zone.ink.y + (zone.ink.height as i32) < sign.y);

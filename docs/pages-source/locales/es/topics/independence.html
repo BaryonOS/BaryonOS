@@ -1,4 +1,4 @@
-<!-- source: 10e19e88 status: ai-verified -->
+<!-- source: 65b96425 status: ai-verified -->
 <h2>¿Qué significa aquí la independencia?</h2>
 <p>La independencia no es una sola propiedad. Un sistema puede ejecutarse sobre su propio kernel y aun así depender de una cuenta de un proveedor, y un escritorio respetuoso con la privacidad puede, pese a ello, estar construido sobre una infraestructura que el usuario no controla. Por eso, Baryon OS trata la independencia como un conjunto de capas, cada una con su propio requisito, su propia evidencia y su propia dependencia restante.</p>
 <p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Ya existen partes: el cargador de arranque y el kernel se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Los requisitos sobre el uso diario, la IA local y las aplicaciones son decisiones de diseño vinculantes; la capa de datos es una dirección de diseño. La mayoría de estos requisitos aún no están implementados en una compilación que una persona pueda usar a diario, y ninguno está certificado.</p>
@@ -14,6 +14,8 @@
 
 <h2>¿Qué aporta la orientación europea?</h2>
 <p>Dos requisitos lo ilustran. Los requisitos de accesibilidad incluyen el manejo completo con el teclado, un foco claro, texto escalable, contraste suficiente, movimiento reducido y compatibilidad con lectores de pantalla. La tienda de aplicaciones prevista ha de dar preferencia a proveedores y ubicaciones de datos en la Unión Europea.</p>
+<p>Cuando se aplica el RGPD, <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/spa#art_25">el artículo 25, apartado 2, del RGPD</a> obliga al responsable del tratamiento a adoptar medidas para que, por defecto, solo se traten los datos personales necesarios para cada finalidad concreta.</p>
+<p>Baryon OS añade una decisión de diseño propia. Imagina que le pides al asistente que redacte una respuesta a una invitación a comer. El modelo funcionaría en tu dispositivo sin acceso a la red. Si faltara memoria, el asistente te avisaría de que no puede redactar la respuesta. Nunca enviaría la invitación a un modelo en la nube.</p>
 <p>La orientación es una directriz de diseño. No es una certificación, una declaración de conformidad legal ni evidencia de que el producto sea privado o seguro. Esas afirmaciones necesitan sus propias pruebas.</p>
 
 <h2>¿Dónde quedan dependencias?</h2>

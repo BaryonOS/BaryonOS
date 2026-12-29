@@ -140,13 +140,44 @@ impl Viewer<'_> {
     pub(crate) fn next_control(&self, back: bool) -> Option<usize> {
         self.controls()?;
         let count = COMMANDS.len();
-        let from = self.control.unwrap_or(if back { 0 } else { count - 1 });
+        let from =
+            self.control
+                .or(self.suspended_control)
+                .unwrap_or(if back { 0 } else { count - 1 });
         (1..=count)
             .map(|step| (from + if back { count - step } else { step }) % count)
             .find(|at| self.available(*at))
     }
 
+    pub(crate) fn clear_controls(&mut self) {
+        self.control = None;
+        self.suspended_control = None;
+    }
+
+    /// The compositor reports visual focus only on an empty poll. Restore a
+    /// valid keyboard mark, never a drag, input event or button activation.
+    pub fn visual_focus(&mut self, focused: bool) -> Result<(), Error> {
+        self.live()?;
+        if !self.attached {
+            return Err(Error::Detached);
+        }
+        if focused {
+            if let Some(at) = self.suspended_control.take() {
+                if self.controls().is_some() && self.available(at) {
+                    self.focus_control(Some(at))?;
+                }
+            }
+        } else if let Some(at) = self.control {
+            self.focus_control(None)?;
+            if self.controls().is_some() && self.available(at) {
+                self.suspended_control = Some(at);
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn focus_control(&mut self, control: Option<usize>) -> Result<(), Error> {
+        self.suspended_control = None;
         if self.control != control {
             // As for the contrast: a pending load carries the generation.
             if self.state == State::Ready {

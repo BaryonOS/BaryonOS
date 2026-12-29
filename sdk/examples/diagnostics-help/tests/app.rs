@@ -259,6 +259,15 @@ fn help_focus_outline_follows_the_selected_topic_and_survives_return() {
         let inactive = present(&mut app);
         assert_eq!(inactive[top + 320], palette.accent_soft);
         assert_eq!(inactive[top + 16 * 640 + 17], palette.accent);
+        app.set_visual_focus(false).unwrap();
+        assert!(app.semantics().presented);
+        app.set_visual_focus(true).unwrap();
+        assert_eq!(app.semantics().topic, selected);
+        assert_eq!(present(&mut app), focused);
+        app.set_visual_focus(true).unwrap();
+        assert!(app.semantics().presented);
+        app.set_visual_focus(false).unwrap();
+        assert_eq!(present(&mut app), inactive);
         press(&mut app, PhysicalKey::F1);
         assert!(!app.semantics().presented);
         assert_eq!(present(&mut app), focused);

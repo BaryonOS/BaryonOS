@@ -10,18 +10,18 @@
 <p class="quiet" id="search-help">$help</p>
 </form>
 <noscript>
-<p class="res">$fallback<a href="${docs}#topics">$topics</a></p>
+<p class="res">$fallback <a href="${docs}#topics">$topics</a></p>
 </noscript>
-<section class="found" aria-labelledby="$labelled_by">
-$results_heading
-<$status_tag id="search-result-status" aria-live="polite" data-count="$count" data-none="$none">$prompt</$status_tag>
+<section class="found js-only" aria-labelledby="search-results-title">
+<h2 id="search-results-title">$results</h2>
+<p id="search-result-status" aria-live="polite" data-count="$count" data-none="$none">$prompt</p>
 <ol id="search-result-list" class="subjects"></ol>
 </section>
 </div>
 </section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-$browse
+<p class="year">$browse</p>
 <a class="go1" href="$docs">
 <h2 id="h-next">$topics</h2>
 <span>$description</span>[[i-fwd]]</a>

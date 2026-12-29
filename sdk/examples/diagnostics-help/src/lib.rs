@@ -581,6 +581,17 @@ impl App {
         self.changed()
     }
 
+    /// A compositor snapshot changes only the outline of the selected topic.
+    pub fn set_visual_focus(&mut self, focused: bool) -> Result<(), Error> {
+        if self.focused != focused {
+            self.focused = focused;
+            if self.tab == Tab::Help && !self.open {
+                self.changed()?;
+            }
+        }
+        Ok(())
+    }
+
     /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
     /// The adapter owns epoch, sequence and ACK; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
