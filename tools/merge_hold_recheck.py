@@ -958,18 +958,25 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
         def running_count(identity):
             return sum(run["status"] == "in_progress" for run in groups[identity])
 
+        # A window workflow can remain queued while most of its fourteen
+        # jobs are running. Inspect it only when it competes with smaller work.
+        window = ".github/workflows/native-window-session.yml"
+        competing = any(run["status"] == "in_progress" and run.get("path") != window
+                        for group in groups.values() for run in group)
+        idle_windows = set()
+
         def retirement_rank(run):
-            # One running window workflow can occupy fourteen runners. The
-            # path is only an ordering hint, never proof of retirement.
             if run["status"] == "queued":
-                return 2
-            return 0 if run.get("path") == ".github/workflows/native-window-session.yml" else 1
+                if competing and run.get("path") == window and run["id"] not in idle_windows:
+                    return 1
+                return 3
+            return 0 if run.get("path") == window else 2
 
         order = sorted(groups, key=running_count, reverse=True)
-        batches = ((identity, [run for run in groups[identity] if retirement_rank(run) == rank])
-                   for rank in range(3) for identity in order)
+        batches = ((rank, identity, [run for run in groups[identity] if retirement_rank(run) == rank])
+                   for rank in range(4) for identity in order)
         replacements = {}
-        for identity, batch in batches:
+        for rank, identity, batch in batches:
             if not batch:
                 continue
             branch, _, number = identity
@@ -986,8 +993,16 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
             if replacement is None:
                 continue
             for old in batch:
-                if cancellations >= QUEUE_CANCEL_LIMIT or reads + 5 > QUEUE_READ_LIMIT:
+                needed = 6 if rank == 1 else 5
+                if cancellations >= QUEUE_CANCEL_LIMIT or reads + needed > QUEUE_READ_LIMIT:
                     raise BudgetExhausted
+                if rank == 1:
+                    # An ordering hint only, after group proof and before all
+                    # per-run checks. Idle windows return in the queued batch.
+                    jobs, _ = run_jobs(get, repo, old["id"])
+                    if not any(job.get("status") == "in_progress" for job in jobs):
+                        idle_windows.add(old["id"])
+                        continue
                 run_path = f"/repos/{repo}/actions/runs/{old['id']}"
                 fresh = get(run_path)
                 if (queue_identity(fresh, repo) != identity or fresh.get("id") != old["id"]

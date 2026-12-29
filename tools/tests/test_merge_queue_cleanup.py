@@ -423,6 +423,39 @@ class RetiredQueueCleanupTests(TestCase):
                     self.apply(api)
                 self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{102 if live else 103}/cancel"])
 
+    def test_queued_window_with_busy_jobs_keeps_priority_without_bypassing_retirement(self):
+        jobs = DETAIL + "/jobs?per_page=100&page=1"
+        for busy, live, expected in ((True, False, [101, 102]), (False, False, [102, 101]), (True, True, [])):
+            with self.subTest(busy=busy, live=live):
+                api = FakeApi()
+                if live:
+                    api.refs[OLD_BRANCH] = OLD_SHA
+                small = run(102, status="in_progress", path=CI)
+                api.runs["in_progress"] = [small]
+                api.overrides[PREFIX + "/actions/runs/102"] = small
+                api.overrides[jobs] = {"total_count": 2, "jobs": [
+                    {"status": "queued"}, {"status": "in_progress" if busy else "completed"}]}
+                api.finish_cancel = False
+                api.post = api.posts.append
+                self.apply(api)
+                self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{i}/cancel" for i in expected])
+                self.assertEqual(api.counts[jobs], 0 if live else 1)
+
+    def test_window_activity_hint_never_replaces_final_ref_check(self):
+        api = FakeApi()
+        api.runs["in_progress"] = [run(102, status="in_progress", path=CI)]
+        api.overrides[PREFIX + "/actions/runs/102"] = api.runs["in_progress"][0]
+
+        def reappear(path, count):
+            api.refs[OLD_BRANCH] = OLD_SHA
+            return {"total_count": 1, "jobs": [{"status": "in_progress"}]}
+
+        key = DETAIL + "/jobs?per_page=100&page=1"
+        api.overrides[key] = reappear
+        self.apply(api)
+        self.assertEqual(api.counts[key], 1)
+        self.assertEqual(api.posts, [])
+
     def test_running_candidate_still_needs_a_witness_newer_than_queued_sibling(self):
         api = FakeApi()
         api.runs["in_progress"] = [run(102, status="in_progress")]
