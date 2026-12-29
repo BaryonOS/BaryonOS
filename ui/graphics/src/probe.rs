@@ -98,9 +98,7 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
     // A frame in tiles draws each text once per tile: most tiles hold none of its ink.
     let same = |d: &Drawn| d.at == (x, y) && d.font == font && d.text == value;
     if let Some(d) = drawn.iter_mut().find(|d| same(d)) {
-        if canvas.rect.intersects(d.ink) {
-            d.observe(canvas, color);
-        }
+        d.observe(canvas, color);
     } else if let Some(mut d) = rasterize(x, y, value, font) {
         d.observe(canvas, color);
         drawn.push(d);
@@ -110,14 +108,24 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
 
 impl Drawn {
     fn observe(&mut self, canvas: &Canvas<'_>, color: u32) {
-        for (px, py, covered) in &mut self.pixels {
+        // The foreground is fixed for this draw. Repeated backgrounds give the same contrast.
+        let mut previous = None;
+        // Rasterization stores ink in row order. Only rows in this tile can gain coverage.
+        let Some((_, top, _, bottom)) = canvas.clipped(self.ink) else {
+            return;
+        };
+        let first = self.pixels.partition_point(|&(_, y, _)| y < top);
+        let end = self.pixels.partition_point(|&(_, y, _)| y < bottom);
+        for (px, py, covered) in &mut self.pixels[first..end] {
             if let Some(ground) = canvas.at(*px, *py) {
                 if !*covered {
                     *covered = true;
                     self.lost -= 1;
                 }
-                // A redraw can change either colour even on an already covered pixel.
-                self.contrast = self.contrast.min(contrast(color, ground));
+                if previous != Some(ground) {
+                    self.contrast = self.contrast.min(contrast(color, ground));
+                    previous = Some(ground);
+                }
             }
         }
     }
@@ -162,6 +170,37 @@ fn rasterize(x: i32, y: i32, value: &str, font: Font) -> Option<Drawn> {
 mod tests {
     use super::*;
     use crate::{Size, Weight};
+
+    #[test]
+    fn reversed_single_row_tiles_cover_every_ink_pixel_once() {
+        let font = Font::new(Size::Body, Weight::Regular, false);
+        let mut word = rasterize(-7, -9, "MMM", font).unwrap();
+        let ink = word.ink;
+        let palette = crate::theme::OrbitalTheme::Contrast.palette();
+        let mut pixels = vec![palette.background; ink.width as usize];
+        for y in (ink.y..ink.y + ink.height as i32).rev() {
+            let row = Rect::new(ink.x, y, ink.width, 1);
+            let tile = Canvas::new(row, &mut pixels).unwrap();
+            word.observe(&tile, palette.text);
+            word.observe(&tile, palette.text);
+            assert!(word.pixels.iter().all(|&(_, py, seen)| seen == (py >= y)));
+        }
+        assert_eq!(word.lost, 0);
+    }
+
+    #[test]
+    fn one_low_contrast_pixel_inside_an_otherwise_clear_word_counts() {
+        let font = Font::new(Size::Body, Weight::Regular, false);
+        let palette = crate::theme::OrbitalTheme::Contrast.palette();
+        let mut word = rasterize(4, 4, "MMM", font).unwrap();
+        let (x, y, _) = word.pixels[word.pixels.len() / 2];
+        let mut pixels = vec![palette.background; 64 * 32];
+        pixels[(y * 64 + x) as usize] = palette.text;
+        let canvas = Canvas::new(Rect::new(0, 0, 64, 32), &mut pixels).unwrap();
+        word.observe(&canvas, palette.text);
+        assert_eq!(word.lost, 0);
+        assert_eq!(word.contrast, 100);
+    }
 
     #[test]
     fn a_redraw_checks_the_new_colours_without_counting_ink_twice() {
