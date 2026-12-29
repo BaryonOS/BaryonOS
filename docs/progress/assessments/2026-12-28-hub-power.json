@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "b00369c3b3b42f17d1cdc9b67b0722fc69b7ddbd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-hub-power",
+  "task": "Withdraw input when a downstream hub port reports power loss or overcurrent",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller model verifies refusal after reset, key release, continued sibling input and reattachment after a healthy port report. Electrical and physical behaviour remain unverified."
+}

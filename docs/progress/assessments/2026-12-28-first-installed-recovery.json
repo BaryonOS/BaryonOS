@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "d32b1a8790ef5d2294f1377b9bcd6a3b7fcffdd6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/first-installed-recovery-20261228",
+  "task": "Provision independently verified recovery before first registration completes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Installation copies an independently verified recovery inbox. The loader provisions recovery before clearing PENDING and stops without replacement on uncertain reads. Source a03ee4f0 passed 46 registration cases and both ordinary installation/recovery routes; test-only source 72883cac retained raw evidence for both READ-fault cases, independently reviewed. Source c4ee4c51 passed all six repaired installer boundary cases and USB-to-NVMe account installation with cold ACK 6/7 and S5. The account fixture signs the exact release bytes separately for recovery. Review corrections preserve repeated raw READ-fault evidence under unique directories and isolate kernel token faults after real loader provisioning: a single recorded TEST recovery-manifest byte is temporarily invalidated, then restored exactly before clean retries. On fa6604a22201, source b2962fcf8a24, host tests (20), ordinary build and native WRITE/FLUSH cases exited 0. WRITE produced five token failures, four resets and one terminal stop with unchanged full disk; FLUSH preserved all bytes outside the token sector. Both clean retry pairs passed. Later d32b1a8790ef changes only prerequisite log names to prevent overwriting and passed all 20 host tests; native evidence remains tied to fa6604a. Production fallback policy and original failure oracles remain intact. No recovery-key, hardware, encryption or full-release acceptance."
+}

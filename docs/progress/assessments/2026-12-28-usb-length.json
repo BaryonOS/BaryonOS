@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "5663d250d9f3ad0af007adc2f619cf843e426465",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-usb-length",
+  "task": "Check the declared USB device descriptor length independently of the prefix transfer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller model refuses advertised lengths of eight and seventeen bytes and accepts a longer descriptor. Virtual USB devices passed regression checks. Physical acceptance remains open."
+}
