@@ -1187,6 +1187,7 @@ jobs:
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
             build/run/window_*/*-report.json
+            build/run/window_sheets/run/window-sheets-*/failed-screen.png
             build/i/run/installer-kernel/*.json
 
   normal-and-package:
