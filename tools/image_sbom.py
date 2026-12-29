@@ -26,10 +26,12 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -403,15 +405,64 @@ def bundle(manifest: dict, archive_sha256: str, manifest_sha256: str, image_sha2
     }
 
 
+def account_medium() -> dict:
+    """Inventory the three TEST payloads produced by run_installer_service.py --account --build.
+
+    This private report describes the build inputs checked against the USB image.
+    It does not attest a successful boot or verify the production signing chain.
+    """
+    import run_installer_service as service
+
+    medium = service.medium
+    frozen = source_hash()
+    medium.require_build(frozen, service.FEATURE, account=True)
+    usb = medium.OUT / "medium.img"
+    digest_before = sha256(usb)
+    service.install_disk.check_medium(usb, medium.MEDIUM)
+    images = {}
+    with TemporaryDirectory() as directory:
+        # Validate and inventory the same snapshot even if a later build replaces the inputs.
+        product = Path(directory)
+        esp = product / "esp-installer"
+        (esp / "EFI/BOOT").mkdir(parents=True)
+        for name in ("esp-installer/EFI/BOOT/BOOTX64.EFI", "s2.elf", "s2.bin", "i2.elf", "i2.bin",
+                     "a2.elf", "a2.bin"):
+            shutil.copyfile(service.rpb.OUT / name, product / name)
+        service.check_account_inputs(usb, product=product)
+        # Recovery has its own role manifest but must carry the same account kernel.
+        for role, name in (("installer", "s2"), ("release", "i2"), ("recovery", "a2")):
+            profile = "signed-installer" if role == "installer" else "signed-release"
+            feature = service.FEATURE if role == "installer" else medium.RELEASE_FEATURE
+            shutil.copyfile(product / f"{name}.elf", esp / "kernel.elf")
+            doc = build(medium.BUILD / "logs" / f"build-{profile}-manifest.json", esp)
+            props = {p["name"]: p["value"] for p in doc["metadata"]["properties"]}
+            if (props["baryonos:loader-feature"] != "signed-desktop-test"
+                    or props["baryonos:kernel-feature"] != feature or props["baryonos:profile"] != profile
+                    or props["baryonos:source-sha256"] != frozen):
+                raise ImageSbomError(f"unexpected {role} build profile or source")
+            images[role] = doc
+    if sha256(usb) != digest_before:
+        raise ImageSbomError("account medium changed during inventory")
+    return {"schema_version": 1, "medium_sha256": digest_before, "images": images}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--manifest", type=Path, required=True, help="the build manifest.json of the image")
-    parser.add_argument("--esp", type=Path, required=True, help="the ESP directory the manifest describes")
+    parser.add_argument("--account-medium", action="store_true",
+                        help="inventory the TEST --account build under NOS_BUILD_DIR instead of one ESP")
+    parser.add_argument("--manifest", type=Path, help="the build manifest.json of the image")
+    parser.add_argument("--esp", type=Path, help="the ESP directory the manifest describes")
     parser.add_argument("--output", type=Path, help="write the SBOM here (private local storage) instead of stdout")
     args = parser.parse_args(argv)
+    if args.account_medium:
+        if args.manifest or args.esp:
+            parser.error("--account-medium cannot be combined with --manifest or --esp")
+    elif not (args.manifest and args.esp):
+        parser.error("supply --manifest and --esp, or --account-medium")
     try:
-        text = json.dumps(build(args.manifest, args.esp), indent=2, sort_keys=True) + "\n"
-    except (ValueError, subprocess.CalledProcessError, OSError) as error:
+        report = account_medium() if args.account_medium else build(args.manifest, args.esp)
+        text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    except (ValueError, RuntimeError, subprocess.CalledProcessError, OSError) as error:
         print(f"image-sbom: {error}", file=sys.stderr)
         if args.output:  # never leave an earlier SBOM where this image's was asked for
             args.output.unlink(missing_ok=True)
