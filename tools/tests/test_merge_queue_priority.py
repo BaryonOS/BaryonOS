@@ -145,6 +145,59 @@ class MergeGroupPriorityTests(TestCase):
         return cleanup.cleanup_retired_groups(activity(), REPO, api.get, api.post,
                                               apply=apply, priority=True, now=NOW)
 
+    def test_partial_queue_only_defers_on_proven_pressure_and_resumes_overdue(self):
+        for minutes, live, defer in ((0, True, False), (5, True, False), (6, False, False), (6, True, True)):
+            with self.subTest(minutes=minutes, live=live), mock.patch.object(cleanup.time, "sleep"):
+                api = FakeApi(minutes)
+                listing = PREFIX + "/actions/runs?event=merge_group&status=in_progress&per_page=100&page=1"
+                api.overrides[listing] = {"total_count": 2, "workflow_runs": api.queue}
+                if live:
+                    api.queue[0]["head_sha"] = "c" * 40
+                api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
+                        [job("completed", "cancelled")])
+                api.add(pr_run(2, minutes_ago=10, path=CI, status="completed", conclusion="cancelled"),
+                        [job("completed", "cancelled")])
+                api.add(pr_run(3, path="other.yml"), [job()])
+                api.add(pr_run(4, path="started.yml"), [job(started=True)])
+                lines = self.apply(api)
+                self.assertIn("listing stayed incomplete", "\n".join(lines))
+                expected_wait = minutes if live else 0
+                self.assertIn(f"observed merge-group job wait {expected_wait:.1f} min", lines[-1])
+                self.assertEqual(api.posts, [rerun(1)] + ([cancel(3)] if defer else []))
+
+    def test_small_pr_decisions_remain_runnable_under_pressure(self):
+        api = FakeApi(10)
+        for i, name in enumerate(("pr-metadata", "merge-hold"), start=1):
+            api.add(pr_run(i, path=f".github/workflows/{name}.yml"), [job()])
+        api.add(pr_run(3), [job()])
+        self.apply(api)
+        self.assertEqual(api.posts, [cancel(3)])
+
+    def test_partial_pressure_read_cannot_starve_overdue_resume(self):
+        api = FakeApi(10)
+        api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        listing = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=1"
+        api.overrides[listing] = {"total_count": 1, "workflow_runs": []}
+        with mock.patch.object(cleanup.time, "sleep"), mock.patch.object(
+                cleanup, "queue_ref_sha", side_effect=["b" * 40, cleanup.QueueBudgetExhausted()]):
+            lines = self.apply(api)
+        self.assertIn("budget reached", "\n".join(lines))
+        self.assertEqual(api.posts, [rerun(1)])
+
+    def test_scheduled_short_listing_only_resumes_overdue(self):
+        api = FakeApi()
+        api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        api.add(pr_run(2, minutes_ago=9, path=CI, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled")])
+        listing = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=1"
+        api.overrides[listing] = {"total_count": 1, "workflow_runs": []}
+        with mock.patch.object(cleanup.time, "sleep"):
+            cleanup.cleanup_retired_groups({}, REPO, api.get, api.post, apply=True, priority=True,
+                                          scheduled=True, now=NOW)
+        self.assertEqual(api.posts, [rerun(1)])
+
     def test_no_defer_while_merge_group_wait_is_at_most_five_minutes(self):
         for wait in (0, 3, 5):
             with self.subTest(wait=wait):

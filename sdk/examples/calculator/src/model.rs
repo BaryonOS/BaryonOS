@@ -128,9 +128,10 @@ pub struct Model {
     failures: u64,
     exhausted: bool,
     selecting: bool,
-    space_activated: bool,
+    formula_repeats: [u8; 32],
     recent: Recent,
     history_focus: Option<usize>,
+    panel_visible: bool,
     clearing_history: bool,
     /// The open panel shows Memory instead of History.
     memory_open: bool,
@@ -390,9 +391,10 @@ impl Model {
             failures: 0,
             exhausted: false,
             selecting: false,
-            space_activated: false,
+            formula_repeats: [0; 32],
             recent: Recent::new(),
             history_focus: None,
+            panel_visible: true,
             clearing_history: false,
             memory_open: false,
             memory: [None; MEMORY_CAPACITY],
@@ -665,7 +667,8 @@ impl Model {
             }; 24],
             length: 0,
         };
-        if self.damage.full {
+        let layout = Layout::new(viewport);
+        if self.damage.full || (self.damage.history && self.panel_visible && layout.split(self)) {
             out.push(
                 Rect {
                     x: 0,
@@ -677,7 +680,6 @@ impl Model {
             );
             return out;
         }
-        let layout = Layout::new(viewport);
         let scale = viewport.text_scale();
         // Proportional glyphs and intermediate scrolls share the whole field.
         if self.damage.expression_full
@@ -721,10 +723,11 @@ impl Model {
     }
     fn changed(&mut self) {
         let old = &self.paint;
-        // History replaces the keypad. Its rows share the same button damage bits.
+        // Only the focused column owns the shared button damage bits.
         let focus = self.history_focus.map_or(self.focus, |index| index + 1);
         self.damage.history |= [HISTORY_BUTTON, MEMORY_BUTTON].into_iter().any(|button| {
-            (old.hover == Some(button)) != (self.hover == Some(button))
+            (old.focus == button + 1 && old.active) != (focus == button + 1 && self.active)
+                || (old.hover == Some(button)) != (self.hover == Some(button))
                 || (old.pressed == Some(button)) != (self.pressed == Some(button))
         });
         let length = old.length.max(self.length);
@@ -882,13 +885,41 @@ impl Model {
         self.changed();
     }
     /// Opens History or Memory, or closes it when it is the open one.
+    pub(crate) fn panel_visible(&self) -> bool {
+        self.panel_visible
+    }
+
+    /// The two columns have independent button numbers. Cancel a pending press
+    /// before transferring focus so a release cannot activate the other column.
+    pub(crate) fn focus_column(&mut self, panel: bool) {
+        if self.exhausted
+            || !self.panel_visible
+            || self.clearing_history
+            || panel == self.history_focus.is_some()
+        {
+            return;
+        }
+        self.history_focus = panel.then_some(0);
+        self.formula_repeats.fill(0);
+        self.selecting = false;
+        self.pressed = None;
+        self.hover = None;
+        self.force_full_repaint();
+    }
+
     fn toggle_panel(&mut self, memory: bool) {
+        self.set_panel(
+            memory,
+            self.history_focus.is_none() || self.memory_open != memory,
+        );
+    }
+
+    fn set_panel(&mut self, memory: bool, show: bool) {
+        // A held key must not resume editing after a keyboard or pointer transition.
+        self.formula_repeats.fill(0);
         self.clearing_history = false;
-        self.history_focus = if self.history_focus.is_none() || self.memory_open != memory {
-            Some(0)
-        } else {
-            None
-        };
+        self.history_focus = show.then_some(0);
+        self.panel_visible = show;
         self.memory_open = memory;
         self.selecting = false;
         self.pressed = None;
@@ -1297,6 +1328,7 @@ impl Model {
     }
     fn button(&mut self, index: usize) {
         let command = match index {
+            HISTORY_BUTTON | MEMORY_BUTTON => return self.toggle_panel(index == MEMORY_BUTTON),
             4 => Command::Reset,
             9 => Command::Backspace,
             17 => Command::Evaluate,
@@ -1313,6 +1345,16 @@ impl Model {
         }
     }
     pub fn pointer(&mut self, button: Option<usize>, down: bool, up: bool) {
+        self.pointer_in_view(button, down, up, false);
+    }
+
+    pub(crate) fn pointer_in_view(
+        &mut self,
+        button: Option<usize>,
+        down: bool,
+        up: bool,
+        split: bool,
+    ) {
         if self.exhausted {
             return;
         }
@@ -1350,8 +1392,10 @@ impl Model {
             if let Some(index) = activate.filter(|_| activate == button) {
                 if self.history_focus.is_some() {
                     self.history_command(index, Command::Activate);
-                } else if index >= HISTORY_BUTTON {
-                    self.toggle_panel(index == MEMORY_BUTTON);
+                } else if split && matches!(index, HISTORY_BUTTON | MEMORY_BUTTON) {
+                    // The press moved focus to the keypad without hiding the side panel.
+                    let memory = index == MEMORY_BUTTON;
+                    self.set_panel(memory, !self.panel_visible || self.memory_open != memory);
                 } else {
                     self.button(index);
                 }
@@ -1420,15 +1464,27 @@ impl Model {
         self.changed();
     }
     pub fn keyboard(&mut self, event: KeyboardEvent) {
+        self.keyboard_in_view(event, false);
+    }
+
+    pub(crate) fn keyboard_in_view(&mut self, event: KeyboardEvent, split: bool) {
         let space_activates = self.focus != 0 || self.history_focus.is_some();
-        if event.key == PhysicalKey::Space {
-            // Closing History returns focus to text before the held key is released.
-            match event.action {
-                KeyAction::Press => self.space_activated = space_activates,
-                KeyAction::Release => self.space_activated = false,
-                KeyAction::Repeat if self.space_activated => return,
-                _ => {}
+        // A panel can close while several keys are still down. Their repeats
+        // must never reach the formula. PhysicalKey has an eight-bit representation.
+        let key = event.key as u8;
+        let slot = usize::from(key / 8);
+        let byte = &mut self.formula_repeats[slot];
+        let bit = 1 << (key % 8);
+        match event.action {
+            KeyAction::Press
+                if self.history_focus.is_none()
+                    && !(event.key == PhysicalKey::Space && space_activates) =>
+            {
+                *byte |= bit;
             }
+            KeyAction::Press | KeyAction::Release => *byte &= !bit,
+            KeyAction::Repeat if self.history_focus.is_none() && *byte & bit == 0 => return,
+            KeyAction::Repeat | KeyAction::Pulse => {}
         }
         let m = event.modifiers;
         if event.key == PhysicalKey::H && m.control() && m.alt() && !m.shift() && !m.super_key() {
@@ -1474,6 +1530,8 @@ impl Model {
             Escape => Command::Cancel,
             C => Command::Reset,
             Tab => Command::Tab(m.shift()),
+            // Shift may still be held after navigating from Close to Clear.
+            Enter | KeypadEnter | Space if self.clearing_history && m.shift() => return,
             Enter | KeypadEnter => Command::Activate,
             Space if space_activates => Command::Activate,
             Backspace => Command::Backspace,
@@ -1548,6 +1606,17 @@ impl Model {
                 Command::Insert(byte)
             }
         };
+        if split
+            && self.history_focus.is_some()
+            && matches!(command, Command::Insert(_) | Command::Evaluate)
+        {
+            if event.action != KeyAction::Press {
+                return;
+            }
+            self.focus_column(false);
+            // Only the fresh press that crossed columns may repeat.
+            self.formula_repeats[slot] |= bit;
+        }
         // One press removes one value from memory.
         if event.action == KeyAction::Repeat
             && self.history_focus.is_some()

@@ -48,22 +48,7 @@ pub const fn code(error: Error) -> u64 {
 
 /// Report word 488: the 8-byte canonical settings encoding as a little-endian u64.
 pub fn encode(settings: Settings) -> u64 {
-    let theme = match settings.theme() {
-        Theme::System => 0,
-        Theme::Light => 1,
-        Theme::Dark => 2,
-    };
-    theme
-        | u64::from(settings.reduced_motion()) << 8
-        | u64::from(settings.zone().number()) << 9
-        | u64::from(settings.text_scale_percent()) << 16
-        | u64::from(settings.contrast() == Contrast::High) << 32
-        | (settings.pointer_size() as u64) << 40
-        | u64::from(settings.keep_pointer_visible()) << 48
-        | u64::from(settings.right_primary()) << 49
-        | u64::from(settings.timers().bits()) << 50
-        | u64::from(settings.language().number()) << 56
-        | u64::from(settings.sticky_keys()) << 63
+    settings.to_word()
 }
 
 /// Per-domain fixture values, distinct so the host can tell the domains apart.

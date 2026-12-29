@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "06a9b99237a4c842a3cb8a06fd2fa48de7afd465",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/help-cursor-feedback",
+  "task": "Match the native Help pointer to actionable targets and check focus return on boot",
+  "previous_score": 49,
+  "summary": "FR-A10 and the Horizon pointer contract. App and compositor tests passed. The native app probe compared six frames with guest exit 33. The compositor reported link, default and link at one position across Enter and Escape. Desktop frames showed the hand and arrow. The installed TEST account trial preserved both edits and returned to the same Help window. After Settings, focus indication awaits the next input. No physical or complete accessibility acceptance. Score unchanged."
+}

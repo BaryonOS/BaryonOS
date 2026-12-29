@@ -75,6 +75,18 @@ class KvmReportTest(TestCase):
 
 
 class QueueReportTest(TestCase):
+    def test_wait_requires_a_runner_and_duration_requires_completion(self):
+        jobs = {1: [job("skipped", "skipped"), dict(job("queued", None), status="queued"),
+                    dict(job("not assigned", "cancelled"), runner_id=None),
+                    job("unknown assignment", "cancelled"), dict(job("interrupted", "cancelled"), runner_id=9),
+                    dict(job("waiting", None), status="waiting"), job("failed", "failure"),
+                    dict(job("active", None, completed=None), status="in_progress")]}
+        report = ct.queue_report([], [run(1, "g1")], jobs, SINCE, UNTIL, runs_capped=False)
+        self.assertEqual(report["runner_wait_min"]["n"], 3)
+        self.assertEqual(report["job_duration_min"]["n"], 2)
+        self.assertEqual(report["job_duration_min"]["p90"], 10.0)
+        self.assertEqual(ct.summary(list(range(1, 21)))["p90"], 18.0)
+
     def test_baseline_fields(self):
         prs = [
             {"merged_at": "2026-12-10T09:30:00Z", "queue_entries": ["2026-12-10T09:00:00Z"]},
@@ -90,7 +102,8 @@ class QueueReportTest(TestCase):
         self.assertEqual(report["merges_per_hour"], 0.5)
         self.assertEqual(report["merges_per_busy_hour"], 2.0)
         self.assertEqual(report["requeued_prs"], 1)
-        self.assertEqual(report["last_entry_to_merge_min"], {"n": 2, "p50": 30.0, "p95": 40.0})
+        self.assertEqual(report["last_entry_to_merge_min"], {"n": 2, "p50": 30.0, "p90": 40.0, "p95": 40.0})
+        self.assertEqual(report["first_entry_to_merge_min"]["p90"], 80.0)
         self.assertEqual(report["merge_groups"], 2)
         self.assertEqual(report["merge_groups_with_failure"], 1)
         # Two sampled runs of 10 job-minutes each, four runs in all, two merged pull requests.

@@ -104,7 +104,7 @@ type PendingReply = Option<ReplyWork>;
 struct ReplyContext<'a> {
     boot: &'a Bootstrap,
     clipboard: &'a mut Clipboard,
-    focused: usize,
+    scene: &'a Scene,
 }
 const INPUT_POLL_TICKS: u64 = 2;
 /// Unanswered settings requests count as failed after this many ticks.
@@ -246,6 +246,46 @@ fn present(
         )
         .map_err(|_| ())
 }
+// Everything on the working screen except the amount completed. Only Stop
+// can have focus or be pressed here. Unknown totals have no progress bar.
+#[derive(PartialEq)]
+struct ProgressFrame {
+    stage: install::Stage,
+    total: u64,
+    scale: u32,
+    focused: bool,
+    pressed: bool,
+}
+
+impl ProgressFrame {
+    fn current(installer: &install::Installer, scale: u32) -> Option<Self> {
+        let install::Screen::Working(progress) = installer.screen() else {
+            return None;
+        };
+        (progress.total != 0 && !installer.stopping()).then_some(Self {
+            stage: progress.stage,
+            total: progress.total,
+            scale,
+            focused: installer.focus().is_some(),
+            pressed: installer.pressed().is_some(),
+        })
+    }
+
+    fn mark(view: install::render::View<'_>, damage: &mut Damage) {
+        use install::render::Kind;
+        // The amount can wrap. Mark all its lines between the bar and the steps.
+        let mut amount = false;
+        view.items(&mut |item| match item.kind {
+            Kind::Progress { .. } => {
+                damage.mark(item.bounds);
+                amount = true;
+            }
+            Kind::Text { .. } if amount => damage.mark(item.bounds),
+            _ => amount = false,
+        });
+    }
+}
+
 fn repaint(
     scene: &Scene,
     backing: &[u32],
@@ -338,7 +378,9 @@ fn flush_reply(
                 if u64::from_le_bytes(message.as_bytes()[8..16].try_into().unwrap()) == wire::TAG {
                     let mut prepared = [0u8; wire::SIZE];
                     prepared.copy_from_slice(&message.as_bytes()[64..64 + wire::SIZE]);
-                    let reply = queue.refresh(&prepared).unwrap_or_else(|_| fail(34));
+                    let reply = queue
+                        .refresh_for_window(&prepared, context.scene.keyboard_focus_visible(index))
+                        .unwrap_or_else(|_| fail(34));
                     *message = Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(35));
                 }
                 io.send(*to, message)
@@ -346,7 +388,9 @@ fn flush_reply(
             ReplyWork::Clipboard(to, request, _) => {
                 // Retain no plaintext while a reply queue is full. Every retry
                 // obtains a fresh bodyless denial if focus/offer was revoked.
-                let reply = context.clipboard.reply(request, context.focused, queue);
+                let reply = context
+                    .clipboard
+                    .reply(request, context.scene.focused, queue);
                 let status = reply.status;
                 let message = reply.outgoing().unwrap_or_else(|_| fail(38));
                 let result = io.send(*to, &message);
@@ -466,8 +510,10 @@ fn run() -> ! {
         scene.shell.connect_projects(service.pid());
     }
     if boot.installer.is_some() {
-        scene.shell.connect_installer(geometry.height, boot.scale);
+        let scale = install::render::installer_scale(geometry.width, geometry.height, boot.scale);
+        scene.shell.connect_installer(geometry.height, scale);
     }
+    let mut progress_frame = None;
     let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
     // A start that installs reads those of its own service.
@@ -1223,13 +1269,33 @@ fn run() -> ! {
                 }
             }
         }
-        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+        if let Some(installer) = scene.shell.installer() {
+            let now = installer.generation();
+            let frame = ProgressFrame::current(installer, scene.scale);
+            // Pending tiles can already show a different control state, even
+            // if it changes back before this frame completes.
+            if frame != progress_frame {
+                progress_frame = None;
+            }
             // Progress waits for the frame that is being drawn: reports that come
             // faster would keep every frame, and so every control, from counting.
-            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
+            let (drawn, previous) = installer_drawn;
+            if now.1 != drawn.1 || now != drawn && !damage.has_pending() {
                 let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
-                damage.mark(installer_drawn.1);
-                damage.mark(panel);
+                let progress = scene.shell.installer().and_then(|i| {
+                    (progress_frame.is_some() && now.1 == drawn.1 && previous == panel)
+                        .then(|| {
+                            install::render::view(i, geometry.width, geometry.height, scene.scale)
+                        })
+                        .flatten()
+                });
+                if let Some(view) = progress {
+                    ProgressFrame::mark(view, &mut damage);
+                } else {
+                    damage.mark(previous);
+                    damage.mark(panel);
+                }
+                progress_frame = frame;
                 installer_drawn = (now, panel);
             }
         }
@@ -1285,7 +1351,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
@@ -1542,7 +1608,7 @@ fn run() -> ! {
                     &mut ReplyContext {
                         boot: &boot,
                         clipboard: &mut clipboard,
-                        focused: scene.focused,
+                        scene,
                     },
                 ) {
                     retire_rejected(
@@ -1647,7 +1713,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(

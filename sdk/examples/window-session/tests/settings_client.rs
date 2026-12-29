@@ -45,6 +45,23 @@ fn enter() -> Shell {
     click(&mut shell, UI.accessibility);
     shell
 }
+// At 125% longer labels can replace the sidebar with a page picker.
+// Clicking the current heading then opens the list instead of the page.
+fn select_category(shell: &mut Shell, label: &str) {
+    let current = shell.settings().heading("");
+    if label != current {
+        if !shell
+            .controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .any(|c| c.label == label && c.bounds.width != 0)
+        {
+            click(shell, current);
+        }
+        click(shell, label);
+    }
+    assert_eq!(shell.settings().heading(""), label);
+}
 fn click(shell: &mut Shell, label: &str) {
     let b = shell
         .controls(D.0, D.1, D.2)
@@ -53,6 +70,7 @@ fn click(shell: &mut Shell, label: &str) {
         .find(|c| c.label == label)
         .unwrap_or_else(|| panic!("missing {label}"))
         .bounds;
+    assert!(b.width > 0 && b.height > 0, "hidden {label}");
     let p = (
         (b.x + b.width as i32 / 2) as u32,
         (b.y + b.height as i32 / 2) as u32,
@@ -475,6 +493,24 @@ fn contrast_maps_to_the_contrast_theme_and_back() {
 }
 
 #[test]
+fn theme_changes_preserve_disabled_motion_until_an_explicit_toggle() {
+    use nieuw_os_settings_core::Motion;
+
+    let initial = proto::defaults().with_motion(Motion::None);
+    let mut shell = connected(COMMITTED, encode(initial));
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_ne!(set.value, encode(initial));
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+
+    click_motion(&mut shell);
+    let (set, _) = request(&mut shell);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Normal);
+}
+
+#[test]
 fn accessibility_changes_preserve_the_stored_base_theme() {
     for (base, contrast) in [
         (RecordTheme::Light, Contrast::High),
@@ -521,9 +557,10 @@ fn orbit_keyboard_finds_settings_but_only_an_explicit_change_can_write() {
         }
         assert_eq!(shell.page(), Page::Settings);
         assert_eq!(shell.settings().category(), 8);
+        assert!(!shell.reduced_motion);
         assert_eq!(
             shell.controls(w, h, s)[shell.focus()].unwrap().label,
-            UI.accessibility
+            UI.reduce
         );
         assert!(shell.query().is_empty() && shell.keyboard(w, h, s).is_none());
         assert!(shell.take_settings_request().is_none());
@@ -751,13 +788,13 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
         }
     }
     assert_eq!(shell.settings_report(), shown | settings::NOT_SAVED);
-    click(&mut shell, settings::categories(&UI)[0].0);
+    select_category(&mut shell, settings::categories(&UI)[0].0);
     assert_eq!(shell.notice(), UI.settings_not_saved);
     shell.open(Page::Desktop);
     assert_eq!(shell.notice(), "");
     shell.open(Page::Settings);
     assert_eq!(shell.notice(), UI.settings_not_saved);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     // A confirmed change clears both the flag and the visible warning.
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
@@ -802,6 +839,9 @@ fn without_a_service_changes_apply_locally_and_motion_toggles() {
     assert!(!shell.reduced_motion);
     click_motion(&mut shell);
     assert!(shell.reduced_motion);
+    assert_eq!(shell.notice(), UI.reduce_on);
+    click(&mut shell, UI.motion_stop);
+    assert_eq!(shell.motion(), nieuw_os_settings_core::Motion::None);
     assert_eq!(shell.notice(), UI.animations_off);
     assert!(shell.take_settings_request().is_none());
 }
@@ -977,7 +1017,13 @@ fn accessibility_checks_follow_confirmed_flags_only() {
 /// STICKY_KEYS of tools/run_settings.py.
 #[test]
 fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
-    let mut shell = connected(COMMITTED, committed_light());
+    // The native shortcut starts from the desktop, before any category is open.
+    let mut shell = Shell::new(false);
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id, get.epoch), (proto::OP_GET, 1, EPOCH));
+    let normal = record(RecordTheme::Light, 100, false, Contrast::Standard);
+    assert!(deliver(&mut shell, &frame, COMMITTED, normal));
     let tabs = |n| core::iter::repeat_n(PhysicalKey::Tab, n);
     let find = [
         PhysicalKey::F3,
@@ -995,16 +1041,41 @@ fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
     {
         key(&mut shell, k);
     }
+    confirm_sticky_keys(shell, normal);
+}
+
+#[test]
+fn sticky_keys_from_accessibility_keep_enlarged_text() {
+    // At 125% the category list may be collapsed. Navigate from the
+    // Accessibility heading instead of assuming a permanent sidebar.
+    let mut shell = connected(COMMITTED, committed_light());
+    assert_eq!(shell.settings().heading(""), UI.accessibility);
+    let sidebar = shell
+        .controls(D.0, D.1, D.2)
+        .iter()
+        .flatten()
+        .any(|c| c.label == UI.display && c.bounds.width != 0);
+    for _ in 0..if sidebar { 9 } else { 6 } {
+        key(&mut shell, PhysicalKey::Tab);
+    }
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.sticky_keys
+    );
+    key(&mut shell, PhysicalKey::Enter);
+    confirm_sticky_keys(shell, committed_light());
+}
+fn confirm_sticky_keys(mut shell: Shell, before: u64) {
     let (set, frame) = request(&mut shell);
     assert_eq!(
         proto::decode(set.value),
-        proto::decode(committed_light()).map(|record| record.with_sticky_keys(true))
+        proto::decode(before).map(|record| record.with_sticky_keys(true))
     );
     assert!(!shell.settings().input.sticky_keys, "not before COMMITTED");
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
     assert!(shell.settings().input.sticky_keys);
     // The flags of the report use the same byte.
-    assert_eq!(shell.settings_report(), committed_light() | settings::SHOWN);
+    assert_eq!(shell.settings_report(), before | settings::SHOWN);
 }
 
 #[test]
@@ -1147,7 +1218,7 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             );
             shell.open(Page::Desktop);
             shell.open(Page::Settings);
-            click(&mut shell, UI.accessibility);
+            select_category(&mut shell, UI.accessibility);
             assert_eq!(shell.notice(), UI.settings_not_saved);
         }
         click_theme(&mut shell);
@@ -1397,7 +1468,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
         let rows = controls.iter().flatten();
         rows.map(|c| c.bounds).collect()
     };
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     assert!(!has_row(&shell), "nothing changed yet");
     let mut rows = places(&shell);
     let close = rows.pop();
@@ -1449,7 +1520,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
     assert!(has_row(&shell));
     shell.open(Page::Desktop);
     shell.open(Page::Settings);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     assert!(!has_row(&shell));
 }
 
@@ -1457,7 +1528,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
 fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
     let first = committed_light();
     let mut shell = connected(COMMITTED, first);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
     let second = set.value;
@@ -1473,7 +1544,7 @@ fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
     assert_eq!(request(&mut shell).0.value, second);
 
     let mut shell = connected(COMMITTED, first);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click_theme(&mut shell);
     let (_, frame) = request(&mut shell);
     click_motion(&mut shell);
@@ -1485,7 +1556,7 @@ fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
 #[test]
 fn focus_never_slides_from_undo_to_close() {
     let mut shell = connected(COMMITTED, committed_light());
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
@@ -1548,7 +1619,7 @@ fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
     assert_eq!(shell.notice(), UI.settings_reset);
     shell.lock();
     shell.open(Page::Settings);
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click(&mut shell, UI.reset_settings);
     assert!(shell.take_settings_request().is_none());
     assert_eq!(shell.notice(), UI.settings_already_default);
@@ -1678,6 +1749,25 @@ fn right_primary_requires_confirmation_and_survives_other_edits() {
 }
 
 #[test]
+fn binary_settings_calls_keep_disabled_motion() {
+    use nieuw_os_settings_core::Motion;
+
+    let mut client = settings::Client::new(PID, EPOCH, TIMEOUT);
+    let get = client.get(0).unwrap();
+    let value = encode(proto::defaults().with_motion(Motion::None));
+    let frame = reply(&get, COMMITTED, value);
+    let Some(settings::Outcome::Applied { theme, pointer, .. }) =
+        client.accept(PID, 0, proto::TAG, &frame)
+    else {
+        panic!("expected a confirmed record");
+    };
+    let (_, frame) = client.set(1, theme, true, (pointer.0, !pointer.1)).unwrap();
+    let desired = proto::decode(proto::parse_request(&frame).unwrap().value).unwrap();
+    assert_eq!(desired.motion(), Motion::None);
+    assert_ne!(desired.keep_pointer_visible(), pointer.1);
+}
+
+#[test]
 fn existing_settings_calls_keep_the_confirmed_primary_button() {
     let mut client = settings::Client::new(PID, EPOCH, TIMEOUT);
     let get = client.get(0).unwrap();
@@ -1705,11 +1795,91 @@ fn existing_settings_calls_keep_the_confirmed_primary_button() {
     assert_eq!(desired.text_scale_percent(), 125);
 }
 
+fn search_blank(shell: &mut Shell, minutes: PhysicalKey) {
+    use PhysicalKey::*;
+    shell.open(Page::Search);
+    for k in [
+        S, C, R, E, E, N, Space, O, F, F, Space, A, F, T, E, R, Space, minutes, Space, M, I, N,
+    ] {
+        key(shell, k);
+    }
+}
+
+#[test]
+fn search_timer_needs_a_complete_sentence_then_explicit_confirmation() {
+    use PhysicalKey::{Backspace, Digit5, Digit7, Enter};
+    let light = committed_light();
+    let mut shell = connected(COMMITTED, light);
+    search_blank(&mut shell, Digit7);
+    key(&mut shell, Enter);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    search_blank(&mut shell, Digit5);
+    click(&mut shell, UI.review_blank);
+    assert_eq!(shell.heading(), UI.blank_proposal);
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.keep_blank_never
+    );
+    assert!(shell.take_settings_request().is_none());
+    key(&mut shell, Enter);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    key(&mut shell, Enter);
+    key(&mut shell, Backspace);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    search_blank(&mut shell, Digit5);
+    key(&mut shell, Enter);
+    click(&mut shell, UI.apply_blank_5);
+    assert_eq!(shell.page(), Page::Settings);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, light | 2 << 50));
+    assert_eq!(shell.settings().timers.blank_minutes(), 0);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.settings().timers.blank_minutes(), 5);
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.blank_5
+    );
+    assert!(shell.take_settings_request().is_none());
+    click(&mut shell, UI.undo_change);
+    let (undo, _) = request(&mut shell);
+    assert_eq!(undo.value, light);
+}
+
+#[test]
+fn timer_proposals_reject_extra_input_and_stale_reviews() {
+    use PhysicalKey::{Digit5, Enter, Escape, Period, Tab};
+    let mut shell = connected(COMMITTED, committed_light());
+    search_blank(&mut shell, Digit5);
+    key(&mut shell, Period);
+    key(&mut shell, Enter);
+    assert_eq!(shell.heading(), UI.search_actions);
+    assert!(shell.take_settings_request().is_none());
+    search_blank(&mut shell, Digit5);
+    key(&mut shell, Enter);
+    key(&mut shell, Escape);
+    assert_eq!(shell.heading(), UI.search_actions);
+    key(&mut shell, Enter);
+    key(&mut shell, Tab);
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.apply_blank_5
+    );
+    shell.connect_settings(PID, EPOCH + 1, TIMEOUT, 1);
+    let (get, _) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    key(&mut shell, Enter);
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.settings().timers.blank_minutes(), 0);
+}
+
 #[test]
 fn timers_require_confirmation_and_survive_other_edits() {
     let light = committed_light();
     let mut shell = connected(COMMITTED, light);
-    click(&mut shell, UI.display);
+    select_category(&mut shell, UI.display);
     click(&mut shell, UI.blank_never);
     let (set, frame) = request(&mut shell);
     assert_eq!((set.op, set.value), (proto::OP_SET, light | 1 << 50));
@@ -1732,7 +1902,7 @@ fn timers_require_confirmation_and_survive_other_edits() {
     assert_eq!((timers.blank_minutes(), timers.lock_minutes()), (1, 15));
 
     // An unrelated edit writes the full record and keeps both timers.
-    click(&mut shell, UI.accessibility);
+    select_category(&mut shell, UI.accessibility);
     click(&mut shell, UI.primary_left);
     let (set, _) = request(&mut shell);
     assert_eq!(set.value, light | 1 << 49 | 1 << 50 | 1 << 53);
@@ -1882,6 +2052,10 @@ fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
             .unwrap()
             .bounds
     };
+    let size = bounds(&shell, UI.text_size_100);
+    let stop = bounds(&shell, UI.motion_stop);
+    assert_eq!(size.y, stop.y);
+    assert!(size.width > 0 && size.x + (size.width as i32) < stop.x);
     let reset = bounds(&shell, UI.reset_settings);
     let motion = bounds(&shell, motion_label(&shell));
     click_theme(&mut shell);
@@ -1897,4 +2071,48 @@ fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
         request(&mut shell).0.value,
         record(RecordTheme::Dark, 100, false, Contrast::Standard)
     );
+}
+
+#[test]
+fn stopping_motion_waits_for_confirmation_and_survives_a_theme_change() {
+    use nieuw_os_settings_core::Motion;
+    let mut shell = connected(COMMITTED, encode(proto::defaults()));
+    click(&mut shell, UI.motion_stop);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert_eq!(shell.motion(), Motion::Reduced);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.motion(), Motion::None);
+    assert!(shell.reduced_motion);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::None);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    let mut restored = connected(COMMITTED, set.value);
+    assert_eq!(restored.motion(), Motion::None);
+    click(&mut restored, UI.motion_stopped);
+    let (set, frame) = request(&mut restored);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Reduced);
+    assert!(deliver(&mut restored, &frame, COMMITTED, set.value));
+    assert_eq!(restored.motion(), Motion::Reduced);
+}
+
+#[test]
+fn a_new_message_is_immediately_visible_with_motion_off() {
+    use nieuw_os_settings_core::Motion;
+    use nieuw_os_window_session::{
+        clipboard::Notice,
+        scene::{Damage, Scene},
+    };
+    let mut scene = Scene::new(D.0, D.1, D.2, [17, 29]).unwrap();
+    let mut damage = Damage::new(D.0, D.1).unwrap();
+    scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut scene.shell);
+    let still = encode(proto::defaults().with_motion(Motion::None));
+    assert!(deliver(&mut scene.shell, &frame, COMMITTED, still));
+    assert!(scene.set_clipboard_notice(Notice::Copied));
+    scene.appear(100, &mut damage);
+    assert!(!scene.is_appearing());
+    assert_eq!(scene.appearing_frames(), 0);
 }

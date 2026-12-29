@@ -23,10 +23,10 @@ use update_core::{
     recovery_image_sector, recovery_manifest_sector,
     registration::{medium, Found, Pending, Refusal, Registered, Variable},
     sha256,
-    test_policy::{verify_installer, verify_manifest, verify_medium},
+    test_policy::{verify_installer, verify_manifest, verify_medium, verify_recovery},
     trial_tpm::{EVENT_INSTALL, P_INSTALL},
     verify_image, Manifest, Reject, IMAGE_CAPACITY_SECTORS, INBOX_IMAGE, INBOX_MANIFEST,
-    MANIFEST_SECTORS, SECTOR, SLOT_A_MANIFEST,
+    MANIFEST_SECTORS, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
 };
 
 const _: () = assert!(PIECES_SECTORS == MEDIUM_SECTORS);
@@ -239,6 +239,18 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
             .get(..manifest.image_length as usize)
             .ok_or(Reject::Format)?;
         loadable(&manifest, image)?;
+        let recovery = verify_recovery(
+            bytes(RECOVERY_INBOX_MANIFEST, MANIFEST_SECTORS)
+                .and_then(|bytes| bytes.first_chunk())
+                .ok_or(Reject::Format)?,
+        )?;
+        let recovery_image = bytes(RECOVERY_INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)
+            .and_then(|image| image.get(..recovery.image_length as usize))
+            .ok_or(Reject::Format)?;
+        loadable(&recovery, recovery_image)?;
+        if recovery.version < manifest.version {
+            return Err(Reject::Format);
+        }
         Ok(manifest.version)
     };
     check().ok().filter(|version| *version == proof.version)
@@ -257,9 +269,17 @@ fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
     if event.is_null()
         || !screen::note(&[
             b"Baryon OS installation drive\r\n\r\n",
-            if label.is_some() { b"Firmware also reports " } else { b"" },
+            if label.is_some() {
+                b"Firmware also reports "
+            } else {
+                b""
+            },
             label.unwrap_or_default(),
-            if label.is_some() { b" drives.\r\n\r\n" } else { b"" },
+            if label.is_some() {
+                b" drives.\r\n\r\n"
+            } else {
+                b""
+            },
             b"F8   Prepare installation\r\n",
             b"Esc  Cancel and stop\r\n\r\n",
             b"Preparation can change firmware and TPM settings.\r\n",

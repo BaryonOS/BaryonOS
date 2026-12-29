@@ -424,6 +424,8 @@ catalog! {
     dark: "Theme · Dark", "Thema · Donker";
     light: "Theme · Light", "Thema · Licht";
     contrast: "Theme · High contrast", "Thema · Hoog contrast";
+    motion_stop: "Stop animations", "Animaties stoppen";
+    motion_stopped: "Animations off", "Animaties uit";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
@@ -634,9 +636,19 @@ catalog! {
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
     accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
     read_again: "Read again", "Opnieuw lezen";
+    sheet_use: "Use", "Gebruik";
+    sheet_leave: "Leave it", "Behoud";
+    sheet_target: "Set a goal", "Kies doel";
+    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
+    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_nothing_to_undo: "Nothing to undo", "Niets om ongedaan te maken";
+    sheets_nothing_to_redo: "Nothing to redo", "Niets om opnieuw te doen";
+    sheets_pin: "Pin", "Vastzetten";
+    sheets_unpin: "Unpin", "Losmaken";
+    sheets_pins_full: "3 pinned", "3 vast";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
@@ -875,6 +887,22 @@ catalog! {
     move_down: "Move down", "Naar beneden";
     tab_key: "Tab", "Tab";
     escape_key: "Escape", "Escape";
+    quick_controls: "Quick controls", "Snelknoppen";
+    edit_pins: "Edit pins", "Knoppen kiezen";
+    finish_pins: "Done", "Klaar";
+    pins_scope: "Pins last until you lock or sign out.", "Vastgezet tot je het scherm vergrendelt of je afmeldt.";
+    choose_pins: "Choose settings to pin or unpin. Values stay unchanged.", "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.";
+    review_blank: "Review screen timer", "Schermtimer bekijken";
+    blank_proposal: "Screen off", "Scherm uit";
+    keep_blank_never: "Keep · Never", "Behoud · Nooit";
+    keep_blank_1: "Keep · 1 min", "Behoud · 1 min";
+    keep_blank_5: "Keep · 5 min", "Behoud · 5 min";
+    keep_blank_15: "Keep · 15 min", "Behoud · 15 min";
+    keep_blank_60: "Keep · 60 min", "Behoud · 60 min";
+    apply_blank_1: "Apply · 1 min", "Kies · 1 min";
+    apply_blank_5: "Apply · 5 min", "Kies · 5 min";
+    apply_blank_15: "Apply · 15 min", "Kies · 15 min";
+    apply_blank_60: "Apply · 60 min", "Kies · 60 min";
 }
 
 /// The words of the current language. Read them again for every frame.

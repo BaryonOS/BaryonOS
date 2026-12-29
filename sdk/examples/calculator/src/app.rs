@@ -60,8 +60,10 @@ pub struct App<I: Transport, S: Transport> {
     retained_enabled: bool,
     /// What the person chose; the viewport has the step that fits in the window.
     text_percent: u16,
-    /// Wanted SUR1 cursor wire code; `None` until `enable_cursor`.
+    /// SUR1 cursor beneath any open panel; `None` until `enable_cursor`.
     cursor: Option<u32>,
+    /// Surface-relative physical coordinates, valid only in this input epoch.
+    pointer: Option<(u32, u32)>,
 }
 impl<I: Transport, S: Transport> App<I, S> {
     pub fn new(
@@ -108,6 +110,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             retained_enabled: false,
             text_percent: 100,
             cursor: None,
+            pointer: None,
         })
     }
     pub fn model(&self) -> &Model {
@@ -230,13 +233,14 @@ impl<I: Transport, S: Transport> App<I, S> {
                 Event::Key(key) => {
                     increment(&mut self.evidence.keys)?;
                     self.model.focus_gained();
-                    self.model.keyboard(key);
+                    self.model
+                        .keyboard_in_view(key, Layout::new(self.viewport).split(&self.model));
                 }
                 Event::Cancel(_) => self.cancel_focus(),
                 Event::Appearance { .. } => {}
                 Event::PointerLeave => {
                     self.model.cancel_pointer();
-                    self.want_cursor(CURSOR_DEFAULT);
+                    self.clear_pointer();
                 }
                 Event::Mouse { input, x, y } => {
                     increment(&mut self.evidence.mice)?;
@@ -250,31 +254,31 @@ impl<I: Transport, S: Transport> App<I, S> {
                         || y - r.y >= u32::from(r.height)
                     {
                         self.model.cancel_pointer();
-                        self.want_cursor(CURSOR_DEFAULT);
+                        self.clear_pointer();
                     } else {
-                        let (x, y) = (
-                            (x - r.x) / self.viewport.text_scale(),
-                            (y - r.y) / self.viewport.text_scale(),
-                        );
                         let layout = Layout::new(self.viewport);
-                        // The editable expression shows the text pointer.
-                        let history = self.model.history_focus().is_some();
-                        self.want_cursor(if !history && layout.expression.contains(x, y) {
-                            CURSOR_TEXT
-                        } else {
-                            CURSOR_DEFAULT
-                        });
+                        let (x, y) = self.track_pointer(x - r.x, y - r.y, &layout);
                         let (down, up) = (
                             input.changed.left() && input.buttons.left(),
                             input.changed.left() && !input.buttons.left(),
                         );
-                        if history {
+                        let split = layout.split(&self.model) && self.model.panel_visible();
+                        let panel = layout.panel_column(x);
+                        if split && down {
+                            if let Some(panel) = panel {
+                                self.model.focus_column(panel);
+                            }
+                        }
+                        if split && panel != Some(self.model.history_focus().is_some()) {
+                            self.model.pointer(None, false, up);
+                        } else if self.model.history_focus().is_some() {
                             let hit = (0..self.model.history_actions()).find(|&index| {
                                 layout.history_action(&self.model, index).contains(x, y)
                             });
                             self.model.pointer(hit, down, up);
                         } else if layout.history.contains(x, y) {
-                            self.model.pointer(layout.bar_hit(x, y), down, up);
+                            self.model
+                                .pointer_in_view(layout.bar_hit(x, y), down, up, split);
                         } else if layout
                             .result_bounds(self.viewport.text_scale())
                             .contains(x, y)
@@ -351,12 +355,24 @@ impl<I: Transport, S: Transport> App<I, S> {
     }
     fn cancel_focus(&mut self) {
         self.model.cancel_focus();
-        self.want_cursor(CURSOR_DEFAULT);
+        self.clear_pointer();
     }
-    fn want_cursor(&mut self, code: u32) {
-        if self.cursor.is_some() {
-            self.cursor = Some(code);
+    fn clear_pointer(&mut self) {
+        self.pointer = None;
+        self.cursor = self.cursor.map(|_| CURSOR_DEFAULT);
+    }
+    fn track_pointer(&mut self, x: u32, y: u32, layout: &Layout) -> (u32, u32) {
+        let scale = self.viewport.text_scale();
+        let point = (x / scale, y / scale);
+        if let Some(code) = &mut self.cursor {
+            self.pointer = Some((x, y));
+            *code = if layout.expression.contains(point.0, point.1) {
+                CURSOR_TEXT
+            } else {
+                CURSOR_DEFAULT
+            };
         }
+        point
     }
     fn paint_tile(&mut self) -> Result<(), Error> {
         if self.surface_failed || self.model.generation() == self.evidence.presented_generation {
@@ -450,10 +466,18 @@ impl<I: Transport, S: Transport> App<I, S> {
         // Publish only after input acknowledgements. A lost input channel
         // cannot confirm a hover, even if an earlier offer in the batch did.
         if self.input_failed {
-            self.want_cursor(CURSOR_DEFAULT);
+            self.clear_pointer();
         }
         if !self.surface_failed {
             if let Some(code) = self.cursor {
+                // Keyboard shortcuts can cover or reveal the field without mouse input.
+                let code = if self.model.history_focus().is_some()
+                    && !Layout::new(self.viewport).split(&self.model)
+                {
+                    CURSOR_DEFAULT
+                } else {
+                    code
+                };
                 if let Err(error) = self.surface.set_cursor(code) {
                     // Retire both owners, preserving the original input fault
                     // unless cleanup itself exhausted the evidence counter.
@@ -473,6 +497,7 @@ impl<I: Transport, S: Transport> App<I, S> {
     /// Calculator work is volatile. STOP closes both owners even if the first
     /// close fails; it does not save, discard a document or touch storage.
     pub fn stop_clean(&mut self) -> Result<(), Error> {
+        self.clear_pointer();
         self.step_succeeded = false;
         let input = self.input.close().map_err(Error::Cleanup);
         let surface = self.surface.close().map_err(Error::Cleanup);
@@ -480,6 +505,7 @@ impl<I: Transport, S: Transport> App<I, S> {
         input.and(surface)
     }
     pub fn detach_presentation(&mut self) -> Result<(), Error> {
+        self.clear_pointer();
         self.step_succeeded = false;
         self.input_empty = false;
         self.input_failed = true;
@@ -499,12 +525,17 @@ impl<I: Transport, S: Transport> App<I, S> {
         if let Some(next) = next.filter(|next| next.text_scale() != view.text_scale()) {
             self.viewport = next;
             self.model.cancel_pointer();
+            // Recompute only the cursor role, never replay a press or drag.
+            if let Some((x, y)) = self.pointer {
+                self.track_pointer(x, y, &Layout::new(next));
+            }
             self.model.force_full_repaint();
         }
     }
     /// Ends the presentation for another window size: the endpoints stay open for
     /// `rebind_presentation` with a later epoch. `false` when one was closed.
     pub fn release_presentation(&mut self) -> bool {
+        self.clear_pointer();
         if self.input_failed || self.surface_failed || !self.input.release() {
             return false;
         }
@@ -556,8 +587,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                 let _ = surface.close();
                 return Err(Error::Surface(error));
             }
-            // Pointer coordinates from the previous input epoch are stale.
-            self.cursor = Some(CURSOR_DEFAULT);
+            self.clear_pointer();
         }
         self.model.force_full_repaint();
         self.input = input;

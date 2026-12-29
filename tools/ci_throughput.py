@@ -80,7 +80,8 @@ def minutes(start: str | None, end: str | None) -> float | None:
 
 
 def summary(values: list[float]) -> dict:
-    return {"n": len(values), "p50": percentile(values, 0.5), "p95": percentile(values, 0.95)}
+    return {"n": len(values), "p50": percentile(values, 0.5),
+            "p90": percentile(values, 0.9), "p95": percentile(values, 0.95)}
 
 
 def gh_fetch(path: str) -> object:
@@ -142,7 +143,11 @@ def fetch_merged_prs(fetch: Fetch, since: dt.datetime, until: dt.datetime) -> tu
 def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
                  since: dt.datetime, until: dt.datetime, runs_capped: bool) -> dict:
     merged_at = [parse_time(pr["merged_at"]) for pr in prs]
-    queue_time = [minutes(pr["queue_entries"][-1], pr["merged_at"]) for pr in prs if pr.get("queue_entries")]
+
+    def queue_time(index):
+        times = (minutes(pr["queue_entries"][index], pr["merged_at"]) for pr in prs if pr.get("queue_entries"))
+        return summary([value for value in times if value is not None])
+
     hours = max((until - since).total_seconds() / 3600, 1e-9)
     busy_hours = {at.replace(minute=0, second=0, microsecond=0) for at in merged_at}
 
@@ -151,24 +156,30 @@ def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
         groups[run["head_sha"]][run.get("conclusion") or "open"] += 1
     failed_groups = sum(1 for c in groups.values() if c["failure"])
 
-    job_minutes, waits = 0.0, []
+    durations, waits = [], []
     for run_jobs in jobs.values():
         for job in run_jobs:
+            # GitHub can populate started_at while a job is still queued.
+            if job.get("status", "completed") not in ("in_progress", "completed") or job.get("conclusion") == "skipped":
+                continue
+            if job.get("conclusion") == "cancelled" and not job.get("runner_id"):
+                continue
             spent = minutes(job.get("started_at"), job.get("completed_at"))
             if spent is not None:
-                job_minutes += spent
+                durations.append(spent)
             wait = minutes(job.get("created_at"), job.get("started_at"))
             if wait is not None:
                 waits.append(wait)
     sampled = len(jobs)
-    per_run = job_minutes / sampled if sampled else None
+    per_run = sum(durations) / sampled if sampled else None
     return {
         "window": {"since": since.isoformat(), "until": until.isoformat()},
         "merged_prs": len(prs),
         "merges_per_hour": round(len(prs) / hours, 2),
         "merges_per_busy_hour": round(len(prs) / len(busy_hours), 2) if busy_hours else None,
         "requeued_prs": sum(1 for pr in prs if len(pr.get("queue_entries", [])) > 1),
-        "last_entry_to_merge_min": summary([v for v in queue_time if v is not None]),
+        "first_entry_to_merge_min": queue_time(0),
+        "last_entry_to_merge_min": queue_time(-1),
         "merge_group_runs": len(runs),
         "runs_capped": runs_capped,
         "merge_groups": len(groups),
@@ -177,6 +188,7 @@ def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
         "merge_group_job_minutes_per_merged_pr": (
             round(per_run * len(runs) / len(prs), 1) if per_run is not None and prs else None),
         "runner_wait_min": summary(waits),
+        "job_duration_min": summary(durations),
     }
 
 
