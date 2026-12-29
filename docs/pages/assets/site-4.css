@@ -3001,7 +3001,7 @@ html:not(.js) :is(.btn:not(a), .screen video) {
     left: 12px;
     right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom));
-    justify-content: space-between;
+    flex-wrap: wrap;
     max-width: 560px;
     margin-inline: auto;
     padding-left: 14px;
@@ -3009,6 +3009,7 @@ html:not(.js) :is(.btn:not(a), .screen video) {
     line-height: 1.25;
   }
   .language-offer button {
+    margin-inline-start: auto;
     padding: 0 8px;
   }
   #pages,
