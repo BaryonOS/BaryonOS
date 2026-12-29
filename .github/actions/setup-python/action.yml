@@ -47,7 +47,10 @@ runs:
         mkdir dist
         tar -xzf "$archive" -C dist
         cd dist
-        timeout -k 10s 120s bash ./setup.sh
+        # setup.sh force-reinstalls pip. Use the wheel from this verified archive
+        # only for bootstrap. Later hashed dependency installs still use the index.
+        PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PIP_FIND_LINKS="$PWD/lib/python3.15/ensurepip/_bundled" \
+          timeout -k 10s 120s bash ./setup.sh
         test -f "$cache.complete"
     - name: Python 3.15.3
       if: ${{ inputs.system-python != 'true' }}

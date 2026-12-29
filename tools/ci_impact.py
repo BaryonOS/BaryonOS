@@ -2166,41 +2166,48 @@ def carry_leaf_checks(matrix, requested):
     return matrix + extra
 
 
-def queue_excludes_app(repo, plan, tested_sha):
-    """Only omit the app job on agreement with a fresh plan from protected main's merge base."""
+QUEUE_LEAVES = frozenset(f"component-leaves#component-quality/{leaf}" for leaf in (
+    "ai-contracts", "diagnostics-help", "download-portal", "image-viewer", "power-devices",
+    "document-tools", "media-tools", "net-config", "net-fetch",
+))
+
+
+def queue_exclusions(repo, plan, tested_sha):
+    """Only omit reviewed executions on agreement with a fresh plan from protected main's merge base."""
     if (not repo or os.environ.get("GITHUB_EVENT_NAME") != "merge_group"
             or os.environ.get("GITHUB_SHA") != tested_sha or not SHA_RE.fullmatch(tested_sha or "")
             or plan.get("event") != "merge_group" or plan.get("ref") != "refs/heads/main"):
-        return False
+        return set()
     try:
         if git(repo, "rev-parse", "HEAD") != (0, (tested_sha + "\n").encode("ascii")):
-            return False
+            return set()
         code, raw = git(repo, "merge-base", "--all", tested_sha, "refs/remotes/origin/main")
         base = raw.strip().decode("ascii")
         if code or not SHA_RE.fullmatch(base):
-            return False
+            return set()
         with open(__file__, "rb") as source:
             checked = make_plan(repo, "merge_group", base, tested_sha, tested_sha,
                                 selector_bytes=source.read(), allow_fetch=False, base_ref="main")
     except (OSError, ValueError, subprocess.SubprocessError):
-        return False
+        return set()
     # select-ci passes the full ref, merge-hold the short name. The ref enters plan_id.
     if (checked.get("mode") != "select" or checked.get("policy_mode") != "select"
             or not checked["selector"]["trusted"] or checked["catalogue"]["source_sha"] != base
             or checked["shas"]["merge_base"] != base or checked.get("filter_eval_uncertain")):
-        return False
+        return set()
     checked["ref"] = plan["ref"]
     checked["plan_id"] = plan_digest(checked)
     if plan != checked:
-        return False
-    return any(row["id"] == "app-management-quality#app-package-quality"
-               and row["reason"] == "no-input-match" for row in checked["excluded"])
+        return set()
+    return {row["id"] for row in checked["excluded"] if row["reason"] == "no-input-match"
+            and (row["id"] == "app-management-quality#app-package-quality"
+                 or row["id"] in QUEUE_LEAVES)}
 
 
 def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref="", *, repo=None):
     """Outputs of a workflow's `select` job: run-<job> and, for variant jobs, matrix-<job>.
 
-    Except for the app queue check below, narrowing requires a trusted pull_request select-mode
+    Except for the explicit queue exclusions below, narrowing requires a trusted pull_request select-mode
     plan under policy mode `select`, made for this run's tested commit. Otherwise
     (full plans, rollback `policy.mode = "full"`, `enforce`, push, dispatch, an
     untrusted selector or a stale plan) every job and variant runs. An execution
@@ -2237,8 +2244,10 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
     selected = {row["id"] for row in plan.get("selected", [])} if narrow else set()
     known = selected | {row["id"] for row in plan.get("excluded", [])} if narrow else set()
     outputs = {"narrowed": "true" if narrow else "false", "plan-id": str(plan.get("plan_id"))}
-    skip_app = (workflow_path == ".github/workflows/app-management-quality.yml" and mode == "select"
-                and base_ref == "refs/heads/main" and queue_excludes_app(repo, plan, tested_sha))
+    excluded = set()
+    if (workflow_path in (".github/workflows/app-management-quality.yml", ".github/workflows/component-leaves.yml")
+            and mode == "select" and base_ref == "refs/heads/main"):
+        excluded = queue_exclusions(repo, plan, tested_sha)
     by_job = {}
     for execution in executions(catalogue):
         if execution["workflow"] is workflow:
@@ -2247,9 +2256,10 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
         if job_id == "select":
             continue
         chosen = [x for x in execs if not narrow or x["id"] in selected or x["id"] not in known]
-        if skip_app and job_id == "app-package-quality":
-            outputs["narrowed"] = "true"
-            chosen = []
+        if excluded:
+            chosen = [x for x in chosen if x["id"] not in excluded]
+            if len(chosen) < len(execs):
+                outputs["narrowed"] = "true"
         outputs[f"run-{job_id}"] = "true" if chosen else "false"
         variants = [x["variant"] for x in (chosen or execs) if x["variant"] is not None]
         if variants:

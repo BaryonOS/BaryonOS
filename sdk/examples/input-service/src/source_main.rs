@@ -74,8 +74,9 @@ fn run() -> ! {
                 support::put(464, raw_epoch);
                 Some(raw_epoch)
             }
-            // The desktop does not wait for a PS/2 controller without a keyboard.
-            Ok(Progress::Open { ticket }) => Some(ticket),
+            // A live broker can register with USB input or a completed degraded reset.
+            // Neither state claims that a PS/2 keyboard is ready.
+            Ok(Progress::Open { ticket } | Progress::Degraded { ticket }) => Some(ticket),
             Ok(_) => None,
             Err(_) => fail(7, Some(&boot)),
         };

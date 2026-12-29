@@ -2,6 +2,7 @@ use nieuw_os_diagnostics_help::{
     help::{Text, TOPICS},
     App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
 };
+use nieuw_os_graphics::cursor::Role;
 use nieuw_os_graphics::text::labels::{following, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::{CancelReason, Event};
@@ -347,6 +348,80 @@ fn scrolling_stops_at_the_last_page_of_entries() {
     assert_eq!(app.generation(), end);
     press(&mut app, PhysicalKey::PageUp);
     assert!(app.generation() > end);
+}
+
+fn motion(x: u32, y: u32, overflow: bool) -> Event {
+    Event::Mouse {
+        input: MouseEvent {
+            dx: 1,
+            dy: 0,
+            buttons: MouseButtons::default(),
+            changed: MouseButtons::default(),
+            x_overflow: overflow,
+            y_overflow: false,
+        },
+        x: 40 + x,
+        y: 20 + y,
+    }
+}
+
+#[test]
+fn help_cursor_tracks_targets_without_redrawing_or_clicking() {
+    let mut app = app();
+    assert_eq!(app.cursor_role(), Role::Default);
+    let first = app.generation();
+    app.input(motion(30, 112, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    assert!(!app.semantics().focused);
+    assert_eq!(app.generation(), first);
+    press(&mut app, PhysicalKey::Down);
+    let frame = app.generation();
+    for (x, y, role) in [
+        (30, 70, Role::Default), // Already on Help
+        (150, 70, Role::Link),   // Diagnostics tab
+        (400, 70, Role::Default),
+        (600, 380, Role::Link), // Language switch
+        (100, 380, Role::Default),
+        (100, 154, Role::Link), // Selected second topic
+    ] {
+        app.input(motion(x, y, false)).unwrap();
+        assert_eq!(app.cursor_role(), role);
+        assert_eq!(app.generation(), frame);
+    }
+    assert!(!app.semantics().open);
+    press(&mut app, PhysicalKey::Enter);
+    assert!(app.semantics().open);
+    assert_eq!(app.cursor_role(), Role::Default);
+    press(&mut app, PhysicalKey::Escape);
+    assert_eq!(app.cursor_role(), Role::Link);
+    press(&mut app, PhysicalKey::Enter);
+    app.input(motion(30, 112, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    assert!(app.semantics().open);
+    click(&mut app, 30, 112);
+    assert!(!app.semantics().open);
+}
+
+#[test]
+fn help_cursor_discards_stale_pointer_positions() {
+    let mut app = app();
+    for event in [
+        Event::PointerLeave,
+        Event::Cancel(CancelReason::Resync),
+        motion(150, 70, true),
+        motion(640, 70, false),
+    ] {
+        app.input(motion(150, 70, false)).unwrap();
+        assert_eq!(app.cursor_role(), Role::Link);
+        app.input(event).unwrap();
+        assert_eq!(app.cursor_role(), Role::Default);
+    }
+    app.input(motion(150, 70, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    let mut next = geometry(640, 400);
+    next.epoch += 1;
+    app.rebind(next).unwrap();
+    assert_eq!(app.cursor_role(), Role::Default);
 }
 
 #[test]
