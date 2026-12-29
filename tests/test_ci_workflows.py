@@ -901,6 +901,13 @@ tar() { echo extracted; exit 99; }
                 source.encode(), fingerprint.encode())
             path.write_bytes(data)
             expected[path.relative_to(workspace).as_posix()] = data
+        if leg == "qsim":
+            for relative in ("build/window-session-ci/evidence/run_window_key_gates.txt",
+                             "build/run/key/test-window-session-key-gates-report.json"):
+                path = workspace / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                expected[relative] = b'{"synthetic_archive_metadata": true}\n'
+                path.write_bytes(expected[relative])
         return workspace, env, reports, expected, combination
 
     @staticmethod
@@ -2061,32 +2068,59 @@ sudo() { echo install; }
         self.assertNotIn("install", result.stdout.splitlines())
 
     def test_unlock_and_sheet_images_share_the_verified_memory_mount(self):
-        """#1853: follow each build directory through the run and its evidence collector."""
-        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
-        setup, = [s for s in steps if s.get("uses") == "./.github/actions/setup-qemu"]
-        self.assertEqual(setup["with"]["run-in-memory"], "true")
-        self.assertEqual(setup["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build")
-        script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
+        """The unlock verdict must not wait on four Sheets boots or lose its evidence."""
+        jobs = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]
+        matrix, readonly = jobs["native-window-session"], jobs["readonly-compile"]
+        self.assertEqual((matrix["needs"], matrix["if"]), (readonly["needs"], readonly["if"]))
+        self.assertEqual(matrix["strategy"]["fail-fast"], "false")
+        for job, mounted in ((readonly, "true"), (matrix, "${{ matrix.mode == 'qsim' }}")):
+            setup, = [s for s in job["steps"] if s.get("uses") == "./.github/actions/setup-qemu"]
+            self.assertEqual(setup["with"]["run-in-memory"], mounted)
+            self.assertEqual(setup["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build")
+        step, = [s for s in matrix["steps"] if "tools/run_window_key_gates.py" in s.get("run", "")]
+        self.assertEqual(step["if"], "${{ !cancelled() && matrix.mode == 'qsim' && steps.locked.outcome == 'success' }}")
+        self.assertIn("tools/build.py --kernel-feature test-window-session-key-gates", step["run"])
+        self.assertEqual(step["env"]["KEY_DIR"], "${{ github.workspace }}/build/run/key")
+        self.assertNotIn("run_window_key_gates", str(readonly))
+        script, = [s["run"] for s in readonly["steps"] if "run run_window_documents" in s.get("run", "")]
         self.assertIn('export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/$2"', script)
-        for runner, folder in (("key_gates", "key"), ("documents", "window_documents"), ("sheets", "window_sheets")):
-            self.assertIn(f"run run_window_{runner} run/{folder} ", script)
+        for runner in ("documents", "sheets"):
+            self.assertIn(f"run run_window_{runner} run/window_{runner} ", script)
         self.assertIn("run run_installer_kernel i ", script)
-        evidence, = [s["with"] for s in steps if s.get("uses") == "./.github/actions/preserve-evidence"]
-        report = "build/run/key/test-window-session-key-gates-report.json"
-        self.assertIn(report, evidence["required-paths"].splitlines())
-        self.assertIn(report, evidence["path"].splitlines())
+        evidence, = [s["with"] for s in readonly["steps"] if s.get("uses") == "./.github/actions/preserve-evidence"]
         self.assertIn("build/run/window_*/*-report.json", evidence["path"].splitlines())
+        workspace, env, _, _, combination = self.window_evidence_fixture("qsim")
+        inputs = dict(self.window_evidence_callers(workspace, env, combination))["final"]
+        report = "build/run/key/test-window-session-key-gates-report.json"
+        self.assertIn("build/window-session-ci/evidence/run_window_key_gates.txt", inputs["required-paths"].splitlines())
+        self.assertIn(report, inputs["path"].splitlines())
+        (workspace / report).unlink()
+        result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-key")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(report, receipt["unretained_required_paths"])
 
     def test_window_and_installer_join_failures(self):
-        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["readonly-compile"]["steps"]
-        script, = [s["run"] for s in steps if "run run_window_key_gates" in s.get("run", "")]
-        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run"):
+        jobs = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]
+        script, = [s["run"] for s in jobs["readonly-compile"]["steps"] if "run run_window_documents" in s.get("run", "")]
+        unlock, = [s for s in jobs["native-window-session"]["steps"] if "tools/run_window_key_gates.py" in s.get("run", "")]
+        for fail in ("", "i-build", "i-run", "key-build", "key-run", "i-run key-run",
+                     "window_documents-build", "window_documents-run", "window_sheets-build", "window_sheets-run",
+                     "i-run window_documents-run window_sheets-run",
+                     "qsim-build", "qsim-run", "qsim-check", "qsim-run key-run"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
                 fake = Path(tmp, "python3")
                 fake.write_text("""#!/bin/bash
 set -eu
 lane=$(basename "$NOS_BUILD_DIR")
-case "$*" in *--build*|*tools/build.py*) phase=build ;; *) phase=run ;; esac
+case "$*" in *--build*|*tools/build.py*) phase=build ;; "-B -") phase=check ;; *) phase=run ;; esac
+if [[ -z "$FAIL" && "$phase" == run && ( "$lane" == key || "$lane" == qsim ) ]]; then
+  touch "$lane"
+  for ((n=0; n<200; n++)); do
+    if [[ -f key && -f qsim ]]; then break; fi
+    sleep 0.01
+  done
+  [[ -f key && -f qsim ]] || exit 9
+fi
 echo "$lane-$phase $NOS_TARGET_DIR $CARGO_TARGET_DIR $CARGO_BUILD_JOBS" >> "$GITHUB_WORKSPACE/records"
 if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
 """, encoding="utf-8")
@@ -2094,8 +2128,20 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], FAIL=fail,
                            GITHUB_WORKSPACE=tmp, CI_EVIDENCE_DIR=tmp, NOS_TARGET_DIR="native", CARGO_TARGET_DIR="host")
                 result = subprocess.run(["bash", "-c", script], env=env, cwd=tmp, capture_output=True, timeout=10)
-                self.assertEqual(result.returncode, int(bool(fail)), result.stderr)
+                self.assertEqual(result.returncode, int(any(f.startswith(("i-", "window_")) for f in fail.split())),
+                                 result.stderr)
+                env.update(NOS_BUILD_DIR=tmp + "/qsim", KEY_DIR=tmp + "/build/run/key",
+                           PROBE_BUILD="failure" if "qsim-build" in fail else "success",
+                           CARGO_BUILD_JOBS=unlock["env"]["CARGO_BUILD_JOBS"])
+                key = subprocess.run(["bash", "-eo", "pipefail", "-c", unlock["run"]], env=env, cwd=tmp,
+                                     capture_output=True, timeout=10)
+                self.assertEqual(key.returncode, 1 if "qsim-build" in fail else
+                                 7 if "key-" in fail or "qsim-" in fail else 0, key.stderr)
                 expected = []
+                if "qsim-build" not in fail:
+                    expected.append("qsim-run native host 2")
+                    if "qsim-run" not in fail:
+                        expected.append("qsim-check native host 2")
                 for lane in ("key", "window_documents", "window_sheets", "i"):
                     suffix = "-installer" if lane == "i" else ""
                     for phase in ("build", "run"):
@@ -3976,7 +4022,7 @@ WINDOW_LEGS = {
     "switcher-scale1": ("switcher", "1", "native-window-session-probe", "native-window-switcher-scale1-proof", 1800),
     "switcher-scale2": ("switcher", "2", "native-window-session-hidpi-probe", "native-window-switcher-scale2-proof", 1800),
     "leaf-loss": ("leaf-loss", "1", "native-window-session-probe", "native-window-leaf-loss-proof", 1800 + 6 * 90),
-    "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", 900),
+    "qsim": ("qsim", "1", "native-window-session-qsim", "native-window-qsim-proof", max(900, 180)),
     "session-route": ("session-route", "1", "native-session-route", "native-window-session-route-proof", 1800),
 }
 # Setup, locked fetch, probe build and evidence took about two minutes on run
@@ -4342,7 +4388,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         """FR-L04 (#1197): own mode, 900 s harness, S5 exit 0, located by kernel feature first."""
         qsim = self.step("native-window-session", "tools/run_window_qsim.py")
         self.assertEqual(qsim["id"], "qsim-gate")
-        self.assertEqual(qsim["if"], "${{ matrix.mode == 'qsim' }}")
+        self.assertEqual(qsim["if"], "${{ !cancelled() && matrix.mode == 'qsim' && steps.locked.outcome == 'success' }}")
+        self.assertIn("run_window_key_gates.py --timeout 180", qsim["run"])
         self.assertIn("--timeout 900", qsim["run"])
         self.assertIn('report["raw_qemu_exit"] == 0', qsim["run"])
         locator = self.step("native-window-session", "Unsafe or oversized native proof path")["run"]
