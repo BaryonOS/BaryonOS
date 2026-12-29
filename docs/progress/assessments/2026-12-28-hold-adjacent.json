@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "6916c85d021c38b7072661252eb32207e6ec78f4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-hold43",
+  "task": "Reconcile consecutive merge hold runs across a timestamp boundary (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The existing recheck can retry a cancelled first attempt of the next run when the older run was retried and creation times differ by one second. No required check is skipped. Hosted behaviour remains unverified."
+}
