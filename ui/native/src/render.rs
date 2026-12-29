@@ -514,10 +514,14 @@ impl Layout {
         }
     }
     /// Keep a full line visible even in the shortest split window.
-    pub(crate) fn comparison_line(&self) -> (u32, Font) {
+    #[inline(never)]
+    fn comparison_line(&self) -> (u32, u16) {
         let room = self.preview.height.saturating_sub(8).max(d::LINE_HEIGHT);
         let percent = u32::from(self.text_percent).min(room * 100 / d::LINE_HEIGHT);
-        (d::LINE_HEIGHT * percent / 100, self.body_at(percent as u16))
+        (d::LINE_HEIGHT * percent / 100, percent as u16)
+    }
+    pub(crate) fn comparison_font(&self) -> Font {
+        self.body_at(self.comparison_line().1)
     }
     /// Whether both texts are stacked instead of side by side, the visual lines
     /// of text and the width of one text.
@@ -1434,9 +1438,7 @@ impl<'a> Frame<'a> {
                             ui.editor_read_only
                         })
                         .text("  ·  ")
-                        .text(ui.editor_revision)
-                        .text(" ")
-                        .number(self.view.revision);
+                        .revision(self.view.revision);
                     paint.small(
                         d::PAD,
                         if viewport.logical_width() >= 700 {
@@ -2943,15 +2945,16 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
+impl Label {
+    #[inline(never)]
+    fn revision(&mut self, value: u64) -> &mut Self {
+        self.text(UI.editor_revision).text(" ").number(value)
+    }
+}
 pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
     let ui: &'static Labels = &UI;
     let mut label = Label::new();
-    label
-        .text(ui.device)
-        .text("  ·  ")
-        .text(ui.editor_revision)
-        .text(" ")
-        .number(revision);
+    label.text(ui.device).text("  ·  ").revision(revision);
     let Some(length) = length else {
         return label;
     };
@@ -2998,11 +3001,12 @@ impl Paint<'_> {
             return self.elided(x, y, name, width, style, color);
         };
         let room = width.saturating_sub(self.measure("…", size, weight));
-        for ch in name[end..].chars() {
-            if self.measure(&name[end..], size, weight) <= room {
-                break;
+        // Find the first complete UTF-8 suffix that leaves room for the ellipsis.
+        while self.measure(&name[end..], size, weight) > room {
+            end += 1;
+            while !name.is_char_boundary(end) {
+                end += 1;
             }
-            end += ch.len_utf8();
         }
         let suffix = &name[end..];
         let left = width - self.measure(suffix, size, weight);
@@ -3023,7 +3027,7 @@ impl Paint<'_> {
         let font = self.font(size, weight);
         let limit = width * self.scale.factor();
         if font.measure(value) <= limit {
-            self.ui_text(x, y, value, size, weight, color);
+            self.text_in(x, y, value, font, color);
             return;
         }
         let reserve = font.measure("…");
@@ -3035,9 +3039,9 @@ impl Paint<'_> {
             }
             end = next;
         }
-        self.ui_text(x, y, &value[..end], size, weight, color);
+        self.text_in(x, y, &value[..end], font, color);
         let advance = font.measure(&value[..end]).div_ceil(self.scale.factor());
-        self.ui_text(x + advance, y, "…", size, weight, color);
+        self.text_in(x + advance, y, "…", font, color);
     }
     fn field(&mut self, r: Rect, value: &str, placeholder: &str, focused: bool, selected: bool) {
         let palette = self.colors.palette;
@@ -3117,7 +3121,11 @@ impl Paint<'_> {
             }
             return self.wrapped(x, l.preview.y + 12, message, room, palette.muted);
         };
-        let (pitch, font) = l.comparison_line();
+        let pitch = l.comparison_line().0;
+        let font = l.comparison_font();
+        let caption = self
+            .font(Size::Small, Weight::Semibold)
+            .percent(l.comparison_line().1);
         let (stacked, _, width) = l.comparison();
         let columns = if stacked {
             [x + COMPARE_TAG; 2]
@@ -3128,12 +3136,12 @@ impl Paint<'_> {
         let mut y = l.preview.y + 4;
         if !stacked {
             for (side, name) in workspace.comparison_sides[..2].iter().enumerate() {
-                self.elided(
+                self.comparison_caption(
                     columns[side],
                     y + 4,
                     name.as_str(),
                     width,
-                    (Size::Small, Weight::Semibold),
+                    caption,
                     palette.muted,
                 );
             }
@@ -3174,12 +3182,12 @@ impl Paint<'_> {
                     continue;
                 }
             };
-            self.elided(
+            self.comparison_caption(
                 x,
                 y + 4,
                 heading,
                 l.preview.width - 24,
-                (Size::Small, Weight::Semibold),
+                caption,
                 palette.text,
             );
             y += pitch;
@@ -3193,7 +3201,24 @@ impl Paint<'_> {
             palette.muted,
         );
     }
+    fn comparison_caption(
+        &mut self,
+        x: u32,
+        y: u32,
+        label: &str,
+        width: u32,
+        font: Font,
+        ink: u32,
+    ) {
+        if font.measure(label) <= width * self.scale.factor() {
+            self.text_in(x, y, label, font, ink);
+        } else {
+            // Do not lose a revision number just because its label grew.
+            self.elided(x, y, label, width, (Size::Small, Weight::Semibold), ink);
+        }
+    }
     /// One visual line of compared text at `(x, y, width)`.
+    #[inline(never)]
     fn compared(
         &mut self,
         text: &str,
@@ -3388,10 +3413,7 @@ impl Paint<'_> {
                 } else if let Some(stat) = &workspace.metadata {
                     for i in 1..=stat.history_count {
                         let mut label = Label::new();
-                        label
-                            .text(ui.editor_revision)
-                            .text(" ")
-                            .number(stat.history[i - 1].revision);
+                        label.revision(stat.history[i - 1].revision);
                         self.choice(
                             l.history_slot(i),
                             label.as_str(),

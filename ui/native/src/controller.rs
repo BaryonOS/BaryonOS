@@ -1969,7 +1969,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let layout = Layout::for_screen(self.viewport, self.screen);
         let (stacked, rows, width) = layout.comparison();
         let scale = self.viewport.scale();
-        let font = layout.comparison_line().1;
+        let font = layout.comparison_font();
         let current = self
             .document
             .draft()
