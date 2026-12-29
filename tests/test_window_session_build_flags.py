@@ -1,4 +1,4 @@
-"""AUTH-implying callers must select existing backends and inspect/export AUTH.
+"""AUTH callers select existing backends; admitted PPR profiles include Settings.
 
 Exercise the actual main; compiler/linker/ELF checks are explicit host stubs.
 Default, project-key and explicit canonical callers must retain their behavior.
@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import types
 import unittest
 import unittest.mock as mock
@@ -19,6 +20,36 @@ import unittest.mock as mock
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "sdk/examples/window-session/build.py"
 BACKENDS = {f'{name}_backend="soft"' for name in ("chacha20", "poly1305", "sha2")}
+
+
+class KernelPreferencesProfilesTests(unittest.TestCase):
+    def check_profiles(self, profiles):
+        features = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text())["features"]
+        signed = []
+        for profile in profiles:
+            found, pending = set(), [profile]
+            while pending:
+                feature = pending.pop()
+                if feature in found:
+                    continue
+                found.add(feature)
+                pending.extend(name for name in features.get(feature, []) if name in features)
+            if "native-sign-in" in found:
+                self.assertIn("native-window-session-settings", found,
+                              f"{profile} needs native-window-session-settings for preferences")
+                signed.append(profile)
+        return signed
+
+    def test_every_admitted_sign_in_profile_supplies_settings(self):
+        with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import build
+        signed = self.check_profiles(build.KERNEL_FEATURES)
+        self.assertIn("native-window-session-product", signed)
+        self.assertIn("test-window-session-sign-in", signed)
+
+    def test_exposing_the_internal_flag_without_settings_is_rejected(self):
+        with self.assertRaisesRegex(AssertionError, "needs native-window-session-settings"):
+            self.check_profiles(["native-sign-in"])
 
 
 class WindowSessionBuildFlagsTests(unittest.TestCase):

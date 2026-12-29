@@ -1,5 +1,6 @@
-//! Personal quick controls. Only allowlisted action IDs cross PPR1, never
-//! values, arguments or capabilities. A future record must survive older UI.
+//! Personal quick controls write only allowlisted action IDs, never values,
+//! arguments or capabilities. Unsupported records stay untouched until this UI
+//! understands their full contents; filtering unknown IDs would lose future pins.
 use crate::settings::{PinState, Settings, PINNABLE};
 use nieuw_os_sdk_runtime::preferences::{Binding, Client, Poll, Transport};
 use zeroize::Zeroize;

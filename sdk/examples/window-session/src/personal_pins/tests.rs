@@ -192,10 +192,17 @@ fn replacing_the_binding_abandons_a_pending_save_before_loading_the_next_user() 
 
 #[test]
 fn unsupported_duplicate_and_power_actions_are_never_rewritten_as_defaults() {
-    for value in [b"PIN2M".as_slice(), b"PIN1MM", b"PIN1S", b"PIN1\xff"] {
+    for value in [
+        b"PIN2M".as_slice(),
+        b"PIN1MM",
+        b"PIN1S",
+        b"PIN1\xff",
+        b"PIN1M\xff",
+    ] {
         let mut h = Harness::new(value);
         h.settle();
         assert!(h.settings.pins().is_empty());
+        assert_eq!(h.settings.pin_state, crate::settings::PinState::Failed);
         assert_eq!(h.store.borrow().requests, [READ]);
         // The only available action is an explicit reload. A following pin
         // press before the read completes must not start a write.
