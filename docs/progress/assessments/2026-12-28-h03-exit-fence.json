@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "57e5aa51b8679b71e9f1fb27602bb65468f8a619",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-h03-exit",
+  "task": "Fence H03 TEST broker exit on both clients reaching their existing wait rows",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The non-full H03 fixture reuses the broker's final tag-check row for a two-client pre-exit fence. Only that tag assertion moves from CPL3 to the trusted TEST verdict, which checks the whole actual DONE message before release; receive/length/sender checks, rights and MAX_ROWS32 remain. Negative guards reject incomplete waiters and wrong message fields. The initial CI row-16 cause remains unproven."
+}

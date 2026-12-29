@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "7202c7e564f3fb29074060215dcb039d1fcf7125",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-core-fetch-28",
+  "task": "Detect sustained slow Git transfers during shallow core checkouts.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The checkout bounds preserve the existing gates and provide no additional product acceptance evidence."
+}
