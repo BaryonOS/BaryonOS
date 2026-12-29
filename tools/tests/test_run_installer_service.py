@@ -522,6 +522,25 @@ class InstalledDisk(unittest.TestCase):
         self.assertFalse(accepts(erased, captured, captured))
 
 
+class RecoveryRefusal(unittest.TestCase):
+    def test_requires_both_digest_failures_and_no_handover(self):
+        for slot in (0, 1):
+            reasons = ["FORMAT", "FORMAT"]
+            reasons[slot] = "DIGEST"
+            lines = ["BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:SLOT:B:REJECTED:FORMAT",
+                     f"BOOT:RECOVERY:0:REJECTED:{reasons[0]}", f"BOOT:RECOVERY:1:REJECTED:{reasons[1]}",
+                     "BOOT:FLOOR:2", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", "BOOT:RECOVERY:REQUIRED"]
+            raw = ("\n".join(lines) + "\n").encode()
+            runner.require_recovery_stop(raw, slot, version=2)
+            for bad in (raw[:-1], raw.replace(b"DIGEST", b"FORMAT"), raw.replace(b"FLOOR:2", b"FLOOR:1"),
+                        raw.replace(b"BOOT:FAIL:NO_VALID_SLOT\n", b""), raw + b"BOOT:RECOVERY:REQUIRED\n",
+                        raw + b"BOOT:SIGNED:OK\n", raw + b"WINDOW:BEGIN\n", raw + b"BOOT:EBS_OK\n"):
+                with self.assertRaises(ValueError):
+                    runner.require_recovery_stop(bad, slot, version=2)
+            with self.assertRaises(ValueError):
+                runner.require_recovery_stop(raw, 1 - slot, version=2)
+
+
 class PowerCuts(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
