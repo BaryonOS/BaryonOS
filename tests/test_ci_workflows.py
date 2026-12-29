@@ -2607,12 +2607,60 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             policy,
         )
 
+    def test_queue_transfers_leave_time_for_the_gate(self):
+        """#494: shallow fetches must detect sustained slow transfers before the job expires."""
+        for workflow, jobs in {
+            "app-management-quality": ("app-package-quality",),
+            "entropy-keys": ("b01-native-supervisor",),
+            "milestone-acceptance": ("milestone-acceptance",),
+            "nas-core": ("nas-native-normal-cold", "task-grant-volume"),
+            "native-foundation": ("native-foundation", "native-ai-artifact"),
+            "native-hid-input": ("native-hid-input",),
+            "native-hw-inventory": ("native-hw-inventory",),
+            "native-power": ("power-system-gate",),
+            "native-system": ("net-link-txdown",),
+            "native-window-session": ("host-checks", "native-window-session-kvm", "window-files-projects", "readonly-compile", "normal-and-package"),
+            "native-xhci": ("native-xhci",),
+            "net-tls-quality": ("net-tls-quality",),
+            "process-management": ("k05-native-supervisor",),
+            "reproducibility": ("build-ubuntu-24-04", "build-ubuntu-26-04", "compare"),
+            "resource-pressure": ("k07-native",),
+            "storage-resilience": ("s08",),
+            "volume-acceptance": ("m6e", "m6e-mutants"),
+        }.items():
+            for job in jobs:
+                with self.subTest(workflow=workflow, job=job):
+                    steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
+                    checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                    self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                    self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
+                    self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+                    self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+
     def test_checkout_does_not_persist_credentials(self):
         """Builds and public PR scripts do not inherit checkout credentials."""
         for path, job_id, step in self.steps():
             if step.get("uses", "").startswith("actions/checkout@"):
                 with self.subTest(path=path, job=job_id):
                     self.assertEqual(step.get("with", {}).get("persist-credentials"), "false")
+
+    def test_slow_native_checkouts_leave_time_for_retries(self):
+        """#494: a trickle must not consume the native test and evidence budget."""
+        for job in ("native-system", "native-window-session", "native-smp", "native-display-input",
+                    "tls1-native", "net-broker-quality", "native-network-service", "native-network-extensions",
+                    "native-network-slirp", "native-network-slirp-faults", "native-network-internet"):
+            with self.subTest(job=job):
+                workflow = "net-broker-quality" if job.startswith("native-network-") else job
+                if job == "tls1-native":
+                    workflow = "net-tls-quality"
+                steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
+                checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                env = checkout["env"]
+                # A 160 MiB pack trickling for 20 minutes must trigger the low-speed guard.
+                self.assertGreater(int(env["GIT_HTTP_LOW_SPEED_LIMIT"]), 160 * 1024**2 / 1200)
+                self.assertIn(int(env["GIT_HTTP_LOW_SPEED_TIME"]), range(1, 121))
+                self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
         """Required check names always exist and run without a serial dependency."""
@@ -2639,6 +2687,19 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertFalse(job.get("needs"))
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
                 self.assertTrue(any("run" in step for step in job["steps"]))
+
+    def test_core_checkout_retries_leave_time_for_required_checks(self):
+        """#494: core transfers must detect stalls without losing the tested parents."""
+        jobs = self.workflows[".github/workflows/ci.yml"]["jobs"]
+        for name, depth in (("host-quality", "2"), ("host-components", "1"),
+                            ("qemu-smoke", "${{ github.event_name == 'pull_request' && '2' || '1' }}")):
+            with self.subTest(job=name):
+                checkout, = (s for s in jobs[name]["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+                self.assertEqual(checkout["with"].get("fetch-depth", "1"), depth)
+                self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+                env = checkout.get("env", {})
+                self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_LIMIT"), "262144")
+                self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_TIME"), "120")
 
     def test_every_automatic_gate_workflow_reports_on_the_queue_commit(self):
         """A merge-queue commit starts every automatic gate unfiltered (#494 D1 step 1)."""
@@ -3467,6 +3528,19 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             "rustflags": ["-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"],
         }}})
 
+    def test_short_shallow_checkouts_detect_trickling_transfers(self):
+        """#494: one byte per second allowed a fetch to consume an entire 15-minute job."""
+        for workflow, job in (("component-leaves", "component-quality"), ("component-leaves", "nvme-qemu"),
+                              ("native-rtc", "native-rtc"), ("native-power", "native-power"),
+                              ("artifact-store-quality", "artifact-store-core"), ("nas-core", "nas-workspace")):
+            with self.subTest(job=job):
+                steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
+                checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
+                self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+                self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+
     def test_artifact_component_filter_includes_shared_build_inputs(self):
         """The dedicated gate replaces its broad matrix entry for shared changes too."""
         workflow = self.workflows[".github/workflows/artifact-store-quality.yml"]
@@ -3845,6 +3919,16 @@ def render_matrix(text, combination):
 
 # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: the merge-group gate and the two forms below it.
 GATE_JOB = "merge-group-gate"
+SELECTOR_PATHS = (
+    "/.github/actions/\n"
+    "/.github/workflows/\n"
+    "/.github/ci-impact.toml\n"
+    "/tools/ci_impact.py\n"
+    "/tools/merge_hold.py\n"
+    "/tools/main_repeat.py\n"
+    "/tools/merge_hold_recheck.py\n"
+    "Cargo.toml\n"
+)
 GATE_CONDITION = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
@@ -4960,8 +5044,11 @@ class CiImpactShadowTests(unittest.TestCase):
         cls.ci = load(".github/workflows/ci.yml")
         cls.action = load(SELECT_ACTION)
 
-    def assert_selector_checkout(self, job, checkout):
-        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+    def assert_selector_checkout(self, job, checkout, *, sparse=False):
+        expected = {"persist-credentials": "false", "fetch-depth": "0"}
+        if sparse:
+            expected.update({"sparse-checkout-cone-mode": "false", "sparse-checkout": SELECTOR_PATHS})
+        self.assertEqual(checkout["with"], expected)
         env = checkout.get("env", {})
         self.assertEqual(env.get("GIT_HTTP_LOW_SPEED_LIMIT"), "1")
         seconds = int(env["GIT_HTTP_LOW_SPEED_TIME"])
@@ -5184,7 +5271,7 @@ class CiImpactShadowTests(unittest.TestCase):
                              "merge-group-base-sha": "${{ github.event.merge_group.base_sha }}"}})
                 self.assertTrue(plan["with"]["base-sha"].startswith("${{ steps.trusted.outputs.base-sha || "))
                 self.assertEqual(checkout["uses"], host_checkout["uses"])
-                self.assert_selector_checkout(select, checkout)
+                self.assert_selector_checkout(select, checkout, sparse=True)
                 self.assertEqual(plan["uses"], "./.github/actions/select-ci")
                 self.assertEqual(set(plan["with"]), {"event-name", "tested-sha", "head-sha", "base-sha", "base-ref"})
                 # Only a select-mode plan from select-ci narrows.
@@ -5656,16 +5743,7 @@ class MergeGroupGateTests(unittest.TestCase):
                                "with": {"persist-credentials": "false", "fetch-depth":
                                         "${{ github.event_name == 'merge_group' && '0' || '1' }}",
                                         "sparse-checkout-cone-mode": "false",
-                                        "sparse-checkout": (
-                                            "/.github/actions/\n"
-                                            "/.github/workflows/\n"
-                                            "/.github/ci-impact.toml\n"
-                                            "/tools/ci_impact.py\n"
-                                            "/tools/merge_hold.py\n"
-                                            "/tools/main_repeat.py\n"
-                                            "/tools/merge_hold_recheck.py\n"
-                                            "Cargo.toml\n"
-                                        )}},
+                                        "sparse-checkout": SELECTOR_PATHS}},
                               {"name": "Decide whether these jobs may skip", "id": "gate",
                                "uses": "./.github/actions/merge-group-gate", "with": {"workflow": path}}]})
                 record, = [job for entry in self.catalogue["workflow"] if entry["path"] == path

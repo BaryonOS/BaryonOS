@@ -149,44 +149,89 @@ fn keyboard_focus_distinguishes_controls_from_rows() {
 #[test]
 fn settings_use_orbital_symbols() {
     use nieuw_os_graphics::icon::orbital::Symbol;
-    let state = Settings::new();
+    let mut state = Settings::new();
+    state.select(8);
     let k = colors(state.theme());
     for scale in [1, 2] {
         let s = scale as i32;
         let width = 960 * scale;
-        let pixels = render(&state, scale);
+        let selected = render(&state, scale);
+        let initial = render(&Settings::new(), scale);
         let area = Rect::new(0, 0, width, 690 * scale);
-        let entry = state
-            .controls(
-                area,
-                scale,
-                View {
-                    query: "",
-                    focus: 0,
-                    reduced_motion: true,
-                    pointer: (settings::PointerSize::Standard, false),
-                    app_count: 2,
-                    network_detail: "",
-                    persistent: false,
-                },
-            )
-            .into_iter()
-            .flatten()
-            .find(|e| e.target == Target::Category(8))
-            .unwrap();
-        let b = entry.bounds;
-        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
-        let row = Rect::new(
-            b.x + 10 * s,
-            b.y + (b.height as i32 - 18 * s) / 2,
-            18 * scale,
-            18 * scale,
+        let entries = state.controls(
+            area,
+            scale,
+            View {
+                query: "",
+                focus: 0,
+                reduced_motion: true,
+                pointer: (settings::PointerSize::Standard, false),
+                app_count: 2,
+                network_detail: "",
+                persistent: false,
+            },
         );
-        for (r, symbol, color) in [
-            (header, Symbol::Settings, k.text),
-            (row, Symbol::Accessibility, k.muted),
+        let row = |target| {
+            let b = entries
+                .iter()
+                .flatten()
+                .find(|e| e.target == target)
+                .unwrap()
+                .bounds;
+            Rect::new(
+                b.x + 10 * s,
+                b.y + (b.height as i32 - 18 * s) / 2,
+                18 * scale,
+                18 * scale,
+            )
+        };
+        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
+        for (pixels, r, symbol, color, background) in [
+            (&initial, header, Symbol::Settings, k.text, k.panel),
+            (
+                &initial,
+                row(Target::Category(8)),
+                Symbol::Accessibility,
+                k.muted,
+                k.panel,
+            ),
+            (
+                &selected,
+                row(Target::Category(8)),
+                Symbol::Accessibility,
+                k.muted,
+                k.selection,
+            ),
+            (
+                &selected,
+                row(Target::Motion),
+                Symbol::Check,
+                k.muted,
+                k.inset,
+            ),
+            (
+                &selected,
+                row(Target::StickyKeys),
+                Symbol::Keyboard,
+                k.muted,
+                k.inset,
+            ),
+            (
+                &selected,
+                row(Target::KeepPointer),
+                Symbol::Visible,
+                k.muted,
+                k.inset,
+            ),
+            (
+                &selected,
+                row(Target::TextSize),
+                Symbol::Accessibility,
+                k.muted,
+                k.inset,
+            ),
         ] {
-            let mut expected = vec![k.panel; (r.width * r.height) as usize];
+            let mut expected = vec![background; (r.width * r.height) as usize];
             Canvas::new(r, &mut expected)
                 .unwrap()
                 .symbol(r, symbol, color);
@@ -195,7 +240,7 @@ fn settings_use_orbital_symbols() {
                     let got =
                         pixels[((r.y as u32 + y) * width + r.x as u32 + x) as usize] & 0xff_ffff;
                     let want = expected[(y * r.width + x) as usize] & 0xff_ffff;
-                    assert_eq!(got, want, "{scale}x at {x},{y}");
+                    assert_eq!(got, want, "{symbol:?} {scale}x at {x},{y}");
                 }
             }
         }

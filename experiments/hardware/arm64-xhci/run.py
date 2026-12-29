@@ -18,7 +18,13 @@ MARKERS = (b"OWNED", b"PREPARED", b"READY", b"PRESS", b"RELEASE", b"DETACH",
            b"MOUSE", b"MOVE", b"DOWN", b"UP", b"GONE", b"STOP")
 
 
-def exercise(process, control, uart, deadline, *, unplug_held=False):
+def attachment(via_hub):
+    if via_hub:
+        return {"bus": "xhci.0", "port": "1.2", "usb_version": 1}
+    return {"bus": "xhci.0", "port": "1"}
+
+
+def exercise(process, control, uart, deadline, *, unplug_held=False, via_hub=False):
     remove_keyboard = b"PRESS" if unplug_held else b"RELEASE"
     remove_mouse = b"DOWN" if unplug_held else b"UP"
     seen = 0
@@ -44,17 +50,17 @@ def exercise(process, control, uart, deadline, *, unplug_held=False):
                 raise ValueError("Guest advanced before the corresponding QMP command")
             if marker == b"DETACH":
                 control.command("device_add", {"driver": "usb-kbd", "id": "keyboard2",
-                                               "bus": "xhci.0", "port": "1"})
+                                               **attachment(via_hub)})
             elif marker == b"DETACH2":
                 control.command("device_add", {"driver": "usb-mouse", "id": "mouse",
-                                               "bus": "xhci.0", "port": "1"})
+                                               **attachment(via_hub)})
             elif marker == b"MOUSE":
                 control.command("input-send-event", {"events": [
                     {"type": "rel", "data": {"axis": "x", "value": -7}},
                     {"type": "rel", "data": {"axis": "y", "value": 5}},
                 ]})
             elif marker == remove_mouse:
-                control.command("device_del", {"id": "mouse"})
+                control.command("device_del", {"id": "hub" if via_hub else "mouse"})
             elif marker in (b"MOVE", b"DOWN"):
                 button = {"button": "left", "down": marker == b"MOVE"}
                 control.command("input-send-event", {"events": [{"type": "btn", "data": button}]})
@@ -74,7 +80,7 @@ def exercise(process, control, uart, deadline, *, unplug_held=False):
     raise TimeoutError("ARM64 xHCI trial timed out")
 
 
-def run(binary, *, unplug_held=False):
+def run(binary, *, unplug_held=False, via_hub=False):
     info = binary.lstat()
     if not stat.S_ISREG(info.st_mode) or not info.st_size:
         raise ValueError("Expected a nonempty regular guest binary")
@@ -82,14 +88,17 @@ def run(binary, *, unplug_held=False):
     root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="arm64-xhci-", dir=root))
     print(directory, flush=True)
+    location = ",".join(f"{key}={value}" for key, value in attachment(via_hub).items())
     args = [
         "qemu-system-aarch64", "-no-user-config", "-nodefaults",
         "-machine", "virt-10.2", "-accel", "tcg", "-cpu", "cortex-a57",
         "-m", "128M", "-smp", "1", "-nic", "none", "-display", "none",
         "-monitor", "none", "-serial", "file:serial.txt", "-kernel", str(binary.resolve()),
         "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=03.0,p2=4,p3=4",
-        "-device", "usb-kbd,id=keyboard,bus=xhci.0,port=1", "-qmp", "stdio",
     ]
+    if via_hub:
+        args += ["-device", "usb-hub,id=hub,bus=xhci.0,port=1"]
+    args += ["-device", f"usb-kbd,id=keyboard,{location}", "-qmp", "stdio"]
     uart = directory / "serial.txt"
     uart.touch()
     deadline = time.monotonic() + 15
@@ -100,7 +109,7 @@ def run(binary, *, unplug_held=False):
         control = None
         try:
             control = QmpPipe(process, deadline)
-            exercise(process, control, uart, deadline, unplug_held=unplug_held)
+            exercise(process, control, uart, deadline, unplug_held=unplug_held, via_hub=via_hub)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -115,5 +124,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--unplug-held", action="store_true",
                         help="Remove the first keyboard and mouse while pressed")
+    parser.add_argument("--via-hub", action="store_true",
+                        help="Reuse a downstream port and remove the hub with the mouse attached")
     args = parser.parse_args()
-    run(args.binary, unplug_held=args.unplug_held)
+    run(args.binary, unplug_held=args.unplug_held, via_hub=args.via_hub)
