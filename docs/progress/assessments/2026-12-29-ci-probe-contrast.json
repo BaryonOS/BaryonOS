@@ -3,7 +3,7 @@
   "source_commit": "b8e3a450bad2291c4b8686bfaee970c2b50bf639",
   "assessment_basis": "parent_commit",
   "branch": "codex/f-probe-contrast-29",
-  "task": "Avoid repeated contrast calculations for identical backgrounds in a single host text draw.",
+  "task": "Check the ink rows inside each canvas and reuse consecutive identical contrast samples within a host text draw.",
   "previous_score": 49,
   "summary": "49/100 unchanged. The host probe still checks the background of every visible ink pixel. Differential tests cover clipping, overlap and contrast. Native and human acceptance are unchanged."
 }
