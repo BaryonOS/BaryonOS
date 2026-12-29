@@ -110,14 +110,18 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
 
 impl Drawn {
     fn observe(&mut self, canvas: &Canvas<'_>, color: u32) {
+        // The foreground is fixed for this draw. Repeated backgrounds give the same contrast.
+        let mut previous = None;
         for (px, py, covered) in &mut self.pixels {
             if let Some(ground) = canvas.at(*px, *py) {
                 if !*covered {
                     *covered = true;
                     self.lost -= 1;
                 }
-                // A redraw can change either colour even on an already covered pixel.
-                self.contrast = self.contrast.min(contrast(color, ground));
+                if previous != Some(ground) {
+                    self.contrast = self.contrast.min(contrast(color, ground));
+                    previous = Some(ground);
+                }
             }
         }
     }
@@ -162,6 +166,20 @@ fn rasterize(x: i32, y: i32, value: &str, font: Font) -> Option<Drawn> {
 mod tests {
     use super::*;
     use crate::{Size, Weight};
+
+    #[test]
+    fn one_low_contrast_pixel_inside_an_otherwise_clear_word_counts() {
+        let font = Font::new(Size::Body, Weight::Regular, false);
+        let palette = crate::theme::OrbitalTheme::Contrast.palette();
+        let mut word = rasterize(4, 4, "MMM", font).unwrap();
+        let (x, y, _) = word.pixels[word.pixels.len() / 2];
+        let mut pixels = vec![palette.background; 64 * 32];
+        pixels[(y * 64 + x) as usize] = palette.text;
+        let canvas = Canvas::new(Rect::new(0, 0, 64, 32), &mut pixels).unwrap();
+        word.observe(&canvas, palette.text);
+        assert_eq!(word.lost, 0);
+        assert_eq!(word.contrast, 100);
+    }
 
     #[test]
     fn a_redraw_checks_the_new_colours_without_counting_ink_twice() {
