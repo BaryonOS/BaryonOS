@@ -11,6 +11,7 @@ import hashlib
 import shutil
 import struct
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from datetime import datetime, timezone
 
@@ -398,9 +399,12 @@ def main() -> int:
         return 0
     if frozen not in (OUT / "build.json").read_text(encoding="utf-8"):
         raise RuntimeError("run --build on this source first")
+    cases = args.case or CASES
+    if len(set(cases)) != len(cases):
+        parser.error("each case needs a distinct state and report path")
     shutil.rmtree(OUT / "state", ignore_errors=True)
-    passed = True
-    for name in args.case or CASES:
+
+    def check(name: str) -> dict:
         report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False,
                       started_utc=datetime.now(timezone.utc).isoformat())
         try:
@@ -408,10 +412,19 @@ def main() -> int:
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
-        passed &= report["passed"]
         save_json(OUT / f"{name}.json", report)
-        print(f"first start {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
-        print(f"  {build_reference(OUT / f'{name}.json', rpb.ROOT)}") if "error" in report else None
+        return report
+
+    # As in run_product_boot, only independent computers overlap. Each keeps its
+    # own disk, firmware variables and TPM across its ordered sequence of boots.
+    passed = True
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for report in pool.map(check, cases):
+            name = report["case"]
+            passed &= report["passed"]
+            print(f"first start {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
+            if "error" in report:
+                print(f"  {build_reference(OUT / f'{name}.json', rpb.ROOT)}")
     return 0 if passed else 1
 
 
