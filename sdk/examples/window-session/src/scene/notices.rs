@@ -109,10 +109,7 @@ impl Scene {
         )
     }
     pub fn notification_close_button(&self) -> Rect {
-        let r = self.notifications_bounds();
-        let s = self.scale;
-        let x = r.x + (r.width - 44 * s) as i32;
-        Rect::new(x, r.y + 12 * s as i32, 32 * s, 32 * s)
+        self.panel_close_button(self.notifications_bounds())
     }
     pub fn notification_dismiss_button(&self) -> Rect {
         let r = self.notifications_bounds();
@@ -354,17 +351,7 @@ impl Scene {
             p.text,
         );
         let close = self.notification_close_button();
-        c.rounded_rect(close, 6 * s, p.background);
-        c.symbol(
-            Rect::new(
-                close.x + 8 * s as i32,
-                close.y + 8 * s as i32,
-                16 * s,
-                16 * s,
-            ),
-            Symbol::Close,
-            p.text,
-        );
+        self.paint_panel_close(c, close);
         if self.notification_close_has_focus() {
             c.stroke_rounded_rect(close, 6 * s, 3 * s, p.accent);
         }
