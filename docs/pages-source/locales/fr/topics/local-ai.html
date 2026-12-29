@@ -1,9 +1,11 @@
-<!-- source: 89825eda status: ai-verified -->
+<!-- source: 07c0093d status: ai-verified -->
 <h2>Qu’est-ce que l’IA locale est censée faire ?</h2>
 <p>L’orientation du produit considère l’IA comme un outil facultatif pour un travail explicitement sélectionné, par exemple pour clarifier, résumer, comparer ou traduire des contenus. L’édition normale doit rester utile sans IA. Le résultat d’un modèle ne crée aucune autorisation et n’autorise aucune action du système.</p>
 
-<h2>L’inférence peut-elle utiliser le cloud ?</h2>
-<p>Non. L’inférence de l’IA du système doit s’exécuter sur l’appareil de l’utilisateur, sans autorisation réseau pour l’inférence, sans repli vers un NAS et sans requête silencieuse à un fournisseur. Le téléchargement d’un modèle est un processus distinct, explicitement autorisé, qui ne doit recevoir ni contexte de document, ni historique, ni index, ni clés de contenu.</p>
+<h2>Quand faut-il une connexion Internet ?</h2>
+<p>Selon le fonctionnement prévu, une fois le modèle sur votre ordinateur, vous pourrez faire résumer le texte sélectionné hors ligne. L’assistant du système n’aura pas accès au réseau, même si la mémoire manque.</p>
+<p>Le téléchargement du modèle exige une autorisation distincte. Le programme de téléchargement n’a accès ni à vos documents, ni à votre historique, ni à vos index, ni aux clés de chiffrement de vos contenus. D’autres applications peuvent disposer de leurs propres autorisations réseau.</p>
+<p><a href="/docs/privacy/">Qui peut voir vos données ? <span aria-hidden="true">→</span></a></p>
 
 <h2>Quelle est la première expérience ?</h2>
 <p>La première expérience approuvée consiste à évaluer un petit modèle dont la version est figée et un moteur Rust candidat, selon des exigences délimitées en matière de mémoire, de contexte, d’annulation et de calcul numérique. Les premières tâches natives sont délibérément étroites. La provenance du modèle, le rattachement du tokeniseur et de la configuration, la qualité des réponses, la latence et le comportement en matière de ressources doivent encore être mesurés.</p>

@@ -1326,7 +1326,18 @@ impl Scene {
             self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
             return Ok(true);
         }
-        if !key.modifiers.alt() || self.switcher_windows().count() < 2 {
+        if !key.modifiers.alt() {
+            return Ok(false);
+        }
+        let Some(selected) = self.next_window(self.focused, key.modifiers.shift(), false) else {
+            return Ok(false);
+        };
+        // With no visible app, returning from the desktop is itself a switch.
+        if self.switcher_windows().count() == 1
+            && (!self.shell.hidden[selected]
+                || self.retired[selected]
+                || self.shell.run[selected] != crate::shell::Run::Running)
+        {
             return Ok(false);
         }
         if self.palette_close() {
@@ -1338,7 +1349,7 @@ impl Scene {
         self.cancel_keyboard_move(damage);
         self.cancel_pointer();
         self.switcher = Some(Switcher {
-            selected: self.next_window(self.focused, key.modifiers.shift(), false),
+            selected: Some(selected),
             commit_on_alt_release: true,
             pending_since: self.last_activity,
         });

@@ -1,259 +1,38 @@
-<!-- source: bbcd65a1 status: ai-verified -->
-<section class="overview wrap" aria-labelledby="h1">
-<header>
+<!-- source: bccb61c6 status: ai-verified -->
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">In Entwicklung</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="lead">Ein unabhängiges Betriebssystem für PCs. Baryon OS startet mit einem eigenen Kernel und zeigt seinen Desktop in einer virtuellen Maschine.</p>
-<div class="row"><a class="btn" href="/docs/apps/">Apps erkunden [[i-fwd]]</a><a href="/status/">Entwicklungsstand</a></div>
-</header>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" fetchpriority="high">
-<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
-</section>
-<div class="overview-text wrap">
-<section><h2>Mit Dokumenten arbeiten</h2><p>Suche in Dateien nach Namen oder Inhalt. Lass den Rechner neben deinen Dokumenten geöffnet und wechsle mit Alt+Tab zwischen Fenstern.</p></section>
-<section><h2>Die Zukunft des Desktops</h2><div><p>Im Entwurf passt ein Vorschlag zur aktuellen Tätigkeit. Aus einer Nachricht über ein Treffen könnte ein Kalendereintrag entstehen. Du prüfst die Uhrzeit und entscheidest, ob du ihn hinzufügst.</p><a href="/docs/future/">Ausblick [[i-fwd]]</a></div></section>
-<section><h2>Datenschutz und Kontrolle</h2><div><p>Die App Dateien hat derzeit Zugriff auf alle Dokumente. Künftig sollst du einer anderen App gezielt nur das gewählte Dokument freigeben können.</p><div class="row"><a href="/docs/privacy/">Datenschutz</a><a href="/docs/architecture/">Architektur</a></div></div></section>
-<section id="far"><h2>Tests und Verteilung</h2><div><p>Das Projekt testet Start, Installation und Wiederherstellung auf virtuellen Laufwerken. Eine Version für den Alltag auf einem physischen PC gibt es noch nicht.</p><p class="label plan">In Entwicklung, noch nicht installierbar</p><a href="/docs/try/">Testmöglichkeiten [[i-fwd]]</a></div></section>
-</div>
-<details class="examples"><summary class="wrap">Entwürfe ausprobieren</summary>
-<section class="open o-home" data-p aria-labelledby="h-demo">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
-<fieldset class="world" id="panes"><legend class="sr">Wähle, was du gibst</legend>
-<label class="pane p1" data-w="schwarzes loch weltraum weltall sterne nacht lohnzettel gehaltsabrechnung gehalt lohn"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
-<img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Lohnzettel</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Schwarzes Loch</span><span class="work">Lohnzettel</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p2" data-w="brandung surfen strand meer wellen vertrag arbeit arbeitsvertrag"><input type="radio" name="photo" value="2"><span class="turn"><span class="face front">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Vertrag</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h30M8 22h44M8 27h44M8 32h44M8 37h30"/><path d="M32 52q4-9 6-2t6-3 8 1"/></svg></span></span></span><span class="sr"><span class="home">Brandung</span><span class="work">Vertrag</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p3" data-w="nordlicht polarlicht eis schnee himmel schichtplan dienstplan schichten woche"><input type="radio" name="photo" value="3"><span class="turn"><span class="face front">
-<img src="/assets/foto-3.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Schichtplan</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span></span></span><span class="sr"><span class="home">Nordlicht</span><span class="work">Schichtplan</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p4" data-w="dorf hügel huegel mond nacht lichter kundenliste kunden kundinnen"><input type="radio" name="photo" value="4"><span class="turn"><span class="face front">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Kundenliste</b><svg viewBox="0 0 60 62" aria-hidden="true"><circle cx="13" cy="18" r="4"/><circle cx="13" cy="33" r="4"/><circle cx="13" cy="48" r="4"/><path d="M23 18h29M23 33h24M23 48h29"/></svg></span></span></span><span class="sr"><span class="home">Dorf auf dem Hügel</span><span class="work">Kundenliste</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p5" data-w="dünen duenen düne strand meer gras sommer zeichnung küche kueche entwurf"><input type="radio" name="photo" value="5" checked><span class="turn"><span class="face front">
-<img src="/assets/foto-5.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Zeichnung</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span></span></span><span class="sr"><span class="home">Dünen</span><span class="work">Zeichnung</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p6" data-w="hügel huegel berge nebel grau angebot preis kostenvoranschlag dein"><input type="radio" name="photo" value="6"><span class="turn"><span class="face front">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Angebot</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span></span></span><span class="sr"><span class="home">Hügel im Nebel</span><span class="work">Angebot</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p7" data-w="steg pier abend abendrot meer sonnenuntergang krankmeldung krankschreibung krank"><input type="radio" name="photo" value="7"><span class="turn"><span class="face front">
-<img src="/assets/foto-7.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Krankmeldung</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h24M8 24h44M8 30h44M8 36h26"/><path d="M42 42v12M36 48h12"/></svg></span></span></span><span class="sr"><span class="home">Steg im Abendrot</span><span class="work">Krankmeldung</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p8" data-w="haus wasser mond nacht see protokoll besprechung sitzung"><input type="radio" name="photo" value="8"><span class="turn"><span class="face front">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Protokoll</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span></span></span><span class="sr"><span class="home">Haus am Wasser</span><span class="work">Protokoll</span></span><span class="veil">[[i-lock]]</span></label></fieldset>
-<div class="ring" id="ring">
-<div class="q">
-<p><span class="home">Die Karten-App möchte ein Foto</span><span class="work">Die Druckerei möchte ein Dokument</span></p>
-<button type="button" class="btn" id="give"><span class="home">Nur dieses Foto geben</span><span class="work">Nur dieses Dokument geben</span></button>
-<div class="out">
-<button type="button" class="btn soft" id="another">Anderes wählen</button>
-<button type="button" class="btn soft" id="no">Nein</button></div></div>
-<div class="choice">
-<p id="which">Wähle ein anderes oder suche</p><input id="find-photo" type="search" aria-label="Suche in deinen Sachen" placeholder="Strand" autocomplete="off" spellcheck="false" maxlength="30">
-<p class="hush">Die App schaut nicht mit</p>
-<button type="button" class="btn soft" id="anyway">Doch dieses</button></div>
-<div class="a">
-<p id="got"></p>
-<button type="button" class="btn soft" id="back">[[try-undo]]Zurücknehmen</button></div></div>
-<button type="button" class="spark red" data-spark="0"><span class="sr">Roter Lichtpunkt</span></button></div>
-<div class="wrap front-say"><h2 id="h-demo">Eine einzelne Datei teilen</h2>
-<p class="lead"><span>Gib ein Foto, nicht dein ganzes Album.</span> <span>Eine Zeichnung, nicht den ganzen Kundenordner.</span></p>
-<div class="seg" role="group" aria-label="Sieh es dir an aus der Sicht von">
-<label><input type="radio" name="place" value="home" checked><span>[[i-huis]]Zu Hause</span></label>
-<label><input type="radio" name="place" value="work"><span>[[i-doc]]Im Beruf</span></label></div>
-</div>
-<p class="sr" role="status" id="said"></p></div></section>
-
-<section id="signs" class="chap signs" aria-labelledby="h-signs">
-<div class="wrap">
-<h2 id="h-signs">Der Rand zeigt, was mit einem Foto ist</h2>
-<ul>
-<li><span class="t-may">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Wartet auf dich</li>
-<li><span class="t-is">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Erledigt</li>
-<li><span class="t-locked">[[i-lock]]</span>Gesperrt</li></ul></div></section>
-<section id="doors" class="chap doors" aria-label="Für wen es ist">
-<div class="wrap two"><a class="door d1" href="#story"><span class="pics" aria-hidden="true">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Für dich selbst</b><span>Deine Fotos, deine Entscheidung.</span>[[i-fwd]]</a><a class="door d2" href="/docs/organisations/"><span class="pics" aria-hidden="true"><i class="building"></i></span><b>Für deine Organisation</b><span>Eigener Server, eigene Schlüssel.</span><em class="label plan">Vorschlag, nicht gebaut</em>[[i-fwd]]</a></div></section>
-<section id="story" class="chap tall" data-p aria-labelledby="h-story">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-regret-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-regret-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-regret-light.webp">
-<img src="/assets/stage-regret-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo">
-<header class="say">
-<h2 id="h-story">Anders überlegt? Hol es zurück</h2>
-<p>Du hast aus Versehen die Uhrzeit in deiner Einladung geändert. Einmal tippen, und die richtige Zeit ist wieder da.</p>
-<p class="label plan">Entwurf, nachgespielt</p>
-<p class="sr" role="status" id="restored"></p>
-<details class="fold">
-<summary>Wie funktioniert das?[[i-plus]]</summary>
-<div>
-<p>Frühere Versionen sollen automatisch erhalten bleiben. Im Testcomputer speicherst du noch von Hand, mit höchstens zwei früheren Versionen.</p>
-<p>Eine E-Mail, die schon weg ist, lässt sich so nicht zurückholen.</p></div></details></header>
-<div class="stack3" id="sheets">
-<div class="sheet s2" aria-hidden="true"><span class="tag">Wie es zuerst war</span>
-<p>Samstag um <b data-old>drei Uhr</b></p></div>
-<div class="sheet s1"><span class="tag">[[i-user]]Deine Einladung an die Familie</span>
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<p>Oma wird 80!<br>Samstag um <b data-now>vier Uhr</b></p><small id="oops">Ups, die Feier ist um drei.</small>
-<button type="button" class="btn" id="restore">[[try-undo]]<span>Wieder drei Uhr daraus machen</span></button></div></div></div></div></section>
-
-<section id="pc" class="chap wide" data-p aria-labelledby="h-pc">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-pc">Es bleibt ein normaler Computer</h2>
-<p>Fenster, Ordner und eine Taskleiste. Neu ist eine Antwort, die dein Computer für dich vorbereitet. Rowan bekommt erst etwas, wenn du auf „Senden“ drückst.</p></header>
-<div class="desk" id="desk">
-<div class="d-top" aria-hidden="true"><b>Mittwoch, 23. Dezember</b><span>[[i-plus]]Neue Notiz</span><span>[[i-zoeken]]Datei suchen</span></div>
-<div class="d-work" aria-hidden="true">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy">
-<div><small>Daran schriebst du</small><b>Foto­ausstellung</b>
-<p>Die Fotos hängen in der Halle. Beginne links, beim Meer.</p></div></div>
-<section class="d-card" aria-label="Nachricht von Rowan">
-<p class="d-from"><i aria-hidden="true">RV</i><span><b>Rowan</b> Kannst du am Dienstag um 14:00 Uhr die gerahmten Fotos aus dem Studio abholen?</span></p>
-<div class="d-may"><small id="d-head">[[i-user]]<span>Das bekommt Rowan</span></small><blockquote id="d-text">Hallo Rowan, ja, ich hole die gerahmten Fotos am Dienstag um 14:00 Uhr aus dem Studio ab.</blockquote>
-<p class="d-day">[[i-klok]]<span id="d-agenda">In deinem Kalender: Fotos abholen, Dienstag 14:00, Studio</span></p>
-<div class="d-time" role="group" aria-label="Andere Uhrzeit" hidden>
-<button type="button" data-t="10:00">10:00</button>
-<button type="button" data-t="14:00" aria-pressed="true">14:00</button>
-<button type="button" data-t="16:00">16:00</button></div>
-<div class="d-do">
-<button type="button" class="btn" id="d-send">Senden</button>
-<button type="button" class="btn soft" id="d-other" aria-expanded="false">Andere Uhrzeit</button>
-<button type="button" class="btn soft" id="d-no">Nein</button></div></div>
-<p class="sr" role="status" id="d-said"></p></section>
-<div class="d-bar" aria-hidden="true"><span class="playing">[[i-window]]Desktop</span><span>[[i-bestanden]]Dateien</span><span>[[i-doc]]Notizen</span><span class="clock">19:42</span></div></div>
-<div class="under">
-<p class="label plan">Ein Entwurf zum Ausprobieren</p>
-<details class="fold">
-<summary>Welche Apps wird es geben?[[i-plus]]</summary>
-<div>
-<p>Zur ersten vollständigen PC-Version müssen Browser, E-Mail, Kalender, Dokumente, Fotos, Video und Musik gehören. Vorerst starten fünf einfache Apps in einem Testcomputer.</p>
-<p><a href="/docs/functions/">Was jede App macht</a></p></div></details></div></div></section>
-
-<section id="core" class="chap tall" data-p aria-labelledby="h-core">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-core-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-core-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-core-light.webp">
-<img src="/assets/stage-core-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo flip">
-<header class="say">
-<h2 id="h-core">Eigene Arbeit, bis hinunter zum Kernel</h2>
-<p>Der Kernel ist der Pförtner deines Computers. Eine App kommt nur an das heran, was sie bekommen hat. Den Kernel haben wir selbst geschrieben.</p>
-<p class="label is">Funktioniert in einem Testcomputer</p>
-<details class="fold">
-<summary>Ist das sicherer?[[i-plus]]</summary>
-<div>
-<p>Ein eigener Kernel beweist nicht, dass etwas sicherer ist. Das muss er erst noch zeigen.</p>
-<p>Fenster, die dich um Erlaubnis fragen, gibt es nur in Versuchen. Die App Dateien kommt noch an alle Dokumente heran.</p>
-<p>Der Kernel ist in Rust geschrieben, hält Prozesse voneinander getrennt und läuft jetzt in einem Testcomputer (QEMU). Wir nutzen aber öffentliche Standards und geprüfte Bibliotheken.</p>
-<p>In der Testversion öffnet die App Tabellen eine einzelne CSV-Tabelle aus Dateien. Beim Schließen der Tabelle endet der Zugriff.</p>
-<p><a href="/docs/architecture/">Wie die Teile zusammenpassen</a></p></div></details></header>
-<div class="layers"><ol>
-<li class="l0"><span>[[i-user]]Du</span></li>
-<li class="l1"><span>[[i-window]]Apps</span></li>
-<li class="l2"><span>[[v-swap]]Dateien</span></li>
-<li class="l3"><span>[[sys-key]]Der Pförtner</span></li>
-<li class="l4"><span>[[sys-chip]]Dein Computer</span></li></ol><i class="drop yes">[[i-check]]<b>Gegeben</b></i><i class="drop no">[[i-lock]]<b>Nicht gegeben</b></i></div></div></div></section>
-
-</details>
-<section id="ask-all" class="chap wide" aria-labelledby="h-ask">
-<div class="wrap">
-<h2 id="h-ask">Oft gefragt</h2>
-<div class="asks">
-<details class="fold big">
-<summary>[[i-klok]]<span>Kann ich es heute schon benutzen?</span>[[i-plus]]</summary>
-<div>
-<p>Noch nicht. Es läuft in einem Testcomputer, nicht auf deinem. Vertraue ihm noch keine Arbeit und keine Fotos an. <a href="/status/">Wie weit es schon ist</a></p></div></details>
-<details class="fold big">
-<summary>[[i-check]]<span>Was merke ich davon?</span>[[i-plus]]</summary>
-<div>
-<p>Der Entwurf zeigt dir vorher, was sich ändert, lässt dich zurückholen, was da war, und zeigt, wer an deine Sachen herankommt. <a href="/docs/choices/">Die Entscheidungen dahinter</a></p></div></details>
-<details class="fold big">
-<summary>[[i-loc]]<span>Wohin gehen meine Dateien?</span>[[i-plus]]</summary>
-<div>
-<p>Sie sollen auf deinem eigenen Gerät bleiben, bis du entscheidest, eine Kopie woanders abzulegen. <a href="/docs/storage/">Sieh, wie das funktioniert</a></p></div></details>
-<details class="fold big">
-<summary>[[i-doc]]<span>Und bei der Arbeit?</span>[[i-plus]]</summary>
-<div>
-<p>Zuerst kommt der PC, für zu Hause und für die Arbeit. Verwalten, ohne in private Dateien zu schauen, ist noch ein Vorschlag. <a href="/docs/organisations/">Für Organisationen</a></p></div></details>
-<details class="fold big">
-<summary>[[i-zoeken]]<span>Wie sieht ein PC im Jahr 2051 aus?</span>[[i-plus]]</summary>
-<div>
-<p>Das weiß niemand. Wir haben nachgesehen, was die Forschung wirklich stützt. <a href="/docs/future/">Geh es Schritt für Schritt durch</a></p></div></details>
-<details class="fold big">
-<summary>[[v-near]]<span>Wie kann ich helfen?</span>[[i-plus]]</summary>
-<div>
-<p>Sag uns, welche Seite unklar ist oder was mit deinem Screenreader oder deiner Tastatur nicht funktioniert. <a href="/contribute/">Möglichkeiten zu helfen</a></p></div></details></div></div></section>
-<section class="chap next" aria-labelledby="h-next">
-<div class="wrap">
-<p class="year">Weiter</p>
-<a class="go1" href="/docs/functions/">
-<h2 id="h-next">Die Apps von Baryon OS</h2><span>Fünf lassen sich schon öffnen. Sieh, wo bei jeder Schluss ist.</span>[[i-fwd]]</a></div></section>
-<script type="application/json" id="say">{
-"docs": [
-"deinen Lohnzettel",
-"deinen Vertrag",
-"deinen Schichtplan",
-"deine Kundenliste",
-"deine Zeichnung",
-"dein Angebot",
-"deine Krankmeldung",
-"dein Protokoll"
-],
-"gave": "Omas Karte hat nur dieses Foto.",
-"gavework": "Die Druckerei hat nur {doc}.",
-"kept": "Für diesen Besuch gemerkt.",
-"took": "Die App kommt nicht mehr heran. Eine Karte, die schon verschickt ist, kommt nicht zurück.",
-"tookwork": "Die Druckerei kommt nicht mehr heran. Was schon gedruckt ist, bleibt dort.",
-"refused": "Nichts wurde gegeben.",
-"home": "Strand",
-"work": "dein Angebot",
-"search": "Wähle ein anderes oder suche",
-"found": "{n} gefunden. Wähle eins",
-"none": "Nichts gefunden. Nichts wurde gegeben",
-"look": "Wähle ein anderes oder suche. Die App schaut nicht mit.",
-"wrong": [
-"Wie es zuerst war",
-"Ups, die Feier ist um drei.",
-"Wieder drei Uhr daraus machen"
-],
-"right": [
-"Auch behalten",
-"Jetzt stimmt es wieder. Die andere Uhrzeit ist nicht weg.",
-"Doch vier Uhr"
-],
-"swapped": "In deiner Einladung steht jetzt: {text}.",
-"desk": {
-"first": {
-"yes": "Hallo Rowan, ja, ich hole die gerahmten Fotos am Dienstag um 14:00 Uhr aus dem Studio ab.",
-"other": "Hallo Rowan, Dienstag passt mir. Ginge es auch um {t} Uhr?",
-"no": "Hallo Rowan, Dienstag passt leider nicht. Geht es auch an einem anderen Tag?"
-},
-"again": {
-"yes": "Hallo Rowan, doch noch eine Änderung: Ich hole die gerahmten Fotos am Dienstag um 14:00 Uhr aus dem Studio ab.",
-"other": "Hallo Rowan, doch noch eine Änderung: Ginge es am Dienstag um {t} Uhr?",
-"no": "Hallo Rowan, doch noch eine Änderung: Dienstag passt nicht. Geht es auch an einem anderen Tag?"
-},
-"agenda": {
-"yes": "In deinem Kalender: Fotos abholen, Dienstag {t}, Studio",
-"other": "In deinem Kalender, bis Rowan antwortet: vielleicht Dienstag {t}",
-"no": "Nichts kommt in deinen Kalender"
-},
-"will": "Das bekommt Rowan",
-"sent": "An Rowan gesendet",
-"send": "Senden",
-"change": "Doch anders",
-"decline": "Nein",
-"accept": "Doch ja",
-"follow": "Rowan hat deine erste Nachricht schon. Wähle eine andere Uhrzeit oder „Nein“.",
-"same": "Rowan hat diese Antwort schon. Wähle eine andere Uhrzeit oder „Nein“."
-}
-}</script>
+<p class="home-lead">Baryon OS ist ein europäisches Betriebssystem für deinen PC, das noch in Entwicklung ist. Du sollst selbst bestimmen, wo du deine Arbeit speicherst und welche Apps sie lesen dürfen.</p>
+<p class="home-availability">Der Desktop läuft auf einem virtuellen Testrechner. Für den Alltag kannst du Baryon OS noch nicht installieren.</p>
+<div class="row"><a class="btn" href="/status/">Was schon funktioniert [[i-fwd]]</a><a href="/docs/functions/">Apps entdecken [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Bild vergrößern</a>
+<span class="description">Der Desktop mit der Taskleiste.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/docs/design/">Desktop [[i-fwd]]</a><a href="#far">Testaufnahme ansehen [[i-fwd]]</a><a href="/docs/architecture/">Systemarchitektur [[i-fwd]]</a><a href="/docs/progress/">Letzte Änderungen [[i-fwd]]</a></div>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Alltag · Entwurf</p><h2>Stimmt der Betrag in deinem Bericht?</h2><p>Du planst das Budget für eine Ausstellung. Die Kosten ergeben 1.729 €. In deinem Bericht stehen 1.901,90 €. Woher kommt die Differenz?</p><p>Im Tabellenentwurf siehst du die einzelnen Posten. Die zusätzlichen 172,90 € sind die Reserve von zehn Prozent.</p><a href="/docs/functions/#budget">Zur Berechnung [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Bild vergrößern</a>
+<span class="description">Rechenbeispiel mit fünf Posten. 1.729 € + 172,90 € = 1.901,90 €.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Dateien und Datenschutz</p><h2>Wer darf das Budget lesen?</h2><p>Eine App soll dein Budget zusammenrechnen. Darf sie auch die Einladungen im selben Ordner lesen?</p><p>Im Test kann Dateien alle Dokumente öffnen und eine Tabelle an die Tabellen-App weitergeben. Diese darf dann nur diese Tabelle lesen.</p><p>In diesem Entwurf fragt Baryon OS, welches Dokument du freigeben willst. Du kannst ablehnen oder später entscheiden.</p><a href="/docs/apps/">Dateien und Datenschutz [[i-fwd]]</a></div>
+<!-- document study --></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Zukunftsvision · Szenario</p><h2>Wo warst du stehen geblieben?</h2><p>Während du die Reserve prüfst, klingelt das Telefon. Am nächsten Morgen öffnest du den Bericht wieder. In welcher Zeile des Budgets stand dieser Betrag noch mal?</p><p>Würde es dir helfen, den Absatz und die zugehörige Zeile wieder zusammen zu sehen? Diese Frage ist noch offen. Du kannst die Tabelle weglassen und nur den Bericht öffnen.</p><a class="go1" href="/docs/future/#travel">Die Zukunft des PCs [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Bild vergrößern</a>
+<span class="description">Gestern hattest du vier Dokumente offen. Welche brauchst du heute? Prüfe die Auswahl vor dem erneuten Öffnen. Der Zugriff muss erneut geprüft werden.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">In einer virtuellen Maschine getestet</p><h2>Was zeigte die Testversion?</h2><p>Diese Aufnahme aus einer früheren Testversion zeigt zwei Fenster auf dem eigenen Desktop von Baryon OS. QEMU bildet den Testcomputer nach. Zu sehen ist der Startbildschirm der Rechner-App. Ob der Grafikrechner auf deinem PC funktioniert, lässt sich daraus nicht ableiten.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
+Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafikrechner · Entwurf</p><h2>Wo schneiden sich die Graphen?</h2><p>Im Entwurf für den Rechner stehen die Formeln neben den zugehörigen Graphen. An jedem Schnittpunkt liefern beide Formeln für denselben Eingabewert dasselbe Ergebnis.</p><a href="/docs/functions/#graph">Graph und Tabelle ansehen [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Bild vergrößern</a>
+<span class="description">Der Grafikrechner zeigt zwei Formeln und die zugehörigen Graphen zusammen an. Der Punkt markiert die Stelle, die du gerade betrachtest.</span></figcaption></figure></div></section><section class="wrap next-read"><h2>Was möchtest du wissen?</h2><div><a href="/docs/fit/">Werde ich umsteigen können? [[i-fwd]]</a><p>Prüfe, welche Apps, Dateien und Geräte du brauchst.</p></div><div><a href="/docs/try/">Einen Probelauf vorbereiten [[i-fwd]]</a><p>Verfolge eine Unterrichtsstunde von der Aufgabenstellung bis zur Bewertung.</p></div><div><a href="/docs/architecture/">Die Technik hinter Baryon OS [[i-fwd]]</a><p>Verfolge die Anfrage für ein Dokument bis zur Zugriffsprüfung.</p></div><div><a href="/autoference/">Autoference entdecken [[i-fwd]]</a><p>Erkunde die Einstellungen für ein lokales KI-Modell auf einem vorhandenen Computer.</p></div><div><a href="/docs/independence/">Warum ein europäisches Betriebssystem? [[i-fwd]]</a><p>Lies, warum Baryon OS eine eigene technische Grundlage hat und welche Wahlmöglichkeiten sie dir bieten soll.</p></div></section>
+<p class="home-promise wrap">Bleib ungestört in Kontakt.</p>
+</article>

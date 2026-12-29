@@ -206,6 +206,49 @@ fn settings_tell_the_whole_text_and_whether_the_choices_are_kept() {
 }
 
 #[test]
+fn settings_expose_only_the_checked_motion_choice_as_pressed() {
+    use nieuw_os_graphics::text::labels::UI;
+    let (w, h, s) = (1920, 1080, 1);
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    scene.shell.open(Page::Settings);
+    let click = |scene: &mut Scene, label: &str| {
+        let tree = nodes(scene);
+        let b = tree
+            .iter()
+            .find(|n| n.label == label && n.role == Role::Button)
+            .unwrap()
+            .bounds;
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        scene.shell.mouse(at, true, true, w, h, s);
+        scene.shell.mouse(at, false, false, w, h, s);
+    };
+    click(&mut scene, UI.accessibility);
+    for (i, stopped) in [false, true, false].into_iter().enumerate() {
+        let tree = nodes(&scene);
+        let motion = if stopped {
+            UI.motion_normal
+        } else {
+            UI.reduce_on
+        };
+        let stop = if stopped {
+            UI.motion_stopped
+        } else {
+            UI.motion_stop
+        };
+        for (label, pressed) in [(motion, !stopped), (stop, stopped)] {
+            let button = tree
+                .iter()
+                .find(|n| n.label == label && n.role == Role::Button)
+                .unwrap();
+            assert_eq!(button.states.contains(States::PRESSED), pressed, "{label}");
+        }
+        if i < 2 {
+            click(&mut scene, stop);
+        }
+    }
+}
+
+#[test]
 fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets() {
     let label = match nieuw_os_graphics::text::labels::UI.language_tag {
         "nl" => "Vensters",

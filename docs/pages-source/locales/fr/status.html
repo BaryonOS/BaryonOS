@@ -1,53 +1,31 @@
-<!-- source: c4cee48a status: ai-verified -->
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Pas encore prêt à être installé</h1>
-<p class="lead">Baryon OS tourne dans un ordinateur de test : un ordinateur imité à l’intérieur d’un autre. Ne lui confiez pas encore votre travail ni vos photos.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
-<div class="wrap">
-<header class="say mid">
+<!-- source: 494475d7 status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Puis-je déjà passer à Baryon OS ?</h1>
+<p class="lead">Baryon OS fonctionne dans une machine virtuelle de test. Aucune version destinée à un usage quotidien sur votre PC n’est encore disponible.</p>
+<p>Conservez votre installation actuelle. Un essai virtuel réussi ne garantit pas que votre matériel fonctionnera.</p>
+<p><a href="/docs/hardware/">Vérifier la configuration matérielle requise [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap"><div class="say">
 <h2 id="h-parts">Où en est chaque partie ?</h2>
-<p class="needs">Déplacez la lumière. Les parties arrivées jusque-là s’allument.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="Jusqu’où" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Conception</li>
-<li>Chez nous</li>
-<li>PC de test</li>
-<li>Vrai PC</li>
-<li>Personnes</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit>[[sys-key]]<b>Le noyau</b><span>Démarre tout seul</span></li>
-<li data-far="3" data-lit>[[i-versies]]<b>Documents</b><span>Retrouver une version antérieure</span></li>
-<li data-far="3" data-lit>[[try-undo]]<b>Après une panne</b><span>Un service redémarre de lui-même</span></li>
-<li data-far="3" data-lit>[[i-window]]<b>Bureau et fenêtres</b><span>Avec cinq applications simples</span></li>
-<li data-far="3" data-lit>[[i-internet]]<b>Réseau</b><span>Sans autorisation, une application n’y accède pas</span></li>
-<li data-far="3" data-lit>[[try-adjust]]<b>Paramètres</b><span>Ouvrir et modifier</span></li>
-<li data-far="3" data-lit>[[i-download]]<b>Installation</b><span>Seul le support d’instal­lation démarre</span></li>
-<li data-far="2">[[i-user]]<b>Connexion</b><span>Pas encore possible</span></li>
-<li data-far="3" data-lit>[[sg-lang]]<b>Langues et clavier</b><span>24 langues et un clavier à l’écran</span></li>
-<li data-far="2">[[i-assistent]]<b>L’IA sur votre propre appareil</b><span>Pas encore de version utile</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Montré dans un ordinateur de test : huit parties.</p>
-<details class="fold">
-<summary>Où s’arrête chaque partie ?[[i-plus]]</summary>
-<div>
+<p>La capture du test sous QEMU montre Fichiers et Calculatrice ouverts ensemble. Dans la version de test, Fichiers peut ouvrir tous les documents et transmettre un tableau à Tableur. Tableur n’a alors accès qu’à ce tableau.</p>
+<p><a href="/docs/testing/#example-2">Voir la capture du test [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
+<p>Lors d’un essai distinct dans une machine virtuelle, Baryon OS a été installé sur un disque virtuel vide et a démarré sans le support d’installation.</p>
+<p>Une version de test avec une puce de sécurité virtuelle a permis de créer un compte, de se reconnecter et de rouvrir le travail enregistré.</p>
+<p>Le test a volontairement endommagé le système installé sur une copie du disque virtuel. Baryon OS a démarré à partir de son image de secours sans écrire sur ce disque. Cet essai ne portait pas sur la récupération de documents perdus.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Essai de récupération du système · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>Le noyau.</b> Les parties prouvées ne forment pas encore un seul système complet.</p>
 <p><b>Documents.</b> Vous enregistrez encore vous-même. Le texte non enregistré peut être perdu lors d’une coupure de courant.</p>
 <p><b>Après une panne.</b> Un service réseau défaillant est remplacé, un nombre limité de fois. La récupération complète qu’exige une version publiée reste à faire.</p>
 <p><b>Bureau et fenêtres.</b> La nouvelle conception n’y est pas encore.</p>
 <p><b>Réseau.</b> Cela a été montré dans une version de test. Les fenêtres qui vous demandent une autorisation n’existent que dans des essais.</p>
 <p><b>Paramètres.</b> Il n’est pas entièrement démontré qu’ils sont conservés après un redémarrage.</p>
-<p><b>Installation.</b> Une version antérieure a été copiée sur un disque vide et a démarré à partir de celui-ci. Avec la version actuelle, le support d’installation démarre aussi sur un ordinateur virtuel que le système ne connaît pas encore, mais le système installé ne démarre pas encore. Cet ordinateur doit avoir une puce de sécurité (TPM). Rien n’a été installé sur un vrai ordinateur.</p>
-<p><b>Connexion.</b> Il y a des écrans, un service et du code pour une puce de sécurité. Ces éléments ne fonctionnent pas encore ensemble.</p>
 <p><b>Langues et clavier.</b> Cela a été essayé en partie dans un ordinateur de test. Personne n’a relu les traductions.</p>
-<p><b>L’IA sur votre propre appareil.</b> Un petit test de calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<p><b>L’IA sur votre propre appareil.</b> Un petit test de calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</p>
+</div>
+</div></div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-left">Que manque-t-il encore pour un usage quotidien ?</h2>
@@ -75,24 +53,4 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">État actuel du projet</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Tout ce qu’une version publiée doit réussir</a></li>
 <li><a href="/docs/progress/">Feuille de route et preuves</a></li>
-<li><a href="/docs/testing/">Comment nous testons</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"Conçu",
-"Montré, au moins en partie, sur notre propre ordinateur",
-"Montré dans un ordinateur de test",
-"Montré sur un vrai PC",
-"Essayé avec des personnes"
-],
-"names": [
-"Conception",
-"Chez nous",
-"PC de test",
-"Vrai PC",
-"Personnes"
-],
-"all": "{x} : les dix parties.",
-"some": "{x} : {n} parties.",
-"none": "{x} : rien pour l’instant.",
-"eight": "huit"
-}</script>
+<li><a href="/docs/testing/">Comment se déroulent les tests</a></li></ul></div></div></section>

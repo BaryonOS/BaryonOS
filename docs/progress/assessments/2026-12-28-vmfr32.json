@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "dddc1ae413513b163af348c36d518ac629d174ce",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Check signed USB preview cancellation and drive selection on VM-FR in the nightly installation job.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The integrated runners passed 21 host tests, 192 workflow tests and actionlint. No new VM, hosted, physical or 32 GiB installation acceptance."
+}

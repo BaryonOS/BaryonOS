@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "1d2ff5a775c73b00169c6855d07712059b325be7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-vmfr32",
+  "task": "Retain the full installation medium digest and the comparable non-GPT digest after a logged account installation.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local KVM verified USB to 256 MiB NVMe with a disposable virtual TPM, two cold saves and shutdowns. The payload digest matched an independent read and the earlier build in the same checkout. No cross-host, 32 GiB or physical acceptance."
+}

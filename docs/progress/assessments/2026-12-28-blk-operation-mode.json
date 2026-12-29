@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "4f37a24499b8fc13459598f392cd737613c73d69",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-blk-mode",
+  "task": "Enforce negotiated block operation modes before preparing DMA descriptors",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Read-only writes and unnegotiated flushes are refused in the driver before DMA-pool mutation. Host and bare AArch64 QEMU checks distinguish permitted reads, refusal, reset and the separate writable profile. Physical and full ARM system acceptance remain open."
+}

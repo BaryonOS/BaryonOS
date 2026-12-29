@@ -934,6 +934,41 @@ tar() { echo extracted; exit 99; }
         self.assertLess(commands.index("cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml"),
                         commands.index("--kernel-feature \"test-h03-audio-"))
 
+    def test_hid_report_tracks_the_current_run_on_failure(self):
+        steps = self.workflows[".github/workflows/native-hid-input.yml"]["jobs"]["native-hid-input"]["steps"]
+        script, = (step["run"] for step in steps if "--xhci-session" in step.get("run", ""))
+        stub = """
+        python3() {
+          [[ "$*" == *tools/build.py* ]] && return 0
+          echo "$name" >> calls
+          if [[ "$name" != usb-only || "$MODE" == report ]]; then
+            echo "$name" > window-session-report.json
+          fi
+          if [[ "$name" == usb-only && "$MODE" != missing ]]; then return 42; fi
+        }
+        """
+        for mode, status in (("report", 42), ("no-report", 42), ("missing", 1), ("stale", 1)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                if mode == "stale":
+                    (root / "window-session-report.json").write_text("stale")
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
+                    env={"PATH": os.defpath, "NOS_BUILD_DIR": tmp, "MODE": mode},
+                    capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                if mode == "stale":
+                    self.assertFalse((root / "calls").exists())
+                    continue
+                self.assertEqual((root / "calls").read_text().splitlines(), ["no-usb", "usb-only"])
+                self.assertEqual((root / "session-no-usb-report.json").read_text().strip(), "no-usb")
+                failed = root / "session-usb-only-report.json"
+                if mode == "report":
+                    self.assertEqual(failed.read_text().strip(), "usb-only")
+                else:
+                    self.assertFalse(failed.exists())
+
     def test_native_audio_reports_are_required_individually(self):
         """#1853: the absent-device case shares the PCM build but has its own report."""
         steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
@@ -1296,17 +1331,50 @@ tar() { echo extracted; exit 99; }
         self.assertFalse(install.get("continue-on-error"))
         self.assertEqual(install["run"].splitlines(), [
             'python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
-            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
             'product="$NOS_BUILD_DIR/run/product-boot"',
             'scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")',
             'cp -R "$product/esp-desktop/." "$scan/"',
             'cp "$product/d1.elf" "$scan/kernel.elf"',
             'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+            'python3 -B -u tools/run_vm_fr_install.py --cancel',
+            'python3 -B -u tools/run_vm_fr_install.py',
+            'python3 -B -u tools/run_vm_fr_install.py --full-hd',
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
-        for case in ("desktop-release", "install-empty", "install-usb-nvme"):
+        for case in ("desktop-release", "install-empty", "install-usb-nvme",
+                     "vm-fr-cancel", "vm-fr-720", "vm-fr-1080"):
             for selection in ("path", "required-paths"):
                 self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"][selection].splitlines())
+
+    def test_nightly_signs_in_on_the_installed_usb_to_nvme_image(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        steps = job["steps"]
+        setup, = (step for step in steps if step.get("uses") == "./.github/actions/setup-qemu")
+        self.assertEqual(setup["with"]["swtpm"], "true")
+        account, = (step for step in steps if "tools/run_installer_service.py" in step.get("run", ""))
+        self.assertEqual(job["env"]["NOS_QEMU_ACCEL"], "kvm")
+        self.assertEqual(account["if"], "${{ !cancelled() }}")
+        self.assertFalse(account.get("continue-on-error"))
+        self.assertEqual(account["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build/a")
+        self.assertEqual(account["env"]["CARGO_NET_OFFLINE"], "true")
+        command = ('python3 -B -u tools/run_installer_service.py --account --target nvme '
+                   '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"')
+        self.assertEqual(account["run"].splitlines(), [
+            command + " --build", command,
+            'product="$NOS_BUILD_DIR/run/product-boot"',
+            'scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")',
+            'cp -R "$product/esp-installer/." "$scan/"',
+            'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
+            'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+        ])
+        upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
+        self.assertLess(steps.index(account), steps.index(upload))
+        report = "build/a/run/installer-kernel/account.json"
+        for key in ("path", "required-paths"):
+            self.assertEqual([path for path in upload["with"][key].splitlines()
+                              if path.startswith("build/a/")], [report])
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
@@ -1728,6 +1796,14 @@ python3() {
                         "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": os.devnull})
                     self.assertEqual(done.returncode == 0, chosen is not None, done.stderr)
                     self.assertEqual(output.read_text(), f"commit={chosen}\n" if chosen else "")
+
+    def test_transfer_budget_keeps_codeql_history(self):
+        scan = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]["steps"][0]
+        self.assertEqual(scan["with"]["fetch-depth"],
+                         "${{ github.event_name == 'merge_group' && matrix.language == 'rust' && '0' || '1' }}")
+        self.assertNotIn("sparse-checkout", scan["with"])
+        self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+        self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
 
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
@@ -2607,12 +2683,61 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             policy,
         )
 
+    def test_queue_transfers_leave_time_for_the_gate(self):
+        """#494: shallow fetches must detect sustained slow transfers before the job expires."""
+        for workflow, jobs in {
+            "app-management-quality": ("app-package-quality",),
+            "entropy-keys": ("b01-native-supervisor",),
+            "milestone-acceptance": ("milestone-acceptance",),
+            "nas-core": ("nas-native-normal-cold", "task-grant-volume"),
+            "native-foundation": ("native-foundation", "native-ai-artifact"),
+            "native-hid-input": ("native-hid-input",),
+            "native-hw-inventory": ("native-hw-inventory",),
+            "native-power": ("power-system-gate",),
+            "native-system": ("net-link-txdown",),
+            "native-window-session": ("host-checks", "native-window-session-kvm", "window-files-projects", "readonly-compile", "normal-and-package"),
+            "native-xhci": ("native-xhci",),
+            "net-tls-quality": ("net-tls-quality",),
+            "process-management": ("k05-native-supervisor",),
+            "reproducibility": ("build-ubuntu-24-04", "build-ubuntu-26-04", "compare"),
+            "resource-pressure": ("k07-native",),
+            "signed-updates": ("b03-native-update", "b03-product-boot", "b03-signed-desktop", "b04-secure-boot-test"),
+            "storage-resilience": ("s08",),
+            "volume-acceptance": ("m6e", "m6e-mutants"),
+        }.items():
+            for job in jobs:
+                with self.subTest(workflow=workflow, job=job):
+                    steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
+                    checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                    self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                    self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
+                    self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+                    self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+
     def test_checkout_does_not_persist_credentials(self):
         """Builds and public PR scripts do not inherit checkout credentials."""
         for path, job_id, step in self.steps():
             if step.get("uses", "").startswith("actions/checkout@"):
                 with self.subTest(path=path, job=job_id):
                     self.assertEqual(step.get("with", {}).get("persist-credentials"), "false")
+
+    def test_slow_native_checkouts_leave_time_for_retries(self):
+        """#494: a trickle must not consume the native test and evidence budget."""
+        for job in ("native-system", "native-window-session", "native-smp", "native-display-input",
+                    "tls1-native", "net-broker-quality", "native-network-service", "native-network-extensions",
+                    "native-network-slirp", "native-network-slirp-faults", "native-network-internet"):
+            with self.subTest(job=job):
+                workflow = "net-broker-quality" if job.startswith("native-network-") else job
+                if job == "tls1-native":
+                    workflow = "net-tls-quality"
+                steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
+                checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                env = checkout["env"]
+                # A 160 MiB pack trickling for 20 minutes must trigger the low-speed guard.
+                self.assertGreater(int(env["GIT_HTTP_LOW_SPEED_LIMIT"]), 160 * 1024**2 / 1200)
+                self.assertIn(int(env["GIT_HTTP_LOW_SPEED_TIME"]), range(1, 121))
+                self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
         """Required check names always exist and run without a serial dependency."""
@@ -3488,7 +3613,16 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job):
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                inputs = {"persist-credentials": "false"}
+                if job == "component-quality":
+                    # Retain every build input, including masters and native PCM.
+                    inputs["sparse-checkout-cone-mode"] = "false"
+                    inputs["sparse-checkout"] = (
+                        "/*\n!/ui/sounds/1.3.0/index.html\n"
+                        "!/ui/sounds/1.3.0/listening/*.wav\n"
+                        "!/ui/sounds/1.3.0/studies/**/*.wav\n"
+                    )
+                self.assertEqual(checkout["with"], inputs)
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
@@ -4109,7 +4243,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/"):
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4121,9 +4255,12 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 calls = (Path(tmp) / "calls").read_text().splitlines()
                 self.assertTrue(any("materiaal/" in line for line in calls))
                 self.assertTrue(any("window-session/" in line for line in calls))
+                self.assertTrue(any("--features assist-link" in line for line in calls))
+                self.assertTrue(any("window-session/" in line and "--features" not in line for line in calls))
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
-                    self.assertEqual(line.split()[0], "target-apps" if app else "target")
+                    target = "target-apps" if app else "target"
+                    self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
@@ -5897,15 +6034,23 @@ class MergeGroupGateTests(unittest.TestCase):
                 skipped = self.started(jobs, "merge_group", gate=("success", "false"))
                 self.assertEqual(set(skipped.values()), {"skipped"})
                 self.assertIn("success", self.started(plain, "merge_group").values())
-        # Not vacuous: the model propagates a failure below a root, and implicit success() below a
-        # skipped gate would have skipped the jobs below a root on pull_request.
+        # A failed host job must still block the three advisory slirp jobs.
+        # The two required local-peer probes need only the shared gate.
         net = ".github/workflows/net-broker-quality.yml"
         jobs = self.workflows[net]["jobs"]
-        self.assertEqual(self.started(jobs, "pull_request", ("net-broker-quality",)),
-                         {"net-broker-quality": "failure", "native-network-service": "skipped",
-                          "native-network-extensions": "skipped", "native-network-slirp": "skipped",
-                          "native-network-slirp-faults": "skipped",
-                          "native-network-internet": "skipped"})
+        for event in ("pull_request", "merge_group", "push"):
+            results = self.started(jobs, event, ("net-broker-quality",))
+            self.assertEqual(results, {"net-broker-quality": "failure",
+                                       "native-network-service": "success",
+                                       "native-network-extensions": "success",
+                                       "native-network-slirp": "skipped",
+                                       "native-network-slirp-faults": "skipped",
+                                       "native-network-internet": "skipped"})
+            for probe in ("native-network-service", "native-network-extensions"):
+                self.assertEqual(as_needs(jobs[probe]), [GATE_JOB])
+                failed = self.started(jobs, event, (probe,))
+                self.assertEqual(failed[probe], "failure")
+                self.assertEqual(failed["net-broker-quality"], "success")
         implicit = json.loads(json.dumps(jobs))
         del implicit["native-network-slirp"]["if"]
         self.assertEqual(self.started(implicit, "pull_request")["native-network-slirp"], "skipped")
