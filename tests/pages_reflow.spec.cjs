@@ -14,6 +14,16 @@ for (const name of fs.readdirSync(root, { recursive: true, withFileTypes: true }
   files.set(url.replace(/\/index\.html$/, "/"), file);
 }
 
+async function serve(page, errors) {
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    const file = url.origin === origin && files.get(url.pathname);
+    if (file) return route.fulfill({ path: file });
+    errors.push("Unexpected request " + url.pathname);
+    return route.abort();
+  });
+}
+
 async function checkText(page) {
   return page.evaluate(async () => {
     await document.fonts.ready;
@@ -38,13 +48,7 @@ for (const width of [320, 390, 820, 1440]) {
     test.setTimeout(180000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.route("**/*", route => {
-      const url = new URL(route.request().url());
-      const file = url.origin === origin && files.get(url.pathname);
-      if (file) return route.fulfill({ path: file });
-      errors.push("Unexpected request " + url.pathname);
-      return route.abort();
-    });
+    await serve(page, errors);
     await page.setViewportSize({ width, height: 840 });
     // Full-page magnification also scales the fixed-size header controls.
     if (width === 320) {
@@ -89,5 +93,34 @@ for (const width of [320, 390, 820, 1440]) {
     }
     expect([...languages].sort()).toEqual(["de", "en", "es", "fr", "nl"]);
     expect(errors).toEqual([]);
+  });
+}
+
+for (const locale of ["en", "nl", "de", "fr", "es"]) {
+  test.describe("Language suggestion in " + locale, () => {
+    test.use({ locale });
+    test("dismissal stays readable at double text size", async ({ page }) => {
+      const errors = [];
+      await serve(page, errors);
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+      await page.goto(origin + (locale === "en" ? "/nl/" : "/"));
+      const button = page.locator(".language-offer button");
+      await expect(button).toBeVisible();
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 840 });
+        expect(await checkText(page)).toEqual([]);
+        expect(await button.evaluate(element => {
+          const label = document.createRange();
+          label.selectNodeContents(element);
+          return label.getClientRects().length;
+        })).toBe(1);
+      }
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(button).toHaveCount(0);
+      await expect(page.locator('.top [popovertarget="langs"]')).toBeFocused();
+      expect(errors).toEqual([]);
+    });
   });
 }
