@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -216,6 +217,17 @@ class HelperTest(TestCase):
         with self.assertRaises(gat.Fail):
             gat.monitor_socket(False, config)
 
+    def test_incomplete_http_error_body_has_a_bounded_failure(self):
+        for fault in (http.client.IncompleteRead(SECRET.encode()), OSError(SECRET)):
+            with mock.patch.object(gat.urllib.request, "build_opener") as build:
+                error = gat.urllib.error.HTTPError(gat.API, 403, SECRET, {}, io.BytesIO())
+                error.read = mock.Mock(side_effect=fault)
+                build.return_value.open.side_effect = error
+                with self.assertRaises(gat.Fail) as failure:
+                    gat.http("GET", "/fixture", SECRET)
+                self.assertEqual(failure.exception.code, "network")
+                self.assertNotIn(SECRET, str(failure.exception))
+
     def test_malformed_success_response_has_a_bounded_failure(self):
         for raw in (SECRET.encode(), b"\xff"):
             with mock.patch.object(gat.urllib.request, "build_opener") as build:
@@ -407,6 +419,7 @@ class HelperTest(TestCase):
                                          "expires_at": "2027-01-15T08:30:00Z",
                                          "permissions": dict(gat.ROLES["monitor"])})
             with self.subTest(status=status), mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
                     mock.patch.object(gat.subprocess, "run") as child:
                 child.return_value.returncode = status
                 self.assertEqual(gat.main(["--broker", "exec", "--role", "monitor", "--", "gh"]), expected)
@@ -423,6 +436,7 @@ class HelperTest(TestCase):
         for failure in (gat.Fail("broker-unreachable", SECRET), OSError(SECRET)):
             err = io.StringIO()
             with mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
                     mock.patch.object(gat.subprocess, "run") as child, contextlib.redirect_stderr(err), \
                     mock.patch.object(source, "reject_cached_grant", side_effect=failure):
                 child.return_value.returncode = 4
@@ -440,6 +454,247 @@ class HelperTest(TestCase):
         child.assert_called_once()
         self.assertEqual(self.github.mints(), 1)
         self.assertFalse(source.path.exists())
+
+    def test_codeql_status_requires_private_reviewed_numbers_before_mint(self):
+        source = self.source()
+        approval = source.directory / "reviewed-codeql"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            for content in (None, "", "1\n2", "7\n7", "7\nx", "07", "7\n8\n9\n10\n11\n12\n13\n14\n15"):
+                if content is not None:
+                    approval.write_text(content)
+                    approval.chmod(0o600)
+                with self.subTest(content=content), self.assertRaises(gat.Fail):
+                    source.codeql_status(7)
+            approval.write_text("7")
+            approval.chmod(0o644)
+            with self.assertRaises(gat.Fail):
+                source.codeql_status(7)
+        self.assertEqual(self.github.calls, [])
+
+    def test_codeql_status_is_private_and_never_uses_exec_or_cache(self):
+        approval = self.source().directory / "reviewed-codeql"
+        approval.write_text("1\n2\n3\n4\n5\n6\n7\n8\n")
+        approval.chmod(0o600)
+        location = {"path": "crates/example/src/lib.rs", "start_line": 12, "snippet": SECRET}
+        alert = {"number": 7, "state": "open", "tool": {"name": "CodeQL"},
+                 "rule": {"id": "rust/test-rule", "description": SECRET},
+                 "most_recent_instance": {"ref": "refs/heads/main", "commit_sha": "a" * 40,
+                                          "location": location, "message": {"text": SECRET}}, "other": SECRET}
+
+        def check(data, expected, *, status=200, revoke=204, grant=None):
+            api = FakeGitHub(grant=grant)
+            source = self.source()
+
+            def transport(method, path, bearer, body=None):
+                if path == "/installation/token":
+                    self.assertEqual(method, "DELETE")
+                    if isinstance(revoke, Exception):
+                        raise revoke
+                    return revoke, {}
+                if path == "/repos/BaryonOS/BaryonOS/code-scanning/alerts/7":
+                    self.assertEqual(method, "GET")
+                    if status is None:
+                        raise gat.Fail("network")
+                    return status, data
+                return api(method, path, bearer, body)
+
+            source.transport = mock.Mock(side_effect=transport)
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
+                    mock.patch.object(gat.subprocess, "run") as child, \
+                    mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(gat.main(["codeql-status", "7"]), expected)
+            child.assert_not_called()
+            self.assertFalse(source.path.exists())
+            self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
+            mint, = (body for method, path, _, body in api.calls
+                     if method == "POST" and path.endswith("/access_tokens"))
+            self.assertEqual(mint, {"repositories": ["BaryonOS"],
+                                    "permissions": {"metadata": "read", "security_events": "read"}})
+            operations = [c.args[:2] for c in source.transport.call_args_list
+                          if not c.args[1].startswith("/app/installations")]
+            expected_reads = [] if grant else [("GET", "/repos/BaryonOS/BaryonOS/code-scanning/alerts/7")]
+            self.assertEqual(operations, expected_reads + [("DELETE", "/installation/token")])
+            if revoke != 204:
+                self.assertIn("revoke-failed", err.getvalue())
+                if status == 403:
+                    self.assertIn("codeql-status", err.getvalue())
+            if expected:
+                self.assertEqual(out.getvalue(), "")
+            else:
+                self.assertEqual(json.loads(out.getvalue()), {"number": 7, "state": "open",
+                                 "ref": "refs/heads/main", "commit_sha": "a" * 40,
+                                 "path": location["path"], "start_line": 12, "rule_id": "rust/test-rule"})
+
+        check(alert, 0)
+        check(alert, 2, status=403)
+        check(alert, 2, status=None)
+        check(alert, 2, revoke=403)
+        for fault in (OSError(SECRET), gat.Fail("network"), http.client.BadStatusLine(SECRET),
+                      http.client.IncompleteRead(b"partial")):
+            check(alert, 2, revoke=fault)
+            check(alert, 2, status=403, revoke=fault)
+        check(alert, 2, grant={"metadata": "read", "security_events": "write"})
+        for bad in ({"path": "../outside.rs"}, {"path": "crates/../file.rs"},
+                    {"path": "/tmp/file.rs"}, {"path": "sdk/line\nbreak.rs"},
+                    {"path": "sdk/file.txt"}, {"start_line": True}, {"start_line": 0}):
+            instance = {**alert["most_recent_instance"], "location": {**location, **bad}}
+            check({**alert, "most_recent_instance": instance}, 2)
+        for change in ({"rule": {"id": "../other"}}, {"rule": None}, {"rule": {"id": SECRET}},
+                       {"number": 9}, {"state": SECRET}, {"tool": {"name": "other"}},
+                       {"most_recent_instance": None}, {"most_recent_instance": {
+                           "ref": "refs/heads/other", "commit_sha": "a" * 40}},
+                       {"most_recent_instance": {"ref": "refs/heads/main", "commit_sha": SECRET}}):
+            with self.subTest(field=next(iter(change))):
+                check({**alert, **change}, 2)
+
+    def test_codeql_structure_requires_separate_private_approval(self):
+        source = self.source()
+        other = source.directory / "reviewed-codeql"
+        other.write_text("7\n")
+        other.chmod(0o600)
+        path = source.directory / "reviewed-codeql-structure"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            with self.assertRaises(gat.Fail):
+                source.codeql_structure()
+            for data in ("", "7", "a" * 40 + "\n7\n9", "a" * 40 + "\n7\n7\n9", "a" * 40 + "\n1\n2\n3\n4",
+                         "a" * 40 + "\n01", "a" * 40 + "\n7\n" + "1" * 60):
+                path.write_text(data)
+                path.chmod(0o600)
+                with self.assertRaises(gat.Fail):
+                    source.codeql_structure()
+            path.write_text("a" * 40 + "\n7\n9\n11\n")
+            path.chmod(0o644)
+            with self.assertRaises(gat.Fail):
+                source.codeql_structure()
+            path.chmod(0o600)
+            with self.assertRaises(gat.Fail):
+                source.codeql_structure(locations=True)
+            with self.assertRaises(gat.Fail):
+                self.broker_source({}).codeql_structure()
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaises(gat.Fail):
+                source.codeql_structure()
+        self.assertEqual(self.github.calls, [])
+
+    def test_codeql_structure_filters_in_memory_and_revokes_before_output(self):
+        source = self.source()
+        path = source.directory / "reviewed-codeql-structure"
+        sha = "a" * 40
+        path.write_text(sha + "\n7\n9\n11\n")
+        path.chmod(0o600)
+        analysis = {"id": 31, "ref": "refs/heads/main", "tool": {"name": "CodeQL"},
+                    "category": "/language:rust", "commit_sha": sha, "error": ""}
+        one = {"properties": {"github/alertNumber": 7}, "codeFlows": [{"message": SECRET}]}
+        two = {"properties": {"github/alertNumber": "9"}, "relatedLocations": [{"uri": SECRET}]}
+        three = {"properties": {"github/alertNumber": 11}}
+        other = {"properties": {"github/alertNumber": 8}, "codeFlows": SECRET}
+        root = "/repos/BaryonOS/BaryonOS/code-scanning/analyses"
+
+        def check(rows, results, expected=2, *, status=200, revoke=204, locations=False):
+            calls = []
+            def transport(method, url, token, body=None, *, sarif=False):
+                if url.startswith("/app/installations"):
+                    return self.github(method, url, token, body)
+                calls.append((method, url, sarif))
+                if url == "/installation/token":
+                    return revoke, {}
+                if url == root + "?tool_name=CodeQL&ref=refs%2Fheads%2Fmain&per_page=100":
+                    return 200, rows
+                self.assertEqual(url, root + "/31")
+                self.assertTrue(sarif)
+                return status, {"runs": [{"results": results, "secret": SECRET}]}
+
+            source.transport = transport
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(gat, "TokenSource", return_value=source), \
+                    mock.patch.object(gat, "monitor_socket", return_value=None), \
+                    mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(gat.main(["codeql-structure"] + (["--locations"] if locations else [])), expected)
+            self.assertEqual(calls[-1], ("DELETE", "/installation/token", False))
+            self.assertTrue(all(method == "GET" for method, _, _ in calls[:-1]))
+            self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
+            self.assertFalse(source.path.exists())
+            if expected:
+                self.assertEqual(out.getvalue(), "")
+            elif locations:
+                self.assertEqual(json.loads(out.getvalue()), {
+                    n: [[[["boot/example.rs", 9]]]] for n in ("7", "9", "11")})
+            else:
+                self.assertEqual(json.loads(out.getvalue()), {
+                    "7": {"codeFlows": True, "relatedLocations": False},
+                    "9": {"codeFlows": False, "relatedLocations": True},
+                    "11": {"codeFlows": False, "relatedLocations": False}})
+            return len(calls)
+
+        self.assertEqual(check([analysis], [one, other, two, three], 0), 3)
+        for bad in ({"ref": "refs/heads/other"}, {"tool": {}}, {"category": "/language:python"},
+                    {"commit_sha": "b" * 40}, {"id": True}, {"error": SECRET}):
+            self.assertEqual(check([{**analysis, **bad}], [one, two, three]), 2)
+        self.assertEqual(check([analysis, analysis], [one, two, three]), 2)
+        for rows in ([one], [one, two, two, three], [one, three, {**two, "relatedLocations": SECRET}], None):
+            check([analysis], rows)
+        check([analysis], [one, two, three], status=403)
+        check([analysis], [one, two, three], revoke=500)
+
+        path.rename(source.directory / "reviewed-codeql-locations")
+        step = {"location": {"physicalLocation": {"artifactLocation": {"uri": "boot/example.rs"},
+                                                  "region": {"startLine": 9, "snippet": SECRET}}}}
+        rows = [{**item, "codeFlows": [{"threadFlows": [{"locations": [step]}]}]}
+                for item in (one, two, three)]
+        check([analysis], rows + [other], 0, locations=True)
+        check([analysis], rows, revoke=500, locations=True)
+        check([analysis], [one, two, three], locations=True)
+
+    def test_ordered_locations_preserve_flow_and_thread_boundaries_only(self):
+        def step(path, line):
+            return {"location": {"message": {"text": SECRET}, "physicalLocation": {
+                "artifactLocation": {"uri": path}, "region": {"startLine": line, "snippet": SECRET}}}}
+
+        def flow(*steps):
+            return {"threadFlows": [{"locations": list(steps)}]}
+
+        path = "boot/loader/src/test.rs"
+        first, second = step(path, 13), step(path, 7)
+        data = {"codeFlows": [flow(first, second, first), flow(second)], "relatedLocations": [SECRET]}
+        self.assertEqual(gat._ordered_locations(data), [[[[path, 13], [path, 7], [path, 13]]], [[[path, 7]]]])
+        for bad in (None, [], [{}], [flow()], [flow({})], [flow(step("../file.rs", 1))],
+                    [flow(step("file:///private/file.rs", 1))], [flow(step("boot/../file.rs", 1))],
+                    [flow(step("boot/bad.txt", 1))], [flow(step(path, True))], [flow(step(path, 0))]):
+            with self.assertRaises(gat.Fail):
+                gat._ordered_locations({"codeFlows": bad})
+
+    def test_analysis_http_errors_discard_the_body(self):
+        for sarif in (False, True):
+            with mock.patch.object(gat.urllib.request, "build_opener") as build:
+                error = gat.urllib.error.HTTPError(gat.API, 403, SECRET, {}, io.BytesIO())
+                error.read = mock.Mock(side_effect=AssertionError("unexpected body read"))
+                opener = build.return_value
+                opener.open.side_effect = error
+                root = "/repos/BaryonOS/BaryonOS/code-scanning/analyses"
+                status, payload = gat.http("GET", root + ("/31" if sarif else "?page=1"), SECRET, sarif=sarif)
+                self.assertEqual((status, payload), (403, {}))
+                error.read.assert_not_called()
+                accept = opener.open.call_args.args[0].get_header("Accept")
+                self.assertEqual(accept, "application/sarif+json" if sarif else "application/vnd.github+json")
+
+    def test_codeql_status_has_no_fallback_or_general_role(self):
+        self.assertNotIn("security_events", gat.ROLES["monitor"])
+        with self.assertRaises(gat.Fail):
+            self.source("codeql-status")
+        with mock.patch.object(gat, "TokenSource") as source, contextlib.redirect_stderr(io.StringIO()):
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                self.assertEqual(gat.main(["codeql-status", "7"]), 2)
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+                self.assertEqual(gat.main(["--broker", "codeql-status", "7"]), 2)
+                with mock.patch.object(gat, "monitor_socket", return_value=gat.BROKER_SOCKET):
+                    self.assertEqual(gat.main(["codeql-status", "7"]), 2)
+                with mock.patch.object(gat, "monitor_socket", return_value=None):
+                    for invalid in ("0", "7/instances", "7?x", "1.5", "+7"):
+                        self.assertEqual(gat.main(["codeql-status", invalid]), 2)
+            source.assert_not_called()
 
     def test_status_never_prints_token(self):
         out, err = io.StringIO(), io.StringIO()

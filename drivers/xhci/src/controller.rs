@@ -383,7 +383,7 @@ pub struct Controller<A: Access> {
     /// Failed attempts of each port.
     failures: [u8; 256],
     /// Of the USB 2 ports. Kept, because a search for each port takes too long in a tick.
-    slot_types: [Option<u8>; 256],
+    ports: Usb2Ports,
     name: u64,
     generation: u64,
     job: Option<Job>,
@@ -464,12 +464,106 @@ fn extended<A: Access>(
     Err(Error::Unsupported)
 }
 
-/// Read the USB 2 slot types once (7.2). A later entry may invalidate the map.
-fn usb2_slot_types<A: Access>(
+#[derive(Clone, Copy, Debug, Default)]
+struct Usb2Protocol {
+    slot_and_flags: u8,
+    full: u8,
+    low: u8,
+    high: u8,
+}
+
+impl Usb2Protocol {
+    const SLOT_TYPE: u8 = 0x1f;
+    const HIGH_ONLY: u8 = 1 << 5;
+
+    fn read(access: &impl Access, offset: u64, ports: u32) -> Result<Self, Error> {
+        let mut slot_and_flags = access.read32(offset + 12) as u8 & Self::SLOT_TYPE;
+        if ports & (1 << 17) != 0 {
+            slot_and_flags |= Self::HIGH_ONLY;
+        }
+        let count = ports >> 28;
+        if count == 0 {
+            return Ok(Self {
+                slot_and_flags,
+                full: 1,
+                low: 2,
+                high: 3,
+            });
+        }
+        let mut protocol = Self {
+            slot_and_flags,
+            ..Self::default()
+        };
+        for index in 0..count {
+            let psi = access.read32(offset + 16 + 4 * u64::from(index));
+            let id = (psi & 15) as u8;
+            // USB 2 speeds are symmetric, half duplex and have link protocol zero.
+            if id == 0 || protocol.speed(id).is_some() || psi & (3 << 6 | 1 << 8 | 3 << 14) != 0 {
+                return Err(Error::Unsupported);
+            }
+            // All exact (exponent, mantissa) encodings possible with a 16-bit mantissa.
+            let field = match (psi >> 4 & 3, psi >> 16) {
+                (1, 1500) => &mut protocol.low,
+                (1, 12000) | (2, 12) => &mut protocol.full,
+                (2, 480) => &mut protocol.high,
+                _ => return Err(Error::Unsupported),
+            };
+            if *field != 0 {
+                return Err(Error::Unsupported);
+            }
+            *field = id;
+        }
+        Ok(protocol)
+    }
+
+    // HSO restricts the root link, not devices behind a high-speed hub (Table 7-15).
+    fn root_speed(&self, id: u8) -> Option<Speed> {
+        self.speed(id)
+            .filter(|speed| self.slot_and_flags & Self::HIGH_ONLY == 0 || *speed == Speed::High)
+    }
+
+    fn speed(&self, id: u8) -> Option<Speed> {
+        match id {
+            0 => None,
+            _ if id == self.full => Some(Speed::Full),
+            _ if id == self.low => Some(Speed::Low),
+            _ if id == self.high => Some(Speed::High),
+            _ => None,
+        }
+    }
+
+    fn id(&self, speed: Speed) -> u8 {
+        match speed {
+            Speed::Full => self.full,
+            Speed::Low => self.low,
+            Speed::High => self.high,
+        }
+    }
+}
+
+// Store one mapping per capability to keep the original 512-byte stack bound.
+#[derive(Debug)]
+struct Usb2Ports {
+    indices: [u8; 256],
+    protocols: [Usb2Protocol; MAX_EXTENDED],
+}
+
+const _: () = assert!(core::mem::size_of::<Usb2Ports>() <= 512);
+
+impl Usb2Ports {
+    fn get(&self, port: u8) -> Option<&Usb2Protocol> {
+        self.protocols
+            .get(usize::from(self.indices[usize::from(port)]))
+    }
+}
+
+/// Read the USB 2 protocols once (7.2). A later entry may invalidate the map.
+fn usb2_protocols<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-    slots: &mut [Option<u8>; 256],
+    map: &mut Usb2Ports,
 ) -> Result<(), Error> {
+    let mut used = 0;
     extended(access, caps, |offset, value, ports| {
         let Some(ports) = ports else { return Ok(()) };
         if value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
@@ -480,13 +574,19 @@ fn usb2_slot_types<A: Access>(
         if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
             return Err(Error::Unsupported);
         }
-        let range = &mut slots[first..first + count];
-        if range.iter().any(Option::is_some) {
+        let range = &mut map.indices[first..first + count];
+        if range.iter().any(|&index| index != u8::MAX) {
             return Err(Error::Unsupported);
         }
-        range.fill(Some((access.read32(offset + 12) & 31) as u8));
+        map.protocols[used] = Usb2Protocol::read(access, offset, ports)?;
+        range.fill(used as u8);
+        used += 1;
         Ok(())
-    })
+    })?;
+    if used == 0 {
+        return Err(Error::Unsupported);
+    }
+    Ok(())
 }
 
 impl<A: Access> Controller<A> {
@@ -503,11 +603,12 @@ impl<A: Access> Controller<A> {
         let parameters = access.read32(0x10);
         let scratchpads = scratchpads(&access)?;
         // Fill in place so the kernel stack never needs a second port table.
-        let mut slot_types = [None; 256];
-        usb2_slot_types(&access, &caps, &mut slot_types)?;
-        if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
-            || slot_types.iter().all(Option::is_none)
-        {
+        let mut ports = Usb2Ports {
+            indices: [u8::MAX; 256],
+            protocols: [Usb2Protocol::default(); MAX_EXTENDED],
+        };
+        usb2_protocols(&access, &caps, &mut ports)?;
+        if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0 {
             return Err(Error::Unsupported);
         }
         let limit = if parameters & 1 == 0 {
@@ -554,7 +655,7 @@ impl<A: Access> Controller<A> {
             attention: [u32::MAX; 8],
             last_port: 0,
             failures: [0; 256],
-            slot_types,
+            ports,
             name,
             generation: 0,
             job: None,
@@ -1001,7 +1102,7 @@ impl<A: Access> Controller<A> {
             if connected
                 && self.failures[usize::from(port)] < ATTEMPTS
                 && !self.devices.iter().flatten().any(|d| d.place == place)
-                && self.slot_types[usize::from(port)].is_some()
+                && self.ports.get(port).is_some()
             {
                 self.job = Some(Job::new(place, now));
                 return Ok(());
@@ -1083,12 +1184,13 @@ impl<A: Access> Controller<A> {
         );
     }
     fn speed_bits(&self, index: usize) -> u32 {
-        let speed = self.devices[index].as_ref().map(|device| device.speed);
-        match speed {
-            Some(Speed::Full) | None => 1 << 20,
-            Some(Speed::Low) => 2 << 20,
-            Some(Speed::High) => 3 << 20,
-        }
+        let Some(device) = &self.devices[index] else {
+            return 0;
+        };
+        // Leave the deprecated field zero for hub speeds absent from the root table.
+        self.ports
+            .get(device.way.root)
+            .map_or(0, |p| u32::from(p.id(device.speed)) << 20)
     }
     /// An input context that adds the parts in `added` to the device.
     fn new_context(&mut self, index: usize, added: u32, last: u32) {
@@ -1195,10 +1297,16 @@ impl<A: Access> Controller<A> {
             Step::Recover => {
                 if elapsed >= RECOVERY {
                     let root = self.way(job.place, Speed::High).root;
-                    let Some(kind) = self.slot_types[usize::from(root)] else {
+                    let Some(protocol) = self.ports.get(root) else {
                         return Err(Error::Protocol);
                     };
-                    self.command(job, now, ENABLE_SLOT, 0, u32::from(kind) << 16);
+                    self.command(
+                        job,
+                        now,
+                        ENABLE_SLOT,
+                        0,
+                        u32::from(protocol.slot_and_flags & Usb2Protocol::SLOT_TYPE) << 16,
+                    );
                     job.step = Step::Slot;
                 }
             }
@@ -1217,12 +1325,17 @@ impl<A: Access> Controller<A> {
                 job.slot = slot as u8;
                 let speed = match job.speed {
                     Some(speed) => speed,
-                    None => match self.read(port) >> 10 & 15 {
-                        1 => Speed::Full,
-                        2 => Speed::Low,
-                        3 => Speed::High,
-                        _ => return self.unaddressed(job, now),
-                    },
+                    None => {
+                        let id = (self.read(port) >> 10 & 15) as u8;
+                        let Some(speed) = self
+                            .ports
+                            .get(job.place.port)
+                            .and_then(|p| p.root_speed(id))
+                        else {
+                            return self.unaddressed(job, now);
+                        };
+                        speed
+                    }
                 };
                 self.address(job, speed, now);
             }

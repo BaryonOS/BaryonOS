@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "f1b47d3606926ecea38e3f6e7f78a38d425494ea",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-hub-current",
+  "task": "Withdraw downstream input on hub-wide overcurrent",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The controller model verifies key release, refusal of new children during a hub-wide fault and selective power restoration and reattachment after observed faults clear. Physical behaviour remains unverified."
+}

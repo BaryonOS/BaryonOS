@@ -105,7 +105,11 @@ pub extern "C" fn check() -> ! {
         // The guest retains exclusive ECAM access to 00:05.0 until poweroff.
         // This guest alone owns the full synthetic machine. The trusted endpoint
         // is authorized to DMA only to this dedicated pool until poweroff.
-        let mut d = unsafe { Device::initialize_profile(info, mapped, pool, true, false) }.unwrap();
+        let mut d = match unsafe { Device::initialize_profile(info, mapped, pool, true, false) } {
+            Ok(device) => device,
+            Err(Error::Unsupported) => readonly(info, mapped, pool),
+            Err(_) => panic!(),
+        };
         assert!(d.unchanged() && d.capacity == 16384 && rd(4) & 0x407 == 0x406);
         report(b"INIT\n");
         d.submit(7, false, false).unwrap();
@@ -173,4 +177,59 @@ fn reset(d: &mut Device) {
     assert!(!d.pending());
     d.begin_reset();
     assert!(d.reset_acknowledged() && d.status() == 0 && rd(4) & 0x407 == 0x402);
+}
+fn pool_bytes(pool: DmaPool) -> [u8; 5 * 4096] {
+    let mut bytes = [0; 5 * 4096];
+    for (i, page) in [
+        pool.descriptors,
+        pool.available,
+        pool.used,
+        pool.request,
+        pool.bounce,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for offset in 0..4096 {
+            // SAFETY: the fixture owns these pinned pages and has no outstanding request.
+            bytes[i * 4096 + offset] = unsafe { (page as *const u8).add(offset).read_volatile() };
+        }
+    }
+    bytes
+}
+fn readonly(info: Discovery, mapped: [u64; 6], pool: DmaPool) -> ! {
+    assert_eq!(rd(4) & 0x407, 0x402);
+    report(b"WRITABLE_REJECTED\n");
+    // SAFETY: the failed writable negotiation never enabled DMA. The fixture
+    // retains its exclusive ECAM, validated mappings and pinned DMA pages.
+    let mut d = unsafe { Device::initialize_profile(info, mapped, pool, false, false) }.unwrap();
+    assert_ne!(d.negotiated().features & virtio_core::READ_ONLY, 0);
+    report(b"READONLY_INIT\n");
+    d.submit(7, false, false).unwrap();
+    assert_eq!(done(&mut d), [0x6d; 512]);
+    report(b"READONLY_READ\n");
+    let before = pool_bytes(pool);
+    for (operation, input) in [
+        (
+            Operation::Write {
+                sector: 8,
+                count: 1,
+            },
+            Some(&[0xa6; 512][..]),
+        ),
+        (Operation::Flush, None),
+    ] {
+        assert_eq!(
+            d.prepare_operation(operation, input, false),
+            Err(Error::Unsupported)
+        );
+        assert_eq!(d.queue_indices(), [1; 3]);
+        assert_eq!(pool_bytes(pool), before);
+        assert!(!d.pending());
+        assert_eq!(d.publish_prepared(false), Err(Error::Invalid));
+    }
+    report(b"READONLY_REFUSED\n");
+    reset(&mut d);
+    report(b"READONLY_RESET\n");
+    poweroff()
 }

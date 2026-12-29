@@ -21,8 +21,14 @@ python3 -B -m unittest discover -s "$d" -p test_run.py
 python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64_blk"
 ```
 
-The runner tests absence first. In the second VM the guest rejects a pool
-outside its five dedicated pages before enabling bus mastering. It reads
+The runner tests absence first, then a read-only endpoint and a writable endpoint.
+On the read-only endpoint, writable initialization is refused before bus mastering.
+Read-only initialization and a sector read succeed. Preparing a write or an
+unnegotiated flush is refused without changing any of the five DMA pages or
+queue indices; neither refusal can be published. Reset is acknowledged and the
+whole synthetic disk remains unchanged.
+In both populated VMs the guest rejects a pool
+outside its five dedicated pages before enabling bus mastering. The writable case reads
 sector 7, writes sector 8, flushes and reads it back. Another 64 reads cycle
 through sectors 7, 8 and 9. Each of the eight queue slots therefore receives
 different data on its next use. The guest checks every sector and all three
