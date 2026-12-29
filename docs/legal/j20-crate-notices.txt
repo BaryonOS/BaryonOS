@@ -13,7 +13,7 @@ listed with their full licence text as published.
 Source commit: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
 
 ========================================================================
-Included in every build
+Profile A inventory (the image SBOM identifies exact linked versions)
 ========================================================================
 
 r-efi 7.2.0
@@ -48,6 +48,9 @@ chacha20poly1305 0.11.0
   Copyright (c) 2019-2026 The RustCrypto Project Developers
 
 cipher 0.5.2
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2016-2025 RustCrypto Developers
+cipher 0.5.3
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2016-2025 RustCrypto Developers
 

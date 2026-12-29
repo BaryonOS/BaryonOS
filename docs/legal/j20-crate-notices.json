@@ -131,6 +131,21 @@
       ]
     },
     {
+      "name": "cipher",
+      "version": "0.5.3",
+      "profile": "A",
+      "upstream_licence": "MIT OR Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "950d712c518a02fcb7cff96950aee304a1cc5283361712c980ea21e8d6d669a5"
+      },
+      "copyright": [
+        "Copyright (c) 2016-2025 RustCrypto Developers"
+      ]
+    },
+    {
       "name": "cmov",
       "version": "0.5.4",
       "profile": "A",
@@ -421,7 +436,7 @@
         "LICENSE": "c09aae9d3c77b531f56351a9947bc7446511d6b025b3255312d3e3442a9a7583"
       },
       "copyright": [
-        "Copyright (c) 2015 Bartłomiej Kamiński"
+        "Copyright (c) 2015 Bart\u0142omiej Kami\u0144ski"
       ]
     },
     {
