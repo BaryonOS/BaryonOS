@@ -46,6 +46,16 @@ jobs:
           persist-credentials: false
           # Full history: the merge base never depends on a shallow clone.
           fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
         # Let checkout retry a stalled HTTP fetch before the selector times out.
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '1'
@@ -111,7 +121,7 @@ jobs:
         with:
           persist-credentials: false
         env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain and target
         run: |
@@ -160,7 +170,7 @@ jobs:
         with:
           persist-credentials: false
         env:
-          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.100.0 --profile minimal

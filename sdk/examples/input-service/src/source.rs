@@ -61,6 +61,10 @@ pub enum Progress {
     Open {
         ticket: u64,
     },
+    /// The broker works, but the first completed reset found no PS/2 keyboard.
+    Degraded {
+        ticket: u64,
+    },
     Ready {
         raw_epoch: u64,
     },
@@ -91,6 +95,7 @@ struct Resetting {
     ticket: u64,
     started: u64,
     done: Option<Reset>,
+    retry_at: Option<u64>,
     /// The kernel said that USB works.
     usb: bool,
 }
@@ -111,6 +116,7 @@ pub struct Source {
     config: Configuration,
     next_request: u64,
     raw_epoch: u64,
+    degraded_announced: bool,
     resetting: Option<Resetting>,
     last_tick: u64,
     state: State,
@@ -130,6 +136,7 @@ impl Source {
             config,
             next_request: 1,
             raw_epoch: 0,
+            degraded_announced: false,
             resetting: None,
             last_tick: 0,
             state: State::Begin,
@@ -160,9 +167,15 @@ impl Source {
         }
         .map_err(|_| Fatal::Clock)?;
         // A PS/2 reset has to be asked for all the time, also during an exchange.
-        if self.resetting.as_ref().is_some_and(|r| r.done.is_none()) {
-            let next = self.last_tick.checked_add(1).ok_or(Fatal::Clock)?;
-            plan = Plan::until(next.min(plan.deadline())).map_err(|_| Fatal::Clock)?;
+        if let Some(reset) = &self.resetting {
+            let next = if reset.done.is_none() {
+                Some(self.last_tick.checked_add(1).ok_or(Fatal::Clock)?)
+            } else {
+                reset.retry_at
+            };
+            if let Some(next) = next {
+                plan = Plan::until(next.min(plan.deadline())).map_err(|_| Fatal::Clock)?;
+            }
         }
         if now >= plan.deadline() {
             return Ok(Action::Run);
@@ -213,17 +226,35 @@ impl Source {
     }
     /// The driver gives a device 0.64 seconds for a step, so no exchange may hold this up.
     fn follow_reset(&mut self, now: u64, raw: &mut impl RawInput) -> Result<(), Fatal> {
-        let Some(reset) = self.resetting.as_mut().filter(|r| r.done.is_none()) else {
+        let Some(reset) = self.resetting.as_mut() else {
             return Ok(());
         };
+        if let Some(due) = reset.retry_at {
+            if now < due {
+                return Ok(());
+            }
+            // A quiet interval of one full reset budget keeps absent hardware bounded.
+            reset.ticket = raw.begin_reset().map_err(Fatal::Raw)?;
+            reset.started = now;
+            reset.done = None;
+            reset.retry_at = None;
+            self.counts.reset_started = self.counts.reset_started.saturating_add(1);
+        }
+        if reset.done.is_some() {
+            return Ok(());
+        }
         if now.saturating_sub(reset.started) > RESET_TICKS {
             return Err(Fatal::Deadline);
         }
         if let ResetProgress::Ready(report) = raw.poll_reset().map_err(Fatal::Raw)? {
-            if report.epoch == 0 || report.epoch <= self.raw_epoch {
+            if report.ticket != reset.ticket || report.epoch == 0 || report.epoch <= self.raw_epoch
+            {
                 return Err(Fatal::Protocol);
             }
             self.raw_epoch = report.epoch;
+            if report.absent {
+                reset.retry_at = Some(now.checked_add(RESET_TICKS).ok_or(Fatal::Clock)?);
+            }
             reset.done = Some(report);
         }
         Ok(())
@@ -248,6 +279,7 @@ impl Source {
                         ticket,
                         started: now,
                         done: None,
+                        retry_at: None,
                         usb: false,
                     });
                     self.counts.reset_started = self.counts.reset_started.saturating_add(1);
@@ -257,13 +289,19 @@ impl Source {
             }
             State::Reading if self.resetting.is_some() => {
                 let reset = self.resetting.as_mut().ok_or(Fatal::Protocol)?;
-                if let Some(report) = reset.done {
+                if reset.done.is_some_and(|report| !report.absent) {
                     self.resetting = None;
-                    // Without PS/2 the kernel gives only USB changes and says when they end.
-                    self.counts.reset_ready += u64::from(!report.absent);
+                    // Only a real PS/2 stream may be synchronized; keep held USB keys meanwhile.
+                    self.counts.reset_ready = self.counts.reset_ready.saturating_add(1);
                     self.state =
                         self.exchange(now, Operation::Sync, wire::PS2_PROFILE, 0, false)?;
                     return Ok(Progress::Pending);
+                }
+                if reset.done.is_some_and(|report| report.absent) && !self.degraded_announced {
+                    self.degraded_announced = true;
+                    return Ok(Progress::Degraded {
+                        ticket: reset.ticket,
+                    });
                 }
                 let (ticket, known) = (reset.ticket, reset.usb);
                 match self.forward_change(now, raw) {

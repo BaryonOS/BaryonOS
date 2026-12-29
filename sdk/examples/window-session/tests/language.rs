@@ -118,18 +118,39 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
 
     // Nothing changes before the choice is stored, or when storing it fails.
     let page = UI.time_language;
-    // LANGUAGE_KEYS of tools/run_settings.py.
     use PhysicalKey::{Enter, Tab, F3, I, N, S};
-    let keys = [F3, I, N, S, Enter].into_iter();
-    let keys = keys.chain([Tab; 10]).chain([Enter, Tab, Tab, Tab, Enter]);
-    for key in keys {
+    let press = |shell: &mut Shell, key| {
         let event = KeyboardEvent {
             key,
             action: KeyAction::Press,
             modifiers: KeyboardModifiers::default(),
         };
-        scene.shell.key(event, D.0, D.1, D.2);
+        shell.key(event, D.0, D.1, D.2);
+    };
+    let focused = |shell: &Shell| {
+        let row = shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap();
+        assert_ne!(row.bounds.width, 0);
+        row.label.to_owned()
+    };
+    // LANGUAGE_KEYS of tools/run_settings.py in the wide layout. Longer
+    // labels at 125% can collapse the list behind the current page title.
+    for key in [F3, I, N, S, Enter, Tab] {
+        press(&mut scene.shell, key);
     }
+    let compact = focused(&scene.shell) == scene.shell.heading();
+    if compact {
+        press(&mut scene.shell, Enter);
+    }
+    for _ in 0..if compact { 2 } else { 9 } {
+        press(&mut scene.shell, Tab);
+    }
+    assert_eq!(focused(&scene.shell), page);
+    press(&mut scene.shell, Enter);
+    for _ in 0..if compact { 1 } else { 3 } {
+        press(&mut scene.shell, Tab);
+    }
+    assert_eq!(focused(&scene.shell), UI.language);
+    press(&mut scene.shell, Enter);
     assert_eq!(scene.shell.heading(), page);
     let wanted = answer(&mut scene.shell, FAILED, Some(stored));
     let choice = proto::decode(wanted).unwrap();
