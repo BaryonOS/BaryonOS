@@ -807,8 +807,9 @@ def require_recovery_stop(serial: bytes, slot: int, *, version: int) -> None:
     for index, empty in enumerate((rpb.EMPTY_R0, rpb.EMPTY_R1)):
         expected.append(f"BOOT:RECOVERY:{index}:REJECTED:DIGEST" if index == slot else empty)
     expected += [f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
-    if (slot not in (0, 1) or signed.split(serial)[0] != expected
-            or (rpb.REQUIRED + "\n").encode() not in serial
+    markers = [line for line in serial.decode("ascii", "replace").splitlines() if line.startswith(rpb.PREFIXES)]
+    if (slot not in (0, 1) or markers != expected
+            or not serial.endswith((rpb.REQUIRED + "\n").encode())
             or b"BOOT:SIGNED:" in serial or b"WINDOW:" in serial):
         raise ValueError("expected recovery required without handover after both payloads failed")
 
