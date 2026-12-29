@@ -263,7 +263,7 @@
       "critical": false
     },
     "topic.progress.summary": {
-      "text": "Which changes are already in the code, and what still needs to happen before you can use them?",
+      "text": "In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged.",
       "context": "Visitor question or introductory answer for /docs/progress/",
       "critical": false
     },
@@ -646,7 +646,7 @@
       "critical": false
     },
     "topic.progress.why": {
-      "text": "A percentage can easily look better than it is. Here you can read what the score does and does not say.",
+      "text": "You can check what happened to the document and how the PC restarted. Support for your own hardware is still unconfirmed.",
       "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
       "critical": true
     },

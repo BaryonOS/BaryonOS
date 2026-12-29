@@ -243,8 +243,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "¿Qué cambios están ya en el código y qué falta para que puedas usarlos?",
-      "source": "47f8fbe2",
+      "text": "En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema.",
+      "source": "d1b6601d",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -628,8 +628,8 @@
       "status": "ai-verified"
     },
     "topic.progress.why": {
-      "text": "Es fácil que un porcentaje parezca mejor de lo que es. Aquí puedes leer qué dice la puntuación y qué no.",
-      "source": "774fd3b9",
+      "text": "Puedes comprobar qué pasó con el documento y cómo volvió a arrancar el equipo. Aún no se ha verificado si funciona en tu ordenador.",
+      "source": "a3f6ad23",
       "status": "ai-verified"
     },
     "topic.faq.why": {

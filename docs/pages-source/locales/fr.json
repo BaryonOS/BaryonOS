@@ -243,8 +243,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "Quelles modifications figurent déjà dans le code et que reste-t-il à faire pour que vous puissiez en profiter ?",
-      "source": "47f8fbe2",
+      "text": "Sur un PC virtuel, une modification enregistrée a été conservée après le redémarrage. Lors d’un autre essai, le PC a démarré à partir d’une copie de secours après la dégradation de l’image principale du système.",
+      "source": "d1b6601d",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -628,8 +628,8 @@
       "status": "ai-verified"
     },
     "topic.progress.why": {
-      "text": "Un pourcentage paraît vite plus flatteur que la réalité. Vous pouvez lire ici ce que le score dit et ne dit pas.",
-      "source": "774fd3b9",
+      "text": "Vous pouvez vérifier ce qu’est devenu le document et comment le PC a redémarré. Reste à savoir si cela fonctionne aussi sur votre ordinateur.",
+      "source": "a3f6ad23",
       "status": "ai-verified"
     },
     "topic.faq.why": {

@@ -248,8 +248,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "Welke wijzigingen zitten al in de code en wat moet nog gebeuren voordat je ze zelf kunt gebruiken?",
-      "source": "47f8fbe2",
+      "text": "Op een virtuele pc bleef een opgeslagen wijziging na een herstart behouden. In een tweede proef startte de pc vanaf een herstelkopie nadat de gewone systeemkopie beschadigd was geraakt.",
+      "source": "d1b6601d",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -633,8 +633,8 @@
       "status": "ai-verified"
     },
     "topic.progress.why": {
-      "text": "Een percentage oogt al snel mooier dan het is. Hier lees je wat de score wel en niet zegt.",
-      "source": "774fd3b9",
+      "text": "Je kunt nagaan wat er met het document gebeurde en hoe de pc weer opstartte. Of dat ook op jouw computer lukt, is nog niet vastgesteld.",
+      "source": "a3f6ad23",
       "status": "ai-verified"
     },
     "topic.faq.why": {

@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Quelles modifications figurent déjà dans le code et que reste-t-il à faire pour que vous puissiez en profiter ?">
+  <meta name="description" content="Sur un PC virtuel, une modification enregistrée a été conservée après le redémarrage. Lors d’un autre essai, le PC a démarré à partir d’une copie de secours après la dégradation de l’image principale du système.">
   <link rel="canonical" href="https://baryonos.org/fr/docs/progress/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/progress/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/progress/">
@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="fr_FR">
   <meta property="og:title" content="Feuille de route et preuves · Baryon OS">
-  <meta property="og:description" content="Quelles modifications figurent déjà dans le code et que reste-t-il à faire pour que vous puissiez en profiter ?">
+  <meta property="og:description" content="Sur un PC virtuel, une modification enregistrée a été conservée après le redémarrage. Lors d’un autre essai, le PC a démarré à partir d’une copie de secours après la dégradation de l’image principale du système.">
   <meta property="og:url" content="https://baryonos.org/fr/docs/progress/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -55,15 +55,16 @@
 <section class="head" aria-labelledby="h1">
 <div class="wrap">
 <h1 id="h1">Qu’est-ce qui a changé ?</h1>
-<p class="lead">Quelles modifications figurent déjà dans le code et que reste-t-il à faire pour que vous puissiez en profiter ?</p>
-<p class="why"><b>Pourquoi c’est important.</b> Un pourcentage paraît vite plus flatteur que la réalité. Vous pouvez lire ici ce que le score dit et ne dit pas.</p>
+<p class="lead">Sur un PC virtuel, une modification enregistrée a été conservée après le redémarrage. Lors d’un autre essai, le PC a démarré à partir d’une copie de secours après la dégradation de l’image principale du système.</p>
+<p class="why"><b>Pourquoi c’est important.</b> Vous pouvez vérifier ce qu’est devenu le document et comment le PC a redémarré. Reste à savoir si cela fonctionne aussi sur votre ordinateur.</p>
 <details class="fold inpage">
 <summary>Sur cette page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
-<li><a href="#part-1">Que mesure la feuille de route ?</a></li>
-<li><a href="#part-2">Qu’est-ce qui existe aujourd’hui ?</a></li>
-<li><a href="#part-3">Quelles preuves comptent ?</a></li>
-<li><a href="#part-4">Est-ce prêt pour un usage quotidien ?</a></li>
+<li><a href="#part-1">Se reconnecter et démarrer en cas de panne</a></li>
+<li><a href="#part-2">Que mesure la feuille de route ?</a></li>
+<li><a href="#part-3">Qu’est-ce qui existe aujourd’hui ?</a></li>
+<li><a href="#part-4">Quelles preuves comptent ?</a></li>
+<li><a href="#part-5">Est-ce prêt pour un usage quotidien ?</a></li>
 </ol>
 </details>
 </div>
@@ -71,29 +72,36 @@
 <div class="wrap read">
 <nav class="rail" aria-label="Sur cette page">
 <ol>
-<li><a href="#part-1">Que mesure la feuille de route ?</a></li>
-<li><a href="#part-2">Qu’est-ce qui existe aujourd’hui ?</a></li>
-<li><a href="#part-3">Quelles preuves comptent ?</a></li>
-<li><a href="#part-4">Est-ce prêt pour un usage quotidien ?</a></li>
+<li><a href="#part-1">Se reconnecter et démarrer en cas de panne</a></li>
+<li><a href="#part-2">Que mesure la feuille de route ?</a></li>
+<li><a href="#part-3">Qu’est-ce qui existe aujourd’hui ?</a></li>
+<li><a href="#part-4">Quelles preuves comptent ?</a></li>
+<li><a href="#part-5">Est-ce prêt pour un usage quotidien ?</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
-<h2 id="h-1">Que mesure la feuille de route ?</h2>
+<h2 id="h-1">Se reconnecter et démarrer en cas de panne</h2>
+<p><strong><time datetime="2026-12-28">28 décembre 2026</time></strong> · Deux changements ont été testés sur un PC virtuel. Aucune version destinée à votre propre PC n’est encore prise en charge.</p>
+<p>Après un arrêt complet et un redémarrage, la personne a pu se reconnecter et retrouver sa dernière modification dans le document enregistré. <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">Essai de connexion et d’enregistrement</a></p>
+<p>L’installation prépare désormais une copie de secours distincte. Quand l’image principale du système a été volontairement endommagée pendant le test, le PC a démarré à partir de cette copie. Elle ne permet pas de retrouver un mot de passe oublié. <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">Essai de récupération</a></p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">Que mesure la feuille de route ?</h2>
 <p>La feuille de route publique comporte 100 points d’acceptation fixes et pondérés. Un critère ne rapporte ses points que lorsqu’il est entièrement accepté avec les preuves qu’il exige. Une mise en œuvre partielle ne reçoit aucun point partiel. Le score n’est ni un temps écoulé, ni une note de sécurité, ni une prévision de publication.</p>
 <p><a class="btn soft" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">Lire le score actuel sur GitHub<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
 </section>
-<section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">Qu’est-ce qui existe aujourd’hui ?</h2>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">Qu’est-ce qui existe aujourd’hui ?</h2>
 <p>Le dépôt contient une chaîne de démarrage native, un noyau, une infrastructure de processus et de capacités, des services, des pilotes, un SDK et des travaux sur l’interface utilisateur native. L’intégration et l’acceptation diffèrent selon les composants. Le compte rendu actuel du projet précise ce qui a été mis en œuvre, ce qui a été testé et ce qui reste ouvert ; l’existence d’un répertoire ou une compilation réussie n’établit pas l’existence d’un système d’exploitation complet.</p>
 </section>
-<section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">Quelles preuves comptent ?</h2>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Quelles preuves comptent ?</h2>
 <p>Les tests sur l’hôte vérifient du code sélectionné sur un système d’exploitation de développement. Les tests dans QEMU vérifient une configuration consignée du système invité natif. Les tests sur du matériel physique ne s’appliquent qu’aux appareils mêmes qui ont été testés ; l’examen humain couvre le périmètre indiqué. Ces niveaux sont distincts. Une simulation, une tâche d’intégration continue réussie ou un deuxième examen par une IA ne peut pas remplacer un contrôle requis en exécution native, sur du matériel ou par une personne.</p>
 </section>
-<section id="part-4" aria-labelledby="h-4">
-<h2 id="h-4">Est-ce prêt pour un usage quotidien ?</h2>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">Est-ce prêt pour un usage quotidien ?</h2>
 <p>Non. Il n’existe aucune version de production publiée et prise en charge. La version de test native complète, l’acceptation sur du matériel physique et le circuit de maintenance restent des points ouverts. Une page distincte décrit <a href="/fr/docs/try/">la version de développement</a> ; la compiler ou l’exécuter nécessite une licence écrite du propriétaire du projet.</p>
 </section>
 </article>
@@ -161,7 +169,7 @@
 <div><h3>Technologie</h3><ul><li data-k="Suivez une demande de l’application pour voir à quel moment le noyau, au cœur de Baryon OS, doit contrôler l’accès."><a href="/fr/docs/architecture/">Architecture du système</a></li><li data-k="Une capture montre ce qui était à l’écran. Comment vérifier qu’on peut réellement accomplir une tâche ?"><a href="/fr/docs/testing/">Tests et preuves</a></li><li data-k="Même deux ordinateurs portables de la même série peuvent avoir des cartes réseau différentes. Vérifiez la référence exacte du composant et les essais réalisés avec celui-ci."><a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a></li><li data-k="Vous souhaitez vérifier une affirmation ? Commencez par le code de la version testée."><a href="/fr/docs/repository/">Guide du dépôt</a></li><li data-k="Que contient un fichier .byuf ? Découvrez comment un tableau, un graphique et les notes associées pourraient rester modifiables ensemble."><a href="/fr/docs/byuf/">Fichiers et .byuf</a></li></ul></div>
 <div><h3>Projet</h3><ul><li data-k="Quand vous changez de fournisseur de stockage, vous voulez emporter votre travail. En Europe, la conception de Baryon OS tient compte de ce choix dès le départ."><a href="/fr/docs/project/">À propos de Baryon OS</a></li><li data-k="À quoi sert Baryon OS, et comment vous pouvez le vérifier."><a href="/fr/docs/mission/">Mission et vision</a></li><li data-k="Une proposition pour gérer les ordinateurs au travail sans regarder dans les fichiers privés."><a href="/fr/docs/organisations/">Organisations</a></li><li data-k="Ce qui a été étudié pour Baryon OS, ce qui en est ressorti et ce que cela a changé."><a href="/fr/docs/research/">Recherche</a></li><li data-k="Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées."><a href="/fr/contribute/">Participer</a></li></ul></div>
 <div><h3>Aide et confiance</h3><ul><li data-k="Baryon OS fonctionne avec son propre noyau dans une machine virtuelle. Découvrez le bureau et les résultats des tests. Pas encore disponible à l’installation."><a href="/fr/">Accueil</a></li><li data-k="Qui peut voir quoi dans Baryon OS, et ce que ce site retient."><a href="/fr/docs/privacy/">Confidentialité</a></li><li data-k="Que pouvez-vous déjà essayer et que reste-t-il à tester ?"><a href="/fr/docs/faq/">Questions fréquentes</a></li><li data-k="Ce qui est prévu pour téléphone et tablette, et pourquoi le PC passe en premier."><a href="/fr/docs/mobile/">Téléphone et tablette</a></li><li data-k="Découvrez Baryon OS ou explorez son fonctionnement en détail."><a href="/fr/docs/">Tous les sujets</a></li></ul></div>
-<div data-more hidden><h3>Autres sujets</h3><ul><li data-k="Quelle liberté de choix vous reste-t-il quand vous souhaitez changer de fournisseur ?"><a href="/fr/docs/independence/">Indépendance européenne</a></li><li data-k="Que faut-il d’abord faire fonctionner pour passer à l’étape suivante ?"><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li><li data-k="Quand est-il utile que le système vous propose un fichier et quand préférez-vous le chercher vous-même ?"><a href="/fr/docs/choices/">Pourquoi ces choix ?</a></li><li data-k="Quelles modifications figurent déjà dans le code et que reste-t-il à faire pour que vous puissiez en profiter ?"><a href="/fr/docs/progress/" aria-current="page">Feuille de route et preuves</a></li><li data-k="Hier, vous aviez quatre documents ouverts. Aujourd’hui, vous n’en avez peut-être besoin que de deux. Lesquels voulez-vous retrouver ?"><a href="/fr/docs/design/">Bureau et fichiers</a></li><li data-k="Besoin de plus de contraste ou de moins de mouvement ? Ce site respecte ces deux réglages de votre appareil. Vous pouvez les combiner."><a href="/fr/docs/profiles/">Profils et accessibilité</a></li><li data-k="Imaginez que vous installiez une application. Quels fichiers devrait-elle pouvoir ouvrir ?"><a href="/fr/docs/haven/">Boutique d’applications Haven</a></li><li data-k="Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve."><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li><li data-k="Quand vous demandez un résumé, où le texte est-il traité ? Baryon OS prévoit de le traiter sur votre appareil."><a href="/fr/docs/local-ai/">IA locale</a></li><li data-k="Une application tente d’ouvrir un document que vous n’avez pas sélectionné. Que devrait-il se passer ?"><a href="/fr/docs/security/">Modèle de sécurité</a></li><li data-k="Que faire si la dernière version de votre travail ne s’ouvre plus ?"><a href="/fr/docs/recovery/">Récupération et fiabilité</a></li><li data-k="Une mise à jour peut corriger une erreur tout en perturbant une autre tâche. Comment le détecter à temps ?"><a href="/fr/docs/packages/">Paquets et mises à jour</a></li><li data-k="Quels réglages conviennent à votre modèle d’IA ? Que pouvez-vous explorer dans l’application autonome et que prévoit Baryon OS ?"><a href="/fr/autoference/">Autoference dans Baryon OS</a></li><li data-k="Que faut-il pour tester Baryon OS dans une machine virtuelle sans l’installer sur le disque de votre ordinateur ?"><a href="/fr/docs/try/">Puis-je installer Baryon OS ?</a></li><li data-k="Pouvez-vous reproduire une erreur ? Décrivez les étapes pour que d’autres puissent les suivre."><a href="/fr/docs/workflow/">Méthode de développement</a></li><li data-k="Vérifiez toujours quelle version a été testée. Le code a pu changer depuis."><a href="/fr/docs/sources/">Sources et documentation</a></li><li data-k="Retrouvez les définitions des termes employés à propos des tests et des droits d’accès."><a href="/fr/docs/glossary/">Glossaire</a></li></ul></div>
+<div data-more hidden><h3>Autres sujets</h3><ul><li data-k="Quelle liberté de choix vous reste-t-il quand vous souhaitez changer de fournisseur ?"><a href="/fr/docs/independence/">Indépendance européenne</a></li><li data-k="Que faut-il d’abord faire fonctionner pour passer à l’étape suivante ?"><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li><li data-k="Quand est-il utile que le système vous propose un fichier et quand préférez-vous le chercher vous-même ?"><a href="/fr/docs/choices/">Pourquoi ces choix ?</a></li><li data-k="Sur un PC virtuel, une modification enregistrée a été conservée après le redémarrage. Lors d’un autre essai, le PC a démarré à partir d’une copie de secours après la dégradation de l’image principale du système."><a href="/fr/docs/progress/" aria-current="page">Feuille de route et preuves</a></li><li data-k="Hier, vous aviez quatre documents ouverts. Aujourd’hui, vous n’en avez peut-être besoin que de deux. Lesquels voulez-vous retrouver ?"><a href="/fr/docs/design/">Bureau et fichiers</a></li><li data-k="Besoin de plus de contraste ou de moins de mouvement ? Ce site respecte ces deux réglages de votre appareil. Vous pouvez les combiner."><a href="/fr/docs/profiles/">Profils et accessibilité</a></li><li data-k="Imaginez que vous installiez une application. Quels fichiers devrait-elle pouvoir ouvrir ?"><a href="/fr/docs/haven/">Boutique d’applications Haven</a></li><li data-k="Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve."><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li><li data-k="Quand vous demandez un résumé, où le texte est-il traité ? Baryon OS prévoit de le traiter sur votre appareil."><a href="/fr/docs/local-ai/">IA locale</a></li><li data-k="Une application tente d’ouvrir un document que vous n’avez pas sélectionné. Que devrait-il se passer ?"><a href="/fr/docs/security/">Modèle de sécurité</a></li><li data-k="Que faire si la dernière version de votre travail ne s’ouvre plus ?"><a href="/fr/docs/recovery/">Récupération et fiabilité</a></li><li data-k="Une mise à jour peut corriger une erreur tout en perturbant une autre tâche. Comment le détecter à temps ?"><a href="/fr/docs/packages/">Paquets et mises à jour</a></li><li data-k="Quels réglages conviennent à votre modèle d’IA ? Que pouvez-vous explorer dans l’application autonome et que prévoit Baryon OS ?"><a href="/fr/autoference/">Autoference dans Baryon OS</a></li><li data-k="Que faut-il pour tester Baryon OS dans une machine virtuelle sans l’installer sur le disque de votre ordinateur ?"><a href="/fr/docs/try/">Puis-je installer Baryon OS ?</a></li><li data-k="Pouvez-vous reproduire une erreur ? Décrivez les étapes pour que d’autres puissent les suivre."><a href="/fr/docs/workflow/">Méthode de développement</a></li><li data-k="Vérifiez toujours quelle version a été testée. Le code a pu changer depuis."><a href="/fr/docs/sources/">Sources et documentation</a></li><li data-k="Retrouvez les définitions des termes employés à propos des tests et des droits d’accès."><a href="/fr/docs/glossary/">Glossaire</a></li></ul></div>
 </div>
 </div>
 </nav>

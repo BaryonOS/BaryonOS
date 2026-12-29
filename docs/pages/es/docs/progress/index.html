@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="¿Qué cambios están ya en el código y qué falta para que puedas usarlos?">
+  <meta name="description" content="En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema.">
   <link rel="canonical" href="https://baryonos.org/es/docs/progress/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/progress/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/progress/">
@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="es_ES">
   <meta property="og:title" content="Hoja de ruta y evidencia · Baryon OS">
-  <meta property="og:description" content="¿Qué cambios están ya en el código y qué falta para que puedas usarlos?">
+  <meta property="og:description" content="En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema.">
   <meta property="og:url" content="https://baryonos.org/es/docs/progress/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -55,15 +55,16 @@
 <section class="head" aria-labelledby="h1">
 <div class="wrap">
 <h1 id="h1">¿Qué ha cambiado?</h1>
-<p class="lead">¿Qué cambios están ya en el código y qué falta para que puedas usarlos?</p>
-<p class="why"><b>Por qué importa.</b> Es fácil que un porcentaje parezca mejor de lo que es. Aquí puedes leer qué dice la puntuación y qué no.</p>
+<p class="lead">En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema.</p>
+<p class="why"><b>Por qué importa.</b> Puedes comprobar qué pasó con el documento y cómo volvió a arrancar el equipo. Aún no se ha verificado si funciona en tu ordenador.</p>
 <details class="fold inpage">
 <summary>En esta página<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
-<li><a href="#part-1">¿Qué mide la hoja de ruta?</a></li>
-<li><a href="#part-2">¿Qué existe hoy?</a></li>
-<li><a href="#part-3">¿Qué evidencia cuenta?</a></li>
-<li><a href="#part-4">¿Está listo para el uso diario?</a></li>
+<li><a href="#part-1">Volver a iniciar sesión y arrancar en caso de fallo</a></li>
+<li><a href="#part-2">¿Qué mide la hoja de ruta?</a></li>
+<li><a href="#part-3">¿Qué existe hoy?</a></li>
+<li><a href="#part-4">¿Qué evidencia cuenta?</a></li>
+<li><a href="#part-5">¿Está listo para el uso diario?</a></li>
 </ol>
 </details>
 </div>
@@ -71,29 +72,36 @@
 <div class="wrap read">
 <nav class="rail" aria-label="En esta página">
 <ol>
-<li><a href="#part-1">¿Qué mide la hoja de ruta?</a></li>
-<li><a href="#part-2">¿Qué existe hoy?</a></li>
-<li><a href="#part-3">¿Qué evidencia cuenta?</a></li>
-<li><a href="#part-4">¿Está listo para el uso diario?</a></li>
+<li><a href="#part-1">Volver a iniciar sesión y arrancar en caso de fallo</a></li>
+<li><a href="#part-2">¿Qué mide la hoja de ruta?</a></li>
+<li><a href="#part-3">¿Qué existe hoy?</a></li>
+<li><a href="#part-4">¿Qué evidencia cuenta?</a></li>
+<li><a href="#part-5">¿Está listo para el uso diario?</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
-<h2 id="h-1">¿Qué mide la hoja de ruta?</h2>
+<h2 id="h-1">Volver a iniciar sesión y arrancar en caso de fallo</h2>
+<p><strong><time datetime="2026-12-28">28 de diciembre de 2026</time></strong> · Se han probado dos cambios en un PC virtual. Todavía no hay una versión con soporte para tu propio PC.</p>
+<p>Tras apagar el equipo por completo y volver a encenderlo, fue posible iniciar sesión de nuevo. El documento guardado conservaba el último cambio. <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">Prueba de inicio de sesión y guardado</a></p>
+<p>La instalación ahora prepara una copia de recuperación independiente. Al dañar a propósito la imagen principal del sistema durante la prueba, el equipo arrancó desde esa copia. Esto no permite recuperar una contraseña olvidada. <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">Prueba de recuperación</a></p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">¿Qué mide la hoja de ruta?</h2>
 <p>La hoja de ruta pública tiene 100 puntos de aceptación fijos y ponderados. Un criterio solo obtiene sus puntos cuando está plenamente aceptado con la evidencia que exige. Una implementación parcial no recibe puntos parciales. La puntuación no es el tiempo transcurrido, una calificación de seguridad ni una previsión de publicación.</p>
 <p><a class="btn soft" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">Consultar la puntuación actual en GitHub<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></p>
 </section>
-<section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">¿Qué existe hoy?</h2>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">¿Qué existe hoy?</h2>
 <p>El repositorio contiene una cadena de arranque nativa, un kernel, una infraestructura de procesos y capacidades, servicios, controladores, un SDK y trabajo sobre la interfaz de usuario nativa. La integración y la aceptación varían según el componente. El registro actual del proyecto indica qué se ha implementado, qué se ha probado y qué sigue pendiente; la existencia de un directorio o una compilación sin errores no acreditan un sistema operativo completo.</p>
 </section>
-<section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">¿Qué evidencia cuenta?</h2>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">¿Qué evidencia cuenta?</h2>
 <p>Las pruebas en el anfitrión comprueban código seleccionado en un sistema operativo de desarrollo. Las pruebas en QEMU comprueban una configuración nativa registrada del sistema invitado. Las pruebas en hardware físico se aplican a los dispositivos exactos que se han probado; la revisión humana abarca el alcance que declara. Estos niveles son distintos. Una simulación, un trabajo de CI en verde o una segunda revisión por IA no pueden sustituir a una comprobación nativa, de hardware o humana exigida.</p>
 </section>
-<section id="part-4" aria-labelledby="h-4">
-<h2 id="h-4">¿Está listo para el uso diario?</h2>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">¿Está listo para el uso diario?</h2>
 <p>No. No hay ninguna versión de producción con soporte. Siguen pendientes la versión completa de prueba nativa, la aceptación en hardware físico y la vía de mantenimiento. Una página aparte describe <a href="/es/docs/try/">la compilación de desarrollo</a>; para compilarla o ejecutarla se necesita una licencia por escrito del propietario del proyecto.</p>
 </section>
 </article>
@@ -161,7 +169,7 @@
 <div><h3>Tecnología</h3><ul><li data-k="Sigue una solicitud de la aplicación para ver en qué momento el núcleo de Baryon OS debe comprobar los permisos de acceso."><a href="/es/docs/architecture/">Arquitectura del sistema</a></li><li data-k="Una captura muestra lo que había en pantalla. ¿Cómo comprobar si realmente se puede completar una tarea?"><a href="/es/docs/testing/">Pruebas y evidencia</a></li><li data-k="Incluso dos portátiles de la misma serie pueden tener tarjetas de red distintas. Comprueba qué componente se utilizó exactamente y qué se probó con él."><a href="/es/docs/hardware/">Hardware y preparación para publicar una versión</a></li><li data-k="¿Quieres comprobar una afirmación por tu cuenta? Empieza por el código de la versión que se probó."><a href="/es/docs/repository/">Guía del repositorio</a></li><li data-k="¿Qué contiene un archivo .byuf? ¿Cómo podrían una tabla, un gráfico y sus notas seguir siendo editables dentro del mismo archivo?"><a href="/es/docs/byuf/">Archivos y .byuf</a></li></ul></div>
 <div><h3>Proyecto</h3><ul><li data-k="Cuando cambias de proveedor de almacenamiento, quieres llevarte tu trabajo contigo. El diseño de Baryon OS en Europa tiene en cuenta esa elección desde el principio."><a href="/es/docs/project/">Acerca de Baryon OS</a></li><li data-k="Para qué sirve Baryon OS y cómo puedes comprobarlo."><a href="/es/docs/mission/">Misión y visión</a></li><li data-k="Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados."><a href="/es/docs/organisations/">Organizaciones</a></li><li data-k="Qué se estudió para Baryon OS, qué resultó de ello y qué cambió."><a href="/es/docs/research/">Investigación</a></li><li data-k="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto."><a href="/es/contribute/">Participar</a></li></ul></div>
 <div><h3>Ayuda y confianza</h3><ul><li data-k="Baryon OS funciona con su propio núcleo en una máquina virtual. Descubre el escritorio y los resultados de las pruebas. Aún no se puede instalar."><a href="/es/">Inicio</a></li><li data-k="Quién llega a ver qué en Baryon OS y qué recuerda este sitio."><a href="/es/docs/privacy/">Privacidad</a></li><li data-k="¿Qué puedes probar ya y qué queda por comprobar?"><a href="/es/docs/faq/">Preguntas frecuentes</a></li><li data-k="Qué está previsto para teléfono y tableta, y por qué el PC va primero."><a href="/es/docs/mobile/">Teléfono y tableta</a></li><li data-k="Conoce Baryon OS o explora cómo funciona el sistema."><a href="/es/docs/">Todos los temas</a></li></ul></div>
-<div data-more hidden><h3>Más temas</h3><ul><li data-k="¿Qué libertad de elección tienes cuando quieres cambiar de proveedor?"><a href="/es/docs/independence/">Independencia europea</a></li><li data-k="¿Qué tiene que funcionar antes de dar el siguiente paso?"><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="¿Cuándo te ayuda que el sistema te sugiera un archivo y cuándo prefieres buscarlo por tu cuenta?"><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li><li data-k="¿Qué cambios están ya en el código y qué falta para que puedas usarlos?"><a href="/es/docs/progress/" aria-current="page">Hoja de ruta y evidencia</a></li><li data-k="Ayer tenías cuatro documentos abiertos. Hoy quizá solo necesites dos. ¿Cuáles quieres volver a ver?"><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="¿Necesitas más contraste o menos movimiento? Esta web respeta ambas preferencias de tu dispositivo. Puedes combinarlas."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="Imagina que instalas una aplicación. ¿Qué archivos debería poder abrir?"><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="Cuando pides un resumen, ¿dónde se procesa el texto? El diseño de Baryon OS prevé que se procese en tu dispositivo."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Una aplicación intenta abrir un documento que no has elegido. ¿Qué debería pasar?"><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="¿Qué puedes hacer si la última versión de tu trabajo ya no se abre?"><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Una actualización puede corregir un error y a la vez interferir con otra tarea. ¿Cómo detectarlo a tiempo?"><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="¿Qué ajustes le convienen a tu modelo de IA? ¿Qué puedes explorar en la aplicación independiente y qué está previsto para Baryon OS?"><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="¿Qué necesitas para probar Baryon OS en una máquina virtual sin instalarlo en el disco de tu ordenador?"><a href="/es/docs/try/">¿Puedo instalar Baryon OS?</a></li><li data-k="¿Puedes reproducir un error? Describe los pasos para que otra persona pueda repetirlos."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Comprueba siempre qué versión se probó. El código puede haber cambiado desde entonces."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Consulta los términos que se usan al hablar de pruebas y permisos de acceso."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
+<div data-more hidden><h3>Más temas</h3><ul><li data-k="¿Qué libertad de elección tienes cuando quieres cambiar de proveedor?"><a href="/es/docs/independence/">Independencia europea</a></li><li data-k="¿Qué tiene que funcionar antes de dar el siguiente paso?"><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="¿Cuándo te ayuda que el sistema te sugiera un archivo y cuándo prefieres buscarlo por tu cuenta?"><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li><li data-k="En un PC virtual, el documento conservó el cambio guardado tras reiniciar. En otra prueba, el equipo arrancó desde una copia de recuperación al dañarse la imagen principal del sistema."><a href="/es/docs/progress/" aria-current="page">Hoja de ruta y evidencia</a></li><li data-k="Ayer tenías cuatro documentos abiertos. Hoy quizá solo necesites dos. ¿Cuáles quieres volver a ver?"><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="¿Necesitas más contraste o menos movimiento? Esta web respeta ambas preferencias de tu dispositivo. Puedes combinarlas."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="Imagina que instalas una aplicación. ¿Qué archivos debería poder abrir?"><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="Cuando pides un resumen, ¿dónde se procesa el texto? El diseño de Baryon OS prevé que se procese en tu dispositivo."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Una aplicación intenta abrir un documento que no has elegido. ¿Qué debería pasar?"><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="¿Qué puedes hacer si la última versión de tu trabajo ya no se abre?"><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Una actualización puede corregir un error y a la vez interferir con otra tarea. ¿Cómo detectarlo a tiempo?"><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="¿Qué ajustes le convienen a tu modelo de IA? ¿Qué puedes explorar en la aplicación independiente y qué está previsto para Baryon OS?"><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="¿Qué necesitas para probar Baryon OS en una máquina virtual sin instalarlo en el disco de tu ordenador?"><a href="/es/docs/try/">¿Puedo instalar Baryon OS?</a></li><li data-k="¿Puedes reproducir un error? Describe los pasos para que otra persona pueda repetirlos."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Comprueba siempre qué versión se probó. El código puede haber cambiado desde entonces."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Consulta los términos que se usan al hablar de pruebas y permisos de acceso."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
 </div>
 </div>
 </nav>

@@ -243,8 +243,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "Welche Änderungen stehen schon im Code und was fehlt noch, bis du sie nutzen kannst?",
-      "source": "47f8fbe2",
+      "text": "Auf einem virtuellen PC blieb eine gespeicherte Änderung nach dem Neustart erhalten. In einem zweiten Test startete der PC nach einer Beschädigung des Systemabbilds von einer Wiederherstellungskopie.",
+      "source": "d1b6601d",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -628,8 +628,8 @@
       "status": "ai-verified"
     },
     "topic.progress.why": {
-      "text": "Eine Prozentzahl sieht schnell besser aus, als die Lage ist. Hier liest du, was die Punktzahl aussagt und was nicht.",
-      "source": "774fd3b9",
+      "text": "Du kannst nachlesen, was mit dem Dokument geschah und wie der PC wieder startete. Ob das auch auf deinem Rechner gelingt, ist noch offen.",
+      "source": "a3f6ad23",
       "status": "ai-verified"
     },
     "topic.faq.why": {
