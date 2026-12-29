@@ -10,7 +10,9 @@ text of that licence follows the list. A crate offered under the
 Unlicense or MIT is used under MIT. MIT, BSD-3-Clause and 0BSD crates are
 listed with their full licence text as published.
 
-Source commit: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
+Historical inventory baseline: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
+Reviewed addition: cipher 0.5.3 from 1d465d07a29ac1b955e6dbe75bce5606f69acb42.
+Archive and licence provenance: docs/legal/j20-cipher-0.5.3.json in the source repository.
 
 ========================================================================
 Profile A inventory (the image SBOM identifies exact linked versions)
