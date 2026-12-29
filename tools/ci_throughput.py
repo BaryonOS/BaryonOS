@@ -179,7 +179,8 @@ def queue_report(prs: list[dict], runs: list[dict], jobs: dict[int, list[dict]],
     merged_at = [parse_time(pr["merged_at"]) for pr in prs]
     residence = [pr["residence"] for pr in prs if pr.get("residence") is not None]
     created = [minutes(pr.get("created_at"), pr["merged_at"]) for pr in prs]
-    before_queue = [minutes(pr.get("created_at"), pr["queue_entries"][0]) for pr in prs if pr.get("queue_entries")]
+    before_queue = [minutes(pr.get("created_at"), pr["queue_entries"][0]) for pr in prs
+                    if pr.get("queue_entries") and minutes(pr["queue_entries"][0], pr["merged_at"]) is not None]
 
     def queue_time(index):
         times = (minutes(pr["queue_entries"][index], pr["merged_at"]) for pr in prs if pr.get("queue_entries"))

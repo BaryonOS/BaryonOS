@@ -75,6 +75,13 @@ class KvmReportTest(TestCase):
 
 
 class QueueReportTest(TestCase):
+    def test_first_entry_must_fall_within_the_pr_lifetime(self):
+        prs = [{"created_at": "2026-12-10T09:00:00Z", "merged_at": "2026-12-10T10:00:00Z",
+                "queue_entries": [f"2026-12-10T{at}Z"]} for at in ("08:59:59", "09:00:00", "10:00:00", "10:00:01")]
+        report = ct.queue_report(prs, [], {}, SINCE, UNTIL, False)
+        self.assertEqual(report["created_to_first_entry_min"], ct.summary([0, 60]))
+        self.assertEqual(report["created_to_merge_min"]["n"], 4)
+
     def test_wait_requires_a_runner_and_duration_requires_completion(self):
         jobs = {1: [job("skipped", "skipped"), dict(job("queued", None), status="queued"),
                     dict(job("not assigned", "cancelled"), runner_id=None),
