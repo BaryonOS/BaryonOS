@@ -1787,6 +1787,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .as_ref()
                     .is_some_and(settings::Client::persistent),
             ),
+            Page::Session if self.authenticated_session() => self.account_name(),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
             Page::Question => UI.ask_detail,
@@ -6981,6 +6982,15 @@ mod profile_input_tests {
                 shell.render(&mut canvas, 1280, 720, 1, 0);
             });
             assert_eq!(texts.iter().any(|t| t.text == UI.guest_warning), warning);
+            if page == Page::Session {
+                let detail = if warning {
+                    UI.public_session
+                } else {
+                    shell.account_name()
+                };
+                assert_eq!(shell.detail(), detail);
+                assert!(texts.iter().any(|t| t.text == detail));
+            }
         }
         for page in [Page::Session, Page::Search] {
             check(&mut account, page, UI.lock, false);
