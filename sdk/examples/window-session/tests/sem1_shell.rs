@@ -408,6 +408,9 @@ fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
     scene.shell.key(press(Enter), 1280, 720, 1);
     assert_eq!(scene.shell.page(), Page::Search);
     assert!(!scene.visible(0) && !scene.visible(1));
+    scene.shell.key(press(Escape), 1280, 720, 1);
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
 }
 
 #[test]

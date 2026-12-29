@@ -3488,7 +3488,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     || matches(other)
                     || matches(ui.desktop)
                     || matches(alternate.desktop))
-                && (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
+                && self.has_desktop_windows()
             {
                 out[at] = Some((label, icon, action));
                 at += 1;
@@ -3662,10 +3662,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_restore = None;
         self.hidden[index] = false;
     }
+    fn has_desktop_windows(&self) -> bool {
+        (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
+    }
+
     /// Only offer a return to windows that were visible and still exist.
     pub(crate) fn desktop_return(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
-        let hidden = self.desktop_restore.as_ref()?;
-        if !(0..self.app_count).any(|i| !hidden[i] && !self.closed[i]) {
+        if self.desktop_restore.is_none() || !self.has_desktop_windows() {
             return None;
         }
         let font = self.font(Size::Body, Weight::Semibold, scale);
