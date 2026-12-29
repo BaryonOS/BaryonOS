@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "f3d8298f60b122b5fef00221347e5dc2619bf58e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-language-reflow",
+  "task": "Keep the language suggestion readable and dismissible with enlarged text.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In local Chromium at double text size the dismissal label previously split across lines in all five languages. The label now stays on one line at 320 and 390 CSS pixels. Keyboard dismissal returns focus to the language control. This is website regression evidence only."
+}
