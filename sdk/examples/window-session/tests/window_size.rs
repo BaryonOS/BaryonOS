@@ -882,8 +882,15 @@ fn window_menu_swaps_the_pair_and_back_without_moving_the_divider() {
         ..Default::default()
     };
     let none = KeyboardModifiers::default();
-    for (width, above) in [(1280, false), (1280, true), (1281, false)] {
-        let mut desk = Desk::new(width, 720, 1);
+    for (width, above, count) in [
+        (1280, false, 2),
+        (1280, true, 2),
+        (1281, false, 2),
+        (1280, false, 5),
+    ] {
+        let mut desk = Desk::with_epochs(width, 720, 1, &[17, 29, 31, 37, 41][..count]);
+        desk.scene.select(1).unwrap();
+        desk.scene.select(0).unwrap();
         for _ in 0..=u32::from(above) {
             beside(&mut desk);
             settle(&mut desk);
