@@ -383,6 +383,47 @@ impl DmaPool {
         self.request.checked_add(16).ok_or(Error::Range)
     }
 }
+/// Checked six-page shape only; the caller must separately establish DMA ownership.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadPairLayout {
+    pool: DmaPool,
+    second: u64,
+}
+impl ReadPairLayout {
+    pub fn new(pool: DmaPool, second: u64, ram_end: u64) -> Result<Self, Error> {
+        pool.validate(ram_end)?;
+        if pool.bounce.checked_add(4096) != Some(second)
+            || second.checked_add(4096).is_none_or(|end| end > ram_end)
+            || [pool.descriptors, pool.available, pool.used, pool.request].contains(&second)
+        {
+            return Err(Error::Range);
+        }
+        Ok(Self { pool, second })
+    }
+    pub const fn pool(self) -> DmaPool {
+        self.pool
+    }
+    pub const fn second(self) -> u64 {
+        self.second
+    }
+}
+/// Dedicated exact 8192-byte READ; existing operation limits remain unchanged.
+pub fn read_pair_plan(layout: ReadPairLayout, ram_end: u64) -> Result<DescriptorChain, Error> {
+    ReadPairLayout::new(layout.pool, layout.second, ram_end)?;
+    let mut entries = descriptor_plan(layout.pool, ram_end)?;
+    entries[1].length = 8192;
+    Ok(DescriptorChain { entries, count: 3 })
+}
+pub fn validate_read_pair_descriptors(
+    chain: &DescriptorChain,
+    layout: ReadPairLayout,
+    ram_end: u64,
+) -> Result<(), Error> {
+    if *chain != read_pair_plan(layout, ram_end)? {
+        return Err(Error::Protocol);
+    }
+    Ok(())
+}
 pub fn descriptor_plan(pool: DmaPool, ram_end: u64) -> Result<[Descriptor; 3], Error> {
     pool.validate(ram_end)?;
     Ok([
@@ -521,6 +562,44 @@ pub fn validate_used_for(
     } else {
         operation.transfer() + 1
     };
+    validate_written(
+        written,
+        expected_head,
+        old_idx,
+        new_idx,
+        used_id,
+        used_len,
+        status,
+    )
+}
+pub fn validate_read_pair_used(
+    expected_head: u16,
+    old_idx: u16,
+    new_idx: u16,
+    used_id: u32,
+    used_len: u32,
+    status: u8,
+) -> Result<Completion, Error> {
+    validate_written(
+        8193,
+        expected_head,
+        old_idx,
+        new_idx,
+        used_id,
+        used_len,
+        status,
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn validate_written(
+    written: u64,
+    expected_head: u16,
+    old_idx: u16,
+    new_idx: u16,
+    used_id: u32,
+    used_len: u32,
+    status: u8,
+) -> Result<Completion, Error> {
     let delta = new_idx.wrapping_sub(old_idx);
     if delta == 0 {
         return Err(Error::Pending);

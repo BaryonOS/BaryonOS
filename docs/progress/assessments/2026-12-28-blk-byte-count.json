@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "763962d29e4830b3750f570aa4e0c006c54cac6c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-blk-count",
+  "task": "Refuse unrepresentable block write byte counts without arithmetic overflow",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic maximum-capacity host cases refuse sector counts whose byte length cannot fit in u64. Existing operation modes and DMA ownership remain unchanged. Physical and full ARM system acceptance remain open."
+}
