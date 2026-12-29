@@ -500,6 +500,23 @@ class RetiredQueueCleanupTests(TestCase):
                 self.assertEqual(api.posts, [DETAIL + "/cancel"])
                 self.assertEqual(api.counts[DETAIL], 2 if code == 409 else 1)
 
+    def test_priority_failure_reports_both_phases_and_propagates_the_error(self):
+        for failure in (ValueError("identity changed"), OSError("read failed")):
+            with self.subTest(failure=failure):
+                api, output = FakeApi(), io.StringIO()
+
+                def partial(get, post, repo, queue_runs, now, apply, limit, stats, lines, **options):
+                    lines.append("priority request recorded")
+                    raise failure
+
+                with mock.patch.object(cleanup, "prioritise_pull_runs", partial), \
+                        contextlib.redirect_stdout(output), self.assertRaises(type(failure)) as caught:
+                    self.apply(api, priority=True)
+                self.assertIs(caught.exception, failure)
+                self.assertEqual(api.posts, [DETAIL + "/cancel"])
+                self.assertIn("cancelled", output.getvalue())
+                self.assertEqual(output.getvalue().splitlines()[-1], "priority request recorded")
+
     def test_cancel_budget_preserves_the_next_candidate_and_reports_partial_work(self):
         api = FakeApi()
         api.runs["queued"].append(run(102))

@@ -1034,6 +1034,7 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
         lines.append("Cleanup budget reached; remaining candidates are deferred to the next CI activity.")
     except (ValueError, OSError):
         # A later refusal must not erase the record of earlier requests.
+        lines.extend(priority_lines)
         if lines:
             print("\n".join(lines), flush=True)
         raise
