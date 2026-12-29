@@ -90,7 +90,14 @@ builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe 
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own
-checkout and build and now run in parallel. Both must pass.
+checkout and run in parallel. Both must pass. For a pull request to main the
+QEMU job first verifies the exact two parents of the tested merge. Only regular,
+non-executable documentation Markdown, progress assessment JSON and the listed
+website asset types under docs/pages and docs/pages-source can defer native
+execution to the merge group. The summary records this as a scope decision,
+never native evidence. Empty, mixed and uncertain changes run all cases.
+The queue, main, manual runs, host checks, coverage and security checks retain
+their previous tests. Revisit the list if native inputs begin consuming these files.
 
 Superseded PR runs are cancelled through the existing concurrency groups.
 A cancelled first attempt on the current head may instead be a deliberate

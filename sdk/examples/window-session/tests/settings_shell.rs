@@ -436,6 +436,74 @@ fn tab_wraps_without_trap_and_no_match_search_retains_a_working_close_control() 
 }
 
 #[test]
+fn timer_review_exposes_both_choices_and_defaults_to_keep_at_double_text_size() {
+    use nieuw_os_settings_core::{Settings as Record, Theme as RecordTheme};
+    use nieuw_os_settings_volume_example::{encode, proto};
+    use PhysicalKey::*;
+    let initial = Record::new(RecordTheme::Light, 200, false).unwrap();
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell.connect_settings(77, 9, 300, 0);
+        let frame = scene.shell.take_settings_request().unwrap();
+        let mut get = proto::parse_request(&frame).unwrap();
+        assert_eq!(get.op, proto::OP_GET);
+        get.op |= proto::REPLY;
+        get.value = encode(initial);
+        assert!(scene.shell.settings_reply(77, 0, proto::TAG, &get.encode()));
+        assert_eq!(scene.shell.text_percent(), 200);
+        let timers = scene.shell.settings().timers;
+        for k in [
+            F3, S, C, R, E, E, N, Space, O, F, F, Space, A, F, T, E, R, Space, Digit5, Space, M, I,
+            N, Enter,
+        ] {
+            key(&mut scene.shell, d, k);
+        }
+        assert_eq!(scene.shell.heading(), UI.blank_proposal);
+        for focus in [1, 2] {
+            if focus == 2 {
+                key(&mut scene.shell, d, Tab);
+            }
+            assert_eq!(scene.shell.focus(), focus);
+            let mut nodes = [Node::default(); MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let rows = controls(&scene.shell, d);
+            for (index, label) in [(1, UI.keep_blank_never), (2, UI.apply_blank_5)] {
+                let id = scene.shell.control_id(index);
+                let node = nodes[..count]
+                    .iter()
+                    .find(|n| n.id == id)
+                    .unwrap_or_else(|| panic!("missing {label} at {d:?}"));
+                assert_eq!(node.role, Role::Button);
+                assert_eq!(node.label, label);
+                assert!(node.states.contains(States::ENABLED));
+                assert_eq!(node.states.contains(States::FOCUSED), index == focus);
+                assert_eq!(node.states.contains(States::SELECTED), index == focus);
+                let b = node.bounds;
+                assert!(
+                    b.width > 0 && b.height > 0 && b.x + b.width <= d.0 && b.y + b.height <= d.1
+                );
+                assert_eq!(
+                    Rect::new(b.x as i32, b.y as i32, b.width, b.height),
+                    rows[index].bounds
+                );
+            }
+            assert_eq!(scene.shell.settings().timers, timers);
+            assert!(scene.shell.take_settings_request().is_none());
+        }
+        let mut chord = event(Enter, KeyAction::Press, false);
+        chord.modifiers.left_control = true;
+        scene.shell.key(chord, d.0, d.1, d.2);
+        assert!(scene.shell.take_settings_request().is_none());
+        assert_eq!(scene.shell.heading(), UI.blank_proposal);
+        assert_eq!(scene.shell.focus(), 2);
+        key(&mut scene.shell, d, Escape);
+        assert_eq!(scene.shell.heading(), UI.search_actions);
+        assert_eq!(scene.shell.settings().timers, timers);
+        assert!(scene.shell.take_settings_request().is_none());
+    }
+}
+
+#[test]
 fn actual_scene_semantics_describe_settings_search_focus_and_notices_without_id_collisions() {
     for d in DISPLAYS {
         let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
@@ -818,5 +886,390 @@ fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
         assert_eq!(shell.page(), Page::Settings);
         assert_eq!(shell.settings().category(), 2);
         assert_eq!(shell.query(), "");
+    }
+}
+
+#[test]
+fn both_search_fields_ignore_shortcut_letters_between_plain_keys() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for page in [Page::Settings, Page::Search] {
+        let mut shell = enter(d);
+        if page == Page::Search {
+            shell.open(page);
+        }
+        key(&mut shell, d, Z);
+        let mut ctrl = event(V, KeyAction::Press, false);
+        ctrl.modifiers.left_control = true;
+        let mut alt = event(B, KeyAction::Press, false);
+        alt.modifiers.left_alt = true;
+        let mut meta = event(J, KeyAction::Press, false);
+        meta.modifiers.left_super = true;
+        for chord in [ctrl, alt, meta] {
+            shell.key(chord, d.0, d.1, d.2);
+            assert_eq!(shell.page(), page);
+            assert_eq!(shell.query(), "z", "{page:?} {chord:?}");
+        }
+        key(&mut shell, d, O);
+        assert_eq!(shell.query(), "zo");
+    }
+}
+
+#[test]
+fn both_search_fields_keep_long_queries_editable_at_either_edge() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[0];
+    for page in [Page::Settings, Page::Search] {
+        let mut shell = enter(d);
+        if page == Page::Search {
+            shell.open(page);
+        }
+        let before = *shell.settings();
+        for _ in 0..64 {
+            key(&mut shell, d, W);
+        }
+        assert_eq!(shell.query(), "w".repeat(64));
+        let end = render(&shell, d);
+        key(&mut shell, d, Home);
+        assert!(render(&shell, d) != end);
+        for k in [Left, Backspace, Delete, A, End, Right, Delete, Backspace, B] {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(shell.query(), format!("a{}b", "w".repeat(62)));
+        assert_eq!(shell.page(), page);
+        assert_eq!(shell.focus(), 0);
+        assert_eq!(shell.settings().region, before.region);
+    }
+}
+
+#[test]
+fn both_search_fields_insert_at_the_clicked_caret_position() {
+    use PhysicalKey::*;
+    for d in [DISPLAYS[1], DISPLAYS[3]] {
+        for page in [Page::Settings, Page::Search] {
+            let mut shell = enter(d);
+            if page == Page::Search {
+                shell.open(page);
+            }
+            let region = shell.settings().region;
+            for k in [Z, N, E, Left] {
+                key(&mut shell, d, k);
+            }
+            let field = controls(&shell, d)[0].bounds;
+            let after_n = render(&shell, d);
+            key(&mut shell, d, Left);
+            let after_z = render(&shell, d);
+            let at = after_z
+                .iter()
+                .zip(&after_n)
+                .enumerate()
+                .filter_map(|(i, (a, b))| {
+                    let (x, y) = (i as u32 % d.0, i as u32 / d.0);
+                    (a != b && field.contains(x as i32, y as i32)).then_some((x, y))
+                })
+                .min()
+                .expect("the caret must move inside the search field");
+            key(&mut shell, d, End);
+            for down in [true, false] {
+                assert_eq!(
+                    shell.mouse(at, down, down, d.0, d.1, d.2).command,
+                    Command::None
+                );
+            }
+            assert_eq!(key(&mut shell, d, O), Command::None);
+            assert_eq!(shell.query(), "zone", "{page:?} {d:?}");
+            assert_eq!(shell.page(), page);
+            assert_eq!(shell.focus(), 0);
+            assert_eq!(shell.settings().region, region);
+        }
+    }
+}
+
+#[test]
+fn settings_search_edits_at_the_visible_caret_without_changing_the_zone() {
+    use PhysicalKey::*;
+    let d = (1280, 720, 1);
+    let mut shell = enter(d);
+    let region = shell.settings().region;
+    for k in [Z, N, E] {
+        key(&mut shell, d, k);
+    }
+    let field = controls(&shell, d)[0].bounds;
+    let end = render(&shell, d);
+    key(&mut shell, d, Left);
+    assert_eq!(shell.focus(), 0);
+    assert_eq!(shell.field(0), Some(Field::Text("zne")));
+    let left = render(&shell, d);
+    assert!(end != left, "Left must move the visible caret");
+    for (i, (a, b)) in end.iter().zip(&left).enumerate() {
+        if a != b {
+            let (x, y) = (i as u32 % d.0, i as u32 / d.0);
+            assert!(field.contains(x as i32, y as i32), "{x}, {y}");
+        }
+    }
+    key(&mut shell, d, Right);
+    assert!(render(&shell, d) == end, "Right must restore the caret");
+    for k in [Left, Left, O] {
+        key(&mut shell, d, k);
+    }
+    assert_eq!(shell.query(), "zone");
+    key(&mut shell, d, Right);
+    key(&mut shell, d, Backspace);
+    assert_eq!(shell.query(), "zoe");
+    key(&mut shell, d, N);
+    assert_eq!(shell.query(), "zone");
+    assert_eq!(shell.focus(), 0);
+    key(&mut shell, d, Enter);
+    assert_eq!(shell.page(), Page::Settings);
+    assert!(shell.query().is_empty());
+    let focused = controls(&shell, d)[shell.focus()];
+    assert_eq!(focused.label, UI.zone_utc);
+    assert_ne!(focused.bounds.width, 0);
+    assert_eq!(shell.settings().region, region);
+}
+
+#[test]
+fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
+    use PhysicalKey::*;
+    for query in [
+        "time and language",
+        "tijd en taal",
+        "language",
+        "taal",
+        "time zone",
+        "tijdzone",
+        "zone",
+    ] {
+        assert_eq!(category_rows(query), [7], "{query}");
+    }
+    for d in DISPLAYS {
+        for global in [false, true] {
+            for (query, label) in [
+                (
+                    &[M, O, T, I, O, N][..],
+                    expected("Reduce motion · On", "Beweging verminderen · Aan"),
+                ),
+                (
+                    &[A, A, N, W, I, J, Z, E, R],
+                    expected("Pointer size · Standard", "Aanwijzergrootte · Standaard"),
+                ),
+                (
+                    &[B, L, A, N, K],
+                    expected("Blank screen · Never", "Zwart scherm · Nooit"),
+                ),
+                (&[L, A, N, G, U, A, G, E], UI.language),
+                (&[T, A, A, L], UI.language),
+                (&[T, I, M, E, Space, Z, O, N, E], UI.zone_utc),
+                (&[T, I, J, D, Z, O, N, E], UI.zone_utc),
+                (&[Z, O, N, E], UI.zone_utc),
+                (&[L, I, G, H, T], expected("Theme · Dark", "Thema · Donker")),
+            ] {
+                let mut shell = enter(d);
+                let before = *shell.settings();
+                if global {
+                    shell.open(Page::Search);
+                }
+                for &k in query {
+                    key(&mut shell, d, k);
+                }
+                key(&mut shell, d, Enter);
+                assert_eq!(shell.page(), Page::Settings, "{query:?} {global}");
+                assert_eq!(shell.settings().timers, before.timers);
+                assert_eq!(shell.settings().input, before.input);
+                assert_eq!(shell.settings().region, before.region);
+                assert_eq!(shell.settings().theme(), before.theme());
+                assert!(shell.query().is_empty());
+                let focused = controls(&shell, d)[shell.focus()];
+                assert_eq!(focused.label, label, "{query:?} {global}");
+                assert_ne!(focused.bounds.width, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn quick_controls_use_real_settings_and_forget_the_selection_at_lock() {
+    fn choose(shell: &mut Shell, d: Display, label: &str) {
+        focus(shell, d, label);
+        assert!(by_label(shell, d, label).bounds.width > 0);
+        assert_eq!(key(shell, d, PhysicalKey::Enter), Command::None);
+    }
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        choose(&mut shell, d, UI.system);
+        choose(&mut shell, d, UI.quick_controls);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, UI.keep_pointer);
+        choose(&mut shell, d, UI.dark);
+        assert_eq!(shell.settings().theme(), Theme::Dark);
+        choose(&mut shell, d, UI.finish_pins);
+        let entries = controls(&shell, d);
+        let at = |label| entries.iter().position(|c| c.label == label).unwrap();
+        assert_eq!(at(UI.keep_pointer) + 1, at(UI.dark));
+        choose(&mut shell, d, UI.dark);
+        assert_eq!(shell.settings().theme(), Theme::Light);
+        choose(&mut shell, d, UI.display);
+        choose(&mut shell, d, UI.light);
+        choose(&mut shell, d, UI.system);
+        choose(&mut shell, d, UI.quick_controls);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, UI.keep_pointer);
+        choose(&mut shell, d, UI.finish_pins);
+        assert!(!controls(&shell, d)
+            .iter()
+            .any(|c| c.label == UI.keep_pointer));
+        shell.lock();
+        assert_eq!(shell.page(), Page::Lock);
+        assert!(shell.settings().pins().is_empty());
+    }
+}
+
+#[test]
+fn pin_buttons_report_selection_and_share_the_text_size_control_at_two_hundred_percent() {
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell = enter(d);
+        let activate = |shell: &mut Shell, label| {
+            focus(shell, d, label);
+            assert!(by_label(shell, d, label).bounds.width > 0);
+            assert_eq!(click(shell, d, label), Command::None);
+        };
+        activate(&mut scene.shell, UI.system);
+        activate(&mut scene.shell, UI.quick_controls);
+        activate(&mut scene.shell, UI.edit_pins);
+        let identity = |shell: &Shell, label: &str| {
+            shell.control_id(
+                controls(shell, d)
+                    .iter()
+                    .position(|c| c.label == label)
+                    .unwrap(),
+            )
+        };
+        let pin = identity(&scene.shell, UI.text_size_100);
+        activate(&mut scene.shell, UI.text_size_100);
+        let mut nodes = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut nodes).unwrap();
+        let pressed = nodes[..count].iter().find(|n| n.id == pin).unwrap();
+        assert!(pressed.states.contains(States::PRESSED));
+        activate(&mut scene.shell, UI.finish_pins);
+        for label in [UI.text_size_100, UI.text_size_125, UI.text_size_150] {
+            assert_ne!(identity(&scene.shell, label), pin);
+            activate(&mut scene.shell, label);
+        }
+        assert_eq!(scene.shell.text_percent(), 200);
+        let size = by_label(&scene.shell, d, UI.text_size_200);
+        assert!(size.bounds.width > 0);
+        let id = identity(&scene.shell, UI.text_size_200);
+        activate(&mut scene.shell, UI.quick_controls);
+        activate(&mut scene.shell, UI.display);
+        assert_eq!(identity(&scene.shell, UI.text_size_200), id);
+        activate(&mut scene.shell, UI.text_size_200);
+        assert_eq!(scene.shell.text_percent(), 100);
+        activate(&mut scene.shell, UI.system);
+        activate(&mut scene.shell, UI.quick_controls);
+        assert_eq!(identity(&scene.shell, UI.text_size_100), id);
+    }
+}
+
+#[test]
+fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size() {
+    fn reach(shell: &mut Shell, d: Display, label: &str) {
+        focus(shell, d, label);
+        let row = controls(shell, d)[shell.focus()];
+        assert_eq!(row.label, label);
+        let r = row.bounds;
+        assert!(
+            r.width > 0
+                && r.height > 0
+                && r.x >= 0
+                && r.y >= 0
+                && r.x as u32 + r.width <= d.0
+                && r.y as u32 + r.height <= d.1,
+            "{d:?} {label}: {r:?}"
+        );
+    }
+    fn choose(shell: &mut Shell, d: Display, label: &str) {
+        reach(shell, d, label);
+        assert_eq!(key(shell, d, PhysicalKey::Enter), Command::None);
+    }
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        for label in [
+            UI.display,
+            UI.text_size_100,
+            UI.text_size_125,
+            UI.text_size_150,
+        ] {
+            choose(&mut shell, d, label);
+        }
+        assert_eq!(shell.text_percent(), 200);
+        if by_label(&shell, d, UI.system).bounds.width == 0 {
+            choose(&mut shell, d, UI.display);
+            // In the compact category list System immediately precedes Display.
+            shell.key(
+                event(PhysicalKey::Tab, KeyAction::Press, true),
+                d.0,
+                d.1,
+                d.2,
+            );
+        }
+        for label in [UI.system, UI.quick_controls, UI.edit_pins] {
+            choose(&mut shell, d, label);
+        }
+        let labels = [
+            UI.dark,
+            UI.reduce_on,
+            UI.motion_stop,
+            UI.text_size_200,
+            UI.pointer_standard,
+            UI.keep_pointer,
+            UI.primary_left,
+            UI.sticky_keys,
+            UI.blank_never,
+            UI.lock_5,
+            UI.language,
+            UI.zone_utc,
+        ];
+        let values = |s: &Shell| {
+            let state = s.settings();
+            (
+                state.theme(),
+                s.motion(),
+                s.text_percent(),
+                state.input,
+                state.timers,
+                state.region,
+                UI.language_tag,
+            )
+        };
+        let initial = values(&shell);
+        // Deliberately use a different order than the list in the editor.
+        let mut order = labels.into_iter().rev().collect::<Vec<_>>();
+        assert!(shell.settings().pins().is_empty());
+        for (i, &label) in order.iter().enumerate() {
+            choose(&mut shell, d, label);
+            assert_eq!(shell.settings().pins().len(), i + 1);
+            assert_eq!(values(&shell), initial);
+        }
+        let check = |shell: &mut Shell, expected: &[&str]| {
+            choose(shell, d, UI.finish_pins);
+            assert_eq!(shell.settings().pins().len(), expected.len());
+            reach(shell, d, UI.edit_pins);
+            let first = shell.focus() + 1;
+            for (i, &label) in expected.iter().enumerate() {
+                reach(shell, d, label);
+                assert_eq!(shell.focus(), first + i);
+            }
+            assert_eq!(values(shell), initial);
+        };
+        check(&mut shell, &order);
+        let removed = order.remove(5);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, removed);
+        check(&mut shell, &order);
+        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, removed);
+        order.push(removed);
+        check(&mut shell, &order);
     }
 }

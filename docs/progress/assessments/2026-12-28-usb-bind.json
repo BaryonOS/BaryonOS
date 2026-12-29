@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "0f38cf7694554c2e1aaa0adee7a3f761f8f28753",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-usb-bind",
+  "task": "Reject shared USB boot endpoints across active interfaces",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic configurations exercise endpoint ownership and alternate settings. QEMU covers input and DMA containment. Physical acceptance remains open."
+}

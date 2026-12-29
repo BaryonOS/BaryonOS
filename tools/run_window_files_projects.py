@@ -588,9 +588,9 @@ def works(start, report: dict) -> None:
             image[damaged_copy + v.TRAILER:damaged_copy + v.SECTOR] = b"\xff" * (v.SECTOR - v.TRAILER)
             expect("disk after a lost change", files.stop() == image, True)
 
-    # The longest first.
+    # Start the two-boot time zone check before the short lost-change check.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys, lost_change, lambda: time_zone(start, saved))
+             searches, recovery, damaged_keys, lambda: time_zone(start, saved), lost_change)
 
 
 def language(start, image: bytes) -> None:

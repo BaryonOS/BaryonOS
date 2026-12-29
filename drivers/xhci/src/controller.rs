@@ -210,15 +210,17 @@ enum Phase {
 #[derive(Clone, Copy, Debug)]
 struct Ring {
     page: usize,
-    offset: usize,
-    next: usize,
+    offset: u16,
+    next: u16,
     cycle: u32,
 }
 impl Ring {
     const fn new(page: usize, offset: usize) -> Self {
+        assert!(offset + RING_BYTES <= PAGE_BYTES);
+        assert!(RING_ENTRIES <= u16::MAX as usize);
         Self {
             page,
-            offset,
+            offset: offset as u16,
             next: 0,
             cycle: 1,
         }
@@ -234,7 +236,7 @@ impl Ring {
         status: u32,
         control: u32,
     ) -> u64 {
-        let at = self.offset + index * 16;
+        let at = usize::from(self.offset) + index * 16;
         access.store32(self.page, at, parameter as u32);
         access.store32(self.page, at + 4, (parameter >> 32) as u32);
         access.store32(self.page, at + 8, status);
@@ -256,11 +258,11 @@ impl Ring {
     /// The ring cannot overflow: at most three entries are in progress, because the
     /// caller waits for the result of each command and each transfer.
     fn push<A: Access>(&mut self, access: &mut A, parameter: u64, status: u32, kind: u32) -> u64 {
-        let address = self.put(access, self.next, parameter, status, kind);
+        let address = self.put(access, usize::from(self.next), parameter, status, kind);
         self.next += 1;
-        if self.next == RING_ENTRIES - 1 {
+        if usize::from(self.next) == RING_ENTRIES - 1 {
             let start = self.start(access);
-            self.put(access, self.next, start, 0, LINK | 1 << 1);
+            self.put(access, usize::from(self.next), start, 0, LINK | 1 << 1);
             self.next = 0;
             self.cycle ^= 1;
         }
@@ -1374,13 +1376,13 @@ impl<A: Access> Controller<A> {
             return Next::Fail(Reason::Transfer);
         };
         let packet = u16::from(head[7]);
-        // USB 2.0, table 9-8 and 5.5.3.
+        // USB 2.0 §§5.5.3, 9.5 and table 9-8. The eight-byte prefix describes at least 18 bytes.
         let allowed = match device.speed {
             Speed::Low => packet == 8,
             Speed::Full => matches!(packet, 8 | 16 | 32 | 64),
             Speed::High => packet == 64,
         };
-        if done.value != 8 || head[1] != 1 || !allowed {
+        if done.value != 8 || head[0] < 18 || head[1] != 1 || !allowed {
             return Next::Fail(Reason::Descriptor);
         }
         let (known, ring) = (device.packet, device.control);

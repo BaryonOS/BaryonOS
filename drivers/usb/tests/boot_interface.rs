@@ -157,6 +157,36 @@ fn selects_interface_level_boot_identity_and_its_own_input_endpoint() {
 }
 
 #[test]
+fn boot_input_must_be_unique_across_default_interfaces_in_either_order() {
+    let keyboard = [KEYBOARD.as_slice(), &HID, &INPUT].concat();
+    let vendor = [9, 4, 1, 0, 1, 0xff, 0, 0, 0];
+    let mut output = INPUT;
+    output[2] = 1;
+    let mut alternate = vendor;
+    alternate[3] = 1;
+    let other = [vendor.as_slice(), &output, &alternate, &INPUT].concat();
+    for first in [false, true] {
+        let binding = |other: &[u8]| {
+            let body = if first {
+                [other, keyboard.as_slice()]
+            } else {
+                [keyboard.as_slice(), other]
+            };
+            select(&configuration(&body.concat()), 0, Speed::Full)
+        };
+        assert_eq!(binding(&other).unwrap().input_endpoint, 0x81);
+        let collision = [vendor.as_slice(), &INPUT].concat();
+        assert_eq!(binding(&collision), Err(Error::DuplicateEndpoint));
+        let control = [vendor.as_slice(), &[7, 5, 1, 0, 8, 0, 0]].concat();
+        assert_eq!(binding(&control), Err(Error::DuplicateEndpoint));
+        let short = [vendor.as_slice(), &[2, 5]].concat();
+        assert_eq!(binding(&short), Err(Error::Endpoint));
+        let extended = [vendor.as_slice(), &[9, 5, 0x82, 1, 8, 0, 1, 0, 0]].concat();
+        assert_eq!(binding(&extended).unwrap().input_endpoint, 0x81);
+    }
+}
+
+#[test]
 fn endpoint_from_another_interface_cannot_complete_the_selected_interface() {
     let bytes = configuration(
         &[
