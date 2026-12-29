@@ -1481,6 +1481,12 @@ mod pair_probe {
             }
         }
     }
+    // Exact private predicate from install-plan/layout.rs; no production API exposure.
+    fn has_nonzero_byte(bytes: &[u8]) -> bool {
+        let (words, tail) = bytes.as_chunks::<8>();
+        words.iter().any(|word| u64::from_ne_bytes(*word) != 0)
+            || tail.iter().any(|byte| *byte != 0)
+    }
     fn pair_read(d: &mut Device, b: &mut Buffers, pool: DmaPool) {
         b.output.fill(0xa6);
         let prepare_start = stamp();
@@ -1531,6 +1537,37 @@ mod pair_probe {
         assert_eq!(&b.output[1..8193], &b.pattern);
         assert_eq!(b.output[0], 0xa6);
         assert_eq!(b.output[8193], 0xa6);
+        let fill_start = stamp();
+        for _ in 0..512 {
+            b.output[1..8193].fill(0xff);
+            core::hint::black_box(&b.output);
+        }
+        let fill_ticks = stamp().wrapping_sub(fill_start);
+        assert!(b.output[1..8193].iter().all(|byte| *byte == 0xff));
+        b.output[1..8193].fill(0);
+        let zero_start = stamp();
+        let mut zero_observed_nonzero = 0;
+        for _ in 0..512 {
+            zero_observed_nonzero += u64::from(core::hint::black_box(has_nonzero_byte(
+                core::hint::black_box(&b.output[1..8193]),
+            )));
+        }
+        let zero_ticks = stamp().wrapping_sub(zero_start);
+        assert_eq!(zero_observed_nonzero, 0);
+        b.output[8192] = 1;
+        let nonzero_start = stamp();
+        let mut nonzero_observed = 0;
+        for _ in 0..512 {
+            nonzero_observed += u64::from(core::hint::black_box(has_nonzero_byte(
+                core::hint::black_box(&b.output[1..8193]),
+            )));
+        }
+        let nonzero_ticks = stamp().wrapping_sub(nonzero_start);
+        assert_eq!(nonzero_observed, 512);
+        assert_eq!(b.output[0], 0xa6);
+        assert_eq!(b.output[8193], 0xa6);
+        b.output[1..8193].copy_from_slice(&b.pattern);
+        assert_eq!(&b.output[1..8193], &b.pattern);
         // UART is outside all intervals. The successful poll includes validation and copy.
         number(b"M6A:COST:PREPARE_VTSC:", prepare_ticks);
         number(
@@ -1542,6 +1579,11 @@ mod pair_probe {
         number(b"M6A:COST:POLL_CALLS:", polls);
         number(b"M6A:COST:COPY_ROUNDS:", 512);
         number(b"M6A:COST:COPY_VTSC:", copy_ticks);
+        number(b"M6A:COST:SENTINEL_FILL_VTSC:", fill_ticks);
+        number(b"M6A:COST:ZERO_PREDICATE_VTSC:", zero_ticks);
+        number(b"M6A:COST:ZERO_OBSERVED_NONZERO:", zero_observed_nonzero);
+        number(b"M6A:COST:NONZERO_TAIL_PREDICATE_VTSC:", nonzero_ticks);
+        number(b"M6A:COST:NONZERO_TAIL_OBSERVED:", nonzero_observed);
     }
     pub fn exercise(mut d: Device, info: Discovery, mapped: [u64; 6], pages: [u64; 7]) -> Device {
         // SAFETY: Single serialized bootstrap before scheduling; no nested runtime borrow.
