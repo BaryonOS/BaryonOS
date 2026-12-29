@@ -1,9 +1,9 @@
 {
   "date": "2026-12-29",
-  "source_commit": "b217809a6b0b7287620ea851bc012ee796e377b5",
+  "source_commit": "9bb7b54b50c881e947c139a56d3ca9678351fb9e",
   "assessment_basis": "parent_commit",
   "branch": "codex/window-resize-grip",
-  "task": "Mark the resize corner inside the frame of freely resizable windows",
+  "task": "Indicate resizable frames and minimized windows in the native shell",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Host checks covered resize marks at both scales and rejected corner drags on fixed Photos frames. An installed 1080p QEMU TEST copy on the earlier kernel showed eight mark pixels before and after resizing Files back to its original bounds. Shutdown preserved disk contents. No physical hardware, human acceptance or native double-scale claim."
+  "summary": "49/100 unchanged. The overview identifies minimized windows visually and semantically. The 110 focused host tests passed. Status ink also fit at 200% text in English and Dutch on the three-column 800 by 500 overview. The earlier installed resize check covered the frame marks only. A combined compositor size check with 64fa2c4309 used 2015 of 2016 pages with sign-in. No integrated image or hardware claim for this combination."
 }
