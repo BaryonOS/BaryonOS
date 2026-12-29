@@ -154,7 +154,13 @@ def fixture_byte(obj: int, revision: int, offset: int) -> int:
 
 
 def fixture(obj: int, revision: int, length: int) -> bytes:
-    return bytes(fixture_byte(obj, revision, i) for i in range(length))
+    # Advancing 4 * 251 offsets adds 13 * 1004 + 4 = 51 * 256 before the byte mask.
+    period = 4 * 251
+    block = bytes(fixture_byte(obj, revision, i) for i in range(min(length, period)))
+    if length <= period:
+        return block
+    copies, tail = divmod(length, period)
+    return block * copies + block[:tail]
 
 
 def valid_name(name: bytes) -> bool:
