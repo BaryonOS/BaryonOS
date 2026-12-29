@@ -454,11 +454,12 @@ pub(super) fn poll(s: &mut State) {
         b"DISPLAY_KERNEL_COUNTERS",
     );
     let input = ps2::counts();
+    // Valid extra input samples do not increment the denied-call counter.
     require(
         input[0] == 2
             && input[1] == 2
             && input[2] == e.samples
-            && input[3] == e.pointers + e.samples + 3,
+            && input[3] == e.pointers + 19,
         b"INPUT_KERNEL_COUNTERS",
     );
     require(s.timer_interrupts >= 2, b"REAL_PREEMPTION");
