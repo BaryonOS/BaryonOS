@@ -17,10 +17,12 @@ pass with raw exit 33; 22 retained artifacts and ten frozen input bindings were
 rehashed. The SMP recovery cross-build also passes with manifest-bound outputs,
 without an SMP execution claim. The signed TEST product build subsequently
 passed: the compositor uses 2014/2016 pages and Files text uses 196500/196608
-bytes; all 13 app ELFs and kernel/loader match their manifest. The combined
-compositor flash job was deferred before execution by storage admission.
-Compositor flash, lock and installed-account checks remain required before
-integration acceptance.
+bytes; all 13 app ELFs and kernel/loader match their manifest. All 24 original
+flash scenes subsequently passed in three themes, with at least 28.9 photos per
+second. The original clipboard/workspace/leaf-loss gate also passed with raw
+exit 33, including lock/unlock. Sixty flash artifacts and 100 leaf-loss artifacts
+were rehashed. Standalone installed-account and required hosted checks remain
+open; physical scanout and full release acceptance are not established.
 See the [assessment](progress/assessments/2026-12-29-display-standalone.json).
 
 ## TEST compositor retirement — 29 December 2026
