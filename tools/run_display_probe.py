@@ -34,8 +34,8 @@ FIELDS = ("BLITS", "PIXELS", "DISPLAY_DENIED", "CAP_DENIED", "POINTER_DENIED", "
           "EXITS", "SLOT_REUSES", "DISPLAY_EPOCH", "INPUT_EPOCH", "INPUT_TICKET", "TIMER_IRQS",
           "LIVE_PROCESSES", "FRAMES_RECOVERED", "FRAME_BEGINS", "FRAME_STAGES", "FRAME_PRESENTS",
           "FRAME_ABORTS", "FRAME_DENIED", "FRAME_OLD_DENIED", "FRAME_PHASES", "FRAME_CLOSES")
-FRAME_PHASES = ("STAGED", "ABORTED", "PRESENTED", "RESTORED")
-INPUT_BYTES = (0x1e, 0x9e, 0x09, 0x07, 0x03, 0x08, 0, 0)
+FRAME_PHASES = ("BEGUN", "STAGED", "ABORTED", "PRESENTED", "RESTORED")
+INPUT_BYTES = (0x1e, 0x9e, 0x08, 0x07, 0x03, 0x09, 0, 0, 0x08, 0, 0)
 DEV_PROFILE = "display-input-dev-800x600"
 DEV_WIDTH, DEV_HEIGHT = 800, 600
 SERIAL_LIMIT = 128 * 1024
@@ -136,8 +136,8 @@ def validate_sequence(stdout: str) -> dict:
             "Missing/duplicate/wrong lifetime readiness")
         at += 2
         phases = [f"DISPINPUT:FRAME_{phase}:{generation:020d}" for phase in FRAME_PHASES]
-        require(lines[at:at + 4] == phases, "Missing/duplicate/reordered batch phase")
-        at += 4
+        require(lines[at:at + len(FRAME_PHASES)] == phases, "Missing/duplicate/reordered batch phase")
+        at += len(FRAME_PHASES)
         samples = []
         for index, byte in enumerate(INPUT_BYTES):
             require(at + 1 < len(lines), "Truncated raw native samples")
@@ -157,10 +157,10 @@ def validate_sequence(stdout: str) -> dict:
     values = {name: numeric(line, name) for name, line in zip(FIELDS, lines[at:at + len(FIELDS)])}
     require(tuple(lines[at + len(FIELDS):]) == END, "Wrong final acceptance markers")
     fixed = {"BLITS": 2, "PIXELS": 512, "DISPLAY_DENIED": 22, "CAP_DENIED": 46,
-             "RESETS": 2, "READY": 2, "SAMPLES": 16, "CLOSED": 4, "OLD_DENIED": 2,
+             "RESETS": 2, "READY": 2, "SAMPLES": 22, "CLOSED": 4, "OLD_DENIED": 2,
              "EXITS": 6, "SLOT_REUSES": 3, "LIVE_PROCESSES": 0, "FRAMES_RECOVERED": 1,
              "FRAME_BEGINS": 12, "FRAME_STAGES": 10, "FRAME_PRESENTS": 4, "FRAME_ABORTS": 2,
-             "FRAME_DENIED": 10, "FRAME_OLD_DENIED": 1, "FRAME_PHASES": 8, "FRAME_CLOSES": 2}
+             "FRAME_DENIED": 10, "FRAME_OLD_DENIED": 1, "FRAME_PHASES": 10, "FRAME_CLOSES": 2}
     require(all(values[name] == value for name, value in fixed.items()), "Incomplete native lifecycle/refusal counters")
     require(18 <= values["POINTER_DENIED"] < 2_000_000
             and values["OUTPUT_UNCHANGED"] == values["POINTER_DENIED"] + 29
@@ -202,11 +202,11 @@ def validate_frames(first: bytes, second: bytes) -> dict:
             "first_tile_preserved": True, "rejected_color_absent": True, "outside_second_tile_unchanged": True}
 
 
-def validate_batch_frames(staged: bytes, aborted: bytes, presented: bytes, restored: bytes) -> dict:
-    decoded = [ppm(raw) for raw in (staged, aborted, presented, restored)]
+def validate_batch_frames(baseline: bytes, staged: bytes, aborted: bytes, presented: bytes, restored: bytes) -> dict:
+    decoded = [ppm(raw) for raw in (baseline, staged, aborted, presented, restored)]
     require(all(frame[:2] == (DEV_WIDTH, DEV_HEIGHT) for frame in decoded), "Wrong batch framebuffer geometry")
-    before, after_abort, visible, after_restore = [frame[2] for frame in decoded]
-    require(before == after_abort == after_restore, "Staging/abort/restoration changed framebuffer")
+    before, after_stage, after_abort, visible, after_restore = [frame[2] for frame in decoded]
+    require(before == after_stage == after_abort == after_restore, "Staging/abort/restoration changed framebuffer")
     for y in range(DEV_HEIGHT):
         start = y * DEV_WIDTH * 3
         end = start + DEV_WIDTH * 3
@@ -224,15 +224,15 @@ def validate_batch_frames(staged: bytes, aborted: bytes, presented: bytes, resto
 
 def qmp_requests(directory: Path) -> list[dict]:
     actions = [("qmp_capabilities", None)]
-    down = [{"type": "rel", "data": {"axis": "x", "value": 7}},
-            {"type": "rel", "data": {"axis": "y", "value": -3}},
-            {"type": "btn", "data": {"down": True, "button": "left"}}]
+    movement = [{"type": "rel", "data": {"axis": "x", "value": 7}},
+                {"type": "rel", "data": {"axis": "y", "value": -3}}]
+    down = [{"type": "btn", "data": {"down": True, "button": "left"}}]
     up = [{"type": "btn", "data": {"down": False, "button": "left"}}]
     for generation in (1, 2):
-        # Split the existing A press/release: same raw bytes, deterministic phase ACKs.
+        # Real movement and button packets separately acknowledge the extra pre-stage capture.
         for phase, events in zip(FRAME_PHASES, (
                 [{"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "a"}}}],
-                [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "a"}}}], down, up)):
+                [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "a"}}}], movement, down, up)):
             filename = (f"generation-{generation}.ppm" if phase == "RESTORED"
                         else f"generation-{generation}-{phase.lower()}.ppm")
             actions.extend((("screendump", {"filename": filename}), ("input-send-event", {"events": events})))
@@ -449,7 +449,7 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
                                 break
                             require(time.monotonic() < deadline and process.poll() is None, "Guest did not complete batch phase")
                             time.sleep(0.01)
-                        at = 1 + (generation - 1) * 8 + phase_index * 2
+                        at = 1 + (generation - 1) * len(FRAME_PHASES) * 2 + phase_index * 2
                         for request in requests[at:at + 2]:
                             control.command(request["execute"], request.get("arguments"))
                             if request["execute"] == "screendump":

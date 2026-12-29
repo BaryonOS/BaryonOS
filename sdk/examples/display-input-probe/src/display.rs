@@ -306,9 +306,10 @@ fn batch_probe(source: nieuw_os_sdk_runtime::Handle, epoch: u64) {
         );
     }
     let first = begin(source, epoch);
-    stage(source, epoch, first, true);
     put(STAGE, 1);
-    phase(1, 2);
+    phase(1, 2); // The host captures the untouched framebuffer before staging.
+    stage(source, epoch, first, true);
+    phase(2, 3);
     check(native::display_abort_frame(source, epoch) == Ok(0), 107);
     bump(FRAME_ABORTS);
     refused_frame(source.raw(), epoch, first, -5, FRAME_DENIED, 108);
@@ -321,10 +322,10 @@ fn batch_probe(source: nieuw_os_sdk_runtime::Handle, epoch: u64) {
     refused_frame(source.raw(), epoch, discarded, -5, FRAME_DENIED, 111);
     let visible = begin(source, epoch);
     stage(source, epoch, visible, true);
-    phase(2, 3);
+    phase(3, 4);
     present(source, epoch, visible);
     refused_frame(source.raw(), epoch, visible, -5, FRAME_DENIED, 112);
-    phase(3, 4);
+    phase(4, 5);
     let restore = begin(source, epoch);
     stage(source, epoch, restore, false);
     present(source, epoch, restore);
@@ -332,7 +333,7 @@ fn batch_probe(source: nieuw_os_sdk_runtime::Handle, epoch: u64) {
     stage(source, epoch, closing, true);
     put(FRAME_TOKEN, closing);
     // The host observes restored pixels before the final real mouse-up ACK.
-    phase(4, 1);
+    phase(5, 1);
 }
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! {

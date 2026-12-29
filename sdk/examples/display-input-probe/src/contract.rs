@@ -12,7 +12,7 @@ pub const CONTROL: u64 = 88;
 pub const OLD_SOURCE: u64 = 96;
 pub const OLD_FRAME_TOKEN: u64 = 104;
 pub const OLD_FRAME_EPOCH: u64 = 112;
-// Private batch evidence, disjoint from the raw input transcript at 640..704.
+// Private batch evidence, disjoint from the raw input transcript at 800..984.
 pub const FRAME_PHASE: u64 = 720;
 pub const FRAME_BEGINS: u64 = 728;
 pub const FRAME_STAGES: u64 = 736;
@@ -37,14 +37,20 @@ pub const TICKET: u64 = 480;
 pub const WIDTH: u64 = 488;
 pub const HEIGHT: u64 = 496;
 pub const STAGE: u64 = 504;
-pub const LOG: u64 = 512;
+pub const LOG: u64 = 800;
 pub const CLOSED: u64 = 584;
 pub const PENDING: u64 = 592;
 pub const RESET_OPERATIONS: u64 = 600;
 pub const RESET_DISCARDED: u64 = 608;
 pub const OLD_DENIED: u64 = 616;
-pub const LOG_SEQUENCE: u64 = 640;
-pub const INPUT_BYTES: [u8; 8] = [0x1e, 0x9e, 0x09, 0x07, 0x03, 0x08, 0, 0];
+pub const LOG_SEQUENCE: u64 = 896;
+// Movement is separate from button-down for the pre-stage capture acknowledgment.
+pub const INPUT_BYTES: [u8; 11] = [0x1e, 0x9e, 0x08, 0x07, 0x03, 0x09, 0, 0, 0x08, 0, 0];
+const _: () = {
+    assert!(LOG >= FRAME_CLOSED + 8);
+    assert!(LOG + INPUT_BYTES.len() as u64 * 8 <= LOG_SEQUENCE);
+    assert!(LOG_SEQUENCE + INPUT_BYTES.len() as u64 * 8 <= 1024);
+};
 pub const TILE_WIDTH: usize = 32;
 pub const TILE_HEIGHT: usize = 8;
 pub const TILE_BYTES: usize = TILE_WIDTH * TILE_HEIGHT * 4;

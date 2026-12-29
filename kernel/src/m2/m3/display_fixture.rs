@@ -193,7 +193,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
                 b"ACTUAL_GEOMETRY_NEW_EPOCH",
             );
             require(
-                word(s, slot, FRAME_PHASE) == 4
+                word(s, slot, FRAME_PHASE) == 5
                     && word(s, slot, FRAME_CLOSED) == 1
                     && evidence().close_checked
                     && word(s, slot, FRAME_BEGINS) == 6
@@ -228,9 +228,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             require(
                 word(s, slot, RESETS) == 1
                     && word(s, slot, READY) == 1
-                    && word(s, slot, SAMPLES) == 8
+                    && word(s, slot, SAMPLES) == INPUT_BYTES.len() as u64
                     && word(s, slot, CAP_DENIED) == 10
-                    && word(s, slot, POINTER_DENIED) >= 9
+                    && word(s, slot, POINTER_DENIED) >= INPUT_BYTES.len() as u64 + 1
                     && word(s, slot, UNCHANGED) == word(s, slot, POINTER_DENIED) + 5
                     && word(s, slot, PENDING) > 0,
                 b"INPUT_BOUNDARY_COUNTERS",
@@ -340,18 +340,19 @@ pub(super) fn poll(s: &mut State) {
         let phase = word(s, 0, FRAME_PHASE);
         if phase != evidence().frame_phase {
             require(
-                phase == evidence().frame_phase + 1 && phase <= 4,
+                phase == evidence().frame_phase + 1 && phase <= 5,
                 b"FRAME_PHASE_ORDER",
             );
             let name: &[u8] = match phase {
-                1 => b"DISPINPUT:FRAME_STAGED:",
-                2 => b"DISPINPUT:FRAME_ABORTED:",
-                3 => b"DISPINPUT:FRAME_PRESENTED:",
+                1 => b"DISPINPUT:FRAME_BEGUN:",
+                2 => b"DISPINPUT:FRAME_STAGED:",
+                3 => b"DISPINPUT:FRAME_ABORTED:",
+                4 => b"DISPINPUT:FRAME_PRESENTED:",
                 _ => b"DISPINPUT:FRAME_RESTORED:",
             };
             print_number(name, evidence().generation);
             evidence().frame_phase = phase;
-            if phase == 4 {
+            if phase == 5 {
                 // The live closing batch holds exactly one 32x8 tile page.
                 evidence().close_free = s.free_count();
                 evidence().close_allocations = allocation_shape(s);
@@ -362,16 +363,17 @@ pub(super) fn poll(s: &mut State) {
             1 => 1,
             2 => 2,
             3 => 5,
-            _ => 8,
+            4 => 8,
+            _ => 11,
         };
-        if phase < 4 && samples >= ack {
+        if phase < 5 && samples >= ack {
             put(s, 0, CONTROL, phase + 1);
         }
     }
     if !evidence().exiting
         && (0..3).all(|slot| s.processes[slot].status != Status::Dead)
         && word(s, 0, STAGE) == 1
-        && evidence().frame_phase == 4
+        && evidence().frame_phase == 5
         && word(s, 1, STAGE) == 2
         && word(s, 2, STAGE) == 1
     {
@@ -438,22 +440,25 @@ pub(super) fn poll(s: &mut State) {
             && e.display_denied == 22
             && e.resets == 2
             && e.ready == 2
-            && e.samples == 16
+            && e.samples == 2 * INPUT_BYTES.len() as u64
             && e.caps == 46
             && e.closed == 4
             && e.old_denied == 2
-            && e.pointers >= 18
+            && e.pointers >= 2 * (INPUT_BYTES.len() as u64 + 1)
             && e.unchanged == e.pointers + 29
             && e.pending >= 2,
         b"COMBINED_COUNTERS",
     );
     require(
-        display::counts() == [6, 1536, 46] && e.frame_totals == [12, 10, 4, 2, 10, 1, 8, 2],
+        display::counts() == [6, 1536, 46] && e.frame_totals == [12, 10, 4, 2, 10, 1, 10, 2],
         b"DISPLAY_KERNEL_COUNTERS",
     );
     let input = ps2::counts();
     require(
-        input[0] == 2 && input[1] == 2 && input[2] == 16 && input[3] == e.pointers + 19,
+        input[0] == 2
+            && input[1] == 2
+            && input[2] == e.samples
+            && input[3] == e.pointers + e.samples + 3,
         b"INPUT_KERNEL_COUNTERS",
     );
     require(s.timer_interrupts >= 2, b"REAL_PREEMPTION");

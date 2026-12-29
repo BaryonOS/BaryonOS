@@ -28,11 +28,11 @@ def serial():
         if generation == 1:
             lines += ["DISPINPUT:REUSE:PASS"]
     values = dict(BLITS=2, PIXELS=512, DISPLAY_DENIED=22, CAP_DENIED=46, POINTER_DENIED=72,
-                  OUTPUT_UNCHANGED=101, RESETS=2, READY=2, SAMPLES=16, RESET_PENDING=8,
+                  OUTPUT_UNCHANGED=101, RESETS=2, READY=2, SAMPLES=22, RESET_PENDING=8,
                   RESET_DISCARDED=0, CLOSED=4, OLD_DENIED=2, EXITS=6, SLOT_REUSES=3,
                   DISPLAY_EPOCH=2, INPUT_EPOCH=2, INPUT_TICKET=2, TIMER_IRQS=41,
                   LIVE_PROCESSES=0, FRAMES_RECOVERED=1, FRAME_BEGINS=12, FRAME_STAGES=10,
-                  FRAME_PRESENTS=4, FRAME_ABORTS=2, FRAME_DENIED=10, FRAME_OLD_DENIED=1, FRAME_PHASES=8, FRAME_CLOSES=2)
+                  FRAME_PRESENTS=4, FRAME_ABORTS=2, FRAME_DENIED=10, FRAME_OLD_DENIED=1, FRAME_PHASES=10, FRAME_CLOSES=2)
     lines += [f"DISPINPUT:{name}:{values[name]:020d}" for name in d.FIELDS] + list(d.END)
     return "\n".join(lines) + "\n"
 
@@ -59,7 +59,7 @@ def batch_frames(generation):
             at = ((64 + y) * width + 64 + x) * 3
             changed[at:at + 3] = bytes((0x11 + x, 0x88 + y, 0xcc))
     visible = f"P6\n{width} {height}\n255\n".encode() + changed
-    return [final, final, visible, final]
+    return [final, final, final, visible, final]
 
 
 def user_elf(index):
@@ -85,7 +85,7 @@ class ProbeTests(unittest.TestCase):
         requests = d.qmp_requests(Path("/tmp/display-run"))
         filenames = [request["arguments"]["filename"] for request in requests if request["execute"] == "screendump"]
         self.assertEqual(filenames, [name for generation in (1, 2) for name in (
-            f"generation-{generation}-staged.ppm", f"generation-{generation}-aborted.ppm",
+            f"generation-{generation}-begun.ppm", f"generation-{generation}-staged.ppm", f"generation-{generation}-aborted.ppm",
             f"generation-{generation}-presented.ppm", f"generation-{generation}.ppm")])
 
     def test_actual_rust_peer_release_never_touches_retired_mappings(self):
@@ -188,20 +188,20 @@ fn main() {
               f"block_sha256={hashlib.sha256(block.encode()).hexdigest()} "
               f"{fixed.stdout.strip()} fixed_exit={fixed.returncode} unguarded_exit={unguarded.returncode}")
 
-    def test_batch_ack_uses_only_original_key_and_mouse_events(self):
+    def test_batch_ack_uses_real_keys_movement_and_button_packets(self):
         requests = d.qmp_requests(Path("/private/run"))
         events = [request["arguments"]["events"] for request in requests
                   if request["execute"] == "input-send-event"]
-        self.assertEqual(len(events), 8)
-        for offset in (0, 4):
+        self.assertEqual(len(events), 10)
+        for offset in (0, 5):
             self.assertEqual(events[offset:offset + 2], [
                 [{"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "a"}}}],
                 [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "a"}}}]])
             self.assertEqual(events[offset + 2], [
                 {"type": "rel", "data": {"axis": "x", "value": 7}},
-                {"type": "rel", "data": {"axis": "y", "value": -3}},
-                {"type": "btn", "data": {"down": True, "button": "left"}}])
-            self.assertEqual(events[offset + 3], [{"type": "btn", "data": {"down": False, "button": "left"}}])
+                {"type": "rel", "data": {"axis": "y", "value": -3}}])
+            self.assertEqual(events[offset + 3], [{"type": "btn", "data": {"down": True, "button": "left"}}])
+            self.assertEqual(events[offset + 4], [{"type": "btn", "data": {"down": False, "button": "left"}}])
 
     def checkout(self, root):
         stack = ExitStack()
@@ -273,8 +273,8 @@ fn main() {
 
     def test_complete_transcript_and_live_raw_sequences(self):
         result = d.validate_sequence("UEFI banner\n" + serial())
-        self.assertEqual(result["counters"]["SAMPLES"], 16)
-        self.assertEqual(result["raw_samples"][1][-1], {"sequence": 8, "status": 0x21, "byte": 0})
+        self.assertEqual(result["counters"]["SAMPLES"], 22)
+        self.assertEqual(result["raw_samples"][1][-1], {"sequence": 11, "status": 0x21, "byte": 0})
 
     def test_forged_missing_duplicate_extra_or_replayed_markers_fail(self):
         text = serial()
@@ -352,22 +352,33 @@ fn main() {
             batch = batch_frames(generation)
             self.assertTrue(d.validate_batch_frames(*batch)["present_exact"])
             # Premature stores, failed abort and missing restoration must all fail.
-            for phase in (0, 1, 3):
+            for phase in (0, 1, 2, 4):
                 changed = list(batch)
-                changed[phase] = batch[2]
+                changed[phase] = batch[3]
                 with self.subTest(generation=generation, phase=phase), self.assertRaises(ValueError):
                     d.validate_batch_frames(*changed)
             # Replayed/no-op present, partial tile and unrelated framebuffer damage.
             for at in (0, (64 * 800 + 64) * 3, (71 * 800 + 95) * 3):
-                width, height, pixels = d.ppm(batch[2])
+                width, height, pixels = d.ppm(batch[3])
                 damaged = bytearray(pixels)
                 damaged[at:at + 3] = b"\x01\x02\x03"
                 changed = list(batch)
-                changed[2] = f"P6\n{width} {height}\n255\n".encode() + damaged
+                changed[3] = f"P6\n{width} {height}\n255\n".encode() + damaged
                 with self.subTest(generation=generation, at=at), self.assertRaises(ValueError):
                     d.validate_batch_frames(*changed)
             with self.assertRaises(ValueError):
-                d.validate_batch_frames(batch[0], batch[1], batch[0], batch[3])
+                d.validate_batch_frames(batch[0], batch[1], batch[2], batch[0], batch[4])
+
+    def test_stage_time_damage_cannot_hide_in_every_later_capture(self):
+        baseline, staged, aborted, presented, restored = batch_frames(1)
+        corrupted = []
+        for raw in (staged, aborted, presented, restored):
+            width, height, pixels = d.ppm(raw)
+            pixels = bytearray(pixels)
+            pixels[:3] = b"\x01\x02\x03"
+            corrupted.append(f"P6\n{width} {height}\n255\n".encode() + pixels)
+        with self.assertRaises(ValueError):
+            d.validate_batch_frames(baseline, *corrupted)
 
     def test_build_requires_current_profile_paired_loader_three_exact_embedded_elfs_and_two_esp_files(self):
         with tempfile.TemporaryDirectory() as temp:
