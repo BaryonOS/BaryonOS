@@ -35,6 +35,8 @@ class VirtioReadPairAdmission(unittest.TestCase):
         reserve = function(frames, "allocate_kernel_pair")
         program = r'''
 use virtio_core::{DmaPool, Error, Operation, Completion, whole_sectors};
+thread_local! { static TOUCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+fn touched() { TOUCHES.with(|n| n.set(n.get()+1)); }
 const PAGE: u64 = 4096;
 const FRAME_COUNT: usize = 32;
 #[derive(Clone, Copy, PartialEq, Debug)] enum Owner { Free, Kernel }
@@ -69,26 +71,26 @@ struct Device { paired:bool, writable:bool, calls:Vec<&'static str>, error:Optio
 impl Device {
     fn new(paired:bool,writable:bool)->Self { Self { paired,writable,calls:vec![],error:None } }
     unsafe fn initialize_profile(_:Discovery,_:[u64;6],_:DmaPool,w:bool,no_flush:bool)->Result<Self,Error> {
-        assert!(!no_flush); Ok(Self::new(false,w))
+        touched(); assert!(!no_flush); Ok(Self::new(false,w))
     }
     unsafe fn initialize_profile_read_pair(_:Discovery,_:[u64;6],_:DmaPool,_:ReadPairPages,w:bool,no_flush:bool)->Result<Self,Error> {
-        assert!(!no_flush); Ok(Self::new(true,w))
+        touched(); assert!(!no_flush); Ok(Self::new(true,w))
     }
     fn prepare_read_pair(&mut self,_:u64)->Result<(),Error> {
-        self.calls.push("pair"); if !self.paired { return Err(Error::Unsupported); }
+        touched(); self.calls.push("pair"); if !self.paired { return Err(Error::Unsupported); }
         self.error.map_or(Ok(()),Err)
     }
     fn prepare_operation(&mut self,op:Operation,_:Option<&[u8]>,_:bool)->Result<(),Error> {
-        self.calls.push("ordinary");
+        touched(); self.calls.push("ordinary");
         if op.is_mutating() && !self.writable { return Err(Error::Unsupported); }
         self.error.map_or(Ok(()),Err)
     }
     fn poll_read_pair_into(&mut self,_:u8,data:&mut[u8])->Result<Option<Completion>,Error> {
-        self.calls.push("pair-poll"); if data.len()<8192 { return Err(Error::Range); }
+        touched(); self.calls.push("pair-poll"); if data.len()<8192 { return Err(Error::Range); }
         self.error.map_or(Ok(Some(Completion::Success)),Err)
     }
     fn poll_into(&mut self,_:u8,_:&mut[u8])->Result<Option<Completion>,Error> {
-        self.calls.push("ordinary-poll"); self.error.map_or(Ok(Some(Completion::Success)),Err)
+        touched(); self.calls.push("ordinary-poll"); self.error.map_or(Ok(Some(Completion::Success)),Err)
     }
 }
 struct Lane { read_tail:Option<u64>, device:Option<Device>, nvme:bool }
@@ -147,6 +149,19 @@ fn read(length:u64)->Operation { Operation::Read { sector:4,offset:0,length } }
     assert_eq!(poll_device(&mut d,read(8192),0,&mut data[..4096]),Err(Error::Range));
     d.error=Some(Error::Protocol);
     assert_eq!(poll_device(&mut d,read(8192),7,&mut data),Err(Error::Protocol));
+}
+#[test] fn configured_pair_shape_outlives_device_without_advertising_readiness() {
+    let lane=Lane {read_tail:Some(PAGE*6),device:None,nvme:false};
+    let before=TOUCHES.with(|n|n.get());
+    // Pending/failed initialization does not turn a real offline/reset refusal
+    // into an unsupported-size error for a client holding the earlier hint.
+    assert!(lane.read_pair());
+    assert!(!lane.virtio_read_pair());
+    assert_eq!(read_range([0,4,0,8192,0,0],lane.read_pair()),Ok(()));
+    assert_eq!(TOUCHES.with(|n|n.get()),before);
+    let unconfigured=Lane {read_tail:None,device:None,nvme:false};
+    assert!(!unconfigured.read_pair());
+    assert_eq!(read_range([0,4,0,8192,0,0],unconfigured.read_pair()),Err(-11));
 }
 #[test] fn initialization_and_reinitialization_keep_mode_and_read_only_selection() {
     let mut frames=Frames::new(); let mut paging=Paging::default();

@@ -179,7 +179,9 @@ impl Lane {
         self.read_tail.is_some() && self.device.is_some()
     }
     fn read_pair(&self) -> bool {
-        self.nvme_read() || self.virtio_read_pair()
+        // Shape survives reset/failure; submit still checks operational state.
+        // Do not turn a configured client's real offline error into a size error.
+        self.nvme_read() || self.read_tail.is_some()
     }
     fn capacity(&self) -> Option<u64> {
         #[cfg(feature = "native-window-session-net")]
