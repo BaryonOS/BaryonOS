@@ -803,6 +803,42 @@ fn choose_search_action(
 }
 
 #[test]
+fn search_keypad_enter_activates_once_and_keeps_the_release() {
+    use nieuw_os_window_session::shell::Command;
+    use PhysicalKey::*;
+    let (w, h, s) = SIZES[0];
+    let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+    let shell = &mut scene.shell;
+    for key in [F3, W, I, N, D, O, W, S] {
+        shell.key(press(key), w, h, s);
+    }
+    let mut enter = press(KeypadEnter);
+    enter.modifiers.left_alt = true;
+    assert_eq!(shell.key(enter, w, h, s).command, Command::None);
+    enter.action = KeyAction::Release;
+    shell.key(enter, w, h, s);
+    assert_eq!(shell.page(), Page::Search);
+    assert_eq!(
+        shell.key(press(KeypadEnter), w, h, s).command,
+        Command::Windows
+    );
+    for action in [KeyAction::Repeat, KeyAction::Release] {
+        let effect = shell.key(
+            KeyboardEvent {
+                action,
+                ..press(KeypadEnter)
+            },
+            w,
+            h,
+            s,
+        );
+        assert!(effect.consumed);
+        assert_eq!(effect.command, Command::None);
+    }
+    assert_eq!(shell.page(), Page::Desktop);
+}
+
+#[test]
 fn search_opens_the_window_overview_without_switching_or_crossing_a_cover() {
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::shell::Command;

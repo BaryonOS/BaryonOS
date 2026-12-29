@@ -4157,6 +4157,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let field = self.field_action(self.focus);
         if key.key == PhysicalKey::Enter
+            || self.page == Page::Search && key.key == PhysicalKey::KeypadEnter
             // Space types into a focused text field but activates other controls.
             || key.key == PhysicalKey::Space && field.is_none()
         {
