@@ -8,7 +8,8 @@ publication. Duplicate detection is linear in retained pages using 8 KiB of
 private static scratch. The component passed 13 actual-source host tests,
 17 fixture host tests and the existing native display/input probe (raw 33,
 two lifetimes). This does not establish compositor latency or acceptance of
-#1256. Supplemental mutation probes were deferred by SSD admission. See the
+#1256. All three supplemental mutation probes fail as expected after initial
+SSD deferral and later admission at the same estimate. See the
 [proposed contract](decisions/ADR-DISPLAY-DIRTY-BATCH-20261229.md).
 
 ## Release assignment — 20 December 2026
