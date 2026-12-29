@@ -843,6 +843,11 @@ impl Scene {
         }
     }
 
+    pub(super) fn show_resize_grip(&self, index: usize) -> bool {
+        // Keep the old frame until the replacement picture is committed.
+        resizable(index) && !self.retired[index] && self.sizes.place[index].is_none()
+    }
+
     /// The edges of the topmost window under this point.
     pub(super) fn edge_at(&self, x: u32, y: u32) -> Option<(usize, (i32, i32))> {
         let grip = (GRIP * self.scale) as i32;

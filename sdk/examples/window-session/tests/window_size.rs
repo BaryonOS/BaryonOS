@@ -1582,3 +1582,32 @@ fn maximized_calculator_reopens_after_close_or_crash_with_five_apps() {
         desk.repaint();
     }
 }
+
+#[test]
+fn free_resize_corner_marks_only_the_frame_of_resizable_windows() {
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut desk = Desk::with_epochs(width, height, scale, &[17, 29, 41]);
+        for index in [2, 0, 1] {
+            desk.scene.select(index).unwrap();
+            desk.damage.mark(Rect::new(0, 0, width, height));
+            desk.repaint();
+            let frame = desk.scene.frame(index);
+            let pixel = |dx: u32, dy: u32| {
+                let x = frame.x as u32 + frame.width - dx * scale;
+                let y = frame.y as u32 + frame.height - dy * scale;
+                desk.screen[(y * width + x) as usize]
+            };
+            assert_eq!(pixel(15, 7), OLD);
+            let background = pixel(18, 2);
+            for offset in [12, 16] {
+                for step in 0..4 {
+                    assert_eq!(
+                        pixel(offset - step, 2 + step) != background,
+                        index != 2,
+                        "{scale}x slot {index} offset {offset} step {step}"
+                    );
+                }
+            }
+        }
+    }
+}
