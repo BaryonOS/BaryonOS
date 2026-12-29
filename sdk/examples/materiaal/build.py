@@ -2,7 +2,6 @@
 """Build only the isolated Materiaal executable; never boots or grants caps."""
 from __future__ import annotations
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys

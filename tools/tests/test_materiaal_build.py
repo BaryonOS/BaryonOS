@@ -1,5 +1,6 @@
 """Only the three compatible app builds may share a private Cargo target."""
 import importlib.util
+import os
 import sys
 import tempfile
 import tomllib
@@ -103,7 +104,7 @@ class FilesBuild(unittest.TestCase):
             return 0
 
         with tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp, \
-                patch.dict(self.files.os.environ, NOS_BUILD_DIR=tmp), \
+                patch.dict(os.environ, NOS_BUILD_DIR=tmp), \
                 patch.object(self.files, "build", side_effect=build), \
                 patch.object(builder, "sources") as sources:
             sources.return_value = {Path("sdk/examples/materiaal/Cargo.toml")}
@@ -143,7 +144,7 @@ class DocumentAppBuild(unittest.TestCase):
             manifest = example / "Cargo.toml"
             native = tomllib.loads(manifest.read_text())
             with (self.subTest(app=app), tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp,
-                  patch.dict(builder.os.environ, NOS_BUILD_DIR=tmp),
+                  patch.dict(os.environ, NOS_BUILD_DIR=tmp),
                   patch.object(builder.subprocess, "check_output", return_value=local_metadata(manifest)),
                   builder.native_workspace(example, {}, features) as root):
                 workspace = tomllib.loads((root / "Cargo.toml").read_text())
@@ -159,7 +160,6 @@ class DocumentAppBuild(unittest.TestCase):
 
 
     def test_document_workspace_changes_with_content_even_at_equal_timestamp(self):
-        import os
         with tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp:
             root = Path(tmp)
             data = root / "ui/graphics/assets/pixels.bin"
@@ -173,7 +173,7 @@ class DocumentAppBuild(unittest.TestCase):
                 example.mkdir(parents=True, exist_ok=True)
                 for file in ("Cargo.toml", "Cargo.lock"):
                     (example / file).write_bytes((sample / file).read_bytes())
-            with patch.object(builder, "ROOT", root), patch.dict(builder.os.environ, NOS_BUILD_DIR=str(root / "build")):
+            with patch.object(builder, "ROOT", root), patch.dict(os.environ, NOS_BUILD_DIR=str(root / "build")):
                 for name in ("image-viewer", "table-editor", "image-viewer"):
                     if len(paths) == 2:
                         data.write_bytes(b"other")
