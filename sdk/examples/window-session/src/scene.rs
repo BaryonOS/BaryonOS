@@ -1650,7 +1650,6 @@ impl Scene {
         if self.keyboard_size_is_active() {
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
                 self.palette_keys[index] = true;
-                let step = (if key.modifiers.shift() { 1 } else { 16 }) * self.scale as i32;
                 match key.key {
                     PhysicalKey::Escape => self.finish_sizing(true),
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
@@ -1658,7 +1657,7 @@ impl Scene {
                     {
                         self.finish_sizing(false)
                     }
-                    arrow => self.size_key(arrow, step),
+                    key_code => self.size_key(key_code, key.modifiers.shift()),
                 }
             }
             if !self.keyboard_size_is_active() {
@@ -3655,10 +3654,15 @@ impl Scene {
                     UI.move_hint_short
                 }
             } else if self.keyboard_size_is_active() {
-                if font.measure(UI.size_hint).saturating_add(8 * s) <= bounds.width {
-                    UI.size_hint
+                let (full, short) = if self.sizing_divider() {
+                    (UI.divider_hint, UI.divider_hint_short)
                 } else {
-                    UI.size_hint_short
+                    (UI.size_hint, UI.size_hint_short)
+                };
+                if font.measure(full).saturating_add(8 * s) <= bounds.width {
+                    full
+                } else {
+                    short
                 }
             } else {
                 look = self.appearing_look();

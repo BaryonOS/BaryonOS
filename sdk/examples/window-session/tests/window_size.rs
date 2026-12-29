@@ -366,7 +366,14 @@ fn alt_f8_sizes_with_the_arrows_and_escape_keeps_the_old_size() {
     for keep in [false, true] {
         desk.key(F8, alt);
         assert!(desk.scene.keyboard_size_is_active());
-        for key in [Right, Right, Down, Left] {
+        for key in [
+            Right,
+            Right,
+            Down,
+            Left,
+            PhysicalKey::Home,
+            PhysicalKey::End,
+        ] {
             desk.key(key, none);
             desk.repaint();
         }
@@ -942,6 +949,65 @@ fn alt_f8_moves_the_line_from_both_sides_and_escape_leaves_it() {
         None,
         "no second window"
     );
+}
+
+#[test]
+fn alt_f8_divider_steps_and_limits_work_from_either_window() {
+    use PhysicalKey::{End, Enter, Escape, Home, Left, Right, F8};
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    let mut desk = Desk::new(1280, 720, 1);
+    for above in [false, true] {
+        beside(&mut desk);
+        settle(&mut desk);
+        let line = |desk: &Desk| {
+            let frame = desk.scene.frame(1);
+            if above {
+                frame.y
+            } else {
+                frame.x
+            }
+        };
+        let middle = line(&desk);
+        let (limit, step) = if above {
+            let top = desk.scene.frame(0);
+            let extent = desk.scene.dock().y - top.y;
+            (
+                desk.scene.windows[0].body.height as i32 - 240,
+                (extent + 10) / 20,
+            )
+        } else {
+            (256, 64)
+        };
+        for focus in [0, 1] {
+            desk.scene.select(focus).unwrap();
+            for (key, end, expected) in [
+                (Home, Enter, middle - limit),
+                (End, Escape, middle - limit),
+                (Right, Enter, middle - limit + step),
+                (End, Enter, middle + limit),
+            ] {
+                desk.key(F8, alt);
+                desk.key(key, none);
+                desk.key(end, none);
+                settle(&mut desk);
+                assert_eq!(line(&desk), expected);
+                fill_the_desktop(&desk, 0, 1, above);
+            }
+            desk.key(F8, alt);
+            desk.key(Left, shift);
+            desk.key(Enter, none);
+            settle(&mut desk);
+            assert_eq!(line(&desk), middle + limit - 1);
+        }
+    }
 }
 
 #[test]

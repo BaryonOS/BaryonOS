@@ -983,17 +983,49 @@ impl Scene {
             }
         }
     }
-    pub(super) fn size_key(&mut self, key: PhysicalKey, step: i32) {
+    pub(super) fn sizing_divider(&self) -> bool {
+        self.sizes.sizing.is_some_and(|s| s.shared)
+    }
+
+    pub(super) fn size_key(&mut self, key: PhysicalKey, fine: bool) {
+        use PhysicalKey::{Down, End, Home, Left, Right, Up};
         let Some(sizing) = self.sizes.sizing else {
             return;
         };
+        let direction = match key {
+            Home | End if sizing.shared => {
+                // Stretch clamps the preview to the same limits as dragging.
+                let sign = if key == Home { -1 } else { 1 };
+                return self.stretch(sign * self.width as i32, sign * self.height as i32);
+            }
+            Left | Up => -1,
+            Right | Down => 1,
+            _ => return,
+        };
+        let horizontal = if sizing.shared && (sizing.edge.0 == 0 || sizing.edge.1 == 0) {
+            // Either pair of arrows operates a single separator.
+            sizing.edge.0 != 0
+        } else {
+            matches!(key, Left | Right)
+        };
+        let step = if fine {
+            self.scale
+        } else if sizing.shared {
+            let span = if horizontal {
+                self.width
+            } else {
+                self.work_body().height + (TITLE_HEIGHT + FRAME_BOTTOM) * self.scale
+            };
+            (span + 10) / 20
+        } else {
+            16 * self.scale
+        };
+        let by = direction * step as i32;
         let (dx, dy) = sizing.moved();
-        match key {
-            PhysicalKey::Left => self.stretch(dx - step, dy),
-            PhysicalKey::Right => self.stretch(dx + step, dy),
-            PhysicalKey::Up => self.stretch(dx, dy - step),
-            PhysicalKey::Down => self.stretch(dx, dy + step),
-            _ => {}
+        if horizontal {
+            self.stretch(dx + by, dy);
+        } else {
+            self.stretch(dx, dy + by);
         }
     }
     pub(super) fn finish_sizing(&mut self, cancel: bool) {
