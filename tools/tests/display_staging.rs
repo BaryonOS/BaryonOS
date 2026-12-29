@@ -30,6 +30,7 @@ thread_local! {
     static SCREEN: RefCell<BTreeMap<(u32,u32),u32>> = RefCell::new(BTreeMap::new());
     static OUTPUT_BAD_ROW: Cell<Option<u32>> = const { Cell::new(None) };
     static WRITE_BAD_ROW: Cell<Option<u32>> = const { Cell::new(None) };
+    static OWNER_READS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static CHECK_TOKEN: Cell<*const u64> = const { Cell::new(std::ptr::null()) };
 }
 impl<const N: usize> Frames<N> {
@@ -62,6 +63,7 @@ impl<const N: usize> Frames<N> {
         Ok(pa)
     }
     pub fn owner(&self, pa: u64) -> Result<Owner, Error> {
+        OWNER_READS.with_borrow_mut(|reads| reads.push(pa));
         self.owners.get(&pa).copied().ok_or(Error)
     }
     pub fn alias(&self, pa: u64) -> Result<Alias, Error> {
@@ -277,6 +279,97 @@ mod staging {
             assert_eq!(b.present(&mut f, token), Err(-14));
             SCREEN.with_borrow(|s| assert!(s.is_empty()));
             scrubbed(&f);
+        }
+        #[test]
+        fn stage_checks_only_its_destination_but_present_checks_every_page() {
+            for aliased in [false, true] {
+                for target_changed_page in [false, true] {
+                    let mut f = Frames::new(2);
+                    let mut b = Batch::new();
+                    let g = geometry(160, 8);
+                    let token = b.begin(&mut f, g).unwrap();
+                    for x in [0, 128] {
+                        let t = tile(g, token, x, 0);
+                        b.stage(&mut f, t, &pixels(t, 1)).unwrap();
+                    }
+                    let changed = b.pages[0];
+                    let other = b.pages[1];
+                    let before = MEMORY.with_borrow(|m| m[&changed].clone());
+                    if aliased {
+                        f.aliases.insert(
+                            changed,
+                            Alias {
+                                total: 1,
+                                writable: 1,
+                                executable: 0,
+                            },
+                        );
+                    } else {
+                        f.owners.insert(changed, Owner::Other);
+                    }
+                    crate::OWNER_READS.with_borrow_mut(|reads| reads.clear());
+                    let t = tile(g, token, if target_changed_page { 0 } else { 128 }, 0);
+                    let staged = b.stage(&mut f, t, &pixels(t, 2));
+                    if target_changed_page {
+                        assert_eq!(staged, Err(-14));
+                    } else {
+                        assert!(staged.is_ok());
+                        crate::OWNER_READS.with_borrow(|reads| {
+                            assert_eq!(&**reads, &[other, other]);
+                        });
+                        assert_eq!(b.present(&mut f, token), Err(-14));
+                    }
+                    SCREEN.with_borrow(|screen| assert!(screen.is_empty()));
+                    MEMORY.with_borrow(|m| assert_eq!(m[&changed], before));
+                    assert_eq!(b.pages[0], changed);
+                    assert!(b.quarantined);
+                    assert!(!b.active());
+                    assert_eq!(f.owners.len(), 1);
+                    assert_eq!(b.begin(&mut f, g), Err(-14));
+                    assert_eq!(f.owners.len(), 1);
+                }
+            }
+        }
+        #[test]
+        fn reused_page_is_rejected_before_publication_and_not_freed_twice() {
+            let mut f = Frames::new(3);
+            let mut b = Batch::new();
+            let g = geometry(288, 8);
+            let token = b.begin(&mut f, g).unwrap();
+            for x in [0, 128] {
+                let t = tile(g, token, x, 0);
+                b.stage(&mut f, t, &pixels(t, 1)).unwrap();
+            }
+            let reused = b.pages[0];
+            f.free(reused, Owner::Kernel, paging::zero_dynamic).unwrap();
+            let t = tile(g, token, 256, 0);
+            b.stage(&mut f, t, &pixels(t, 2)).unwrap();
+            assert_eq!(b.pages[2], reused);
+            assert_eq!(b.present(&mut f, token), Err(-14));
+            SCREEN.with_borrow(|screen| assert!(screen.is_empty()));
+            scrubbed(&f);
+            assert!(b.quarantined);
+            assert_eq!(b.pages[2], reused);
+            assert_eq!(b.begin(&mut f, g), Err(-14));
+        }
+        #[test]
+        fn duplicate_preflight_covers_full_pool_and_resets_its_scratch() {
+            let mut b = Batch::new();
+            b.page_limit = MAX_PAGES;
+            for (i, page) in b.pages.iter_mut().enumerate() {
+                *page = (i as u64 + 1) * 4096;
+            }
+            b.pages[MAX_PAGES - 1] = (FRAME_COUNT as u64 - 1) * 4096;
+            assert_eq!(b.distinct_pages(), Ok(()));
+            assert_eq!(b.distinct_pages(), Ok(()));
+            b.pages[MAX_PAGES - 1] = b.pages[0];
+            assert_eq!(b.distinct_pages(), Err(-14));
+            b.pages[MAX_PAGES - 1] = (FRAME_COUNT as u64 - 1) * 4096;
+            assert_eq!(b.distinct_pages(), Ok(()));
+            for invalid in [4097, FRAME_COUNT as u64 * 4096, u64::MAX] {
+                b.pages[MAX_PAGES - 1] = invalid;
+                assert_eq!(b.distinct_pages(), Err(-14));
+            }
         }
         #[test]
         fn corrupted_ledger_and_alias_never_publish() {

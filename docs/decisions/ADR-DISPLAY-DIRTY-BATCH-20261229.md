@@ -17,6 +17,20 @@ ceil(ceil(width/32)*ceil(height/8)/4), at most 2025 pages. Every page also consu
 the global free-frame budget. No permanent reserve, user mapping, DMA alias,
 app-quota or frame-pool increase is introduced.
 
+Stage validates the fixed batch shape and the live owner/alias state of its
+single destination page before copying. It does not access other retained pages.
+Present revalidates the complete ledger and every live owner/alias before pixel
+and output preflight, then performs stores. A change to a non-destination page
+may therefore be detected at present or cleanup, always before that page is
+used for publication. No cached allocator identity is assumed; the existing
+Kernel-owner allocation-identity limitation remains unchanged.
+
+Duplicate-page preflight uses one private static bitmap over the fixed frame
+pool rather than repeated prefixes: at most 2025 page visits and 1024 cleared
+bitmap words for the current 65536-frame pool. The bitmap adds 8192 static bytes,
+without allocating an 8192-byte stack temporary or adding dynamic page rights.
+These structural bounds do not establish measured presentation latency.
+
 Abort invalidates first and never allocates; scrub/free precedes reuse. Cleanup
 uncertainty quarantines handles and cannot report success. Matching successful
 DISPLAY-close, owner rotation and process retirement clean retained work;

@@ -1,5 +1,16 @@
 # Current project status
 
+## Display staging validation — 29 December 2026
+
+The proposed DISPLAY batch path now checks only the destination during each
+stage and retains full live-ledger, duplicate, pixel and output checks before
+publication. Duplicate detection is linear in retained pages using 8 KiB of
+private static scratch. The component passed 13 actual-source host tests,
+17 fixture host tests and the existing native display/input probe (raw 33,
+two lifetimes). This does not establish compositor latency or acceptance of
+#1256. Supplemental mutation probes were deferred by SSD admission. See the
+[proposed contract](decisions/ADR-DISPLAY-DIRTY-BATCH-20261229.md).
+
 ## Release assignment — 20 December 2026
 
 The [product tasks](implementation/PRODUCT-TASKS.md) map 220 related cases

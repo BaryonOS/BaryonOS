@@ -14,6 +14,7 @@ pub(super) struct Batch {
     held: usize,
     pages: [u64; MAX_PAGES],
     staged: [u64; WORDS],
+    seen: [u64; FRAME_COUNT.div_ceil(64)],
     quarantined: bool,
 }
 impl Batch {
@@ -26,6 +27,7 @@ impl Batch {
             held: 0,
             pages: [0; MAX_PAGES],
             staged: [0; WORDS],
+            seen: [0; FRAME_COUNT.div_ceil(64)],
             quarantined: false,
         }
     }
@@ -88,7 +90,7 @@ impl Batch {
                 .alias(page)
                 .is_ok_and(|a| a.total == 0 && a.writable == 0 && a.executable == 0)
     }
-    fn ledger(&self, frames: &Frames<FRAME_COUNT>) -> Result<wire::Geometry, i64> {
+    fn shape(&self) -> Result<wire::Geometry, i64> {
         if !self.active() {
             return Err(-5);
         }
@@ -101,6 +103,10 @@ impl Batch {
         {
             return Err(-14);
         }
+        Ok(g)
+    }
+    fn ledger(&self, frames: &Frames<FRAME_COUNT>) -> Result<wire::Geometry, i64> {
+        let g = self.shape()?;
         let mut count = 0;
         for (i, page) in self.pages.iter().copied().enumerate() {
             if page == 0 {
@@ -134,7 +140,8 @@ impl Batch {
         tile: wire::FrameTile,
         payload: &[u8],
     ) -> Result<u64, i64> {
-        let g = self.ledger(frames)?;
+        // Only the destination is accessed here; present revalidates the entire batch.
+        let g = self.shape()?;
         if tile.epoch != g.epoch || tile.token != self.token {
             return Err(-5);
         }
@@ -233,14 +240,31 @@ impl Batch {
             Err(e) => self.fail(frames, e),
         }
     }
+    fn distinct_pages(&mut self) -> Result<(), i64> {
+        // Static scratch avoids a page-sized kernel stack allocation and quadratic prefixes.
+        self.seen.fill(0);
+        for page in self.pages[..self.page_limit].iter().copied() {
+            if page == 0 {
+                continue;
+            }
+            let frame = page / 4096;
+            if !page.is_multiple_of(4096) || frame >= FRAME_COUNT as u64 {
+                return Err(-14);
+            }
+            let frame = frame as usize;
+            let bit = 1u64 << (frame % 64);
+            let word = &mut self.seen[frame / 64];
+            if *word & bit != 0 {
+                return Err(-14);
+            }
+            *word |= bit;
+        }
+        Ok(())
+    }
     fn present_inner(&mut self, frames: &Frames<FRAME_COUNT>) -> Result<(u64, u64), i64> {
         let g = self.ledger(frames)?;
         let tiles = g.width.div_ceil(32) as usize * g.height.div_ceil(8) as usize;
-        for (i, page) in self.pages[..self.page_limit].iter().copied().enumerate() {
-            if page != 0 && self.pages[..i].contains(&page) {
-                return Err(-14);
-            }
-        }
+        self.distinct_pages()?;
         let mut counts = (0, 0);
         let mut bytes = [0; TILE_BYTES];
         for at in 0..WORDS * 64 {
