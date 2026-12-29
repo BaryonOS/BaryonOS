@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 59
+revision = 60
 
 [policy]
 mode = "select"
@@ -1556,8 +1556,8 @@ evidence = []
 id = "native-network-service"
 class = "rwa"
 activation = "automatic"
-needs = ["net-broker-quality"]
-condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 20
 input_sets = ["native"]
 evidence = ["native-network-service-evidence"]
@@ -1566,8 +1566,8 @@ evidence = ["native-network-service-evidence"]
 id = "native-network-extensions"
 class = "rwa"
 activation = "automatic"
-needs = ["net-broker-quality"]
-condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 20
 input_sets = ["native"]
 evidence = ["native-network-extensions-evidence"]
