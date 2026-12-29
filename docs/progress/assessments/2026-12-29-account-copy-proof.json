@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "66084fa3ed49781165c6eca19e864f19d62e6986",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-copy-proof",
+  "task": "Check the account installation copy manifest before boot and software inventory.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host checks both store headers, padded firmware and inboxes against the copy manifest and release version. Two retained test media matched. Signature verification remains a separate loader requirement."
+}
