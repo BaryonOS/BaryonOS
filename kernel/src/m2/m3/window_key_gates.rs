@@ -862,8 +862,8 @@ fn save(s: &mut State, t: &mut Test) {
 
 /// Gate 1, from the state that every LOCK leaves.
 fn locked(s: &mut State, t: &mut Test) {
-    t.locked_wait = b"ERASURE";
     if !system::erased() {
+        t.locked_wait = b"ERASURE";
         return;
     }
     if t.run == NO_FILES && !dead(s, MATERIAL) {
@@ -892,12 +892,16 @@ fn locked(s: &mut State, t: &mut Test) {
             let (code, ticket) = keyring::syscall(s, AUTH_SLOT, 0x60, [handle, 32, 0, 0, 0, 0]);
             require(code == 0 && system::erased(), b"GATES_AUTH_RANDOM");
             t.entropy.1 = ticket;
+            t.locked_wait = b"ENTROPY_REQUESTED";
             return;
         }
         if ticket != u64::MAX {
             let answer = [handle, ticket, DATA + AUTH_BYTES, 32, 0, 0];
             match keyring::syscall(s, AUTH_SLOT, 0x61, answer) {
-                (-8, _) => return,
+                (-8, _) => {
+                    t.locked_wait = b"ENTROPY_PENDING";
+                    return;
+                }
                 result => require(result == (0, 32), b"GATES_AUTH_RANDOM"),
             }
             t.entropy.1 = u64::MAX;
@@ -958,6 +962,7 @@ fn locked(s: &mut State, t: &mut Test) {
             );
             services::reset_key_fixture();
             t.limited = true;
+            t.locked_wait = b"KEY_RESET";
             return;
         }
         _ => fail(b"GATES_START"),
