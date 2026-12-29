@@ -967,6 +967,14 @@ base selects:
   observed on a live run yet. If GitHub fills them differently, no run counts
   and the group fails closed at the deadline, so the first queue trial must
   capture one real run payload.
+- Code Quality can publish the same analysis names as CodeQL Advanced under
+  the same GitHub Actions app. Keep the workflow path and attempt binding.
+  To stage distinct names, the trusted base accepts either `Analyze (language)`
+  or `CodeQL Advanced (language)` for the four existing `codeql.yml#analyze`
+  variants. Both names together, missing jobs and skipped jobs fail. Remove
+  this transition when the workflow and both catalogues switch names. Verify
+  both event types before requiring new contexts. Code scanning protection
+  continues to apply independently.
 - While either core check remains pending, an enforcing plan uses completed
   checks with blocking conclusions from the existing poll to trigger the same
   full report once per new signal. Only a confirmed failure in that report
@@ -975,9 +983,10 @@ base selects:
 - While core checks are pending, each poll also checks the exact queue ref and
   the pull request's current queue commit in one read. A missing ref together
   with a different built commit for that same open PR to main counts as one
-  observation of retirement. The two consecutive observations required below
-  still apply. Incomplete evidence resets the count. Only the obsolete hold
-  itself ends early. The check never cancels another run or admits a group.
+  observation of retirement. Both consecutive observations must identify the
+  same replacement. A change of phase or incomplete evidence resets the count.
+  Only the obsolete hold itself ends early. The check never cancels another
+  run or admits a group.
 - After `host-quality` and `qemu-smoke` have completed, every poll first reads
   the queue: two consecutive well-formed reads, one poll apart, that lack the
   queue commit (the entry was removed or rebuilt) end the wait with a failure,

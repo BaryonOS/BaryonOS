@@ -329,6 +329,10 @@ def queue_nodes(token, repo, number, *, review=False):
 class LeftQueue(ValueError):
     """This group's commit is no longer in the merge queue, so the group can never merge."""
 
+    def __init__(self, message, *, replacement=""):
+        super().__init__(message)
+        self.replacement = replacement  # Empty for absence from the full queue listing.
+
 
 class GateFailed(Exception):
     """A gate of the queue commit has already failed; report is the full gate report that shows it."""
@@ -485,7 +489,8 @@ def check_replacement(token, repo, sha, number, queue_branch):
             and pull["state"] == "OPEN" and pull["baseRefName"] == "main"):
         replacement = commit_oid(pull["mergeQueueEntry"] or {})
         if SHA.fullmatch(replacement or "") and replacement != sha:
-            raise LeftQueue(f"merge group commit {sha} is no longer in the merge queue (rebuilt)")
+            raise LeftQueue(f"merge group commit {sha} is no longer in the merge queue (rebuilt)",
+                            replacement=replacement)
 
 
 def still_running(token, repo, sha, number, plan, queue_branch, judged):
@@ -562,21 +567,22 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
     closed without a sleep.
     """
     deadline = time.monotonic() + budget
-    absent, judged = 0, set()
+    previous_absence, judged = None, set()
     ahead_left = AHEAD_FAST_POLLS
     while True:
         try:
             pending = still_running(token, repo, sha, number, plan, queue_branch, judged)
-            absent = 0
+            previous_absence = None
         except GateFailed as failed:
             return failed.report
-        except LeftQueue:
-            absent += 1
-            if absent >= 2:
+        except LeftQueue as left:
+            # A core job can restart. Never combine unlike observations.
+            if previous_absence == left.replacement:
                 raise
+            previous_absence = left.replacement
             pending = ["merge group commit not listed in the queue once; reading again"]
         except (KeyError, IndexError, ValueError, TypeError, AttributeError, OSError) as exc:
-            absent = 0
+            previous_absence = None
             pending = [f"queue or check-run read failed: {exc}"]
         if not pending:
             return None
@@ -747,6 +753,14 @@ def read_state(run):
 
 
 def job_matches(row, job):
+    # The trusted base judges the subsequent CodeQL rename. Both spellings
+    # together still fail the single-job check in gate_report.
+    language = row.get("variant")
+    if (row.get("workflow") == ".github/workflows/codeql.yml" and row.get("job") == "analyze"
+            and language in ("actions", "javascript-typescript", "python", "rust")
+            and row.get("check_name") == f"Analyze ({language})"
+            and job.get("name") == f"CodeQL Advanced ({language})"):
+        return True
     # Runtime matrix: the check name is a template (excluded rows carry no variant field).
     if row.get("variant") == "*" or EXPRESSION.search(row.get("check_name") or ""):
         pattern = "".join(".+" if EXPRESSION.fullmatch(part) else re.escape(part)

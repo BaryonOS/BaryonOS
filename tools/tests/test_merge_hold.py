@@ -925,6 +925,24 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(self.reviews, [])
                 self.assertFalse(any(c.endswith("/labels") for c in calls))
 
+    def test_retirement_requires_the_same_evidence_across_core_restarts(self):
+        def retired(oid):
+            return {"data": {"repository": {"ref": None, "pullRequest": {
+                "number": 8, "state": "OPEN", "baseRefName": "main",
+                "mergeQueueEntry": {"headCommit": {"oid": oid}}}}}}
+
+        running = runs("in_progress")
+        for checks, responses in (([DONE, running], [retired(E)]),
+                                  ([running, DONE], [retired(E)]),
+                                  ([running], [retired(E), retired("f" * 40)])):
+            with self.subTest(checks=checks):
+                code, out, calls = self.run_group([entry(1, 7, E, HEAD)], checks=checks,
+                                                  replacement=per_read(*responses))
+                self.assertEqual(code, 1, out)
+                self.assertIn("no longer in the merge queue", out)
+                self.assertEqual(calls.count("sleep"), 2)
+                self.assertEqual(self.reviews, [])
+
     def test_one_absent_read_does_not_eject(self):
         # A listing can lag: an absent read followed by one listing the group waits on.
         group = entry(2, 8, GROUP, OTHER)
@@ -2572,6 +2590,26 @@ class GateTests(TestCase):
                 passed, out, _ = self.decide(jobs=jobs)
                 self.assertFalse(passed)
                 self.assertIn(f"Failed: quality (viewer): {conclusion}", out)
+
+    def test_codeql_name_transition_stays_inside_one_verified_language_and_workflow(self):
+        path = ".github/workflows/codeql.yml"
+        for language in ("actions", "javascript-typescript", "python", "rust"):
+            old, new = f"Analyze ({language})", f"CodeQL Advanced ({language})"
+            gate = row(f"codeql#analyze/{language}", path, old, "core", language)
+            plan = plan_fixture(selected=[gate], excluded=[])
+            for actual, jobs, expected in (
+                (path, [job(11, 1, old)], True),
+                (path, [job(11, 1, new)], True),
+                (path, [job(11, 1, old), job(12, 1, new)], False),
+                (path, [job(11, 1, new, "failure")], False),
+                (path, [job(11, 1, new, "skipped")], False),
+                (path, [job(11, 1, "CodeQL Advanced (other)")], False),
+                ("dynamic/github-code-quality/codeql", [job(11, 1, old)], False),
+                ("dynamic/github-code-quality/codeql", [job(11, 1, new)], False),
+            ):
+                with self.subTest(language=language, actual=actual, jobs=jobs):
+                    passed, out, _ = self.decide(plan, runs_=[wf_run(1, actual)], jobs={1: jobs})
+                    self.assertEqual(passed, expected, out)
 
     def test_missing_or_duplicate_matrix_variant_blocks(self):
         for jobs_, fragment in (([], "missing from run 2"),
