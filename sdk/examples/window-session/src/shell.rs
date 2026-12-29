@@ -445,6 +445,8 @@ const KEEP_BLANK: u8 = 38;
 const APPLY_BLANK: u8 = 39;
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
+const SHOW_DESKTOP: u8 = 42;
+const RESTORE_WINDOWS: u8 = 43;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -3514,6 +3516,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            let (label, other, icon, action) = if self.desktop_restore.is_some() {
+                (
+                    ui.restore_windows,
+                    alternate.restore_windows,
+                    Icon::Maximize,
+                    RESTORE_WINDOWS,
+                )
+            } else {
+                (
+                    ui.show_desktop,
+                    alternate.show_desktop,
+                    Icon::Minimize,
+                    SHOW_DESKTOP,
+                )
+            };
+            if at < out.len()
+                && (matches(label)
+                    || matches(other)
+                    || matches(ui.desktop)
+                    || matches(alternate.desktop))
+                && (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
+            {
+                out[at] = Some((label, icon, action));
+                at += 1;
+            }
             // Search opens the matching page. Only Settings can apply a change.
             for (row, target) in out[at..]
                 .iter_mut()
@@ -3609,6 +3636,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Auth);
                     }
                 }
+            }
+            SHOW_DESKTOP | RESTORE_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                self.toggle_desktop();
             }
             REVIEW_BLANK if self.page == Page::Search => {
                 self.reviewing_blank = self.blank_offer();
@@ -4126,12 +4157,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 PhysicalKey::Backspace => self.edit_query(Key::Backspace),
                 PhysicalKey::Left => self.edit_query(Key::Left),
                 PhysicalKey::Right => self.edit_query(Key::Right),
-                PhysicalKey::Home => self.caret = 0,
-                PhysicalKey::End => self.caret = self.query_len,
+                PhysicalKey::Home => self.place_query_caret(0),
                 PhysicalKey::Delete if self.caret < self.query_len => {
                     self.caret = self.next_query_boundary();
                     self.edit_query(Key::Backspace);
                 }
+                PhysicalKey::End | PhysicalKey::Delete => self.place_query_caret(self.query_len),
                 _ => {
                     // Do not silently drop punctuation from a sentence before matching it.
                     if let Some(byte) = ui_core::us_character(key.key, key.modifiers.shift(), false)
@@ -4385,7 +4416,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         });
         if down {
             if let Some((_, field)) = control.filter(|(i, _)| self.is_search_field(*i)) {
-                self.caret = self.query_hit(field.bounds, x as i32, scale);
+                self.place_query_caret(self.query_hit(field.bounds, x as i32, scale));
             }
             self.pressed = action;
             if self.page == Page::Settings {
@@ -4655,6 +4686,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .chars()
                 .next()
                 .map_or(0, char::len_utf8)
+    }
+
+    // Returning to the field must not leave Enter armed on Apply.
+    fn place_query_caret(&mut self, at: usize) {
+        self.caret = at;
+        self.focus = 0;
+        self.reviewing_blank = None;
     }
 
     fn edit_query(&mut self, key: Key) {
