@@ -1,20 +1,45 @@
 """Build and snapshot the actual isolated desktop executables; never emulate UI."""
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
-from tempfile import TemporaryDirectory
 import sys
 import tomllib
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from common import ROOT, BUILD, TARGET, run_logged, sha256, sha256_bytes, source_hash
 from build_users import inspect_user
+from common import BUILD, ROOT, TARGET, run_logged, sha256, sha256_bytes, source_hash
 from run_fpu import private_path, publish, publish_json
 
-
 SDK_MEMBERS = {"keyring", "volume-docs"}
+
+
+def sdk_packages(packages: list, environment: dict):
+    """Follow only path dependencies, without resolving unrelated registry packages."""
+    known = {Path(p["manifest_path"]): p for p in packages}
+    members = set(known)
+    pending = members.copy()
+    seen = set()
+    while pending:
+        manifest = pending.pop()
+        if manifest in seen:
+            continue
+        seen.add(manifest)
+        if manifest not in known:
+            manifest.relative_to(ROOT)
+            private_path(manifest, regular=True)
+            command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--no-deps",
+                       "--format-version", "1", "--manifest-path", str(manifest)]
+            workspace = json.loads(subprocess.check_output(command, cwd=ROOT, env=environment))
+            known.update((Path(p["manifest_path"]), p) for p in workspace["packages"])
+        package = known[manifest]
+        yield package
+        # Cargo ignores dev-dependencies of non-members in the SDK build.
+        for dep in package["dependencies"]:
+            if "path" in dep and (manifest in members or dep["kind"] != "dev"):
+                pending.add(Path(dep["path"]) / "Cargo.toml")
 
 
 def sources(example: Path, environment: dict, features: str) -> set[Path]:
@@ -23,6 +48,7 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
                "--manifest-path", str(example / "Cargo.toml"), "--features", features,
                "--filter-platform", "x86_64-unknown-none"]
     if example.name in SDK_MEMBERS:
+        command.append("--no-deps")
         package = tomllib.loads((example / "Cargo.toml").read_text(encoding="utf-8"))["package"]["name"]
         command[command.index("--features") + 1] = ",".join(f"{package}/{f}" for f in features.split(","))
     clean = {k: v for k, v in environment.items() if k not in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS")}
@@ -39,7 +65,10 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
         inputs.add(Path("sdk/examples/calculator/src/bootstrap.rs"))
     if "test-picture" in features.split(","):
         inputs.add(Path("services/image-codec/fixtures/alpha.png"))
-    for package in metadata["packages"]:
+    packages = metadata["packages"]
+    if example.name in SDK_MEMBERS:
+        packages = sdk_packages(packages, clean)
+    for package in packages:
         if package["source"] is None:
             manifest = Path(package["manifest_path"]).relative_to(ROOT)
             inputs.add(manifest)
