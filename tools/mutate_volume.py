@@ -340,8 +340,13 @@ def main() -> int:
               "test_inputs": tests,
               "status": "running", "passed": False, "baseline": [], "mutants": []}
     with tempfile.TemporaryDirectory(prefix="volume-mutants-") as scratch:
-        # The crash sweep takes tens of seconds. Run it with the reset mutant and its baseline.
-        suites = {"rust": RUST, "python": PYTHON, "recovery": [*RUST, "--test", "lost_change"]}
+        # Only the long crash sweep amortises optimisation. Keep the same checked
+        # profile for the reset mutant and its baseline, recorded in both commands.
+        recovery = [*RUST, "--test", "lost_change",
+                    "--config", "profile.test.opt-level=1",
+                    "--config", "profile.test.debug-assertions=true",
+                    "--config", "profile.test.overflow-checks=true"]
+        suites = {"rust": RUST, "python": PYTHON, "recovery": recovery}
         lanes = [(name, lane) for name, count in LANES.items() for lane in range(count)]
         trees = {key: Path(scratch) / f"{key[0]}-{key[1]}" for key in lanes}
         ignore = shutil.ignore_patterns(".git", "target", "build", "__pycache__")
