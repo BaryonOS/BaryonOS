@@ -406,6 +406,23 @@ class RetiredQueueCleanupTests(TestCase):
             self.apply(api)
         self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{i}/cancel" for i in (103, 104, 102)])
 
+    def test_running_window_workflow_precedes_smaller_runs_only_after_retirement(self):
+        other = "gh-readonly-queue/main/pr-17-" + "f" * 40
+        for live in (True, False):
+            with self.subTest(live=live):
+                api = FakeApi()
+                api.refs[other] = OTHER_SHA if live else None
+                api.runs["in_progress"] = [
+                    run(102, status="in_progress", path=CI),
+                    run(103, branch=other, sha=OTHER_SHA, status="in_progress"),
+                ]
+                for item in api.runs["in_progress"]:
+                    api.overrides[f"{PREFIX}/actions/runs/{item['id']}"] = item
+                api.post = api.posts.append
+                with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", 1):
+                    self.apply(api)
+                self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{102 if live else 103}/cancel"])
+
     def test_running_candidate_still_needs_a_witness_newer_than_queued_sibling(self):
         api = FakeApi()
         api.runs["in_progress"] = [run(102, status="in_progress")]

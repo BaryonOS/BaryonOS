@@ -958,9 +958,16 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
         def running_count(identity):
             return sum(run["status"] == "in_progress" for run in groups[identity])
 
+        def retirement_rank(run):
+            # One running window workflow can occupy fourteen runners. The
+            # path is only an ordering hint, never proof of retirement.
+            if run["status"] == "queued":
+                return 2
+            return 0 if run.get("path") == ".github/workflows/native-window-session.yml" else 1
+
         order = sorted(groups, key=running_count, reverse=True)
-        batches = ((identity, [run for run in groups[identity] if run["status"] == status])
-                   for status in ("in_progress", "queued") for identity in order)
+        batches = ((identity, [run for run in groups[identity] if retirement_rank(run) == rank])
+                   for rank in range(3) for identity in order)
         replacements = {}
         for identity, batch in batches:
             if not batch:
