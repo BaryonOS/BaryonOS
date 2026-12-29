@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "8e3c479f63278f486f6bfd081089ee8385b11d5f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-32",
+  "task": "Verify the installed account and recovery path on a 32 GiB virtio target.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The USB installer, medium-free starts, account access, two cold document saves with shutdown and the damaged-release recovery trial passed in QEMU/KVM with a disposable test TPM. Replaying the flushed writes and decoding the final v7 volume confirmed revision 2 and its history. This covers the capacity dimension only. Full VM-FR, 32 GiB NVMe and physical installation remain unverified."
+}
