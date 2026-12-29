@@ -946,17 +946,33 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
             # A deliberate rerun may be investigating old evidence; leave it alone.
             if run["run_attempt"] == 1:
                 groups.setdefault(queue_identity(run, repo), []).append(run)
-        for identity, group in groups.items():
-            branch, sha, number = identity
-            # Cache initial evidence per group, not per workflow. All mutation
-            # boundaries are still read afresh for each cancellation below.
-            if queue_ref_sha(get, repo, branch) is not None:
+
+        # Spend the shared budget on running workflows across groups before
+        # queued work. Keep API reads lazy even for a queued-only backlog.
+        def running_count(identity):
+            return sum(run["status"] == "in_progress" for run in groups[identity])
+
+        order = sorted(groups, key=running_count, reverse=True)
+        batches = ((identity, [run for run in groups[identity] if run["status"] == status])
+                   for status in ("in_progress", "queued") for identity in order)
+        replacements = {}
+        for identity, batch in batches:
+            if not batch:
                 continue
-            latest = max(group, key=lambda run: when(run["created_at"]))
-            replacement = replacement_queue_run(get, repo, latest, identity)
-            if replacement is None or not queue_pull_open(get, repo, number):
+            branch, _, number = identity
+            if identity not in replacements:
+                # Prove retirement against the entire group, including queued siblings.
+                replacements[identity] = None
+                if queue_ref_sha(get, repo, branch) is not None:
+                    continue
+                latest = max(groups[identity], key=lambda run: when(run["created_at"]))
+                replacement = replacement_queue_run(get, repo, latest, identity)
+                if replacement is not None and queue_pull_open(get, repo, number):
+                    replacements[identity] = replacement
+            replacement = replacements[identity]
+            if replacement is None:
                 continue
-            for old in group:
+            for old in batch:
                 if cancellations >= QUEUE_CANCEL_LIMIT or reads + 5 > QUEUE_READ_LIMIT:
                     raise BudgetExhausted
                 run_path = f"/repos/{repo}/actions/runs/{old['id']}"
@@ -976,16 +992,35 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
                 if not apply:
                     lines.append(f"{where}: would request cancellation (dry run).")
                     continue
-                post(run_path + "/cancel")  # normal cancellation only; never retry a mutating POST
-                cancellations += 1
-                cancelled.add(old["id"])
-                lines.append(f"{where}: cancellation requested; terminal state not yet observed.")
-                confirmed = get(run_path)
+                cancellations += 1  # A refused POST also spends one attempt. Never retry.
+                try:
+                    post(run_path + "/cancel")
+                except error.HTTPError as exc:
+                    if exc.code != 409:
+                        raise
+                    conflict = True
+                    try:
+                        confirmed = get(run_path)
+                    except BudgetExhausted as exhausted:
+                        raise ValueError("HTTP 409 without time to confirm the run") from exhausted
+                else:
+                    conflict = False
+                    lines.append(f"{where}: cancellation requested; terminal state not yet observed.")
+                    confirmed = get(run_path)
                 if (queue_identity(confirmed, repo) != identity or confirmed.get("id") != old["id"]
-                        or confirmed.get("run_attempt") != old["run_attempt"]):
-                    raise ValueError("the cancelled run changed identity or attempt")
-                if confirmed.get("status") == "completed":
-                    lines[-1] = f"{where}: terminal conclusion {json.dumps(confirmed.get('conclusion'))}."
+                        or confirmed.get("run_attempt") != old["run_attempt"]
+                        or confirmed.get("created_at") != old["created_at"]):
+                    raise ValueError("the cancellation target changed identity or attempt")
+                conclusion = confirmed.get("conclusion")
+                if conflict:
+                    # A run can finish between the final reads and the request.
+                    if (confirmed.get("status") != "completed"
+                            or conclusion not in PASSING_CONCLUSIONS | BLOCKING_CONCLUSIONS):
+                        raise ValueError("HTTP 409 without a confirmed terminal run")
+                    lines.append(f"{where}: HTTP 409, already completed with {conclusion}.")
+                elif confirmed.get("status") == "completed":
+                    lines[-1] = f"{where}: terminal conclusion {json.dumps(conclusion)}."
+                cancelled.add(old["id"])
         if gaps and not priority:
             lines.append("The run listing stayed incomplete. Missed runs wait for the next CI activity.")
         if priority:

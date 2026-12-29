@@ -390,6 +390,95 @@ class RetiredQueueCleanupTests(TestCase):
         self.assertEqual(api.trace, [])
         self.assertIn("deferred", "\n".join(lines).lower())
 
+    def test_running_work_across_groups_precedes_queued_work_under_one_budget(self):
+        api = FakeApi()
+        other = "gh-readonly-queue/main/pr-17-" + "f" * 40
+        api.refs[other] = None
+        api.runs["in_progress"] = [
+            run(102, status="in_progress"),
+            run(103, branch=other, sha=OTHER_SHA, status="in_progress"),
+            run(104, branch=other, sha=OTHER_SHA, status="in_progress"),
+        ]
+        for item in api.runs["in_progress"]:
+            api.overrides[f"{PREFIX}/actions/runs/{item['id']}"] = item
+        api.post = api.posts.append
+        with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", 3):
+            self.apply(api)
+        self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{i}/cancel" for i in (103, 104, 102)])
+
+    def test_running_candidate_still_needs_a_witness_newer_than_queued_sibling(self):
+        api = FakeApi()
+        api.runs["in_progress"] = [run(102, status="in_progress")]
+        api.overrides[PREFIX + "/actions/runs/102"] = api.runs["in_progress"][0]
+        api.runs["queued"][0]["created_at"] = NEW_TIME
+        self.assert_kept(api)
+
+    def test_deadline_during_post_preserves_acceptance_but_never_masks_conflict(self):
+        for conflict in (False, True):
+            with self.subTest(conflict=conflict), mock.patch.object(cleanup.time, "monotonic", return_value=0) as clock:
+                api = FakeApi()
+
+                def post(path):
+                    api.posts.append(path)
+                    clock.return_value = cleanup.QUEUE_SECONDS
+                    if conflict:
+                        raise http_error(path, 409)
+
+                api.post = post
+                if conflict:
+                    with self.assertRaisesRegex(ValueError, "409"):
+                        self.apply(api)
+                else:
+                    lines = self.apply(api)
+                    self.assertIn("cancellation requested", lines[0])
+                    self.assertIn("budget reached", lines[1])
+                self.assertEqual(api.posts, [DETAIL + "/cancel"])
+                self.assertEqual(api.counts[DETAIL], 1)
+
+    def test_conflict_consumes_budget_and_continues_only_after_terminal_confirmation(self):
+        for limit in (1, 2):
+            with self.subTest(limit=limit):
+                api = FakeApi()
+                second = PREFIX + "/actions/runs/102"
+                api.runs["queued"].append(run(102))
+                api.overrides[second] = run(102)
+
+                def post(path):
+                    api.posts.append(path)
+                    if path == DETAIL + "/cancel":
+                        api.old.update(status="completed", conclusion="failure")
+                        raise http_error(path, 409)
+
+                api.post = post
+                api.finish_cancel = False
+                with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", limit):
+                    lines = self.apply(api)
+                self.assertEqual(api.posts, [DETAIL + "/cancel", second + "/cancel"][:limit])
+                self.assertEqual(api.counts[DETAIL], 2)
+                self.assertIn("failure", lines[0])
+                self.assertNotIn("cancellation requested", lines[0])
+
+    def test_conflict_does_not_hide_unconfirmed_or_changed_runs_or_other_errors(self):
+        for code, change in ((409, {"status": "in_progress"}), (409, {"run_attempt": 2}),
+                             (409, {"head_sha": OTHER_SHA}), (409, {"id": 102}),
+                             (409, {"created_at": NEW_TIME}), (409, {"conclusion": None}),
+                             (403, {}), (503, {})):
+            with self.subTest(code=code, change=change):
+                api = FakeApi()
+                api.finish_cancel = False
+
+                def post(path):
+                    api.posts.append(path)
+                    api.old.update(status="completed", conclusion="success")
+                    api.old.update(change)
+                    raise http_error(path, code)
+
+                api.post = post
+                with self.assertRaises((error.HTTPError, ValueError)):
+                    self.apply(api)
+                self.assertEqual(api.posts, [DETAIL + "/cancel"])
+                self.assertEqual(api.counts[DETAIL], 2 if code == 409 else 1)
+
     def test_cancel_budget_preserves_the_next_candidate_and_reports_partial_work(self):
         api = FakeApi()
         api.runs["queued"].append(run(102))
