@@ -547,6 +547,22 @@ class RecheckTests(TestCase):
         api, _ = decide([run(1, CI), older, higher, superseding])
         self.assertEqual(api.posts, [])
 
+    def test_cancelled_sibling_across_a_second_boundary(self):
+        older = dict(run(3, HOLD, attempt=2), event="pull_request", run_number=8413,
+                     run_started_at="2026-11-25T11:55:00Z")
+        later = "2026-11-25T11:50:01Z"
+        higher = dict(run(4, HOLD, started=later, conclusion="cancelled"),
+                      event="pull_request", run_number=8414)
+        api, _ = decide([run(1, CI), older, higher])
+        self.assertEqual(api.posts, [f"/repos/{REPO}/actions/runs/4/rerun"])
+        api, _ = decide([run(1, CI), dict(older, run_attempt=1), higher])
+        self.assertEqual(api.posts, [])
+        for change in (dict(run_number=8415), dict(created_at="2026-11-25T11:50:02Z"),
+                       dict(created_at="2026-11-25T11:49:59Z"), dict(run_attempt=2)):
+            with self.subTest(change=change):
+                api, _ = decide([run(1, CI), older, dict(higher, **change)])
+                self.assertEqual(api.posts, [])
+
     def test_the_newest_merge_hold_attempt_decides(self):
         # A later attempt of an older run id is newer than a run created in between.
         rerun_old = run(3, HOLD, conclusion="success", started="2026-11-25T11:55:00Z", attempt=2)
