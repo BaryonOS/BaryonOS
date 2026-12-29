@@ -704,7 +704,9 @@ impl Device {
             return Err(Error::Range);
         }
         let expected = match operation {
-            virtio_core::Operation::Write { count, .. } => Some(count * 512),
+            virtio_core::Operation::Write { count, .. } => {
+                Some(count.checked_mul(512).ok_or(Error::Range)?)
+            }
             _ => None,
         };
         if input.map(|bytes| bytes.len() as u64) != expected {
@@ -1049,6 +1051,15 @@ mod tests {
                 device.prepare_operation(operation, input, false),
                 Err(Error::Range)
             );
+        }
+        device.capacity = u64::MAX;
+        for count in [u64::MAX / 512 + 1, u64::MAX] {
+            let operation = Operation::Write { sector: 0, count };
+            assert_eq!(
+                device.prepare_operation(operation, None, false),
+                Err(Error::Range)
+            );
+            assert!(!device.prepared && !device.pending);
         }
     }
 
