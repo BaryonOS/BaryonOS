@@ -23,32 +23,59 @@
   <title>$title</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=2">
+  <link rel="stylesheet" href="/assets/site-4.css?v=27">
 $structured</head>
 <body data-page="$page">
 <svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <a class="skip" href="#main">${nav.skip_link}</a>
 <div class="sky" aria-hidden="true"></div>
-<div class="stream" aria-hidden="true"><i></i></div>
 <header class="top bar">
 <div class="glass">
-<a class="brand" href="$home_url"><span class="mark">[[mk]]<i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
-<nav class="menu" aria-label="${nav.label}"><a href="$home_url"$at_home>${nav.start}</a> <a href="$future_url"$at_future>${nav.future}</a> <a href="$how_url"$at_how>${nav.how}</a> <a href="$organisations_url"$at_organisations>${nav.organisations}</a> <a href="$status_url"$at_status>${nav.works}</a></nav>
+<a class="brand" href="$home_url"$at_home><span class="mark">[[mk]]<i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="${nav.label}">
+<a href="$functions_url"$at_functions>${nav.apps}</a>
+<a href="$status_url"$at_status>${nav.works}</a>
+<a href="$future_url"$at_future>${nav.future}</a>
+<a href="$technology_url"$at_technology>${nav.technology}</a>
+<a href="$project_url"$at_project>${nav.project}</a>
+<a href="$search_url"$at_search>${nav.search}</a>
+</nav>
 <button type="button" class="all" popovertarget="pages">[[i-list]]${nav.pages}</button>$language_button
 </div>
-<p class="name glass" role="status" data-name="${mark.name}"></p>
 </header>
 <main id="main" tabindex="-1" class="pg-$page">
 $body
 </main>
 <footer class="wrap">
-<div class="mem" hidden><p><b>${memory.visit}</b> <span></span></p><button type="button" class="btn soft forget">[[i-trash]]${memory.forget}</button></div>
-<div class="stack"><h3>${footer.site.title}</h3><p class="quiet">${footer.site.text}</p></div>
-<p class="quiet">${footer.state}</p>
-<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">${footer.source}</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">${footer.vulnerability}</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">${footer.licensing}</a></p>$translation_note
+<div class="footer-map">
+<div><h2>${footer.product}</h2>
+<a href="$functions_url"$at_functions>${nav.apps}</a>
+<a href="$status_url"$at_status>${nav.status}</a>
+<a href="$hardware_url"$at_hardware>${topic.hardware.title}</a>
+<a href="$autoference_url"$at_autoference>Autoference</a></div>
+<div><h2>${nav.project}</h2>
+<a href="$mission_url"$at_mission>${topic.mission.title}</a>
+<a href="$research_url"$at_research>${topic.research.title}</a>
+<a href="$organisations_url"$at_organisations>${nav.organisations}</a>
+<a href="$contribute_url"$at_contribute>${nav.contribute}</a></div>
+<div><h2>${footer.help}</h2>
+<a href="$faq_url"$at_faq>${topic.faq.title}</a>
+<a href="$privacy_url"$at_privacy>${topic.privacy.title}</a>
+<a href="$docs_url"$at_docs>${nav.docs}</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">${footer.vulnerability}</a></div>
+</div>
+<div class="links">$language_button
+<a href="https://github.com/BaryonOS/BaryonOS">${footer.source}</a>
+<a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">${footer.licensing}</a>
+<button type="button" class="all" popovertarget="pages">[[i-list]]${nav.pages}</button></div>
+<div class="footer-notes" id="website">
+<div class="stack"><h3>${footer.site.title}</h3><p class="quiet">${footer.site.text}</p></div>$translation_note
+</div>
 </footer>
-<nav class="dock glass" aria-label="${nav.dock}"><a href="$home_url"$at_home>[[i-huis]]${nav.start}</a><a href="$future_url"$at_future>[[i-klok]]${nav.future}</a><a href="$organisations_url"$at_organisations>[[i-coll]]${nav.organisations.short}</a><button type="button" popovertarget="pages">[[i-list]]${nav.more}</button></nav>
 <nav id="pages" popover aria-label="${nav.pages}">
+$pages_header
+<div class="panel-body">
+<a href="$search_url"$at_search class="search-site">${nav.search}</a>
 <div class="filter" hidden>
 <label for="find-page">${filter.label}</label>
 <input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
@@ -58,8 +85,13 @@ $body
 $pagelist
 <div data-more hidden><h3>${pages.more}</h3><ul>$more_pages</ul></div>
 </div>
+</div>
 </nav>$language_menu
-<script type="application/json" id="words">$words</script>
+<dialog id="study-view" aria-labelledby="study-title">
+<form method="dialog"><button class="btn soft" autofocus>${language.close}</button></form>
+<p id="study-title"></p>
+<div tabindex="0" role="region" aria-labelledby="study-title"></div>
+</dialog>
 $scripts
 </body>
 </html>

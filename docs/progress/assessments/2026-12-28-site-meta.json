@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "e60eaf935d96f9439b767abfb9ab65707d8e8aad",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Align homepage sharing metadata and research summaries with the evidence on the visitor pages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local generation and browser search in five languages do not demonstrate external indexing or native acceptance."
+}
