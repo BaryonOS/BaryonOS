@@ -1516,6 +1516,16 @@ impl Engine {
             switch_epoch: s.switch_epoch,
         })
     }
+    /// An issuer may inspect only its own live session; no observer right is issued.
+    pub fn issued_session_record(
+        &self,
+        pid: u64,
+        issue: u64,
+        key: u64,
+    ) -> Result<SessionRecord, Error> {
+        self.issued_session(pid, issue, key)?;
+        self.session_record(key)
+    }
     /// The kernel record of `target`'s session (option B delivery). PIDs are
     /// never reused and bindings are immutable, so this can only describe
     /// the sender itself or refuse: `Closed` for a PID that is not live,
