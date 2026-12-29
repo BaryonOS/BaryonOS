@@ -52,8 +52,12 @@ pub trait WriteAccess: Access {
 pub enum WriteError {
     Denied,
     Unsupported,
+    /// This call was refused before execution. Error::Uncertain reports an
+    /// existing fault latch; refusal does not establish controller reusability.
     Refused(Error),
-    /// An execution failure is never proof that a write did not reach the disk.
+    /// Execution failed and safe controller/DMA reuse is unproven, even when
+    /// PxCI was not written. Retain ownership until verified quiescence.
+    /// This does not imply command submission or a change to disk contents.
     Uncertain(Error),
 }
 /// Opt-in controller-local writes; neither this type nor feature bits grant
