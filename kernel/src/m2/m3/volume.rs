@@ -3439,20 +3439,11 @@ fn block_read_plan(
     length: u64,
 ) -> Result<user::ChunkPlan<3>, i64> {
     let p = &s.processes[slot];
-    user::block_read_plan(pointer, length, p.pid, |va| {
-        let (physical, writable, _, user) = p.paging.as_ref()?.permissions(va)?;
-        let page = physical & !(PAGE - 1);
-        let Owner::User(owner, _) = s.frames.owner(page).ok()? else {
-            return None;
-        };
-        Some(user::PageAccess {
-            physical: page,
-            owner,
-            user,
-            writable,
-        })
-    })
-    .map_err(|_| -3)
+    p.paging
+        .as_ref()
+        .ok_or(-3)?
+        .block_read_plan(&s.frames, pointer, length, p.pid)
+        .map_err(|_| -3)
 }
 fn input_bytes(s: &State, slot: usize, pointer: u64, length: u64) -> Result<&'static [u8], i64> {
     // Static: a page is too much for the kernel stack.
