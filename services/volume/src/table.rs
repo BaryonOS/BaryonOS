@@ -1427,6 +1427,20 @@ pub fn recover_or_unclaimed(
     sectors: u64,
     buffer: &mut [u8; CHUNK],
 ) -> Result<Recovered, Status> {
+    recover_or_unclaimed_buffered(disk, out, sectors, buffer)
+}
+
+/// The store lends its existing two page buffers while no page load is live.
+/// Public recovery callers retain their original four-KiB scratch contract.
+pub(crate) fn recover_or_unclaimed_buffered(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    sectors: u64,
+    buffer: &mut [u8],
+) -> Result<Recovered, Status> {
+    if buffer.len() < CHUNK {
+        return Err(Status::Invalid);
+    }
     let mut ahead = ReadAhead {
         first: 0,
         length: 0,
@@ -1529,8 +1543,18 @@ pub fn recover_or_unclaimed(
                     } else {
                         (DATA_START, sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5))
                     };
-                    for first in (start..end).step_by(CHUNK_SECTORS as usize) {
-                        let length = (end - first).min(CHUNK_SECTORS) as usize * SECTOR;
+                    // Only this complete unmarked-v7 scan uses the larger owned
+                    // workspace. Table copies, legacy and marker checks keep 4KiB.
+                    let batch = if v7
+                        && ahead.bytes.len() >= 2 * CHUNK
+                        && disk.read_batch_max() >= 2 * CHUNK
+                    {
+                        2 * CHUNK_SECTORS
+                    } else {
+                        CHUNK_SECTORS
+                    };
+                    for first in (start..end).step_by(batch as usize) {
+                        let length = (end - first).min(batch) as usize * SECTOR;
                         let bytes = &mut ahead.bytes[..length];
                         if !blank(disk, first, bytes)? {
                             empty = false;
@@ -1676,7 +1700,7 @@ fn blank(disk: &mut impl Disk, first: u64, bytes: &mut [u8]) -> Result<bool, Sta
 struct ReadAhead<'a> {
     first: u64,
     length: usize,
-    bytes: &'a mut [u8; CHUNK],
+    bytes: &'a mut [u8],
     address: fn(u64, u64) -> u64,
 }
 impl ReadAhead<'_> {
