@@ -2278,7 +2278,7 @@ impl State {
         // the PID's artifact grant before authority and tables go away.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::detach(p.pid, &mut address);
-        retire_authority(slot, p.pid);
+        retire_authority(slot, p.pid, self.frames);
         let free_before = self.free_count();
         let released = p.count + p.kernel_frames.len() + address.owned_table_count();
         // Step 5d-2 (INV-1/INV-4): only this CPU may still cache the user
@@ -2837,7 +2837,7 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x85);
+        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x89);
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2951,8 +2951,8 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x85) {
-            let (rax, rdx) = if number <= 0x81 {
+        if matches!(number, 0x80..=0x89) {
+            let (rax, rdx) = if matches!(number, 0x80 | 0x81 | 0x86..=0x89) {
                 display::syscall(state, current, number, args)
             } else {
                 ps2::syscall(state, current, number, args)
@@ -3612,11 +3612,11 @@ fn fault_marker() -> &'static [u8] {
 // ---- K06 step 5d-2 (ADR-081): the base M3 manifest on every online CPU ----
 
 /// Revoke authority once even when physical storage remains quarantined.
-fn retire_authority(_slot: usize, _pid: u64) {
+fn retire_authority(_slot: usize, _pid: u64, _frames: &mut Frames<FRAME_COUNT>) {
     assert!(lock::kernel_held());
     #[cfg(feature = "display-input")]
     {
-        display::detach(_pid);
+        display::detach(_pid, _frames);
         ps2::detach(_pid);
     }
     #[cfg(feature = "milestone-m5")]
