@@ -1584,6 +1584,28 @@ fn maximized_calculator_reopens_after_close_or_crash_with_five_apps() {
 }
 
 #[test]
+fn dragging_the_photos_corner_never_requests_a_resize() {
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut desk = Desk::with_epochs(width, height, scale, &[17, 29, 41]);
+        desk.scene.select(2).unwrap();
+        let frame = desk.scene.frame(2);
+        let s = scale as i32;
+        let x = frame.x + frame.width as i32 - 12 * s;
+        let y = frame.y + frame.height as i32 - 2 * s;
+        desk.pointer(x, y, false, false);
+        assert_eq!(desk.scene.own_pointer_role(), Role::Default);
+        desk.pointer(x, y, true, true);
+        assert_eq!(desk.scene.own_pointer_role(), Role::Default);
+        for held in [true, false] {
+            desk.pointer(x - 64 * s, y - 32 * s, false, held);
+            assert_eq!(desk.scene.own_pointer_role(), Role::Default);
+            assert_eq!(desk.scene.frame(2), frame);
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
+        }
+    }
+}
+
+#[test]
 fn free_resize_corner_marks_only_the_frame_of_resizable_windows() {
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut desk = Desk::with_epochs(width, height, scale, &[17, 29, 41]);
