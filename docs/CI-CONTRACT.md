@@ -969,12 +969,9 @@ base selects:
   capture one real run payload.
 - Code Quality can publish the same analysis names as CodeQL Advanced under
   the same GitHub Actions app. Keep the workflow path and attempt binding.
-  To stage distinct names, the trusted base accepts either `Analyze (language)`
-  or `CodeQL Advanced (language)` for the four existing `codeql.yml#analyze`
-  variants. Both names together, missing jobs and skipped jobs fail. Remove
-  this transition when the workflow and both catalogues switch names. Verify
-  both event types before requiring new contexts. Code scanning protection
-  continues to apply independently.
+  The four `codeql.yml#analyze` variants require exactly one successful
+  `CodeQL Advanced (language)` job each. A dynamic `Analyze (language)` result
+  cannot substitute. Code scanning protection applies independently.
 - While either core check remains pending, an enforcing plan uses completed
   checks with blocking conclusions from the existing poll to trigger the same
   full report once per new signal. Only a confirmed failure in that report
