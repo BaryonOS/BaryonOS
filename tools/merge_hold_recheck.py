@@ -197,14 +197,20 @@ def cancelled_sibling(runs, latest, number):
     sequence = latest.get("run_number")
     if not created or type(sequence) is not int or sequence < 1 or latest.get("event") != "pull_request":
         return None
-    when(created)
+    first = when(created)
     higher = (run for run in runs if run.get("path") == GATE_WORKFLOW
               and run.get("event") == "pull_request" and run.get("head_sha") == latest["head_sha"]
               and (run.get("head_repository") or {}).get("full_name") == latest["head_repository"]["full_name"]
               and any(item.get("number") == number for item in run.get("pull_requests") or [])
               and type(run.get("run_number")) is int and run["run_number"] > sequence)
     last = max(higher, key=lambda run: run["run_number"], default=None)
-    if (last and last.get("created_at") == created and last["id"] > latest["id"]
+    if not last or not last.get("created_at"):
+        return None
+    # GitHub records creation to the second. A consecutive pair can straddle
+    # that boundary, with the lower run already retried after the higher one.
+    adjacent = (last["run_number"] == sequence + 1 and latest.get("run_attempt", 0) > 1
+                and when(last["created_at"]) - first == timedelta(seconds=1))
+    if ((last["created_at"] == created or adjacent) and last["id"] > latest["id"]
             and last.get("status") == "completed" and last.get("conclusion") == "cancelled"
             and last.get("run_attempt") == 1):
         return last
