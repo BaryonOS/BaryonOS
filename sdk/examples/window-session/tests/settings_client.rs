@@ -87,10 +87,11 @@ fn theme_label(shell: &Shell) -> &'static str {
     }
 }
 fn motion_label(shell: &Shell) -> &'static str {
-    if shell.reduced_motion {
-        UI.reduce_on
-    } else {
-        UI.reduce
+    use nieuw_os_settings_core::Motion;
+    match shell.motion() {
+        Motion::Normal => UI.reduce,
+        Motion::Reduced => UI.reduce_on,
+        Motion::None => UI.motion_normal,
     }
 }
 fn click_theme(shell: &mut Shell) {
@@ -2071,6 +2072,31 @@ fn wide_accessibility_keeps_preferences_in_place_when_undo_appears() {
         request(&mut shell).0.value,
         record(RecordTheme::Dark, 100, false, Contrast::Standard)
     );
+}
+
+#[test]
+fn stopped_motion_offers_normal_without_showing_two_active_profiles() {
+    use nieuw_os_settings_core::Motion;
+    let off = encode(proto::defaults().with_motion(Motion::None));
+    let mut shell = connected(COMMITTED, off);
+    fn checked(shell: &Shell) -> Vec<&str> {
+        shell
+            .controls(D.0, D.1, D.2)
+            .into_iter()
+            .flatten()
+            .filter(|c| c.icon == nieuw_os_graphics::Icon::Check)
+            .map(|c| c.label)
+            .collect()
+    }
+    assert_eq!(checked(&shell), [UI.motion_stopped]);
+    click(&mut shell, UI.motion_normal);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.op, proto::OP_SET);
+    assert_eq!(proto::decode(set.value).unwrap().motion(), Motion::Normal);
+    assert_eq!(checked(&shell), [UI.motion_stopped]);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.motion(), Motion::Normal);
+    assert!(checked(&shell).is_empty());
 }
 
 #[test]
