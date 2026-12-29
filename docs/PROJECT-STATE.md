@@ -11,10 +11,13 @@ state transitions are unchanged.
 
 The standalone source passes 13 actual-source staging cases, 17 probe host tests,
 15 display-client tests and 851 compositor tests, with two existing ignored tests.
-Both targeted Clippy checks, three formatter checks and the diff check pass.
-Product and component native jobs were deferred before execution by storage
-admission. The SMP recovery cross-build and standalone product quota, flash,
-lock and installed-account checks remain required before integration acceptance.
+Both targeted Clippy checks, four formatter checks and the diff check pass.
+On source `64fa2c4309`, the canonical display component build and QEMU probe
+pass with raw exit 33; 22 retained artifacts and ten frozen input bindings were
+rehashed. The SMP recovery cross-build also passes with manifest-bound outputs,
+without an SMP execution claim. The product job remains deferred by storage
+admission. Standalone product quota, compositor flash, lock and installed-account
+checks remain required before integration acceptance.
 See the [assessment](progress/assessments/2026-12-29-display-standalone.json).
 
 ## TEST compositor retirement — 29 December 2026
