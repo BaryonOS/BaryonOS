@@ -2706,7 +2706,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
 
     def test_required_gates_are_unfiltered_and_independent(self):
-        """Keep all four CI core jobs independent and identifiable on both pre-merge events."""
+        """Keep the CI core jobs and CodeQL variants identifiable on both pre-merge events."""
         workflow = self.workflows[".github/workflows/ci.yml"]
         for event in ("pull_request", "merge_group", "push"):
             trigger = workflow["on"][event]
@@ -2730,6 +2730,12 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         names = [job.get("name", key) for path, key, job in self.jobs()
                  if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
         core = ("host-quality", "qemu-smoke", "privacy-commits", "host-components")
+        codeql = self.workflows[".github/workflows/codeql.yml"]
+        languages = codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"]
+        expanded = [(language, f"CodeQL Advanced ({language})") for language in languages]
+        # A literal job name can collide with a matrix result even if the templates differ.
+        for _, check in expanded:
+            self.assertNotIn(check, names)
         # A visible check can still lose enforcement if the plan treats it as advisory.
         for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
             with self.subTest(catalogue=name):
@@ -2739,8 +2745,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 mandatory = {job["id"] for job in ci["job"]
                              if job["class"] == "core" and job["activation"] == "automatic"}
                 self.assertLessEqual(set(core), mandatory)
-        # Dynamic Code Quality also publishes Analyze (language) under the Actions app.
-        codeql = self.workflows[".github/workflows/codeql.yml"]
+                scan, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/codeql.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(scan["events"]))
+                analyze, = [job for job in scan["job"] if job["id"] == "analyze"]
+                self.assertEqual((analyze["class"], analyze["activation"]), ("core", "automatic"))
+                self.assertCountEqual([(v["id"], v["check_name"]) for v in analyze["variant"]], expanded)
         self.assertEqual(codeql["on"]["pull_request"], {"branches": ["main"]})
         self.assertEqual(codeql["on"]["merge_group"], {"types": ["checks_requested"]})
         self.assertEqual(codeql["jobs"]["analyze"]["strategy"].get("fail-fast"), "false")
