@@ -1032,6 +1032,11 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
                                  resume_only=scheduled, record=record, gaps=gaps)
     except BudgetExhausted:
         lines.append("Cleanup budget reached; remaining candidates are deferred to the next CI activity.")
+    except (ValueError, OSError):
+        # A later refusal must not erase the record of earlier requests.
+        if lines:
+            print("\n".join(lines), flush=True)
+        raise
     lines = lines or ["Scheduled resume check of recorded deferrals." if scheduled else
                       "No active run had both an absent ref and a verified newer replacement."]
     return lines + priority_lines + ([priority_summary(stats, apply)] if priority else [])

@@ -435,6 +435,27 @@ class RetiredQueueCleanupTests(TestCase):
                 self.assertEqual(api.posts, [DETAIL + "/cancel"])
                 self.assertEqual(api.counts[DETAIL], 1)
 
+    def test_unconfirmed_conflict_keeps_earlier_request_visible_and_fails(self):
+        api = FakeApi()
+        api.runs["queued"].append(run(102))
+        second = PREFIX + "/actions/runs/102"
+        api.overrides[second] = run(102)
+        api.finish_cancel = False
+        output = io.StringIO()
+        with mock.patch.object(cleanup.time, "monotonic", return_value=0) as clock:
+            def post(path):
+                api.posts.append(path)
+                if path == second + "/cancel":
+                    clock.return_value = cleanup.QUEUE_SECONDS
+                    raise http_error(path, 409)
+
+            api.post = post
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, "409"):
+                self.apply(api)
+        self.assertEqual(api.posts, [DETAIL + "/cancel", second + "/cancel"])
+        self.assertIn("run 101 attempt 1: cancellation requested", output.getvalue())
+        self.assertNotIn("run 102", output.getvalue())
+
     def test_conflict_consumes_budget_and_continues_only_after_terminal_confirmation(self):
         for limit in (1, 2):
             with self.subTest(limit=limit):
@@ -474,7 +495,7 @@ class RetiredQueueCleanupTests(TestCase):
                     raise http_error(path, code)
 
                 api.post = post
-                with self.assertRaises((error.HTTPError, ValueError)):
+                with self.assertRaises(ValueError if code == 409 else error.HTTPError):
                     self.apply(api)
                 self.assertEqual(api.posts, [DETAIL + "/cancel"])
                 self.assertEqual(api.counts[DETAIL], 2 if code == 409 else 1)
