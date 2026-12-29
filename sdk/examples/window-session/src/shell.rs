@@ -3662,6 +3662,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_restore = None;
         self.hidden[index] = false;
     }
+    /// Only offer a return to windows that were visible and still exist.
+    pub(crate) fn desktop_return(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        let hidden = self.desktop_restore.as_ref()?;
+        if !(0..self.app_count).any(|i| !hidden[i] && !self.closed[i]) {
+            return None;
+        }
+        let font = self.font(Size::Body, Weight::Semibold, scale);
+        let w = font.measure(UI.restore_windows) + 60 * scale;
+        let h = self.row(scale) * scale;
+        let y = 68 * scale;
+        (w <= width && y + h <= Orbit::bounds(width, height, scale).y as u32)
+            .then(|| Rect::new(((width - w) / 2) as i32, y as i32, w, h))
+    }
+
     fn toggle_desktop(&mut self) {
         if let Some(hidden) = self.desktop_restore.take() {
             // A window can exit while the desktop is showing.
@@ -4317,6 +4331,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 &self.closed[..self.app_count],
             );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
+            if down
+                && self.keyboard.is_none()
+                && self.desktop_return(width, height, scale).is_some_and(hit)
+            {
+                self.toggle_desktop();
+                return Effect::take(true, Command::None);
+            }
             if hit(orbit.bar) {
                 if !down {
                     return Effect::take(false, Command::None);
@@ -4777,6 +4798,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(board) = self.keyboard(width, height, scale) {
                 board.draw(c, self.settings.theme(), self.pressed_key);
                 return;
+            }
+            if let Some(r) = self
+                .desktop_return(width, height, scale)
+                .filter(|r| r.intersects(c.bounds()))
+            {
+                let mid = r.y + r.height as i32 / 2;
+                c.rounded_rect(r, 14 * scale, k.dock_bar);
+                c.stroke_rounded_rect(r, 14 * scale, scale, k.dock_accent);
+                c.symbol(
+                    Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
+                    Symbol::Window,
+                    k.dock_accent,
+                );
+                c.text(
+                    r.x + 44 * s,
+                    mid - 10 * s - up(Size::Body),
+                    UI.restore_windows,
+                    bold,
+                    k.dock_text,
+                );
             }
             if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
                 return;

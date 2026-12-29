@@ -55,6 +55,7 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
+pub const RESTORE_DESKTOP: u32 = 59;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
@@ -483,6 +484,18 @@ impl Scene {
             if let Some(board) = shell.keyboard(self.width, self.height, s) {
                 out.keyboard(board)?;
                 return out.finish((self.width, self.height));
+            }
+            if let Some(bounds) = shell.desktop_return(self.width, self.height, s) {
+                out.push(Node {
+                    id: RESTORE_DESKTOP,
+                    parent: ROOT,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.restore_windows,
+                    description: Some("Super+D"),
+                    bounds: rect(bounds)?,
+                    ..Node::default()
+                })?;
             }
             let orbit = self.orbit();
             let dock = orbit.bar;

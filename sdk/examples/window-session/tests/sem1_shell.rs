@@ -283,6 +283,40 @@ fn orbit_desktop_and_super_d_share_one_restore_state() {
 }
 
 #[test]
+fn desktop_restore_button_follows_the_snapshot_and_preserves_focus() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.minimize(0, &mut Damage::new(w, h).unwrap()).unwrap();
+        let before = scene.shell.hidden;
+        let focus = scene.focused;
+        assert!(scene.visible(1));
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+        let mut key = press(PhysicalKey::D);
+        key.modifiers.left_super = true;
+        assert!(scene.shell.key(key, w, h, s).changed);
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        assert!(!scene.visible(0) && !scene.visible(1));
+        let tree = nodes(&scene);
+        let button = find(&tree, sem1::RESTORE_DESKTOP).unwrap();
+        assert_eq!(button.label, UI.restore_windows);
+        assert_eq!(button.role, Role::Button);
+        assert!(button.states.contains(States::ENABLED));
+        let b = button.bounds;
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        scene.shell.mouse(at, true, true, w, h, s);
+        scene.shell.mouse(at, false, false, w, h, s);
+        assert_eq!(scene.shell.hidden, before);
+        assert_eq!(scene.focused, focus);
+        assert!(!scene.visible(0) && scene.visible(1));
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+        assert!(scene.shell.key(key, w, h, s).changed);
+        scene.shell.lock();
+        assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+    }
+}
+
+#[test]
 fn search_shows_and_restores_the_desktop_without_reopening_a_minimized_window() {
     use nieuw_os_graphics::text::labels::UI;
     use PhysicalKey::*;
