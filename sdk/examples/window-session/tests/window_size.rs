@@ -805,6 +805,122 @@ fn fill_the_desktop(desk: &Desk, first: usize, second: usize, above: bool) {
 }
 
 #[test]
+fn swap_completes_before_a_later_maximize_can_be_refused() {
+    use PhysicalKey::{Down, Enter, Right, Space, F11, F8};
+    let mut desk = Desk::new(1280, 720, 1);
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    beside(&mut desk);
+    settle(&mut desk);
+    desk.key(F8, alt);
+    desk.key(Right, none);
+    desk.key(Enter, none);
+    settle(&mut desk);
+    let original = [0, 1].map(|i| desk.scene.frame(i));
+    desk.scene.select(0).unwrap();
+    desk.key(Space, alt);
+    for key in [Down, Down, Down, Enter] {
+        desk.key(key, none);
+    }
+    desk.follow(0);
+    let (w, h) = desk.asked(1);
+    desk.bind(1);
+    desk.arrow(F11);
+    desk.fill(1, w, h);
+    desk.asked(0);
+    desk.scene.refuse_size(0);
+    settle(&mut desk);
+    assert_eq!([1, 0].map(|i| desk.scene.frame(i)), original);
+}
+
+#[test]
+fn refused_swap_restores_both_halves_and_retirement_dismisses_the_choice() {
+    use PhysicalKey::{Down, Enter, Right, Space, F8};
+    let mut desk = Desk::new(1280, 720, 1);
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    beside(&mut desk);
+    settle(&mut desk);
+    desk.key(F8, alt);
+    desk.key(Right, none);
+    desk.key(Enter, none);
+    settle(&mut desk);
+    let original = [0, 1].map(|i| desk.scene.frame(i));
+    assert!(original[0].width > original[1].width);
+    for refuse in [0, 1] {
+        desk.key(Space, alt);
+        for key in [Down, Down, Down, Enter] {
+            desk.key(key, none);
+        }
+        if refuse == 1 {
+            desk.follow(0);
+        }
+        desk.asked(refuse);
+        desk.scene.refuse_size(refuse);
+        settle(&mut desk);
+        assert_eq!([0, 1].map(|i| desk.scene.frame(i)), original);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+    }
+    desk.scene.select(0).unwrap();
+    desk.key(Space, alt);
+    assert!(desk.scene.window_menu_is_open());
+    desk.scene.retire_leaf(1, &mut desk.damage).unwrap();
+    assert!(!desk.scene.window_menu_is_open());
+}
+
+#[test]
+fn window_menu_swaps_the_pair_and_back_without_moving_the_divider() {
+    use PhysicalKey::{Down, Enter, Right, Space, F8};
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    for (width, above) in [(1280, false), (1280, true), (1281, false)] {
+        let mut desk = Desk::new(width, 720, 1);
+        for _ in 0..=u32::from(above) {
+            beside(&mut desk);
+            settle(&mut desk);
+        }
+        let centre = desk.scene.frame(1);
+        for focus in [0, 1] {
+            desk.scene.select(focus).unwrap();
+            desk.damage.mark(Rect::new(0, 0, width, 720));
+            if focus == 1 {
+                desk.key(F8, alt);
+                desk.key(Right, none);
+                desk.key(Enter, none);
+                settle(&mut desk);
+                assert_ne!(desk.scene.frame(1), centre);
+            }
+            fill_the_desktop(&desk, 0, 1, above);
+            let original = [0, 1].map(|i| desk.scene.frame(i));
+            for order in [[1, 0], [0, 1]] {
+                let epochs = [0, 1].map(|i| desk.scene.windows[i].geometry.epoch);
+                desk.key(Space, alt);
+                for key in [Down, Down, Down, Enter] {
+                    desk.key(key, none);
+                }
+                assert!(!desk.scene.window_menu_is_open());
+                settle(&mut desk);
+                assert_eq!(desk.scene.focused, focus);
+                assert_eq!(order.map(|i| desk.scene.frame(i)), original);
+                for (i, before) in epochs.into_iter().enumerate() {
+                    let after = desk.scene.windows[i].geometry.epoch;
+                    assert!(after == before || after == before + RESIZE_EPOCH);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn the_window_menu_puts_two_windows_beside_and_above_each_other() {
     let mut desk = Desk::new(1280, 720, 1);
     let normal = [0, 1].map(|i| desk.scene.windows[i].body);
