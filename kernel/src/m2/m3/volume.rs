@@ -3012,39 +3012,6 @@ fn paired_read(op: Operation) -> bool {
         }
     )
 }
-fn prepare_device(
-    device: &mut Device,
-    op: Operation,
-    input: Option<&[u8]>,
-    bad_descriptor: bool,
-) -> Result<(), virtio_core::Error> {
-    if paired_read(op) {
-        if input.is_some() {
-            return Err(virtio_core::Error::Invalid);
-        }
-        if bad_descriptor {
-            return Err(virtio_core::Error::Protocol);
-        }
-        let Operation::Read { sector, .. } = op else {
-            unreachable!()
-        };
-        device.prepare_read_pair(sector)
-    } else {
-        device.prepare_operation(op, input, bad_descriptor)
-    }
-}
-fn poll_device(
-    device: &mut Device,
-    op: Operation,
-    injection: u8,
-    data: &mut [u8],
-) -> Result<Option<Completion>, virtio_core::Error> {
-    if paired_read(op) {
-        device.poll_read_pair_into(injection, data)
-    } else {
-        device.poll_into(injection, data)
-    }
-}
 /// Map the validated BAR subregions one page at a time, supervisor NX/UC.
 fn map_regions(
     frames: &mut Frames<FRAME_COUNT>,
@@ -3977,13 +3944,28 @@ fn submit(
             device_access();
             port.device().and_then(|d| d.prepare_operation(op, input))
         }
-        lane => {
-            device_access();
-            lane.device
-                .as_mut()
-                .ok_or(virtio_core::Error::Offline)
-                .and_then(|d| prepare_device(d, op, input, bad_descriptor))
-        }
+        lane => lane
+            .device
+            .as_mut()
+            .ok_or(virtio_core::Error::Offline)
+            .and_then(|device| {
+                if paired_read(op) {
+                    if input.is_some() {
+                        return Err(virtio_core::Error::Invalid);
+                    }
+                    if bad_descriptor {
+                        return Err(virtio_core::Error::Protocol);
+                    }
+                    let Operation::Read { sector, .. } = op else {
+                        unreachable!()
+                    };
+                    device_access();
+                    device.prepare_read_pair(sector)
+                } else {
+                    device_access();
+                    device.prepare_operation(op, input, bad_descriptor)
+                }
+            }),
     };
     if let Err(error) = prepared {
         r.lanes[dev]
@@ -4331,11 +4313,20 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 port.poll(data)
             }
             lane => {
-                device_access();
+                let op = request.operation;
+                let data = &mut lane.data;
                 lane.device
                     .as_mut()
                     .ok_or(virtio_core::Error::Offline)
-                    .and_then(|d| poll_device(d, request.operation, injection, &mut lane.data))
+                    .and_then(|device| {
+                        if paired_read(op) {
+                            device_access();
+                            device.poll_read_pair_into(injection, data)
+                        } else {
+                            device_access();
+                            device.poll_into(injection, data)
+                        }
+                    })
             }
         }
     };

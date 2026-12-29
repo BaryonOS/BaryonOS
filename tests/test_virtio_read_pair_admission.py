@@ -12,14 +12,26 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def function(source, name):
-    start = source.index("fn " + name + "(")
-    opened = source.index("{", start)
+def block(source, opened):
     depth, end = 1, opened + 1
     while depth:
         depth += (source[end] == "{") - (source[end] == "}")
         end += 1
-    return source[start:end]
+    return source[opened:end]
+
+
+def function(source, name):
+    start = source.index("fn " + name + "(")
+    opened = source.index("{", start)
+    return source[start:opened] + block(source, opened)
+
+
+def device_dispatch(source, caller):
+    body = function(source, caller)
+    marker = ".and_then(|device| {"
+    if body.count(marker) != 1:
+        raise ValueError("missing or ambiguous actual device dispatch")
+    return block(body, body.index(marker) + len(marker) - 1)
 
 
 class VirtioReadPairAdmission(unittest.TestCase):
@@ -28,7 +40,12 @@ class VirtioReadPairAdmission(unittest.TestCase):
         frames = (ROOT / "crates/kernel-core/src/lib.rs").read_text()
         actual = "\n".join(function(source, name) for name in (
             "dma_pool", "pool_pages", "initialize_device", "paired_read",
-            "prepare_device", "poll_device", "read_range", "drop_pair_witness"))
+            "read_range", "drop_pair_witness"))
+        actual += ("\nfn prepare_device(device: &mut Device, op: Operation, input: Option<&[u8]>, "
+                   "bad_descriptor: bool) -> Result<(), Error> " + device_dispatch(source, "submit"))
+        actual += ("\nfn poll_device(device: &mut Device, op: Operation, injection: u8, "
+                   "data: &mut [u8]) -> Result<Option<Completion>, Error> "
+                   + device_dispatch(source, "advance_lane"))
         # Keep the production unsafe constructor contract on the extracted item.
         actual = actual.replace("fn initialize_device(", "unsafe fn initialize_device(")
         methods = "\n".join(function(source, name) for name in ("virtio_read_pair", "read_pair"))
@@ -37,6 +54,8 @@ class VirtioReadPairAdmission(unittest.TestCase):
 use virtio_core::{DmaPool, Error, Operation, Completion, whole_sectors};
 thread_local! { static TOUCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 fn touched() { TOUCHES.with(|n| n.set(n.get()+1)); }
+// Host transport stub only; test_system_harness checks real latch/counter placement.
+fn device_access() {}
 const PAGE: u64 = 4096;
 const FRAME_COUNT: usize = 32;
 #[derive(Clone, Copy, PartialEq, Debug)] enum Owner { Free, Kernel }

@@ -611,6 +611,30 @@ def numbers(raw: bytes, name: str) -> list[int]:
     return [int(m[1]) for m in re.finditer(b"\n" + re.escape(name.encode()) + rb":([0-9]{20})(?=\n)", b"\n" + raw)]
 
 
+def observe_usb_restart(observe):
+    """Identify the first missing acknowledgement under the original boot deadline."""
+    observe("F12 fault", lambda raw: numbers(raw, "WINDOW:FAULT_SLOT") == [4]
+            and numbers(raw, "WINDOW:FAULT_VECTOR") == [6])
+    observe("presentation retirement", lambda raw: numbers(raw, "WINDOW:PRESENTATION_RETIRED") == [1])
+    observe("restart generation", lambda raw: numbers(raw, "WINDOW:RESTART_GENERATION") == [2])
+
+    def absent_in_both_generations(raw):
+        if numbers(raw, "WINDOW:RESTART_GENERATION") != [2]:
+            return False
+        records = raw.split(b"\n")[:-1]
+        restart = records.index(b"WINDOW:RESTART_GENERATION:00000000000000000002")
+        # Quiet PS/2 retries may add valid absence records in either generation.
+        return b"PS2:ABSENT" in records[:restart] and b"PS2:ABSENT" in records[restart + 1:]
+
+    observe("second PS/2 absence", absent_in_both_generations)
+
+    def restarted(raw):
+        frames = snapshots(raw, "COMPOSITOR")
+        return frames and frames[-1]["GENERATION"] == 2 and absent_in_both_generations(raw)
+
+    observe("new compositor", restarted)
+
+
 def app_input_progress(raw: bytes) -> dict:
     progress = {}
     for role in ("MATERIAL", "CALCULATOR"):
@@ -1387,8 +1411,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         # either, and gets nothing of the old key.
                         hold("b", True); app_keys(keys + 9)
                         control.command("send-key", {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1})
-                        observe("new input service", lambda raw: comp(raw).get("GENERATION") == 2
-                                and lines(raw).count(b"PS2:ABSENT") == 2)
+                        observe_usb_restart(observe)
                         group_generation[0] = 2
                         now = settled()["MATERIAL"]["KEYS"]
                         hold("b", False)
