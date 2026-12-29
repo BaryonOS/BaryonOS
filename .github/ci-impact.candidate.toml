@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 60
+revision = 61
 
 [policy]
 mode = "select"
@@ -483,17 +483,17 @@ trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
 id = "analyze"
-name = "Analyze (${{ matrix.language }})"
+name = "CodeQL Advanced (${{ matrix.language }})"
 class = "core"
 activation = "automatic"
 timeout_minutes = 60
 ruleset_required = true
 evidence = []
 variant = [
-  { id = "actions", check_name = "Analyze (actions)", matrix = { language = "actions" }, evidence = [] },
-  { id = "javascript-typescript", check_name = "Analyze (javascript-typescript)", matrix = { language = "javascript-typescript" }, evidence = [] },
-  { id = "python", check_name = "Analyze (python)", matrix = { language = "python" }, evidence = [] },
-  { id = "rust", check_name = "Analyze (rust)", matrix = { language = "rust" }, evidence = [] },
+  { id = "actions", check_name = "CodeQL Advanced (actions)", matrix = { language = "actions" }, evidence = [] },
+  { id = "javascript-typescript", check_name = "CodeQL Advanced (javascript-typescript)", matrix = { language = "javascript-typescript" }, evidence = [] },
+  { id = "python", check_name = "CodeQL Advanced (python)", matrix = { language = "python" }, evidence = [] },
+  { id = "rust", check_name = "CodeQL Advanced (rust)", matrix = { language = "rust" }, evidence = [] },
 ]
 
 [[workflow]]

@@ -201,7 +201,7 @@ FILTER_FILE_LIMIT = 300
 NEVER_STARTS = "so GitHub may never start it"
 PLAN_ID = re.compile(r"sha256:[0-9a-f]{64}")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
-# The Rust scan of a queue commit (job `Analyze (rust)`): the name under which codeql.yml asks merge_group_skip.
+# The Rust scan of a queue commit (job `CodeQL Advanced (rust)`): the name under which codeql.yml asks merge_group_skip.
 RUST_SCAN = ".github/workflows/codeql.yml#rust"
 # The scan may be left out only when every changed path is one of these: text and evidence of a named type,
 # host tests and the runners that start a finished image. Everything else runs it, wherever it is stored.
@@ -753,14 +753,6 @@ def read_state(run):
 
 
 def job_matches(row, job):
-    # The trusted base judges the subsequent CodeQL rename. Both spellings
-    # together still fail the single-job check in gate_report.
-    language = row.get("variant")
-    if (row.get("workflow") == ".github/workflows/codeql.yml" and row.get("job") == "analyze"
-            and language in ("actions", "javascript-typescript", "python", "rust")
-            and row.get("check_name") == f"Analyze ({language})"
-            and job.get("name") == f"CodeQL Advanced ({language})"):
-        return True
     # Runtime matrix: the check name is a template (excluded rows carry no variant field).
     if row.get("variant") == "*" or EXPRESSION.search(row.get("check_name") or ""):
         pattern = "".join(".+" if EXPRESSION.fullmatch(part) else re.escape(part)
@@ -1527,7 +1519,7 @@ def merge_group_hold(token, repo):
     ok = clean or not enforce
     members, reviewed = group_members(token, repo, head_ref, head_sha, review=True)
     # The rule's answer for this base; the scan job may have used a newer base and prints its own reason.
-    lines = [f"Rule at base {trusted[:9]}, the job Analyze (rust) shows what it did: "
+    lines = [f"Rule at base {trusted[:9]}, the job CodeQL Advanced (rust) shows what it did: "
              f"{rust_scan(plan, trusted, head_sha)[1]}"]
     for node in members:
         pull, entry_commit = node["pullRequest"], node["headCommit"]["oid"]

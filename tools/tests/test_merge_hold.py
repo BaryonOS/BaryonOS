@@ -1066,7 +1066,7 @@ class MergeGroupTests(TestCase):
         self.assertEqual(self.plans, [((BASE, GROUP, GROUP, "main"), {"event": "merge_group"})])
         self.assertIn("Passed: quality (viewer): success in run 2 attempt 1", out)
         self.assertIn(f"queue commit {GROUP} ({QUEUE_BRANCH})", out)
-        self.assertIn(f"Rule at base {BASE[:9]}, the job Analyze (rust) shows what it did: Rust scan runs: ", out)
+        self.assertIn(f"Rule at base {BASE[:9]}, the job CodeQL Advanced (rust) shows what it did: Rust scan runs: ", out)
         listings = [i for i, url in enumerate(calls) if f"/actions/runs?head_sha={GROUP}&event=merge_group&" in url]
         self.assertEqual(len(listings), 2)  # one wait poll, then the full report
         last_poll = max(i for i, url in enumerate(calls) if "/check-runs?" in url)
@@ -2591,16 +2591,16 @@ class GateTests(TestCase):
                 self.assertFalse(passed)
                 self.assertIn(f"Failed: quality (viewer): {conclusion}", out)
 
-    def test_codeql_name_transition_stays_inside_one_verified_language_and_workflow(self):
+    def test_codeql_advanced_requires_its_own_language_and_workflow(self):
         path = ".github/workflows/codeql.yml"
         for language in ("actions", "javascript-typescript", "python", "rust"):
             old, new = f"Analyze ({language})", f"CodeQL Advanced ({language})"
-            gate = row(f"codeql#analyze/{language}", path, old, "core", language)
+            gate = row(f"codeql#analyze/{language}", path, new, "core", language)
             plan = plan_fixture(selected=[gate], excluded=[])
             for actual, jobs, expected in (
-                (path, [job(11, 1, old)], True),
+                (path, [job(11, 1, old)], False),
                 (path, [job(11, 1, new)], True),
-                (path, [job(11, 1, old), job(12, 1, new)], False),
+                (path, [job(11, 1, new), job(12, 1, new)], False),
                 (path, [job(11, 1, new, "failure")], False),
                 (path, [job(11, 1, new, "skipped")], False),
                 (path, [job(11, 1, "CodeQL Advanced (other)")], False),
