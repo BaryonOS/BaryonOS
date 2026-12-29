@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b217809a6b0b7287620ea851bc012ee796e377b5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-resize-grip",
+  "task": "Mark the resize corner inside the frame of freely resizable windows",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host checks covered resize marks at both scales and rejected corner drags on fixed Photos frames. An installed 1080p QEMU TEST copy on the earlier kernel showed eight mark pixels before and after resizing Files back to its original bounds. Shutdown preserved disk contents. No physical hardware, human acceptance or native double-scale claim."
+}
