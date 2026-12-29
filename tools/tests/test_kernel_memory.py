@@ -33,8 +33,8 @@ class KernelMemoryBoundaryTests(unittest.TestCase):
         logs.mkdir(parents=True, exist_ok=True)
         extracted = logs / 'actual-write-plan.rs'
         extracted.write_text(source[start:end])
-        environment = dict(os.environ, NOS_WRITE_PLAN_SOURCE=str(extracted))
-        with tempfile.TemporaryDirectory(prefix='nieuw-os-user-copy-') as directory:
+        environment = dict(os.environ, BARYON_WRITE_PLAN_SOURCE=str(extracted))
+        with tempfile.TemporaryDirectory(prefix='baryon-user-copy-') as directory:
             binary = Path(directory) / 'user-copy'
             commands = [
                 [rustc, '+1.100.0', '--edition', '2021', '--test', '-C', 'opt-level=3',

@@ -75,7 +75,7 @@ mod paging {
 }
 mod actual {
     use super::{paging, user};
-    include!(env!("NOS_WRITE_PLAN_SOURCE"));
+    include!(env!("BARYON_WRITE_PLAN_SOURCE"));
 }
 fn setup(pages: &[Guarded; 3]) {
     MAP.with(|m| *m.borrow_mut() = (core::array::from_fn(|i| pages[i].start() as usize), vec![]));
