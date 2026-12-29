@@ -1399,6 +1399,20 @@ fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
 }
 
 #[test]
+fn discovery_does_not_reserve_a_slot_against_another_writer() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let slot = e.first_free_object().unwrap().unwrap();
+            host.borrow_mut().seed(slot, b"other writer");
+            assert_eq!(e.create_available(slot, b"New"), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            e.open(slot).unwrap();
+            assert_eq!(e.draft().unwrap().contents, b"other writer");
+        });
+    });
+}
+
+#[test]
 fn free_slot_stops_at_the_first_gap_and_checks_the_domain_clock() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
