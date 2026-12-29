@@ -1949,6 +1949,10 @@ class RunnerResiduals(unittest.TestCase):
             # Supplementary: a process that kept the claim's marker in its environment is refused.
             survivor = rr.subprocess.Popen(["sleep", "30"], env={**os.environ, rr.MANUAL_ENV: claim})
             try:
+                # Popen can return before procfs exposes the child's initial environment.
+                environ = Path(f"/proc/{survivor.pid}/environ")
+                marker = f"{rr.MANUAL_ENV}={claim}".encode()
+                self.wait_for(lambda: marker in environ.read_bytes().split(b"\0"))
                 with self.assertRaisesRegex(rr.Stop, f"{survivor.pid}.*{rr.MANUAL_ENV}"):
                     controller.refuse_live_manual()
             finally:
