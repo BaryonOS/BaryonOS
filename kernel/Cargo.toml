@@ -199,6 +199,8 @@ test-window-session-readonly-mode = ["native-window-session-probe"]
 # Friday candidate: keep the xHCI USB keyboard/mouse live in the M3 session
 # (statics, no probe exit) and expose raw boot reports through 0x85.
 session-xhci-hid = ["native-window-session", "usb-input"]
+# TEST-only delayed PS/2 recovery with a running xHCI controller.
+test-window-session-ps2-late = ["session-xhci-hid"]
 native-window-session-hidpi = ["native-window-session"]
 # Document apps (TEST only): one fixture in the place of Files and of two document
 # apps; init closes the volume while the first app still sends.

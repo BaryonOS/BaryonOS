@@ -100,6 +100,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           # Include the parent for the added-line, licence and advisory scans.
           fetch-depth: 2
@@ -173,6 +176,23 @@ jobs:
           mkdir "${RUNNER_TEMP}/ci-coverage"
           cp .github/tools/coverage/package{,-lock}.json "${RUNNER_TEMP}/ci-coverage/"
           npm ci --prefix "${RUNNER_TEMP}/ci-coverage" --ignore-scripts --no-audit --no-fund
+      - name: Install pinned cargo-nextest
+        shell: bash
+        env:
+          CARGO_NEXTEST_VERSION: '0.9.154'
+          CARGO_NEXTEST_SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
+        run: |
+          set -euo pipefail
+          tag="cargo-nextest-${CARGO_NEXTEST_VERSION}"
+          archive="${RUNNER_TEMP}/${tag}.tar.gz"
+          curl -q --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --connect-timeout 15 --max-time 90 --retry 3 --retry-max-time 120 \
+            --output "$archive" "https://github.com/nextest-rs/nextest/releases/download/${tag}/${tag}-x86_64-unknown-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$CARGO_NEXTEST_SHA256" "$archive" | sha256sum --check --strict
+          mkdir --parents "$HOME/.cargo/bin"
+          tar --extract --gzip --file "$archive" --directory "$HOME/.cargo/bin" cargo-nextest
+          chmod 0755 "$HOME/.cargo/bin/cargo-nextest"
+          cargo +1.100.0 nextest --version | grep -Fx "release: $CARGO_NEXTEST_VERSION"
       - name: Cache Cargo downloads
         id: cargo-downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -218,8 +238,12 @@ jobs:
             set -eo pipefail
             export CARGO_BUILD_JOBS=2
             # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
+            # Separate processes keep LLVM counters private. Do not inherit test filters or retries.
+            config=$(mktemp --suffix=.toml)
             CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+              cargo +1.100.0 llvm-cov nextest --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml \
+                --config-file "$config" --user-config-file "$config" --ignore-default-filter \
+                --test-threads=4 --retries 0 --no-fail-fast --status-level skip --no-tests=fail
             # Over a third of the report is indentation, and it had grown to its size limit below.
             sed -i 's/^ *//' build/coverage-raw/rust-cobertura.xml
             # Thread contention for coverage counters made these crash tests take most of this step (#494).
@@ -519,6 +543,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           persist-credentials: false
       - name: Pinned Python
@@ -645,6 +672,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '1' }}
