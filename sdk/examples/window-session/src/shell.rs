@@ -3934,7 +3934,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
+        let cancel_restore = self.restoring() && key.action == KeyAction::Press;
+        if cancel_restore {
+            self.pressed = None;
+        }
         let mut effect = self.key_event(key, width, height, scale);
+        effect.changed |= cancel_restore;
         effect.changed |= toggled && self.sign_in_form();
         effect
     }
@@ -4338,11 +4343,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 &self.closed[..self.app_count],
             );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
+            if self.restoring() {
+                if !held || down {
+                    self.pressed = None;
+                    if !held && self.desktop_return(width, height, scale).is_some_and(hit) {
+                        self.toggle_desktop();
+                    }
+                }
+                return Effect::take(!held || down, Command::None);
+            }
             if down
                 && self.keyboard.is_none()
                 && self.desktop_return(width, height, scale).is_some_and(hit)
             {
-                self.toggle_desktop();
+                self.pressed = Some(RESTORE_WINDOWS);
                 return Effect::take(true, Command::None);
             }
             if hit(orbit.bar) {
@@ -4514,6 +4528,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.restoring() {
+            return self.desktop_return(width, height, scale);
+        }
         if self.page == Page::Search && self.pressed == Some(0) {
             return Some(search_close(self.panel(width, height, scale), scale));
         }
@@ -4570,9 +4587,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.front = front;
     }
-    /// Whether a press on a key goes on. Its end belongs to the board, wherever it is.
-    pub(crate) fn holds_a_key(&self) -> bool {
-        self.pressed_key.is_some()
+    fn restoring(&self) -> bool {
+        self.page == Page::Desktop && self.pressed == Some(RESTORE_WINDOWS)
+    }
+    /// A press on a key or the restore button keeps its release, even over Orbit.
+    pub(crate) fn holds_pointer(&self) -> bool {
+        self.pressed_key.is_some() || self.restoring()
     }
     pub(crate) fn front(&self) -> Option<usize> {
         self.front
@@ -4811,7 +4831,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .filter(|r| r.intersects(c.bounds()))
             {
                 let mid = r.y + r.height as i32 / 2;
-                c.rounded_rect(r, 14 * scale, k.dock_bar);
+                let fill = if self.restoring() {
+                    k.dock_hover
+                } else {
+                    k.dock_bar
+                };
+                c.rounded_rect(r, 14 * scale, fill);
                 c.stroke_rounded_rect(r, 14 * scale, scale, k.dock_accent);
                 c.symbol(
                     Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),

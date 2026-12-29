@@ -1088,7 +1088,7 @@ impl Scene {
     /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
-            || (self.desktop_control_at(x, y) && !self.shell.holds_a_key())
+            || (self.desktop_control_at(x, y) && !self.shell.holds_pointer())
             || self.switcher_owns_pointer()
             || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
                 && !self.shell.blocks_apps())
