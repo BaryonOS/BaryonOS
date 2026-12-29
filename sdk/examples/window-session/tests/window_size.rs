@@ -1584,6 +1584,24 @@ fn maximized_calculator_reopens_after_close_or_crash_with_five_apps() {
 }
 
 #[test]
+fn maximized_resize_mark_matches_the_diagonal_cursor() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.select(1).unwrap();
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.repaint();
+    desk.arrow(PhysicalKey::Up);
+    desk.follow(1);
+    desk.repaint();
+    let frame = desk.scene.frame(1);
+    let x = frame.x + frame.width as i32 - 13;
+    let y = frame.y + frame.height as i32 - 2;
+    desk.pointer(x, y, false, false);
+    assert_eq!(desk.scene.own_pointer_role(), Role::ResizeNwse);
+    let at = (y * 1280 + x) as usize;
+    assert_ne!(desk.screen[at], desk.screen[at - 5]);
+}
+
+#[test]
 fn dragging_the_photos_corner_never_requests_a_resize() {
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut desk = Desk::with_epochs(width, height, scale, &[17, 29, 41]);

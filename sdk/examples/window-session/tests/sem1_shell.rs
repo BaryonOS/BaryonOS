@@ -1303,7 +1303,7 @@ fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
         let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
         assert_eq!(card.parent, dialog.id);
         assert_eq!(card.label, UI.calculator);
-        assert_eq!(card.description, Some(UI.switch_selected));
+        assert_eq!(card.description, Some(UI.minimized));
         assert_eq!(card.value, None);
         assert!(card.states.contains(States::FOCUSED));
         assert!(card.states.contains(States::SELECTED));
@@ -1345,6 +1345,9 @@ fn overview_distinguishes_minimized_windows_without_disclosing_app_data() {
             tab.modifiers.left_super = true;
             assert!(scene.switcher_key(tab, &mut damage).unwrap());
             let tree = nodes(&scene);
+            let selected = find(&tree, sem1::SWITCHER_CARD).unwrap();
+            assert_eq!(selected.description, Some(UI.switch_selected));
+            assert!(selected.states.contains(States::SELECTED));
             let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
             assert_eq!(card.description, Some(expected));
             assert_eq!(card.value, None);

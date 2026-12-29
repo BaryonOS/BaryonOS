@@ -844,8 +844,7 @@ impl Scene {
     }
 
     pub(super) fn show_resize_grip(&self, index: usize) -> bool {
-        // Keep the old frame until the replacement picture is committed.
-        resizable(index) && !self.retired[index] && self.sizes.place[index].is_none()
+        resizable(index) && !self.retired[index]
     }
 
     /// The edges of the topmost window under this point.
