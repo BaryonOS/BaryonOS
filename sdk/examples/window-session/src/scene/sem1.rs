@@ -521,7 +521,9 @@ impl Scene {
                 id: DESKTOP,
                 parent: DOCK,
                 role: Role::Button,
-                states: if shell.hidden[self.focused] || shell.closed[self.focused] {
+                states: if !shell.has_desktop_windows() {
+                    States::SELECTED
+                } else if shell.hidden[self.focused] || shell.closed[self.focused] {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED

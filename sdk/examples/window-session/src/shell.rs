@@ -3662,7 +3662,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_restore = None;
         self.hidden[index] = false;
     }
-    fn has_desktop_windows(&self) -> bool {
+    pub(crate) fn has_desktop_windows(&self) -> bool {
         (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
     }
 
@@ -3679,7 +3679,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .then(|| Rect::new(((width - w) / 2) as i32, y as i32, w, h))
     }
 
-    fn toggle_desktop(&mut self) {
+    fn toggle_desktop(&mut self) -> bool {
+        if !self.has_desktop_windows() {
+            return false;
+        }
         if let Some(hidden) = self.desktop_restore.take() {
             // A window can exit while the desktop is showing.
             self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
@@ -3687,6 +3690,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.desktop_restore = Some(self.hidden);
             self.hidden.fill(true);
         }
+        true
     }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
@@ -3997,7 +4001,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.activators |= activation;
                 match key.key {
                     PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
-                    PhysicalKey::D => self.toggle_desktop(),
+                    PhysicalKey::D => return Effect::take(self.toggle_desktop(), Command::None),
                     _ => self.open(Page::Settings),
                 }
                 return Effect::take(true, Command::None);
@@ -4357,7 +4361,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.app_modifiers = Default::default();
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
-                    self.toggle_desktop();
+                    return Effect::take(self.toggle_desktop(), Command::None);
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
                 } else if hit(orbit.settings) {

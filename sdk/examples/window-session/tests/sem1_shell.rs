@@ -411,6 +411,20 @@ fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
     scene.shell.key(press(Escape), 1280, 720, 1);
     assert_eq!(scene.shell.page(), Page::Desktop);
     assert!(find(&nodes(&scene), sem1::RESTORE_DESKTOP).is_none());
+    let tree = nodes(&scene);
+    let desktop = find(&tree, sem1::DESKTOP).unwrap();
+    assert!(desktop.states.contains(States::SELECTED));
+    assert!(!desktop.states.contains(States::ENABLED));
+    let b = desktop.bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    let click = scene.shell.mouse(at, true, true, 1280, 720, 1);
+    assert!(click.consumed && !click.changed);
+    scene.shell.mouse(at, false, false, 1280, 720, 1);
+    let mut chord = press(D);
+    chord.modifiers.left_super = true;
+    let shortcut = scene.shell.key(chord, 1280, 720, 1);
+    assert!(shortcut.consumed && !shortcut.changed);
+    assert!(!scene.visible(0) && !scene.visible(1));
 }
 
 #[test]
