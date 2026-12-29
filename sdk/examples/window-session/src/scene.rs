@@ -201,11 +201,13 @@ impl Switcher {
             UI.windows_hint
         }
     }
-    fn status(self, index: usize, retired: bool) -> &'static str {
-        if retired {
+    fn status(self, index: usize, scene: &Scene) -> &'static str {
+        if scene.retired[index] {
             UI.switch_unavailable
         } else if self.selected == Some(index) {
             UI.switch_selected
+        } else if scene.shell.hidden[index] {
+            UI.minimized
         } else {
             UI.switch_open
         }
@@ -3891,7 +3893,7 @@ impl Scene {
             c.text(
                 card.x + 16 * s as i32,
                 card.y + card.height as i32 - ((22 + small_more) * s) as i32,
-                switcher.status(index, self.retired[index]),
+                switcher.status(index, self),
                 small,
                 p.muted,
             );

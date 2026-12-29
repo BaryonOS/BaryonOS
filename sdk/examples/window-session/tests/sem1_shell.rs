@@ -1330,6 +1330,30 @@ fn assert_overview_close(tree: &[Node<'_>]) {
 }
 
 #[test]
+fn overview_distinguishes_minimized_windows_without_disclosing_app_data() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        for (minimized, expected) in [(false, UI.switch_open), (true, UI.minimized)] {
+            let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+            let mut damage = Damage::new(w, h).unwrap();
+            scene.select(0).unwrap();
+            if minimized {
+                scene.minimize(1, &mut damage).unwrap();
+            }
+            scene.shell.open(Page::Desktop);
+            let mut tab = press(PhysicalKey::Tab);
+            tab.modifiers.left_super = true;
+            assert!(scene.switcher_key(tab, &mut damage).unwrap());
+            let tree = nodes(&scene);
+            let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
+            assert_eq!(card.description, Some(expected));
+            assert_eq!(card.value, None);
+            assert!(!card.states.contains(States::SELECTED));
+        }
+    }
+}
+
+#[test]
 fn open_windows_keeps_slot_ids_for_stopped_apps_and_never_crosses_lock() {
     use nieuw_os_graphics::text::labels::UI;
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
