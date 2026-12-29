@@ -2722,10 +2722,18 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job_id):
                 self.assertIn("github.event_name != 'merge_group'", workflow["jobs"][job_id]["if"])
                 self.assertEqual(workflow["jobs"][job_id]["timeout-minutes"], "10")
-        for job_id in ("host-quality", "qemu-smoke"):
-            job = workflow["jobs"][job_id]
+        # Dynamic Code Quality also publishes Analyze (language) under the Actions app.
+        codeql = self.workflows[".github/workflows/codeql.yml"]
+        self.assertEqual(codeql["on"]["pull_request"], {"branches": ["main"]})
+        self.assertEqual(codeql["on"]["merge_group"], {"types": ["checks_requested"]})
+        self.assertEqual(codeql["jobs"]["analyze"]["strategy"].get("fail-fast"), "false")
+        contexts = [(workflow, name, name) for name in
+                    ("host-quality", "qemu-smoke", "privacy-commits", "host-components")]
+        contexts.append((codeql, "analyze", "CodeQL Advanced (${{ matrix.language }})"))
+        for owner, job_id, name in contexts:
+            job = owner["jobs"][job_id]
             with self.subTest(job=job_id):
-                self.assertEqual(job.get("name", job_id), job_id)
+                self.assertEqual(job.get("name", job_id), name)
                 self.assertNotIn("if", job)
                 self.assertFalse(job.get("needs"))
                 self.assertEqual(job.get("continue-on-error", "false"), "false")
