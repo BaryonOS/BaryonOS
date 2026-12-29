@@ -1056,7 +1056,7 @@ impl<'a> Frame<'a> {
             Screen::Material => {
                 if let Some(divider) = layout.detail_x {
                     paint.file_details(&self.view, layout, divider);
-                    for action in self.file_actions.iter().flatten() {
+                    for action in self.file_actions.as_slice().as_flattened() {
                         paint.file_action(action, self.view.focus == action.focus);
                     }
                 }
@@ -1933,8 +1933,9 @@ impl<'a> Frame<'a> {
                     );
                     for action in self
                         .file_actions
+                        .as_slice()
+                        .as_flattened()
                         .iter()
-                        .flatten()
                         .filter(|a| a.after == index)
                     {
                         let (id, label) = if matches!(action.focus, Focus::FileOpen(_)) {

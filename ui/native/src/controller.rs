@@ -3716,7 +3716,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let actions = self.file_actions(&layout);
                 for i in 0..self.object_count {
                     stops.add(Focus::Object(i), true);
-                    for action in actions.iter().flatten() {
+                    for action in actions.as_slice().as_flattened() {
                         stops.add(action.focus, action.after == i);
                     }
                 }
@@ -4162,26 +4162,27 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let more = self.list_scroll + layout.list_rows() < self.object_count;
-                let actions = self.file_actions(&layout);
-                let disabled = (&layout.new, Focus::New, false);
-                let [versions, open] = match &actions {
-                    Some([versions, open]) => [
-                        (&versions.bounds, versions.focus, true),
-                        (&open.bounds, open.focus, true),
-                    ],
-                    None => [disabled; 2],
-                };
                 first(&[
                     (&layout.search, Focus::Search, true),
                     (&layout.filter, Focus::Filter, true),
                     (&layout.recently_deleted, Focus::RecentlyDeleted, true),
-                    versions,
-                    open,
-                    (&layout.new, Focus::New, self.editable),
-                    (&layout.refresh, Focus::Refresh, true),
-                    (&layout.list_previous, Focus::Previous, self.list_scroll > 0),
-                    (&layout.list_next, Focus::Next, more),
                 ])
+                .or_else(|| {
+                    for action in self.file_actions(&layout).as_slice().as_flattened() {
+                        if action.bounds.contains(x, y) {
+                            return Some(action.focus);
+                        }
+                    }
+                    None
+                })
+                .or_else(|| {
+                    first(&[
+                        (&layout.new, Focus::New, self.editable),
+                        (&layout.refresh, Focus::Refresh, true),
+                        (&layout.list_previous, Focus::Previous, self.list_scroll > 0),
+                        (&layout.list_next, Focus::Next, more),
+                    ])
+                })
                 .or_else(|| {
                     (self.list_scroll..self.object_count)
                         .find(|index| {
