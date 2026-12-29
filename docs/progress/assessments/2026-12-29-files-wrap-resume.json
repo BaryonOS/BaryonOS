@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "03daaf2be483cbb1320a6dfc98920fe7a5549845",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-wrap-resume",
+  "task": "Retain the visual side of a soft wrap when reopening an unchanged document in Files",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU on sources 8d5916b7dac1 and 451dda5744aa, reopening a saved 100-character line restored the same editor pixels after End. Home returned to the first visual row. The second reopen left the disk unchanged. Host tests verified reset on a changed revision. Cold resumption and hardware remain unverified."
+}
