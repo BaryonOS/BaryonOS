@@ -714,6 +714,10 @@ fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
         scene.retire_leaf(1, &mut damage).unwrap();
         round_trip(&scene);
         let tree = nodes(&scene);
+        assert_eq!(
+            find(&tree, sem1::NOTIFICATIONS).unwrap().description,
+            Some(UI.notice_hint)
+        );
         let selected = find(&tree, id).unwrap();
         assert_eq!(selected.label, UI.clipboard_title);
         assert_eq!(selected.description, Some(Notice::Copied.label()));
@@ -785,14 +789,14 @@ fn older_notifications_are_reachable_without_dismissing_newer_sources() {
 
 #[test]
 fn empty_notifications_offer_only_close() {
+    use nieuw_os_graphics::text::labels::UI;
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     open_notifications(&mut scene, &mut Damage::new(1280, 720).unwrap());
     round_trip(&scene);
     let tree = nodes(&scene);
-    assert_eq!(
-        find(&tree, sem1::NOTIFICATIONS).unwrap().value,
-        Some(nieuw_os_graphics::text::labels::UI.no_notifications)
-    );
+    let panel = find(&tree, sem1::NOTIFICATIONS).unwrap();
+    assert_eq!(panel.value, Some(UI.no_notifications));
+    assert_eq!(panel.description, Some(UI.esc_back));
     assert!(find(&tree, sem1::CLOSE_NOTIFICATIONS)
         .unwrap()
         .states

@@ -371,7 +371,7 @@ impl Scene {
                 role: Role::Dialog,
                 states: States::ENABLED | States::MODAL,
                 label: UI.system_notifications,
-                description: Some(UI.notice_hint),
+                description: Some(self.notification_hint()),
                 value: (!self.notification_is_present()).then_some(UI.no_notifications),
                 bounds: rect(self.notifications_bounds())?,
                 ..Node::default()
