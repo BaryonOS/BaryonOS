@@ -1657,8 +1657,8 @@ class StorageStartupHang(unittest.TestCase):
                         run.assert_not_called()
 
     @staticmethod
-    def snapshot(started=1, state=1):
-        fields = dict(INIT_PID=1, INITMASK=255, INIT_STARTED=started, STORAGE_STATE=state,
+    def snapshot(started=1, state=1, mask=255):
+        fields = dict(INIT_PID=1, INITMASK=mask, INIT_STARTED=started, STORAGE_STATE=state,
                       GENERATION=1, RECOVERIES=0, REBIND_ACKS=0)
         return (b'WINDOW:INIT:SNAPSHOT:BEGIN\n' + b''.join(
             b'WINDOW:%s:%020d\n' % (key.encode(), value) for key, value in fields.items())
@@ -1676,6 +1676,34 @@ class StorageStartupHang(unittest.TestCase):
     def verdict(self, raw, control):
         return runner.evaluate_product('storage-start-hang', raw, control,
                                        feature='test-window-session-net-recovery')
+
+    def test_group_can_start_before_all_apps_acknowledge(self):
+        raw, control = self.fixture()
+        # Exact INIT sequence retained by the failed merge-group native case.
+        progress = b''.join(self.snapshot(started=started, mask=mask) for started, mask in
+                            ((0, 0), (0, 128), (0, 192), (1, 224), (1, 239), (1, 255)))
+        self.assertEqual(self.verdict(raw.replace(self.snapshot(), progress), control), (True, None))
+
+    def test_latest_frame_and_all_historical_frames_must_remain_consistent(self):
+        raw, control = self.fixture()
+        complete = self.snapshot()
+        invalid = [self.snapshot(mask=224), self.snapshot(mask=239),
+                   self.snapshot(started=0), self.snapshot(state=2),
+                   complete[:-1], b'WINDOW:INIT:SNAPSHOT:BEGIN',
+                   complete.replace(b'INIT_PID:00000000000000000001', b'INIT_PID:00000000000000000002'),
+                   complete.replace(b'GENERATION:00000000000000000001', b'GENERATION:00000000000000000002'),
+                   complete.replace(b'STORAGE_STATE:00000000000000000001', b'STORAGE_STATE:not-a-number'),
+                   complete.replace(b'STORAGE_STATE:00000000000000000001', b'STORAGE_STATE:18446744073709551616'),
+                   complete.replace(b'WINDOW:STORAGE_STATE:', b'WINDOW:STORAGE_STATE:00000000000000000001\nWINDOW:STORAGE_STATE:'),
+                   complete.replace(b'WINDOW:INITMASK:', b'\x00WINDOW:INITMASK:')]
+        for last in invalid:
+            with self.subTest(last=last):
+                self.assertFalse(self.verdict(raw + last, control)[0])
+        for prior in (self.snapshot(mask=256), self.snapshot(mask=223),
+                      self.snapshot(mask=239) + self.snapshot(mask=224),
+                      complete.replace(b'WINDOW:STORAGE_STATE:', b'WINDOW:STORAGE_STATE:bad\nWINDOW:STORAGE_STATE:')):
+            with self.subTest(prior=prior):
+                self.assertFalse(self.verdict(raw.replace(complete, prior + complete), control)[0])
 
     def test_exact_pending_started_snapshot_and_local_input_are_required(self):
         raw, control = self.fixture()
@@ -1739,6 +1767,27 @@ class StorageStartupHang(unittest.TestCase):
             hook(raw, None)
             self.assertTrue(hook.evidence()['responsive'])
             self.assertEqual([x['request']['execute'] for x in qmp.trace].count('send-key'), 1)
+
+    def test_hook_waits_for_all_apps_after_group_go_then_sends_only_one_key(self):
+        raw, _ = self.fixture()
+        progress = self.snapshot(mask=224) + self.snapshot(mask=239)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            qmp = mock.Mock()
+            def command(name, arguments):
+                if name == 'screendump':
+                    (path / arguments['filename']).write_bytes(b'P6\n2 1\n255\n' + b'\x00\x00\x00\xff\xff\xff')
+                return {}
+            qmp.command.side_effect = command
+            hook = runner.StartHangInput(path, 100, connect=lambda *_: (qmp, None))
+            partial = raw.replace(self.snapshot(), progress)
+            hook(partial, None)
+            qmp.command.assert_not_called()
+            hook(partial + self.snapshot(), None)
+            hook(partial + self.snapshot(), None)
+            keys = [c for c in qmp.command.call_args_list if c.args[0] == 'send-key']
+            self.assertEqual(len(keys), 1)
+            self.assertEqual(keys[0].args[1], runner.StartHangInput.KEY)
 
     def test_numeric_ui_observations_require_complete_lines_and_both_fields(self):
         first = b'RECOVERY:INPUT:%020d\n' % 0
