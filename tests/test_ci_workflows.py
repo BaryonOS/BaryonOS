@@ -1729,6 +1729,14 @@ python3() {
                     self.assertEqual(done.returncode == 0, chosen is not None, done.stderr)
                     self.assertEqual(output.read_text(), f"commit={chosen}\n" if chosen else "")
 
+    def test_transfer_budget_keeps_codeql_history(self):
+        scan = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]["steps"][0]
+        self.assertEqual(scan["with"]["fetch-depth"],
+                         "${{ github.event_name == 'merge_group' && matrix.language == 'rust' && '0' || '1' }}")
+        self.assertNotIn("sparse-checkout", scan["with"])
+        self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+        self.assertEqual(scan["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
+
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
         concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
@@ -3536,7 +3544,16 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job):
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                inputs = {"persist-credentials": "false"}
+                if job == "component-quality":
+                    # Retain every build input, including masters and native PCM.
+                    inputs["sparse-checkout-cone-mode"] = "false"
+                    inputs["sparse-checkout"] = (
+                        "/*\n!/ui/sounds/1.3.0/index.html\n"
+                        "!/ui/sounds/1.3.0/listening/*.wav\n"
+                        "!/ui/sounds/1.3.0/studies/**/*.wav\n"
+                    )
+                self.assertEqual(checkout["with"], inputs)
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
@@ -5945,15 +5962,23 @@ class MergeGroupGateTests(unittest.TestCase):
                 skipped = self.started(jobs, "merge_group", gate=("success", "false"))
                 self.assertEqual(set(skipped.values()), {"skipped"})
                 self.assertIn("success", self.started(plain, "merge_group").values())
-        # Not vacuous: the model propagates a failure below a root, and implicit success() below a
-        # skipped gate would have skipped the jobs below a root on pull_request.
+        # A failed host job must still block the three advisory slirp jobs.
+        # The two required local-peer probes need only the shared gate.
         net = ".github/workflows/net-broker-quality.yml"
         jobs = self.workflows[net]["jobs"]
-        self.assertEqual(self.started(jobs, "pull_request", ("net-broker-quality",)),
-                         {"net-broker-quality": "failure", "native-network-service": "skipped",
-                          "native-network-extensions": "skipped", "native-network-slirp": "skipped",
-                          "native-network-slirp-faults": "skipped",
-                          "native-network-internet": "skipped"})
+        for event in ("pull_request", "merge_group", "push"):
+            results = self.started(jobs, event, ("net-broker-quality",))
+            self.assertEqual(results, {"net-broker-quality": "failure",
+                                       "native-network-service": "success",
+                                       "native-network-extensions": "success",
+                                       "native-network-slirp": "skipped",
+                                       "native-network-slirp-faults": "skipped",
+                                       "native-network-internet": "skipped"})
+            for probe in ("native-network-service", "native-network-extensions"):
+                self.assertEqual(as_needs(jobs[probe]), [GATE_JOB])
+                failed = self.started(jobs, event, (probe,))
+                self.assertEqual(failed[probe], "failure")
+                self.assertEqual(failed["net-broker-quality"], "success")
         implicit = json.loads(json.dumps(jobs))
         del implicit["native-network-slirp"]["if"]
         self.assertEqual(self.started(implicit, "pull_request")["native-network-slirp"], "skipped")
