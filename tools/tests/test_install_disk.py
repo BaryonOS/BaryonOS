@@ -64,6 +64,31 @@ class InstallDiskTests(unittest.TestCase):
             result[at] = bytes(raw)
         return result
 
+    def test_disk_copy_keeps_trailing_zeros_and_independent_writes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            src, dst = Path(scratch) / "base", Path(scratch) / "copy"
+            data = bytes(65536) + b"payload" + bytes(3 * 65536 + 1)
+            src.write_bytes(data)
+            disk.copy_image(src, dst)
+            self.assertEqual(dst.read_bytes(), data)
+            dst.write_bytes(b"changed")
+            self.assertEqual(src.read_bytes(), data)
+            with self.assertRaises(FileExistsError):
+                disk.copy_image(src, dst)
+            self.assertEqual(dst.read_bytes(), b"changed")
+
+    def test_zero_ranges_preserve_data_and_exclusive_creation(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "sparse.img"
+            payload = b"first" + bytes(3 * 65536) + b"last"
+            disk.write(path, payload, esp.product_image(b"kernel", b"loader"), SIZE)
+            self.assertEqual(path.stat().st_size, SIZE)
+            with path.open("rb") as stream:
+                stream.seek((esp.PART_START + disk.FIRMWARE) * disk.SECTOR)
+                self.assertEqual(stream.read(len(payload)), payload)
+            with self.assertRaises(FileExistsError):
+                disk.write(path, payload, b"", SIZE)
+
     def test_the_written_layout_is_accepted(self):
         self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464), token=False))
 

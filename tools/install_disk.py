@@ -149,6 +149,17 @@ def check(path: Path, store: bytes) -> dict:
     return dict(firmware=firmware, store=held, data=data, token=token)
 
 
+def copy_image(source: Path, destination: Path) -> None:
+    """Create an independent disk without allocating long runs of zeros."""
+    with source.open("rb") as src, destination.open("xb") as dst:
+        while block := src.read(65536):
+            if block.count(0) == len(block):
+                dst.seek(len(block), 1)
+            else:
+                dst.write(block)
+        dst.truncate()
+
+
 def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = False) -> None:
     """A new regular file: an installed disk, or the medium that installs one. `image` is a disk of
     `hw_inventory_image`; its firmware volume is copied."""
@@ -181,6 +192,15 @@ def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = Fals
                          (total - 1 - TABLE, entries), (total - 1, header(total - 1, 1, total - 1 - TABLE)),
                          (2, entries), (1, header(1, total - 1, 2)), (0, boot.ljust(510, b"\0") + b"\x55\xaa")):
             file.seek(at * SECTOR)
-            file.write(data)
+            if at not in starts[:2]:
+                file.write(data)
+                continue
+            # The firmware and store start in untouched, zero-filled ranges.
+            for offset in range(0, len(data), 65536):
+                block = data[offset:offset + 65536]
+                if block.count(0) == len(block):
+                    file.seek(len(block), 1)
+                else:
+                    file.write(block)
     if medium:
         check_medium(path, size)

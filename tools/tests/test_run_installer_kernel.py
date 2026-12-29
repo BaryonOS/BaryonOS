@@ -2,6 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,28 @@ import run_installer_kernel as runner
 
 
 class MediumProof(unittest.TestCase):
+    def test_failed_attempts_retain_separate_reports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            out = root / "run/installer-kernel"
+            out.mkdir(parents=True)
+            args = ["runner", "--case", "occupied", "--bios-rom", "bios", "--vga-rom", "vga"]
+            with (patch.object(runner, "BUILD", root), patch.object(runner, "OUT", out),
+                  patch.object(sys, "argv", args), patch.object(runner, "require_build"),
+                  patch.object(runner, "environment", return_value={"PATH": ""}),
+                  patch.object(runner, "source_hash", return_value="fixture"),
+                  patch.object(runner.shutil, "which", return_value="qemu"),
+                  patch.object(runner, "firmware", side_effect=ValueError("fixture"))):
+                for _ in range(2):
+                    self.assertEqual(runner.main(), 1)
+            reports = list(out.glob("occupied-*/run-result.json"))
+            self.assertEqual(len(reports), 2)
+            for path in reports:
+                result = json.loads(path.read_bytes())
+                self.assertFalse(result["passed"])
+                self.assertEqual(root / result["run_directory"], path.parent)
+            self.assertIn((out / "occupied.json").read_bytes(), [p.read_bytes() for p in reports])
+
     def test_digest_covers_only_the_five_pieces_in_order(self):
         disk = SimpleNamespace(SECTOR=512, STORE_SIZE=4096, SLOT_A_MANIFEST=1,
                                MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=2,

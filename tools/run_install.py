@@ -46,7 +46,7 @@ FIRST_SLOT = 0xA  # after the store
 
 
 def _keep(run: Path, disk: Path) -> None:
-    shutil.copyfile(run / "target.img", disk)
+    install_disk.copy_image(run / "target.img", disk)
 
 
 def _cut(table_writes: int):
@@ -366,6 +366,8 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
+        if directory.is_dir():
+            save_json(directory / "run-result.json", report)
         save_json(rpb.OUT / f"install-{case}.json", report)
         print(f"install {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
         passed &= report["passed"]

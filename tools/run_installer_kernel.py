@@ -523,6 +523,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     identity, options, serial_number, expected = CASES[name]
     directory = OUT / f"{name}-{uuid.uuid4().hex[:8]}"
     directory.mkdir()
+    report["run_directory"] = build_reference(directory, BUILD)
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     medium = directory / "medium.img"
@@ -531,7 +532,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     elif name.startswith("cut-"):
         write_medium(medium, name, name)
     else:
-        shutil.copyfile(OUT / "medium.img", medium)
+        install_disk.copy_image(OUT / "medium.img", medium)
     (directory / "OVMF_VARS.fd").write_bytes(posed(firmware()[1].read_bytes(), firmware_records(name)))
     known = records(directory)
     tpm = None if name == "no-tpm" else run_tpm.fresh_state()
@@ -546,10 +547,10 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             file.write(proof)
     target = directory / "target.img"
     if name == "occupied":
-        shutil.copyfile(OUT / "installed.img", target)
+        install_disk.copy_image(OUT / "installed.img", target)
     elif name == "copy":
         # On a larger disk, so its last sector is empty.
-        shutil.copyfile(medium, target)
+        install_disk.copy_image(medium, target)
         with target.open("r+b") as file:
             file.truncate(SIZE)
     else:
@@ -618,7 +619,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
-    report.update(expected=expected, command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
+    report.update(expected=expected, command=qemu_report_command(command))
 
     if name in ("usb-preview", "usb-cancel", "usb-storage"):
         markers = [READY, CANCELLED] if name == "usb-cancel" else [READY]
@@ -767,6 +768,8 @@ def main() -> int:
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
+        if "run_directory" in report:
+            save_json(BUILD / report["run_directory"] / "run-result.json", report)
         save_json(OUT / f"{name}.json", report)
         print(f"installer kernel {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
         passed &= report["passed"]
