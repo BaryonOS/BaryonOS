@@ -466,25 +466,32 @@ fn extended<A: Access>(
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Usb2Protocol {
-    kind: u8,
+    slot_and_flags: u8,
     full: u8,
     low: u8,
     high: u8,
 }
 
 impl Usb2Protocol {
-    fn read(access: &impl Access, offset: u64, count: u32) -> Result<Self, Error> {
-        let kind = (access.read32(offset + 12) & 31) as u8;
+    const SLOT_TYPE: u8 = 0x1f;
+    const HIGH_ONLY: u8 = 1 << 5;
+
+    fn read(access: &impl Access, offset: u64, ports: u32) -> Result<Self, Error> {
+        let mut slot_and_flags = access.read32(offset + 12) as u8 & Self::SLOT_TYPE;
+        if ports & (1 << 17) != 0 {
+            slot_and_flags |= Self::HIGH_ONLY;
+        }
+        let count = ports >> 28;
         if count == 0 {
             return Ok(Self {
-                kind,
+                slot_and_flags,
                 full: 1,
                 low: 2,
                 high: 3,
             });
         }
         let mut protocol = Self {
-            kind,
+            slot_and_flags,
             ..Self::default()
         };
         for index in 0..count {
@@ -507,6 +514,12 @@ impl Usb2Protocol {
             *field = id;
         }
         Ok(protocol)
+    }
+
+    // HSO restricts the root link, not devices behind a high-speed hub (Table 7-15).
+    fn root_speed(&self, id: u8) -> Option<Speed> {
+        self.speed(id)
+            .filter(|speed| self.slot_and_flags & Self::HIGH_ONLY == 0 || *speed == Speed::High)
     }
 
     fn speed(&self, id: u8) -> Option<Speed> {
@@ -565,7 +578,7 @@ fn usb2_protocols<A: Access>(
         if range.iter().any(|&index| index != u8::MAX) {
             return Err(Error::Unsupported);
         }
-        map.protocols[used] = Usb2Protocol::read(access, offset, ports >> 28)?;
+        map.protocols[used] = Usb2Protocol::read(access, offset, ports)?;
         range.fill(used as u8);
         used += 1;
         Ok(())
@@ -1287,7 +1300,13 @@ impl<A: Access> Controller<A> {
                     let Some(protocol) = self.ports.get(root) else {
                         return Err(Error::Protocol);
                     };
-                    self.command(job, now, ENABLE_SLOT, 0, u32::from(protocol.kind) << 16);
+                    self.command(
+                        job,
+                        now,
+                        ENABLE_SLOT,
+                        0,
+                        u32::from(protocol.slot_and_flags & Usb2Protocol::SLOT_TYPE) << 16,
+                    );
                     job.step = Step::Slot;
                 }
             }
@@ -1308,7 +1327,10 @@ impl<A: Access> Controller<A> {
                     Some(speed) => speed,
                     None => {
                         let id = (self.read(port) >> 10 & 15) as u8;
-                        let Some(speed) = self.ports.get(job.place.port).and_then(|p| p.speed(id))
+                        let Some(speed) = self
+                            .ports
+                            .get(job.place.port)
+                            .and_then(|p| p.root_speed(id))
                         else {
                             return self.unaddressed(job, now);
                         };

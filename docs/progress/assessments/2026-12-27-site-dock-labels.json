@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "de6aee010b3bf9c4f9c287d42624b4d30d18909b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-byuf-site24",
+  "task": "Keep the longest mobile navigation labels on one line at 320 pixels and allow wrapping with larger text",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Five languages in Chromium Firefox and WebKit at normal and double text size with a 320 by 568 viewport. No physical phone or live deployment evidence."
+}

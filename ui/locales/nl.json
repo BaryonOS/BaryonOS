@@ -2428,6 +2428,11 @@
    "source": "b017ac11",
    "status": "ai-verified"
   },
+  "motion_normal": {
+   "text": "Normale beweging gebruiken",
+   "source": "067a6c95",
+   "status": "machine-translated"
+  },
   "motion_stop": {
    "text": "Animaties stoppen",
    "source": "1c509382",

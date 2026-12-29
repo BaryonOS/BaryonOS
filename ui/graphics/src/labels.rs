@@ -907,6 +907,7 @@ catalog! {
     pins_saved: "Pins are saved to your account.", "Je snelknoppen zijn opgeslagen in je account.";
     pins_error: "Could not confirm your pins. Reload to try again.", "Snelknoppen niet bevestigd. Probeer opnieuw te laden.";
     pins_reload: "Reload pins", "Opnieuw laden";
+    motion_normal: "Use normal motion", "Normale beweging gebruiken";
 }
 
 /// The words of the current language. Read them again for every frame.

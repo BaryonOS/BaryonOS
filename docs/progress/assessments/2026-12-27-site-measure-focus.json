@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "4272a585ed56c1b11cfbb39b43d9b8dcb1191676",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-byuf-site24",
+  "task": "Keep keyboard focus on the first link after opening a disclosure",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Offline Chromium direct Tab with and without scripts, five no-script comparisons and PDFs. Three engines tested for layout. No physical or live acceptance."
+}

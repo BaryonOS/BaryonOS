@@ -1,0 +1,96 @@
+.resume-panel {
+  max-width: 46rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.resume-panel,
+#resume-interactive,
+#resume-actions,
+#resume-session,
+#resume-review,
+.resume-options,
+.resume-panel label {
+  display: grid;
+  gap: 16px;
+}
+.resume-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+}
+.resume-panel legend {
+  margin-bottom: 0.6rem;
+  font-weight: 600;
+}
+.resume-choices {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+#resume-activity .resume-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.resume-choices label {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding: 0.45rem 0.7rem;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.resume-choices input {
+  accent-color: var(--act);
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
+.resume-choices label:has(:checked) {
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--act);
+}
+.resume-choices label:has(:focus-visible) {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+.resume-choices label:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+  box-shadow: none;
+}
+#resume-review label {
+  grid-template-columns: auto 1fr;
+  cursor: pointer;
+  padding: clamp(16px, 3vw, 24px);
+  border-radius: 20px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#resume-review input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--act);
+}
+#resume-review b {
+  display: block;
+  margin-bottom: 6px;
+}
+#resume .btn {
+  white-space: normal;
+  justify-self: start;
+}
+#resume-consent .btn {
+  margin-top: 16px;
+}
+#resume .btn:disabled {
+  cursor: default;
+  transform: none;
+  background: var(--solid);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#resume-result:not(:empty),
+#resume-notice:not(:empty),
+.resume-panel article {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 12px;
+}

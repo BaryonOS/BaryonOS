@@ -1614,6 +1614,9 @@
   "contrast": {
    "text": "Theme · High contrast"
   },
+  "motion_normal": {
+   "text": "Use normal motion"
+  },
   "motion_stop": {
    "text": "Stop animations"
   },

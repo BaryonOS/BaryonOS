@@ -526,6 +526,7 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
                 }
                 &[
                     (Target::Motion, labels.reduce),
+                    (Target::Motion, labels.motion_normal),
                     (Target::StopMotion, labels.motion_stop),
                     (Target::StopMotion, labels.motion_stopped),
                     (Target::PointerSize, labels.pointer_standard),
@@ -1391,6 +1392,7 @@ impl Settings {
             Target::Pin(i) => self.label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right,
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
+            Target::Motion if self.motion_stopped => UI.motion_normal,
             Target::StopMotion if self.motion_stopped => UI.motion_stopped,
             Target::TimeZone => match self.region.clock_zone() {
                 Zone::None | Zone::Utc => UI.zone_utc,
@@ -1452,7 +1454,7 @@ impl Settings {
                 },
                 icon: match target {
                     Target::Pin(i) if self.pins().contains(&PINNABLE[i].action()) => Icon::Check,
-                    Target::Motion if view.reduced_motion => Icon::Check,
+                    Target::Motion if view.reduced_motion && !self.motion_stopped => Icon::Check,
                     Target::StopMotion if self.motion_stopped => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
