@@ -71,6 +71,7 @@ import uuid
 from common import BUILD, environment, sha256, source_hash
 from capture_graphics import encode_png
 from run_fpu import private_path, publish, publish_json
+import run_disk_layouts
 import run_materiaal_preview as preview
 import run_settings
 import run_window_projects as projects
@@ -293,12 +294,13 @@ class Desktop:
 
     def ready(self, serving: int) -> None:
         def look():
-            seen = projects.outcome(self.serial())
+            raw = self.serial()
+            seen = projects.outcome(raw)
             try:
-                projects.desktop(self.serial())
+                projects.desktop(raw)
             except ValueError:
                 return False
-            return seen["serving"] == [serving]
+            return seen["serving"] == [serving] and run_disk_layouts.files_ready(raw) is not None
         self.until("desktop", look)
 
     def protected(self) -> None:

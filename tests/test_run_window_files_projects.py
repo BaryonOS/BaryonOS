@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_window_files_projects as files
 
@@ -119,6 +120,32 @@ class ScreenTests(unittest.TestCase):
         files.absent(b"sealed", "orchard notes")
         with self.assertRaises(ValueError):
             files.absent(b"..notes..", "orchard notes")
+
+
+class InitialInputTests(unittest.TestCase):
+    def test_initial_input_requires_one_current_desktop_and_files_snapshot(self):
+        from tools.tests.test_run_disk_layouts import files_frame, ready_init
+
+        desktop = object.__new__(files.Desktop)
+        init = ready_init()
+        shown = b"WINDOW:SETTINGS:SHOWN:00000000000000000001\n"
+        for state in (1, 2):  # Damaged project keys still allow ordinary Files.
+            serving = f"WINDOW:PROJECTS:SERVING:{state:020d}\n".encode()
+            base = init + shown + serving
+            ready = files_frame()
+            for raw, expected in (
+                (base, False),
+                (base + files_frame(screen=2), False),
+                (base + ready + files_frame(ready=0, screen=0, generation=0), False),
+                (init + serving + ready, False),
+                (init + shown + ready, False),
+                (base + ready, True),
+            ):
+                desktop.serial = mock.Mock(return_value=raw)
+                with self.subTest(state=state, expected=expected, size=len(raw)):
+                    desktop.until = lambda step, look: self.assertEqual(look(), expected)
+                    desktop.ready(state)
+                    desktop.serial.assert_called_once_with()
 
 
 if __name__ == "__main__":
