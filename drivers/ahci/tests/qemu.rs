@@ -252,6 +252,8 @@ impl Drop for PowerOff {
 struct Adapter {
     q: std::rc::Rc<std::cell::RefCell<Qtest>>,
     zeroed: u8,
+    write_authorized: std::rc::Rc<std::cell::Cell<bool>>,
+    mutations: std::rc::Rc<std::cell::Cell<usize>>,
 }
 fn page_address(page: baryon_os_ahci::reader::Page) -> u64 {
     use baryon_os_ahci::reader::Page;
@@ -279,6 +281,7 @@ impl baryon_os_ahci::reader::Access for Adapter {
         Some(self.q.borrow_mut().config(4, None) as u16)
     }
     fn set_command(&mut self, value: u16) -> bool {
+        self.mutations.set(self.mutations.get() + 1);
         let mut q = self.q.borrow_mut();
         q.ask("outl 0xcf8 0x8000fa04");
         q.ask(&format!("outw 0xcfc {value:#x}"));
@@ -294,10 +297,12 @@ impl baryon_os_ahci::reader::Access for Adapter {
         if offset & 3 != 0 || offset >= 0x1000 {
             return false;
         }
+        self.mutations.set(self.mutations.get() + 1);
         self.q.borrow_mut().set(u64::from(offset), value);
         true
     }
     fn zero(&mut self, page: baryon_os_ahci::reader::Page) -> bool {
+        self.mutations.set(self.mutations.get() + 1);
         let address = page_address(page);
         let bit = 1 << ((address - CLB) / 4096);
         let mut q = self.q.borrow_mut();
@@ -325,6 +330,7 @@ impl baryon_os_ahci::reader::Access for Adapter {
             return false;
         }
         if !bytes.is_empty() {
+            self.mutations.set(self.mutations.get() + 1);
             self.q
                 .borrow_mut()
                 .store(page_address(page) + offset as u64, bytes);
@@ -332,6 +338,7 @@ impl baryon_os_ahci::reader::Access for Adapter {
         true
     }
     fn publish(&mut self) {
+        self.mutations.set(self.mutations.get() + 1);
         // Every qtest write is acknowledged before the next synchronous command.
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
     }
@@ -346,6 +353,8 @@ fn owned_reader_reads_and_quiesces() {
     let adapter = Adapter {
         q: q.clone(),
         zeroed: 0,
+        write_authorized: std::rc::Rc::new(std::cell::Cell::new(false)),
+        mutations: std::rc::Rc::new(std::cell::Cell::new(0)),
     };
     let mut reader = match Reader::attach(adapter, descriptor, 0) {
         Ok(reader) => reader,
@@ -452,6 +461,8 @@ fn other_live_port_refuses_before_mutation() {
     let adapter = Adapter {
         q: q.clone(),
         zeroed: 0,
+        write_authorized: std::rc::Rc::new(std::cell::Cell::new(false)),
+        mutations: std::rc::Rc::new(std::cell::Cell::new(0)),
     };
     let adapter = match Reader::attach(adapter, descriptor, 0) {
         Err(InitError::Refused(_, adapter)) => adapter,
@@ -468,6 +479,171 @@ fn other_live_port_refuses_before_mutation() {
     assert_eq!(fs::read(path).unwrap(), expected);
     println!(
         "other-port active: BME remained off and pool unchanged; {}",
+        dir.display()
+    );
+}
+
+impl baryon_os_ahci::reader::WriteAccess for Adapter {
+    fn write_authorized(&self) -> bool {
+        self.write_authorized.get()
+    }
+}
+
+#[test]
+#[ignore = "requires QEMU; explicit writes only to a newly created synthetic disk"]
+fn owned_writer_flushes_reads_back_and_quiesces() {
+    use baryon_os_ahci::reader::{InitError, Reader, WriteError, Writer};
+    let (q, descriptor, mut expected, path, dir) = configured_machine();
+    let q = std::rc::Rc::new(std::cell::RefCell::new(q));
+    // VM power is owned separately, including when a failed engine retains DMA.
+    let power = PowerOff(q.clone());
+    let grant = std::rc::Rc::new(std::cell::Cell::new(false));
+    let mutations = std::rc::Rc::new(std::cell::Cell::new(0));
+    let adapter = Adapter {
+        q: q.clone(),
+        zeroed: 0,
+        write_authorized: grant.clone(),
+        mutations: mutations.clone(),
+    };
+    let mut reader = match Reader::attach(adapter, descriptor, 0) {
+        Ok(reader) => reader,
+        Err(InitError::Refused(error, _)) => panic!("attach refused: {error:?}"),
+        Err(InitError::Retained(error, _)) => panic!("attach retained: {error:?}"),
+    };
+    grant.set(true);
+    let before = mutations.get();
+    let pool = q.borrow_mut().load(CLB, 0x4000);
+    reader = match Writer::from_identified(reader) {
+        Err((WriteError::Refused(_), reader)) => reader,
+        Err((error, _)) => panic!("unexpected unidentified-writer refusal: {error:?}"),
+        Ok(_) => panic!("unidentified disk accepted for writing"),
+    };
+    assert_eq!(
+        mutations.get(),
+        before,
+        "identification refusal made no DMA/MMIO writes"
+    );
+    assert_eq!(q.borrow_mut().load(CLB, 0x4000), pool);
+    grant.set(false);
+    let geometry = reader.identify().unwrap();
+    assert_eq!(
+        (geometry.sectors(), geometry.sector_bytes()),
+        ((DISK / 512) as u64, 512)
+    );
+    assert!(
+        geometry.write_flush_supported(),
+        "real IDENTIFY must advertise write/flush support"
+    );
+    let before = mutations.get();
+    let pool = q.borrow_mut().load(CLB, 0x4000);
+    let reader = match Writer::from_identified(reader) {
+        Err((WriteError::Denied, reader)) => reader,
+        Err((error, _)) => panic!("unexpected writer refusal: {error:?}"),
+        Ok(_) => panic!("default read-only adapter accepted for writing"),
+    };
+    assert_eq!(
+        mutations.get(),
+        before,
+        "denied conversion made no DMA/MMIO writes"
+    );
+    assert_eq!(q.borrow_mut().load(CLB, 0x4000), pool);
+    // This grant is for this exact freshly created disposable disk, not its address.
+    grant.set(true);
+    let mut writer = match Writer::from_identified(reader) {
+        Ok(writer) => writer,
+        Err((error, _)) => panic!("writer conversion: {error:?}"),
+    };
+    grant.set(false);
+    let before = mutations.get();
+    let pool = q.borrow_mut().load(CLB, 0x4000);
+    assert_eq!(writer.write(0, 1, &[0x6d; 512]), Err(WriteError::Denied));
+    assert_eq!(writer.flush(), Err(WriteError::Denied));
+    assert_eq!(
+        mutations.get(),
+        before,
+        "revoked grant made no DMA/MMIO writes"
+    );
+    assert_eq!(q.borrow_mut().load(CLB, 0x4000), pool);
+    let mut readback = [0xa5; 512];
+    writer.read(0, 1, &mut readback).unwrap();
+    assert_eq!(
+        &readback,
+        &expected[..512],
+        "revocation does not grant writes or disable reads"
+    );
+    grant.set(true);
+    for (lba, count, bytes) in [
+        ((DISK / 512) as u64, 1, 512),
+        (0, 0, 0),
+        (0, 9, 4608),
+        (0, 1, 511),
+        (0, 8, 4097),
+    ] {
+        let before = mutations.get();
+        let pool = q.borrow_mut().load(CLB, 0x4000);
+        assert!(matches!(
+            writer.write(lba, count, &vec![0x6d; bytes]),
+            Err(WriteError::Refused(_))
+        ));
+        assert_eq!(
+            mutations.get(),
+            before,
+            "invalid write made no DMA/MMIO writes"
+        );
+        assert_eq!(q.borrow_mut().load(CLB, 0x4000), pool);
+    }
+    for (lba, count) in [(3u64, 8u16), ((DISK / 512 - 1) as u64, 1)] {
+        let bytes: Vec<_> = (0..usize::from(count) * 512)
+            .map(|i| (i.wrapping_mul(29) ^ (i >> 8) ^ 0x5b) as u8)
+            .collect();
+        let before = mutations.get();
+        writer.write(lba, count, &bytes).unwrap();
+        assert!(
+            mutations.get() > before,
+            "write exercised real adapter callbacks"
+        );
+        writer.flush().unwrap();
+        let mut readback = vec![0xa5; bytes.len()];
+        writer.read(lba, count, &mut readback).unwrap();
+        assert_eq!(readback, bytes, "WRITE -> FLUSH -> READBACK");
+        let start = lba as usize * 512;
+        expected[start..start + bytes.len()].copy_from_slice(&bytes);
+    }
+    let adapter = match writer.finish() {
+        Ok(adapter) => adapter,
+        Err((error, _)) => panic!("writer finish: {error:?}"),
+    };
+    assert_eq!(q.borrow_mut().config(4, None) & 4, 0, "BME off");
+    assert_eq!(q.borrow_mut().reg(0x118) & 0xc011, 0, "engine stopped");
+    assert_eq!(q.borrow_mut().reg(0x138), 0, "no issued commands");
+    assert_eq!(q.borrow_mut().reg(0x134), 0, "no active NCQ commands");
+    grant.set(false);
+    let mut reader = match Reader::attach(adapter, descriptor, 0) {
+        Ok(reader) => reader,
+        Err(InitError::Refused(error, _)) => panic!("reattach refused: {error:?}"),
+        Err(InitError::Retained(error, _)) => panic!("reattach retained: {error:?}"),
+    };
+    assert_eq!(reader.identify().unwrap(), geometry);
+    let mut readback = [0xa5; 4096];
+    reader.read(3, 8, &mut readback).unwrap();
+    assert_eq!(&readback, &expected[3 * 512..3 * 512 + 4096]);
+    let adapter = match reader.finish() {
+        Ok(adapter) => adapter,
+        Err((error, _)) => panic!("reattached reader finish: {error:?}"),
+    };
+    assert_eq!(q.borrow_mut().config(4, None) & 4, 0);
+    assert_eq!(q.borrow_mut().reg(0x118) & 0xc011, 0);
+    assert_eq!(q.borrow_mut().reg(0x138), 0);
+    assert_eq!(q.borrow_mut().reg(0x134), 0);
+    drop(adapter);
+    drop(power);
+    assert_eq!(
+        fs::read(path).unwrap(),
+        expected,
+        "only the requested disk ranges changed"
+    );
+    println!(
+        "writer denied/invalid requests, max/last writes, flush/readback, quiescence and whole-disk oracle verified; {}",
         dir.display()
     );
 }
