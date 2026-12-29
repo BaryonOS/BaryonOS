@@ -3262,6 +3262,43 @@ fn mixed_endings_impl() {
 }
 
 scenario!(
+    files_resume_preserves_the_visual_end_of_a_wrapped_line,
+    files_resume_wrap_impl
+);
+
+fn files_resume_wrap_impl() {
+    use PhysicalKey::*;
+    let host = Host::new();
+    let text = [b'W'; 240];
+    host.borrow_mut().seed(0, &text);
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    ui.open(0).unwrap();
+    ui.deliver(envelope(1, 1, control(Home))).unwrap();
+    ui.deliver(envelope(2, 1, key(End))).unwrap();
+    let end = ui.view().caret;
+    assert!((1..text.len()).contains(&end) && ui.view().caret_trailing);
+    ui.request_back().unwrap();
+    ui.open(0).unwrap();
+    assert_eq!((ui.view().caret, ui.view().anchor), (end, end));
+    assert!(ui.view().caret_trailing);
+
+    ui.request_back().unwrap();
+    host.borrow_mut().seed(0, &text);
+    ui.open(0).unwrap();
+    assert_eq!(ui.view().caret, 0);
+    assert!(!ui.view().caret_trailing);
+}
+
+scenario!(
     files_resume_checks_the_document_before_restoring_only_the_caret,
     files_resume_impl
 );
