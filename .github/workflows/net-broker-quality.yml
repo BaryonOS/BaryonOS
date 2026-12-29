@@ -96,10 +96,11 @@ jobs:
       - name: No generated source changes
         run: git diff --exit-code
 
+  # The two required local-peer suites use fresh runners and no host-job outputs.
+  # The advisory slirp jobs still wait for the broker host checks.
   native-network-service:
-    needs: net-broker-quality
-    # Explicit: a skipped merge-group gate must not skip this job through implicit success().
-    if: ${{ !cancelled() && needs.net-broker-quality.result == 'success' }}
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -209,9 +210,8 @@ jobs:
             build/n01-ci-*/run/network-service-*/network-discard.bin
 
   native-network-extensions:
-    needs: net-broker-quality
-    # Explicit: a skipped merge-group gate must not skip this job through implicit success().
-    if: ${{ !cancelled() && needs.net-broker-quality.result == 'success' }}
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
