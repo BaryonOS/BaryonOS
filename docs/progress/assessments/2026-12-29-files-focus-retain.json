@@ -1,9 +1,9 @@
 {
   "date": "2026-12-29",
-  "source_commit": "3035f45fd259e38c98e546f536e535f8ced116ca",
+  "source_commit": "79ecaf2b21a3edd6f22dff0469dbe7ae9605b042",
   "assessment_basis": "parent_commit",
   "branch": "codex/files-focus-retain",
   "task": "Retain clean Files pixels across focus changes while rejecting stale input",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Files now retains an already presented clean surface on focus loss or resync without retaining input authority. Host tests passed for the UI (386) and application (91). The standard and conflict builds used 196564 and 195907 bytes of code under the unchanged 196608-byte limit. On an earlier base with the same Files patch, a 1080p installed QEMU TCG work area matched between Search and the window shortcut at both samples. No claim for experimental staged display, hardware or a general latency bound."
+  "summary": "49/100 unchanged. Files retains a clean surface without input authority. Wrapping no longer splits UTF-8 characters. UI tests passed in both languages (387 each), as did the current 91 Files cases and seven verifier tests. Local Sheets and key-gate runs passed on their respective sources. The rebuilt Files ELF in the same checkout matched both runs. Earlier installed desktop checks do not establish timing on the merged tree or physical hardware."
 }
