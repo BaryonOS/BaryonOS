@@ -280,7 +280,7 @@ impl Presentation {
             .is_some_and(|(page, _)| Some(*page) != scene.batch_page())
         {
             self.abort(display, damage)?;
-            if scene.batch_page().is_none() {
+            if scene.needs_full_cover() {
                 damage.mark(Rect::new(0, 0, scene.width, scene.height));
             }
         }
@@ -303,6 +303,9 @@ impl Presentation {
                 }
             }
             damage.finish_batch();
+        } else if damage.restaging_exhausted() {
+            self.abort(display, damage)?;
+            damage.drain_interrupted();
         }
         Ok(())
     }

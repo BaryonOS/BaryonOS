@@ -145,3 +145,38 @@ fn later_surface_updates_cannot_extend_the_interrupted_set() {
     assert!(damage.begin_batch());
     expect_tiles(&mut damage, &[c]);
 }
+
+#[test]
+fn continuous_redamage_yields_to_direct_paint_then_resumes_staging() {
+    let area = Rect::new(0, 0, 1024, 16);
+    let mut damage = Damage::new(1920, 1080).unwrap();
+    damage.mark(area);
+    assert!(damage.begin_batch());
+    for _ in 0..4 {
+        assert!(!damage.restaging_exhausted());
+        damage.mark(area);
+        for _ in 0..32 {
+            damage.next_tile().unwrap();
+        }
+        assert!(!damage.batch_ready());
+    }
+    assert!(damage.restaging_exhausted());
+    damage.abort_batch();
+    damage.drain_interrupted();
+    let mut painted = std::collections::BTreeSet::new();
+    for _ in 0..2 {
+        assert!(!damage.begin_batch());
+        damage.mark(area);
+        for _ in 0..32 {
+            let tile = damage.next_tile().unwrap();
+            assert!(painted.insert((tile.x, tile.y)));
+        }
+    }
+    assert_eq!(painted.len(), 64);
+    assert!(damage.begin_batch());
+    assert!(!damage.restaging_exhausted());
+    assert_eq!(std::iter::from_fn(|| damage.next_tile()).count(), 32);
+    assert!(damage.batch_ready());
+    damage.finish_batch();
+    assert!(!damage.has_pending());
+}

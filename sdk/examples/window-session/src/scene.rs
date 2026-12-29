@@ -3310,15 +3310,22 @@ impl Scene {
         ))
     }
 
-    /// Keep opaque covers and brightness changes on the immediate display path.
-    pub fn batch_page(&self) -> Option<crate::shell::Page> {
+    /// A cover or brightness transition invalidates the entire staged image.
+    pub fn needs_full_cover(&self) -> bool {
         use crate::shell::Page;
-        let page = self.shell.page();
-        (!self.blanked
-            && !self.dimmed
-            && !self.shell.ended()
-            && matches!(page, Page::Desktop | Page::Search))
-        .then_some(page)
+        self.blanked
+            || self.dimmed
+            || self.shell.ended()
+            || !matches!(self.shell.page(), Page::Desktop | Page::Search)
+    }
+
+    /// Keep interactive motion on the immediate path without forcing a full repaint.
+    pub fn batch_page(&self) -> Option<crate::shell::Page> {
+        (!self.needs_full_cover()
+            && self.drag.is_none()
+            && !self.sizing_is_active()
+            && !self.keyboard_move_is_active())
+        .then_some(self.shell.page())
     }
 
     /// Render a viewport at the brightness that the idle timer asks for.
@@ -4153,6 +4160,7 @@ pub struct Damage {
     // Membership survives staging. Only a successful presentation retires it.
     selected: [u64; 128],
     batching: bool,
+    stage_budget: u32,
     draining: bool,
     title_control: Option<(usize, Rect, bool)>,
     outline: [Rect; 4],
@@ -4176,6 +4184,12 @@ impl Damage {
             return false;
         }
         self.selected = self.bits;
+        // Allow one full redraw of the selection. Further churn drains directly.
+        self.stage_budget = 2 * self
+            .selected
+            .iter()
+            .map(|word| word.count_ones())
+            .sum::<u32>();
         self.batching = true;
         true
     }
@@ -4194,6 +4208,11 @@ impl Damage {
                 .iter()
                 .zip(&self.selected)
                 .all(|(a, b)| a & b == 0)
+    }
+
+    /// Check between repaint passes, after giving a complete frame priority.
+    pub fn restaging_exhausted(&self) -> bool {
+        self.batching && self.stage_budget == 0
     }
 
     /// Call only after a successful display commit.
@@ -4221,6 +4240,7 @@ impl Damage {
             bits: [0; 128],
             selected: [0; 128],
             batching: false,
+            stage_budget: 0,
             draining: false,
             title_control: None,
             outline: [Rect::default(); 4],
@@ -4283,6 +4303,9 @@ impl Damage {
                 && (!self.batching || self.selected[at / 64] & flag != 0)
             {
                 self.cursor = at + 1;
+                if self.batching {
+                    self.stage_budget = self.stage_budget.saturating_sub(1);
+                }
                 self.bits[at / 64] &= !flag;
                 if self.draining {
                     self.selected[at / 64] &= !flag;
@@ -4531,8 +4554,10 @@ mod tests {
             None
         );
         s.mouse(800, 100, false, true).unwrap();
+        assert_eq!(s.batch_page(), None);
         assert_eq!(s.moves, 1);
         s.mouse(800, 100, false, false).unwrap();
+        assert!(s.batch_page().is_some());
         assert!(s.drag.is_none());
     }
     #[test]
