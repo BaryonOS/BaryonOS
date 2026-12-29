@@ -168,6 +168,25 @@ class HelpCode(unittest.TestCase):
 
 
 class InstalledDisk(unittest.TestCase):
+    def test_incomplete_settle_preserves_the_first_failure(self):
+        result = dict(serial=b"", evidence={}, settle_completed=False, control_error="")
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(
+                runner.net, "stopped_boot", return_value=result):
+            bench = runner.Bench.__new__(runner.Bench)
+            bench.directory, bench.transport = Path(folder), "virtio"
+            bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
+            for passed, control, expected in (
+                (True, "", "settle interval"),
+                (False, "", "missing desktop"),
+                (False, "control failed", "control failed"),
+            ):
+                for filename in ("serial.txt", "stderr.txt"):
+                    (bench.directory / filename).touch()
+                result["control_error"] = control
+                check = unittest.mock.Mock(return_value=(passed, "missing desktop"))
+                with self.assertRaisesRegex(ValueError, "disk: " + expected):
+                    bench.start("disk", check, with_medium=False, tpm=False)
+
     def test_account_scan_inputs_must_match_the_medium(self):
         disk, medium = runner.rpb.disk, runner.medium
         with tempfile.TemporaryDirectory() as folder, \

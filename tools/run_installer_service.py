@@ -414,8 +414,10 @@ class Bench:
             if [line for line in markers if line.startswith(b"NVME:")] != expected:
                 raise ValueError(f"{name}: unexpected NVMe selection")
         passed, error = check(None, result["serial"], result["evidence"])
-        if not passed or not result["settle_completed"] or result["control_error"]:
+        if not passed or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")
+        if not result["settle_completed"]:
+            raise ValueError(f"{name}: settle interval of {net.NO_NIC_SETTLE_S:g}s did not complete")
         if four_kn and (self.directory / "target.log").stat().st_size:
             raise ValueError("the refused 4Kn disk received a write or flush")
         evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
