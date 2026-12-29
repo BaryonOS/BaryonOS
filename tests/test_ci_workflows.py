@@ -2948,7 +2948,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertLess(int(job["timeout-minutes"]), 100)  # the planned queue check timeout
         checkout, load, decide = job["steps"]
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
-        self.assertEqual(checkout["with"], {"persist-credentials": "false", "fetch-depth": "0"})
+        self.assertEqual(checkout["with"], {
+            "persist-credentials": "false", "fetch-depth": "0",
+            "sparse-checkout-cone-mode": "false", "sparse-checkout": SELECTOR_PATHS,
+        })
         for step in (checkout, load, decide):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
