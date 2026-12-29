@@ -6,18 +6,43 @@
 //! Link monitoring and validation are portable. The PCI transport uses x86 ports.
 //! Host models exercise the same queue engine, not actual PCI or packet I/O.
 
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 use core::sync::atomic::{fence, Ordering};
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 use virtio_core::{parse_capabilities_for, Descriptor, WRITE};
 pub use virtio_core::{Bar, Error, Regions};
 use virtio_core::{ACCESS_PLATFORM, VERSION_1};
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+mod guest;
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 mod pci;
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+pub use guest::discover;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub use pci::discover;
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 use pci::Hardware;
 
 pub mod link;
@@ -31,11 +56,34 @@ pub const FEATURE_MAC: u64 = 1 << 5;
 pub const FEATURE_STATUS: u64 = 1 << 16;
 /// Upper bound on generation-bracketed config reads per link sample.
 pub const LINK_READ_ATTEMPTS: usize = 16;
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
-const RAM_END: u64 = 256 * 1024 * 1024;
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+const RAM_END: u64 = if cfg!(all(
+    feature = "arm64-guest",
+    target_arch = "aarch64",
+    target_os = "none"
+)) {
+    0x4800_0000
+} else {
+    256 * 1024 * 1024
+};
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 const RX: usize = 0;
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 const TX: usize = 1;
 
 #[derive(Clone, Copy)]
@@ -69,7 +117,12 @@ impl NetPool {
         Ok(())
     }
 
-    #[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+    #[cfg(any(
+        test,
+        target_arch = "x86",
+        target_arch = "x86_64",
+        all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+    ))]
     fn queue(self, index: usize) -> QueueMemory {
         QueueMemory {
             ring: if index == RX {
@@ -86,14 +139,24 @@ impl NetPool {
     }
 }
 
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 #[derive(Clone, Copy)]
 struct QueueMemory {
     ring: u64,
     bounce: u64,
 }
 
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 impl QueueMemory {
     fn available(self) -> u64 {
         self.ring + 256
@@ -157,7 +220,12 @@ pub fn validate_rx_header(header: &[u8; HEADER_BYTES]) -> Result<(), Error> {
 
 // Private interface: callers cannot use Hardware as an arbitrary safe MMIO/DMA
 // accessor. Its only constructor is the unsafe, validated Device initializer.
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 trait Io {
     fn read8(&self, address: u64) -> u8;
     fn read16(&self, address: u64) -> u16;
@@ -170,7 +238,12 @@ trait Io {
     fn bus_master_enabled(&self) -> bool;
 }
 
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 #[derive(Clone, Copy, Default)]
 struct QueueState {
     available: u16,
@@ -179,7 +252,12 @@ struct QueueState {
     notify: u64,
 }
 
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 struct Engine<T: Io> {
     io: T,
     info: Discovery,
@@ -195,7 +273,12 @@ struct Engine<T: Io> {
     tx_length: usize,
 }
 
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 impl<T: Io> Engine<T> {
     fn new(info: Discovery, mapped: [u64; 6], pool: NetPool, io: T) -> Result<Self, Error> {
         pool.validate(RAM_END)?;
@@ -653,12 +736,20 @@ impl LinkMonitor {
     }
 }
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 pub struct Device {
     engine: Engine<Hardware>,
 }
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 impl Device {
     /// # Safety
     /// The caller supplies permanent, supervisor-only UC mappings for the
@@ -666,11 +757,17 @@ impl Device {
     /// pages. Neither firmware, another driver nor a process may access them.
     /// Pages remain pinned until reboot even on failure, and can be reused for
     /// reinitialization only after an observed reset ACK. One CPU/serialized I/O.
+    /// The opt-in ARM fixture additionally requires the exclusive device-bound
+    /// ECAM mapping of `discover`, unchanged discovery and identity BAR mappings,
+    /// and exactly the owned aperture 0x42000000..0x42004000. Bounds grant no DMA
+    /// authority; no prior DMA may exist and uncertain reset forbids page reuse.
     pub unsafe fn initialize(
         info: Discovery,
         mapped: [u64; 6],
         pool: NetPool,
     ) -> Result<Self, Error> {
+        #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+        guest::preflight(&info, mapped, pool)?;
         let mut engine = Engine::new(info, mapped, pool, Hardware)?;
         if let Err(error) = engine.initialize() {
             engine.begin_reset();
@@ -729,6 +826,8 @@ impl Device {
     }
     /// Only after [`Device::reset_acknowledged`]; posts the receive buffer.
     pub fn restart(&mut self) -> Result<(), Error> {
+        #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+        guest::preflight(&self.engine.info, self.engine.mapped, self.engine.pool)?;
         self.engine.restart()
     }
     pub fn tx_pending(&self) -> bool {
