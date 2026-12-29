@@ -28,8 +28,12 @@ def sources(environment: dict, features: str) -> set[Path]:
         if package["source"] is None:
             manifest = Path(package["manifest_path"]).relative_to(ROOT)
             inputs.add(manifest)
+            for target in package["targets"]:
+                # Cargo discovers tests, examples and benches even for --bin.
+                if not {"test", "example", "bench"}.intersection(target["kind"]):
+                    inputs.add(Path(target["src_path"]).relative_to(ROOT))
             inputs.update(p.relative_to(ROOT) for p in (ROOT / manifest.parent / "src").rglob("*.rs"))
-    inputs.update(p.relative_to(ROOT) for p in (ROOT / "ui/graphics/assets").iterdir() if p.is_file())
+    inputs.update(p.relative_to(ROOT) for p in (ROOT / "ui/graphics/assets").rglob("*") if p.is_file())
     return inputs
 
 
@@ -70,7 +74,11 @@ def main() -> int:
         stage(staged, sources(environment, features))
         # Rustflags include the linker path. Reuse it for identical inputs only.
         owner = parent / ("files-" + source_hash(staged))
-        owner.mkdir(mode=0o700)
+        try:
+            owner.mkdir(mode=0o700)
+        except FileExistsError:
+            # Never reuse or remove a concurrent or interrupted build's directory.
+            return build(staged, environment, features)
         try:
             root = staged.rename(owner / "workspace")
             return build(root, environment, features)

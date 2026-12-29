@@ -46,7 +46,7 @@ class FilesBuild(unittest.TestCase):
     def test_source_selection_uses_the_locked_native_profile(self):
         manifest = self.files.EXAMPLE / "Cargo.toml"
         metadata = self.files.json.dumps({"packages": [
-            {"manifest_path": str(manifest), "source": None},
+            {"manifest_path": str(manifest), "source": None, "targets": []},
             {"source": "registry+external"},
         ]})
         for features in ("native", "native,test-save-conflict"):
@@ -59,6 +59,26 @@ class FilesBuild(unittest.TestCase):
                 self.assertIn("--offline", args)
                 self.assertIn(manifest.relative_to(builder.ROOT), inputs)
                 self.assertIn(Path("sdk/examples/materiaal/src/lib.rs"), inputs)
+
+    def test_nested_assets_and_explicit_native_sources_are_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "crates/example"
+            package.mkdir(parents=True)
+            assets = root / "ui/graphics/assets"
+            paths = [assets / "icons/close.bin", package / "build.rs", package / "custom/lib.rs"]
+            for path in paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            targets = [{"src_path": str(path), "kind": [kind]}
+                       for path, kind in zip(paths[1:], ("custom-build", "lib"))]
+            metadata = self.files.json.dumps({"packages": [{
+                "source": None, "manifest_path": str(package / "Cargo.toml"), "targets": targets,
+            }]})
+            with patch.object(self.files, "ROOT", root), patch.object(
+                    self.files.subprocess, "check_output", return_value=metadata):
+                selected = self.files.sources({}, "native")
+            self.assertTrue({path.relative_to(root) for path in paths} <= selected)
 
     def test_refuse_input_outside_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -94,11 +114,16 @@ class FilesBuild(unittest.TestCase):
             owner = paths[0].parent
             self.assertEqual(owner.parent, Path(tmp))
             owner.mkdir()
-            with self.assertRaises(FileExistsError):
-                self.files.main()
+            marker = owner / "existing"
+            marker.write_bytes(b"other build")
+            self.assertEqual(self.files.main(), 0)
+            self.assertNotEqual(paths[-1], paths[0])
+            self.assertFalse(paths[-1].exists())
+            self.assertEqual(marker.read_bytes(), b"other build")
             sources.return_value.add(Path("sdk/examples/materiaal/linker.ld"))
             self.files.main()
             self.assertNotEqual(paths[0], paths[-1])
+            self.assertEqual(paths[-1].parent.parent, Path(tmp))
             self.assertTrue(owner.is_dir())
 
 
