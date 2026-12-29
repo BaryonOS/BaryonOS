@@ -263,13 +263,7 @@ fn registers(
     Ok(register)
 }
 
-fn scan(
-    device: &PciDeviceDescriptor,
-    mapped_bytes: u64,
-    read: impl FnMut(u32) -> Option<u32>,
-    mut record: impl FnMut(usize, Link, u32),
-) -> Result<(u32, u32), Error> {
-    let mut register = registers(device, mapped_bytes, read)?;
+fn port_map(register: &mut impl FnMut(u32) -> Result<u32, Error>) -> Result<(u32, u32), Error> {
     let cap = register(CAP)?;
     let capacity = (cap & 0x1f) + 1;
     let implemented = register(PI)?;
@@ -277,7 +271,58 @@ fn scan(
     if implemented == 0 || implemented.count_ones() > capacity {
         return Err(Error::InvalidPorts);
     }
+    Ok((cap, implemented))
+}
 
+/// Initial device signature reported by the controller, not an identity or readiness test.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Signature {
+    Ata,
+    Atapi,
+}
+
+/// Sample PxSIG under the same mapping and ordering contract as [`probe`].
+/// Only classify a known signature between matching active link samples.
+/// Hotplug between samples can go undetected. Never use this to select a write target.
+pub fn probe_signature(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    port: u8,
+    read: impl FnMut(u32) -> Option<u32>,
+) -> Result<Option<Signature>, Error> {
+    if port >= 32 {
+        return Err(Error::InvalidPorts);
+    }
+    let mut register = registers(device, mapped_bytes, read)?;
+    let (_, implemented) = port_map(&mut register)?;
+    let mut signature = None;
+    if implemented & (1 << port) != 0 {
+        // AHCI 1.3.1 sections 3.3.9-10. DET=3 and IPM=1.
+        let base = 0x100 + 0x80 * u32::from(port);
+        let status = register(base + 0x28)?;
+        if status & 0xf0f == 0x103 {
+            let value = register(base + 0x24)?;
+            if register(base + 0x28)? == status {
+                signature = match value {
+                    0x0000_0101 => Some(Signature::Ata),
+                    0xeb14_0101 => Some(Signature::Atapi),
+                    _ => None,
+                };
+            }
+        }
+    }
+    register(GHC)?;
+    Ok(signature)
+}
+
+fn scan(
+    device: &PciDeviceDescriptor,
+    mapped_bytes: u64,
+    read: impl FnMut(u32) -> Option<u32>,
+    mut record: impl FnMut(usize, Link, u32),
+) -> Result<(u32, u32), Error> {
+    let mut register = registers(device, mapped_bytes, read)?;
+    let (cap, implemented) = port_map(&mut register)?;
     for index in 0..32 {
         if implemented & (1 << index) == 0 {
             continue;
