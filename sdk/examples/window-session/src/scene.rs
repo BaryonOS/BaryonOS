@@ -201,9 +201,11 @@ impl Switcher {
             UI.windows_hint
         }
     }
-    fn status(self, index: usize, retired: bool) -> &'static str {
-        if retired {
+    fn status(self, index: usize, scene: &Scene) -> &'static str {
+        if scene.retired[index] {
             UI.switch_unavailable
+        } else if scene.shell.hidden[index] {
+            UI.minimized
         } else if self.selected == Some(index) {
             UI.switch_selected
         } else {
@@ -3515,6 +3517,16 @@ impl Scene {
                 border,
             );
             c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
+            if self.show_resize_grip(index) {
+                // Keep the two logical rows beside the app clear during resize.
+                for offset in [14, 16] {
+                    for step in 0..4 {
+                        let x = frame.x + (frame.width - (offset - step) * s) as i32;
+                        let y = frame.y + (frame.height - (1 + step) * s) as i32;
+                        c.fill_rect(Rect::new(x, y, s, s), ink);
+                    }
+                }
+            }
             if focused && !contrast {
                 title_mist(&mut c, frame, s, &k);
             }
@@ -3881,7 +3893,7 @@ impl Scene {
             c.text(
                 card.x + 16 * s as i32,
                 card.y + card.height as i32 - ((22 + small_more) * s) as i32,
-                switcher.status(index, self.retired[index]),
+                switcher.status(index, self),
                 small,
                 p.muted,
             );
