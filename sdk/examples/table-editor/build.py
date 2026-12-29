@@ -11,6 +11,7 @@ EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment, sha256
+from build_materiaal import native_workspace
 from build_users import inspect_user, path_remaps
 
 
@@ -35,20 +36,21 @@ def main() -> int:
     if action == "build":
         action = "rustc"
 
-    flags += path_remaps(environment)
-    environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
-    environment.setdefault("CARGO_TARGET_DIR", str(
-        ROOT / ("build/sdk-table-editor-sample" if arguments.sample else "build/sdk-table-editor")))
-    command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
-               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features",
-               "native,sample" if arguments.sample else "native",
-               "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
-    command += ["--", *script]
-    if action == "clippy":
-        command += ["-D", "warnings"]
-    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
-                      "ignored_ambient_rustflags": ignored_ambient}), flush=True)
-    result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
+    features = "native,sample" if arguments.sample else "native"
+    with native_workspace(EXAMPLE, environment, features) as root:
+        flags += [*path_remaps(environment), f"--remap-path-prefix={root}=/baryon-os"]
+        environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
+        environment.setdefault("CARGO_TARGET_DIR", str(
+            ROOT / ("build/sdk-table-editor-sample" if arguments.sample else "build/sdk-table-editor")))
+        command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+                   "--manifest-path", str(root / EXAMPLE.relative_to(ROOT) / "Cargo.toml"), "--features", features,
+                   "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
+        command += ["--", *script]
+        if action == "clippy":
+            command += ["-D", "warnings"]
+        print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"],
+                          "ignored_ambient_rustflags": ignored_ambient}), flush=True)
+        result = subprocess.run(command, cwd=ROOT, env=environment, check=False)
     if result.returncode or action == "clippy":
         return result.returncode
     target = Path(environment["CARGO_TARGET_DIR"])

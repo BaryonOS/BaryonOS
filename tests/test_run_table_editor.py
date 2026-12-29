@@ -213,9 +213,13 @@ class FormatAppOptIn(unittest.TestCase):
         with patch.object(builder, "toolchain_environment", return_value=dict(ambient)), \
                 patch.object(builder, "path_remaps", return_value=[]), \
                 patch.object(sys, "argv", [str(path), "clippy"]), \
+                patch.object(builder.subprocess, "check_output", return_value=json.dumps({
+                    "packages": [{"source": None, "manifest_path": str(path.with_name("Cargo.toml")),
+                                  "targets": []}]})) as metadata, \
                 patch.object(builder.subprocess, "run") as execute, redirect_stdout(output):
             execute.return_value.returncode = 0
             self.assertEqual(builder.main(), 0)
+            self.assertFalse({"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"} & metadata.call_args.kwargs["env"].keys())
         report = json.loads(output.getvalue())
         self.assertEqual(report.get("ignored_ambient_rustflags"), ["CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"])
         for value in ambient.values():
@@ -234,9 +238,13 @@ class FormatAppOptIn(unittest.TestCase):
             with patch.object(builder, "toolchain_environment", return_value={}), \
                     patch.object(builder, "path_remaps", return_value=[]), \
                     patch.object(sys, "argv", [str(path), "clippy", *arguments]), \
+                    patch.object(builder.subprocess, "check_output", return_value=json.dumps({
+                        "packages": [{"source": None, "manifest_path": str(path.with_name("Cargo.toml")),
+                                      "targets": []}]})) as metadata, \
                     patch.object(builder.subprocess, "run") as execute, redirect_stdout(io.StringIO()):
                 execute.return_value.returncode = 0
                 self.assertEqual(builder.main(), 0)
+                self.assertFalse({"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"} & metadata.call_args.kwargs["env"].keys())
             command = execute.call_args.args[0]
             self.assertEqual(command[command.index("--features") + 1], features)
         source = (path.parent / "src/app.rs").read_text()
