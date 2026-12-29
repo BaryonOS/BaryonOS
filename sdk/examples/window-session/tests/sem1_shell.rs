@@ -1303,7 +1303,7 @@ fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
         let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
         assert_eq!(card.parent, dialog.id);
         assert_eq!(card.label, UI.calculator);
-        assert_eq!(card.description, Some(UI.switch_selected));
+        assert_eq!(card.description, Some(UI.minimized));
         assert_eq!(card.value, None);
         assert!(card.states.contains(States::FOCUSED));
         assert!(card.states.contains(States::SELECTED));
@@ -1327,6 +1327,33 @@ fn assert_overview_close(tree: &[Node<'_>]) {
     assert_eq!(close.role, Role::Button);
     assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close);
     assert!(close.states.contains(States::ENABLED));
+}
+
+#[test]
+fn overview_distinguishes_minimized_windows_without_disclosing_app_data() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        for (minimized, expected) in [(false, UI.switch_open), (true, UI.minimized)] {
+            let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+            let mut damage = Damage::new(w, h).unwrap();
+            scene.select(0).unwrap();
+            if minimized {
+                scene.minimize(1, &mut damage).unwrap();
+            }
+            scene.shell.open(Page::Desktop);
+            let mut tab = press(PhysicalKey::Tab);
+            tab.modifiers.left_super = true;
+            assert!(scene.switcher_key(tab, &mut damage).unwrap());
+            let tree = nodes(&scene);
+            let selected = find(&tree, sem1::SWITCHER_CARD).unwrap();
+            assert_eq!(selected.description, Some(UI.switch_selected));
+            assert!(selected.states.contains(States::SELECTED));
+            let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
+            assert_eq!(card.description, Some(expected));
+            assert_eq!(card.value, None);
+            assert!(!card.states.contains(States::SELECTED));
+        }
+    }
 }
 
 #[test]

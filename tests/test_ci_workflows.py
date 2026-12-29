@@ -1368,7 +1368,12 @@ tar() { echo extracted; exit 99; }
         command = ('python3 -B -u tools/run_installer_service.py --account --target nvme '
                    '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"')
         self.assertEqual(account["run"].splitlines(), [
-            command + " --build", command,
+            command + " --build",
+            'sbom=$(mktemp -d "$RUNNER_TEMP/account-sbom.XXXXXXXX")/inventory.json',
+            'python3 -B tools/image_sbom.py --account-medium --output "$sbom"',
+            'digest=$(sha256sum < "$sbom")',
+            'echo "account SBOM sha256 ${digest%% *}"',
+            command,
             'product="$NOS_BUILD_DIR/run/product-boot"',
             'scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")',
             'cp -R "$product/esp-installer/." "$scan/"',
@@ -1382,6 +1387,23 @@ tar() { echo extracted; exit 99; }
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
                               if path.startswith("build/a/")], [report])
+
+    def test_nightly_account_inventory_failure_stops_before_boot(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        account, = (step for step in job["steps"] if "tools/run_installer_service.py" in step.get("run", ""))
+        script = """python3() {
+    case "$*" in
+        *--build) return 0 ;;
+        *--account-medium*) return 42 ;;
+        *) echo unexpected-boot; return 99 ;;
+    esac
+}
+""" + account["run"]
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", script],
+                                    env=dict(os.environ, RUNNER_TEMP=root), capture_output=True)
+        self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertEqual(result.stdout, b"")
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
@@ -2058,12 +2080,18 @@ python3() {
                         packages = step.get("with", {}).get("emulators") == ""
                         self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
         # The packages are only the way back; the libraries come from the same bundle.
-        packages, prepare, *newest = [step for step in action["runs"]["steps"] if "inputs.emulators" in step.get("if", "")]
+        packages, firmware, prepare, *newest = [step for step in action["runs"]["steps"] if "inputs.emulators" in step.get("if", "")]
         self.assertEqual(packages["if"], "${{ inputs.emulators == '' }}")
-        self.assertEqual({step["if"] for step in (prepare, *newest)}, {"${{ inputs.emulators != '' }}"})
-        bundle_sum, = re.findall(r"echo '([0-9a-f]{64})  bundle\.tar' \| sha256sum --check", prepare["run"])
+        self.assertEqual({step["if"] for step in (firmware, prepare, *newest)}, {"${{ inputs.emulators != '' }}"})
+        helper = "tools/ci/emulators/libraries.sh"
+        command = f'bash {helper} "$RUNNER_TEMP/firmware"'
+        self.assertIn(command + " --install", prepare["run"])
+        self.assertIn(command, [step.get("run") for step in job["steps"]])
+        self.assertIn(helper, firmware["with"]["key"])
+        bundle_sum, = re.findall(r"echo '([0-9a-f]{64})  bundle\.tar' \| sha256sum --check", (ROOT / helper).read_text())
         self.assertIn(f"bundle_sum='{bundle_sum}'", packages["run"])
-        restore, firmware = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        first, restore = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        self.assertEqual(first, firmware)
         for step in restore, firmware:
             self.assertTrue(step["uses"].startswith("actions/cache/restore@"))
         kept, = [step for step in job["steps"] if step["name"] == "Keep the firmware packages"]
@@ -2079,26 +2107,49 @@ python3() {
 
     def test_emulator_library_fallback_rejects_bad_bytes_before_install(self):
         """#1919: an unavailable bundle must never admit unchecked archive packages."""
-        action = self.actions[".github/actions/setup-qemu/action.yml"]
-        prepare, = [s for s in action["runs"]["steps"] if s["name"] == "Prepare for the newest emulators"]
-        script = prepare["run"].split('cd "$(mktemp -d)"', 1)[1]
+        script = (ROOT / "tools/ci/emulators/libraries.sh").read_text()
         fake = """
 curl() {
+    [[ " $* " == *" --connect-timeout 10 "* && " $* " == *" --max-time "* && " $* " == *" --retry-max-time "* ]] || exit 91
     [[ ${!#} == https://archive.ubuntu.com/ubuntu/* ]] || return 22
     echo fallback
     while [[ $# -gt 0 && $1 != -o ]]; do shift; done
     mkdir -p "$(dirname "$2")"
-    echo corrupt > "$2"
+    if [[ $fixture == valid ]]; then printf %s "$2" > "$2"; else echo corrupt > "$2"; fi
 }
 sudo() { echo install; }
 """
         with tempfile.TemporaryDirectory() as root:
-            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script], env=dict(os.environ, LC_ALL="C"),
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", fake + script, "bash", root, "--install"],
+                                    env=dict(os.environ, LC_ALL="C", fixture="invalid"),
                                     cwd=root, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines().count("fallback"), 2)
         self.assertIn("FAILED", result.stdout)
         self.assertNotIn("install", result.stdout.splitlines())
+
+        # A warm restore must need no network. Use small fixture bytes with their own real hashes.
+        with tempfile.TemporaryDirectory() as root:
+            packages = re.findall(r"^(?:fdt|uring)=(.+)$", script, re.MULTILINE)
+            self.assertEqual(len(packages), 2)
+            for package in packages:
+                path = Path(root) / package
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(package.encode())
+            hashes = iter(hashlib.sha256(p.encode()).hexdigest() for p in packages)
+            warm = re.sub(r'(?<=echo ")[0-9a-f]{64}', lambda _: next(hashes), script)
+            for damaged in (None, *packages):
+                with self.subTest(damaged=damaged):
+                    if damaged:
+                        (Path(root) / damaged).write_bytes(b"bad cache")
+                    result = subprocess.run(["bash", "-c", fake + warm, "bash", root, "--install"],
+                                            env=dict(os.environ, LC_ALL="C", fixture="valid"),
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines().count("fallback"), 2 if damaged else 0)
+                    self.assertIn("install", result.stdout.splitlines())
+                    for package in packages:
+                        self.assertEqual((Path(root) / package).read_bytes(), package.encode())
 
     def test_unlock_and_sheet_images_share_the_verified_memory_mount(self):
         """The unlock verdict must not wait on four Sheets boots or lose its evidence."""
@@ -2194,6 +2245,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
         for name, job in (("milestone-acceptance", "milestone-acceptance"),
                           ("storage-resilience", "s08"), ("volume-acceptance", "m6e"),
+                          ("native-window-session", "window-files-projects"),
                           ("native-system", "native-system")):
             job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")

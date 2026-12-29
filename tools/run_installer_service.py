@@ -12,6 +12,7 @@ same keys must then complete the installation, or the disk must already be compl
 Every target saves a note and reopens it after shutdown. The separate --account case installs
 the signed release with sign-in, creates a disposable account, then signs in on both starts.
 It then boots the signed recovery copy after damaging the release on a clone.
+A second clone must stop with both the release and the installed recovery copy damaged.
 Add --disk-32-gib to the virtio account run to test the VM-FR capacity alone.
 Its separate account-32-gib.json is not a full VM-FR result.
 Use --account for both the build and the run. It does not replace the power-cut trial.
@@ -504,11 +505,12 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def check_account_inputs(path: Path) -> None:
+def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
     """Bind the nightly scan inputs to the USB image used for account installation."""
+    product = rpb.OUT if product is None else product
     disk, esp = rpb.disk, medium.esp_image
     with path.open("rb") as source:
-        image = memoryview(esp.build_image(rpb.OUT / "esp-installer"))
+        image = memoryview(esp.build_image(product / "esp-installer"))
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR
@@ -524,12 +526,12 @@ def check_account_inputs(path: Path) -> None:
         for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
                                    ("recovery-inbox", "a2", disk.TARGET_RECOVERY)):
             manifest, payload = disk.REGIONS[region]
-            header = (rpb.OUT / f"{name}.bin").read_bytes()
+            header = (product / f"{name}.bin").read_bytes()
             info = disk.parse_manifest(header, role)
             actual = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
             if not info or actual != header.ljust(len(actual), b"\0"):
                 raise ValueError(f"the account medium differs from {name}.bin")
-            data = (rpb.OUT / f"{name}.elf").read_bytes()
+            data = (product / f"{name}.elf").read_bytes()
             actual = install_disk._read(source, medium.STORE_START + payload, disk.IMAGE_CAPACITY_SECTORS)
             if (len(data) != info["image_length"] or hashlib.sha256(data).hexdigest() != info["image_sha256"]
                     or actual != data.ljust(len(actual), b"\0")):
@@ -765,15 +767,18 @@ def clone_disk(source: Path, target: Path) -> None:
         raise ValueError("the recovery clone differs from the installed disk")
 
 
-def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
+def recovery_boot(one: Bench, layout: dict, *, damage_slot: int | None = None) -> bytes:
     """Fault a disposable clone, retaining the installed firmware and TPM identity."""
-    directory = one.directory / "recovery"
+    directory = one.directory / ("recovery" if damage_slot is None else "recovery-stop")
     directory.mkdir()
     for name in ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
         shutil.copyfile(one.directory / name, directory / name)
     disk = directory / "target.img"
     clone_disk(one.target, disk)
-    medium.change_byte(disk, layout["store"][0] + rpb.disk.REGIONS["A"][1] + 1)
+    store = layout["store"][0]
+    medium.change_byte(disk, store + rpb.disk.REGIONS["A"][1] + 1)
+    if damage_slot is not None:
+        medium.change_byte(disk, store + rpb.disk.REGIONS[f"recovery-{damage_slot}"][1] + 1)
     before = install_disk.digest(disk)
     state = run_tpm.fresh_state()
     shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
@@ -789,7 +794,24 @@ def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
         raw = machine.lines()
     if writes or install_disk.digest(disk) != before:
         raise ValueError("recovery wrote to the installed disk")
-    return recovery_slot(raw, version=version)
+    return raw
+
+
+def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
+    return recovery_slot(recovery_boot(one, layout), version=version)
+
+
+def require_recovery_stop(serial: bytes, slot: int, *, version: int) -> None:
+    """An intact inbox must not replace a failed recovery slot on a registered boot."""
+    expected = [rpb.LOST_A, rpb.EMPTY_B]
+    for index, empty in enumerate((rpb.EMPTY_R0, rpb.EMPTY_R1)):
+        expected.append(f"BOOT:RECOVERY:{index}:REJECTED:DIGEST" if index == slot else empty)
+    expected += [f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
+    markers = [line for line in serial.decode("ascii", "replace").splitlines() if line.startswith(rpb.PREFIXES)]
+    if (slot not in (0, 1) or markers != expected
+            or not serial.endswith((rpb.REQUIRED + "\n").encode())
+            or b"BOOT:SIGNED:" in serial or b"WINDOW:" in serial):
+        raise ValueError("expected recovery required without handover after both payloads failed")
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,
@@ -830,7 +852,10 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         report["tpm_evidence"] = "TEST: disposable virtual TPM with password sessions"
     report["cold_edits"] = cold_edits(first, report["disk"], account=account)
     if account:
-        report["recovery_slot"] = check_recovery(first, report["disk"], version=2)
+        slot = check_recovery(first, report["disk"], version=2)
+        report["recovery_slot"] = slot
+        require_recovery_stop(recovery_boot(first, report["disk"], damage_slot=slot), slot, version=2)
+        report["recovery_required"] = True
         return
     if target != "virtio":
         # The same computer refuses before scanning. A fresh one (occupied

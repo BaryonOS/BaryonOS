@@ -4,6 +4,7 @@ use crate::{
     controller::{DocumentTool, Error as UiError, Focus, Screen, Status, View},
     design as d, text, Rect, Scale, Viewport, TILE_HEIGHT, TILE_WIDTH,
 };
+use nieuw_os_document_session::volume::ListEntry;
 use nieuw_os_graphics::text::labels::{Labels, UI};
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{component::horizon_files as files, dark, light};
@@ -670,9 +671,9 @@ impl Layout {
     fn detail_left(&self, divider: u32) -> u32 {
         divider + 1 + self.width * 24 / 1000
     }
-    /// Both actions belong to the same visible snapshot as the detail value.
-    /// Each reads after the last visible row overlapping its vertical band.
-    pub(crate) fn file_actions(&self, view: View<'_>) -> Option<[FileAction; 2]> {
+    // Paint, SEM1 and the actions must refer to the same authorised list revision.
+    #[inline(never)]
+    fn detail<'a>(&self, view: &View<'a>) -> Option<(usize, &'a ListEntry)> {
         if view.screen != Screen::Material
             || !view.list_loaded
             || view.workspace.detail_needs_refresh
@@ -681,8 +682,20 @@ impl Layout {
         }
         let index = self.detail_index(view.focus, view.list_scroll)?;
         let row = view.objects.get(index)?;
-        let (object, revision, _) = view.workspace.file_detail.as_ref()?;
-        if *object != row.object || *revision != row.revision || matches!(*revision, 0 | u64::MAX) {
+        if let Some((object, revision, _)) = &view.workspace.file_detail {
+            if *object != row.object || *revision != row.revision {
+                return None;
+            }
+        }
+        Some((index, row))
+    }
+
+    /// Both actions belong to the same visible snapshot as the detail value.
+    /// Each reads after the last visible row overlapping its vertical band.
+    pub(crate) fn file_actions(&self, view: View<'_>) -> Option<[FileAction; 2]> {
+        view.workspace.file_detail.as_ref()?;
+        let (index, row) = self.detail(&view)?;
+        if matches!(row.revision, 0 | u64::MAX) {
             return None;
         }
         let label = Font::new(
@@ -1917,7 +1930,13 @@ impl<'a> Frame<'a> {
                     },
                     true,
                 );
-                let detail = l.detail_index(self.view.focus, self.view.list_scroll);
+                let detail = l.detail(&self.view).and_then(|(i, _)| {
+                    self.view
+                        .workspace
+                        .file_detail
+                        .as_ref()
+                        .map(|(_, _, text)| (i, text.as_str()))
+                });
                 for (index, entry) in self
                     .view
                     .objects
@@ -1938,15 +1957,7 @@ impl<'a> Frame<'a> {
                             Some(Focus::Object(index)),
                         ),
                         label,
-                        self.view.workspace.file_detail.as_ref().and_then(
-                            |(object, revision, text)| {
-                                (self.view.list_loaded
-                                    && detail == Some(index)
-                                    && *object == entry.object
-                                    && *revision == entry.revision)
-                                    .then(|| text.as_str())
-                            },
-                        ),
+                        detail.filter(|(i, _)| *i == index).map(|(_, text)| text),
                         &bounds,
                         true,
                     );
@@ -3630,41 +3641,36 @@ impl Paint<'_> {
         let width = layout.width - left - x;
         // Only the current authorised page may contribute metadata. Do not
         // read object contents for a preview or keep a stale selection.
-        if let Some(index) = layout
-            .detail_index(view.focus, view.list_scroll)
-            .filter(|_| view.list_loaded && !view.workspace.detail_needs_refresh)
-        {
-            if let Some(item) = view.objects.get(index) {
-                let name = readable(item.name.get(..item.name_length));
-                self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
-                let metadata = file_metadata(item.revision, view.workspace.size(item));
-                // A narrow pane shows the revision and the size.
-                let mut shown = metadata.as_str();
-                if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
-                    shown = shown
-                        .strip_prefix(ui.device)
-                        .and_then(|rest| rest.strip_prefix("  ·  "))
-                        .unwrap_or(shown);
-                }
-                self.fill(
-                    Rect {
-                        x,
-                        y: y + 39,
-                        width: 3,
-                        height: 18,
-                    },
-                    p.accent,
-                );
-                self.elided(
-                    x + 14,
-                    y + 36,
-                    shown,
-                    width - 14,
-                    (Size::Body, Weight::Regular),
-                    p.muted,
-                );
-                return;
+        if let Some((_, item)) = layout.detail(view) {
+            let metadata = file_metadata(item.revision, view.workspace.size(item));
+            let mut shown = metadata.as_str();
+            let name = readable(item.name.get(..item.name_length));
+            self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
+            // A narrow pane shows the revision and the size.
+            if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
+                shown = shown
+                    .strip_prefix(ui.device)
+                    .and_then(|rest| rest.strip_prefix("  ·  "))
+                    .unwrap_or(shown);
             }
+            self.fill(
+                Rect {
+                    x,
+                    y: y + 39,
+                    width: 3,
+                    height: 18,
+                },
+                p.accent,
+            );
+            self.elided(
+                x + 14,
+                y + 36,
+                shown,
+                width - 14,
+                (Size::Body, Weight::Regular),
+                p.muted,
+            );
+            return;
         }
         self.medium(x, y, ui.device, p.muted);
     }
@@ -4988,6 +4994,9 @@ fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Scale) -> u32 
 #[inline(never)]
 fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&str, &str) {
     let font = Font::new(font.0, font.1, scale == Scale::Percent200);
+    // Keep fractional advances across the line, as Font::measure does.
+    let limit = u64::from(width) * u64::from(scale.factor()) * 64;
+    let mut advance = 0u64;
     let mut take = text.len();
     let mut space = None;
     for (index, ch) in text.char_indices() {
@@ -4995,15 +5004,12 @@ fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&s
             take = index;
             break;
         }
-        if ch.is_whitespace() {
+        if ch.is_whitespace() && index != 0 {
             space = Some(index);
         }
-        if font
-            .measure(&text[..index + ch.len_utf8()])
-            .div_ceil(scale.factor())
-            > width
-        {
-            take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
+        advance += u64::from(font.advance_64(ch));
+        if advance > limit {
+            take = space.unwrap_or(if index == 0 { ch.len_utf8() } else { index });
             break;
         }
     }
@@ -5019,6 +5025,30 @@ fn blend(front: u32, back: u32, alpha: u8) -> u32 {
         result |= channel << shift;
     }
     result
+}
+
+#[test]
+fn wrapping_matches_measured_prefixes_at_scalar_boundaries() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let font = Font::new(BODY.0, BODY.1, scale == Scale::Percent200);
+        let width = |s| font.measure(s).div_ceil(scale.factor());
+        for text in ["i界", "é🪐", "Aéλ€🪐", "Wiii…"] {
+            for available in 0..=width(text) {
+                let end = text
+                    .char_indices()
+                    .map(|(i, ch)| i + ch.len_utf8())
+                    .take_while(|&i| width(&text[..i]) <= available)
+                    .last()
+                    .unwrap_or(text.chars().next().unwrap().len_utf8());
+                assert_eq!(split_line(text, available, scale, BODY), text.split_at(end));
+            }
+        }
+        assert_eq!(
+            split_line("one two", width("one t"), scale, BODY),
+            ("one", "two")
+        );
+        assert_eq!(split_line("a\n  b", 800, scale, BODY), ("a", "b"));
+    }
 }
 
 #[test]

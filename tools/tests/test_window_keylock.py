@@ -149,6 +149,7 @@ class WindowKeylock(unittest.TestCase):
         with patch.object(sys, "argv", [str(script), "--auth-principal"]), \
                 patch.dict(build["main"].__globals__, toolchain_environment=lambda: env,
                            sha256=lambda _: "fixture", path_remaps=lambda _: []), \
+                patch("build_materiaal.native_workspace", return_value=nullcontext(script.parents[3])), \
                 patch.object(build_users, "inspect_user", return_value={}) as inspect, \
                 patch.object(Path, "is_file", return_value=True), patch("builtins.print"), \
                 patch("subprocess.run", side_effect=outputs) as run:
@@ -181,8 +182,8 @@ class KeyGatesLockedDiagnostics(unittest.TestCase):
         harness = r'''
 use std::cell::RefCell;
 thread_local! { static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) }; }
-#[derive(Clone,Copy,PartialEq)] enum Status { Dead, Running, Waiting }
-struct Process { status: Status, pid: u64 }
+#[derive(Clone,Copy,PartialEq)] enum Status { Dead, Running, Waiting, Ready, Dying }
+struct Process { status: Status, pid: u64, context: [u64;22] }
 struct State { processes: [Process;3], bootstrap:u64, reads:std::cell::Cell<u64> }
 #[derive(Clone,Copy,PartialEq)] #[allow(dead_code)]
 enum Step { Boot,Locked,Opening,Answer,Open,Keys,Serving,Save,Lock,Ended,SignIn,SignInEnded,Done }
@@ -197,7 +198,6 @@ struct Engine;
 impl Engine { fn check_endpoint(&self,_:u64,_:u64,_:u64)->Result<(),()> {Err(())} }
 mod m4 { pub fn engine()->super::Engine {super::Engine} }
 fn dead(s:&State,i:usize)->bool {s.processes[i].status==Status::Dead}
-fn end(s:&mut State,i:usize)->bool {s.processes[i].status==Status::Waiting}
 fn word(s:&State,i:usize,at:u64)->u64 {
     assert!(i==COMP && at==472 && !dead(s,i));
     s.reads.set(s.reads.get()+1); s.bootstrap
@@ -217,8 +217,8 @@ mod serial {
     }
 }
 fn fixture()->(State,Test) {
- (State {processes:[Process{status:Status::Running,pid:8},Process{status:Status::Waiting,pid:1},
- Process{status:Status::Running,pid:2}],bootstrap:0,reads:std::cell::Cell::new(0)},
+ (State {processes:[Process{status:Status::Running,pid:8,context:[7;22]},Process{status:Status::Waiting,pid:1,context:[7;22]},
+ Process{status:Status::Running,pid:2,context:[7;22]}],bootstrap:0,reads:std::cell::Cell::new(0)},
  Test{app:(0,0),others:[0,0,8],locked_wait:b"NOT_POLLED",step:Step::Locked,run:23,save:Save{stage:2}})
 }
 #[test] fn calculator_and_compositor_exit_waits_are_distinct() {
@@ -230,6 +230,27 @@ fn fixture()->(State,Test) {
  assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_WAIT");
  s.processes[0].status=Status::Waiting;
  assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_EXIT"); assert_eq!(t.app,(1,9));
+}
+#[test] fn compositor_retirement_accepts_ready_saved_context_without_faking_exit() {
+ for status in [Status::Ready,Status::Waiting] {
+  let(mut s,mut t)=fixture();s.processes[2].status=Status::Dead;s.processes[COMP].status=status;
+  let before=s.processes[COMP].context;
+  assert!(!ended_app(&mut s,&mut t));
+  assert_eq!(t.locked_wait,b"COMP_EXIT");assert_eq!(t.app,(1,9));
+  assert!(s.processes[COMP].status==status);assert_eq!(s.processes[COMP].context[17],0);
+  for i in 0..22 {if i!=17 {assert_eq!(s.processes[COMP].context[i],before[i]);}}
+  assert_eq!(s.processes[COMP].pid,8);assert_eq!(s.reads.get(),0);
+ }
+}
+#[test] fn retirement_refuses_running_and_other_unsaved_states() {
+ for status in [Status::Running,Status::Dead,Status::Dying] {
+  let(mut s,_)=fixture();s.processes[COMP].status=status;
+  let before=s.processes[COMP].context;
+  assert!(!end_compositor(&mut s));
+  assert!(s.processes[COMP].status==status);assert_eq!(s.processes[COMP].context,before);
+ }
+ let(mut s,_)=fixture();s.processes[2].status=Status::Ready;
+ assert!(!end(&mut s,2));assert_eq!(s.processes[2].context,[7;22]);
 }
 #[test] fn dead_and_old_compositor_never_read_bootstrap() {
  let(mut s,mut t)=fixture(); t.app=(1,3); s.processes[0].status=Status::Dead;
@@ -257,7 +278,7 @@ fn fixture()->(State,Test) {
 '''
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
-            (path / "test.rs").write_text(harness + function("ended_app") + function("stuck"))
+            (path / "test.rs").write_text(harness + function("end") + function("end_compositor") + function("ended_app") + function("stuck"))
             compile_result = subprocess.run(
                 ["rustup", "run", "1.100.0", "rustc", "--edition=2021",
                  "--test", str(path / "test.rs"), "-o", str(path / "test")],

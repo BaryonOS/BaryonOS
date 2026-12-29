@@ -346,6 +346,7 @@ fn unavailable_text_stays_inside_the_switcher_card() {
     appearance(&mut scene, Theme::Dark, 200);
     scene.shell.open(Page::Desktop);
     let mut damage = Damage::new(800, 500).unwrap();
+    scene.minimize(2, &mut damage).unwrap();
     scene.retire_leaf(1, &mut damage).unwrap();
     scene.app_stopped(1);
     let key = KeyboardEvent {
@@ -365,6 +366,13 @@ fn unavailable_text_stays_inside_the_switcher_card() {
         .collect();
     assert_eq!(labels.len(), 1);
     assert!(inside(labels[0].ink, card));
+
+    let minimized = scene.switcher_card(2);
+    let status = texts
+        .iter()
+        .find(|t| t.text == UI.minimized && t.ink.intersects(minimized))
+        .unwrap();
+    assert!(inside(status.ink, minimized));
 }
 
 #[test]

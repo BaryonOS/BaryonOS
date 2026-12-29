@@ -655,7 +655,7 @@ pub extern "C" fn materiaal_main() -> ! {
                 deferred = false;
                 volume_pending = replace_volume(app.controller_mut(), &config, abi, &storage);
             }
-        } else if volume_pending && !paused && support::word(8) % 256 == 0 {
+        } else if volume_pending && !paused && support::word(8).is_multiple_of(256) {
             volume_pending = app.controller_mut().settle_volume().is_err();
         }
         if !paused && storage.there.is_some() {
@@ -674,7 +674,7 @@ pub extern "C" fn materiaal_main() -> ! {
                     .controller_mut()
                     .replace_projects(project_client(&config, *p, abi));
                 unsettled = next.is_err();
-            } else if unsettled && support::word(8) % 256 == 0 {
+            } else if unsettled && support::word(8).is_multiple_of(256) {
                 // Now and then, so that a service that keeps refusing costs little.
                 unsettled = app.controller_mut().settle_projects().is_err();
             }

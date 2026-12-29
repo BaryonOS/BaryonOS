@@ -173,6 +173,13 @@ runs:
           sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd \
             /usr/share/seabios/vgabios-stdvga.bin
         } | tee "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
+    - name: Restore the newest firmware
+      if: ${{ inputs.emulators != '' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/firmware
+        key: firmware-v2-${{ hashFiles('tools/ci/emulators/firmware.sha256', 'tools/ci/emulators/libraries.sh') }}
+        restore-keys: firmware-v1-${{ hashFiles('tools/ci/emulators/firmware.sha256') }}
     - name: Prepare for the newest emulators
       if: ${{ inputs.emulators != '' }}
       shell: bash
@@ -180,25 +187,7 @@ runs:
         set -euo pipefail
         test "$(. /etc/os-release; echo "$VERSION_ID")" = 24.04
         sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/baryon-emulators
-        # The two libraries of this QEMU that the runner lacks, from the bundle described above; its hash pins
-        # both. dpkg needs no package lists: reading those took about half of this action.
-        cd "$(mktemp -d)"
-        fdt=pool/main/d/device-tree-compiler/libfdt1_1.7.0-2build1_amd64.deb
-        uring=pool/main/libu/liburing/liburing2_2.5-1build1_amd64.deb
-        if curl -fsSL --retry 2 -o bundle.tar \
-          https://github.com/BaryonOS/BaryonOS/releases/download/ci-qemu-apt-20261111-r2/qemu-apt-noble.tar; then
-          echo 'f54c031bb8006aca7e8dab3dbd6e457e075e7b29d466a1df478bb0e55c4617d8  bundle.tar' | sha256sum --check
-          tar -xf bundle.tar "./$fdt" "./$uring"
-        else
-          echo '::warning::Emulator bundle unavailable. Fetching the same two packages from Ubuntu.'
-          for package in "$fdt" "$uring"; do
-            curl -fsSL --retry 3 --create-dirs -o "$package" "https://archive.ubuntu.com/ubuntu/$package"
-          done
-        fi
-        # Both hashes come from the verified bundle. A mismatch stops the job before dpkg.
-        echo "274d20dfab9d6b216b5de85446a93f6ce5b2cd82c847b8dfdc508577f76eb96a  $fdt" | sha256sum --check
-        echo "c2aef62accee92a06263c3ad4ef46132c13e409b54296c44792a20491830a7b0  $uring" | sha256sum --check
-        sudo dpkg --install "$fdt" "$uring"
+        bash tools/ci/emulators/libraries.sh "$RUNNER_TEMP/firmware" --install
     - name: Restore the newest emulators
       id: emulators
       if: ${{ inputs.emulators != '' }}
@@ -230,12 +219,6 @@ runs:
           cat "$PINS"
           sha256sum "$bin/qemu-system-x86_64" "$bin/swtpm"
         } | tee -a "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
-    - name: Restore the newest firmware
-      if: ${{ inputs.emulators != '' }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ runner.temp }}/firmware
-        key: firmware-v1-${{ hashFiles('tools/ci/emulators/firmware.sha256') }}
     - name: Install the newest firmware
       if: ${{ inputs.emulators != '' }}
       shell: bash
