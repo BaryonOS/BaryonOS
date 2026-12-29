@@ -160,6 +160,113 @@ class WindowKeylock(unittest.TestCase):
                           for name in ("window-init", "window-compositor", "window-auth")})
 
 
+class KeyGatesLockedDiagnostics(unittest.TestCase):
+    """Execute the actual TEST-kernel app prerequisite and terminal formatter."""
+
+    def test_actual_kernel_prerequisites_and_failure_output(self):
+        import subprocess
+        source = (Path(__file__).resolve().parents[2] /
+                  "kernel/src/m2/m3/window_key_gates.rs").read_text()
+
+        def function(name):
+            start = source.index("fn " + name + "(")
+            body = source.index("{", start)
+            depth = 1
+            end = body + 1
+            while depth:
+                depth += (source[end] == "{") - (source[end] == "}")
+                end += 1
+            return source[start:end]
+
+        harness = r'''
+use std::cell::RefCell;
+thread_local! { static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) }; }
+#[derive(Clone,Copy,PartialEq)] enum Status { Dead, Running, Waiting }
+struct Process { status: Status, pid: u64 }
+struct State { processes: [Process;3], bootstrap:u64, reads:std::cell::Cell<u64> }
+#[derive(Clone,Copy,PartialEq)] #[allow(dead_code)]
+enum Step { Boot,Locked,Opening,Answer,Open,Keys,Serving,Save,Lock,Ended,SignIn,SignInEnded,Done }
+struct Save { stage:u8 }
+struct Test { app:(u8,u64), others:[u64;3], locked_wait:&'static[u8], step:Step,run:u64,save:Save }
+const SEND:u64=1; const COMP:usize=0; const INIT:usize=1;
+const CALCULATOR:usize=0; const APPS:[usize;1]=[2];
+mod capability_core { pub const TRANSFER:u64=2; }
+struct Runtime { compositor_control:u64 }
+fn runtime()->Runtime { Runtime {compositor_control:9} }
+struct Engine;
+impl Engine { fn check_endpoint(&self,_:u64,_:u64,_:u64)->Result<(),()> {Err(())} }
+mod m4 { pub fn engine()->super::Engine {super::Engine} }
+fn dead(s:&State,i:usize)->bool {s.processes[i].status==Status::Dead}
+fn end(s:&mut State,i:usize)->bool {s.processes[i].status==Status::Waiting}
+fn word(s:&State,i:usize,at:u64)->u64 {
+    assert!(i==COMP && at==472 && !dead(s,i));
+    s.reads.set(s.reads.get()+1); s.bootstrap
+}
+fn start_app(_: &mut State,_:usize)->i64 {-28}
+fn only(_: &State,_:usize,_:u64,_:u64)->bool {true}
+fn require(b:bool,_:&[u8]) {assert!(b)}
+fn fail(b:&[u8])->! { OUTPUT.with(|v| v.borrow_mut().extend_from_slice(b)); panic!("expected terminal") }
+mod serial {
+    pub fn write(b:&[u8]) {super::OUTPUT.with(|v|v.borrow_mut().extend_from_slice(b));}
+    pub struct Line(Vec<u8>);
+    impl Line {
+        pub fn new()->Self {Self(Vec::new())}
+        pub fn push(&mut self,b:&[u8])->&mut Self {self.0.extend_from_slice(b);self}
+        pub fn decimal(&mut self,v:u64)->&mut Self {self.push(format!("{v:020}").as_bytes())}
+        pub fn as_bytes(&self)->&[u8] {&self.0}
+    }
+}
+fn fixture()->(State,Test) {
+ (State {processes:[Process{status:Status::Running,pid:8},Process{status:Status::Waiting,pid:1},
+ Process{status:Status::Running,pid:2}],bootstrap:0,reads:std::cell::Cell::new(0)},
+ Test{app:(0,0),others:[0,0,8],locked_wait:b"NOT_POLLED",step:Step::Locked,run:23,save:Save{stage:2}})
+}
+#[test] fn calculator_and_compositor_exit_waits_are_distinct() {
+ let(mut s,mut t)=fixture();
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"CALC_WAIT");
+ s.processes[2].status=Status::Waiting;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"CALC_EXIT");
+ s.processes[2].status=Status::Dead;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_WAIT");
+ s.processes[0].status=Status::Waiting;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_EXIT"); assert_eq!(t.app,(1,9));
+}
+#[test] fn dead_and_old_compositor_never_read_bootstrap() {
+ let(mut s,mut t)=fixture(); t.app=(1,3); s.processes[0].status=Status::Dead;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_DEAD");
+ s.processes[0].status=Status::Running;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_OLD"); assert_eq!(s.reads.get(),0);
+}
+#[test] fn fresh_compositor_needs_bootstrap_before_app_completion() {
+ let(mut s,mut t)=fixture(); t.app=(1,3); s.processes[0].pid=10;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"COMP_BOOTSTRAP"); assert_eq!(t.app.0,1);
+ s.bootstrap=1;
+ assert!(!ended_app(&mut s,&mut t)); assert_eq!(t.locked_wait,b"APP_DONE"); assert_eq!(t.app.0,2);
+ assert!(ended_app(&mut s,&mut t)); assert_eq!(t.others[2],10);
+}
+#[test] fn locked_failure_keeps_original_terminal_and_adds_only_static_wait() {
+ let(_,mut t)=fixture(); t.locked_wait=b"GATE2_BUSY";
+ assert!(std::panic::catch_unwind(||stuck(&t)).is_err());
+ OUTPUT.with(|v|assert_eq!(&*v.borrow(),b"GATES_STUCK:RUN:00000000000000000023:LOCKED:WAIT:GATE2_BUSY"));
+}
+#[test] fn other_steps_keep_their_original_failure_without_locked_diagnostic() {
+ let(_,mut t)=fixture(); t.step=Step::Save;
+ assert!(std::panic::catch_unwind(||stuck(&t)).is_err());
+ OUTPUT.with(|v|assert_eq!(&*v.borrow(),b"GATES_STUCK:RUN:00000000000000000023:SAVE:00000000000000000002"));
+}
+'''
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            (path / "test.rs").write_text(harness + function("ended_app") + function("stuck"))
+            compile_result = subprocess.run(
+                ["rustup", "run", "1.100.0", "rustc", "--edition=2021",
+                 "--test", str(path / "test.rs"), "-o", str(path / "test")],
+                capture_output=True, text=True)
+            self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
+            result = subprocess.run([str(path / "test")], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class FramedInitShutdown(unittest.TestCase):
     terminal = (b"SYSTEM:LOCK:LOCKED", b"WINDOW:LIVE_PROCESSES:00000000000000000000",
                 b"WINDOW:LIVE_HANDLES:00000000000000000000", b"WINDOW:CLEANUP:PASS",
