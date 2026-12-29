@@ -1,4 +1,4 @@
-//! Pure Intel VT-d IRTE staging, not interrupt authorization or controller execution.
+//! Pure non-active staging; the root API encodes Intel VT-d IRTEs, not authority.
 //!
 //! Encoding follows Intel VT-d revision 5.0 (August 2024), D51397-017,
 //! sections 9.9 and 11.4.3:
@@ -11,10 +11,13 @@
 //! pinned tables, publication and invalidation ordering, compatibility-format
 //! refusal, and hardware acknowledgments. Uncertain execution must retain tables
 //! and mappings without index reuse. This crate performs none of those operations
-//! and produces no live binding. AMD and other Intel entry modes are not covered.
+//! and produces no live binding. Other Intel entry modes are not covered by this
+//! root API; see [`amd`] for separate non-active AMD Basic32 staging.
 
 #![no_std]
 #![forbid(unsafe_code)]
+
+pub mod amd;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
