@@ -7,11 +7,16 @@ public main and the released authenticated-session label correction. Session and
 Search display Lock only for an authenticated account; guest cover labels and
 warning remain, and the existing broker still performs locking.
 
-The combined source passes 185 library tests, Clippy, 203 workflow tests,
-actionlint and formatting. A 4 GiB signed product build was refused before
-execution by storage admission. Quota, native Sheets and installed preference
-checks remain required on this combination; earlier results retain their original
-source bindings. No criterion or score is accepted by this source join.
+The Session subtitle also uses the existing profile display name for an
+authenticated account, preserving the public-session text for guests. Its actual
+host render test fails with the old detail arm (exit 101) and passes after the
+correction; all 185 library tests and Clippy pass. The unchanged workflow inputs
+retain the earlier 203-test/actionlint pass. After reservation capacity changed,
+the original 4 GiB signed product build passed on source `51e0a984bc`:
+compositor 2015/2016 pages and Files text 196536/196608 bytes. All 13 app ELFs,
+kernel and loader match their manifest. Native Sheets and installed preference
+checks remain required on this exact combination; earlier results keep their
+original source bindings. No criterion or score is accepted by this source join.
 See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
 
 ## TEST compositor retirement — 29 December 2026
