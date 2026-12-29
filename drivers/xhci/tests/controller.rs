@@ -123,6 +123,8 @@ struct World {
     race: usize,
     /// What a hub says about its number of ports.
     hub_count: u8,
+    /// wHubStatus and wHubChange, independent of the individual port flags.
+    hub_status: BTreeMap<usize, u32>,
     /// Change the enabled port reply without changing the simulated wire.
     reset_reply_xor: u32,
     reset_reply_seen: bool,
@@ -130,6 +132,7 @@ struct World {
     status_bytes: usize,
     /// When a hub turned its last port on.
     hub_power: BTreeMap<usize, u64>,
+    power_requests: Vec<usize>,
     /// The reset of this hub port never ends.
     endless: usize,
     slots: Vec<Option<Slot>>,
@@ -279,7 +282,19 @@ impl World {
         let bit = 1 << (setup[2] % 32);
         match (setup[0], setup[1], setup[2]) {
             (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 75, 0, 0, 0xff],
-            (0xa0, 0, _) => return vec![0; 4],
+            (0xa0, 0, _) => {
+                return self
+                    .hub_status
+                    .get(&hub)
+                    .copied()
+                    .unwrap_or(0)
+                    .to_le_bytes()
+                    .to_vec()
+            }
+            (0x20, 1, 1) => {
+                assert_eq!(setup[4], 0);
+                *self.hub_status.get_mut(&hub).unwrap() &= !(1 << 17);
+            }
             (0xa3, 0, _) => {
                 let ready = self.hub_power[&hub] + 150;
                 assert!(self.clock >= ready, "the power is not good yet");
@@ -293,9 +308,14 @@ impl World {
             }
             (0x23, 3, 8) => {
                 self.hub_power.insert(hub, self.clock);
-                let connected = self.usb.contains_key(&place);
-                let state = if connected { 0x1_0101 } else { 0x100 };
-                self.hub_ports.entry(place).or_insert(state);
+                self.power_requests.push(place);
+                let status = self.hub_ports.entry(place).or_default();
+                if *status & PORT_POWER == 0 {
+                    *status |= PORT_POWER;
+                    if self.usb.contains_key(&place) {
+                        *status |= 0x1_0001;
+                    }
+                }
             }
             (0x23, 3, 4) => {
                 self.check_alone(hub);
@@ -332,6 +352,11 @@ impl World {
         // A hub reports its changes at its interval.
         if clock.is_multiple_of(8) {
             let mut reports = BTreeMap::new();
+            for (&hub, &status) in &self.hub_status {
+                if status >> 16 != 0 {
+                    reports.insert(hub, 1);
+                }
+            }
             for (place, _) in self.hub_ports.iter().filter(|port| *port.1 >> 16 != 0) {
                 let (hub, port) = parent(*place).unwrap();
                 *reports.entry(hub).or_insert(0) |= 1 << port;
@@ -701,10 +726,12 @@ impl Model {
             hub_resets: Vec::new(),
             race: 0,
             hub_count: HUB_PORTS as u8,
+            hub_status: BTreeMap::new(),
             reset_reply_xor: 0,
             reset_reply_seen: false,
             status_bytes: 4,
             hub_power: BTreeMap::new(),
+            power_requests: Vec::new(),
             endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
@@ -1690,6 +1717,183 @@ fn hub_power_fault_releases_only_the_affected_keyboard() {
         assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
         assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
     }
+}
+
+#[test]
+fn hub_overcurrent_releases_input_and_blocks_children_until_recovery() {
+    let child = behind(3, 1);
+    let sibling = behind(3, 2);
+    let mut run = hub_reset_keyboard(0);
+    let [Event::Ready(first)] = run.events(3_000)[..] else {
+        panic!("keyboard missing");
+    };
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+    run.model.set(|w| {
+        w.hub_status.insert(3, 1 << 1 | 1 << 17);
+    });
+    let events = run.events(3_000);
+    let [release, Event::Removed(old)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(keys(release), (&[][..], &[4][..]));
+    assert_eq!(*old, first);
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        w.plug(sibling, keyboard());
+    });
+    assert_eq!(ready(&run.events(3_000)), 0);
+
+    // Only the hub change bit signals recovery. Both ports still have power.
+    run.model.set(|w| {
+        for port in [child, sibling] {
+            assert_eq!(w.hub_ports[&port] & (PORT_POWER | OVER_CURRENT), PORT_POWER);
+        }
+        w.hub_status.insert(3, 1 << 17);
+    });
+    let recovered = run.events(3_000);
+    assert_eq!(ready(&recovered), 2, "{recovered:?}");
+    assert!(!recovered.contains(&Event::Ready(first)));
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 0);
+        assert!(w.report(child, 1, &KEY_A, 1, 0));
+        assert!(w.report(sibling, 1, &KEY_A, 1, 0));
+    });
+    assert_eq!(run.events(1).len(), 2);
+}
+
+#[test]
+fn hub_overcurrent_releases_a_held_key_below_a_nested_hub() {
+    let nested = behind(3, 1);
+    let child = behind(nested, 2);
+    let model = Model::new();
+    model.set(|w| {
+        w.plug(3, hub(3));
+        w.plug(nested, hub(3));
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let [Event::Ready(first)] = run.events(3_000)[..] else {
+        panic!("nested keyboard missing");
+    };
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+    run.model.set(|w| w.hub_status.insert(3, 1 << 1 | 1 << 17));
+    let events = run.events(3_000);
+    let [release @ Event::Input { device, .. }, Event::Removed(old)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!((*device, *old), (first, first));
+    assert_eq!(keys(release), (&[][..], &[4][..]));
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .all(|slot| slot.port != nested && slot.port != child));
+    });
+}
+
+#[test]
+fn simultaneous_hub_and_port_overcurrent_changes_repower_once() {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    assert_eq!(ready(&run.events(3_000)), 1);
+    run.model.set(|w| {
+        w.power_requests.clear();
+        w.hub_status.insert(3, 1 << 1 | 1 << 17);
+        w.hub_ports.insert(child, OVER_CURRENT | 1 << 19);
+        assert!(w.report(3, 1, &[0b11], 1, 0));
+    });
+    assert!(matches!(run.events(3_000)[..], [Event::Removed(_)]));
+
+    run.model.set(|w| {
+        assert!(w.power_requests.is_empty());
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        assert_eq!(w.hub_ports[&child], OVER_CURRENT);
+        w.hub_status.insert(3, 1 << 17);
+        w.hub_ports.insert(child, 1 << 19);
+        assert!(w.report(3, 1, &[0b11], 1, 0));
+    });
+    let events = run.events(3_000);
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 0);
+        assert_eq!(w.hub_ports[&child] >> 16, 0);
+        assert_eq!(w.power_requests, [child]);
+        assert!(w.report(child, 1, &KEY_A, 1, 0));
+    });
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn replacement_during_hub_overcurrent_gets_its_own_attempts() {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults = vec![(6, 6); 3]);
+    let events = run.events(5_000);
+    assert!(matches!(events[..], [Event::Refused { .. }]), "{events:?}");
+
+    run.model.set(|w| w.hub_status.insert(3, 1 << 1 | 1 << 17));
+    assert!(run.events(2_000).is_empty());
+    run.model.set(|w| w.plug(child, keyboard()));
+    assert!(run.events(2_000).is_empty());
+    run.model.set(|w| {
+        assert_eq!(w.hub_ports[&child] & (1 << 16), 0);
+        w.hub_status.insert(3, 1 << 17);
+    });
+    assert_eq!(ready(&run.events(3_000)), 1);
+}
+
+fn check_repower(hub_wide: bool) {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    assert_eq!(ready(&run.events(3_000)), 1);
+
+    // Loss of port power hides the physical connection until power returns.
+    run.model.set(|w| {
+        w.power_requests.clear();
+        if hub_wide {
+            w.hub_ports.insert(child, 0);
+            w.hub_status.insert(3, 1 << 1 | 1 << 17);
+        } else {
+            w.hub_ports.insert(child, OVER_CURRENT | 1 << 19);
+            w.hub_ports.insert(behind(3, 2), 0);
+        }
+    });
+    let events = run.events(3_000);
+    assert!(matches!(events[..], [Event::Removed(_)]), "{events:?}");
+
+    run.model.set(|w| {
+        assert!(w.power_requests.is_empty());
+        assert_eq!(w.hub_ports[&child] & PORT_POWER, 0);
+        if hub_wide {
+            assert_eq!(w.hub_status[&3], 1 << 1);
+            w.hub_status.insert(3, 1 << 17);
+        } else {
+            assert_eq!(w.hub_ports[&child], OVER_CURRENT);
+            w.hub_ports.insert(child, 1 << 19);
+        }
+    });
+    let recovered = run.events(3_000);
+    run.model.set(|w| assert_eq!(w.power_requests, [child]));
+    assert!(matches!(recovered[..], [Event::Ready(_)]), "{recovered:?}");
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn repower_after_hub_overcurrent_clears() {
+    check_repower(true);
+}
+
+#[test]
+fn repower_only_the_port_whose_overcurrent_cleared() {
+    check_repower(false);
 }
 
 fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {
