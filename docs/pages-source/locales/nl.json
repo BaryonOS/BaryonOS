@@ -148,8 +148,8 @@
       "status": "ai-verified"
     },
     "topic.project.summary": {
-      "text": "Als je van opslagdienst wisselt, wil je je werk meenemen. We bouwen in Europa een eigen systeem om die keuze vanaf de basis mogelijk te maken.",
-      "source": "4368e842",
+      "text": "Als je van opslagdienst wisselt, wil je je werk meenemen. Baryon OS wordt in Europa ontwikkeld met die keuze als uitgangspunt.",
+      "source": "5c261abd",
       "status": "ai-verified"
     },
     "topic.mission.title": {
@@ -543,8 +543,8 @@
       "status": "ai-verified"
     },
     "footer.site.text": {
-      "text": "Je kunt deze website zonder account lezen. We gebruiken geen volgcookies. GitHub Pages host de website en legt IP-adressen vast voor de beveiliging.",
-      "source": "f1a0ced5",
+      "text": "Je kunt deze website zonder account lezen. Deze site gebruikt geen volgcookies. GitHub Pages host de website en legt IP-adressen vast voor de beveiliging.",
+      "source": "feb05241",
       "status": "ai-verified"
     },
     "footer.state": {
@@ -633,8 +633,8 @@
       "status": "ai-verified"
     },
     "topic.progress.why": {
-      "text": "Een percentage oogt al snel mooier dan het is. Hier lees je wat onze score wel en niet zegt.",
-      "source": "7ff44b1e",
+      "text": "Een percentage oogt al snel mooier dan het is. Hier lees je wat de score wel en niet zegt.",
+      "source": "774fd3b9",
       "status": "ai-verified"
     },
     "topic.faq.why": {
@@ -718,8 +718,8 @@
       "status": "ai-verified"
     },
     "topic.repository.why": {
-      "text": "Je hoeft ons niet op ons woord te geloven: je kunt opzoeken hoe iets is gemaakt.",
-      "source": "e05589e5",
+      "text": "In de broncode kun je nagaan hoe een functie werkt.",
+      "source": "a3af725f",
       "status": "ai-verified"
     },
     "topic.sources.why": {
@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "We testten een synthetisch project van ongeveer 60 MB met een prototype op het hostsysteem buiten Baryon OS. Na het opwarmen deden we 15 metingen.",
-      "source": "cd53405d",
+      "text": "De proef gebruikte een synthetisch project van ongeveer 60 MB in een prototype op het hostsysteem buiten Baryon OS. Na het opwarmen volgden 15 metingen.",
+      "source": "9291d184",
       "status": "ai-verified"
     },
     "measure.read": {
@@ -2474,7 +2474,7 @@
     },
     "study.askLead": {
       "text": "Baryon OS laat je straks namens de app één document kiezen. Weigeren kan meteen. Kies je voor later, dan blijft alleen de vraag bewaard.",
-      "source": "212cea69",
+      "source": "055a22d3",
       "status": "ai-verified"
     },
     "study.examples": {
@@ -2593,8 +2593,8 @@
       "status": "ai-verified"
     },
     "horizons.method": {
-      "text": "Hoe toetsen we dit?",
-      "source": "c51dac3c",
+      "text": "Hoe is dit te toetsen?",
+      "source": "0ba7b7b6",
       "status": "ai-verified"
     },
     "horizons.windows": {

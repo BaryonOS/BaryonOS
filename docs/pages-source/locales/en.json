@@ -163,7 +163,7 @@
       "critical": false
     },
     "topic.project.summary": {
-      "text": "When you switch storage providers, you want to take your work with you. We’re building our own operating system in Europe with that choice in mind from the start.",
+      "text": "When you switch storage providers, you want to take your work with you. Baryon OS is being developed in Europe with that choice in mind from the start.",
       "context": "Visitor question or introductory answer for /docs/project/",
       "critical": false
     },
@@ -556,7 +556,7 @@
       "critical": false
     },
     "footer.site.text": {
-      "text": "You can read this site without an account. We use no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.",
+      "text": "You can read this site without an account. This site uses no tracking cookies. GitHub Pages hosts the site and logs IP addresses for security.",
       "context": "Footer text about privacy on this website.",
       "critical": false
     },
@@ -646,7 +646,7 @@
       "critical": false
     },
     "topic.progress.why": {
-      "text": "A percentage can easily look better than it is. Here you can read what our score does and does not say.",
+      "text": "A percentage can easily look better than it is. Here you can read what the score does and does not say.",
       "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
       "critical": true
     },
@@ -731,7 +731,7 @@
       "critical": true
     },
     "topic.repository.why": {
-      "text": "You do not have to take our word for it: you can look up how something was made.",
+      "text": "You can check the source code to see how a feature works.",
       "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
       "critical": false
     },
@@ -1588,7 +1588,7 @@
       "critical": false
     },
     "measure.scope": {
-      "text": "We tested a synthetic project of about 60 MB in a host prototype outside Baryon OS. We recorded 15 runs after warm-up.",
+      "text": "The test used a synthetic project of about 60 MB in a host prototype outside Baryon OS. The results cover 15 runs after warm-up.",
       "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
       "critical": false
     },
@@ -2463,7 +2463,7 @@
       "critical": false
     },
     "study.askLead": {
-      "text": "We plan for Baryon OS to ask you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.",
+      "text": "In the proposed design, Baryon OS asks you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.",
       "context": "Fictional permission request design",
       "critical": false
     },
@@ -2583,7 +2583,7 @@
       "critical": false
     },
     "horizons.method": {
-      "text": "How would we test this?",
+      "text": "How could this be tested?",
       "context": "Research question and links after the 2051 scenario.",
       "critical": false
     },

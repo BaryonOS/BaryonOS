@@ -518,7 +518,12 @@ def with_studies(language, slug, body):
         zoom = language.html("study.zoom")
         # Reuse the localised responsive figure without starting a second interactive plot.
         start = '<figure class="study">'
-        _, chart, table, *_ = language.bodies["/docs/functions/"].split(start)
+        figures = language.bodies.get("/docs/functions/")
+        fallback = ""
+        if figures is None:
+            figures = Language(*LANGUAGES[0]).bodies["/docs/functions/"]
+            fallback = ' lang="en"'
+        _, chart, table, *_ = figures.split(start)
         graph = start + chart.split("</figure>", 1)[0].replace('loading="eager"', 'loading="lazy"') + "</figure>"
         # Show the original phone table beside the graph, including its translated caption.
         caption = table.split("<figcaption>", 1)[1].split("</figcaption>", 1)[0]
@@ -538,7 +543,7 @@ def with_studies(language, slug, body):
 <div><h2>{language.html("study.narrowTitle")}</h2><p>{language.html("study.narrowLead")}</p></div>
 <div class="study-pair">{study(language, "windows", size="wide")}{study(language, "windows", size="phone")}</div>
 <div><h2>{language.html("study.graphTitle")}</h2>
-<div class="study-pair">{graph}{values}</div>
+<div class="study-pair"{fallback}>{graph}{values}</div>
 <div class="row"><a href="{language.url('/docs/functions/')}#graph">{language.html("study.graph")}</a>
 <a href="{language.url('/docs/testing/')}#example-2">{language.html("study.capture")}</a></div></div>
 <div><h2>{language.html("study.checkTitle")}</h2><p>{language.html("study.checkLead")}</p></div>

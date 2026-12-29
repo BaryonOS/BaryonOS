@@ -241,6 +241,17 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("/docs/functions/#graph", design)
                 self.assertIn("/docs/testing/#example-2", design)
 
+    def test_design_uses_english_figures_when_functions_is_unavailable(self):
+        language = self.builder.Language("nl", "Nederlands", "nl_NL")
+        language.routes.remove("/docs/functions/")
+        del language.bodies["/docs/functions/"]
+        design = self.builder.with_studies(language, "design", self.builder.chapter(language, "design"))
+        self.assertIn('<div class="study-pair" lang="en"><figure', design)
+        self.assertIn("h16-graph-390-donker.webp", design)
+        self.assertIn("h16-data-390-licht.webp", design)
+        self.assertIn('href="/docs/functions/#graph"', design)
+        self.assertIn('href="/nl/docs/testing/#example-2"', design)
+
     def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):

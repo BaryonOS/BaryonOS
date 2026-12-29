@@ -143,8 +143,8 @@
       "status": "ai-verified"
     },
     "topic.project.summary": {
-      "text": "Quand vous changez de fournisseur de stockage, vous voulez emporter votre travail. Nous développons en Europe notre propre système en tenant compte de ce choix dès le départ.",
-      "source": "4368e842",
+      "text": "Quand vous changez de fournisseur de stockage, vous voulez emporter votre travail. En Europe, la conception de Baryon OS tient compte de ce choix dès le départ.",
+      "source": "5c261abd",
       "status": "ai-verified"
     },
     "topic.mission.title": {
@@ -538,8 +538,8 @@
       "status": "ai-verified"
     },
     "footer.site.text": {
-      "text": "Vous pouvez consulter ce site sans compte. Nous n’utilisons pas de cookies de suivi. GitHub Pages héberge le site et enregistre les adresses IP pour des raisons de sécurité.",
-      "source": "f1a0ced5",
+      "text": "Vous pouvez consulter ce site sans compte. Ce site n’utilise pas de cookies de suivi. GitHub Pages héberge le site et enregistre les adresses IP pour des raisons de sécurité.",
+      "source": "feb05241",
       "status": "ai-verified"
     },
     "footer.state": {
@@ -628,8 +628,8 @@
       "status": "ai-verified"
     },
     "topic.progress.why": {
-      "text": "Un pourcentage paraît vite plus flatteur que la réalité. Vous pouvez lire ici ce que notre score dit et ne dit pas.",
-      "source": "7ff44b1e",
+      "text": "Un pourcentage paraît vite plus flatteur que la réalité. Vous pouvez lire ici ce que le score dit et ne dit pas.",
+      "source": "774fd3b9",
       "status": "ai-verified"
     },
     "topic.faq.why": {
@@ -713,8 +713,8 @@
       "status": "ai-verified"
     },
     "topic.repository.why": {
-      "text": "Vous n’avez pas à nous croire sur parole : vous pouvez regarder comment une chose a été faite.",
-      "source": "e05589e5",
+      "text": "Le code source permet de vérifier le fonctionnement de chaque fonctionnalité.",
+      "source": "a3af725f",
       "status": "ai-verified"
     },
     "topic.sources.why": {
@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "Nous avons testé un projet synthétique d’environ 60 Mo avec un prototype sur le système hôte, en dehors de Baryon OS. Nous avons effectué 15 mesures après la phase de chauffe.",
-      "source": "cd53405d",
+      "text": "Le test portait sur un projet synthétique d’environ 60 Mo dans un prototype sur le système hôte, en dehors de Baryon OS. Les résultats couvrent 15 mesures après la phase de chauffe.",
+      "source": "9291d184",
       "status": "ai-verified"
     },
     "measure.read": {
@@ -2474,7 +2474,7 @@
     },
     "study.askLead": {
       "text": "Baryon OS vous demandera de choisir un seul document pour l’application. Vous pourrez refuser immédiatement. Si vous préférez décider plus tard, seule la demande sera conservée.",
-      "source": "212cea69",
+      "source": "055a22d3",
       "status": "ai-verified"
     },
     "study.examples": {
@@ -2594,7 +2594,7 @@
     },
     "horizons.method": {
       "text": "Comment le tester ?",
-      "source": "c51dac3c",
+      "source": "0ba7b7b6",
       "status": "ai-verified"
     },
     "horizons.windows": {

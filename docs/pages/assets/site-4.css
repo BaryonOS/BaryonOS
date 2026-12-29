@@ -73,7 +73,7 @@
     --shade: #5b6f94;
     --dim: #f4f7fc73;
     --wall: #d3deee;
-
+    --sky: none;
   }
 }
 body[data-page="home"] { --sky: url(/assets/sky-home-dark.webp); }
