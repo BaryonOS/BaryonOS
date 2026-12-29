@@ -827,3 +827,42 @@ fn a_quick_alt_tab_switches_without_flashing_the_preview() {
         assert!(!scene.switcher_is_open());
     }
 }
+
+#[test]
+fn close_overview_cancels_selection_and_captures_release() {
+    for (width, height, scale) in DISPLAYS {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        let mut damage = Damage::new(width, height).unwrap();
+        let focus = scene.focused;
+        scene.show_windows(&mut damage);
+        scene
+            .switcher_key(
+                key(PhysicalKey::Right, KeyAction::Press, false),
+                &mut damage,
+            )
+            .unwrap();
+        assert_ne!(scene.switcher_selected(), Some(focus));
+        let panel = scene.switcher_bounds();
+        let x = panel.x as u32 + panel.width - 28 * scale;
+        let y = panel.y as u32 + 28 * scale;
+        assert_eq!(
+            scene.mouse_with_damage(x, y, true, true, &mut damage),
+            Ok(None)
+        );
+        assert!(!scene.switcher_is_open());
+        assert_eq!(scene.focused, focus);
+        assert!(scene.switcher_owns_pointer());
+        let body = scene.windows[focus].body;
+        assert_eq!(
+            scene.mouse_with_damage(
+                body.x as u32 + 5,
+                body.y as u32 + 5,
+                false,
+                false,
+                &mut damage
+            ),
+            Ok(None)
+        );
+        assert!(!scene.switcher_owns_pointer());
+    }
+}

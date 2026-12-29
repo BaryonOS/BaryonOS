@@ -74,6 +74,7 @@ pub const MESSAGE: u32 = 820;
 pub const SWITCHER: u32 = 830;
 /// Add the app slot, even when a closed window leaves a gap.
 pub const SWITCHER_CARD: u32 = 831;
+pub const CLOSE_SWITCHER: u32 = 839;
 pub const PALETTE: u32 = 840;
 pub const PALETTE_FIELD: u32 = 841;
 /// Add the app slot, independent of how many preceding rows match.
@@ -269,6 +270,17 @@ impl Scene {
                     label: app_name(index),
                     description: Some(chooser.status(index, self.retired[index])),
                     bounds: rect(card)?,
+                    ..Node::default()
+                })?;
+            }
+            if let Some(close) = self.switcher_close_button() {
+                out.push(Node {
+                    id: CLOSE_SWITCHER,
+                    parent: SWITCHER,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.close,
+                    bounds: rect(close)?,
                     ..Node::default()
                 })?;
             }

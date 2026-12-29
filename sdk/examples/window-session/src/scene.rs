@@ -1164,6 +1164,34 @@ impl Scene {
         )
     }
 
+    fn panel_close_button(&self, r: Rect) -> Rect {
+        let s = self.scale;
+        let x = r.x + (r.width - 44 * s) as i32;
+        Rect::new(x, r.y + 12 * s as i32, 32 * s, 32 * s)
+    }
+
+    fn paint_panel_close(&self, c: &mut Canvas<'_>, close: Rect) {
+        let p = self.shell.chrome().palette;
+        let s = self.scale;
+        c.rounded_rect(close, 6 * s, p.background);
+        c.symbol(
+            Rect::new(
+                close.x + 8 * s as i32,
+                close.y + 8 * s as i32,
+                16 * s,
+                16 * s,
+            ),
+            Symbol::Close,
+            p.text,
+        );
+    }
+
+    fn switcher_close_button(&self) -> Option<Rect> {
+        self.switcher
+            .filter(|chooser| !chooser.commit_on_alt_release)
+            .map(|_| self.panel_close_button(self.switcher_bounds()))
+    }
+
     pub fn switcher_card(&self, index: usize) -> Rect {
         if index >= self.active_count || self.shell.closed[index] {
             return Rect::default();
@@ -2976,7 +3004,11 @@ impl Scene {
                 if let Some(index) = hit {
                     self.select(index)?;
                     self.switcher = None;
-                } else if !self.switcher_bounds().contains(x as i32, y as i32) {
+                } else if !self.switcher_bounds().contains(x as i32, y as i32)
+                    || self
+                        .switcher_close_button()
+                        .is_some_and(|r| r.contains(x as i32, y as i32))
+                {
                     self.switcher = None;
                 }
             }
@@ -3773,6 +3805,9 @@ impl Scene {
             small,
             p.text,
         );
+        if let Some(close) = self.switcher_close_button() {
+            self.paint_panel_close(c, close);
+        }
         for index in 0..self.active_count {
             if self.shell.closed[index] {
                 continue;

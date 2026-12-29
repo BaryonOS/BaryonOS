@@ -864,6 +864,7 @@ fn search_opens_the_window_overview_without_switching_or_crossing_a_cover() {
             let tree = nodes(&scene);
             let dialog = find(&tree, sem1::SWITCHER).unwrap();
             assert_eq!(dialog.description, Some(UI.windows_hint));
+            assert_overview_close(&tree);
             assert_eq!(scene.focused, focused);
             assert!(scene.switcher_key(press(Escape), &mut damage).unwrap());
             assert!(!scene.switcher_is_open());
@@ -1296,6 +1297,7 @@ fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
         let dialog = find(&tree, sem1::SWITCHER).unwrap();
         assert_eq!(dialog.label, UI.switch_window);
         assert_eq!(dialog.description, Some(UI.switch_hint));
+        assert!(find(&tree, sem1::CLOSE_SWITCHER).is_none());
         assert!(find(&tree, sem1::DOCK).is_none());
         assert!(find(&tree, sem1::FRAME).is_none());
         let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
@@ -1319,6 +1321,14 @@ fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
     }
 }
 
+fn assert_overview_close(tree: &[Node<'_>]) {
+    let close = find(tree, sem1::CLOSE_SWITCHER).unwrap();
+    assert_eq!(close.parent, sem1::SWITCHER);
+    assert_eq!(close.role, Role::Button);
+    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close);
+    assert!(close.states.contains(States::ENABLED));
+}
+
 #[test]
 fn open_windows_keeps_slot_ids_for_stopped_apps_and_never_crosses_lock() {
     use nieuw_os_graphics::text::labels::UI;
@@ -1335,6 +1345,7 @@ fn open_windows_keeps_slot_ids_for_stopped_apps_and_never_crosses_lock() {
     let dialog = find(&tree, sem1::SWITCHER).unwrap();
     assert_eq!(dialog.label, UI.resume_work);
     assert_eq!(dialog.description, Some(UI.windows_hint));
+    assert_overview_close(&tree);
     assert!(find(&tree, sem1::SWITCHER_CARD).is_none());
     let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
     assert_eq!(card.description, Some(UI.switch_unavailable));
@@ -1366,5 +1377,6 @@ fn the_empty_chooser_keeps_focus_without_offering_closed_windows() {
         dialog.description,
         Some(nieuw_os_graphics::text::labels::UI.no_windows)
     );
-    assert!(!tree.iter().any(|n| n.parent == dialog.id));
+    assert_overview_close(&tree);
+    assert_eq!(tree.iter().filter(|n| n.parent == dialog.id).count(), 1);
 }
