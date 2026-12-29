@@ -13,6 +13,13 @@ import build_materiaal as builder
 import run_fpu
 
 
+def checkout_fixture():
+    # Parallel reproducibility tests check Git status throughout each build.
+    parent = run_fpu.private_path(builder.ROOT / "build")
+    parent.mkdir(exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=parent)
+
+
 class FilesBuild(unittest.TestCase):
     def setUp(self):
         path = builder.ROOT / "sdk/examples/materiaal/build.py"
@@ -88,7 +95,7 @@ class FilesBuild(unittest.TestCase):
                     builder.stage(Path(tmp) / "workspace", self.files.EXAMPLE, {name})
 
     def test_refuse_source_links(self):
-        with tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp:
+        with checkout_fixture() as tmp:
             root = Path(tmp)
             (root / "link").symlink_to(self.files.EXAMPLE / "Cargo.toml")
             with self.assertRaises(ValueError):
@@ -103,7 +110,7 @@ class FilesBuild(unittest.TestCase):
             paths.append(root)
             return 0
 
-        with tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp, \
+        with checkout_fixture() as tmp, \
                 patch.dict(os.environ, NOS_BUILD_DIR=tmp), \
                 patch.object(self.files, "build", side_effect=build), \
                 patch.object(builder, "sources") as sources:
@@ -143,7 +150,7 @@ class DocumentAppBuild(unittest.TestCase):
             example = builder.ROOT / "sdk/examples" / app
             manifest = example / "Cargo.toml"
             native = tomllib.loads(manifest.read_text())
-            with (self.subTest(app=app), tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp,
+            with (self.subTest(app=app), checkout_fixture() as tmp,
                   patch.dict(os.environ, NOS_BUILD_DIR=tmp),
                   patch.object(builder.subprocess, "check_output", return_value=local_metadata(manifest)),
                   builder.native_workspace(example, {}, features) as root):
@@ -160,7 +167,7 @@ class DocumentAppBuild(unittest.TestCase):
 
 
     def test_document_workspace_changes_with_content_even_at_equal_timestamp(self):
-        with tempfile.TemporaryDirectory(dir=builder.ROOT) as tmp:
+        with checkout_fixture() as tmp:
             root = Path(tmp)
             data = root / "ui/graphics/assets/pixels.bin"
             data.parent.mkdir(parents=True)
