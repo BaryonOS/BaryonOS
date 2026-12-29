@@ -830,6 +830,23 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
 
+    /// Before the first frame, keep New unavailable while the volume mounts.
+    pub fn wait_for_initial_list(&mut self) {
+        self.editable = false;
+        self.focus = Focus::Refresh;
+    }
+
+    /// Activate the original link without replacing the open document or its grants.
+    pub fn activate_volume(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: nieuw_os_sdk_runtime::SendEndpoint,
+        receive: nieuw_os_sdk_runtime::ReceiveEndpoint,
+    ) -> Result<(), StorageError> {
+        self.document.activate_volume(epoch, service, send, receive)
+    }
+
     /// The storage service was started again. An open text stays, and the disk
     /// decides whether a save without an answer was stored.
     pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
@@ -916,6 +933,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn storage_failed(&mut self, error: StorageError) -> Error {
+        // During the initial mount the library is still loading, not saving.
+        if error == StorageError::Busy && !self.list_loaded && !self.document.is_saving() {
+            return Error::Storage(error);
+        }
         self.failed(Error::Storage(error))
     }
     fn failed(&mut self, error: Error) -> Error {
@@ -1351,6 +1372,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
                 self.filter_query()?;
+                if !self.editable && !self.read_only {
+                    self.editable = true;
+                    if self.focus == Focus::Refresh {
+                        self.focus = Focus::New;
+                    }
+                }
                 self.list_loaded = true;
                 self.workspace.detail_needs_refresh = false;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));

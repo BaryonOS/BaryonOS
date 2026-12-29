@@ -18,8 +18,9 @@ MAP = {
     (PCI, "ranges"): ("1000000 0 0 0 3eff0000 0 10000 2000000 0 10000000 0 10000000 0 2eff0000 "
                       "3000000 80 0 80 0 80 0"),
 }
-MARKERS = (b"BOOT\nECAM\nDISCOVER\nPOOL_REJECTED\nINIT\nREAD\nWRITE\nFLUSH\nREADBACK\n"
-           b"REUSE\nRESET\nREDISCOVER\nREINIT\nREAD2\nRESET2\n")
+MARKERS = (b"BOOT\nECAM\nDISCOVER\nPOOL_REJECTED\nINIT\nPAIR_DEFAULT_REFUSED\nREAD\nWRITE\nFLUSH\nREADBACK\n"
+           b"REUSE\nRESET\nREDISCOVER\nREINIT\nREAD2\nRESET2\n"
+           b"PAIR_INIT\nPAIR_READ\nPAIR_CANARIES\nPAIR_RESET\nPAIR_REINIT\nPAIR_READ2\nPAIR_RESET2\n")
 READONLY_MARKERS = (b"BOOT\nECAM\nDISCOVER\nPOOL_REJECTED\nWRITABLE_REJECTED\n"
                     b"READONLY_INIT\nREADONLY_READ\nREADONLY_REFUSED\nREADONLY_RESET\n")
 
@@ -30,9 +31,14 @@ def verify_map(get):
             raise ValueError(f"Unexpected {node} {key}")
 
 
+def pair_bytes():
+    return bytes((i * 17 + (i // 512) * 29 + 0x3b) & 255 for i in range(8192))
+
+
 def image(written):
     data = bytearray(8 << 20)
     data[3584:4096] = b"\x6d" * 512
+    data[32 * 512:48 * 512] = pair_bytes()
     if written:
         data[4096:4608] = b"\xa6" * 512
     return data

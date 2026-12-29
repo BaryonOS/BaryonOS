@@ -40,6 +40,8 @@ mod start {
     // Page of the installer.
     const MEDIUM: u64 = 40;
     const TARGET: u64 = 48;
+    /// Target READ batching advisory only; the broker still validates every request.
+    const READ_LIMIT: u64 = 464;
     /// Why there is no token; 0 when there is one.
     const REASON: u64 = 248;
     /// The 32 bytes of the token.
@@ -163,6 +165,7 @@ mod start {
             (32, 1),
             (MEDIUM, medium),
             (TARGET, target),
+            (READ_LIMIT, m5::read_limit()),
             (64, entropy),
             (88, init),
             (SIZE, identity.size().unwrap()),

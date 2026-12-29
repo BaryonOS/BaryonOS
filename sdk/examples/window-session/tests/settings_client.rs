@@ -1850,6 +1850,40 @@ fn search_timer_needs_a_complete_sentence_then_explicit_confirmation() {
 }
 
 #[test]
+fn returning_to_the_query_disarms_the_selected_timer_change() {
+    use PhysicalKey::{Delete, Digit5, End, Enter, Home, Tab};
+    for navigation in [Some(Home), Some(End), Some(Delete), None] {
+        let mut shell = connected(COMMITTED, committed_light());
+        search_blank(&mut shell, Digit5);
+        let query = shell.query().to_owned();
+        key(&mut shell, Enter);
+        key(&mut shell, Tab);
+        assert_eq!(
+            shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+            UI.apply_blank_5
+        );
+        if let Some(keycode) = navigation {
+            key(&mut shell, keycode);
+        } else {
+            let b = shell.controls(D.0, D.1, D.2)[0].unwrap().bounds;
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            shell.mouse(at, true, true, D.0, D.1, D.2);
+            shell.mouse(at, false, false, D.0, D.1, D.2);
+        }
+        assert_eq!(shell.focus(), 0, "{navigation:?}");
+        assert_eq!(shell.query(), query);
+        assert_eq!(shell.heading(), UI.search_actions);
+        key(&mut shell, Enter);
+        assert!(shell.take_settings_request().is_none());
+        assert_eq!(shell.heading(), UI.blank_proposal);
+        assert_eq!(
+            shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+            UI.keep_blank_never
+        );
+    }
+}
+
+#[test]
 fn timer_proposals_reject_extra_input_and_stale_reviews() {
     use PhysicalKey::{Digit5, Enter, Escape, Period, Tab};
     let mut shell = connected(COMMITTED, committed_light());

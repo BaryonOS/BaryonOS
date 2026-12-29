@@ -565,9 +565,68 @@ fn a_reply_that_does_not_answer_the_request_is_refused() {
         }),
         ("refused data", write, STALE, part, |_| ()),
         ("refused read", next, UNCERTAIN, part, |_| ()),
-        ("status", next, DAMAGED + 1, none, |_| ()),
+        ("status", next, PENDING + 1, none, |_| ()),
     ];
     for (label, request, status, data, change) in bad {
         assert!(!accepts(request, status, data, change), "{label}");
+    }
+}
+
+#[test]
+fn pending_reads_never_establish_absence_and_resume_on_the_same_channel() {
+    let mut host = Host::new();
+    let bytes = content(1, REAL);
+    assert_eq!(host.write(1, 0, &bytes), (DONE, 1));
+    host.records.set_pending(true);
+    for side in 0..2 {
+        assert_eq!(host.read(side), Err(PENDING));
+    }
+    host.records.set_pending(false);
+    assert_eq!(host.read(0), Ok((0, Vec::new())));
+    assert_eq!(host.read(1), Ok((1, bytes)));
+    for operation in [wire::STAT, wire::READ] {
+        host.lose(&[(operation, false, Status::Timeout)]);
+        assert_eq!(host.read(1), Err(PENDING));
+        for status in [
+            Status::NoDevice,
+            Status::Unknown,
+            Status::Protocol,
+            Status::Io,
+        ] {
+            host.lose(&[(operation, false, status)]);
+            assert_eq!(host.read(1), Err(FAILED));
+        }
+    }
+}
+
+#[test]
+fn pending_is_only_an_empty_exact_echo_to_a_read() {
+    for op in [OP_READ, OP_WRITE, OP_DELETE] {
+        let data: &[u8] = if op == OP_WRITE { &[1] } else { &[] };
+        let request = message(op, 1, 0, 0, data.len(), 0, data);
+        assert!(parse_request(&request.encode()).is_some());
+        let reply = Message {
+            op: op | REPLY,
+            status: PENDING,
+            data: &[],
+            ..request
+        };
+        assert_eq!(
+            parse_reply(&reply.encode(), &request).is_some(),
+            op == OP_READ
+        );
+        if op == OP_READ {
+            let wrong = Message {
+                revision: 1,
+                ..reply
+            };
+            assert!(parse_reply(&wrong.encode(), &request).is_none());
+            let wrong = Message {
+                total: 1,
+                data: &[1],
+                ..reply
+            };
+            assert!(parse_reply(&wrong.encode(), &request).is_none());
+        }
     }
 }

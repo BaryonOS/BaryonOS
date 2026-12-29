@@ -273,6 +273,19 @@ pub fn block_plan(
     }
     bounded_copy_plan(pointer, length, PAGE, pid, output, lookup)
 }
+/// Whole-sector READ output, including the exact two-page NVMe transfer.
+/// An unaligned 8192-byte output spans at most three caller-owned pages.
+pub fn block_read_plan(
+    pointer: u64,
+    length: u64,
+    pid: u64,
+    lookup: impl FnMut(u64) -> Option<PageAccess>,
+) -> Result<ChunkPlan<3>, Error> {
+    if !length.is_multiple_of(512) || length > PAGE && length != 2 * PAGE {
+        return Err(Error::Range);
+    }
+    bounded_copy_plan(pointer, length, 2 * PAGE, pid, true, lookup)
+}
 fn bounded_copy_plan<const N: usize>(
     pointer: u64,
     length: u64,
@@ -313,6 +326,56 @@ fn bounded_copy_plan<const N: usize>(
 mod tests {
     use super::*;
     use crate::{Kind, Range};
+    #[test]
+    fn block_read_validates_three_pages_and_refuses_bad_third_page() {
+        let start = 0x4001_0001;
+        let good = |va: u64| PageAccess {
+            physical: va & !(PAGE - 1),
+            owner: 7,
+            user: true,
+            writable: true,
+        };
+        let plan = block_read_plan(start, 8192, 7, |va| Some(good(va))).unwrap();
+        assert_eq!(plan.count, 3);
+        assert_eq!(plan.chunks.map(|c| c.length), [4095, 4096, 1]);
+        for fault in 0..5 {
+            let mut visits = 0;
+            assert_eq!(
+                block_read_plan(start, 8192, 7, |va| {
+                    visits += 1;
+                    let mut page = good(va);
+                    if visits == 3 {
+                        match fault {
+                            0 => return None,
+                            1 => page.owner = 8,
+                            2 => page.writable = false,
+                            3 => page.user = false,
+                            _ => page.physical += 1,
+                        }
+                    }
+                    Some(page)
+                }),
+                Err(Error::Permission)
+            );
+            assert_eq!(visits, 3);
+        }
+        for (pointer, length) in [
+            (u64::MAX - 4095, 8192),
+            (0x7fff_f001, 8192),
+            (start, 4608),
+            (start, 0),
+            (start, 8193),
+        ] {
+            assert_eq!(
+                block_read_plan(pointer, length, 7, |_| panic!("invalid range lookup")),
+                Err(Error::Range)
+            );
+        }
+        assert_eq!(
+            block_plan(start, 8192, 7, false, |_| panic!("oversized input lookup")),
+            Err(Error::Range)
+        );
+    }
     #[test]
     fn artifact_pages_preflight_rejects_wrong_owner_generation_and_duplicates() {
         let mut frames = Frames::<32>::new();

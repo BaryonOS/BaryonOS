@@ -1185,6 +1185,72 @@ impl Paging {
         }
         Some((table + (va & (PAGE - 1)), writable, executable, user))
     }
+    pub(super) fn block_read_plan(
+        &self,
+        frames: &Frames<FRAME_COUNT>,
+        pointer: u64,
+        length: u64,
+        pid: u64,
+    ) -> Result<kernel_core::user::ChunkPlan<3>, kernel_core::Error> {
+        use kernel_core::user;
+        // IF=0 and KERNEL exclude table/owner changes during this synchronous
+        // validation. Only upper PTE values survive between lookups, never a
+        // scratch pointer. The cache dies before this call can return or yield.
+        let mut upper = [None; 3];
+        user::block_read_plan(pointer, length, pid, |va| {
+            let (physical, writable, _, user) = self.block_permissions(va, &mut upper)?;
+            let page = physical & !(PAGE - 1);
+            let Owner::User(owner, _) = frames.owner(page).ok()? else {
+                return None;
+            };
+            Some(user::PageAccess {
+                physical: page,
+                owner,
+                user,
+                writable,
+            })
+        })
+    }
+    fn block_permissions(
+        &self,
+        va: u64,
+        upper: &mut [Option<(u64, usize, u64)>; 3],
+    ) -> Option<(u64, bool, bool, bool)> {
+        let mut table = self.root;
+        let mut writable = true;
+        let mut executable = true;
+        let mut user = true;
+        for (level, shift) in [39, 30, 21, 12].into_iter().enumerate() {
+            let index = ((va >> shift) & 511) as usize;
+            let entry = if level < 3 {
+                match upper[level] {
+                    Some((saved_table, saved_index, entry))
+                        if saved_table == table && saved_index == index =>
+                    {
+                        entry
+                    }
+                    _ => {
+                        upper[level..].fill(None);
+                        let entry = read(table, index);
+                        upper[level] = Some((table, index, entry));
+                        entry
+                    }
+                }
+            } else {
+                // Every output page gets a fresh leaf and frame-owner check.
+                read(table, index)
+            };
+            if entry & PRESENT == 0 {
+                return None;
+            }
+            assert_eq!(entry & 128, 0);
+            writable &= entry & WRITE != 0;
+            executable &= entry & NX == 0;
+            user &= entry & USER != 0;
+            table = entry & ADDRESS;
+        }
+        Some((table + (va & (PAGE - 1)), writable, executable, user))
+    }
     pub fn audit(&self, frames: &Frames<FRAME_COUNT>) {
         assert_eq!(self.leaf(0), 0);
         // SAFETY: Exclusive single-CPU bootstrap, IF=0. Static scratch is distinct

@@ -133,6 +133,37 @@ fn recover(
     head_checked: bool,
 ) -> Result<bool, Status> {
     if head_checked {
+        // The kernel supplies this count only for a confirmed data partition.
+        // Keep a foreign head refused without probing beyond the old scope.
+        let count = support::word(432);
+        if count != 0 && !service.refused() {
+            use volume_core::table::{select_v7, Selection};
+            let selection = select_v7(count, |sector| {
+                let mut header = [0; SECTOR];
+                disk.read(sector, &mut header)?;
+                Ok(header)
+            })?;
+            let scope = if selection == Selection::Legacy {
+                sectors
+            } else {
+                count
+            };
+            // Exchange the volume probe, not the separate device head grant.
+            // Shutdown closes the active handle from this same startup word.
+            let probe = BlockDevice::from_handle(handle(support::word(48)));
+            let selected = native::select_volume(probe, scope).map_err(status)?;
+            support::put(48, selected.handle().raw());
+            *disk = NativeDisk::new(selected).with_read_pair(
+                support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64,
+            );
+            match selection {
+                Selection::Legacy => return service.mount_or_refuse(disk, sectors),
+                Selection::ExistingLarge => service.expect_volume(),
+                Selection::Large => {}
+            }
+            let id = u128::from(support::word(440)) | (u128::from(support::word(448)) << 64);
+            return service.mount_large(disk, count, id.to_le_bytes());
+        }
         service.mount_or_refuse(disk, sectors)
     } else {
         service.mount_scoped(disk, sectors).map(|()| false)
@@ -298,7 +329,8 @@ pub extern "C" fn _start() -> ! {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
-    let mut disk = NativeDisk::new(device);
+    let mut disk = NativeDisk::new(device)
+        .with_read_pair(support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64);
     // SAFETY: the only access to this static; the entry runs once and never returns.
     let service = unsafe { &mut *STATE.0.get() };
     service.start(epoch, read_only);
@@ -318,12 +350,19 @@ pub extern "C" fn _start() -> ! {
         // sole block handle while serving.
         let _ = native::close(handle(probe));
     }
-    // A third ingress means the v4 scope, a fourth the v5 scope: an unmarked
-    // volume must then be zero through the private pools and extensions too.
-    let sectors = match ingresses {
+    // A replacement may have lost a client. Keep the scope selected by
+    // the session manifest even when Settings is no longer connected.
+    let minimum = match ingresses {
         2 => VOLUME_SECTORS,
         3 => VOLUME_SECTORS_V4,
         _ => VOLUME_SECTORS_V5,
+    };
+    let sectors = match (probe, support::word(456)) {
+        (0, _) | (_, 0) => minimum,
+        (_, size @ (VOLUME_SECTORS | VOLUME_SECTORS_V4 | VOLUME_SECTORS_V5)) if size >= minimum => {
+            size
+        }
+        _ => startup_error(Status::Invalid),
     };
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.

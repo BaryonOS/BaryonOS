@@ -1088,7 +1088,7 @@ impl Scene {
     /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
-            || (self.desktop_control_at(x, y) && !self.shell.holds_a_key())
+            || (self.desktop_control_at(x, y) && !self.shell.holds_pointer())
             || self.switcher_owns_pointer()
             || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
                 && !self.shell.blocks_apps())
@@ -1096,6 +1096,15 @@ impl Scene {
 
     pub fn switcher_selected(&self) -> Option<usize> {
         self.switcher.and_then(|switcher| switcher.selected)
+    }
+
+    /// Open the persistent overview without activating a window.
+    pub fn show_windows(&mut self, damage: &mut Damage) {
+        if !self.shell.blocks_apps() && !self.overlay_is_open() && !self.switcher_is_open() {
+            self.open_windows();
+            damage.mark(self.switcher_bounds());
+            damage.mark(self.dock());
+        }
     }
 
     fn open_windows(&mut self) {
@@ -1311,15 +1320,24 @@ impl Scene {
             if key.modifiers.alt() || key.modifiers.shift() || self.overlay_is_open() {
                 return Ok(false);
             }
-            self.open_windows();
+            self.show_windows(damage);
             self.switcher_keys[index] = true;
             self.switcher_keys[PhysicalKey::LeftSuper as usize] = key.modifiers.left_super;
             self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
-            damage.mark(self.switcher_bounds());
-            damage.mark(self.dock());
             return Ok(true);
         }
-        if !key.modifiers.alt() || self.switcher_windows().count() < 2 {
+        if !key.modifiers.alt() {
+            return Ok(false);
+        }
+        let Some(selected) = self.next_window(self.focused, key.modifiers.shift(), false) else {
+            return Ok(false);
+        };
+        // With no visible app, returning from the desktop is itself a switch.
+        if self.switcher_windows().count() == 1
+            && (!self.shell.hidden[selected]
+                || self.retired[selected]
+                || self.shell.run[selected] != crate::shell::Run::Running)
+        {
             return Ok(false);
         }
         if self.palette_close() {
@@ -1331,7 +1349,7 @@ impl Scene {
         self.cancel_keyboard_move(damage);
         self.cancel_pointer();
         self.switcher = Some(Switcher {
-            selected: self.next_window(self.focused, key.modifiers.shift(), false),
+            selected: Some(selected),
             commit_on_alt_release: true,
             pending_since: self.last_activity,
         });

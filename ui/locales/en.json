@@ -376,6 +376,12 @@
    "text": "Failed. Your text stays open.",
    "critical": true
   },
+  "show_desktop": {
+   "text": "Show desktop"
+  },
+  "restore_windows": {
+   "text": "Restore windows"
+  },
   "desktop": {
    "text": "Desktop"
   },

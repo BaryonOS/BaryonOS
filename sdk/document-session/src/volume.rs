@@ -123,6 +123,7 @@ pub struct VolumeSession<T> {
     budget: usize,
     next_id: u64,
     closed: bool,
+    pending: bool,
 }
 
 impl<T: Transport> VolumeSession<T> {
@@ -154,7 +155,43 @@ impl<T: Transport> VolumeSession<T> {
             budget,
             next_id: 1,
             closed: false,
+            pending: false,
         })
+    }
+
+    /// Hold the initial binding before any request; callers may start their local UI.
+    pub fn defer_initial(&mut self) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if self.next_id != 1 || self.pending {
+            return Err(Error::InvalidRequest);
+        }
+        self.pending = true;
+        Ok(())
+    }
+
+    /// Activate only the held initial binding; replacement still needs fresh grants.
+    pub fn activate_initial(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: SendEndpoint,
+        receive: ReceiveEndpoint,
+    ) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if !self.pending
+            || epoch != self.epoch
+            || service != self.service
+            || send != self.send
+            || receive != self.receive
+        {
+            return Err(Error::InvalidConfiguration);
+        }
+        self.pending = false;
+        Ok(())
     }
 
     pub fn is_closed(&self) -> bool {
@@ -178,6 +215,9 @@ impl<T: Transport> VolumeSession<T> {
     fn fresh(&mut self) -> Result<u64, Error> {
         if self.closed {
             return Err(Error::Closed);
+        }
+        if self.pending {
+            return Err(Error::Busy);
         }
         let id = self.next_id;
         self.next_id = id.checked_add(1).ok_or(Error::RequestIdsExhausted)?;
@@ -228,6 +268,9 @@ impl<T: Transport> VolumeSession<T> {
     ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
         if self.closed {
             return Err(Error::Closed);
+        }
+        if self.pending {
+            return Err(Error::Busy);
         }
         self.attempt(h, data, token)
     }
@@ -862,6 +905,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
     pub fn volume(&self) -> &VolumeSession<T> {
         &self.session
+    }
+
+    /// The held volume is now available; keep local edits and independent project state.
+    pub fn activate_volume(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: SendEndpoint,
+        receive: ReceiveEndpoint,
+    ) -> Result<(), Error> {
+        self.session.activate_initial(epoch, service, send, receive)
     }
 
     fn available(&self) -> Result<(), Error> {
@@ -2321,5 +2375,24 @@ mod tests {
         assert_eq!(session.stat(0), Err(Error::RequestIdsExhausted));
         assert_eq!(session.stat(0), Err(Error::RequestIdsExhausted));
         assert_eq!(session.next_id, u64::MAX);
+    }
+
+    #[test]
+    fn pending_upload_never_attempts_transport_or_consumes_an_id() {
+        let mut session = VolumeSession::new(
+            NoSend,
+            7,
+            2,
+            0,
+            SendEndpoint::from_handle(Handle::from_raw((1 << 32) | 1).unwrap()),
+            ReceiveEndpoint::from_handle(Handle::from_raw((1 << 32) | 2).unwrap()),
+            1,
+        )
+        .unwrap();
+        session.defer_initial().unwrap();
+        let header = wire::Header::new(wire::BEGIN, 1, 7, 0);
+        assert_eq!(session.exchange_upload(&header, &[], 0), Err(Error::Busy));
+        assert_eq!(session.next_id, 1);
+        assert!(!session.is_closed());
     }
 }

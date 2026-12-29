@@ -1,4 +1,4 @@
-<!-- source: 10e19e88 status: ai-verified -->
+<!-- source: 65b96425 status: ai-verified -->
 <h2>Wat betekent onafhankelijkheid hier?</h2>
 <p>Onafhankelijkheid is niet één eigenschap. Een systeem kan op een eigen kernel draaien en toch afhankelijk zijn van een account bij een leverancier, en een bureaublad dat privacy respecteert kan toch zijn gebouwd op infrastructuur waarover de gebruiker geen controle heeft. Baryon OS behandelt onafhankelijkheid daarom als een reeks lagen, elk met een eigen eis, eigen bewijs en een eigen resterende afhankelijkheid.</p>
 <p><strong class="status-mark" data-status="planned">Status: gepland als geheel.</strong> Onderdelen bestaan al: de opstartloader en de kernel draaien in een geïsoleerde virtuele machine, en voor geselecteerde opslag-, netwerk- en toestemmingspaden is bewijs vastgelegd. De eisen voor dagelijks gebruik, lokale AI en apps zijn bindende ontwerpbeslissingen; de gegevenslaag is een ontwerprichting. De meeste van deze eisen zijn nog niet geïmplementeerd in een build die iemand elke dag zou kunnen gebruiken, en geen ervan is gecertificeerd.</p>
@@ -14,6 +14,8 @@
 
 <h2>Wat voegt de Europese oriëntatie toe?</h2>
 <p>Twee eisen illustreren dit. De toegankelijkheidseisen omvatten volledige bediening met het toetsenbord, duidelijke focus, schaalbare tekst, voldoende contrast, minder beweging en ondersteuning voor schermlezers. De geplande appwinkel moet voorrang geven aan providers en gegevenslocaties in de Europese Unie.</p>
+<p>Waar de AVG geldt, moet de verwerkingsverantwoordelijke volgens <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/nld#art_25">artikel 25, lid 2, van de AVG</a> maatregelen nemen zodat standaard alleen de persoonsgegevens worden verwerkt die voor elk specifiek doel nodig zijn.</p>
+<p>Baryon OS voegt daar een eigen ontwerpkeuze aan toe. Stel dat je de assistent vraagt een antwoord op een lunchuitnodiging te schrijven. Het model zou op je apparaat draaien, zonder netwerktoegang. Bij te weinig geheugen zou de assistent melden dat er geen antwoord kan worden opgesteld. De uitnodiging zou nooit naar een model in de cloud gaan.</p>
 <p>De oriëntatie is een ontwerpopdracht. Ze is geen certificering, geen verklaring van juridische conformiteit en geen bewijs dat het product de privacy beschermt of veilig is. Voor die beweringen zijn eigen tests nodig.</p>
 
 <h2>Waar blijven afhankelijkheden bestaan?</h2>

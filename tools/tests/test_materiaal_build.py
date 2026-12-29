@@ -37,7 +37,7 @@ class DocumentAppBuild(unittest.TestCase):
             target = targets[package] = Path(extra_env["CARGO_TARGET_DIR"])
             release = target / "x86_64-unknown-none/release"
             release.mkdir(parents=True, exist_ok=True)
-            names = {"keyring": ["keyring-service"], "volume-docs": ["volume-service"],
+            names = {"installer-service": ["installer-service"], "keyring": ["keyring-service"], "volume-docs": ["volume-service"],
                      "input-service": ["input-source", "input-policy"],
                      "window-session": ["window-init", "window-compositor"]}
             for name in names.get(package, [package + "-app"]):
@@ -45,26 +45,32 @@ class DocumentAppBuild(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            for app in apps:
+            for app in (*apps, "volume-docs", "keyring", "materiaal", "input-service", "calculator", "window-session"):
                 script = root / "sdk/examples" / app / "linker.ld"
                 script.parent.mkdir(parents=True)
                 script.write_bytes(app.encode())
             with (patch.multiple(builder, ROOT=root, BUILD=root / "build", TARGET=root / "target"),
                   patch.object(run_fpu, "ROOT", root), patch.object(builder, "inspect_user", return_value={}),
                   patch.object(builder, "run_logged", side_effect=build) as run):
-                builder.build_users(window_session=True, image_viewer=True)
+                builder.build_users(window_session=True, image_viewer=True, installer=True)
                 shared = targets[apps[0]]
                 self.assertEqual({app for app, target in targets.items() if target == shared}, set(apps))
                 for app in apps:
                     elf = root / "build/users/materiaal" / (app + "-app.elf")
                     self.assertEqual(elf.read_bytes(), (app + "-app").encode())
+                original = targets.copy()
+                self.assertNotEqual(original["volume-docs"], original["installer-service"])
+                (root / "sdk/examples/volume-docs/linker.ld").write_bytes(b"changed")
+                builder.build_users(window_session=True, image_viewer=True, installer=True)
+                self.assertEqual({app for app in targets if targets[app] != original[app]},
+                                 {"volume-docs", "installer-service"})
                 (root / "sdk/examples/table-editor/linker.ld").write_bytes(b"changed")
-                builder.build_users(window_session=True, image_viewer=True)
+                builder.build_users(window_session=True, image_viewer=True, installer=True)
                 self.assertNotEqual(targets[apps[0]], shared)
                 changed = targets[apps[0]]
                 changed.rename(changed.with_suffix(".old"))
                 changed.symlink_to(shared, target_is_directory=True)
                 run.reset_mock()
                 with self.assertRaisesRegex(ValueError, "Symlink"):
-                    builder.build_users(window_session=True, image_viewer=True)
+                    builder.build_users(window_session=True, image_viewer=True, installer=True)
                 run.assert_not_called()

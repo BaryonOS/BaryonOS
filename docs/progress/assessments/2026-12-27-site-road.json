@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "237b3f9722c534c2d0768164ff7aa72044008260",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Show the active migration step with its localized explanation",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Offline browser and static checks cover the visitor scenario. No operating system migration or public deployment is established."
+}

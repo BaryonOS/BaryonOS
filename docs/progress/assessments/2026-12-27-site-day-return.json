@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "551e2c518a15e0e6bab17d59b5508394bd844fe4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-byuf-site24",
+  "task": "Return keyboard focus to the selected daily example on browser Back",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 300 offline navigation checks across Chromium Firefox and WebKit in five languages with and without the day fragment. No device or live acceptance."
+}
