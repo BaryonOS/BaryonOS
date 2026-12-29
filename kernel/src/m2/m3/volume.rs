@@ -2970,10 +2970,17 @@ fn pool_pages(pool: DmaPool, tail: Option<u64>) -> impl Iterator<Item = u64> {
     .into_iter()
     .flatten()
 }
+/// Called only after reset0 and BME-off. Keep the legacy five-page Device
+/// available for its existing failure/quarantine stop path.
+fn drop_pair_witness(lane: &mut Lane) {
+    if lane.read_tail.is_some() {
+        lane.device = None;
+    }
+}
 /// # Safety
 /// The validated endpoint mappings and every pool page are exclusively kernel-owned
 /// and pinned to reboot. The optional tail is the allocator-returned adjacent frame,
-/// identity-mapped supervisor writable/NX. Any previous Device has been dropped
+/// identity-mapped supervisor writable/NX. Any previous paired Device has been dropped
 /// only after status0 and BME-off, so no old pair witness remains live.
 unsafe fn initialize_device(
     info: Discovery,
@@ -4185,8 +4192,8 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         {
             device_access();
             let before = lane.device.as_ref().unwrap().negotiated();
-            // Drop the stopped device before creating a fresh non-Copy pair witness.
-            lane.device = None;
+            // Drop the stopped pair witness before constructing its successor.
+            drop_pair_witness(lane);
             // SAFETY: Real reset acknowledgement permits reuse of the same
             // pinned owned RAM pages and permanent validated supervisor MMIO.
             let initialized = unsafe {
@@ -5464,7 +5471,7 @@ pub(super) fn blk_reinit_poll(s: &State) {
             }
             blk_reinit_access();
             // The acknowledged reset ended the old pair witness; frames remain pinned.
-            lane.device = None;
+            drop_pair_witness(lane);
             // SAFETY: The mappings from `prepare` are permanent supervisor UC/NX
             // and `rediscover` proved the identity, BARs and regions they cover
             // unchanged; every reserved pool page is still exclusively kernel-owned

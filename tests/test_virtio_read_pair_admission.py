@@ -28,7 +28,7 @@ class VirtioReadPairAdmission(unittest.TestCase):
         frames = (ROOT / "crates/kernel-core/src/lib.rs").read_text()
         actual = "\n".join(function(source, name) for name in (
             "dma_pool", "pool_pages", "initialize_device", "paired_read",
-            "prepare_device", "poll_device", "read_range"))
+            "prepare_device", "poll_device", "read_range", "drop_pair_witness"))
         # Keep the production unsafe constructor contract on the extracted item.
         actual = actual.replace("fn initialize_device(", "unsafe fn initialize_device(")
         methods = "\n".join(function(source, name) for name in ("virtio_read_pair", "read_pair"))
@@ -153,7 +153,8 @@ fn read(length:u64)->Operation { Operation::Read { sector:4,offset:0,length } }
     assert!(!lane.virtio_read_pair());
     for _ in 0..2 {
         // The hardware caller, not this host model, must first prove reset ACK.
-        lane.device=None;
+        drop_pair_witness(&mut lane);
+        assert!(lane.device.is_none());
         lane.device=Some(unsafe { initialize_device(Discovery,[0;6],pool,tail,false) }.unwrap());
         assert!(lane.read_pair()); assert!(!lane.device.as_ref().unwrap().writable);
         assert_eq!(prepare_device(lane.device.as_mut().unwrap(),Operation::Write {sector:4,count:1},None,false),Err(Error::Unsupported));
@@ -161,6 +162,9 @@ fn read(length:u64)->Operation { Operation::Read { sector:4,offset:0,length } }
     assert!(matches!(unsafe { initialize_device(Discovery,[0;6],pool,Some(pool.bounce),true) },Err(Error::Range)));
     let default=unsafe { initialize_device(Discovery,[0;6],pool,None,true) }.unwrap();
     assert!(!default.paired && default.writable);
+    let mut legacy=Lane {read_tail:None,device:Some(default),nvme:false};
+    drop_pair_witness(&mut legacy);
+    assert!(legacy.device.is_some(), "legacy quarantine retains its stop handle");
 }
 '''.replace("ACTUAL", actual).replace("METHODS", methods).replace("RESERVE", reserve)
         logs = ROOT / "build/virtio-admission"
