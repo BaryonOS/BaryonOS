@@ -3577,16 +3577,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(job=job):
                 steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
                 checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-                inputs = {"persist-credentials": "false"}
-                if job == "component-quality":
-                    # Retain every build input, including masters and native PCM.
-                    inputs["sparse-checkout-cone-mode"] = "false"
-                    inputs["sparse-checkout"] = (
-                        "/*\n!/ui/sounds/1.3.0/index.html\n"
-                        "!/ui/sounds/1.3.0/listening/*.wav\n"
-                        "!/ui/sounds/1.3.0/studies/**/*.wav\n"
-                    )
-                self.assertEqual(checkout["with"], inputs)
+                self.assertEqual(checkout["with"], {"persist-credentials": "false"})
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
                 self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
                 self.assertEqual(checkout.get("continue-on-error", "false"), "false")
