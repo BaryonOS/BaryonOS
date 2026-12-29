@@ -1,4 +1,4 @@
-use baryon_os_ahci::{probe_signature, Error, Signature};
+use baryon_os_ahci::{probe_signature, probe_task_file, Error, Signature, TaskFile};
 use driver_core::{PciAddress, PciDeviceDescriptor};
 
 const AE: u32 = 1 << 31;
@@ -6,6 +6,7 @@ const GHC: u32 = 4;
 const CAP: u32 = 0;
 const PI: u32 = 0xc;
 const LAST: u32 = 1 << 31;
+const TFD31: u32 = 0x10a0;
 const SIG31: u32 = 0x10a4;
 const SSTS31: u32 = 0x10a8;
 const END: u64 = 0x10ac;
@@ -23,15 +24,75 @@ fn controller() -> PciDeviceDescriptor {
     PciDeviceDescriptor::from_type0_config(address, &pci).unwrap()
 }
 
-fn sample(bytes: u64, port: u8, reads: &[(u32, u32)]) -> Result<Option<Signature>, Error> {
+fn with_registers<T>(
+    reads: &[(u32, u32)],
+    probe: impl FnOnce(&mut dyn FnMut(u32) -> Option<u32>) -> T,
+) -> T {
     let mut expected = reads.iter();
-    let result = probe_signature(&controller(), bytes, port, |offset| {
+    let result = probe(&mut |offset| {
         let &(register, value) = expected.next().expect("unexpected register read");
         assert_eq!(offset, register);
         Some(value)
     });
     assert!(expected.next().is_none());
     result
+}
+
+fn sample(bytes: u64, port: u8, reads: &[(u32, u32)]) -> Result<Option<Signature>, Error> {
+    with_registers(reads, |read| {
+        probe_signature(&controller(), bytes, port, read)
+    })
+}
+
+fn task_file(reads: &[(u32, u32)]) -> Result<Option<TaskFile>, Error> {
+    with_registers(reads, |read| probe_task_file(&controller(), END, 31, read))
+}
+
+#[test]
+fn task_file_flags_are_independent_and_only_err_validates_the_error_byte() {
+    for (word, busy, data_request, error) in [
+        (0xab50, false, false, None),
+        (0x0080, true, false, None),
+        (0x0008, false, true, None),
+        (0x0001, false, false, Some(0)),
+        (0xa589, true, true, Some(0xa5)),
+    ] {
+        let reads = [
+            (GHC, AE),
+            (CAP, 0),
+            (PI, LAST),
+            (SSTS31, 0x133),
+            (TFD31, word),
+            (SSTS31, 0x133),
+            (GHC, AE),
+        ];
+        assert_eq!(
+            task_file(&reads),
+            Ok(Some(TaskFile {
+                busy,
+                data_request,
+                error
+            }))
+        );
+    }
+}
+
+#[test]
+fn task_file_requires_an_active_stable_link_and_readable_status() {
+    let inactive = [(GHC, AE), (CAP, 0), (PI, LAST), (SSTS31, 0x233), (GHC, AE)];
+    assert_eq!(task_file(&inactive), Ok(None));
+    let mut changed = [
+        (GHC, AE),
+        (CAP, 0),
+        (PI, LAST),
+        (SSTS31, 0x133),
+        (TFD31, 0x50),
+        (SSTS31, 0x123),
+        (GHC, AE),
+    ];
+    assert_eq!(task_file(&changed), Ok(None));
+    changed[4].1 = u32::MAX;
+    assert_eq!(task_file(&changed[..5]), Err(Error::Unavailable));
 }
 
 #[test]

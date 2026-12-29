@@ -1,41 +1,34 @@
-<section class="open o-head o-privacy" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
-<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Who can see what about you?</h1>
-<p class="lead">Four examples: what they see, and what stays locked for them.</p>
-<p class="label plan">Requirements for the design. Only what is said about this website is already true</p></div></div></section>
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Who can see my work?</h1>
+<p class="lead">You select one table for an app. What other documents can it read?</p>
+<!-- table access -->
+</div>
+</section>
+<!-- privacy routes -->
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-look">Open: what they see. Locked: what they do not</h2></header>
-<ul class="viewers">
-<li>[[i-apps]]<h3>An app</h3>
-<p class="can">Only the photo you gave it</p>
-<p class="cannot">[[i-lock]]<span>All your other files</span></p></li>
-<li>[[i-assistent]]<h3>The Assistant</h3>
-<p class="can">What you choose with your question</p>
-<p class="cannot">[[i-lock]]<span>Everything you did not choose</span></p></li>
-<li>[[i-archief]]<h3>Whoever manages your storage</h3>
-<p class="can">How large your files are, when they come, and your IP address</p>
-<p class="cannot">[[i-lock]]<span>What is in them</span></p></li>
-<li class="real">[[i-web]]<h3>This website</h3>
-<p class="can" id="known">In this tab: nothing.</p>
-<p class="can">GitHub, which hosts the site, sees your IP address.</p>
-<p class="cannot">[[i-lock]]<span>Who you are</span></p>
-<button type="button" class="btn soft" id="empty" hidden>Forget this visit</button></li></ul>
+<h2 id="h-look">Who can see what?</h2>
+<p>The first three examples describe how access is designed to work. The fourth explains what happens when you visit this website today.</p></header>
+<ul class="viewers" role="list">
+<li><h3>A photo editor</h3><p>You share one photo. The editor can work on that photo and has no access to your other files.</p></li>
+<li><h3>The Assistant</h3><p>You choose what to include with your question. Other documents stay out of reach.</p></li>
+<li><h3>Whoever manages your storage</h3><p>The storage provider sees file sizes, transfer times and your IP address. The contents remain encrypted.</p></li>
+<li><h3>This website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> logs your IP address for security. Visiting this site gives it no access to the documents on your computer.</p></li>
+</ul>
 <div class="under">
-<p class="res" role="status" id="known-said">There are no cookies, and nothing is counted.</p>
+<p class="res">You can read this site without an account. This site uses no tracking cookies.</p>
 <details class="fold">
 <summary>What does stay visible?[[i-plus]]</summary>
 <div>
-<p>GitHub delivers this website, and says that it records the IP addresses of visitors for security.</p>
-<p>During this visit, your browser remembers the photo and the document you chose and the lights you found. Your answer to the language suggestion stays until you clear the data in your browser.</p>
-<p>Encryption does not hide everything: with shared storage, size and time remain visible. Whoever manages the space can remove the copy stored there.</p></div></details></div></div></section>
+<p>Your answer to the language suggestion stays until you clear the data in your browser.</p>
+<p>Encryption does not hide everything: with shared storage, size and time remain visible. Whoever manages the space can remove the copy stored there.</p></div></details>
+<details id="assistant-control" class="fold">
+<summary>Who controls what the Assistant learns?[[i-plus]]</summary>
+<div>
+<p>The design requires separate permission for each use. The Assistant may analyse only the information you authorise and only what it needs. A message or document can never grant permission to act.</p>
+<p>Work and personal contexts stay separate. You must be able to inspect, correct or erase what the Assistant learns and turn it off completely.</p></div></details></div></div></section>
 <section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
 <div class="wrap">
 <header class="say mid">
@@ -52,20 +45,11 @@
 <p>Permission to use the internet is separate from permission to read a document.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Next</p><a class="go1" href="/contribute/">
-<h2 id="h-next">Get involved</h2><span>No programming needed.</span>[[i-fwd]]</a>
+<p class="year">Next</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">System architecture</h2><span>Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>More about this</h3>
 <ul>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">The binding privacy rules</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Design for shared storage and internet</a></li>
 <li><a href="/docs/organisations/">And at work?</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"photo": "which photo you chose",
-"document": "which document you chose",
-"lights": "which lights you found",
-"tab": "In this tab: {x}.",
-"nothing": "In this tab: nothing.",
-"join": ", ",
-"forgot": "Forgotten. Nothing is left in this tab."
-}</script>

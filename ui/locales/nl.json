@@ -538,6 +538,16 @@
    "source": "40b732c9",
    "status": "ai-verified"
   },
+  "show_desktop": {
+   "text": "Bureaublad tonen",
+   "source": "9ecd6894",
+   "status": "machine-translated"
+  },
+  "restore_windows": {
+   "text": "Vensters herstellen",
+   "source": "774434d4",
+   "status": "machine-translated"
+  },
   "desktop": {
    "text": "Bureaublad",
    "source": "9bd88f24",
@@ -2407,6 +2417,11 @@
    "text": "Thema · Hoog contrast",
    "source": "b017ac11",
    "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Normale beweging gebruiken",
+   "source": "067a6c95",
+   "status": "machine-translated"
   },
   "motion_stop": {
    "text": "Animaties stoppen",

@@ -1331,17 +1331,50 @@ tar() { echo extracted; exit 99; }
         self.assertFalse(install.get("continue-on-error"))
         self.assertEqual(install["run"].splitlines(), [
             'python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
-            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
+            'python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"',
             'product="$NOS_BUILD_DIR/run/product-boot"',
             'scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")',
             'cp -R "$product/esp-desktop/." "$scan/"',
             'cp "$product/d1.elf" "$scan/kernel.elf"',
             'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+            'python3 -B -u tools/run_vm_fr_install.py --cancel',
+            'python3 -B -u tools/run_vm_fr_install.py',
+            'python3 -B -u tools/run_vm_fr_install.py --full-hd',
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
-        for case in ("desktop-release", "install-empty", "install-usb-nvme"):
+        for case in ("desktop-release", "install-empty", "install-usb-nvme",
+                     "vm-fr-cancel", "vm-fr-720", "vm-fr-1080"):
             for selection in ("path", "required-paths"):
                 self.assertIn(f"build/p/run/product-boot/{case}.json", upload["with"][selection].splitlines())
+
+    def test_nightly_signs_in_on_the_installed_usb_to_nvme_image(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        steps = job["steps"]
+        setup, = (step for step in steps if step.get("uses") == "./.github/actions/setup-qemu")
+        self.assertEqual(setup["with"]["swtpm"], "true")
+        account, = (step for step in steps if "tools/run_installer_service.py" in step.get("run", ""))
+        self.assertEqual(job["env"]["NOS_QEMU_ACCEL"], "kvm")
+        self.assertEqual(account["if"], "${{ !cancelled() }}")
+        self.assertFalse(account.get("continue-on-error"))
+        self.assertEqual(account["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build/a")
+        self.assertEqual(account["env"]["CARGO_NET_OFFLINE"], "true")
+        command = ('python3 -B -u tools/run_installer_service.py --account --target nvme '
+                   '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"')
+        self.assertEqual(account["run"].splitlines(), [
+            command + " --build", command,
+            'product="$NOS_BUILD_DIR/run/product-boot"',
+            'scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")',
+            'cp -R "$product/esp-installer/." "$scan/"',
+            'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
+            'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
+            'python3 -B tools/release_image_gate.py --esp "$scan" --enforce',
+        ])
+        upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
+        self.assertLess(steps.index(account), steps.index(upload))
+        report = "build/a/run/installer-kernel/account.json"
+        for key in ("path", "required-paths"):
+            self.assertEqual([path for path in upload["with"][key].splitlines()
+                              if path.startswith("build/a/")], [report])
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
@@ -2668,6 +2701,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             "process-management": ("k05-native-supervisor",),
             "reproducibility": ("build-ubuntu-24-04", "build-ubuntu-26-04", "compare"),
             "resource-pressure": ("k07-native",),
+            "signed-updates": ("b03-native-update", "b03-product-boot", "b03-signed-desktop", "b04-secure-boot-test"),
             "storage-resilience": ("s08",),
             "volume-acceptance": ("m6e", "m6e-mutants"),
         }.items():

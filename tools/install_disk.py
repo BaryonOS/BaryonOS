@@ -91,14 +91,20 @@ def check_medium(path: Path, size: int) -> None:
     if rest or total < 2 + 2 * TABLE or path.stat().st_size != size:
         raise ValueError("the medium does not match the requested capacity")
     with path.open("rb") as file:
-        _, entries, first, last = _gpt(file, total)
+        disk_id, entries, first, last = _gpt(file, total)
     start = esp.PART_START
     if first != 2 + TABLE or last != total - 2 - TABLE or any(entries[256:]):
         raise ValueError("unexpected installation medium layout")
-    for offset, kind, count in ((0, esp.ESP_TYPE, FIRMWARE), (128, MEDIUM_STORE_TYPE, STORE)):
-        type_id, name, begin, end = struct.unpack_from("<16s16sQQ", entries, offset)
-        if type_id != kind.bytes_le or name == NIL or begin != start or end != start + count - 1 or end > last:
+    identifiers = {NIL, disk_id}
+    for offset, kind, count, label in (
+        (0, esp.ESP_TYPE, FIRMWARE, "Firmware"),
+        (128, MEDIUM_STORE_TYPE, STORE, "Update store"),
+    ):
+        type_id, part_id, begin, end, attributes, name = struct.unpack_from("<16s16sQQQ72s", entries, offset)
+        if (type_id != kind.bytes_le or part_id in identifiers or begin != start or end != start + count - 1
+                or end > last or attributes != 0 or name != label.encode("utf-16-le").ljust(72, b"\0")):
             raise ValueError("unexpected installation medium partition")
+        identifiers.add(part_id)
         start += count
 
 

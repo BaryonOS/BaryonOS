@@ -1,52 +1,30 @@
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Not ready to install yet</h1>
-<p class="lead">Baryon OS runs in a test computer: a computer that is imitated inside another one. Do not trust it with your work or photos yet.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
-<div class="wrap">
-<header class="say mid">
+<header class="wrap app-intro">
+<h1 id="h1">Can I switch yet?</h1>
+<p class="lead">Baryon OS runs in a virtual machine for testing. There is no release for everyday use on your PC yet.</p>
+<p>Keep your current installation. A successful virtual test cannot tell you whether your own hardware will work.</p>
+<p><a href="/docs/hardware/">Check the hardware requirements [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap"><div class="say">
 <h2 id="h-parts">How far is each part?</h2>
-<p class="needs">Move the light. The parts that have come that far light up.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="How far" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Design</li>
-<li>With us</li>
-<li>Test computer</li>
-<li>Real PC</li>
-<li>People</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit>[[sys-key]]<b>The kernel</b><span>Starts by itself</span></li>
-<li data-far="3" data-lit>[[i-versies]]<b>Documents</b><span>Get an earlier version back</span></li>
-<li data-far="3" data-lit>[[try-undo]]<b>After a failure</b><span>A service restarts by itself</span></li>
-<li data-far="3" data-lit>[[i-window]]<b>Desktop and windows</b><span>With five simple apps</span></li>
-<li data-far="3" data-lit>[[i-internet]]<b>Network</b><span>An app without permission stays off it</span></li>
-<li data-far="3" data-lit>[[try-adjust]]<b>Settings</b><span>Opening and changing</span></li>
-<li data-far="3" data-lit>[[i-download]]<b>Installing</b><span>Only the installation medium starts</span></li>
-<li data-far="2">[[i-user]]<b>Signing in</b><span>Not possible yet</span></li>
-<li data-far="3" data-lit>[[sg-lang]]<b>Languages and keyboard</b><span>24 languages, and an on-screen keyboard</span></li>
-<li data-far="2">[[i-assistent]]<b>AI on your own device</b><span>No useful version yet</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Eight parts can be seen in a test computer.</p>
-<details class="fold">
-<summary>Where does each part stop?[[i-plus]]</summary>
-<div>
+<p>The QEMU test image shows Files and Calculator open together. In the test build, Files can open all documents and pass one table to Spreadsheets. Spreadsheets then has access only to that table.</p>
+<p><a href="/docs/testing/#example-2">See the test image [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
+<p>A separate virtual machine test installed Baryon OS on an empty virtual disk and started it without the installation medium.</p>
+<p>A test version with a virtual security chip made it possible to create an account, sign in again and reopen saved work.</p>
+<p>On a copy of the virtual disk with a damaged installation, Baryon OS started from its recovery image without writing to the disk. This test did not cover recovering lost documents.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Recovery test · 103fecbbef · 2026-12-28</a></p>
+<div id="parts7" class="say">
 <p><b>The kernel.</b> The proven parts do not yet form one complete system.</p>
 <p><b>Documents.</b> You still save by hand. Text you have not saved may be lost in a power cut.</p>
 <p><b>After a failure.</b> A failed network service is replaced, with a limit on how often. The full recovery that a release needs is still open.</p>
 <p><b>Desktop and windows.</b> The new design is not in it yet.</p>
 <p><b>Network.</b> This was shown in a test version. Windows that ask for your permission exist only in trials.</p>
 <p><b>Settings.</b> It has not been fully shown that they are kept after a restart.</p>
-<p><b>Installing.</b> An earlier version was copied to an empty disk and started from it. With the current version, the installation medium also starts on a virtual computer that is new to the system, but the installed system does not start yet. That computer needs a security chip (TPM). Nothing has been installed on a real computer.</p>
-<p><b>Signing in.</b> There are screens, a service and code for a security chip. The parts do not work together yet.</p>
 <p><b>Languages and keyboard.</b> Tried in part in a test computer. No person has reviewed the translations.</p>
-<p><b>AI on your own device.</b> A small calculation test ran in a test version. No real model runs in the system yet.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
+<p><b>AI on your own device.</b> A small calculation test ran in a test version. No real model runs in the system yet.</p>
+</div>
+</div></div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-left">What is still needed for daily use?</h2>
@@ -74,24 +52,4 @@
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Current state of the project</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Everything a release must pass</a></li>
 <li><a href="/docs/progress/">Roadmap and evidence</a></li>
-<li><a href="/docs/testing/">How we test</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"been designed",
-"been shown, at least in part, on our own computer",
-"been shown in a test computer",
-"been shown on a real PC",
-"been tried with people"
-],
-"names": [
-"Design",
-"With us",
-"Test computer",
-"Real PC",
-"People"
-],
-"all": "All ten parts have {x}.",
-"some": "{n} parts have {x}.",
-"none": "Nothing has {x} yet.",
-"eight": "Eight"
-}</script>
+<li><a href="/docs/testing/">Test methods</a></li></ul></div></div></section>

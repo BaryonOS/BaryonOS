@@ -1,10 +1,15 @@
 //! Fixed-BDF PCI discovery and the sole volatile/port-I/O boundary.
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+use super::guest::{cfg_read, cfg_write, command};
 use super::{Discovery, Io, DEVICE_ID_NET};
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use core::arch::asm;
 use virtio_core::{parse_capabilities_for, Bar, Error};
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 const BDF: u32 = 7 << 11;
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn cfg_read(offset: u16) -> u32 {
     let value: u32;
     // SAFETY: CPL0, serialized single-CPU access to fixed owned PCI 00:07.0.
@@ -15,6 +20,7 @@ fn cfg_read(offset: u16) -> u32 {
     value
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn cfg_write(offset: u16, value: u32) {
     // SAFETY: Same fixed-device exclusive config-I/O contract as cfg_read.
     unsafe {
@@ -23,6 +29,7 @@ fn cfg_write(offset: u16, value: u32) {
     }
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 fn command(value: u16) {
     // SAFETY: Only this fixed function's command register. A 16-bit write avoids
     // clearing PCI status W1C bits in the high half of the config dword.
@@ -39,6 +46,10 @@ pub fn discover() -> Result<Discovery, Error> {
         return Err(Error::Offline);
     }
     let original = cfg_read(4) as u16;
+    #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+    if original & 4 != 0 {
+        return Err(Error::Busy);
+    }
     command((original & !7) | (1 << 10));
     let mut bars = [Bar::NONE; 6];
     let mut index = 0;
@@ -96,6 +107,10 @@ pub fn discover() -> Result<Discovery, Error> {
             cfg_write(at as u16, (value & !(1 << 31)) | (1 << 30));
         }
         at = config[at + 1] as usize;
+    }
+    #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+    for offset in (0..256).step_by(4) {
+        config[offset..offset + 4].copy_from_slice(&cfg_read(offset as u16).to_le_bytes());
     }
     Ok(Discovery {
         config,

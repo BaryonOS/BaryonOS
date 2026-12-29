@@ -91,8 +91,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Err(Error::Binding);
         };
         Ok(Self {
-            // An empty input queue cannot establish focus. The first authenticated
-            // key or pointer offer activates the field and repaints its caret.
+            // The first input or an explicit compositor snapshot can show focus.
             model: Model::with_focus(false),
             input,
             surface,
@@ -211,13 +210,16 @@ impl<I: Transport, S: Transport> App<I, S> {
             return Ok(());
         }
         for _ in 0..4 {
-            let offer = match self.input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match self.input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    if let Some(visible) = focus {
+                        self.model.show_focus(visible);
+                    }
                     self.input_responded = true;
                     self.input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => {
+                Ok((Peek::Offer(offer), _)) => {
                     self.input_responded = true;
                     offer
                 }
