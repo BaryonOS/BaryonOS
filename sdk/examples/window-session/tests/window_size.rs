@@ -402,6 +402,21 @@ fn at(now: u64, x: i32, y: i32, down: bool, changed: bool) -> (u64, Event) {
     (now, Event::Mouse { input, x, y })
 }
 
+fn timed_pointer(desk: &mut Desk, now: u64, x: i32, y: i32, down: bool, changed: bool) {
+    let (_, event) = at(now, x, y, down, changed);
+    desk.scene
+        .accept_acknowledged_input(
+            now,
+            Some(event),
+            &mut desk.damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut Default::default(),
+        )
+        .unwrap();
+    desk.pointer(x, y, changed && down, down);
+}
+
 #[test]
 fn a_double_press_on_a_title_and_its_button_fill_the_desktop_and_go_back() {
     let mut desk = Desk::new(1280, 720, 1);
@@ -410,19 +425,7 @@ fn a_double_press_on_a_title_and_its_button_fill_the_desktop_and_go_back() {
     let mut press = |desk: &mut Desk, x, y, wait| {
         now += wait;
         for down in [true, false] {
-            let (now, event) = at(now, x, y, down, true);
-            let owners = [&mut None, &mut None];
-            desk.scene
-                .accept_acknowledged_input(
-                    now,
-                    Some(event),
-                    &mut desk.damage,
-                    owners,
-                    &mut [],
-                    &mut Default::default(),
-                )
-                .unwrap();
-            desk.pointer(x, y, down, down);
+            timed_pointer(desk, now, x, y, down, true);
         }
         desk.repaint();
     };
@@ -839,6 +842,58 @@ fn two_windows_without_room_for_both_stay_as_they_are() {
     assert_eq!([0, 1].map(|i| desk.scene.windows[i].body), before);
     assert_eq!(desk.scene.focused, focused);
 }
+#[test]
+fn double_click_on_the_shared_divider_centres_it_only_on_release() {
+    for above in [false, true] {
+        let mut desk = Desk::new(1280, 720, 1);
+        for _ in 0..=u32::from(above) {
+            beside(&mut desk);
+            settle(&mut desk);
+        }
+        let line = |desk: &Desk| {
+            let frame = desk.scene.frame(1);
+            if above {
+                frame.y
+            } else {
+                frame.x
+            }
+        };
+        let centre = line(&desk);
+        let gesture = |desk: &mut Desk, now, delta| {
+            let point = |p| if above { (300, p) } else { (p, 500) };
+            let from = line(desk);
+            let (x, y) = point(from);
+            timed_pointer(desk, now, x, y, true, true);
+            let (x, y) = point(from + delta);
+            if delta != 0 {
+                timed_pointer(desk, now + 1, x, y, true, false);
+            }
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
+            timed_pointer(desk, now + 2, x, y, false, true);
+        };
+        gesture(&mut desk, 1000, -12);
+        settle(&mut desk);
+        assert_eq!(line(&desk), centre - 12);
+        for now in [1100, 1200, 1220] {
+            if now == 1220 {
+                desk.scene.cancel_pointer();
+            }
+            gesture(&mut desk, now, 0);
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
+        }
+        // Dragging on the second press moves the divider instead of resetting it.
+        gesture(&mut desk, 1240, 8);
+        settle(&mut desk);
+        assert_eq!(line(&desk), centre - 4);
+        gesture(&mut desk, 1400, 0);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+        gesture(&mut desk, 1420, 0);
+        settle(&mut desk);
+        assert_eq!(line(&desk), centre);
+        fill_the_desktop(&desk, 0, 1, above);
+    }
+}
+
 #[test]
 fn the_line_between_two_windows_sizes_both_once() {
     check_divider(1280, 720);

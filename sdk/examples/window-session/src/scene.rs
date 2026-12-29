@@ -55,6 +55,15 @@ pub const WINDOWS: usize = MAX_APPS;
 const TITLE_HEIGHT: u32 = chrome::HEIGHT;
 /// Two presses within this many ticks are a double press.
 const DOUBLE_PRESS: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ / 2;
+
+struct FramePress {
+    index: usize,
+    /// Zero for a title, otherwise the shared edges being resized.
+    edge: (i32, i32),
+    at: u64,
+    point: (u32, u32),
+}
+
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -318,8 +327,7 @@ pub struct Scene {
     pointer_drawn_scale: u32,
     pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
-    /// The last press on a title, when and where, for a double press.
-    title_press: Option<(usize, u64, (u32, u32))>,
+    frame_press: Option<FramePress>,
     sizes: size::Sizes,
     /// The app that a person asked to open again, until the end of the turn.
     open_request: Option<usize>,
@@ -549,7 +557,7 @@ impl Scene {
             overlay_pointer: false,
             close_press: None,
             keyboard_move: None,
-            title_press: None,
+            frame_press: None,
             sizes: size::Sizes::default(),
             open_request: None,
             awaited: None,
@@ -1690,7 +1698,7 @@ impl Scene {
                 self.palette_keys[index] = true;
                 self.cancel_pointer();
                 if size_chord {
-                    self.begin_sizing(self.focused, (1, 1), true);
+                    self.begin_sizing(self.focused, (1, 1), true, None);
                     damage.mark(self.header());
                     damage.mark(self.dock());
                 } else {
@@ -2967,6 +2975,35 @@ impl Scene {
     fn pointer_hotspot(&self) -> (i32, i32) {
         (self.pointer.0 as i32, self.pointer.1 as i32)
     }
+    fn double_press(
+        &mut self,
+        previous: Option<FramePress>,
+        index: usize,
+        edge: (i32, i32),
+    ) -> bool {
+        let Some(at) = self.last_activity else {
+            return false;
+        };
+        let point = self.pointer;
+        let near = 4 * self.scale;
+        if previous.is_some_and(|last| {
+            last.index == index
+                && last.edge == edge
+                && at.checked_sub(last.at).is_some_and(|dt| dt < DOUBLE_PRESS)
+                && last.point.0.abs_diff(point.0) <= near
+                && last.point.1.abs_diff(point.1) <= near
+        }) {
+            return true;
+        }
+        self.frame_press = Some(FramePress {
+            index,
+            edge,
+            at,
+            point,
+        });
+        false
+    }
+
     /// Mouse policy receives the already decoded global position. Only a
     /// trusted title bar starts movement; application pixels cannot start it.
     /// Returns a body recipient, never a caller-chosen process identifier.
@@ -2980,6 +3017,7 @@ impl Scene {
         if x >= self.width || y >= self.height {
             return Err(Invalid);
         }
+        let previous = if down { self.frame_press.take() } else { None };
         self.pointer = (x, y);
         if let Some(index) = self.close_press {
             // Swallow the entire gesture. A cover, lost focus, cancellation
@@ -3142,7 +3180,7 @@ impl Scene {
             }
             if let Some((index, edge)) = self.edge_at(x, y) {
                 self.select(index)?;
-                self.begin_sizing(index, edge, false);
+                self.begin_sizing(index, edge, false, previous);
                 return Ok(None);
             }
             for index in self.order.into_iter().take(self.active_count).rev() {
@@ -3184,18 +3222,7 @@ impl Scene {
                             self.overlay_pointer = true;
                             return Ok(None);
                         }
-                        // `last_activity` is the time of this press.
-                        let press = self.last_activity.map(|now| (index, now, (x, y)));
-                        let near = 4 * self.scale;
-                        let last = core::mem::replace(&mut self.title_press, press);
-                        let again = last.zip(press).is_some_and(|(a, b)| {
-                            a.0 == b.0
-                                && b.1.saturating_sub(a.1) < DOUBLE_PRESS
-                                && a.2 .0.abs_diff(x) <= near
-                                && a.2 .1.abs_diff(y) <= near
-                        });
-                        if again {
-                            self.title_press = None;
+                        if self.double_press(previous, index, (0, 0)) {
                             self.toggle_full(index);
                             self.overlay_pointer = true;
                             return Ok(None);

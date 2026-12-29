@@ -45,6 +45,7 @@ struct Sizing {
     keyboard: bool,
     /// The edge is the line between windows, so all of them change.
     shared: bool,
+    reset_divider: bool,
 }
 #[derive(Default)]
 pub(super) struct Sizes {
@@ -999,7 +1000,13 @@ impl Scene {
     pub fn keyboard_size_is_active(&self) -> bool {
         self.sizes.sizing.is_some_and(|s| s.keyboard)
     }
-    pub(super) fn begin_sizing(&mut self, index: usize, edge: (i32, i32), keyboard: bool) {
+    pub(super) fn begin_sizing(
+        &mut self,
+        index: usize,
+        edge: (i32, i32),
+        keyboard: bool,
+        previous: Option<FramePress>,
+    ) {
         if self.visible(index) && !self.retired[index] && resizable(index) {
             let line = self.shared_edges(index);
             let shared = line != (0, 0)
@@ -1019,6 +1026,7 @@ impl Scene {
                 body,
                 keyboard,
                 shared,
+                reset_divider: shared && !keyboard && self.double_press(previous, index, edge),
             });
         }
     }
@@ -1051,8 +1059,13 @@ impl Scene {
         self.sizes.sizing = Some(sizing);
     }
     pub(super) fn size_with_pointer(&mut self, x: u32, y: u32, held: bool) {
-        if let Some(sizing) = self.sizes.sizing {
-            self.stretch(x as i32 - sizing.from.0, y as i32 - sizing.from.1);
+        if let Some(sizing) = &mut self.sizes.sizing {
+            let (dx, dy) = (x as i32 - sizing.from.0, y as i32 - sizing.from.1);
+            if dx != 0 || dy != 0 {
+                self.frame_press = None;
+                sizing.reset_divider = false;
+            }
+            self.stretch(dx, dy);
             if !held {
                 self.finish_sizing(false);
             }
@@ -1104,9 +1117,20 @@ impl Scene {
         }
     }
     pub(super) fn finish_sizing(&mut self, cancel: bool) {
+        if cancel {
+            self.frame_press = None;
+        }
         if let Some(sizing) = self.sizes.sizing.take().filter(|_| !cancel) {
             if sizing.shared {
-                self.move_split(sizing.moved(), sizing.keyboard);
+                let mut by = sizing.moved();
+                if sizing.reset_divider {
+                    let (x, y) = self.sizes.split;
+                    by = (
+                        if sizing.edge.0 != 0 { -x } else { 0 },
+                        if sizing.edge.1 != 0 { -y } else { 0 },
+                    );
+                }
+                self.move_split(by, sizing.keyboard);
             } else if sizing.body != sizing.origin {
                 self.want_body(sizing.index, sizing.body, None);
             }
