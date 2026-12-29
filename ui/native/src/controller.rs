@@ -1440,6 +1440,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.history.clear();
         let previous = self.place;
         let caret = self.caret;
+        let trailing = self.caret_trailing;
         self.text_start();
         let draft = self.document.draft();
         let ordinary = !self.document.is_project();
@@ -1473,6 +1474,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if ordinary && opened.is_some_and(|(_, rev)| rev == metadata.revision) {
             self.place = opened;
             if previous == opened {
+                self.caret_trailing = trailing;
                 return self.move_caret(caret, false);
             }
         }
