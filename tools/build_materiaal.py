@@ -1,10 +1,92 @@
 """Build and snapshot the actual isolated desktop executables; never emulate UI."""
+from contextlib import contextmanager
+import json
 import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 import sys
 
-from common import ROOT, BUILD, TARGET, run_logged, sha256, sha256_bytes
+from common import ROOT, BUILD, TARGET, run_logged, sha256, sha256_bytes, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json
+
+
+def sources(example: Path, environment: dict, features: str) -> set[Path]:
+    """Only copy the locked local packages, plus the shared source included by path."""
+    command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--format-version", "1",
+               "--manifest-path", str(example / "Cargo.toml"), "--features", features,
+               "--filter-platform", "x86_64-unknown-none"]
+    clean = {k: v for k, v in environment.items() if k not in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS")}
+    metadata = json.loads(subprocess.check_output(command, cwd=ROOT, env=clean))
+    inputs = {Path("sdk/examples/system/src/support.rs"), (example / "linker.ld").relative_to(ROOT)}
+    if example.name != "materiaal":
+        inputs.add(Path("sdk/examples/calculator/src/bootstrap.rs"))
+    if "test-picture" in features.split(","):
+        inputs.add(Path("services/image-codec/fixtures/alpha.png"))
+    for package in metadata["packages"]:
+        if package["source"] is None:
+            manifest = Path(package["manifest_path"]).relative_to(ROOT)
+            inputs.add(manifest)
+            for target in package["targets"]:
+                # Cargo discovers tests, examples and benches even for --bin.
+                if not {"test", "example", "bench"}.intersection(target["kind"]):
+                    inputs.add(Path(target["src_path"]).relative_to(ROOT))
+            inputs.update(p.relative_to(ROOT) for p in (ROOT / manifest.parent / "src").rglob("*.rs"))
+    inputs.update(p.relative_to(ROOT) for p in (ROOT / "ui/graphics/assets").rglob("*") if p.is_file())
+    return inputs
+
+
+def stage(root: Path, example: Path, inputs: set[Path]) -> None:
+    """Anchor local crate identities inside one workspace without editing the checkout."""
+    relative = example.relative_to(ROOT)
+    for name in inputs | {relative / "Cargo.lock"}:
+        if name.is_absolute() or ".." in name.parts:
+            raise ValueError("Application input must stay inside the workspace")
+        source = private_path(ROOT / name, regular=True)
+        dest = root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if source == example / "Cargo.toml":
+            shutil.copyfile(source, dest)
+        else:
+            shutil.copy2(source, dest)
+    member = root / relative
+    manifest = member / "Cargo.toml"
+    # Fail on a changed resolver or manifest layout instead of silently changing the build.
+    package, rest = manifest.read_text(encoding="utf-8").split('[workspace]\nresolver = "2"\n')
+    dependencies, profile = rest.split("[profile.", 1)
+    manifest.write_text(package + dependencies, encoding="utf-8")
+    (root / "Cargo.toml").write_text(
+        f'[workspace]\nresolver = "2"\nmembers = ["{relative.as_posix()}"]\n'
+        'exclude = ["crates", "ui", "services", "sdk"]\n[profile.' + profile,
+        encoding="utf-8")
+    shutil.copyfile(member / "Cargo.lock", root / "Cargo.lock")
+
+
+@contextmanager
+def native_workspace(example: Path, environment: dict, features: str):
+    """Keep local crate identities relative to a private, locked workspace."""
+    parent = private_path(Path(os.environ.get("NOS_BUILD_DIR", ROOT / "build")))
+    parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=parent) as tmp:
+        staged = Path(tmp) / "workspace"
+        stage(staged, example, sources(example, environment, features))
+        # Files passes its linker path globally. The other three apps share
+        # dependency flags and pass the script only to the final executable.
+        owner = parent / ("files-" + source_hash(staged) if example.name == "materiaal"
+                          else "document-apps-" + source_hash(ROOT))
+        try:
+            owner.mkdir(mode=0o700)
+        except FileExistsError:
+            # Never reuse or remove a concurrent or interrupted build's directory.
+            yield staged
+            return
+        try:
+            root = staged.rename(owner / "workspace")
+            yield root
+        finally:
+            shutil.rmtree(owner)
 
 
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
