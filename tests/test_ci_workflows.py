@@ -2729,7 +2729,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         # A second workflow can publish a check with the same Actions app ID.
         names = [job.get("name", key) for path, key, job in self.jobs()
                  if {"pull_request", "merge_group"}.intersection(self.workflows[path]["on"])]
-        for job_id in ("host-quality", "qemu-smoke", "privacy-commits", "host-components"):
+        core = ("host-quality", "qemu-smoke", "privacy-commits", "host-components")
+        # A visible check can still lose enforcement if the plan treats it as advisory.
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                ci, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/ci.yml"]
+                self.assertLessEqual({"pull_request", "merge_group"}, set(ci["events"]))
+                mandatory = {job["id"] for job in ci["job"]
+                             if job["class"] == "core" and job["activation"] == "automatic"}
+                self.assertLessEqual(set(core), mandatory)
+        for job_id in core:
             job = workflow["jobs"][job_id]
             with self.subTest(job=job_id):
                 self.assertEqual(job.get("name", job_id), job_id)
