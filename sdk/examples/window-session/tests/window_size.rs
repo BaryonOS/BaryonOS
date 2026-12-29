@@ -1590,7 +1590,7 @@ fn dragging_the_photos_corner_never_requests_a_resize() {
         desk.scene.select(2).unwrap();
         let frame = desk.scene.frame(2);
         let s = scale as i32;
-        let x = frame.x + frame.width as i32 - 12 * s;
+        let x = frame.x + frame.width as i32 - 13 * s;
         let y = frame.y + frame.height as i32 - 2 * s;
         desk.pointer(x, y, false, false);
         assert_eq!(desk.scene.own_pointer_role(), Role::Default);
