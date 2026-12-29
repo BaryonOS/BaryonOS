@@ -325,6 +325,21 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
 
+On 29 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
+required three status checks from GitHub Actions (app 15368). These were
+`host-quality`, `qemu-smoke` and `merge-hold`. The latter also enforced
+`privacy-commits` and `host-components`. All four core jobs in `ci.yml`
+have independent check names on both pull requests and merge groups.
+
+For a staged transition, verify these names against the effective rules
+and the checks on both event types. Add `privacy-commits` and
+`host-components` from the same app alongside the existing requirements
+before relying on them directly. Keep the existing hold until the remaining
+conditional gates, scan results and acceptance releases for the exact
+commit are enforced on both paths. A missing workflow after path filtering
+cannot supply a required status. The CodeQL alert threshold alone does
+not verify successful execution of every selected language job.
+
 GitHub applies the rule on review conversations when a pull request enters
 the merge queue. Queue polling reads entry identities only. At the final
 decision, `merge-hold` reads the group's own conversations in the same query
