@@ -136,6 +136,9 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    space_used: "Used", "Bezet";
+    space_free: "Free", "Vrij";
+    quota_left: "Quota left", "Quotum over";
     editor_column: "Column", "Kolom";
     editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";

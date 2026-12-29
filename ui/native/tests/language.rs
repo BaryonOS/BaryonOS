@@ -75,6 +75,22 @@ fn check() {
     );
     ui.refresh().unwrap();
     there_and_back(&mut ui, &host);
+
+    // The seeded document occupies one 4 KiB block of the 160 KiB quota.
+    ui.activate_semantic(SemanticId::Refresh, ui.view().generation)
+        .unwrap();
+    let requests = host.borrow().requests.len();
+    let own = UI.language_tag;
+    for tag in [own, next_language(), own] {
+        ui.set_language(Some(tag)).unwrap();
+        assert_eq!(UI.language_tag, tag);
+        assert_eq!(
+            Frame::new(ui.view()).status_text(),
+            format!("{} 4 KiB · {} 156 KiB", UI.space_used, UI.quota_left)
+        );
+        assert_eq!(host.borrow().requests.len(), requests);
+    }
+
     ui.open(0).unwrap();
     ui.insert("Not saved yet. ").unwrap();
     assert!(ui.view().document_dirty);

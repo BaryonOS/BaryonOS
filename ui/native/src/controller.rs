@@ -383,19 +383,35 @@ const MENU_ORDER: [usize; 6] = [0, 1, 2, 5, 4, 3];
 // Keyboard events carry physical US keys. Fold the non-ASCII initials
 // in the language pack to their unaccented or phonetic key.
 fn menu_initial(label: &str) -> char {
-    match label.chars().next().unwrap_or_default() {
-        'Å' | 'Α' | 'Ά' => 'A',
-        'Č' | 'Ч' => 'C',
-        'Δ' => 'D',
-        'É' | 'Ε' => 'E',
-        'Ħ' => 'H',
-        'Í' | 'Į' | 'И' => 'I',
-        'Ö' | 'О' => 'O',
-        'П' => 'P',
-        'Ș' | 'Σ' => 'S',
-        'З' => 'Z',
-        ch => ch,
+    const KEYS: &[(char, char)] = &[
+        ('Å', 'A'),
+        ('Α', 'A'),
+        ('Ά', 'A'),
+        ('Č', 'C'),
+        ('Ч', 'C'),
+        ('Δ', 'D'),
+        ('É', 'E'),
+        ('Ε', 'E'),
+        ('Ħ', 'H'),
+        ('Í', 'I'),
+        ('Į', 'I'),
+        ('И', 'I'),
+        ('Ö', 'O'),
+        ('О', 'O'),
+        ('П', 'P'),
+        ('Ș', 'S'),
+        ('Σ', 'S'),
+        ('З', 'Z'),
+    ];
+    let initial = label.chars().next().unwrap_or_default();
+    if !initial.is_ascii() {
+        for &(letter, key) in KEYS {
+            if letter == initial {
+                return key;
+            }
+        }
     }
+    initial
 }
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
@@ -1164,6 +1180,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// the selection and unsaved changes stay as they are.
     pub fn set_language(&mut self, tag: Option<&str>) -> Result<(), Error> {
         if nieuw_os_graphics::text::labels::set_language(tag) {
+            self.workspace.localize_space();
             if matches!(self.screen, Screen::History | Screen::Conflict) {
                 self.compare(self.workspace.comparison.top);
             }
@@ -1335,6 +1352,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         active
     }
     pub fn refresh(&mut self) -> Result<(), Error> {
+        self.workspace.clear_space();
         self.pressed = None;
         if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_)) {
             // A refreshed slot may refer to a different object or revision.
@@ -1502,6 +1520,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             return self.created();
         }
         let object = self.free_object()?;
+        // A free identifier does not imply room for even the first text block.
+        // This is a refusal check only. Save still checks actual allocation.
+        match self.document.personal_space() {
+            Ok(space) if space.used_bytes == space.capacity_bytes => {
+                return Err(self.failed(Error::NoFreeObject));
+            }
+            Ok(_) | Err(StorageError::Service(volume_core::Status::NoSys)) => {}
+            Err(error) => return Err(self.storage_failed(error)),
+        }
         if let Err(error) = self
             .document
             .create_available(object, UI.new_document.as_bytes())
@@ -1558,6 +1585,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Clearing a query must not restore entries after authority/session loss.
     fn forget_library(&mut self) {
         self.place = None;
+        self.workspace.clear_space();
         self.workspace.file_detail = None;
         self.workspace
             .deleted
@@ -1879,7 +1907,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.workspace.history_name = self
                     .document
                     .history_name(stat.revision, selector, &mut name)
-                    .map(|length| (name, length));
+                    .map(|length| (name, length as u8));
                 // The error of another version is no longer about this one.
                 if matches!(self.status, Status::Failed(_) | Status::PreviewUnavailable) {
                     self.status = Status::Opened;
@@ -2778,7 +2806,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let own = |name: &[u8]| {
             let mut own = [0; volume_core::NAME];
             own[..name.len()].copy_from_slice(name);
-            (own, name.len())
+            (own, name.len() as u8)
         };
         // An earlier version that was shown is not the stored one of now.
         self.forget_comparison();
@@ -3020,7 +3048,38 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::KeepMine => self.keep_mine(),
             Focus::UseStored => self.use_stored(),
             Focus::New => self.create(),
-            Focus::Refresh => self.refresh(),
+            Focus::Refresh => {
+                self.refresh()?;
+                // Only an explicit refresh displays usage. A warning takes precedence.
+                if self.workspace.filter != ListFilter::Projects
+                    && matches!(self.idle_status, Status::Ready)
+                    && matches!(
+                        self.status,
+                        Status::Ready
+                            | Status::Opened
+                            | Status::Saved { .. }
+                            | Status::Renamed
+                            | Status::Organized { .. }
+                            | Status::Restored { .. }
+                            | Status::Deleted
+                            | Status::Undeleted
+                            | Status::Purged
+                            | Status::Failed(Error::Storage(StorageError::Service(
+                                volume_core::Status::Busy
+                            )))
+                    )
+                {
+                    let space = match self.document.personal_space() {
+                        Ok(space) => space,
+                        Err(StorageError::Service(volume_core::Status::NoSys)) => return Ok(()),
+                        Err(error) => return Err(self.storage_failed(error)),
+                    };
+                    self.workspace.allocation = Some(space);
+                    self.workspace.localize_space();
+                    self.status = Status::Ready;
+                }
+                Ok(())
+            }
             Focus::Previous | Focus::Next if self.screen == Screen::Deleted => {
                 let rows = Layout::for_screen(self.viewport, self.screen).deleted_rows();
                 let top = self.workspace.deleted_scroll;
@@ -3835,12 +3894,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::Previous);
             }
         }
-        if press && control && event.key == PhysicalKey::F && self.screen == Screen::Material {
-            self.pressed = None;
-            self.focus = Focus::Search;
-            return self.invalidate();
-        }
         if press && self.screen == Screen::Material {
+            if control && event.key == PhysicalKey::F {
+                self.pressed = None;
+                self.focus = Focus::Search;
+                return self.invalidate();
+            }
+            if event.key == PhysicalKey::F5 && !(shift || control || alt || logo) {
+                return self.activate_focus_semantically(Focus::Refresh);
+            }
             if event.key == PhysicalKey::R && alt && !control && !logo {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
@@ -4091,7 +4153,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             });
             return hit;
         }
-        let first = |controls: &[(Rect, Focus, bool)]| {
+        let first = |controls: &[(&Rect, Focus, bool)]| {
             controls
                 .iter()
                 .find(|(bounds, _, enabled)| *enabled && bounds.contains(x, y))
@@ -4100,21 +4162,25 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let more = self.list_scroll + layout.list_rows() < self.object_count;
-                let [versions, open] = self
-                    .file_actions(&layout)
-                    .map_or([(Rect::default(), Focus::New, false); 2], |actions| {
-                        actions.map(|action| (action.bounds, action.focus, true))
-                    });
+                let actions = self.file_actions(&layout);
+                let disabled = (&layout.new, Focus::New, false);
+                let [versions, open] = match &actions {
+                    Some([versions, open]) => [
+                        (&versions.bounds, versions.focus, true),
+                        (&open.bounds, open.focus, true),
+                    ],
+                    None => [disabled; 2],
+                };
                 first(&[
-                    (layout.search, Focus::Search, true),
-                    (layout.filter, Focus::Filter, true),
-                    (layout.recently_deleted, Focus::RecentlyDeleted, true),
+                    (&layout.search, Focus::Search, true),
+                    (&layout.filter, Focus::Filter, true),
+                    (&layout.recently_deleted, Focus::RecentlyDeleted, true),
                     versions,
                     open,
-                    (layout.new, Focus::New, self.editable),
-                    (layout.refresh, Focus::Refresh, true),
-                    (layout.list_previous, Focus::Previous, self.list_scroll > 0),
-                    (layout.list_next, Focus::Next, more),
+                    (&layout.new, Focus::New, self.editable),
+                    (&layout.refresh, Focus::Refresh, true),
+                    (&layout.list_previous, Focus::Previous, self.list_scroll > 0),
+                    (&layout.list_next, Focus::Next, more),
                 ])
                 .or_else(|| {
                     (self.list_scroll..self.object_count)
@@ -4134,20 +4200,20 @@ impl<'a, T: Transport> Controller<'a, T> {
                     Focus::Save
                 };
                 first(&[
-                    (layout.rename, Focus::Rename, wide),
-                    (layout.organize, Focus::Organize, wide),
-                    (layout.history, Focus::History, wide),
-                    (layout.back, Focus::Back, true),
-                    (layout.tool, Focus::Tool, !saving),
-                    (layout.context_menu, Focus::ContextMenu, !saving),
-                    (layout.save, save, saving || self.view().save_works()),
-                    (layout.editor, Focus::Document, true),
+                    (&layout.rename, Focus::Rename, wide),
+                    (&layout.organize, Focus::Organize, wide),
+                    (&layout.history, Focus::History, wide),
+                    (&layout.back, Focus::Back, true),
+                    (&layout.tool, Focus::Tool, !saving),
+                    (&layout.context_menu, Focus::ContextMenu, !saving),
+                    (&layout.save, save, saving || self.view().save_works()),
+                    (&layout.editor, Focus::Document, true),
                 ])
             }
             _ => first(&[
-                (layout.modal_save, Focus::SaveAndBack, self.can_save()),
-                (layout.modal_cancel, Focus::KeepEditing, true),
-                (layout.modal_discard, Focus::Discard, true),
+                (&layout.modal_save, Focus::SaveAndBack, self.can_save()),
+                (&layout.modal_cancel, Focus::KeepEditing, true),
+                (&layout.modal_discard, Focus::Discard, true),
             ]),
         }
     }

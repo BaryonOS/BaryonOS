@@ -104,6 +104,7 @@ fn reads(operation: u16) -> bool {
             | wire::LIST
             | wire::COLLECTION_STAT
             | wire::DOMAIN_STAT
+            | wire::SPACE
             | wire::VERSION_STAT
             | wire::PROVENANCE_STAT
             | wire::SEARCH
@@ -419,9 +420,19 @@ impl<T: Transport> VolumeSession<T> {
         Ok(self.exchange(&h, name)?.0.revision)
     }
 
+    #[inline(never)]
+    // Share header-only requests within the native Files code budget.
+    fn query(
+        &mut self,
+        operation: u16,
+        object: u64,
+    ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
+        let h = self.header(operation, object)?;
+        self.exchange(&h, &[])
+    }
+
     pub fn stat(&mut self, object: u64) -> Result<Stat, Error> {
-        let h = self.header(wire::STAT, object)?;
-        let (reply, body) = self.exchange(&h, &[])?;
+        let (reply, body) = self.query(wire::STAT, object)?;
         let data = wire::data(&body, wire::STAT_LENGTH as usize);
         let mut name = [0; NAME];
         name.copy_from_slice(&data[..NAME]);
@@ -605,14 +616,15 @@ impl<T: Transport> VolumeSession<T> {
     }
 
     fn domain_clock(&mut self, base: u64) -> Result<(u64, u64), Error> {
-        let h = self.header(wire::DOMAIN_STAT, base)?;
-        let (reply, _) = self.exchange(&h, &[]).map_err(stale_is_conflict)?;
+        let (reply, _) = self
+            .query(wire::DOMAIN_STAT, base)
+            .map_err(stale_is_conflict)?;
         Ok((reply.revision, reply.aux))
     }
 
     fn change_lost(&mut self) -> Result<bool, Error> {
-        let h = self.header(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
-        Ok(self.exchange(&h, &[])?.0.count != 0)
+        let (reply, _) = self.query(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
+        Ok(reply.count != 0)
     }
 
     fn read(&mut self, object: u64, revision: u64, out: &mut [u8]) -> Result<(), Error> {
@@ -1811,6 +1823,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.leave_project();
         self.unload();
         Ok(())
+    }
+
+    /// Committed personal storage, including previous versions. This reserves no space.
+    pub fn personal_space(&mut self) -> Result<client::Space, Error> {
+        self.available()?;
+        self.idle()?;
+        if self.session.domain != 0 {
+            return Err(Error::InvalidRequest);
+        }
+        let (reply, _) = self.session.query(wire::SPACE, 0)?;
+        client::Space::from_reply(&reply).map_err(Error::Service)
     }
 
     /// The volume may show an older state than the last saved one (#1862).

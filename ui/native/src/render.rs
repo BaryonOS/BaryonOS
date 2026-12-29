@@ -578,8 +578,11 @@ impl Layout {
         u32::from(self.line_height)
     }
     pub fn text_font(&self) -> Font {
-        Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200)
-            .percent(self.text_percent)
+        self.body_at(self.text_percent)
+    }
+    #[inline(never)]
+    fn body_at(&self, percent: u16) -> Font {
+        Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200).percent(percent)
     }
     pub fn text_metrics(&self) -> text::Proportional {
         text::Proportional::new(
@@ -740,7 +743,8 @@ pub enum Error {
 /// frame: visible-line indexing is O(document bytes), not repeated per tile.
 pub struct Frame<'a> {
     position: Label,
-    status: (&'static str, Rect),
+    status_percent: u16,
+    status: (&'a str, Rect),
     view: View<'a>,
     layout: Layout,
     file_actions: Option<[FileAction; 2]>,
@@ -749,22 +753,23 @@ pub struct Frame<'a> {
 }
 impl<'a> Frame<'a> {
     fn empty_library_copy(&self, available: u32) -> (&'static str, &'static str) {
+        let ui: &'static Labels = &UI;
         if !self.view.workspace.query().is_empty() {
             (
-                UI.fs_no_matches,
+                ui.fs_no_matches,
                 if available >= 360 {
-                    UI.fs_change_query
+                    ui.fs_change_query
                 } else {
-                    UI.fs_change_query_short
+                    ui.fs_change_query_short
                 },
             )
         } else {
             (
-                UI.empty,
+                ui.empty,
                 if available >= 360 {
-                    UI.create_first
+                    ui.create_first
                 } else {
-                    UI.fs_create_short
+                    ui.fs_create_short
                 },
             )
         }
@@ -773,12 +778,20 @@ impl<'a> Frame<'a> {
     pub fn status_area(&self) -> Rect {
         self.status.1
     }
-    pub fn status_text(&self) -> &'static str {
+    pub fn status_text(&self) -> &'a str {
         self.status.0
     }
     /// Fit the painted and announced label once per frame, before drawing any tile.
-    fn fit_status(&self) -> (&'static str, Rect) {
+    fn fit_status(&self) -> (&'a str, Rect) {
         let [full, compact] = status_labels(self.view.status).map(|text| *text);
+        let full = if self.view.screen == Screen::Material
+            && matches!(self.view.status, Status::Ready)
+            && self.view.workspace.space.len != 0
+        {
+            self.view.workspace.space.as_str()
+        } else {
+            full
+        };
         let viewport = self.view.viewport;
         let scale = viewport.scale();
         if is_workspace(self.view.screen) {
@@ -841,6 +854,7 @@ impl<'a> Frame<'a> {
             Layout::for_workspace(view.viewport, view.screen, view.workspace.deleted().len());
         let mut frame = Self {
             position: Label::new(),
+            status_percent: 100,
             status: ("", layout.status),
             view,
             layout,
@@ -849,32 +863,49 @@ impl<'a> Frame<'a> {
             caret: text::VisualPosition::default(),
         };
         if let Some(contents) = view.contents {
-            frame.caret = layout.text_metrics().position_with_affinity(
-                contents,
-                view.caret,
-                view.caret_trailing,
-            );
+            let metrics = layout.text_metrics();
+            let visible = layout.rows().min(MAX_TEXT_ROWS);
+            frame.caret = metrics.position_with_affinity(contents, view.caret, view.caret_trailing);
             if view.scroll == 0 {
                 frame.rows[0] = Some((0, 0));
             }
-            let mut cells = layout.text_metrics().cells(contents);
+            let mut cells = metrics.cells(contents);
             for cell in cells.by_ref() {
                 if cell.position.row < view.scroll {
                     continue;
                 }
                 let row = cell.position.row - view.scroll;
-                if row >= layout.rows().min(MAX_TEXT_ROWS) {
+                if row >= visible {
                     break;
                 }
                 let start = frame.rows[row].map_or(cell.start, |range| range.0);
                 frame.rows[row] = Some((start, cell.end));
             }
-            let end = layout.text_metrics().position(contents, contents.len());
-            if end.row >= view.scroll && end.row - view.scroll < layout.rows().min(MAX_TEXT_ROWS) {
+            let end = metrics.position(contents, contents.len());
+            if end.row >= view.scroll && end.row - view.scroll < visible {
                 frame.rows[end.row - view.scroll].get_or_insert((contents.len(), contents.len()));
             }
         }
         frame.status = frame.fit_status();
+        // Try the largest requested step that leaves the full message on one
+        // line. The save progress bar needs the second line for itself.
+        if layout.text_percent > 100
+            && frame.status_area().height >= 2 * d::LINE_HEIGHT
+            && !matches!(view.status, Status::Saving { .. })
+        {
+            let width = frame.status_area().width;
+            let scale = view.viewport.scale();
+            for &percent in &[200, 150, 125] {
+                if percent > layout.text_percent {
+                    continue;
+                }
+                let font = layout.body_at(percent);
+                if font.measure(frame.status_text()) <= width * scale.factor() {
+                    frame.status_percent = percent;
+                    break;
+                }
+            }
+        }
         frame
     }
 
@@ -925,11 +956,12 @@ impl<'a> Frame<'a> {
                 }
             }
         }
-        if self.position_part(UI.compare_line, line)
-            && self.position_part(UI.editor_column, column)
-            && (selected == 0 || self.position_part(UI.switch_selected, selected))
+        let ui: &'static Labels = &UI;
+        if self.position_part(ui.compare_line, line)
+            && self.position_part(ui.editor_column, column)
+            && (selected == 0 || self.position_part(ui.switch_selected, selected))
         {
-            self.position_part(UI.editor_characters, total);
+            self.position_part(ui.editor_characters, total);
         }
     }
     /// Append one whole field or stop at the previous field.
@@ -1511,13 +1543,18 @@ impl<'a> Frame<'a> {
             },
             paint.divider(),
         );
-        paint.wrapped(
-            status_x,
-            status_y,
-            self.status_text(),
-            status_width,
-            status_ink,
-        );
+        if self.status_percent > 100 && self.position.len == 0 {
+            let font = layout.body_at(self.status_percent);
+            paint.text_in(status_x, status_y, self.status_text(), font, status_ink);
+        } else {
+            paint.wrapped(
+                status_x,
+                status_y,
+                self.status_text(),
+                status_width,
+                status_ink,
+            );
+        }
         if self.position.len != 0 {
             paint.small(
                 d::PAD,
@@ -2835,32 +2872,59 @@ impl Label {
 // Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
 impl Label {
     /// Adds the whole `value`. The first one without room ends the label.
-    #[inline(never)]
     pub(crate) fn text(&mut self, value: &str) -> &mut Self {
+        self.append(value.as_bytes())
+    }
+    #[inline(never)]
+    fn append(&mut self, value: &[u8]) -> &mut Self {
         let start = usize::from(self.len);
         let end = start + value.len();
         match self.bytes.get_mut(start..end) {
             Some(room) if !self.full => {
-                room.copy_from_slice(value.as_bytes());
+                room.copy_from_slice(value);
                 self.len = end as u8;
             }
             _ => self.full = true,
         }
         self
     }
+    pub(crate) fn usage(&mut self, used: u64, remaining: u64, quota: bool) {
+        let ui: &'static Labels = &UI;
+        self.text(ui.space_used)
+            .amount(used)
+            .text(" · ")
+            .text(if quota { ui.quota_left } else { ui.space_free })
+            .amount(remaining);
+    }
+
+    // Keep each count within four digits, even on a compact single-line footer.
+    #[inline(never)]
+    fn amount(&mut self, bytes: u64) -> &mut Self {
+        let (shift, unit) = if bytes < 10_000 << 10 {
+            (10, " KiB")
+        } else if bytes < 10_000 << 20 {
+            (20, " MiB")
+        } else {
+            (30, " GiB")
+        };
+        let value = bytes >> shift;
+        self.text(if value << shift == bytes { " " } else { " ~" })
+            .number(value)
+            .text(unit)
+    }
     #[inline(never)]
     pub(crate) fn number(&mut self, mut value: u64) -> &mut Self {
         let mut digits = [0; 20];
         let mut start = digits.len();
-        loop {
+        for digit in digits.iter_mut().rev() {
+            *digit = b'0' + (value % 10) as u8;
             start -= 1;
-            digits[start] = b'0' + (value % 10) as u8;
             value /= 10;
             if value == 0 {
                 break;
             }
         }
-        self.text(core::str::from_utf8(&digits[start..]).unwrap_or(""))
+        self.append(&digits[start..])
     }
 }
 // A stable prefix distinguishes identical or elided names in the list and confirmation.
@@ -2871,19 +2935,20 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label
 }
 pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
+    let ui: &'static Labels = &UI;
     let mut label = Label::new();
     label
-        .text(UI.device)
+        .text(ui.device)
         .text("  ·  ")
-        .text(UI.editor_revision)
+        .text(ui.editor_revision)
         .text(" ")
         .number(revision);
     let Some(length) = length else {
         return label;
     };
     let (amount, unit) = match length {
-        1 => (1, UI.fs_byte),
-        0..1000 => (length, UI.fs_bytes),
+        1 => (1, ui.fs_byte),
+        0..1000 => (length, ui.fs_bytes),
         _ => ((length + 500) / 1000, "KB"),
     };
     label
@@ -3288,24 +3353,22 @@ impl Paint<'_> {
             Screen::History | Screen::Conflict => {
                 let conflict = view.screen == Screen::Conflict;
                 if conflict {
-                    for (slot, label, focus, enabled) in [
-                        (1, ui.conflict_mine, Focus::KeepMine, view.can_keep_mine()),
-                        (
-                            2,
-                            ui.conflict_stored,
-                            Focus::UseStored,
-                            view.can_use_stored(),
-                        ),
-                    ] {
-                        self.shaped(
-                            l.history_slot(slot),
-                            label,
-                            view.focus == focus,
-                            enabled,
-                            ButtonStyle::Secondary,
-                            d::ROW_RADIUS,
-                        );
-                    }
+                    self.shaped(
+                        l.history_slot(1),
+                        ui.conflict_mine,
+                        view.focus == Focus::KeepMine,
+                        view.can_keep_mine(),
+                        ButtonStyle::Secondary,
+                        d::ROW_RADIUS,
+                    );
+                    self.shaped(
+                        l.history_slot(2),
+                        ui.conflict_stored,
+                        view.focus == Focus::UseStored,
+                        view.can_use_stored(),
+                        ButtonStyle::Secondary,
+                        d::ROW_RADIUS,
+                    );
                 } else if let Some(stat) = &workspace.metadata {
                     for i in 1..=stat.history_count {
                         let mut label = Label::new();
@@ -3496,6 +3559,7 @@ impl Paint<'_> {
     }
     #[inline(never)]
     fn file_details(&mut self, view: &View<'_>, layout: &Layout, divider: u32) {
+        let ui: &'static Labels = &UI;
         let p = self.colors.palette;
         let left = layout.content_left - files::LIST_PAD;
         let nav = Rect {
@@ -3521,7 +3585,7 @@ impl Paint<'_> {
             ink,
             1,
         );
-        self.medium(left + 38, nav.y + 5, UI.documents, ink);
+        self.medium(left + 38, nav.y + 5, ui.documents, ink);
 
         let top = layout.list_top;
         let bottom = layout.recently_deleted.y - files::DETAIL_PAD;
@@ -3551,7 +3615,7 @@ impl Paint<'_> {
                 let mut shown = metadata.as_str();
                 if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
                     shown = shown
-                        .strip_prefix(UI.device)
+                        .strip_prefix(ui.device)
                         .and_then(|rest| rest.strip_prefix("  ·  "))
                         .unwrap_or(shown);
                 }
@@ -3575,10 +3639,11 @@ impl Paint<'_> {
                 return;
             }
         }
-        self.medium(x, y, UI.device, p.muted);
+        self.medium(x, y, ui.device, p.muted);
     }
     #[inline(never)]
     fn file_action(&mut self, action: &FileAction, focused: bool) {
+        let ui: &'static Labels = &UI;
         let r = action.bounds;
         let open = matches!(action.focus, Focus::FileOpen(_));
         let p = self.colors.palette;
@@ -3605,15 +3670,15 @@ impl Paint<'_> {
             return;
         }
         let (icon, label, x) = if open {
-            let width = self.measure(UI.open_action, Size::Small, Weight::Regular);
+            let width = self.measure(ui.open_action, Size::Small, Weight::Regular);
             (
                 Icon::Material,
-                UI.open_action,
+                ui.open_action,
                 r.x + r.width.saturating_sub(width + 23) / 2,
             )
         } else {
             // The native Refresh icon maps to the board's Versions symbol.
-            (Icon::Refresh, UI.fs_view_versions, r.x + 10)
+            (Icon::Refresh, ui.fs_view_versions, r.x + 10)
         };
         self.icon(
             Rect {
@@ -4772,7 +4837,10 @@ impl Paint<'_> {
             .div_ceil(self.scale.factor())
     }
     fn ui_text(&mut self, x: u32, y: u32, label: &str, size: Size, weight: Weight, color: u32) {
-        let font = self.font(size, weight);
+        self.text_in(x, y, label, self.font(size, weight), color);
+    }
+    #[inline(never)]
+    fn text_in(&mut self, x: u32, y: u32, label: &str, font: Font, color: u32) {
         let f = self.scale.factor();
         self.canvas()
             .text((x * f) as i32, (y * f) as i32, label, font, color);
@@ -4944,6 +5012,31 @@ mod tests {
     use super::{lines_in, Label, Layout, Scale, Screen, Viewport, SMALL, SMALL_PITCH};
     extern crate std;
     use std::{format, string::String, vec::Vec};
+
+    #[test]
+    fn space_readout_fits_one_compact_line() {
+        for (used, left, quota) in [
+            (128, 32, true),
+            (9996, 8888, false),
+            (8888 * 1024 + 4, 8888 * 1024 + 4, false),
+            (2222222224, 2222222224, false),
+        ] {
+            let mut label = Label::new();
+            label.usage(used * 1024, left * 1024, quota);
+            for scale in [Scale::Percent100, Scale::Percent200] {
+                assert_eq!(
+                    super::wrapped_lines(label.as_str(), 320 - 2 * super::d::PAD, scale),
+                    1,
+                    "{}",
+                    label.as_str()
+                );
+            }
+        }
+        let mut label = Label::new();
+        label.usage(4 << 10, (10_000 << 20) + 4096, false);
+        assert!(label.as_str().ends_with(" ~9 GiB"));
+        assert!(label.as_str().contains(" 4 KiB"));
+    }
 
     /// One text of a file in `ui/locales`, or `None` when that language does not have it.
     fn translated(file: &str, key: &str) -> Option<String> {
