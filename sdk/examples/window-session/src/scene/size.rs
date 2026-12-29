@@ -29,6 +29,8 @@ struct Wanted {
     /// Where the window was when it was asked.
     from: (i32, i32),
     sent: bool,
+    /// Divider expansion waiting for a smaller peer frame, with the old split for refusal.
+    after: Option<(usize, (i32, i32))>,
     /// The app draws in the later epoch; the window still shows the old one.
     bound: bool,
 }
@@ -290,9 +292,17 @@ impl Scene {
         }
         (total, back)
     }
-    /// Asks for another size. `false` when the window stays as it is: it cannot
-    /// change, there is no room, or the app has not answered the last question.
+    /// Asks for another size. A change can wait for room or an earlier request.
     pub(super) fn want_body(&mut self, index: usize, body: Rect, place: Option<Place>) -> bool {
+        self.request_body(index, body, place, None)
+    }
+    pub(super) fn request_body(
+        &mut self,
+        index: usize,
+        body: Rect,
+        place: Option<Place>,
+        old_split: Option<(i32, i32)>,
+    ) -> bool {
         if index >= self.active_count || self.retired[index] || !resizable(index) {
             return false;
         }
@@ -323,12 +333,42 @@ impl Scene {
         // Leaving the default size can need new exchange space even when
         // shrinking. Reject a request that could never get a second picture.
         let default = self.default_body(index);
-        if (area(body) > area(old) || (old.width, old.height) == (default.width, default.height))
-            && !self.can_go_back(&[(index, body)], place.is_some())
-        {
-            return false;
+        let mut after = None;
+        if area(body) > area(old) || (old.width, old.height) == (default.width, default.height) {
+            let (pixels, exchange) = self.backing_needed(&[(index, body)], place.is_some());
+            if pixels + exchange > MAX_PIXELS {
+                // A large divider move can require the smaller frame to finish first.
+                // Keep both live pictures. Recheck actual capacity before dispatch.
+                let Some(split) = old_split else {
+                    return false;
+                };
+                if running.is_some() || place != self.sizes.place[index] || area(body) <= area(old)
+                {
+                    return false;
+                }
+                let Some(peer) = (0..self.active_count).find(|&i| {
+                    let Some(w) = self.sizes.wanted[i] else {
+                        return false;
+                    };
+                    !w.sent
+                        && w.place == self.sizes.place[i]
+                        && w.place
+                            .is_some_and(|p| self.fit_body(self.place_body(p)) == w.body)
+                        && self.holds_pixels(i)
+                        && !self.is_starting(i)
+                        && pixels + exchange
+                            <= MAX_PIXELS + area(self.windows[i].body).saturating_sub(area(w.body))
+                }) else {
+                    return false;
+                };
+                after = Some((peer, split));
+            }
         }
-        let offset = self.free_backing(index, area(body));
+        let offset = if after.is_some() {
+            None
+        } else {
+            self.free_backing(index, area(body))
+        };
         if sent && offset.is_none() {
             return false;
         }
@@ -340,6 +380,7 @@ impl Scene {
             place,
             from: (old.x, old.y),
             sent,
+            after,
             bound: false,
         });
         !sent
@@ -527,6 +568,18 @@ impl Scene {
     pub fn take_size_request(&mut self, whole: impl Fn(usize) -> bool) -> Option<[u8; 6]> {
         (0..self.active_count).find_map(|i| {
             let wanted = self.sizes.wanted[i].filter(|w| !w.sent && whole(i))?;
+            if let Some((peer, _)) = wanted.after {
+                if self.sizes.wanted[peer].is_some() {
+                    return None;
+                }
+                if !self.sizes.place[peer]
+                    .is_some_and(|p| self.fit_body(self.place_body(p)) == self.windows[peer].body)
+                    || !self.can_go_back(&[(i, wanted.body)], true)
+                {
+                    self.sizes.wanted[i] = None;
+                    return None;
+                }
+            }
             let offset = wanted
                 .offset
                 .or_else(|| self.free_backing(i, area(wanted.body)))?;
@@ -540,13 +593,35 @@ impl Scene {
     }
     /// Init did not ask the app: the window keeps its size.
     pub fn refuse_size(&mut self, index: usize) {
-        if let Some(wanted) = self.sizes.wanted.get_mut(index) {
-            if wanted.is_some_and(|w| w.sent && !w.bound) {
-                if let Some(growth) = wanted.and_then(|w| w.growth) {
-                    self.sizes.refused_growth[index] = Some((self.last_activity, growth.percent));
-                }
-                *wanted = None;
-                self.sizes.refused = Some(self.last_activity);
+        let Some(refused) = self
+            .sizes
+            .wanted
+            .get_mut(index)
+            .and_then(|w| w.take_if(|r| r.sent && !r.bound))
+        else {
+            return;
+        };
+        if let Some(growth) = refused.growth {
+            self.sizes.refused_growth[index] = Some((self.last_activity, growth.percent));
+        }
+        self.sizes.refused = Some(self.last_activity);
+        if let Some((peer, split)) = refused.after {
+            // The peer has already shrunk. Undo only this move, never a later layout.
+            if let Some(place) = self.sizes.place[peer].filter(|&p| {
+                self.sizes.wanted[peer].is_none()
+                    && self.windows[peer].body == self.fit_body(self.place_body(p))
+                    && refused
+                        .place
+                        .is_some_and(|q| self.fit_body(self.place_body(q)) == refused.body)
+            }) {
+                self.sizes.split = split;
+                self.want_body(peer, self.place_body(place), Some(place));
+            }
+        }
+        for pending in &mut self.sizes.wanted {
+            if let Some((_, split)) = pending.and_then(|w| w.after).filter(|a| a.0 == index) {
+                *pending = None;
+                self.sizes.split = split;
             }
         }
     }
@@ -1031,7 +1106,7 @@ impl Scene {
     pub(super) fn finish_sizing(&mut self, cancel: bool) {
         if let Some(sizing) = self.sizes.sizing.take().filter(|_| !cancel) {
             if sizing.shared {
-                self.move_split(sizing.moved());
+                self.move_split(sizing.moved(), sizing.keyboard);
             } else if sizing.body != sizing.origin {
                 self.want_body(sizing.index, sizing.body, None);
             }

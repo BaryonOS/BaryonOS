@@ -953,6 +953,70 @@ fn alt_f8_moves_the_line_from_both_sides_and_escape_leaves_it() {
 
 #[test]
 fn alt_f8_divider_steps_and_limits_work_from_either_window() {
+    check_divider_keys(Desk::new(1280, 720, 1), &[false, true]);
+}
+
+#[test]
+fn alt_f8_divider_reaches_both_limits_with_five_apps() {
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 31, 37, 41]);
+    desk.scene.select(1).unwrap();
+    desk.scene.select(0).unwrap();
+    check_divider_keys(desk, &[false]);
+}
+
+#[test]
+fn alt_f8_divider_keeps_files_unchanged_when_calculator_cannot_shrink() {
+    use PhysicalKey::{End, Enter, Home, F8};
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 31, 37, 41]);
+    desk.scene.select(1).unwrap();
+    desk.scene.select(0).unwrap();
+    beside(&mut desk);
+    settle(&mut desk);
+    let move_to = |desk: &mut Desk, key| {
+        desk.key(
+            F8,
+            KeyboardModifiers {
+                left_alt: true,
+                ..Default::default()
+            },
+        );
+        desk.key(key, KeyboardModifiers::default());
+        desk.key(Enter, KeyboardModifiers::default());
+    };
+    move_to(&mut desk, Home);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, 384);
+    move_to(&mut desk, End);
+    assert_eq!(desk.scene.coming_body(1).width, 1280 - 896 - 8);
+    desk.scene.compact(&mut desk.backing);
+    assert_eq!(desk.scene.take_size_request(|i| i != 1), None);
+    assert_eq!(desk.asked(1).0, 1280 - 896 - 8);
+    desk.scene.refuse_size(1);
+    desk.scene.compact(&mut desk.backing);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    desk.repaint();
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    assert_eq!(desk.scene.frame(1).x, 384);
+    fill_the_desktop(&desk, 0, 1, false);
+    for i in 0..5 {
+        assert_eq!(desk.scene.coming_body(i), desk.scene.windows[i].body);
+        desk.is_all(i, if i < 2 { NEW } else { OLD });
+    }
+    move_to(&mut desk, PhysicalKey::Right);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, 448);
+
+    // Refusal after the first commit must restore the smaller peer too.
+    move_to(&mut desk, End);
+    desk.follow(1);
+    desk.asked(0);
+    desk.scene.refuse_size(0);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, 448);
+    fill_the_desktop(&desk, 0, 1, false);
+}
+
+fn check_divider_keys(mut desk: Desk, orientations: &[bool]) {
     use PhysicalKey::{End, Enter, Escape, Home, Left, Right, F8};
     let alt = KeyboardModifiers {
         left_alt: true,
@@ -963,8 +1027,7 @@ fn alt_f8_divider_steps_and_limits_work_from_either_window() {
         ..Default::default()
     };
     let none = KeyboardModifiers::default();
-    let mut desk = Desk::new(1280, 720, 1);
-    for above in [false, true] {
+    for &above in orientations {
         beside(&mut desk);
         settle(&mut desk);
         let line = |desk: &Desk| {
@@ -984,6 +1047,7 @@ fn alt_f8_divider_steps_and_limits_work_from_either_window() {
                 (extent + 10) / 20,
             )
         } else {
+            assert_eq!(middle, 640);
             (256, 64)
         };
         for focus in [0, 1] {
