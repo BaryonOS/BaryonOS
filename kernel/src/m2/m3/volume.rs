@@ -10,7 +10,7 @@ use super::*;
 use capability_core::{
     BlockScope, Engine, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, RECV, SEND,
 };
-use virtio_blk_driver::{Device, Discovery, DmaPool};
+use virtio_blk_driver::{Device, Discovery, DmaPool, ReadPairPages};
 #[cfg(feature = "native-window-session-net")]
 #[path = "volume_nvme.rs"]
 mod nvme;
@@ -149,6 +149,8 @@ struct Lane {
     mapped: [u64; 6],
     device: Option<Device>,
     pool: DmaPool,
+    // The allocator-returned second page stays pinned even after a failed reset.
+    read_tail: Option<u64>,
     offline: i64,
     quarantined: bool,
     policy: Policy,
@@ -172,6 +174,12 @@ impl Lane {
             return true;
         }
         false
+    }
+    fn virtio_read_pair(&self) -> bool {
+        self.read_tail.is_some() && self.device.is_some()
+    }
+    fn read_pair(&self) -> bool {
+        self.nvme_read() || self.virtio_read_pair()
     }
     fn capacity(&self) -> Option<u64> {
         #[cfg(feature = "native-window-session-net")]
@@ -227,6 +235,7 @@ const NO_LANE: Lane = Lane {
         request: 0,
         bounce: 0,
     },
+    read_tail: None,
     offline: 0,
     quarantined: false,
     policy: Policy::new(),
@@ -2911,32 +2920,118 @@ fn word(s: &State, slot: usize, offset: u64) -> u64 {
     read_word(s.processes[slot].physical(DATA + offset))
 }
 
-fn dma_pool(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) -> DmaPool {
-    let mut pages = [0; 5];
+fn dma_pool(
+    frames: &mut Frames<FRAME_COUNT>,
+    kernel: &mut Paging,
+    paired: bool,
+) -> (DmaPool, Option<u64>) {
+    let mut pages = [0; 4];
     for page in &mut pages {
         *page = frames
             .allocate(Owner::Kernel, paging::zero_dynamic)
             .unwrap();
         kernel.map(frames, *page, *page, true, false);
     }
+    let (bounce, tail) = if paired {
+        let [first, second] = frames
+            .allocate_kernel_pair(paging::zero_dynamic)
+            .expect("virtio read pages");
+        (first, Some(second))
+    } else {
+        (
+            frames
+                .allocate(Owner::Kernel, paging::zero_dynamic)
+                .unwrap(),
+            None,
+        )
+    };
+    for page in [Some(bounce), tail].into_iter().flatten() {
+        kernel.map(frames, page, page, true, false);
+    }
     let pool = DmaPool {
         descriptors: pages[0],
         available: pages[1],
         used: pages[2],
         request: pages[3],
-        bounce: pages[4],
+        bounce,
     };
     pool.validate(PAGE * FRAME_COUNT as u64).unwrap();
-    pool
+    (pool, tail)
 }
-fn pool_pages(pool: DmaPool) -> [u64; 5] {
+fn pool_pages(pool: DmaPool, tail: Option<u64>) -> impl Iterator<Item = u64> {
     [
-        pool.descriptors,
-        pool.available,
-        pool.used,
-        pool.request,
-        pool.bounce,
+        Some(pool.descriptors),
+        Some(pool.available),
+        Some(pool.used),
+        Some(pool.request),
+        Some(pool.bounce),
+        tail,
     ]
+    .into_iter()
+    .flatten()
+}
+/// # Safety
+/// The validated endpoint mappings and every pool page are exclusively kernel-owned
+/// and pinned to reboot. The optional tail is the allocator-returned adjacent frame,
+/// identity-mapped supervisor writable/NX. Any previous Device has been dropped
+/// only after status0 and BME-off, so no old pair witness remains live.
+unsafe fn initialize_device(
+    info: Discovery,
+    mapped: [u64; 6],
+    pool: DmaPool,
+    tail: Option<u64>,
+    writable: bool,
+) -> Result<Device, virtio_core::Error> {
+    if let Some(second) = tail {
+        // SAFETY: The caller retains both real frame allocations and mappings;
+        // the witness checks layout, never substitutes pointer arithmetic for ownership.
+        let pages = unsafe { ReadPairPages::from_owned_pages(pool, pool.bounce, second, second) }?;
+        // SAFETY: Same endpoint, permanent mappings and retained six-page reservation.
+        unsafe { Device::initialize_profile_read_pair(info, mapped, pool, pages, writable, false) }
+    } else {
+        // SAFETY: Same existing five-page initialization contract.
+        unsafe { Device::initialize_profile(info, mapped, pool, writable, false) }
+    }
+}
+fn paired_read(op: Operation) -> bool {
+    matches!(
+        op,
+        Operation::Read {
+            offset: 0,
+            length: 8192,
+            ..
+        }
+    )
+}
+fn prepare_device(
+    device: &mut Device,
+    op: Operation,
+    input: Option<&[u8]>,
+    bad_descriptor: bool,
+) -> Result<(), virtio_core::Error> {
+    if paired_read(op) {
+        if bad_descriptor {
+            return Err(virtio_core::Error::Protocol);
+        }
+        let Operation::Read { sector, .. } = op else {
+            unreachable!()
+        };
+        device.prepare_read_pair(sector)
+    } else {
+        device.prepare_operation(op, input, bad_descriptor)
+    }
+}
+fn poll_device(
+    device: &mut Device,
+    op: Operation,
+    injection: u8,
+    data: &mut [u8],
+) -> Result<Option<Completion>, virtio_core::Error> {
+    if paired_read(op) {
+        device.poll_read_pair_into(injection, data)
+    } else {
+        device.poll_into(injection, data)
+    }
 }
 /// Map the validated BAR subregions one page at a time, supervisor NX/UC.
 fn map_regions(
@@ -2979,8 +3074,9 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     if runtime().lanes[0].nvme.is_some() {
         return;
     }
-    let pool = dma_pool(frames, kernel);
+    let (pool, tail) = dma_pool(frames, kernel, cfg!(feature = "native-window-session-net"));
     runtime().lanes[0].pool = pool;
+    runtime().lanes[0].read_tail = tail;
     if cfg!(feature = "test-volume-archive-device") && !installing() {
         prepare_second_device(frames, kernel, virtio_blk_driver::Function::Archive);
     }
@@ -3005,8 +3101,9 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     }
     map_regions(frames, kernel, &info, &mapped);
     // SAFETY: All validated BAR subregions have permanent supervisor UC/NX
-    // mappings; five distinct owned kernel RAM pages remain pinned to reboot.
-    let device = unsafe { Device::initialize_profile(info, mapped, pool, !read_only(), false) };
+    // mappings; distinct owned kernel RAM pages, including the allocated tail,
+    // remain pinned to reboot.
+    let device = unsafe { initialize_device(info, mapped, pool, tail, !read_only()) };
     let r = runtime();
     r.lanes[0].info = Some(info);
     r.lanes[0].mapped = mapped;
@@ -3048,16 +3145,17 @@ fn prepare_second_device(
     kernel: &mut Paging,
     function: virtio_blk_driver::Function,
 ) {
-    let pool = dma_pool(frames, kernel);
-    let zero = runtime().lanes[0].pool;
-    for page in pool_pages(pool) {
+    let (pool, tail) = dma_pool(frames, kernel, false);
+    let zero = &runtime().lanes[0];
+    for page in pool_pages(pool, tail) {
         assert!(
-            !pool_pages(zero).contains(&page),
+            !pool_pages(zero.pool, zero.read_tail).any(|other| other == page),
             "device DMA pools overlap"
         );
     }
     let lane = &mut runtime().lanes[1];
     lane.pool = pool;
+    lane.read_tail = tail;
     lane.offline = -14;
     let Ok(info) = virtio_blk_driver::discover_function(function) else {
         return;
@@ -3094,8 +3192,7 @@ fn prepare_second_device(
     // SAFETY: The single validated BAR's subregions have permanent supervisor
     // UC/NX mappings in a window no other device uses; five distinct owned
     // kernel RAM pages, disjoint from lane 0's pool, remain pinned to reboot.
-    let device =
-        unsafe { Device::initialize_profile(info, mapped, pool, device1_writable(), false) };
+    let device = unsafe { initialize_device(info, mapped, pool, tail, device1_writable()) };
     let lane = &mut runtime().lanes[1];
     lane.info = Some(info);
     lane.mapped = mapped;
@@ -3504,13 +3601,16 @@ pub(super) fn read_limit() -> u64 {
     {
         return 8192;
     }
+    if runtime().lanes[0].virtio_read_pair() {
+        return 8192;
+    }
     RUN as u64
 }
 
 /// 0x40 scalar checks: length 1..=128, 1..=8 whole sectors, or exactly
-/// 8192 bytes on NVMe (-11 otherwise); whole sectors require offset 0 (-1).
-fn read_range(a: [u64; 6], nvme: bool) -> Result<(), i64> {
-    if whole_sectors(a[3]) || nvme && a[3] == 8192 {
+/// 8192 bytes on an admitted paired-read lane (-11 otherwise); whole sectors require offset 0 (-1).
+fn read_range(a: [u64; 6], read_pair: bool) -> Result<(), i64> {
+    if whole_sectors(a[3]) || read_pair && a[3] == 8192 {
         return if a[2] == 0 { Ok(()) } else { Err(-1) };
     }
     if a[3] == 0 || a[3] > 128 {
@@ -3737,7 +3837,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         Operation::Identity
     } else {
         if n == 0x40 {
-            read_range(a, runtime().lanes[dev].nvme_read())?;
+            read_range(a, runtime().lanes[dev].read_pair())?;
         }
         // READ: a slice counts as its sector. WRITE: checked whole above.
         let count = a[3].div_ceil(512);
@@ -3838,7 +3938,7 @@ fn submit(
         Operation::Flush => FLUSH_TICKS,
         Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => TIMEOUT,
     };
-    let prepared = if lane.nvme_read() {
+    let prepared = if lane.read_pair() {
         lane.policy
             .prepare_nvme_read(binding, op, capacity, s.ticks, timeout)
     } else {
@@ -3870,7 +3970,7 @@ fn submit(
             lane.device
                 .as_mut()
                 .ok_or(virtio_core::Error::Offline)
-                .and_then(|d| d.prepare_operation(op, input, bad_descriptor))
+                .and_then(|d| prepare_device(d, op, input, bad_descriptor))
         }
     };
     if let Err(error) = prepared {
@@ -4085,15 +4185,17 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         {
             device_access();
             let before = lane.device.as_ref().unwrap().negotiated();
+            // Drop the stopped device before creating a fresh non-Copy pair witness.
+            lane.device = None;
             // SAFETY: Real reset acknowledgement permits reuse of the same
             // pinned owned RAM pages and permanent validated supervisor MMIO.
             let initialized = unsafe {
-                Device::initialize_profile(
+                initialize_device(
                     lane.info.unwrap(),
                     lane.mapped,
                     lane.pool,
+                    lane.read_tail,
                     writable,
-                    false,
                 )
             }
             .and_then(|mut device| {
@@ -4221,7 +4323,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 lane.device
                     .as_mut()
                     .ok_or(virtio_core::Error::Offline)
-                    .and_then(|d| d.poll_into(injection, &mut lane.data))
+                    .and_then(|d| poll_device(d, request.operation, injection, &mut lane.data))
             }
         }
     };
@@ -4922,7 +5024,10 @@ fn finish(s: &mut State) -> ! {
             }
         }
     }
-    let pools = [r.lanes[0].pool, r.lanes[1].pool];
+    let pools = [
+        (r.lanes[0].pool, r.lanes[0].read_tail),
+        (r.lanes[1].pool, r.lanes[1].read_tail),
+    ];
     s.processes[0].status = Status::Dying;
     s.cleanup(0);
     let stats = m4::engine().stats();
@@ -4941,8 +5046,8 @@ fn finish(s: &mut State) -> ! {
     // Lane 1 has a pool only under the archive-device feature.
     for page in pools
         .into_iter()
-        .filter(|pool| pool.descriptors != 0)
-        .flat_map(pool_pages)
+        .filter(|(pool, _)| pool.descriptors != 0)
+        .flat_map(|(pool, tail)| pool_pages(pool, tail))
     {
         if s.frames.owner(page) != Ok(Owner::Kernel) || s.kernel.leaf(page) & (4 | NX | 2) != NX | 2
         {
@@ -5352,25 +5457,26 @@ pub(super) fn blk_reinit_poll(s: &State) {
                 }
                 return blk_reinit_quarantine(b"RESET_ACK");
             }
-            if pool_pages(lane.pool)
-                .into_iter()
+            if pool_pages(lane.pool, lane.read_tail)
                 .any(|page| s.frames.owner(page) != Ok(Owner::Kernel))
             {
                 return blk_reinit_quarantine(b"POOL_OWNER");
             }
             blk_reinit_access();
+            // The acknowledged reset ended the old pair witness; frames remain pinned.
+            lane.device = None;
             // SAFETY: The mappings from `prepare` are permanent supervisor UC/NX
             // and `rediscover` proved the identity, BARs and regions they cover
-            // unchanged; the five pool pages are still exclusively kernel-owned
+            // unchanged; every reserved pool page is still exclusively kernel-owned
             // and the reset was acknowledged (status 0, bus mastering off).
-            // `initialize_profile` zeroes all five pages (I8).
+            // The driver clears its base pool; paired preparation clears both data pages.
             let initialized = unsafe {
-                Device::initialize_profile(
+                initialize_device(
                     lane.info.unwrap(),
                     lane.mapped,
                     lane.pool,
+                    lane.read_tail,
                     !read_only(),
-                    false,
                 )
             };
             let Ok(device) = initialized else {
