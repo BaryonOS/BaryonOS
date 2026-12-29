@@ -403,14 +403,30 @@ pub fn load(
 ) -> Result<Found, Status> {
     let kind = layout.kind(number);
     let second = root.second(number);
+    let mut pair = [0; 2 * CHUNK];
+    let paired = if disk.read_batch_max() >= pair.len() {
+        match disk.read_run(layout.sector(number, false), &mut pair) {
+            Ok(()) => true,
+            Err(Status::Io) => false,
+            Err(error) => return Err(error),
+        }
+    } else {
+        false
+    };
     let mut unread = false;
     let mut read = |second, out: &mut Block| {
         let first = layout.sector(number, second);
         // shortcut: a lost write is not seen while the other place cannot be read, twice in
         // a row. Refusing would make one bad sector stop every save.
-        let result = match disk.read_run(first, out) {
-            Err(Status::Io) => disk.read_run(first, out),
-            result => result,
+        let result = if paired {
+            let at = usize::from(second) * CHUNK;
+            out.copy_from_slice(&pair[at..at + CHUNK]);
+            Ok(())
+        } else {
+            match disk.read_run(first, out) {
+                Err(Status::Io) => disk.read_run(first, out),
+                result => result,
+            }
         };
         match result {
             Ok(()) => Ok(match check(out, kind, number, &root.volume) {

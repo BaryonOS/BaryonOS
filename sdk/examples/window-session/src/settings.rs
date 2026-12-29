@@ -160,7 +160,7 @@ pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
         (labels.settings_updates, Icon::Refresh),
     ]
 }
-const DISPLAY: usize = 3;
+pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
@@ -174,6 +174,10 @@ pub enum Target {
     About,
     Theme,
     Motion,
+    StopMotion,
+    Quick,
+    EditPins,
+    Pin(usize),
     TextSize,
     PointerSize,
     KeepPointer,
@@ -203,6 +207,10 @@ impl Target {
             Self::About => 76,
             Self::Theme => 77,
             Self::Motion => 78,
+            Self::StopMotion => 97,
+            Self::Quick => 98,
+            Self::EditPins => 99,
+            Self::Pin(i) => 100 + i as u8,
             Self::TextSize => 79,
             Self::Lock => 81,
             Self::Users => 82,
@@ -230,6 +238,10 @@ impl Target {
             76 => Self::About,
             77 => Self::Theme,
             78 => Self::Motion,
+            97 => Self::StopMotion,
+            98 => Self::Quick,
+            99 => Self::EditPins,
+            100..=111 => Self::Pin((action - 100) as usize),
             79 => Self::TextSize,
             81 => Self::Lock,
             82 => Self::Users,
@@ -259,6 +271,9 @@ impl Target {
     ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
+            Self::Quick => UI.quick_controls,
+            Self::EditPins => UI.edit_pins,
+            Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
             Self::Category(i) => categories(&UI)[i].0,
             Self::About => UI.about,
             Self::Theme => match theme {
@@ -268,6 +283,7 @@ impl Target {
             },
             Self::Motion if reduced_motion => UI.reduce_on,
             Self::Motion => UI.reduce,
+            Self::StopMotion => UI.motion_stop,
             Self::TextSize => UI.text_size_100,
             Self::PointerSize => match pointer.0 {
                 PointerSize::Standard => UI.pointer_standard,
@@ -298,8 +314,12 @@ impl Target {
             Self::Search => Icon::Search,
             Self::Category(i) => categories(&UI)[i].1,
             Self::About
+            | Self::Quick
+            | Self::EditPins
+            | Self::Pin(_)
             | Self::Theme
             | Self::Motion
+            | Self::StopMotion
             | Self::TextSize
             | Self::KeepPointer
             | Self::PointerSize
@@ -445,11 +465,8 @@ fn category_matches(index: usize, query: &str) -> bool {
         || matches(categories(&UI)[index].0, query)
 }
 /// Match the name of an action, independent of its current value.
-fn name_matches(label: &str, query: &str) -> bool {
-    matches(
-        label.split_once(" · ").map_or(label, |(name, _)| name),
-        query,
-    )
+fn action_name(label: &str) -> &str {
+    label.split_once(" · ").map_or(label, |(name, _)| name)
 }
 /// Other words for what a page shows, comma-separated, English before Dutch.
 /// Only words that the keyboard can type: it drops a hyphen and an apostrophe.
@@ -484,11 +501,17 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
 }
 /// Resolve a name to the same control for navigation and keyboard focus.
 pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
-    if category_matches(category, query) {
+    let page = category_matches(category, query);
+    if page && category != TIME_LANGUAGE {
         return None;
     }
     [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
         let actions: &[_] = match category {
+            0 if query.len() >= 3 => &[(Target::Quick, labels.quick_controls)],
+            TIME_LANGUAGE if query.len() >= 3 => &[
+                (Target::Language, labels.language),
+                (Target::TimeZone, labels.zone_utc),
+            ],
             DISPLAY => &[
                 (Target::BlankTimer, labels.blank_never),
                 (Target::LockTimer, labels.lock_5),
@@ -503,6 +526,9 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
                 }
                 &[
                     (Target::Motion, labels.reduce),
+                    (Target::Motion, labels.motion_normal),
+                    (Target::StopMotion, labels.motion_stop),
+                    (Target::StopMotion, labels.motion_stopped),
                     (Target::PointerSize, labels.pointer_standard),
                     (Target::KeepPointer, labels.keep_pointer),
                     (Target::PrimaryButton, labels.primary_left),
@@ -511,14 +537,20 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
             }
             _ => return None,
         };
-        actions
-            .iter()
-            .find_map(|&(target, name)| name_matches(name, query).then_some(target))
+        actions.iter().find_map(|&(target, label)| {
+            let name = action_name(label);
+            // "Language" also occurs in the page title. Keep partial
+            // title matches on the page, but focus the exact action.
+            label_matches(name, query, page).then_some(target)
+        })
     })
 }
 
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    let extra_region =
+        !category_matches(TIME_LANGUAGE, query) && matched_control(TIME_LANGUAGE, query).is_some();
+    let extra_system = matched_control(0, query).is_some();
     let extra_display = matched_control(DISPLAY, query).is_some();
     let extra_accessibility = matched_control(ACCESSIBILITY, query).is_some();
     (0..CATEGORIES)
@@ -533,6 +565,8 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .chain(about_matches(query).then_some(CATEGORIES))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
+        .chain(extra_system.then_some(0))
+        .chain(extra_region.then_some(TIME_LANGUAGE))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
@@ -555,12 +589,68 @@ fn about_matches(query: &str) -> bool {
     .into_iter()
     .any(|label| matches(label, query))
 }
-fn matches(text: &str, query: &str) -> bool {
-    query.is_empty()
-        || text
-            .as_bytes()
-            .windows(query.len())
-            .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+pub(super) fn matches(text: &str, query: &str) -> bool {
+    label_matches(text, query, false)
+}
+
+// The physical search field types ASCII. Match Latin labels without changing
+// what is displayed, the query, or the identity of the selected command.
+fn label_matches(text: &str, query: &str, whole: bool) -> bool {
+    if text.is_ascii() || !query.is_ascii() || query.is_empty() {
+        return if whole {
+            text.eq_ignore_ascii_case(query)
+        } else {
+            query.is_empty()
+                || text
+                    .as_bytes()
+                    .windows(query.len())
+                    .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+        };
+    }
+    let mut keys = text.chars().flat_map(|ch| {
+        let c = match ch {
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă'
+            | 'ą' | 'æ' | 'Æ' => b'a',
+            'ç' | 'Ç' | 'ć' | 'Ċ' | 'ċ' | 'Č' | 'č' => b'c',
+            'đ' | 'Đ' => b'd',
+            'É' | 'È' | 'Ê' | 'Ë' | 'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => {
+                b'e'
+            }
+            'ġ' | 'Ġ' => b'g',
+            'Ħ' | 'ħ' => b'h',
+            'Í' | 'Î' | 'í' | 'î' | 'ï' | 'ī' | 'Į' | 'į' => b'i',
+            'ķ' => b'k',
+            'Ľ' | 'ľ' | 'ł' | 'Ł' => b'l',
+            'ñ' | 'Ñ' | 'ń' | 'ņ' => b'n',
+            'Ö' | 'Ó' | 'ó' | 'õ' | 'ö' | 'ő' | 'ø' | 'Ø' | 'ô' => b'o',
+            'ř' | 'Ř' => b'r',
+            'ß' | 'ś' | 'Š' | 'š' | 'ș' => b's',
+            'ť' | 'ț' => b't',
+            'Ú' | 'Ü' | 'ú' | 'ü' | 'ū' | 'ű' | 'ų' => b'u',
+            'ý' | 'Ý' => b'y',
+            'ź' | 'Ż' | 'ż' | 'Ž' | 'ž' => b'z',
+            c if c.is_ascii() => c as u8,
+            _ => 0xff,
+        };
+        let next = match ch {
+            'ß' => Some(b's'),
+            'æ' | 'Æ' => Some(b'e'),
+            _ => None,
+        };
+        core::iter::once(c).chain(next)
+    });
+    loop {
+        let mut at = keys.clone();
+        if query
+            .bytes()
+            .all(|q| at.next().is_some_and(|k| k.eq_ignore_ascii_case(&q)))
+        {
+            return !whole || at.next().is_none();
+        }
+        if whole || keys.next().is_none() {
+            return false;
+        }
+    }
 }
 
 /// How the mouse buttons and the keys work.
@@ -602,8 +692,33 @@ impl Region {
     }
 }
 
+// Only value controls can be pinned. Keep their order stable for the pin buttons' SEM1 IDs.
+const PINNABLE: [Target; 12] = [
+    Target::Theme,
+    Target::Motion,
+    Target::StopMotion,
+    Target::TextSize,
+    Target::PointerSize,
+    Target::KeepPointer,
+    Target::PrimaryButton,
+    Target::StickyKeys,
+    Target::BlankTimer,
+    Target::LockTimer,
+    Target::Language,
+    Target::TimeZone,
+];
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Quick {
+    Closed,
+    Controls,
+    Editing,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    quick: Quick,
+    pins: [u8; PINNABLE.len()],
+    pub(super) motion_stopped: bool,
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
@@ -628,9 +743,12 @@ impl Default for Settings {
 impl Settings {
     pub const fn new() -> Self {
         Self {
+            quick: Quick::Closed,
+            pins: [0; PINNABLE.len()],
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            motion_stopped: false,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -654,10 +772,44 @@ impl Settings {
     pub fn set_focus_visible(&mut self, visible: bool) {
         self.focus_visible = visible;
     }
+    /// Session-local action IDs in the order chosen, without values or rights.
+    pub fn pins(&self) -> &[u8] {
+        &self.pins[..self
+            .pins
+            .iter()
+            .position(|&id| id == 0)
+            .unwrap_or(self.pins.len())]
+    }
+    pub(super) fn leave_quick(&mut self, forget: bool) {
+        if forget {
+            self.pins.fill(0);
+        }
+        self.quick = Quick::Closed;
+    }
+    pub(super) fn quick_action(&mut self, target: Target) {
+        match (self.quick, target) {
+            (Quick::Closed, Target::Quick) if self.category == 0 => self.quick = Quick::Controls,
+            (Quick::Controls, Target::EditPins) => self.quick = Quick::Editing,
+            (Quick::Editing, Target::EditPins) => self.quick = Quick::Controls,
+            (Quick::Editing, Target::Pin(i)) => {
+                let id = PINNABLE[i].action();
+                if let Some(at) = self.pins.iter().position(|&pin| pin == id) {
+                    self.pins.copy_within(at + 1.., at);
+                    self.pins[PINNABLE.len() - 1] = 0;
+                } else if let Some(slot) = self.pins.iter_mut().find(|pin| **pin == 0) {
+                    *slot = id;
+                }
+                return;
+            }
+            _ => return,
+        }
+        self.show_start();
+    }
     pub fn select(&mut self, category: usize) {
         if category <= CATEGORIES {
             // The button with the name of the page opens the list.
             self.list = self.compact && category == self.category && !self.list;
+            self.quick = Quick::Closed;
             self.category = category;
             self.first = 0;
         }
@@ -671,6 +823,8 @@ impl Settings {
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
             UI.find_settings
+        } else if self.quick != Quick::Closed {
+            UI.quick_controls
         } else if self.category == CATEGORIES {
             UI.about
         } else {
@@ -683,6 +837,8 @@ impl Settings {
             return UI.choose_category;
         }
         match self.category {
+            0 if self.quick == Quick::Editing => UI.choose_pins,
+            0 if self.quick == Quick::Controls => UI.pins_scope,
             0 => UI.session_controls,
             DISPLAY => UI.display_scope,
             4 => UI.apps_scope,
@@ -707,6 +863,34 @@ impl Settings {
     fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
         Font::new(size, weight, scale == 2).percent(self.text_percent)
     }
+    fn sign_size(&self) -> u32 {
+        18 * u32::from(self.text_percent.clamp(100, 200)) / 100
+    }
+
+    /// Left edge, visible text and its byte offset in the complete query.
+    pub(super) fn query_run<'a>(
+        &self,
+        bounds: Rect,
+        scale: u32,
+        query: &'a str,
+        caret: Option<usize>,
+    ) -> (i32, &'a str, usize) {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let x = bounds.x + ((18 + self.sign_size()) * scale) as i32;
+        let room = bounds.width.saturating_sub((26 + self.sign_size()) * scale);
+        let at = caret.unwrap_or(query.len());
+        let inset = if caret.is_some() {
+            3 * scale
+        } else if font.measure(query) > room {
+            font.measure("…")
+        } else {
+            0
+        };
+        let (text, cursor) =
+            crate::shell::visible_input(query, at, font, room.saturating_sub(inset));
+        let offset = if caret.is_none() { inset } else { 0 };
+        (x + offset as i32, text, at - cursor)
+    }
     fn frame(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
         let (width, height) = (area.width / scale, area.height / scale);
         let body = self.font(Size::Body, Weight::Regular, scale);
@@ -714,7 +898,7 @@ impl Settings {
         let small = self.font(Size::Small, Weight::Regular, scale);
         let title = self.font(Size::Title, Weight::Semibold, scale);
         let row = row_height(body, scale);
-        let sign = 18 * u32::from(self.text_percent.clamp(100, 200)) / 100;
+        let sign = self.sign_size();
         let back_height = row.max(32);
         let bar = back_height + 12;
         let search = row.max(36);
@@ -808,16 +992,24 @@ impl Settings {
             && self.changed.is_none();
         let rows = self.items(list, view).count();
         // Keep the existing spacing of the preference rows. On a wide page
-        // Reset and Undo can share the last row if both labels fit in full.
+        // the last two preferences and the reset actions can each share a row.
         let half = flow.width.saturating_sub(12) / 2;
         let paired = self.category == ACCESSIBILITY
             && flow.l.nav != 0
             && view.query.is_empty()
             && view.persistent
-            && [UI.reset_settings, UI.undo_reset, UI.undo_change]
-                .iter()
-                .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
-        let places = (rows + usize::from(waits) - usize::from(paired)).max(1) as u32;
+            && [
+                UI.reset_settings,
+                UI.undo_reset,
+                UI.undo_change,
+                self.label(Target::TextSize, view),
+                UI.motion_stop,
+                UI.motion_stopped,
+            ]
+            .iter()
+            .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
+        let places = (rows + usize::from(waits) - 2 * usize::from(paired)).max(1) as u32;
+        let right = |target| matches!(target, Target::StopMotion | Target::UndoChange);
         let mut heights = [0; ROWS];
         for turns in [false, true] {
             if turns {
@@ -848,7 +1040,7 @@ impl Settings {
                 let lines = label_lines(label, body, (flow.width - flow.l.sign - 26) * scale);
                 *height =
                     (gap.min(52) - 8).max(flow.l.row) + (lines.count() as u32 - 1) * flow.l.line;
-                if !paired || target != Target::UndoChange {
+                if !paired || !right(target) {
                     total += gap.max(*height + 8);
                 }
             }
@@ -869,7 +1061,9 @@ impl Settings {
                 } else if first < flow.lines {
                     y += 8;
                 }
-                for (row, &height) in heights.iter().enumerate().take(rows) {
+                for (row, (&height, target)) in
+                    heights.iter().zip(self.items(list, view)).enumerate()
+                {
                     if flow.lines + row < first {
                         continue;
                     }
@@ -877,23 +1071,27 @@ impl Settings {
                         break;
                     }
                     let x = flow.l.nav as i32 + 24;
-                    flow.rows[row] = Rect::new(x, y as i32, flow.width, height);
-                    y += gap.max(height + 8);
+                    if paired && !turns && right(target) {
+                        let mut other = flow.rows[row - 1];
+                        other.x += (half + 12) as i32;
+                        flow.rows[row] = other;
+                    } else {
+                        let left =
+                            matches!(target, Target::TextSize | Target::Reset | Target::UndoReset);
+                        let width = if paired && !turns && left {
+                            half
+                        } else {
+                            flow.width
+                        };
+                        flow.rows[row] = Rect::new(x, y as i32, width, height);
+                        y += gap.max(height + 8);
+                    }
                     flow.after = flow.lines + row + 1;
                 }
             };
             if !turns {
                 if total <= flow.l.end + 8 {
                     place(&mut flow, 0);
-                    if paired {
-                        let reset = rows - 1 - usize::from(self.changed.is_some());
-                        flow.rows[reset].width = half;
-                        if self.changed.is_some() {
-                            let mut undo = flow.rows[reset];
-                            undo.x += (half + 12) as i32;
-                            flow.rows[reset + 1] = undo;
-                        }
-                    }
                     flow.after = flow.count;
                     return flow;
                 }
@@ -1060,14 +1258,31 @@ impl Settings {
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
-    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 9] {
-        let mut out = [None; 9];
+    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; ROWS] {
+        let mut out = [None; ROWS];
+        if self.quick != Quick::Closed {
+            out[0] = Some(Target::EditPins);
+            if self.quick == Quick::Editing {
+                for (i, slot) in out[1..].iter_mut().take(PINNABLE.len()).enumerate() {
+                    *slot = Some(Target::Pin(i));
+                }
+            } else {
+                for (slot, &id) in out[1..].iter_mut().zip(self.pins()) {
+                    *slot = Target::from_action(id);
+                }
+                if self.changed.is_some() {
+                    out[1 + self.pins().len()] = Some(Target::UndoChange);
+                }
+            }
+            return out;
+        }
         let items: &[Target] = match self.category {
             0 => &[
                 Target::Lock,
                 Target::Users,
                 Target::Shutdown,
                 Target::Restart,
+                Target::Quick,
             ],
             DISPLAY => &[
                 Target::Theme,
@@ -1086,6 +1301,7 @@ impl Settings {
                 Target::PrimaryButton,
                 Target::StickyKeys,
                 Target::TextSize,
+                Target::StopMotion,
             ],
             PRIVACY => &[Target::Lock],
             _ => &[],
@@ -1118,12 +1334,17 @@ impl Settings {
     }
     /// The pages whose last change can go back.
     fn can_undo_change(&self) -> bool {
-        matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
+        self.quick == Quick::Controls
+            || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
     }
     fn label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
+            Target::EditPins if self.quick == Quick::Editing => UI.finish_pins,
+            Target::Pin(i) => self.label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right,
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
+            Target::Motion if self.motion_stopped => UI.motion_normal,
+            Target::StopMotion if self.motion_stopped => UI.motion_stopped,
             Target::TimeZone => match self.region.clock_zone() {
                 Zone::None | Zone::Utc => UI.zone_utc,
                 Zone::Azores => UI.zone_azores,
@@ -1173,9 +1394,19 @@ impl Settings {
                 } else {
                     physical(area, scale, bounds)
                 },
-                label: self.label(target, view),
+                label: if target == Target::Category(0)
+                    && self.quick != Quick::Closed
+                    && flow.l.nav == 0
+                    && !flow.list
+                {
+                    UI.quick_controls
+                } else {
+                    self.label(target, view)
+                },
                 icon: match target {
-                    Target::Motion if view.reduced_motion => Icon::Check,
+                    Target::Pin(i) if self.pins().contains(&PINNABLE[i].action()) => Icon::Check,
+                    Target::Motion if view.reduced_motion && !self.motion_stopped => Icon::Check,
+                    Target::StopMotion if self.motion_stopped => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
                     Target::StickyKeys if self.input.sticky_keys => Icon::Check,
                     _ => target.icon(),
@@ -1201,6 +1432,16 @@ impl Settings {
         out
     }
     pub fn draw(&self, c: &mut Canvas<'_>, area: Rect, scale: u32, view: View<'_>) {
+        self.draw_with_caret(c, area, scale, view, None);
+    }
+    pub(super) fn draw_with_caret(
+        &self,
+        c: &mut Canvas<'_>,
+        area: Rect,
+        scale: u32,
+        view: View<'_>,
+        caret: Option<usize>,
+    ) {
         let flow = self.flow(area, scale, view);
         let l = &flow.l;
         let k = colors(self.theme);
@@ -1328,6 +1569,19 @@ impl Settings {
             let sign = l.sign * scale;
             let icon_y = b.y + (b.height as i32 - sign as i32) / 2;
             let symbol = match entry.target {
+                _ if entry.icon == Icon::Check => Symbol::Check,
+                Target::Pin(_) => Symbol::Add,
+                Target::Quick => Symbol::Always,
+                Target::EditPins if self.quick == Quick::Editing => Symbol::Check,
+                Target::StickyKeys => Symbol::Keyboard,
+                Target::KeepPointer => Symbol::Visible,
+                Target::TextSize => Symbol::Accessibility,
+                Target::TimeZone => Symbol::Clock,
+                Target::Language => Symbol::Internet,
+                Target::BlankTimer => Symbol::Desktop,
+                Target::LockTimer => Symbol::Lock,
+                Target::Reset => Symbol::Versions,
+                Target::UndoChange | Target::UndoReset => Symbol::Back,
                 Target::Category(1) => Symbol::Device,
                 Target::Category(3) => Symbol::Desktop,
                 Target::Category(6) => Symbol::Nas,
@@ -1343,7 +1597,15 @@ impl Settings {
             let y = b.y + (b.height as i32 - font.height() as i32) / 2;
             // SEM1 always has the whole text; only the painted one is shortened.
             if entry.target == Target::Search && !view.query.is_empty() {
-                query_label(c, x, y, view.query, font, k.text, room);
+                let (left, text, start) = self.query_run(b, scale, view.query, caret);
+                if left > x {
+                    c.text(x, y, "…", font, k.text);
+                }
+                c.text(left, y, text, font, k.text);
+                if let Some(at) = caret {
+                    let cx = left + font.measure(&text[..at - start]) as i32;
+                    c.line(cx, y, cx, y + font.height() as i32 - 1, scale, k.text);
+                }
             } else if font.measure(entry.label) <= room {
                 c.text(x, y, entry.label, font, k.text);
             } else if !navigation || l.nav == 0 {
@@ -1417,22 +1679,6 @@ pub(crate) fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item
         text = text[end..].trim_start();
         Some(line).filter(|line| !line.is_empty())
     })
-}
-
-/// The end of what is typed stays visible, behind an ellipsis.
-fn query_label(c: &mut Canvas<'_>, x: i32, y: i32, query: &str, font: Font, ink: u32, room: u32) {
-    if font.measure(query) <= room {
-        c.text(x, y, query, font, ink);
-        return;
-    }
-    let dots = font.measure("…");
-    let start = query
-        .char_indices()
-        .map(|(at, _)| at)
-        .find(|&at| dots + font.measure(&query[at..]) <= room)
-        .unwrap_or(query.len());
-    c.text(x, y, "…", font, ink);
-    c.text(x + dots as i32, y, &query[start..], font, ink);
 }
 
 /// What the shell may show after one service exchange.
@@ -1581,11 +1827,17 @@ impl Client {
         reduced_motion: bool,
         pointer: (PointerSize, bool),
     ) -> Option<(Kind, [u8; proto::SIZE])> {
+        // A binary caller cannot distinguish Reduced from None.
+        let motion = match self.committed {
+            Some(current) if reduced_motion == current.reduced_motion() => current.motion(),
+            _ if reduced_motion => record::Motion::Reduced,
+            _ => record::Motion::Normal,
+        };
         self.set_all(
             now,
             None,
             theme,
-            reduced_motion,
+            motion,
             pointer,
             self.input(),
             self.timers(),
@@ -1600,7 +1852,7 @@ impl Client {
         now: u64,
         percent: Option<u16>,
         theme: Theme,
-        reduced_motion: bool,
+        motion: record::Motion,
         pointer: (PointerSize, bool),
         input: Input,
         timers: Timers,
@@ -1621,21 +1873,15 @@ impl Client {
         let desired = record::Settings::new(
             base,
             percent.unwrap_or(committed.text_scale_percent()),
-            reduced_motion,
+            motion != record::Motion::Normal,
         )
         .ok()?
+        .with_motion(motion)
         .with_contrast(contrast)
         .with_pointer(pointer.0, pointer.1)
         .with_right_primary(input.right_primary)
         .with_sticky_keys(input.sticky_keys)
         .with_timers(timers);
-        // A binary control cannot distinguish Reduced from None. Preserve
-        // the confirmed profile unless the user toggled that control.
-        let desired = if reduced_motion == committed.reduced_motion() {
-            desired.with_motion(committed.motion())
-        } else {
-            desired
-        };
         self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }

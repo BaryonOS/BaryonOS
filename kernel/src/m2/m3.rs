@@ -705,6 +705,21 @@ struct Process {
     retired_stack: [u64; 8],
 }
 impl Process {
+    #[cfg(not(feature = "native-smp-m3"))]
+    fn ready_for_dispatch(&self, slot: usize, initial_apps_ready: bool) -> bool {
+        if self.status != Status::Ready {
+            return false;
+        }
+        #[cfg(feature = "native-window-session")]
+        {
+            window_session::initial_app_admitted(slot, self.selected, initial_apps_ready)
+        }
+        #[cfg(not(feature = "native-window-session"))]
+        {
+            let _ = (slot, initial_apps_ready);
+            true
+        }
+    }
     const fn new() -> Self {
         Self {
             pid: 0,
@@ -1909,12 +1924,25 @@ impl State {
                 }
                 continue;
             }
+            // KERNEL held, IF=0: cleanup/observer paths below return or restart
+            // 'selection before reusing this sample; no user code runs in between.
+            #[cfg(not(feature = "native-smp-m3"))]
+            let initial_apps_ready = {
+                #[cfg(feature = "native-window-session")]
+                {
+                    window_session::initial_apps_ready(self)
+                }
+                #[cfg(not(feature = "native-window-session"))]
+                {
+                    true
+                }
+            };
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
             let candidate = continuation.take().filter(|&slot| {
                 slot < self.amount
                     && slot == self.current
-                    && self.processes[slot].status == Status::Ready
+                    && self.processes[slot].ready_for_dispatch(slot, initial_apps_ready)
                     && self.quantum.can_continue(self.schedule_events())
             });
             for _ in 0..self.amount {
@@ -1924,7 +1952,7 @@ impl State {
                 let Some(slot) = candidate.or_else(|| {
                     let processes = &self.processes;
                     self.turns.next(clock(), self.amount, |slot| {
-                        processes[slot].status == Status::Ready
+                        processes[slot].ready_for_dispatch(slot, initial_apps_ready)
                     })
                 }) else {
                     break;

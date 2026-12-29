@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "dc54e662477250e511182d506fd44aee9fdda225",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Explain the tested changes to sign-in and recovery before the acceptance score in five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The visitor pages link to the virtual tests in #2044 and #2079. The 67 site tests and four text reflow checks passed. Browser checks covered both evidence links, keyboard focus and the layout in five languages at four widths. These checks do not establish physical support or human accessibility acceptance."
+}

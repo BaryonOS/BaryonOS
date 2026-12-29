@@ -227,6 +227,8 @@ pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
         (448, (id >> 64) as u64),
         // A missing Settings client does not change the partition layout.
         (456, SECTORS),
+        // A batching hint, never a grant. Older manifests leave this zero.
+        (464, m5::read_limit()),
     ] {
         put(s, VOLUME, at, value);
     }

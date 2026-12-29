@@ -13,16 +13,24 @@ const FEATURE_RESET: u8 = 4;
 const FEATURE_POWER: u8 = 8;
 const FEATURE_CONNECT_CHANGE: u8 = 16;
 const FEATURE_RESET_CHANGE: u8 = 20;
+const HUB_OVER_CURRENT: u32 = 1 << 1;
 const STATUS_CONNECTED: u32 = 1;
 const STATUS_ENABLED: u32 = 1 << 1;
+const STATUS_OVER_CURRENT: u32 = 1 << 3;
 const STATUS_RESET: u32 = 1 << 4;
+const STATUS_POWER: u32 = 1 << 8;
 const STATUS_LOW: u32 = 1 << 9;
 const STATUS_HIGH: u32 = 1 << 10;
 const STATUS_CONNECT_CHANGE: u32 = 1 << 16;
-const POWER_LIMIT: u64 = 100;
+const POWER_LIMIT: u16 = 100;
 const RESET_POLL: u64 = 10;
 /// After this time without a failure, a hub starts to count its failures again.
 const PROVEN_TIME: u64 = 10_000;
+
+// USB 2.0 table 11-21. Connection and enable alone do not prove port power.
+fn powered(status: u32) -> bool {
+    status & (STATUS_POWER | STATUS_OVER_CURRENT) == STATUS_POWER
+}
 
 /// Where a device is plugged in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,7 +62,10 @@ pub(super) struct Hub {
     ring: Ring,
     pending: Option<u64>,
     ports: u8,
-    power_time: u64,
+    // bPwrOn2PwrGood is at most 510 ms. This state is inline in every device slot.
+    power_time: u16,
+    over_current: bool,
+    recover_ports: u16,
     /// Start of its work.
     since: u64,
     /// Ports to look at, one bit each. Bit 0 is the hub itself.
@@ -71,6 +82,8 @@ impl Hub {
             pending: None,
             ports: 0,
             power_time: 0,
+            over_current: false,
+            recover_ports: 0,
             since: 0,
             changed: 0,
             failures: [0; 16],
@@ -276,9 +289,10 @@ impl<A: Access> Controller<A> {
         let bit = 1 << job.place.port;
         if self
             .hub(job.place.hub)
-            .is_none_or(|hub| hub.changed & bit != 0)
+            .is_none_or(|hub| hub.changed & (bit | 1) != 0)
         {
-            // The contact is not stable yet, so the port gets another look.
+            // A hub or port change can invalidate the power or connection sample.
+            self.attend(job.place);
             return Next::Done;
         }
         self.port_request(job, now, SET_FEATURE, FEATURE_RESET, job.place.port);
@@ -319,7 +333,7 @@ impl<A: Access> Controller<A> {
                 // whose disconnect bit fits in our single status transfer.
                 let limit = if hub.length == 1 { 7 } else { MAX_PORTS };
                 hub.ports = bytes[2].min(limit);
-                hub.power_time = POWER_LIMIT.max(u64::from(bytes[5]) * 2);
+                hub.power_time = POWER_LIMIT.max(u16::from(bytes[5]) * 2);
                 let last = u32::from(hub.endpoint);
                 // The controller needs the number of ports and the think time of the
                 // translator (6.2.2).
@@ -360,7 +374,7 @@ impl<A: Access> Controller<A> {
                 let Some(hub) = self.hub(job.slot) else {
                     return Next::Fail(Reason::Transfer);
                 };
-                if elapsed >= hub.power_time {
+                if elapsed >= u64::from(hub.power_time) {
                     hub.changed = ((2u32 << hub.ports) - 1) as u16;
                     hub.since = now;
                     if let Some(device) = &mut self.devices[index] {
@@ -392,6 +406,21 @@ impl<A: Access> Controller<A> {
                 }
                 return self.acknowledge(job, status, left, now);
             }
+            HubStep::Repower => {
+                if !good {
+                    return self.hub_failed(job.place.hub);
+                }
+                job.go(Step::Hub(HubStep::Recovering), now);
+            }
+            HubStep::Recovering => {
+                let Some(hub) = self.hub(job.place.hub) else {
+                    return Next::Done;
+                };
+                if elapsed >= u64::from(hub.power_time) {
+                    self.attend(job.place);
+                    return Next::Done;
+                }
+            }
             HubStep::Reset => {
                 if !good {
                     return self.hub_failed(job.place.hub);
@@ -408,7 +437,12 @@ impl<A: Access> Controller<A> {
                 let Some(status) = self.status_word(done) else {
                     return self.hub_failed(job.place.hub);
                 };
-                if status & STATUS_CONNECTED == 0 {
+                if status & STATUS_OVER_CURRENT != 0 {
+                    if let Some(hub) = self.hub(job.place.hub) {
+                        hub.recover_ports |= 1 << job.place.port;
+                    }
+                }
+                if status & STATUS_CONNECTED == 0 || !powered(status) {
                     return Next::Fail(Reason::Transfer);
                 }
                 if status & (STATUS_RESET | STATUS_ENABLED) == STATUS_ENABLED {
@@ -454,23 +488,64 @@ impl<A: Access> Controller<A> {
             });
             return Next::Wait;
         }
+        let Some(hub) = self.hub(place.hub) else {
+            return Next::Done;
+        };
         if place.port == 0 {
+            // USB 2.0 §11.12.5 and table 11-19: a hub-wide fault need not set
+            // any per-port change bits. Keep listening for its own recovery.
+            let fault = status & HUB_OVER_CURRENT != 0;
+            if fault && !hub.over_current {
+                hub.over_current = true;
+                for child in self.devices.iter_mut().flatten() {
+                    if child.place.hub == place.hub {
+                        child.leaving = true;
+                    }
+                }
+            } else if !fault && hub.over_current {
+                hub.over_current = false;
+                hub.recover_ports = ((2u32 << hub.ports) - 2) as u16;
+                hub.changed |= hub.recover_ports;
+            }
             return Next::Done;
         }
         let connected = status & STATUS_CONNECTED != 0;
         let gone = !connected || status & STATUS_CONNECT_CHANGE != 0;
-        if let Some(failures) = self.failures(place).filter(|_| gone) {
+        if let Some(failures) = hub
+            .failures
+            .get_mut(usize::from(place.port))
+            .filter(|_| gone)
+        {
             *failures = 0;
+        }
+        if hub.over_current {
+            return Next::Done;
+        }
+        let bit = 1 << place.port;
+        if status & STATUS_OVER_CURRENT != 0 {
+            hub.recover_ports |= bit;
+        } else if hub.recover_ports & bit != 0 {
+            // A pending hub report may prohibit power even on a healthy port.
+            if hub.changed & 1 != 0 {
+                hub.changed |= bit;
+                return Next::Done;
+            }
+            hub.recover_ports &= !bit;
+            if status & STATUS_POWER == 0 {
+                self.port_request(job, now, SET_FEATURE, FEATURE_POWER, place.port);
+                job.step = Step::Hub(HubStep::Repower);
+                return Next::Wait;
+            }
         }
         let mut devices = self.devices.iter_mut().flatten();
         if let Some(device) = devices.find(|device| device.place == place) {
-            if gone || status & STATUS_ENABLED == 0 {
+            if gone || !powered(status) || status & STATUS_ENABLED == 0 {
                 device.leaving = true;
                 device.gone |= gone;
             }
             return Next::Done;
         }
-        if connected && self.failures(place).is_some_and(|f| *f < ATTEMPTS) {
+        if connected && powered(status) && self.failures(place).is_some_and(|f| *f < ATTEMPTS) {
             job.go(Step::Settle, now);
             return Next::Wait;
         }
@@ -542,6 +617,8 @@ pub(super) enum HubStep {
     // A change at a port.
     Look,
     Acknowledge { status: u32, left: u8 },
+    Repower,
+    Recovering,
     // The start of a device behind a hub.
     Reset,
     Wait(u8),

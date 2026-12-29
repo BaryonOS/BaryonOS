@@ -153,7 +153,9 @@ fn recover(
             let probe = BlockDevice::from_handle(handle(support::word(48)));
             let selected = native::select_volume(probe, scope).map_err(status)?;
             support::put(48, selected.handle().raw());
-            *disk = NativeDisk::new(selected);
+            *disk = NativeDisk::new(selected).with_read_pair(
+                support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64,
+            );
             match selection {
                 Selection::Legacy => return service.mount_or_refuse(disk, sectors),
                 Selection::ExistingLarge => service.expect_volume(),
@@ -327,7 +329,8 @@ pub extern "C" fn _start() -> ! {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
-    let mut disk = NativeDisk::new(device);
+    let mut disk = NativeDisk::new(device)
+        .with_read_pair(support::word(464) == nieuw_os_sdk_runtime::block::READ_RUN_MAX as u64);
     // SAFETY: the only access to this static; the entry runs once and never returns.
     let service = unsafe { &mut *STATE.0.get() };
     service.start(epoch, read_only);

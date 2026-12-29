@@ -19,6 +19,7 @@
 pub mod help;
 
 use help::{Text, TOPICS};
+use nieuw_os_graphics::cursor::Role;
 use nieuw_os_graphics::text::labels::{following, Labels, UI};
 use nieuw_os_graphics::theme::{OrbitalTheme, Palette};
 use nieuw_os_graphics::{Canvas, Font, Rect, Scale, Size, Weight};
@@ -113,6 +114,13 @@ pub enum Tab {
     System,
 }
 
+enum Target {
+    Tab(Tab),
+    Language,
+    Back,
+    Topic(usize),
+}
+
 /// Information already available to this process. No journal or host data.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SystemInfo {
@@ -186,6 +194,7 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
+    pointer: Option<(u32, u32)>,
     theme: OrbitalTheme,
 }
 
@@ -261,6 +270,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
+            pointer: None,
             theme: OrbitalTheme::Dark,
         })
     }
@@ -276,6 +286,7 @@ impl App {
         self.scale = scale;
         self.geometry = geometry;
         self.focused = false;
+        self.pointer = None;
         self.scroll = self.scroll.min(self.max_scroll());
         self.reveal_topic();
         Ok(())
@@ -496,40 +507,56 @@ impl App {
         self.reveal_topic();
     }
 
-    /// `x`/`y` are logical, relative to the assigned rectangle.
-    fn click(&mut self, x: u32, y: u32) {
+    /// Re-evaluate the last acknowledged surface position after keyboard or scale changes.
+    fn pointer_target(&self) -> Option<Target> {
+        let (x, y) = self.pointer?;
+        let (x, y) = (x / self.scale, y / self.scale);
         let layout = self.layout();
         if (layout.header..layout.header + layout.tabs).contains(&y) {
-            if x < TAB_DIAGNOSTICS_X {
-                self.switch(Tab::Help);
+            let tab = if x < TAB_DIAGNOSTICS_X {
+                Tab::Help
             } else if x < TAB_SYSTEM_X {
-                self.switch(Tab::Diagnostics);
+                Tab::Diagnostics
             } else if x < TAB_END_X {
-                self.switch(Tab::System);
+                Tab::System
+            } else {
+                return None;
+            };
+            return (tab != self.tab).then_some(Target::Tab(tab));
+        }
+        if self.tab != Tab::Help || y < layout.content {
+            return None;
+        }
+        if y >= self.logical_height() - FOOTER {
+            return (x >= self.logical_width() - 144).then_some(Target::Language);
+        }
+        if self.open {
+            return (y - layout.content < if layout.compact { 20 } else { LINE })
+                .then_some(Target::Back);
+        }
+        let row = ((y - layout.content) / ROW) as usize;
+        let topic = row + self.scroll;
+        (row < self.page() && topic < TOPICS.len()).then_some(Target::Topic(topic))
+    }
+
+    pub fn cursor_role(&self) -> Role {
+        if self.pointer_target().is_some() {
+            Role::Link
+        } else {
+            Role::Default
+        }
+    }
+
+    fn click(&mut self) {
+        match self.pointer_target() {
+            Some(Target::Tab(tab)) => self.switch(tab),
+            Some(Target::Language) => self.toggle_help_language(),
+            Some(Target::Back) => self.key(PhysicalKey::Escape, false),
+            Some(Target::Topic(topic)) => {
+                self.topic = topic;
+                self.key(PhysicalKey::Enter, false);
             }
-        } else if self.tab == Tab::Help
-            && y >= self.logical_height() - FOOTER
-            && x >= self.logical_width() - 144
-        {
-            self.toggle_help_language();
-        } else if self.tab == Tab::Help
-            && (layout.content..self.logical_height() - FOOTER).contains(&y)
-        {
-            if self.open {
-                if y < layout.content + if layout.compact { 20 } else { LINE } {
-                    self.open = false;
-                    self.scroll = 0;
-                    self.reveal_topic();
-                }
-            } else if let Some(row) = ((y - layout.content) / ROW)
-                .try_into()
-                .ok()
-                .filter(|row: &usize| *row < self.page() && *row + self.scroll < TOPICS.len())
-            {
-                self.topic = row + self.scroll;
-                self.open = true;
-                self.scroll = 0;
-            }
+            None => {}
         }
     }
 
@@ -554,6 +581,17 @@ impl App {
         self.changed()
     }
 
+    /// A compositor snapshot changes only the outline of the selected topic.
+    pub fn set_visual_focus(&mut self, focused: bool) -> Result<(), Error> {
+        if self.focused != focused {
+            self.focused = focused;
+            if self.tab == Tab::Help && !self.open {
+                self.changed()?;
+            }
+        }
+        Ok(())
+    }
+
     /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
     /// The adapter owns epoch, sequence and ACK; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
@@ -572,11 +610,14 @@ impl App {
             self.focused && self.tab == Tab::Help && !self.open,
         );
         match event {
-            Event::PointerLeave => {}
+            Event::PointerLeave => self.pointer = None,
             Event::Appearance { high_contrast } => {
                 self.theme = OrbitalTheme::from_appearance(high_contrast, light)
             }
-            Event::Cancel(_) => self.focused = false,
+            Event::Cancel(_) => {
+                self.focused = false;
+                self.pointer = None;
+            }
             Event::Key(key) => {
                 if matches!(key.action, KeyAction::Release) {
                     return Ok(());
@@ -594,6 +635,7 @@ impl App {
             }
             Event::Mouse { input, x, y } => {
                 let r = self.geometry.assigned;
+                self.pointer = None;
                 if input.x_overflow
                     || input.y_overflow
                     || x < r.x
@@ -603,9 +645,10 @@ impl App {
                 {
                     return Ok(());
                 }
-                self.focused = true;
+                self.pointer = Some((x - r.x, y - r.y));
                 if input.buttons.left() && input.changed.left() {
-                    self.click((x - r.x) / self.scale, (y - r.y) / self.scale);
+                    self.focused = true;
+                    self.click();
                 }
             }
         }

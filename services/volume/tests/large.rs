@@ -1228,3 +1228,192 @@ fn a_damaged_newest_root_is_reported_and_an_older_one_is_not() {
         }
     }
 }
+
+/// The mount caller owns its scratch. This disk records exact read requests and
+/// keeps the existing scalar fallback/error ordering observable.
+struct BlankScan {
+    disk: Sparse,
+    hint: usize,
+    sectors: u64,
+    runs: Vec<(u64, usize)>,
+    scalar: Vec<u64>,
+    fail_pairs: bool,
+}
+impl BlankScan {
+    fn new(hint: usize, sectors: u64) -> Self {
+        Self {
+            disk: Sparse {
+                refuse_writes: true,
+                ..Sparse::default()
+            },
+            hint,
+            sectors,
+            runs: Vec::new(),
+            scalar: Vec::new(),
+            fail_pairs: false,
+        }
+    }
+    fn occupy(&mut self, sector: u64, byte: usize) {
+        let mut bytes = [0; SECTOR];
+        bytes[byte] = 0x80;
+        self.disk.durable.insert(sector, bytes);
+    }
+    fn open(&mut self) -> Result<(), Status> {
+        let mut store = volume_core::store::Store::EMPTY;
+        store.open(self, self.sectors, false)
+    }
+    fn bulk(&self) -> &[(u64, usize)] {
+        let at = self
+            .runs
+            .iter()
+            .rposition(|(first, _)| *first == volume_core::TABLE_SECTORS)
+            .unwrap();
+        &self.runs[at..]
+    }
+}
+impl volume_core::Disk for BlankScan {
+    fn read_batch_max(&self) -> usize {
+        self.hint
+    }
+    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        assert!(
+            sector < self.sectors,
+            "scalar read outside the granted range"
+        );
+        self.scalar.push(sector);
+        volume_core::Disk::read(&mut self.disk, sector, buffer)
+    }
+    fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
+        assert_eq!(buffer.len() % SECTOR, 0);
+        assert!(
+            first + (buffer.len() / SECTOR) as u64 <= self.sectors,
+            "batch outside the granted range"
+        );
+        self.runs.push((first, buffer.len()));
+        if self.fail_pairs && buffer.len() == 2 * CHUNK {
+            return Err(Status::Io);
+        }
+        for (index, sector) in buffer.as_chunks_mut::<SECTOR>().0.iter_mut().enumerate() {
+            volume_core::Disk::read(&mut self.disk, first + index as u64, sector)?;
+        }
+        Ok(())
+    }
+    fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+        volume_core::Disk::write(&mut self.disk, sector, buffer)
+    }
+    fn flush(&mut self) -> Result<(), Status> {
+        volume_core::Disk::flush(&mut self.disk)
+    }
+}
+
+#[test]
+fn unmarked_large_scan_uses_only_owned_advertised_batches_and_covers_the_exact_tail() {
+    for hint in [
+        0,
+        1,
+        CHUNK - 1,
+        CHUNK,
+        CHUNK + SECTOR,
+        2 * CHUNK,
+        usize::MAX,
+    ] {
+        let mut disk = BlankScan::new(hint, SMALL + 3);
+        assert_eq!(disk.open(), Err(Status::NotFound));
+        let batch = if hint >= 2 * CHUNK { 2 * CHUNK } else { CHUNK };
+        let mut next = volume_core::TABLE_SECTORS;
+        for &(first, length) in disk.bulk() {
+            assert_eq!(first, next);
+            let expected = ((disk.sectors - next).min((batch / SECTOR) as u64) as usize) * SECTOR;
+            assert_eq!(length, expected);
+            next += (length / SECTOR) as u64;
+        }
+        assert_eq!(next, disk.sectors);
+        assert!(
+            disk.bulk().last().unwrap().1 < batch,
+            "exercise a partial final batch"
+        );
+        assert!(disk.runs.iter().all(|(_, bytes)| *bytes <= 2 * CHUNK));
+        assert_eq!(disk.disk.changes, 0);
+    }
+}
+
+#[test]
+fn public_four_kib_scratch_keeps_its_shape_on_an_eight_kib_disk() {
+    let mut disk = BlankScan::new(2 * CHUNK, SMALL + 3);
+    let mut table = Table::EMPTY;
+    assert!(matches!(
+        table::recover_or_unclaimed(&mut disk, &mut table, SMALL + 3, &mut [0; CHUNK]),
+        Ok(table::Recovered::Mounted {
+            initialized: false,
+            ..
+        })
+    ));
+    assert!(disk.runs.iter().all(|(_, bytes)| *bytes <= CHUNK));
+    assert_eq!(disk.disk.changes, 0);
+}
+
+#[test]
+fn unmarked_large_second_half_and_final_byte_remain_foreign_without_writes() {
+    let anchor = volume_core::TABLE_SECTORS + 16 * 1024;
+    for (sector, byte) in [
+        (anchor + 8, 0),
+        (anchor + 15, SECTOR - 1),
+        (SMALL + 2, SECTOR - 1),
+    ] {
+        let mut disk = BlankScan::new(2 * CHUNK, SMALL + 3);
+        disk.occupy(sector, byte);
+        assert_eq!(disk.open(), Err(Status::Foreign), "{sector}:{byte}");
+        assert_eq!(disk.disk.changes, 0);
+    }
+}
+
+#[test]
+fn unmarked_large_pair_error_keeps_scalar_foreign_before_io_precedence() {
+    let anchor = volume_core::TABLE_SECTORS + 16 * 1024;
+    let mut unreadable = BlankScan::new(2 * CHUNK, SMALL + 3);
+    unreadable.disk.broken.insert(anchor + 9);
+    assert_eq!(unreadable.open(), Err(Status::Io));
+    assert!(unreadable.scalar.contains(&(anchor + 9)));
+    assert_eq!(unreadable.disk.changes, 0);
+
+    let mut foreign = BlankScan::new(2 * CHUNK, SMALL + 3);
+    foreign.disk.broken.insert(anchor + 9);
+    foreign.occupy(anchor + 2, 0);
+    assert_eq!(foreign.open(), Err(Status::Foreign));
+    assert!(
+        !foreign.scalar.contains(&(anchor + 9)),
+        "earlier content decides before the unread sector"
+    );
+    assert_eq!(foreign.disk.changes, 0);
+
+    let mut transient = BlankScan::new(2 * CHUNK, SMALL + 3);
+    transient.fail_pairs = true;
+    assert_eq!(transient.open(), Err(Status::NotFound));
+    assert!(transient.scalar.contains(&(anchor + 15)));
+    let (first, bytes) = *transient.bulk().last().unwrap();
+    assert_eq!(first + (bytes / SECTOR) as u64, transient.sectors);
+    assert_eq!(transient.disk.changes, 0);
+}
+
+#[test]
+fn unmarked_large_reopen_never_caches_an_earlier_blank_scan() {
+    let mut disk = BlankScan::new(2 * CHUNK, SMALL + 3);
+    let mut store = volume_core::store::Store::EMPTY;
+    assert_eq!(
+        store.open(&mut disk, SMALL + 3, false),
+        Err(Status::NotFound)
+    );
+    let before = disk.bulk().to_vec();
+    disk.runs.clear();
+    assert_eq!(
+        store.open(&mut disk, SMALL + 3, false),
+        Err(Status::NotFound)
+    );
+    assert_eq!(disk.bulk(), before);
+    disk.occupy(SMALL + 2, SECTOR - 1);
+    assert_eq!(
+        store.open(&mut disk, SMALL + 3, false),
+        Err(Status::Foreign)
+    );
+    assert_eq!(disk.disk.changes, 0);
+}

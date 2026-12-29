@@ -159,6 +159,26 @@ def fingerprint(frame: bytes, box) -> str:
     return hashlib.sha256(lit(frame, box)).hexdigest()[:16]
 
 
+def failure_evidence(report, running, root=None):
+    """A failed QMP dump can leave a partial PPM. Keep the primary error in the report."""
+    if running is None:
+        return
+    if getattr(running, "last", None):
+        try:
+            report["status_line"] = fingerprint(running.last, STATUS)
+        except ValueError as error:
+            report["status_error"] = type(error).__name__
+    if root is not None:
+        try:
+            screens = sorted(running.directory.glob("screen-*.ppm"))
+            if screens:
+                path = private_path(screens[-1], regular=True)
+                publish(root / "failed-screen.png", encode_png(path.read_bytes()))
+                report["screen"] = str(path.relative_to(BUILD))
+        except (OSError, ValueError) as error:
+            report["screen_error"] = type(error).__name__
+
+
 class Desktop:
     """One start of a disk; every step waits for the screen, never for a guessed time."""
 
@@ -166,7 +186,8 @@ class Desktop:
         directory.mkdir(parents=True)
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
-        self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
+        self.directory, self.deadline = directory, time.monotonic() + args.timeout
+        self.steps, self.remaining_s = [], []
         command = [*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"]
         with (directory / "stderr.txt").open("xb") as stderr:
             self.process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
@@ -220,8 +241,16 @@ class Desktop:
             elapsed = time.monotonic() - started
             detail = f"{error} while waiting for {what} ({elapsed:.1f}s waited, {self.deadline - started:.1f}s left at entry)"
             raise type(error)(detail) from error
-        self.steps.append(what)
+        self.record_step(what)
         return found
+
+    def record_step(self, what: str) -> None:
+        # Keep repeated names in order and retain the original per-boot deadline.
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"desktop deadline elapsed before confirming {what}")
+        self.steps.append(what)
+        self.remaining_s.append(round(remaining, 1))
 
     def keys(self, *codes: str) -> None:
         for code in codes:
@@ -401,8 +430,8 @@ def expect(name: str, got, wanted) -> None:
 
 
 def together(*rows) -> None:
-    """Run every row, three at a time; the first that failed ends the test after the others."""
-    with ThreadPoolExecutor(3) as pool:
+    """Run every row, four at a time; the first that failed ends the test after the others."""
+    with ThreadPoolExecutor(4) as pool:
         for done in [pool.submit(row) for row in rows]:
             done.result()
 
@@ -599,9 +628,27 @@ def time_zone(start, image: bytes) -> None:
     def hours(files) -> str:
         return fingerprint(files.frame(), HOURS)
 
-    def zone(files) -> int:
+    def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""
-        return int(ZONE.findall(files.serial())[-1]) >> 9 & 31
+        records = ZONE.findall(files.serial())
+        return (int(records[-1]) >> 9 & 31) if records else None
+
+    def confirmed_hour(files, step, number, matches):
+        # The clock can still be repainting after the settings record changes.
+        previous = None
+
+        def observe():
+            nonlocal previous
+            current = hours(files)
+            if zone(files) != number or not matches(current):
+                previous = None
+                return None
+            if previous == current:
+                return current
+            previous = current
+            return None
+
+        return files.until(step, observe)
 
     # Far from a new hour, and in summer: Athens is three hours ahead.
     clock = ("-rtc", "base=2026-07-01T09:30:00")
@@ -621,14 +668,13 @@ def time_zone(start, image: bytes) -> None:
             files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
         files.settle()
-        files.until("the hour of Athens", lambda: hours(files) != universal)
-        athens = hours(files)
+        athens = confirmed_hour(files, "the hour of Athens", 5, lambda hour: hour != universal)
         changed = files.stop()
     with start("next start in the zone", changed, *clock) as files:
         files.ready(1)
-        files.until("the hour of Athens again", lambda: hours(files) == athens)
+        confirmed_hour(files, "the hour of Athens again", 5, lambda hour: hour == athens)
         files.keys(*run_settings.ZONE_KEYS, "esc")  # goes round to universal time
-        files.until("universal time", lambda: hours(files) == universal)
+        confirmed_hour(files, "universal time", 1, lambda hour: hour == universal)
         files.stop()
 
 
@@ -806,12 +852,13 @@ def main() -> int:
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, began_s={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, remaining_s={}, began_s={}, error=None)
     started = time.monotonic()
 
     def start(name: str, image: bytes | None, *extra: str) -> Desktop:
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
         report["starts"][name] = running.steps
+        report["remaining_s"][name] = running.remaining_s
         report["began_s"][name] = round(time.monotonic() - started, 1)
         return running
 
@@ -820,13 +867,7 @@ def main() -> int:
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
-        running = getattr(error, "desktop", None)
-        if running and getattr(running, "last", None):
-            report["status_line"] = fingerprint(running.last, STATUS)
-        if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
-            # CI keeps this one screen, and no file above 1 MB; those of the other steps stay on the machine.
-            publish(root / "failed-screen.png", encode_png(screens[-1].read_bytes()))
-            report["screen"] = str(screens[-1].relative_to(BUILD))
+        failure_evidence(report, getattr(error, "desktop", None), root)
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
     print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "began_s", "starts")}, indent=1))

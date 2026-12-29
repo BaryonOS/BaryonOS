@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "de849ca7414ab95336a200c689e55ebb4a780efb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-arm-net",
+  "task": "Exercise an opt-in bare AArch64 virtio-net transport",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The fixed QEMU virt endpoint at 00:07.0 uses an opt-in bare-ARM configuration backend with four caller-owned, permanently pinned DMA pages. Preflight checks numerical pool/mapping/configuration values before engine/DMA mutation; numerical checks do not authorize resources. Default x86 Engine/Hardware bodies remain equivalent and the compiled Device remains 616 bytes with alignment 8. Thirty-eight package host tests, all-target/all-feature quality checks and fourteen runner host tests passed. Absent and present bare ARM-QEMU 10.2.1 cases returned raw exit 0 with exact serial and synthetic TX/RX byte oracles, link changes, reset/restart and canaries. Only inherited AF_UNIX data and private Unix QMP sockets are used. Absolute control deadlines, cleanup failure and retained diagnostic paths have targeted negative tests. Separate AI source and artifact reviews found no blocker in this scope. This is trusted bare-driver execution, not a complete ARM OS, x86 native regression, hardware, IOMMU, performance or kernel-stack acceptance. P3 HOLD remains."
+}

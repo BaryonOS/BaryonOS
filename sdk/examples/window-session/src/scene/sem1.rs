@@ -658,6 +658,19 @@ impl Scene {
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
                 }
+                if shell.page() == Page::Settings
+                    && matches!(
+                        crate::settings::Target::from_action(control.action),
+                        Some(
+                            crate::settings::Target::Pin(_)
+                                | crate::settings::Target::Motion
+                                | crate::settings::Target::StopMotion
+                        )
+                    )
+                    && control.icon == nieuw_os_graphics::Icon::Check
+                {
+                    states = states | States::PRESSED;
+                }
                 if shell.selected_result(index) {
                     states = states | States::SELECTED;
                 }
