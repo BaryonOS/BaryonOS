@@ -56,9 +56,21 @@ pub struct View<'a> {
     height: u32,
     scale: u32,
 }
+
+/// Use the large installer layout from Full HD upwards, including drive pagination.
+/// Keep unsupported scales intact so the view still rejects them.
+pub fn installer_scale(width: u32, height: u32, scale: u32) -> u32 {
+    if scale == 1 && width >= 1920 && height >= 1080 {
+        2
+    } else {
+        scale
+    }
+}
+
 /// `None` for a surface on which the screens do not fit, or for more drives on a
 /// page than [`fits`] on it.
 pub fn view(installer: &Installer, width: u32, height: u32, scale: u32) -> Option<View<'_>> {
+    let scale = installer_scale(width, height, scale);
     (matches!(scale, 1 | 2)
         && (600 * scale..=8192).contains(&width)
         && (440 * scale..=8192).contains(&height)

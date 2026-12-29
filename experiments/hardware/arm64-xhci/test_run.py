@@ -24,7 +24,7 @@ class Trial(unittest.TestCase):
         self.uart.touch()
         self.control = Mock()
 
-    def replay(self, chunks, status=0, *, unplug_held=False):
+    def replay(self, chunks, status=0, *, unplug_held=False, via_hub=False):
         remaining = iter(enumerate(chunks, 1))
 
         def poll():
@@ -38,7 +38,7 @@ class Trial(unittest.TestCase):
         process = Mock()
         process.poll.side_effect = poll
         run.exercise(process, self.control, self.uart, time.monotonic() + 2,
-                     unplug_held=unplug_held)
+                     unplug_held=unplug_held, via_hub=via_hub)
 
     def test_complete_run(self):
         self.replay(THREE + [b"GONE\nSTOP\n"])
@@ -63,7 +63,22 @@ class Trial(unittest.TestCase):
             with self.subTest(missing=missing), self.assertRaises(ValueError):
                 self.replay([chunk.replace(missing, b"") for chunk in HELD], unplug_held=True)
 
-    def check_commands(self, *, unplug_held):
+    def test_hub_removal(self):
+        for held, chunks in ((False, THREE + [b"GONE\nSTOP\n"]), (True, HELD)):
+            with self.subTest(held=held):
+                self.uart.write_bytes(b"")
+                self.control.reset_mock()
+                self.replay(chunks, unplug_held=held, via_hub=True)
+                self.check_commands(unplug_held=held, via_hub=True)
+                for command, args in (item.args for item in self.control.command.call_args_list):
+                    if command == "device_add":
+                        self.assertIs(type(args["usb_version"]), int)
+
+    def test_hub_removal_requires_button_release(self):
+        with self.assertRaises(ValueError):
+            self.replay(HELD[:-1] + [b"GONE\nSTOP\n"], unplug_held=True, via_hub=True)
+
+    def check_commands(self, *, unplug_held, via_hub=False):
         def key(code, down):
             data = {"down": down, "key": {"type": "qcode", "data": code}}
             return call("input-send-event", {"events": [{"type": "key", "data": data}]})
@@ -72,19 +87,20 @@ class Trial(unittest.TestCase):
             event = {"type": "btn", "data": {"button": "left", "down": down}}
             return call("input-send-event", {"events": [event]})
 
+        port = {"port": "1.2", "usb_version": 1} if via_hub else {"port": "1"}
         expected = [
             key("a", True), key("a", False),
             call("device_del", {"id": "keyboard"}),
-            call("device_add", {"driver": "usb-kbd", "id": "keyboard2", "bus": "xhci.0", "port": "1"}),
+            call("device_add", {"driver": "usb-kbd", "id": "keyboard2", "bus": "xhci.0", **port}),
             key("b", True), key("b", False),
             call("device_del", {"id": "keyboard2"}),
-            call("device_add", {"driver": "usb-mouse", "id": "mouse", "bus": "xhci.0", "port": "1"}),
+            call("device_add", {"driver": "usb-mouse", "id": "mouse", "bus": "xhci.0", **port}),
             call("input-send-event", {"events": [
                 {"type": "rel", "data": {"axis": "x", "value": -7}},
                 {"type": "rel", "data": {"axis": "y", "value": 5}},
             ]}),
             left(True), left(False),
-            call("device_del", {"id": "mouse"}),
+            call("device_del", {"id": "hub" if via_hub else "mouse"}),
         ]
         if unplug_held:
             expected.remove(key("a", False))

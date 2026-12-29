@@ -1123,9 +1123,11 @@ runs `./.github/actions/select-ci` (the trusted base selector, now with
 `${{ fromJSON(needs.select.outputs.matrix-component-quality) }}`.
 
 On a queue commit, [ADR-CI-APP-QUEUE-20261228](decisions/ADR-CI-APP-QUEUE-20261228.md)
-allows only `app-management-quality#app-package-quality` to skip when the
+and [ADR-CI-LEAF-QUEUE-20261228](decisions/ADR-CI-LEAF-QUEUE-20261228.md)
+allow the app package job and reviewed component variants to skip only when the
 trusted plan and a fresh plan for the complete group agree on an explicit
-`no-input-match`. The core selector still runs. Any disagreement runs the job.
+`no-input-match`. Selectors, unreviewed variants, `small-suites` and NVMe
+retain full queue execution. Any disagreement runs the complete matrix.
 
 On pull requests, `jobs` narrows only when select-ci's `mode` output is `select` (forced to
 `full` when the base selector did not run) and the plan is a trusted

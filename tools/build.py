@@ -114,7 +114,7 @@ WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, "nat
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE)
-WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-ps2-late", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
@@ -541,7 +541,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_materiaal_users(
             probe=kernel_feature not in ("native-system-materiaal", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
-            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "native-window-session-hidpi-probe",
+            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "test-window-session-ps2-late", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature == "native-session-route",

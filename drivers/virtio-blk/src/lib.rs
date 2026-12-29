@@ -7,22 +7,48 @@
 //! Protocol-conforming QEMU is trusted; this is not a malicious-device IOMMU.
 //! The x86 transport owns port and DMA access. Saved identity, BAR and
 //! negotiated-state checks can also run without an active device.
+//! The opt-in bare AArch64 guest uses only 00:05.0 in a private QEMU machine.
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+mod guest;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use core::arch::asm;
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 use core::{
-    arch::asm,
     ptr,
     sync::atomic::{fence, Ordering},
 };
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+use guest::{cfg_read, cfg_write, command};
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+pub use guest::{discover, rediscover};
 use virtio_core::QUEUE_SIZE;
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors};
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
 /// VIRTIO_BLK_F_BLK_SIZE
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 const BLOCK_SIZE: u64 = 1 << 6;
 // VIRTIO 1.3 §2.5.1. A truncated optional field is not an absent feature.
 // Read both fields again if the device changes either during the snapshot.
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 fn geometry(
     offered: u64,
     length: u32,
@@ -47,6 +73,8 @@ fn geometry(
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 const RAM_END: u64 = 256 * 1024 * 1024;
+#[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+const RAM_END: u64 = 0x4800_0000;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Function {
@@ -116,6 +144,14 @@ pub fn discover() -> Result<Discovery, Error> {
 /// function fails closed with `Offline` before any BAR is probed.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn discover_function(function: Function) -> Result<Discovery, Error> {
+    probe_function(function)
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+fn probe_function(function: Function) -> Result<Discovery, Error> {
     let cfg_read = |offset| cfg_read(function, offset);
     let cfg_write = |offset, value| cfg_write(function, offset, value);
     let command = |value| command(function, value);
@@ -180,7 +216,11 @@ pub fn discover_function(function: Function) -> Result<Discovery, Error> {
 
 /// Disable MSI/MSI-X as well as INTx; the driver polls without IRQ routing.
 /// Walks the bounded capability list of the snapshot `config`.
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 fn quiesce_interrupts(function: Function, config: &[u8; 256]) -> Result<(), Error> {
     let mut at = config[0x34] as usize;
     let mut count = 0;
@@ -284,6 +324,14 @@ pub fn identity_matches(saved: &[u8; 256], now: [u32; 4]) -> Result<(), Error> {
 /// DMA stays impossible until `Device::initialize_profile`.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn rediscover(saved: &Discovery) -> Result<BarState, Error> {
+    revalidate(saved)
+}
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
+fn revalidate(saved: &Discovery) -> Result<BarState, Error> {
     let function = saved.function;
     if function != Function::Primary {
         return Err(Error::Unsupported);
@@ -361,7 +409,11 @@ pub fn negotiated_matches(saved: Negotiated, now: Negotiated) -> Result<(), Erro
     }
     Ok(())
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 pub struct Device {
     function: Function,
     common: u64,
@@ -377,7 +429,11 @@ pub struct Device {
     prepared: bool,
     negotiated: Negotiated,
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 impl Device {
     /// Kernel passes only supervisor UC mappings corresponding to the validated
     /// BARs, and exclusive normal-RAM DMA pages. These lifetimes last to reboot.
@@ -386,6 +442,8 @@ impl Device {
     /// `mapped` must contain the permanent supervisor-only UC mappings for the
     /// BAR regions validated in `info`. Every page in `pool` must be an exclusive,
     /// pinned normal-RAM DMA page owned by this device for the full device lifetime.
+    /// On the opt-in AArch64 fixture, the caller must also retain exclusive,
+    /// identity-mapped access to the ECAM page of 00:05.0 for that lifetime.
     pub unsafe fn initialize(
         info: Discovery,
         mapped: [u64; 6],
@@ -399,7 +457,8 @@ impl Device {
     ///
     /// # Safety
     /// The caller must uphold the same permanent MMIO mapping and exclusive
-    /// pinned-DMA ownership requirements as [`Self::initialize`]. `writable` and
+    /// pinned-DMA ownership requirements as [`Self::initialize`], including
+    /// exclusive fixture ECAM access on AArch64. `writable` and
     /// `no_flush` may select protocol behavior but do not relax those memory rules.
     pub unsafe fn initialize_profile(
         info: Discovery,
@@ -409,6 +468,24 @@ impl Device {
         no_flush: bool,
     ) -> Result<Self, Error> {
         pool.validate(RAM_END)?;
+        #[cfg(all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none"))]
+        if info.function != Function::Primary
+            || [
+                pool.descriptors,
+                pool.available,
+                pool.used,
+                pool.request,
+                pool.bounce,
+            ] != [
+                0x4200_0000,
+                0x4200_1000,
+                0x4200_2000,
+                0x4200_3000,
+                0x4200_4000,
+            ]
+        {
+            return Err(Error::Range);
+        }
         let address = |region: virtio_core::Region| -> Result<u64, Error> {
             let base = mapped[region.bar as usize];
             if base == 0 {
@@ -612,6 +689,13 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
+        if (matches!(operation, virtio_core::Operation::Write { .. })
+            && self.negotiated.features & virtio_core::READ_ONLY != 0)
+            || (matches!(operation, virtio_core::Operation::Flush)
+                && self.negotiated.features & virtio_core::FLUSH == 0)
+        {
+            return Err(Error::Unsupported);
+        }
         if operation
             .sector()
             .checked_add(operation.sectors())
@@ -798,7 +882,12 @@ impl Device {
 }
 /// The caller supplies an aligned, pinned DMA page disjoint from the output
 /// and an output length bounded by the validated transfer.
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
     let (words, tail) = data.as_chunks_mut::<8>();
     // SAFETY: Each volatile load stays within that page. Only the source
@@ -817,41 +906,75 @@ unsafe fn read_bounce(mut address: u64, data: &mut [u8]) {
 
 // Callers establish mappings, ownership, field bounds and alignment. These raw
 // scalar accesses never construct a reference to concurrently DMA-updated RAM.
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read8(a: u64) -> u8 {
     unsafe { (a as *const u8).read_volatile() }
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read16(a: u64) -> u16 {
     unsafe { (a as *const u16).read_volatile() }
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read32(a: u64) -> u32 {
     unsafe { (a as *const u32).read_volatile() }
 }
-#[cfg(any(test, target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    test,
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn read64(a: u64) -> u64 {
     unsafe { (a as *const u64).read_volatile() }
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write8(a: u64, v: u8) {
     unsafe {
         (a as *mut u8).write_volatile(v);
     }
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write16(a: u64, v: u16) {
     unsafe {
         (a as *mut u16).write_volatile(v);
     }
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write32(a: u64, v: u32) {
     unsafe {
         (a as *mut u32).write_volatile(v);
     }
 }
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(any(
+    target_arch = "x86",
+    target_arch = "x86_64",
+    all(feature = "arm64-guest", target_arch = "aarch64", target_os = "none")
+))]
 unsafe fn write64(a: u64, v: u64) {
     unsafe {
         (a as *mut u64).write_volatile(v);
@@ -860,6 +983,74 @@ unsafe fn write64(a: u64, v: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    #[test]
+    fn preparation_enforces_negotiated_mode_before_accessing_dma() {
+        let mut device = Device {
+            function: Function::Primary,
+            common: 0,
+            notify: 0,
+            config: 0,
+            pool: DmaPool {
+                descriptors: RAM_END,
+                available: RAM_END + 4096,
+                used: RAM_END + 8192,
+                request: RAM_END + 12288,
+                bounce: RAM_END + 16384,
+            },
+            capacity: 16384,
+            available: 0,
+            used: 0,
+            pending: false,
+            ready: true,
+            operation: Operation::Flush,
+            prepared: false,
+            negotiated: Negotiated {
+                offered: virtio_core::VERSION_1 | virtio_core::READ_ONLY,
+                features: virtio_core::VERSION_1 | virtio_core::READ_ONLY,
+                queue_max: QUEUE_SIZE,
+                notify_offset: 0,
+                block_size: 512,
+                capacity: 16384,
+            },
+        };
+        let operations = [
+            (
+                Operation::Write {
+                    sector: 8,
+                    count: 1,
+                },
+                Some(&[0xa6; 512][..]),
+            ),
+            (Operation::Flush, None),
+        ];
+        for (operation, input) in operations {
+            assert_eq!(
+                device.prepare_operation(operation, input, false),
+                Err(Error::Unsupported)
+            );
+            assert_eq!((device.available, device.used), (0, 0));
+            assert!(!device.prepared && !device.pending);
+        }
+        // The out-of-range pool is rejected before access after an allowed operation.
+        let read = Operation::Read {
+            sector: 7,
+            offset: 0,
+            length: 512,
+        };
+        assert_eq!(
+            device.prepare_operation(read, None, false),
+            Err(Error::Range)
+        );
+        device.negotiated.features = virtio_core::VERSION_1 | virtio_core::FLUSH;
+        for (operation, input) in operations {
+            assert_eq!(
+                device.prepare_operation(operation, input, false),
+                Err(Error::Range)
+            );
+        }
+    }
 
     #[test]
     fn bounce_copies_exactly_the_transfer_to_unaligned_output() {

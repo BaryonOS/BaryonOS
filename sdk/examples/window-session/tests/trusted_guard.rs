@@ -166,7 +166,12 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
         )
         .unwrap();
     assert!(!queues[1].authorizes_clipboard(43, copy));
-    assert_ne!(queues[1].refresh(&offer).unwrap(), offer);
+    assert_ne!(
+        queues[1]
+            .refresh_for_window(&offer, scene.keyboard_focus_visible(1))
+            .unwrap(),
+        offer
+    );
     assert_eq!(decision, AckDecision::Locked);
     assert_eq!(scene.shell.page(), Page::Lock);
     assert_eq!(scene.windows.map(|w| w.body), layout);

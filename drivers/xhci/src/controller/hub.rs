@@ -15,7 +15,9 @@ const FEATURE_CONNECT_CHANGE: u8 = 16;
 const FEATURE_RESET_CHANGE: u8 = 20;
 const STATUS_CONNECTED: u32 = 1;
 const STATUS_ENABLED: u32 = 1 << 1;
+const STATUS_OVER_CURRENT: u32 = 1 << 3;
 const STATUS_RESET: u32 = 1 << 4;
+const STATUS_POWER: u32 = 1 << 8;
 const STATUS_LOW: u32 = 1 << 9;
 const STATUS_HIGH: u32 = 1 << 10;
 const STATUS_CONNECT_CHANGE: u32 = 1 << 16;
@@ -23,6 +25,11 @@ const POWER_LIMIT: u64 = 100;
 const RESET_POLL: u64 = 10;
 /// After this time without a failure, a hub starts to count its failures again.
 const PROVEN_TIME: u64 = 10_000;
+
+// USB 2.0 table 11-21. Connection and enable alone do not prove port power.
+fn powered(status: u32) -> bool {
+    status & (STATUS_POWER | STATUS_OVER_CURRENT) == STATUS_POWER
+}
 
 /// Where a device is plugged in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -315,7 +322,10 @@ impl<A: Access> Controller<A> {
                 let Some(hub) = &mut device.hub else {
                     return Next::Fail(Reason::Transfer);
                 };
-                hub.ports = bytes[2].min(MAX_PORTS);
+                // USB 2.0 Fig. 11-22: bit zero belongs to the hub. Only use ports
+                // whose disconnect bit fits in our single status transfer.
+                let limit = if hub.length == 1 { 7 } else { MAX_PORTS };
+                hub.ports = bytes[2].min(limit);
                 hub.power_time = POWER_LIMIT.max(u64::from(bytes[5]) * 2);
                 let last = u32::from(hub.endpoint);
                 // The controller needs the number of ports and the think time of the
@@ -405,7 +415,7 @@ impl<A: Access> Controller<A> {
                 let Some(status) = self.status_word(done) else {
                     return self.hub_failed(job.place.hub);
                 };
-                if status & STATUS_CONNECTED == 0 {
+                if status & STATUS_CONNECTED == 0 || !powered(status) {
                     return Next::Fail(Reason::Transfer);
                 }
                 if status & (STATUS_RESET | STATUS_ENABLED) == STATUS_ENABLED {
@@ -461,13 +471,13 @@ impl<A: Access> Controller<A> {
         }
         let mut devices = self.devices.iter_mut().flatten();
         if let Some(device) = devices.find(|device| device.place == place) {
-            if gone || status & STATUS_ENABLED == 0 {
+            if gone || !powered(status) || status & STATUS_ENABLED == 0 {
                 device.leaving = true;
                 device.gone |= gone;
             }
             return Next::Done;
         }
-        if connected && self.failures(place).is_some_and(|f| *f < ATTEMPTS) {
+        if connected && powered(status) && self.failures(place).is_some_and(|f| *f < ATTEMPTS) {
             job.go(Step::Settle, now);
             return Next::Wait;
         }
