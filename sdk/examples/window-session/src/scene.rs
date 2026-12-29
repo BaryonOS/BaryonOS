@@ -1149,12 +1149,18 @@ impl Scene {
         let s = self.scale;
         let count = self.switcher_windows().count();
         let width = if count <= 2 { 620 } else { 740 };
-        let width = self.shell.wide(width).min(self.width / s - 32);
+        // Grow the live grid beyond 720p without changing single-row cards.
+        let extra = if count > Switcher::COLUMNS {
+            (self.height / s).saturating_sub(720)
+        } else {
+            0
+        };
+        let width = (self.shell.wide(width) + extra).min(self.width / s - 32);
         let (small, name) = self.taller();
         let height = if count <= Switcher::COLUMNS {
             292 + 3 * small + name
         } else {
-            (440 + 4 * small + 2 * name).min(self.height / s - 104)
+            (440 + extra / 2 + 4 * small + 2 * name).min(self.height / s - 104)
         };
         Rect::new(
             (self.width - width * s) as i32 / 2,

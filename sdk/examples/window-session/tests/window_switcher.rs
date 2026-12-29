@@ -866,3 +866,30 @@ fn close_overview_cancels_selection_and_captures_release() {
         assert!(!scene.switcher_owns_pointer());
     }
 }
+
+#[test]
+fn multi_row_previews_grow_with_logical_desktop_space() {
+    let grid =
+        |width, height, scale| Scene::with_apps(width, height, scale, &[1, 2, 3, 4, 5]).unwrap();
+    let compact = grid(1280, 720, 1);
+    let large = grid(1920, 1080, 1);
+    let scaled = Scene::new(1920, 1080, 2, [1, 2]).unwrap();
+    for index in 0..5 {
+        let before = compact.switcher_preview(index).unwrap();
+        let after = large.switcher_preview(index).unwrap();
+        assert!(after.width > before.width && after.height > before.height);
+        let card = large.switcher_card(index);
+        assert!(card.contains(after.x, after.y));
+        assert!(card.contains(
+            after.x + after.width as i32 - 1,
+            after.y + after.height as i32 - 1
+        ));
+    }
+    assert_eq!(
+        scaled.switcher_bounds().width,
+        2 * Scene::new(1280, 720, 1, [1, 2])
+            .unwrap()
+            .switcher_bounds()
+            .width
+    );
+}
