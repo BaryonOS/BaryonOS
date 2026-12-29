@@ -1368,7 +1368,12 @@ tar() { echo extracted; exit 99; }
         command = ('python3 -B -u tools/run_installer_service.py --account --target nvme '
                    '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"')
         self.assertEqual(account["run"].splitlines(), [
-            command + " --build", command,
+            command + " --build",
+            'sbom=$(mktemp -d "$RUNNER_TEMP/account-sbom.XXXXXXXX")/inventory.json',
+            'python3 -B tools/image_sbom.py --account-medium --output "$sbom"',
+            'digest=$(sha256sum < "$sbom")',
+            'echo "account SBOM sha256 ${digest%% *}"',
+            command,
             'product="$NOS_BUILD_DIR/run/product-boot"',
             'scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")',
             'cp -R "$product/esp-installer/." "$scan/"',
@@ -1382,6 +1387,23 @@ tar() { echo extracted; exit 99; }
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
                               if path.startswith("build/a/")], [report])
+
+    def test_nightly_account_inventory_failure_stops_before_boot(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        account, = (step for step in job["steps"] if "tools/run_installer_service.py" in step.get("run", ""))
+        script = """python3() {
+    case "$*" in
+        *--build) return 0 ;;
+        *--account-medium*) return 42 ;;
+        *) echo unexpected-boot; return 99 ;;
+    esac
+}
+""" + account["run"]
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", script],
+                                    env=dict(os.environ, RUNNER_TEMP=root), capture_output=True)
+        self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertEqual(result.stdout, b"")
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]

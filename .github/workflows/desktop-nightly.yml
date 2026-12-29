@@ -85,9 +85,14 @@ jobs:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/a
           OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
           OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        # A-R6 keeps the inventory in runner temp. Publish only its digest.
         # Inspect the account medium's loader, installer, release and recovery inputs.
         run: |
           python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --build
+          sbom=$(mktemp -d "$RUNNER_TEMP/account-sbom.XXXXXXXX")/inventory.json
+          python3 -B tools/image_sbom.py --account-medium --output "$sbom"
+          digest=$(sha256sum < "$sbom")
+          echo "account SBOM sha256 ${digest%% *}"
           python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
           product="$NOS_BUILD_DIR/run/product-boot"
           scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")
