@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "b228e0fcbc16575db81d54faa9c0306d9bef97bf",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/keygates-ready-retirement",
+  "task": "Retire the TEST compositor from saved Ready or Waiting state",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The RUN23 TEST retirement helper no longer depends on observing the compositor in a transient Waiting state. Only the compositor may receive the existing RIP-zero fault injection from saved Ready state; all other end callers retain Waiting-only admission. No process status, wake, cleanup, scheduler, right or deadline changes. An actual-source regression with the old helper compiled and failed the Ready case (six pass, one fail); the correction passes all seven Rust cases and fifteen Python tests. The original native 180-second key-gates run passes in41.555s with all25runs/20opens and existing cleanup/new-PID/bootstrap/old-rights/frame assertions. Source, staged manifest/kernel/loader and raw serial were rechecked. The guest remained alive through settle and was stopped by the harness: no raw33 exit is claimed. AI source review GO at exactcf914a0a/4557aabb is not human review. The old hosted COMP_WAIT report is bound to source28c333 and groupf4c280, but its artifact has no separate raw gate UART; the entire historical timeout timeline and native Ready-branch coverage are not established. Hosted CI and hardware on this source are NOT RUN."
+}

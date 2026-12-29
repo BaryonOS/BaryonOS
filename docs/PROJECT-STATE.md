@@ -1,5 +1,15 @@
 # Current project status
 
+## TEST compositor retirement — 29 December 2026
+
+The RUN23 key-gates fixture accepts the compositor's saved Ready state as well
+as Waiting for its existing invalid-return injection. The real return validator
+and cleanup still establish exit; no process state, right or timeout is changed.
+An actual-source Ready regression fails before the correction and passes after;
+15 host tests and the original native gate pass (41.555 s, all 25 runs/20 opens).
+Historical timeout attribution remains bounded by the missing raw gate timeline.
+See the [assessment](progress/assessments/2026-12-29-key-gates-ready-retirement.json).
+
 ## Release assignment — 20 December 2026
 
 The [product tasks](implementation/PRODUCT-TASKS.md) map 220 related cases
