@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "8c11d53c6b5acb9f0cdd9ec30a2e1e2289799931",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-input-restart-oracle",
+  "task": "Require generation-scoped PS/2 absence in the USB-only input service restart oracle",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Four focused and 108 session host tests pass; the full tools suite passes 2774 tests with 15 skips. A bounded-observation USB-only QEMU session passes in 44.08 s under the unchanged 180 s deadline with three actual absence records, raw exit 0 and S5. The previous global-count predicate rejects that same retained trace. The five restart phases, other input assertions and defaults remain unchanged. Historical CI failure causality remains unproven because failing serial artifacts were not retained. No full product, hardware, security or new criterion acceptance is inferred."
+}
