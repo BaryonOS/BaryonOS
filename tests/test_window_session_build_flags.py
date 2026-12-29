@@ -14,7 +14,7 @@ import sys
 import tempfile
 import types
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "sdk/examples/window-session/build.py"
