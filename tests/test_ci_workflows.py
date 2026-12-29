@@ -2607,6 +2607,36 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             policy,
         )
 
+    def test_queue_transfers_leave_time_for_the_gate(self):
+        """#494: shallow fetches must detect sustained slow transfers before the job expires."""
+        for workflow, jobs in {
+            "app-management-quality": ("app-package-quality",),
+            "entropy-keys": ("b01-native-supervisor",),
+            "milestone-acceptance": ("milestone-acceptance",),
+            "nas-core": ("nas-native-normal-cold", "task-grant-volume"),
+            "native-foundation": ("native-foundation", "native-ai-artifact"),
+            "native-hid-input": ("native-hid-input",),
+            "native-hw-inventory": ("native-hw-inventory",),
+            "native-power": ("power-system-gate",),
+            "native-system": ("net-link-txdown",),
+            "native-window-session": ("host-checks", "native-window-session-kvm", "window-files-projects", "readonly-compile", "normal-and-package"),
+            "native-xhci": ("native-xhci",),
+            "net-tls-quality": ("net-tls-quality",),
+            "process-management": ("k05-native-supervisor",),
+            "reproducibility": ("build-ubuntu-24-04", "build-ubuntu-26-04", "compare"),
+            "resource-pressure": ("k07-native",),
+            "storage-resilience": ("s08",),
+            "volume-acceptance": ("m6e", "m6e-mutants"),
+        }.items():
+            for job in jobs:
+                with self.subTest(workflow=workflow, job=job):
+                    steps = self.workflows[f".github/workflows/{workflow}.yml"]["jobs"][job]["steps"]
+                    checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+                    self.assertEqual(checkout["with"], {"persist-credentials": "false"})
+                    self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_LIMIT"], "262144")
+                    self.assertEqual(checkout["env"]["GIT_HTTP_LOW_SPEED_TIME"], "120")
+                    self.assertEqual(checkout.get("continue-on-error", "false"), "false")
+
     def test_checkout_does_not_persist_credentials(self):
         """Builds and public PR scripts do not inherit checkout credentials."""
         for path, job_id, step in self.steps():
