@@ -472,6 +472,14 @@ class ImageSbomTests(unittest.TestCase):
             self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
         self.assertFalse(out.exists())
 
+    def test_account_inventory_does_not_mask_internal_build_errors(self):
+        import run_installer_service as service
+
+        self.account_fixture()
+        with unittest.mock.patch.object(service.medium, "require_build", side_effect=AttributeError("internal")):
+            with self.assertRaisesRegex(AttributeError, "internal"):
+                image_sbom.account_medium()
+
     def test_account_inventory_uses_only_the_checked_payloads(self):
         check = self.account_fixture()
 

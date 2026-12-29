@@ -415,10 +415,7 @@ def account_medium() -> dict:
 
     medium = service.medium
     frozen = source_hash()
-    try:
-        medium.require_build(frozen, service.FEATURE, account=True)
-    except AttributeError as error:
-        raise ImageSbomError("expected an account build metadata object") from error
+    medium.require_build(frozen, service.FEATURE, account=True)
     usb = medium.OUT / "medium.img"
     digest_before = sha256(usb)
     service.install_disk.check_medium(usb, medium.MEDIUM)

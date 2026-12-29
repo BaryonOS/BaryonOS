@@ -471,6 +471,8 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
 def require_build(frozen: str, feature: str, *, account: bool = False) -> None:
     """Different installer kernels can share the same source fingerprint."""
     build = json.loads((OUT / "build.json").read_text(encoding="utf-8"))
+    if not isinstance(build, dict):
+        raise RuntimeError("expected an installer build metadata object")
     release = RELEASE_FEATURE if account else feature
     if (build.get("source_sha256") != frozen or build.get("kernel_feature") != feature
             or build.get("release_feature") != release):
