@@ -1,5 +1,21 @@
 # Current project status
 
+## Display integration and qualified clock evidence — 29 December 2026
+
+The display candidate now joins accepted shared-divider changes from main. The
+sole scene conflict preserves the staged outer structure and the divider-specific
+size hint. Current host validation passes 861 compositor tests (two ignored),
+Clippy, formatting and 18 protected-Files harness tests.
+
+The earlier hosted protected-Files failure occurs during the second time-zone
+start. An empty clock crop could count as a changed hour and later match the
+covered lock screen. Empty crops are now rejected without changing the displayed
+time comparison, automatic lock or per-boot deadline. The initial reference crop
+was not retained, so the exact historical repaint cause remains unproved. A new
+full native build/gate was refused before execution by storage admission; the
+combined source is not accepted by the earlier native results below.
+See the [assessment](progress/assessments/2026-12-29-display-standalone.json).
+
 ## Dirty-frame standalone integration candidate — 29 December 2026
 
 The display batch implementation and its compositor consumer have been combined
