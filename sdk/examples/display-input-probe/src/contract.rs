@@ -10,6 +10,18 @@ pub const PEER_INPUT: u64 = 72;
 pub const GENERATION: u64 = 80;
 pub const CONTROL: u64 = 88;
 pub const OLD_SOURCE: u64 = 96;
+pub const OLD_FRAME_TOKEN: u64 = 104;
+pub const OLD_FRAME_EPOCH: u64 = 112;
+// Private batch evidence, disjoint from the raw input transcript at 640..704.
+pub const FRAME_PHASE: u64 = 720;
+pub const FRAME_BEGINS: u64 = 728;
+pub const FRAME_STAGES: u64 = 736;
+pub const FRAME_PRESENTS: u64 = 744;
+pub const FRAME_ABORTS: u64 = 752;
+pub const FRAME_DENIED: u64 = 760;
+pub const FRAME_OLD_DENIED: u64 = 768;
+pub const FRAME_TOKEN: u64 = 776;
+pub const FRAME_CLOSED: u64 = 784;
 pub const FAILURE: u64 = 240;
 pub const DONE: u64 = 400;
 pub const BLITS: u64 = 408;
@@ -56,4 +68,9 @@ pub const fn pixel(generation: u64, x: usize, y: usize) -> u32 {
     ((0x20 + generation as u32 * 0x20 + x as u32 * 3) << 16)
         | ((0x30 + y as u32 * 0x13) << 8)
         | (0x70 + x as u32 + y as u32)
+}
+
+/// Distinct from the legacy tile; present then restore inside its known bounds.
+pub const fn frame_pixel(x: usize, y: usize) -> u32 {
+    ((0x11 + x as u32) << 16) | ((0x88 + y as u32) << 8) | 0xcc
 }

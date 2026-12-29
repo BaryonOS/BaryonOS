@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "fa3bc306f333018c6d5be525be1dc24f727f6833",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/display-frame-epoch-20261229",
+  "task": "Bound private staging validation and duplicate preflight",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Stage validates shape and the live destination page only; present retains full ledger/owner/alias/duplicate/pixel/output validation before stores. No allocator cache or public interface changes. Detection of a modified non-destination page is deferred to present/cleanup before access for publication. Duplicate preflight uses8KiB static scratch and at most2025pagevisits plus1024wordclears, replacing quadratic prefixes. Thirteen actual-source staging tests, seventeen fixture host tests and existing native-display-probe pass (raw33). Twenty-two artifacts and ten frozen inputs rehashed. Three private mutants compile and fail as expected: old global stage scan, missing duplicate check and missing destination-owner check. Initial1GiBjob was correctly deferred by SSD admission; later same-estimate admission succeeded without bypass or evidence deletion. AI source review GO at runtimea8f794ed/harness46173cf, not human audit. No full TCG1080 compositor latency, physical scanout, whole-kernel stack or full1256 acceptance is claimed. B retains compositor and combined task testing."
+}

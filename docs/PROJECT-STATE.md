@@ -1,5 +1,22 @@
 # Current project status
 
+## Dirty-frame standalone integration candidate — 29 December 2026
+
+The display batch implementation and its compositor consumer have been combined
+on public main without the unrelated personal-preferences implementation. The
+existing display authority, epoch checks, prepublication validation, abort and
+late-reply rules remain required. SMP recovery now passes its existing frame
+allocator to the updated authority-retirement interface; scheduling and recovery
+state transitions are unchanged.
+
+The standalone source passes 13 actual-source staging cases, 17 probe host tests,
+15 display-client tests and 851 compositor tests, with two existing ignored tests.
+Both targeted Clippy checks, three formatter checks and the diff check pass.
+Product and component native jobs were deferred before execution by storage
+admission. The SMP recovery cross-build and standalone product quota, flash,
+lock and installed-account checks remain required before integration acceptance.
+See the [assessment](progress/assessments/2026-12-29-display-standalone.json).
+
 ## TEST compositor retirement — 29 December 2026
 
 The RUN23 key-gates fixture accepts the compositor's saved Ready state as well

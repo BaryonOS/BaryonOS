@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "0e272b5dda1ef18f7d041a661491b617a71a2001",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/display-batch-main-parent",
+  "task": "Standalone dirty-frame kernel, SDK and compositor integration candidate",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Existing display batches and released compositor consumer are combined without unrelated personal-preferences source or private ancestry. Same owner/key/geometry epoch and DISPLAY rights, full present validation, abort before allocation and SUR ACK after publication are preserved. Integration review repaired the SMP recovery caller of retire_authority by supplying its existing State.frames; no scheduling or process-state change. Actual-source staging 13, probe 17, display-client 15 and compositor 851 host tests pass; two pre-existing compositor tests remain ignored. Both targeted Clippy and three fmt checks pass. An initial package-selection command failed because display-client is a separate manifest; the corrected manifest command passed without changing dependencies. Product 4 GiB and component 2 GiB jobs were refused before execution by storage admission. SMP recovery cross-build, standalone native component, product quota, flash/lock/runtime and installed-account gates are NOT RUN on this candidate. Earlier native evidence remains bound to its recorded earlier sources and does not establish acceptance here. Source preservation and private downstream size checks are permitted; no ready PR or acceptance claim is made."
+}
