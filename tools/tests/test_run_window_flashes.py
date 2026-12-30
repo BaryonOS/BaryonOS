@@ -141,6 +141,30 @@ class FlashTests(unittest.TestCase):
         self.assertGreaterEqual(result["frames_per_second"], flashes.FEWEST)
         self.assertEqual(result["longest_interval_ms"], 86.0)
 
+    def test_late_wakeup_counts_against_the_idle_scene_rate(self):
+        class Camera:
+            now = 0.0
+
+            def serial(self):
+                pass
+
+            def sleep(self, seconds):
+                self.now += seconds
+                if self.now > 1 / flashes.PHOTOS:
+                    self.now += 0.1
+
+            def frame(self):
+                return frame(BLACK)
+
+        camera = Camera()
+        with patch.object(flashes.time, "monotonic", lambda: camera.now), \
+                patch.object(flashes.time, "sleep", camera.sleep):
+            frames = flashes.Watched.photograph(camera, 0.08)
+
+        self.assertEqual(len(frames), 3)
+        self.assertAlmostEqual(frames[-1][0], 2 / flashes.PHOTOS + 0.1)
+        self.assertLess(flashes.judge(frames)["frames_per_second"], flashes.FEWEST)
+
     def test_input_that_runs_past_the_scene_end_still_has_a_photo(self):
         class Camera:
             now = 0.0
