@@ -2013,3 +2013,50 @@ fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
         }
     });
 }
+
+#[test]
+fn matching_names_show_listed_sizes_before_selection_without_extra_reads() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Report", b"four");
+        host.borrow_mut().seed_named(1, b"Report", b"seven!!");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(1024, 600, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        ui.set_search_query("report").unwrap();
+        let requests = host.borrow().requests.len();
+        let view = ui.view();
+        assert_eq!(view.focus, Focus::Search);
+        assert_eq!(view.objects.len(), 2);
+        let mut other = view.objects.to_vec();
+        other[1].length = other[0].length;
+        let mut equal = view;
+        equal.objects = &other;
+        let row = Layout::new(view.viewport).object(1);
+        let frame = Frame::new(view);
+        let reference = Frame::new(equal);
+        assert!((0..256)
+            .step_by(nieuw_os_materiaal::TILE_WIDTH as usize)
+            .any(|dx| {
+                let paint = |frame: &Frame<'_>| {
+                    let mut tile = [0; TILE_PIXELS];
+                    frame
+                        .render_tile(row.x + 56 + dx, row.y + 40, &mut tile)
+                        .unwrap();
+                    tile
+                };
+                paint(&frame) != paint(&reference)
+            }));
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+}

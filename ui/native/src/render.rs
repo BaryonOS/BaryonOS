@@ -1345,21 +1345,27 @@ impl<'a> Frame<'a> {
                         );
                         let name = readable(object.name.get(..object.name_length));
                         let room = row.width.saturating_sub(96);
-                        paint.file_name(
+                        if paint.file_name(
                             row.x + 56,
                             row.y + 6,
                             name,
                             room,
                             (Size::Body, Weight::Regular),
                             paint.selected(selected, p.text),
-                        );
-                        if paint.measure(name, Size::Body, Weight::Regular) <= room {
-                            let mut subtitle = ui.fs_item();
-                            if focused && layout.detail_x.is_none() {
-                                if let Some((_, text)) = layout.detail_text(&self.view) {
-                                    subtitle = text;
-                                }
-                            }
+                        ) {
+                            let metadata;
+                            let subtitle = if self.view.workspace.query_len != 0
+                                && (focused || layout.detail_x.is_some())
+                                && layout.detail(&self.view).is_some()
+                            {
+                                metadata = file_metadata(
+                                    object.revision,
+                                    self.view.workspace.size(object),
+                                );
+                                metadata.0.as_str()
+                            } else {
+                                ui.fs_item()
+                            };
                             if paint.measure(subtitle, Size::Small, Weight::Regular) <= room {
                                 paint.small(row.x + 56, row.y + 36, subtitle, muted);
                             }
@@ -3064,6 +3070,7 @@ struct Paint<'a> {
     cursor: Option<(u32, u32)>,
 }
 impl Paint<'_> {
+    /// Return whether the whole name fit, leaving the subtitle available.
     fn file_name(
         &mut self,
         x: u32,
@@ -3072,18 +3079,19 @@ impl Paint<'_> {
         width: u32,
         style: (Size, Weight),
         color: u32,
-    ) {
+    ) -> bool {
         let (size, weight) = style;
         if self.measure(name, size, weight) <= width {
             self.ui_text(x, y, name, size, weight, color);
-            return;
+            return true;
         }
         // Keep the real final extension visible even when the stem ends in another one.
         let Some(mut end) = name.bytes().rposition(|b| b == b'.').filter(|&i| {
             let suffix = &name[i + 1..];
             i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
         }) else {
-            return self.elided(x, y, name, width, style, color);
+            self.elided(x, y, name, width, style, color);
+            return false;
         };
         let room = width.saturating_sub(self.measure("…", size, weight));
         // Find the first complete UTF-8 suffix that leaves room for the ellipsis.
@@ -3097,6 +3105,7 @@ impl Paint<'_> {
         let left = width - self.measure(suffix, size, weight);
         self.elided(x, y, &name[..end], left, style, color);
         self.ui_text(x + left, y, suffix, size, weight, color);
+        false
     }
 
     fn elided(
@@ -3202,7 +3211,8 @@ impl Paint<'_> {
                 // One line in the middle of a box that is too low for all of it.
                 let y = l.preview.y + (l.preview.height - d::LINE_HEIGHT) / 2;
                 let font = (Size::Body, Weight::Regular);
-                return self.file_name(x, y, message, room, font, palette.muted);
+                self.file_name(x, y, message, room, font, palette.muted);
+                return;
             }
             return self.wrapped(x, l.preview.y + 12, message, room, palette.muted);
         };
