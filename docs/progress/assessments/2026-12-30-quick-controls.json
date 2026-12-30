@@ -5,5 +5,5 @@
   "branch": "claude/quick-controls",
   "task": "Open Quick controls from Orbit, filled by default",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Orbit has a Quick controls button beside the clock, also Super+S. A new person sees theme, text size, reduced motion and the screen timer; nothing is stored until they choose, and an emptied list stays empty. The clock still opens Notifications. Another click after a text size change stays on text size until the pointer moves. Windows stays in the bar longer because app buttons become signs first. An empty settings store no longer says that choices are lost after a restart. The desktop host suite passed 930 tests. No virtual machine or installed trial yet."
+  "summary": "49/100 unchanged. Orbit has a Quick controls button beside the clock, also Super+S. A new person sees theme, text size, reduced motion and the screen timer; nothing is stored until they choose, and an emptied list stays empty. The clock still opens Notifications. Another click after a text size change stays on text size until the pointer moves. Windows stays in the bar longer because app buttons become signs first. Before the first saved choice Settings says that none is saved yet, instead of that choices are lost. The desktop host suite passed 931 tests. No virtual machine or installed trial yet."
 }

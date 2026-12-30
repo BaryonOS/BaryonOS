@@ -613,7 +613,6 @@ fn keyboard_always_fits_without_displacing_a_required_target() {
             let closed: [bool; APP_SLOTS.len()] = core::array::from_fn(|i| mask & (1 << i) != 0);
             let wide = Orbit::with_apps(1600 * scale, 500 * scale, scale, percent, &closed);
             assert_ne!(wide.windows.width, 0);
-            let windows_end = wide.windows.x + (wide.windows.width + RAIL_GAP * scale) as i32;
             for width in 800..=1600 {
                 let o = Orbit::with_apps(width * scale, 500 * scale, scale, percent, &closed);
                 let step = ((TARGET + GAP) * scale) as i32;
@@ -628,7 +627,13 @@ fn keyboard_always_fits_without_displacing_a_required_target() {
                 );
                 // Larger words give way to the signs, and the apps become signs first.
                 if percent == 100 {
-                    assert!(o.windows.width != 0 || windows_end > left);
+                    // Windows gives way only when it does not fit beside signs.
+                    let open = closed.iter().filter(|&&closed| !closed).count() as u32;
+                    let signs = wide.desktop.x
+                        + ((1 + open) * (COMPACT + GAP) * scale + wide.settings.width) as i32
+                        + (2 * (GROUP_INSET + RAIL_GAP) * scale) as i32;
+                    let needs = signs - (GROUP_INSET * scale) as i32 + wide.windows.width as i32;
+                    assert_eq!(o.windows.width != 0, needs <= left);
                     assert_eq!(o.menu, wide.menu);
                     assert_eq!(o.search, wide.search);
                     assert_eq!(o.settings.width, wide.settings.width);

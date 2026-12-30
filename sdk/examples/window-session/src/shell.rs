@@ -655,7 +655,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// A save had no answer in time; it may still land.
     lost_set: bool,
     /// Where the pointer changed the text size. All rows move, but another click
-    /// without moving the pointer is meant for the same control.
+    /// without moving the pointer is meant for the same control. A key ends this.
     text_click: Option<(u32, u32)>,
     clock: [u8; 5],
     clock_valid: bool,
@@ -1404,7 +1404,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .service
                 .as_ref()
                 .is_some_and(settings::Client::persistent),
-            saves: self.service.as_ref().is_some_and(settings::Client::saves),
+            kept: self
+                .service
+                .as_ref()
+                .map_or(UI.temporary(), settings::Client::kept),
         }
     }
     /// Connection observations do not confer network or configuration rights.
@@ -1603,7 +1606,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {
                 let view = self.settings_view();
-                [self.settings.note(view.query, view.saves), "", "", ""]
+                [self.settings.note(view.query, view.kept), "", "", ""]
             }
             _ => ["", "", "", ""],
         }
@@ -1832,7 +1835,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => self.settings.detail(
                 self.query(),
-                self.service.as_ref().is_some_and(settings::Client::saves),
+                self.service
+                    .as_ref()
+                    .map_or(UI.temporary(), settings::Client::kept),
             ),
             Page::Session if self.authenticated_session() => self.account_name(),
             Page::Session => UI.public_session(),
@@ -2011,6 +2016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        self.text_click = None;
         let page = if self.installer.is_some() {
             Page::Installer
         } else {
@@ -4186,6 +4192,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// erased after each turn.
     #[inline(never)]
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        self.text_click = None;
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);
             return self.wished(request);
@@ -4682,10 +4689,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::take(down || !held, Command::None);
         }
         let near = |a: u32, b: u32| a.abs_diff(b) <= 4 * scale;
-        self.text_click = self
-            .text_click
-            .filter(|at| self.page == Page::Settings && near(at.0, x) && near(at.1, y));
         let text_size = SettingTarget::TextSize.action();
+        self.text_click = self.text_click.filter(|at| {
+            self.page == Page::Settings
+                && near(at.0, x)
+                && near(at.1, y)
+                && self
+                    .controls(width, height, scale)
+                    .iter()
+                    .flatten()
+                    .any(|c| c.action == text_size && c.bounds.width != 0)
+        });
         if self.page == Page::Settings && self.text_click.is_none() {
             self.settle_settings(width, height, scale);
             let panel = self.panel(width, height, scale);
