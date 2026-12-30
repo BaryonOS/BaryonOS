@@ -30,7 +30,13 @@ Host controller tests exercise the actual executor through scripted accesses;
 they do not demonstrate real DMA quiescence. Kernel-adapter integration and
 the existing native audio oracles remain separate requirements.
 
-Status: **contract. The kernel-only fixture subset of §3-§6 is implemented and
+The extracted controller and kernel adapter pass four final canonical profile
+builds and all five T3a plus two PCM guest cases at source `ecf510ade472`
+(QEMU 11.2.0, `pc-q35-8.2`). Every guest exits 33. The retained input hashes
+and original serial/WAV oracles are independently rechecked. This does not
+establish physical containment, audible playback or production audio authority.
+
+Historical status at the H03-T3a introduction: **contract. The kernel-only fixture subset of §3-§6 is implemented and
 executed in QEMU 8.2.2 (H03-T3a, §10); the broker, capability, syscall and
 revocation parts remain proposals.** No IRQ, capability, syscall or shared ABI
 exists for audio. Rubric H03/A04; FR-H02/A06/A07 remain open. The host codec under `src/` is not
