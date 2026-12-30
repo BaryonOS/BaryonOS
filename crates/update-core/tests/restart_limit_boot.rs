@@ -155,6 +155,7 @@ fn load(w: &World, tpm: bool, limit: bool, unread: Option<usize>) -> (Plan, Opti
             true,
             &recovery.unwrap_or_default(),
             1,
+            true,
         );
         let halts = matches!(plan.outcome, Outcome::Halt(_));
         let held = |m: &Marker| matches!(m, Marker::RecoveryNotInstalled(_));

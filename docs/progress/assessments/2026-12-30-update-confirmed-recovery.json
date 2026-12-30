@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8f0da181c3bac27a1bbc8b2a2add773342cdc089",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/update-confirmed-recovery",
+  "task": "Raise the floor of an update only after the disk confirmed the recovery image (#2270)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Before a floor raise or a trial start the loader now asks the disk to confirm its write cache and reads the recovery slots after that. A refusal raises nothing and starts the release at the floor or a recovery image. Trials in a virtual machine cut the power before, during and after the confirmation and let the disk refuse; without the change all five fail. TEST keys and an emulated TPM only; no physical disk. A draft until the Builder has read it."
+}

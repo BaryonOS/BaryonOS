@@ -408,7 +408,12 @@ counts or exhausts. NV_Write atomicity for one command is assumed *[U4]*.
   a trial again. A trial start that is held for want of a recovery image
   abandons nothing (24 December 2026, #1617,
   [ADR-B03-RECOVERY-SLOTS-20261222](../decisions/ADR-B03-RECOVERY-SLOTS-20261222.md)
-  item 9): the earlier trial stays pending for its own image.
+  item 9): the earlier trial stays pending for its own image. The same
+  holds while the disk refuses to confirm its write cache (30 December 2026,
+  #2270): before a floor raise or a trial start the loader asks for a flush and
+  reads the recovery slots after it. A refusal prints
+  `BOOT:RECOVERY:UNCONFIRMED:<v>`, writes nothing new, keeps a confirmation and
+  its attempts, and starts the release at the floor or a recovery image.
 - I5 With a valid known-good slot, a failed candidate never prevents booting
   the known-good release (no floor raise without confirmation).
 - I6 No path boots an image that fails manifest/digest verification or is
