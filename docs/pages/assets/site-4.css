@@ -3602,3 +3602,28 @@ footer .links a,
     display: none;
   }
 }
+
+/* Plain facts on the home page and the pages that follow it. */
+.home-facts { margin-top: clamp(1.25rem, 2.5vw, 2rem); }
+.home-facts > div { display: grid; gap: .25rem 5%; padding-block: 1rem; border-top: 1px solid var(--hair); }
+.home-facts dt { font-weight: 650; }
+.home-facts dd { margin: 0; max-width: 62ch; }
+.home-state { display: grid; gap: 2rem; margin-block: clamp(1.25rem, 2.5vw, 2rem); }
+.home-state > div { padding-top: 1rem; border-top: 4px solid var(--text); }
+.home-state > .may { border-top: 4px dashed var(--may); }
+.home-state > .plan { border-top-color: var(--rim); }
+.home-state h3 { margin-bottom: .5rem; }
+.home-state + .row { margin-top: 0; }
+.home-state li { padding-block: .6rem; border-bottom: 1px solid var(--hair); }
+.home-story :is(#facts, #state, #different, #keep) h2 { font-size: clamp(2rem, 3.2vw, 3.35rem); line-height: 1.09; letter-spacing: -.04em; }
+@media (min-width: 761px) {
+  .home-facts > div { grid-template-columns: minmax(0, 28fr) minmax(0, 67fr); }
+  .home-state { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* The opening text stands beside the light rings, not over them. */
+@media (min-width: 960px) {
+  body[data-page="docs-future"] .research-story > header {
+    max-width: min(34rem, 46vw);
+    margin-inline-start: max((68ch - 1200px) / 2, (68ch - 100vw) / 2 + 24px);
+  }
+}

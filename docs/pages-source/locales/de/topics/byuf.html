@@ -1,19 +1,19 @@
-<!-- source: aafe01cd status: ai-verified -->
+<!-- source: ee9e9c6a status: ai-verified -->
 <header class="byuf-intro wrap">
-<h1 id="h1">Ist meine Datei noch intakt?</h1>
-<p class="lead">Dein Bericht lässt sich öffnen. Trotzdem könnte ein Teil der Datei beschädigt sein. Wie lässt sich das erkennen?</p>
+<h1 id="h1">Das Dateiformat .byuf</h1>
+<p class="lead">Eine .byuf-Datei hält die Teile eines Dokuments zusammen, verschlüsselt sie und prüft jeden Teil, den du öffnest. Das Format ist in Entwicklung.</p>
 </header>
 <section id="parts" class="chap" aria-labelledby="check-parts">
 <div class="wrap"><div class="say">
-<h2 id="check-parts">Wie prüfst du einen wiederhergestellten Bericht?</h2>
-<p>Vergleiche jeden Teil mit den beim Speichern erfassten Daten. So erkennst du, welcher Teil sich geändert hat. Ohne eine lesbare Kopie oder genügend Wiederherstellungsdaten kann der Inhalt trotzdem verloren gehen.</p>
+<h2 id="check-parts">Wie Schäden gefunden werden</h2>
+<p>Jeder Teil wird mit den Angaben verglichen, die beim Speichern festgehalten wurden. So ist zu sehen, welcher Teil beschädigt ist. Für die Reparatur braucht es eine lesbare Kopie oder genügend Wiederherstellungsdaten.</p>
 <p>Ein Wiederherstellungstest vergleicht den wiederhergestellten Inhalt Byte für Byte mit dem Original.</p>
-<div class="row"><a href="/docs/recovery/">Was, wenn die Wiederherstellung scheitert? [[i-fwd]]</a>
+<div class="row"><a href="/docs/recovery/">Wiederherstellung nach einer Störung [[i-fwd]]</a>
 <a href="/docs/testing/">Testnachweise [[i-fwd]]</a></div>
 </div></div></section>
 <section id="who" class="chap" aria-labelledby="h-who">
 <div class="wrap"><div class="say">
-<h2 id="h-who">Was öffnet sich, und für wen?</h2>
+<h2 id="h-who">Was andere sehen können</h2>
 <p>Der Entwurf trennt den Zugriff auf Suchbegriffe, Dateiangaben und Inhalte. So könnte die Suche deinen Bericht finden, ohne den Text zu öffnen.</p>
 <p>Jemand anderes sieht nur, was für eine Datei es ist, wie groß sie ist und wann sie geändert wurde. Das bleibt immer sichtbar.</p>
 <p>Der aktuelle Test sucht noch nicht auf diese Weise.</p>
@@ -25,7 +25,7 @@
 <section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Warum ein eigenes Dateiformat?</h2>
+<h2 id="h-why">Warum Baryon OS ein eigenes Dateiformat hat</h2>
 <p>Eine Datei für eine Sache. Ihre Teile reisen mit, ihre Schlösser auch. Das System bewahrt frühere Versionen daneben auf.</p>
 <p>Ein Dateiformat kann die Bestandteile zusammenhalten. Was du bearbeiten kannst, hängt vom Programm ab. Exportierst du das Diagramm als Bild, sieht der Empfänger das Ergebnis, kann aber die Zahlen im Bild nicht bearbeiten. Bewahre deshalb auch das ursprüngliche Projekt auf.</p>
 <p>Andere Systeme kennen ein neues Dateiformat nicht. Darum gehört der Export in ein gewöhnliches Format dazu. Eine gewöhnliche Datei ist besser für einen Text, den alle öffnen können müssen, oder ein Foto für ein anderes Programm.</p></header></div></section>
@@ -40,7 +40,7 @@
 <div class="under">
 <p class="label plan">Geplant. Ohne diese drei ist die erste Version nicht fertig</p>
 <details class="fold">
-<summary>Wie weit ist es schon?[[i-plus]]</summary>
+<summary>Was jetzt funktioniert[[i-plus]]</summary>
 <div>
 <p>Kleine Dateien bis etwa 65 KB, einschließlich der Schlösser: Text und höchstens ein PNG-Bild. Sie lassen sich erstellen, lesen, prüfen und wiederherstellen, meist auf einem Entwicklungsrechner und in der App Dateien auch in einem Testcomputer.</p>
 <p>Danach soll .byuf das Standard-Dateiformat in jeder App von Baryon OS werden. Tabellen, Folien, Zeichnungen, Ton und Video kommen erst dazu, wenn sich bei jedem der Nutzen gezeigt hat.</p></div></details></div></div></section>

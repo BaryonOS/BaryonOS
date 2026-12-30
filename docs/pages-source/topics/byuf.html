@@ -1,18 +1,18 @@
 <header class="byuf-intro wrap">
-<h1 id="h1">Is my file intact?</h1>
-<p class="lead">Your report opens, yet part of the file could still be damaged. How can you tell?</p>
+<h1 id="h1">The .byuf file format</h1>
+<p class="lead">A .byuf file keeps the parts of a document together, encrypts them and checks each part you open. The format is in development.</p>
 </header>
 <section id="parts" class="chap" aria-labelledby="check-parts">
 <div class="wrap"><div class="say">
-<h2 id="check-parts">How do you check a restored report?</h2>
-<p>Check each part against the information recorded when you saved it. Detecting damage tells you which part changed. You may still lose the content without a readable copy or enough recovery data.</p>
+<h2 id="check-parts">How damage is found</h2>
+<p>Each part is compared with the information recorded when you saved it. That shows which part was damaged. Repairing it requires a readable copy or enough recovery data.</p>
 <p>A recovery test compares the restored contents with the original byte by byte.</p>
-<div class="row"><a href="/docs/recovery/">What if recovery fails? [[i-fwd]]</a>
+<div class="row"><a href="/docs/recovery/">Recovery after a failure [[i-fwd]]</a>
 <a href="/docs/testing/">Test evidence [[i-fwd]]</a></div>
 </div></div></section>
 <section id="who" class="chap" aria-labelledby="h-who">
 <div class="wrap"><div class="say">
-<h2 id="h-who">What opens, and for whom?</h2>
+<h2 id="h-who">What others can see</h2>
 <p>The design separates access to search terms, file details and the contents. A search could find your report without opening its text.</p>
 <p>Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</p>
 <p>The current test does not search this way yet.</p>
@@ -24,7 +24,7 @@
 <section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Why a dedicated file format?</h2>
+<h2 id="h-why">Why Baryon OS has its own file format</h2>
 <p>One file for one thing. Its parts travel with it, and so do its locks. The system keeps earlier versions beside it.</p>
 <p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
 <p>Other systems do not know a new file format, so exporting to an ordinary format is part of it. An ordinary file is better for a text that everybody must be able to open, or a photo for another program.</p></header></div></section>
@@ -39,7 +39,7 @@
 <div class="under">
 <p class="label plan">Planned. Without these three, the first version is not finished</p>
 <details class="fold">
-<summary>How far along is it?[[i-plus]]</summary>
+<summary>What works now[[i-plus]]</summary>
 <div>
 <p>Small files of up to about 65 KB, with the locks included: text and at most one PNG image. They can be made, read, checked and restored, mostly on a development computer, and in Files also in a test computer.</p>
 <p>After that, .byuf should become the standard file format in every Baryon OS app. Tables, slides, drawings, sound and video are added only once each has proved useful.</p></div></details></div></div></section>
