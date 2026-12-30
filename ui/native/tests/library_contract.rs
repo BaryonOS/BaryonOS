@@ -709,6 +709,50 @@ fn new_workspace_controls_stay_visible_and_tab_focus_has_a_semantic_node() {
 }
 
 #[test]
+fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"First");
+        host.borrow_mut().seed(0, b"Second");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let mut seq = 0;
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let requests = host.borrow().requests.len();
+        key(&mut ui, &mut seq, PhysicalKey::Right);
+        assert_eq!(host.borrow().requests.len(), requests);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        host.borrow_mut().seed(0, b"Third");
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let before = mutations(&host.borrow());
+        for (arrow, slot, text) in [
+            (PhysicalKey::Right, 2, "First"),
+            (PhysicalKey::Left, 1, "Second"),
+        ] {
+            key(&mut ui, &mut seq, arrow);
+            assert_eq!(ui.view().focus, Focus::HistoryVersion(slot));
+            assert_eq!(ui.view().proposed, Some(text));
+            let requests = host.borrow().requests.len();
+            key(&mut ui, &mut seq, arrow);
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().contents, Some("Third"));
+        assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+#[test]
 fn history_page_keys_expose_all_wrapped_preview_rows_without_editing() {
     run(|| {
         let host = Host::new();

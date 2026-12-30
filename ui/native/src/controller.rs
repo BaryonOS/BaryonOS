@@ -3999,6 +3999,23 @@ impl<'a, T: Transport> Controller<'a, T> {
         if event.key == PhysicalKey::Escape && press && is_workspace(self.screen) {
             return self.cancel_workspace();
         }
+        if press && self.screen == Screen::History && !(shift || control || alt || logo) {
+            // The two visible slots run from the newest retained version to the older one.
+            let count = self
+                .workspace
+                .metadata
+                .as_ref()
+                .map_or(0, |s| s.history_count);
+            match (self.focus, event.key) {
+                (Focus::HistoryVersion(1), PhysicalKey::Right) if count >= 2 => {
+                    return self.activate_focus_semantically(Focus::HistoryVersion(2));
+                }
+                (Focus::HistoryVersion(2), PhysicalKey::Left) => {
+                    return self.activate_focus_semantically(Focus::HistoryVersion(1));
+                }
+                _ => {}
+            }
+        }
         if matches!(self.screen, Screen::History | Screen::Conflict)
             && matches!(event.key, PhysicalKey::PageUp | PhysicalKey::PageDown)
         {
