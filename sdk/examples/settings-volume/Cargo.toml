@@ -17,7 +17,8 @@ path = "src/lib.rs"
 nieuw-os-settings-core = { path = "../../settings-core" }
 system-journal = { path = "../../../crates/system-journal" }
 volume-core = { path = "../../../services/volume" }
-nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }
+# The native Settings service also serves the private PPR protocol.
+nieuw-os-sdk-runtime = { path = "../../runtime", optional = true, features = ["personal-preferences"] }
 
 [[bin]]
 name = "settings-app"

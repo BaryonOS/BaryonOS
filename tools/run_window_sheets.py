@@ -387,7 +387,7 @@ def main() -> int:
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
-        files.failure_evidence(report, running)
+        files.failure_evidence(report, running, root)
         report["run_directory"] = str(root.relative_to(BUILD))
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
