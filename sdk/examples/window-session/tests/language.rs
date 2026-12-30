@@ -21,6 +21,7 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 const D: (u32, u32, u32) = (1280, 720, 1);
 const PID: u64 = 77;
 
+#[track_caller]
 fn click(shell: &mut Shell, label: &str) {
     // With larger letters the name of the page opens the list of pages.
     let closed =
@@ -30,16 +31,17 @@ fn click(shell: &mut Shell, label: &str) {
         assert_ne!(page, label);
         click(shell, &page);
     }
-    let b = shell
+    let control = shell
         .controls(D.0, D.1, D.2)
         .into_iter()
         .flatten()
-        .find(|c| c.label == label)
-        .unwrap_or_else(|| {
-            // Not the other labels: one of them is the name of the account.
-            panic!("missing {label} on page {}", shell.page() as u64)
-        })
-        .bounds;
+        .find(|c| c.label == label);
+    let Some(control) = control else {
+        // The place of the call tells which label. The text stays out: a label can be the
+        // name of the account.
+        panic!("no such control on page {}", shell.page() as u64)
+    };
+    let b = control.bounds;
     let p = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
     shell.mouse(p, true, true, D.0, D.1, D.2);
     let effect = shell.mouse(p, false, false, D.0, D.1, D.2);
