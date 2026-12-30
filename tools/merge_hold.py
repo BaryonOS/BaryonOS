@@ -489,7 +489,7 @@ REPLACEMENT_QUERY = """query($owner: String!, $name: String!, $number: Int!, $re
 
 
 def check_replacement(token, repo, sha, number, queue_branch):
-    """While checks or gates of this commit run, end a group that cannot merge: it was replaced, or its own pull request
+    """During core checks, end a group that cannot merge: it was replaced, or its own pull request
     has an open review conversation. The decision after the wait applies the same conversation rule,
     so ending here only frees the runners and the groups behind sooner. It never authorizes a merge.
     """
@@ -507,12 +507,21 @@ def check_replacement(token, repo, sha, number, queue_branch):
             raise LeftQueue(f"merge group commit {sha} is no longer in the merge queue (rebuilt)",
                             replacement=replacement)
     # Only while this commit is the queue entry: a replaced group says nothing about its successor.
-    # An unreadable listing is left to the decision after the wait, which fails closed on it.
-    if pull and pull["number"] == number and commit_oid(pull["mergeQueueEntry"] or {}) == sha:
-        threads = (pull.get("reviewThreads") or {}).get("nodes") or []
-        if waiting := sum(thread["isResolved"] is False for thread in threads):
-            raise OpenConversations(f"#{number}: {waiting} review conversation(s) not resolved. Answer and "
-                                    "resolve them, then queue this pull request again.")
+    if pull and commit_oid(pull["mergeQueueEntry"] or {}) == sha:
+        check_conversations(pull, number)
+
+
+def check_conversations(pull, number):
+    """Raise while the group's own pull request has an open review conversation.
+
+    An unreadable listing is left to the decision after the wait, which fails closed on it.
+    """
+    if not pull or pull["number"] != number:
+        return
+    threads = (pull.get("reviewThreads") or {}).get("nodes") or []
+    if waiting := sum(thread["isResolved"] is False for thread in threads):
+        raise OpenConversations(f"#{number}: {waiting} review conversation(s) not resolved. Answer and "
+                                "resolve them, then queue this pull request again.")
 
 
 def still_running(token, repo, sha, number, plan, queue_branch, judged):
@@ -522,8 +531,8 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     pull request already has a replacement. It cannot authorize a merge.
     Once host-quality and qemu-smoke have completed, every poll reads the queue
     first, so a group that has left it raises LeftQueue also while its gate runs
-    are open. The compact query runs while core checks or gates are open and also
-    shows an open review conversation of this pull request (OpenConversations). Under an enforcing plan every gated workflow run of this group's own
+    are open. Both queries also show an open review conversation of this
+    group's own pull request (OpenConversations). Under an enforcing plan every gated workflow run of this group's own
     commit must then be closed and every expected gate must have a run (the
     merge_group binding of run_matches) before the walk, and a gate that has
     already failed raises GateFailed (end_on_failed_gate); under `shadow` the gates
@@ -534,7 +543,7 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     `merge-hold` that ended otherwise (failed early, cancelled, runner lost)
     proves nothing about the entries ahead of it, so the walk continues. Each
     poll makes one REST request per check-run page of this commit and of each entry
-    walked, at most two GraphQL queries and, under an enforcing plan, one run listing of this
+    walked, one GraphQL query and, under an enforcing plan, one run listing of this
     commit; usually that is one page each. A full gate report is added only for a
     failure not judged before (end_on_failed_gate). "The rate limit for
     GITHUB_TOKEN is 1,000 requests per hour per repository"
@@ -552,13 +561,13 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
                 end_on_failed_gate(token, repo, sha, plan, queue_branch, blocking, {}, judged)
         check_replacement(token, repo, sha, number, queue_branch)
         return pending
-    nodes, _ = queue_nodes(token, repo, number)
+    nodes, reviewed = queue_nodes(token, repo, number, review=True)
     _, position = own_position(nodes, sha, number)
+    check_conversations(reviewed, number)
     if plan.get("policy_mode") != "shadow":
         newest = newest_gate_runs(token, repo, None, sha, plan, queue_branch)
         end_on_failed_gate(token, repo, sha, plan, queue_branch, done, newest, judged)
         if waiting := open_gates(newest, plan):
-            check_replacement(token, repo, sha, number, queue_branch)
             return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
     ahead = [node for node in nodes if node["position"] < position]
     for node in sorted(ahead, key=lambda node: node["position"], reverse=True):
