@@ -1371,7 +1371,7 @@ fn search_names_the_setting_itself_and_enter_shows_it_unchanged() {
             ),
             (
                 &[A, N, I, M, A, T, I, O, N],
-                &[UI.reduce(), UI.motion_stop()],
+                &[UI.reduce_on(), UI.motion_stop()],
             ),
         ] {
             for (row, label) in labels.iter().enumerate() {
