@@ -135,7 +135,10 @@ send takes the complete way as before.
 nine pairs of a process and a handle, with and without the right, at every length of the queue, and compares the
 result and the state, also while free places are kept for other senders. In the build `native-ipc-wait` the kernel also takes the complete way
 after each proven `Again`, for a send and for a receive, and compares the result, the state
-and the memory of the caller. Every other refusal still takes the complete way in the product.
+and the memory of the caller. In the product every refusal except this one and the proven
+empty receive still takes the complete way. For a refused send the product loses the same two
+checks as a wait: it no longer sees a write to the state from elsewhere during the request,
+and it does not check that interrupts are off.
 
 ## Limits and rollback
 
