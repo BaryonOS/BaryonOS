@@ -1,5 +1,24 @@
 # Current project status
 
+## Preferences and accepted UI catalog integration — 30 December 2026
+
+The actual preferences queue conflict is resolved by a normal join of accepted
+main `9bbca807c64f`. Four Settings and shell conflicts retain account-bound pin
+persistence and authenticated labels while adopting the accepted text accessors.
+Eight preference/account functions remain source-equivalent; desktop geometry,
+SEM1 and the screen matrix preserve accepted main. No permission, format, timeout,
+flash threshold or image quota changes.
+
+Candidate `c612b6b4b7e6` passes 895 compositor and 107 graphics tests (two existing
+ignores in each group), both Clippy checks, formatting and a signed product build.
+Fifteen manifest-listed or staged input artifacts are rehashed; actual ELF usage
+is 1932/2016 compositor pages and 196132/196608 executable Files load bytes.
+Earlier installed preferences, lock/reissue and leaf-loss tests retain separate
+source bindings. The original flash runner passes all 24 scenes on display merge
+`d9351e632379`; two light transitions reach the existing maximum of three, so no
+additional margin is claimed. Current hosted integration remains pending.
+See the [assessment](progress/assessments/2026-12-30-ppr-catalog-integration.json).
+
 ## Personal preferences with accepted display and bounded atlas — 30 December 2026
 
 Display PR #2182 is verified on main at `d9351e632379`. Its complete expected
