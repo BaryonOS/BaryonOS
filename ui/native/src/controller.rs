@@ -2016,18 +2016,25 @@ impl<'a, T: Transport> Controller<'a, T> {
             .is_some_and(|stat| stat.history_count == 0)
         {
             // Nothing older exists, which is no damage: show the current text if it can be read.
-            let current = Focus::HistoryVersion(crate::workspace::CURRENT);
-            if self.view().history_slots().is_empty() {
-                self.workspace.selected_history = 0;
-                self.forget_comparison();
-                self.focus = Focus::FormCancel;
-            } else {
-                self.activate_focus_semantically(current)?;
+            if !self.view().history_slots().is_empty() {
+                return self.show_current(Status::NoVersions);
             }
+            self.workspace.selected_history = 0;
+            self.forget_comparison();
+            self.focus = Focus::FormCancel;
             self.status = Status::NoVersions;
             return self.invalidate();
         }
         self.select_history(1)
+    }
+    fn show_current(&mut self, status: Status) -> Result<(), Error> {
+        self.end_press();
+        self.workspace.selected_history = crate::workspace::CURRENT;
+        self.forget_comparison();
+        self.focus = Focus::HistoryVersion(crate::workspace::CURRENT);
+        self.status = status;
+        self.compare(0);
+        self.invalidate()
     }
     pub fn select_history(&mut self, selector: usize) -> Result<(), Error> {
         self.show_version(selector, true)
@@ -3292,13 +3299,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 {
                     return Err(Error::InvalidInput);
                 }
-                self.end_press();
-                self.workspace.selected_history = crate::workspace::CURRENT;
-                self.forget_comparison();
-                self.focus = focus;
-                self.status = Status::Opened;
-                self.compare(0);
-                self.invalidate()
+                self.show_current(Status::Opened)
             }
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),
