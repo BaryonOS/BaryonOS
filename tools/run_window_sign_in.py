@@ -43,7 +43,7 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
-TRIAL_START, NO_TPM, TPM_SILENT, TPM_LOCKOUT, DISK = 1, 2, 3, 5, 7  # `Cause` there
+TRIAL_START, NO_TPM, TPM_SILENT, TPM_LOCKOUT, DISK, NO_RANDOM = 1, 2, 3, 5, 7, 8  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED = range(1, 9)  # orders to the kernel; with 256 * operation: while AUTH handles that request
@@ -749,6 +749,12 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
+    if processor := getattr(person, "processor", None):
+        # The sources of a computer: no random device, and the instructions of the processor.
+        for option in ("rng-random,id=rng0", "virtio-rng-pci,"):
+            at = next(at for at, value in enumerate(command) if value.startswith(option))
+            del command[at - 1:at + 1]
+        command[command.index("-cpu") + 1] += f",{processor}"
 
     def check(_case, serial, evidence):
         return bool(evidence) and evidence["done"], "the steps did not finish"
@@ -779,6 +785,9 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     for side in (b"FROM_AUTH", b"OF_OTHERS"):
         if not re.search(rb"SIGN_IN:MARKS_%s:0*[1-9]\d*\r?\n" % side, result["serial"]):
             raise ValueError(f"no message left a mark on the kernel stack: {side.decode()}")
+    of_computer = kernel.splitlines().count(b"ENTROPY:SOURCES:PROCESSOR,TPM")
+    if of_computer != (1 if processor else 0):
+        raise ValueError("the kernel took other random sources than this machine has")
     report["stack"] = max(int(used) for used in re.findall(rb"SIGN_IN:STACK:(\d+)", result["serial"]))
     if report["stack"] > STACK:
         raise ValueError(f"AUTH used {report['stack']} bytes of its stack")
@@ -791,11 +800,37 @@ class Physical:
     tpm = True
 
 
+class ComputerFirst(First):
+    """No random device: the processor and the TPM together make every seed. The firmware uses RDRAND."""
+    processor = "+rdrand,+rdseed,enforce"
+
+
+class ComputerSecond(Second):
+    processor = ComputerFirst.processor
+
+
+class NoProcessorSource(Look):
+    """The TPM alone is not enough: no recovery key and no account."""
+    processor = "+rdrand,-rdseed,enforce"
+
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:REQUEST:%020d" % ENROL in self.serial and self.waited(5)
+        self.note(f"first use without the source of the processor: page {self.page}")
+        if self.key() is not None:
+            raise RuntimeError("a recovery key was made from the TPM alone")
+        self.told(ENROL, UNAVAILABLE, NO_RANDOM)
+        self.gone(SECRET)
+
+
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
     "extend": (MoreTime, Second),
     "physical": (Physical,),
+    "computer": (ComputerFirst, ComputerSecond),
+    "computer-tpm-only": (NoProcessorSource,),
     "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),

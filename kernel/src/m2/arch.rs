@@ -916,8 +916,39 @@ const M3_RESCHED_OFFSET: usize = super::smp::M3_RESCHED_OFFSET;
 const M3_RESCHED_OFFSET: usize = 0;
 
 /// CPUID.1:ECX[31], set by hypervisors for their guests.
-#[cfg(any(feature = "native-hw-inventory", feature = "native-sign-in"))]
+#[cfg(any(
+    feature = "native-hw-inventory",
+    feature = "native-sign-in",
+    feature = "native-keyring"
+))]
 pub(super) fn hypervisor_bit() -> bool {
     let leaf = core::arch::x86_64::__cpuid(1);
     leaf.ecx & (1 << 31) != 0
+}
+
+/// CPUID.(EAX=7,ECX=0):EBX[18].
+#[cfg(feature = "native-keyring")]
+pub(super) fn has_rdseed() -> bool {
+    use core::arch::x86_64::{__cpuid, __cpuid_count};
+    __cpuid(0).eax >= 7 && __cpuid_count(7, 0).ebx & (1 << 18) != 0
+}
+
+/// One word of the processor's entropy source, or none yet. Only the 64-bit form.
+///
+/// # Safety
+/// [`has_rdseed`] must have been true.
+#[cfg(feature = "native-keyring")]
+pub(super) unsafe fn rdseed() -> Option<u64> {
+    let (word, valid): (u64, u8);
+    // SAFETY: The caller checked that the processor has the instruction. It changes only
+    // the output register and the flags.
+    unsafe {
+        core::arch::asm!("rdseed {}", "setc {}", out(reg) word, out(reg_byte) valid,
+            options(nomem, nostack));
+    }
+    if valid == 0 {
+        core::hint::spin_loop();
+        return None;
+    }
+    Some(word)
 }

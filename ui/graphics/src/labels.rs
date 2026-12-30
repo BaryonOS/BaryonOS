@@ -970,6 +970,7 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    no_random: "This computer gives no safe random numbers, so no key can be made.", "This computer gives no safe random numbers, so no key can be made.";
 }
 
 /// The words of the current language. Read them again for every frame.

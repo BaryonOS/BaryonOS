@@ -20,17 +20,17 @@ mod support;
 use keyring_core::{
     persistent::{KeyStateStore, StoreError, PERSISTENT_BLOB},
     wire::{self, Header, HeldSecret},
-    EntropySource, Service, State, Status,
+    EntropySource, Service, State, Status, SECOND_ENTROPY,
 };
 use nieuw_os_sdk_runtime::{
-    native, supports_ipc_wait, EntropySource as EntropyHandle, Error, Handle, Outgoing,
+    native, supports_ipc_wait, EntropyOrigin, EntropySource as EntropyHandle, EntropySources, Error, Handle, Outgoing,
     ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
 
 const POLL_LIMIT: usize = 200_000;
 /// Longer than one request of another holder may take, in 100 Hz ticks. Images
 /// without a clock count polls.
-const BUSY_TICKS: u64 = 256;
+const BUSY_TICKS: u64 = 400;
 
 // Evidence words read by the kernel (see kernel keyring.rs SERVICE_WORDS).
 const EV_STATE: u64 = 192;
@@ -289,8 +289,8 @@ fn tick() {
 struct Broker {
     source: EntropyHandle,
 }
-impl EntropySource for Broker {
-    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+impl Broker {
+    fn request(&mut self, origin: EntropyOrigin, out: &mut [u8]) -> Result<(), Status> {
         // The broker serializes requests across holders: EAGAIN means another
         // instance's request is in flight, not a failing source.
         let mut ticket = None;
@@ -302,7 +302,7 @@ impl EntropySource for Broker {
         {
             polls += 1;
             tick();
-            match native::entropy_request(self.source, out.len()) {
+            match native::entropy_request_from(self.source, origin, out.len()) {
                 Ok(value) => {
                     ticket = Some(value);
                     break;
@@ -316,6 +316,22 @@ impl EntropySource for Broker {
         let ticket = ticket.ok_or(Status::Entropy)?;
         // The kernel ends the request within its own time budget.
         native::entropy_wait(self.source, ticket, out, usize::MAX).map_err(|_| Status::Entropy)
+    }
+    fn sources(&self) -> Result<EntropySources, Status> {
+        native::entropy_sources(self.source).map_err(|_| Status::Entropy)
+    }
+}
+impl EntropySource for Broker {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+        self.request(self.sources()?.first(), out)
+    }
+    fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        match self.sources()? {
+            EntropySources::Platform => Ok(false),
+            EntropySources::ProcessorAndTpm => {
+                self.request(EntropyOrigin::Tpm, out).map(|()| true)
+            }
+        }
     }
 }
 

@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 use crate::{
     block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, READ_RUN_MAX, SECTOR_SIZE},
     decode_return,
-    entropy::{EntropySource, ENTROPY_MAX},
+    entropy::{EntropyOrigin, EntropySource, EntropySources, ENTROPY_MAX, ENTROPY_TPM_MAX},
     network::{NetworkSource, NET_FRAME_MAX},
     process::{spawn_cap_words, ChildProcess, LaunchImage, ProcessStatus},
     validate_abi, zero_return, Capability, Error, Handle, Outgoing, ReceiveEndpoint, Received,
@@ -508,15 +508,45 @@ pub fn retire_service_group_presentation(
     ))
 }
 
+/// Which sources a seed must have. It does not say that they work: a request does.
+pub fn entropy_sources(source: EntropySource) -> Result<EntropySources, Error> {
+    EntropySources::from_raw(call(0x62, [source.handle().raw(), 0, 0, 0, 0, 0])?)
+        .ok_or(Error::InvalidReturn)
+}
+
+/// [`entropy_request`] for one named source, for a holder that tests and combines the
+/// sources itself.
+pub fn entropy_request_from(
+    source: EntropySource,
+    origin: EntropyOrigin,
+    length: usize,
+) -> Result<u64, Error> {
+    let most = match origin {
+        EntropyOrigin::Tpm => ENTROPY_TPM_MAX,
+        _ => ENTROPY_MAX,
+    };
+    if length == 0 || length > most {
+        return Err(Error::MessageSize);
+    }
+    call(
+        0x60,
+        [source.handle().raw(), length as u64, origin as u64, 0, 0, 0],
+    )
+}
+
+/// Bytes for a number that only has to differ, such as the name of a disk. On a computer
+/// they come from the processor alone, so they never go into a key, a nonce or a token, nor
+/// into a number that protects something, such as the port of a network request.
+pub fn identifier_request(source: EntropySource, length: usize) -> Result<u64, Error> {
+    entropy_request_from(source, entropy_sources(source)?.first(), length)
+}
+
 /// B01 (ABI 1.4): ask the kernel entropy broker for `length` (1..=256) raw
-/// device bytes. Returns the broker ticket; the bytes arrive through
+/// bytes of the random device of a virtual machine; a computer has none and refuses. Returns the broker ticket; the bytes arrive through
 /// `entropy_wait`. The kernel serializes requests: a second outstanding
 /// request fails with EAGAIN.
 pub fn entropy_request(source: EntropySource, length: usize) -> Result<u64, Error> {
-    if length == 0 || length > ENTROPY_MAX {
-        return Err(Error::MessageSize);
-    }
-    call(0x60, [source.handle().raw(), length as u64, 0, 0, 0, 0])
+    entropy_request_from(source, EntropyOrigin::Platform, length)
 }
 
 /// B01: poll one entropy ticket until the device answered, yielding on
@@ -552,6 +582,44 @@ pub fn entropy_wait(
         }
     }
     Err(Error::Kernel(-13))
+}
+
+/// One whole request to one source. The broker serves one request at a time, so another
+/// holder may keep it busy: that is waited for, `busy_ticks` at most. The kernel bounds
+/// the request itself.
+pub fn entropy_read(
+    source: EntropySource,
+    origin: EntropyOrigin,
+    out: &mut [u8],
+    busy_ticks: u64,
+) -> Result<(), Error> {
+    let until = monotonic_ticks()?.saturating_add(busy_ticks);
+    let ticket = loop {
+        match entropy_request_from(source, origin, out.len()) {
+            Err(error) if error.is_again() && monotonic_ticks()? < until => yield_now()?,
+            ticket => break ticket?,
+        }
+    };
+    entropy_wait(source, ticket, out, usize::MAX)
+}
+
+/// The share of the first source in a seed.
+pub fn seed_first(source: EntropySource, out: &mut [u8], busy_ticks: u64) -> Result<(), Error> {
+    entropy_read(source, entropy_sources(source)?.first(), out, busy_ticks)
+}
+
+/// The share of the TPM in a seed. `false`: a seed in this machine needs none.
+pub fn seed_second(
+    source: EntropySource,
+    out: &mut [u8; ENTROPY_TPM_MAX],
+    busy_ticks: u64,
+) -> Result<bool, Error> {
+    match entropy_sources(source)? {
+        EntropySources::Platform => Ok(false),
+        EntropySources::ProcessorAndTpm => {
+            entropy_read(source, EntropyOrigin::Tpm, out, busy_ticks).map(|()| true)
+        }
+    }
 }
 
 /// Publish one raw Ethernet frame. Success is a ticket, not device completion

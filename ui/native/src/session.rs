@@ -141,6 +141,8 @@ pub enum AuthFailure {
     RecordsDamaged,
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
+    /// The computer gives no safe random numbers, so no key can be made.
+    RandomUnavailable,
     ServiceFailure,
 }
 

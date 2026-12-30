@@ -41,6 +41,8 @@ def main() -> int:
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              *path_remaps(env)]
+    # The service seeds its own generator; no SIMD in this kernel's processes.
+    for name in ("chacha20", "poly1305", "sha2"): flags += ["--cfg", f'{name}_backend="soft"']
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-network-service-rust1911"))
     target = Path(env["CARGO_TARGET_DIR"])

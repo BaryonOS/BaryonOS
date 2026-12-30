@@ -119,12 +119,11 @@ pub trait Session {
     fn lock(&mut self, epoch: u64) -> bool;
 }
 
-pub trait Machine {
+/// The entropy source is that of the kernel. Without all the sources that it requires no
+/// account can be made and, without a random ticket, nobody signs in.
+pub trait Machine: keyring_core::EntropySource {
     /// Waits for a message, for at most one tick, and reads the clock and the epoch.
     fn wait(&mut self) -> Turn;
-    /// `false`: there is no random device. Then no account can be made and, without a
-    /// random ticket, nobody signs in.
-    fn entropy(&mut self, out: &mut [u8; 32]) -> bool;
     /// Of the running boot, so that first use can refuse before it shows a recovery key.
     /// The TPM decides: an enrolment reads PCR 13 itself.
     fn branch(&mut self) -> Option<Branch>;
@@ -433,7 +432,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             }) => {
                 self.desk.unsealed = false;
                 let missing = if !(self.drbg.is_some() || self.seed()) {
-                    Some(None)
+                    Some(Some(Cause::NoRandom))
                 } else if self
                     .load_by(self.desk.now() + CHECK_SECS * self.desk.hz, true)
                     .is_err()
@@ -488,7 +487,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                                     .then_some(self.drbg.as_mut())
                                     .flatten()
                                     .map(RecoveryKey::generate)
-                                    .ok_or(None)
+                                    .ok_or(Some(Cause::NoRandom))
                             })
                     }
                 };
@@ -510,15 +509,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Mixes new entropy in. `false`: there is none.
     fn seed(&mut self) -> bool {
-        let mut raw = Zeroizing::new([0; 32]);
-        if !self.desk.machine.entropy(&mut raw) {
-            return false;
-        }
-        match &mut self.drbg {
-            Some(drbg) => drbg.reseed(&raw[..]),
-            empty => *empty = Some(Drbg::from_entropy(&raw[..])),
-        }
-        true
+        keyring_core::seed(&mut self.desk.machine, &mut self.drbg).is_ok()
     }
 
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
@@ -638,7 +629,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             return Err(Some(if damaged { Cause::Records } else { Cause::Disk }));
         }
         if !self.seed() {
-            return Err(None);
+            return Err(Some(Cause::NoRandom));
         }
         let drbg = self.drbg.as_mut().ok_or(None)?;
         let mut random = || {

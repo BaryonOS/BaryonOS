@@ -250,6 +250,24 @@ impl Session for Init {
     }
 }
 struct Clock(Shared);
+impl keyring_core::EntropySource for Clock {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), keyring_core::Status> {
+        let mut world = self.0.borrow_mut();
+        let seed = world
+            .entropy
+            .as_mut()
+            .ok_or(keyring_core::Status::Entropy)?;
+        *seed += 1;
+        let mut word = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for byte in out {
+            word ^= word << 13;
+            word ^= word >> 7;
+            word ^= word << 17;
+            *byte = (word >> 24) as u8;
+        }
+        Ok(())
+    }
+}
 impl Machine for Clock {
     fn wait(&mut self) -> Turn {
         let mut world = self.0.borrow_mut();
@@ -262,15 +280,6 @@ impl Machine for Clock {
             epoch: world.epoch,
             screen: world.screen,
         }
-    }
-    fn entropy(&mut self, out: &mut [u8; 32]) -> bool {
-        let mut world = self.0.borrow_mut();
-        let Some(seed) = &mut world.entropy else {
-            return false;
-        };
-        *seed += 1;
-        out[..8].copy_from_slice(&seed.to_le_bytes());
-        true
     }
     fn branch(&mut self) -> Option<Branch> {
         self.0.borrow().branch
@@ -1854,7 +1863,12 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     let mut computer = new(Model::default());
     computer.list().unwrap();
     computer.world.borrow_mut().entropy = None;
-    assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+    let answer = computer.enrol();
+    let no_random = vec![Cause::NoRandom as u8];
+    assert_eq!(
+        (answer.status, &answer.extra),
+        (wire::UNAVAILABLE, &no_random)
+    );
     computer.world.borrow_mut().entropy = Some(9);
     computer.world.borrow_mut().branch = None;
     let answer = computer.enrol();
@@ -1863,7 +1877,11 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.world.borrow_mut().branch = Some(Branch::Closed);
     let key = computer.enrol().extra;
     computer.world.borrow_mut().entropy = None;
-    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    let answer = computer.confirm(&key);
+    assert_eq!(
+        (answer.status, &answer.extra),
+        (wire::UNAVAILABLE, &no_random)
+    );
     // The read before the key, of the first and the third.
     assert_eq!(computer.world.borrow().steps, 2);
     computer.world.borrow_mut().entropy = Some(20);
@@ -1875,6 +1893,7 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.list().unwrap();
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    assert_eq!(answer.extra, no_random);
     computer.world.borrow_mut().entropy = Some(40);
     computer.world.borrow_mut().now += HZ;
     computer.sign_in(account, Method::Password, PASSWORD);

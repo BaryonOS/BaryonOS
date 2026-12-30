@@ -6,6 +6,7 @@
 #[path = "../../system/src/support.rs"]
 mod support;
 use core::ptr;
+use keyring_core::{Drbg, Status, SECOND_ENTROPY};
 use nieuw_os_net_stack::{Config, LinkConfig, SocketStorage};
 use nieuw_os_network_service::{
     wire, Buffers, Configuration, Destination, DhcpConfiguration, DnsCache, DnsDriveError, Fault,
@@ -65,18 +66,33 @@ struct Pending {
     length: usize,
 }
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
-/// this service already holds; a failed read is an error, never a constant
-/// fallback. Wait up to BUSY_TICKS. One draw then waits for at most the
-/// keyring's 64-tick device timeout. After that timeout
-/// the keyring broker stays offline for every grant for the rest of the boot.
+/// this service already holds, in the product through its own generator; a failed read is
+/// an error, never a constant fallback.
 struct Entropy {
-    source: EntropySource,
+    numbers: Numbers,
     draws: u64,
 }
+enum Numbers {
+    /// TEST profiles in a virtual machine: each number straight from its random device.
+    Device(EntropySource),
+    /// The product: a generator with one seed from every source that the kernel requires.
+    /// The ports, DNS IDs and TCP starts protect a connection, so the processor alone is
+    /// not enough for them on a computer.
+    Seeded(Drbg),
+}
+struct Seed(EntropySource);
+impl keyring_core::EntropySource for Seed {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+        native::seed_first(self.0, out, BUSY_TICKS).map_err(|_| Status::Entropy)
+    }
+    fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        native::seed_second(self.0, out, BUSY_TICKS).map_err(|_| Status::Entropy)
+    }
+}
 /// The broker serves one request at a time. Another holder keeps it busy
-/// (EAGAIN) for at most its 64-tick device deadline plus the 64-tick completed
+/// (EAGAIN) for at most its 128-tick TPM deadline plus the 64-tick completed
 /// lease. Allow two cycles.
-const BUSY_TICKS: u64 = 256;
+const BUSY_TICKS: u64 = 400;
 fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
     let deadline = native::monotonic_ticks()
         .map_err(|_| ())?
@@ -95,9 +111,14 @@ fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
 impl RandomSource for Entropy {
     type Error = ();
     fn random_u32(&mut self) -> Result<u32, ()> {
-        let ticket = entropy_request(self.source, 4)?;
         let mut bytes = [0; 4];
-        native::entropy_wait(self.source, ticket, &mut bytes, usize::MAX).map_err(|_| ())?;
+        match &mut self.numbers {
+            Numbers::Device(source) => {
+                let ticket = entropy_request(*source, 4)?;
+                native::entropy_wait(*source, ticket, &mut bytes, usize::MAX).map_err(|_| ())?;
+            }
+            Numbers::Seeded(drbg) => drbg.fill(&mut bytes),
+        }
         self.draws += 1;
         Ok(u32::from_le_bytes(bytes))
     }
@@ -384,10 +405,11 @@ fn resident() -> ! {
     {
         fail(4)
     }
-    let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
+    let mut drbg = None;
+    let _ = keyring_core::seed(&mut Seed(entropy), &mut drbg);
+    let mut drbg = drbg.unwrap_or_else(|| fail(6));
     let mut seed = [0; 8];
-    // The kernel ends the request within its own time budget.
-    native::entropy_wait(entropy, ticket, &mut seed, usize::MAX).unwrap_or_else(|_| fail(7));
+    drbg.fill(&mut seed);
     let random_seed = u64::from_le_bytes(seed);
     seed.fill(0);
     let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
@@ -428,7 +450,7 @@ fn resident() -> ! {
         pending: None,
         rx: [0; 1514],
         dhcp: Some(Entropy {
-            source: entropy,
+            numbers: Numbers::Seeded(drbg),
             draws: 0,
         }),
         watch: true,
@@ -701,7 +723,7 @@ fn clients() -> ! {
         pending: None,
         rx: [0; 1514],
         dhcp: dhcp.then_some(Entropy {
-            source: entropy,
+            numbers: Numbers::Device(entropy),
             draws: 0,
         }),
         watch,

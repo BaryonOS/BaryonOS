@@ -150,9 +150,13 @@ impl EntropySource for Source {
         Ok(())
     }
 }
-fn expected_random(source: &mut Source, domain: u8, epoch: u64) -> [u8; 128] {
-    let mut raw = [0; 256];
-    source.read(&mut raw).unwrap();
+/// `kept` is the state of the service's own generator: it goes into every new seed, so what
+/// the start mixed in stays there.
+fn expected_random(source: &mut Source, kept: &mut [u8; 32], domain: u8, epoch: u64) -> [u8; 128] {
+    let mut raw = [0; 256 + 32];
+    let (fresh, earlier) = raw.split_at_mut(256);
+    source.read(fresh).unwrap();
+    old_drbg_fill(kept, earlier);
     let mut info = b"baryon-os random domain v1".to_vec();
     info.push(domain);
     info.extend_from_slice(&epoch.to_le_bytes());
@@ -166,10 +170,14 @@ fn expected_random(source: &mut Source, domain: u8, epoch: u64) -> [u8; 128] {
 fn actual_random_seed_reseed_and_principal_labels_match_legacy_hkdf_bytes() {
     let mut source = Source(0x31415926);
     let mut service = Service::new();
+    let mut raw = [0; 1024];
+    source.clone().read(&mut raw).unwrap();
+    let mut kept = old_kdf(b"baryon-os keyring seed v1", &raw, b"drbg");
+    old_drbg_fill(&mut kept, &mut [0; 32]); // the master key
     service.start(&mut source).unwrap();
     let mut oracle = source.clone();
     let mut out = [0; random::MAX_BYTES];
-    let first = expected_random(&mut oracle, 0, 1);
+    let first = expected_random(&mut oracle, &mut kept, 0, 1);
     service
         .random_at(0, 1, 128, 0, &mut source, &mut out)
         .unwrap();
@@ -179,12 +187,12 @@ fn actual_random_seed_reseed_and_principal_labels_match_legacy_hkdf_bytes() {
             .random_at(0, id, 1, 0, &mut source, &mut out)
             .unwrap();
     }
-    let second = expected_random(&mut oracle, 0, 2);
+    let second = expected_random(&mut oracle, &mut kept, 0, 2);
     service
         .random_at(0, 65, 128, 100, &mut source, &mut out)
         .unwrap();
     assert_eq!(&out[..128], &second);
-    let other = expected_random(&mut oracle, 1, 1);
+    let other = expected_random(&mut oracle, &mut kept, 1, 1);
     service
         .random_at(1, 1, 128, 100, &mut source, &mut out)
         .unwrap();

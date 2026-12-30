@@ -38,10 +38,12 @@ pub mod o2;
 pub mod persistent;
 pub mod random;
 pub mod records;
+mod seed;
 pub mod volume;
 pub mod wire;
 
 pub use health::{Health, HealthFailure};
+pub use seed::seed;
 
 pub const KEY_BYTES: usize = 32;
 pub const NONCE_BYTES: usize = 24;
@@ -58,6 +60,8 @@ pub const OPEN_DOMAINS: usize = 3;
 pub const KEYS_PER_DOMAIN: usize = 16;
 /// Startup entropy: four broker requests of 256 bytes.
 pub const STARTUP_ENTROPY: usize = 1024;
+/// The share of the second source in every seed of a computer.
+pub const SECOND_ENTROPY: usize = 64;
 /// Bytes requested per reseed and the operation budget between reseeds.
 pub const RESEED_ENTROPY: usize = 256;
 pub const RESEED_INTERVAL: u32 = 64;
@@ -119,6 +123,13 @@ pub enum State {
 /// `Err` when the device is absent, timed out or answered short.
 pub trait EntropySource {
     fn read(&mut self, out: &mut [u8]) -> Result<(), Status>;
+    /// The share of a second, independent source. `Ok(false)`: the kernel says that a seed
+    /// here needs none, as in a virtual machine with its random device. An adapter that
+    /// leaves this out gets no bytes at all on a computer: the kernel then refuses `read`
+    /// for the first source.
+    fn second(&mut self, _out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        Ok(false)
+    }
 }
 
 /// Fast-key-erasure generator on the ChaCha20 keystream (Bernstein, 2017):
@@ -294,8 +305,9 @@ impl Service {
         if self.state != State::Starting {
             return Err(Status::Invalid);
         }
-        let mut raw = [0u8; STARTUP_ENTROPY];
-        for chunk in raw.chunks_mut(RESEED_ENTROPY) {
+        let mut raw = [0u8; STARTUP_ENTROPY + SECOND_ENTROPY];
+        let (first, last) = raw.split_at_mut(STARTUP_ENTROPY);
+        for chunk in first.chunks_mut(RESEED_ENTROPY) {
             if source.read(chunk).is_err() {
                 self.block(HealthFailure::Source);
                 raw.zeroize();
@@ -308,7 +320,16 @@ impl Service {
                 return Err(Status::Entropy);
             }
         }
-        let mut drbg = Drbg::from_entropy(&raw);
+        let used = match seed::second(source, last) {
+            Ok(length) => STARTUP_ENTROPY + length,
+            Err(failure) => {
+                self.block(failure);
+                raw.zeroize();
+                return Err(Status::Entropy);
+            }
+        };
+        self.counters.entropy_bytes += (used - STARTUP_ENTROPY) as u64;
+        let mut drbg = Drbg::from_entropy(&raw[..used]);
         raw.zeroize();
         drbg.fill(&mut self.master);
         self.drbg = Some(drbg);

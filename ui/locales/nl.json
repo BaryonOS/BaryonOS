@@ -1763,6 +1763,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "no_random": {
+   "text": "Deze computer geeft geen veilige toevalsgetallen. Zonder die kan er geen sleutel worden gemaakt.",
+   "source": "54418cad",
+   "status": "machine-translated"
+  },
   "sign_in_chip_removed": {
    "text": "Aanmelden kan niet. De beveiligingschip ontbreekt.",
    "source": "fce78a6e",

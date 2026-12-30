@@ -1196,3 +1196,59 @@ fn nv_increment_success_requires_empty_session_parameters() {
         }
     }
 }
+
+/// Random bytes are key material: they leave only through `poll_raw`, and an
+/// answer that is longer than asked or badly framed ends the transport.
+#[test]
+fn random_bytes_complete_only_through_poll_raw_and_never_exceed_the_request() {
+    let answer = |data: &[u8]| {
+        let body = tpm2b(data);
+        let mut bytes = header(codec::NO_SESSIONS, (10 + body.len()) as u32, 0);
+        bytes.extend(body);
+        bytes
+    };
+    let mut b = [0; codec::MAX_COMMAND];
+    for count in [0, codec::MAX_RANDOM as u8 + 1, u8::MAX] {
+        let request = Request::GetRandom { count };
+        assert_eq!(
+            codec::encode(request, &mut b).err(),
+            Some(codec::Error::Input)
+        );
+    }
+    for length in [0, 1, 31, 32] {
+        let good = answer(&vec![0x37; length]);
+        let (mut t, s) = model();
+        ready(&mut t);
+        let command = codec::encode(Request::GetRandom { count: 32 }, &mut b).unwrap();
+        assert_eq!(
+            command.bytes(),
+            [0x80, 1, 0, 0, 0, 12, 0, 0, 1, 0x7b, 0, 32]
+        );
+        s.borrow_mut().auto_response = Some(good.clone());
+        let id = t.execute(&command, 3, 20, 5).unwrap();
+        assert_eq!(t.poll(id, 4).unwrap_err().fault, Fault::State);
+        let mut out = [0xa5; MAX_RESPONSE];
+        let complete = t.poll_raw(id, 4, &mut out);
+        assert_eq!(complete, Ok(RawPoll::Complete(good.len())));
+        assert_eq!(
+            command.decode_random(&out[..good.len()]),
+            Ok(&vec![0x37; length][..])
+        );
+        assert!(s.borrow().buffer.iter().all(|x| *x == 0));
+    }
+    let mut long_tail = answer(&[0x37; 8]);
+    long_tail.push(0);
+    long_tail[5] += 1;
+    for bad in [answer(&[0x37; 9]), long_tail] {
+        let (mut t, s) = model();
+        ready(&mut t);
+        let command = codec::encode(Request::GetRandom { count: 8 }, &mut b).unwrap();
+        s.borrow_mut().auto_response = Some(bad);
+        let id = t.execute(&command, 3, 20, 5).unwrap();
+        let mut out = [0xa5; MAX_RESPONSE];
+        let failure = t.poll_raw(id, 4, &mut out).unwrap_err();
+        assert_eq!(failure.fault, Fault::Protocol);
+        assert_eq!(out, [0xa5; MAX_RESPONSE]);
+        assert!(t.is_quarantined());
+    }
+}
