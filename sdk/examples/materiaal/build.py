@@ -31,7 +31,7 @@ def build(root: Path, environment: dict, features: str) -> int:
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{example / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
-             # One copy of equal functions and tables. No code here compares their addresses.
+             # One copy of equal functions. No code here compares function addresses.
              "-C", "link-arg=--icf=all",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2",
              *path_remaps(environment), f"--remap-path-prefix={root}=/baryon-os"]
