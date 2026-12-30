@@ -3033,7 +3033,7 @@ fn idle_requires_current_frame_and_empty_input_without_saving_the_draft() {
         host.engine.close(APP, root).unwrap();
         (recv(endpoint), sender)
     };
-    let poll = nieuw_os_materiaal_app::idle::Poll::new(40, endpoint).unwrap();
+    let poll = nieuw_os_materiaal_app::idle::Poll::new(40, endpoint, None).unwrap();
     // Control arriving after the adapter's empty receive is level-ready on
     // the same authorized grant. Planning/parking must not consume it.
     {
