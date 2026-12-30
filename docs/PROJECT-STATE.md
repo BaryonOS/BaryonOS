@@ -1,5 +1,25 @@
 # Current project status
 
+## Accepted display/preferences and native word-fill account evidence — 30 December 2026
+
+Project main contains display `d9351e632379` and preferences `58e694ba8ea4`.
+Their expected complete merge trees and main ancestry are verified. The actual
+preferences merge source passes native leaf loss with raw33 in 186.470558 seconds;
+76 retained report/UART entries are rehashed. The original display flash matrix
+passes 24 scenes, with two light transitions at the existing maximum of three.
+Required queue checks passed before merge; later main-push checks are separate.
+
+The separate word-fill branch candidate `158c4e518c5e`, based on accepted main
+`9bbca807c64f`, passes the original signed TEST account route on 256MiB NVMe:
+installation, two medium-free cold saves and S5, recovery and dual refusal.
+Build-only and actual native commands both exit 0 and are recorded separately.
+Nineteen input/raw hashes and enforced account/image checks pass. Independent
+embedded-ELF inspection confirms compositor usage of 1926/2016 installer pages
+and 1932/2016 release/recovery pages; Files executable loads use 196180/196608
+bytes. The SDK fill uses 48 bytes and exact word/byte-tail stores. This is native
+functional evidence, not whole R210 TCG32GiB speed, hardware or full-release proof.
+See the [assessment](progress/assessments/2026-12-30-native-word-fill-account.json).
+
 ## Bounded native word-fill component — 30 December 2026
 
 The existing read-pair TEST probe passes with both the exact accepted byte-fill
