@@ -315,6 +315,11 @@ pub(super) const XHCI_BYTES: u64 = 0x100000;
 pub(super) const NVME_MMIO: u64 = DEVICE_WINDOW + 0x50000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const NVME_BYTES: u64 = 0x10000;
+/// Memory that the NVMe disk shares with the kernel. Ordinary cached RAM, so the audit counts
+/// it as such.
+#[cfg(feature = "if0-device-window")]
+pub(super) const NVME_MEMORY: core::ops::Range<u64> =
+    NVME_MMIO + NVME_BYTES..NVME_MMIO + NVME_BYTES + 7 * PAGE;
 /// virtio-snd BAR, at most `SND_PAGES` pages.
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x10000;
@@ -322,12 +327,13 @@ pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x10000;
 pub(super) const SND_PAGES: u64 = 64;
 /// Registers of this processor's own interrupt controller, one page.
 #[cfg(feature = "if0-device-window")]
-pub(super) const LOCAL_MMIO: u64 = NVME_MMIO + NVME_BYTES;
+pub(super) const LOCAL_MMIO: u64 = NVME_MEMORY.end;
 // The session keeps VT-d, xHCI and virtio-snd mapped at once; a disk comes with them.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
     IOMMU_MMIO + IOMMU_BYTES <= SND_MMIO
         && SND_MMIO + SND_PAGES * PAGE <= NVME_MMIO
+        && NVME_MEMORY.end <= LOCAL_MMIO
         && LOCAL_MMIO + PAGE <= XHCI_MMIO
         && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
@@ -359,6 +365,7 @@ impl Paging {
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
         if !(DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
+            || NVME_MEMORY.contains(&va)
             || !va.is_multiple_of(PAGE)
             || pa < 0x80000000
             || !pa.is_multiple_of(PAGE)
@@ -1339,7 +1346,9 @@ impl Paging {
                     continue;
                 }
                 #[cfg(feature = "if0-device-window")]
-                if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va) {
+                if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
+                    && !NVME_MEMORY.contains(&va)
+                {
                     let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
                     assert_eq!(
                         pa,

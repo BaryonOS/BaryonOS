@@ -83,6 +83,8 @@ impl nieuw_os_sdk_runtime::Transport for Port {
     }
 }
 
+/// Theme, text size, reduced motion and the screen timer.
+const DEFAULTS: [u8; 4] = [77, 79, 78, 91];
 fn binding(user: u64) -> Binding {
     let handle = |n: u64| Handle::from_raw((1 << 32) | n).unwrap();
     Binding {
@@ -143,25 +145,42 @@ impl Harness {
 #[test]
 fn ordered_pins_round_trip_once_at_the_loaded_revision_and_clear_on_lock() {
     for (initial, loaded, edited, revision) in [
-        (&b""[..], &[][..], 77, 1),
-        (&b"PIN1NM"[..], &[78, 77][..], 78, 5),
+        (&b""[..], &[77, 79, 78, 91][..], &[79, 78, 91][..], 1),
+        (&b"PIN1NM"[..], &[78, 77][..], &[78][..], 5),
     ] {
         let mut h = Harness::new(initial);
         h.settle();
         assert_eq!(h.settings.pins(), loaded);
+        // The usual choice is only shown: nothing is stored for the person.
+        assert_eq!(h.store.borrow().requests, [READ]);
         h.toggle_theme();
-        assert_eq!(h.settings.pins(), &[edited]);
+        assert_eq!(h.settings.pins(), edited);
         h.settle();
         {
             let store = h.store.borrow();
             assert_eq!(store.requests, [READ, BEGIN, PART, COMMIT]);
-            assert_eq!(store.value, [b'P', b'I', b'N', b'1', edited]);
+            assert_eq!(store.value, [b"PIN1", edited].concat());
             assert_eq!(store.revision, revision);
         }
         h.store.borrow_mut().binding = None;
         h.turn();
-        assert!(h.settings.pins().is_empty());
+        assert_eq!(h.settings.pins(), DEFAULTS);
     }
+}
+
+#[test]
+fn a_person_who_removed_every_pin_does_not_get_the_usual_ones_back() {
+    let mut h = Harness::new(b"PIN1M");
+    h.settle();
+    h.toggle_theme();
+    h.settle();
+    assert_eq!(h.store.borrow().value, b"PIN1");
+    h.store.borrow_mut().binding = None;
+    h.turn();
+    h.store.borrow_mut().binding = Some(binding(1));
+    h.settle();
+    assert_eq!(h.settings.pin_state, crate::settings::PinState::Ready);
+    assert!(h.settings.pins().is_empty());
 }
 
 #[test]
@@ -227,7 +246,7 @@ fn an_uncertain_commit_is_read_back_only_after_explicit_reload() {
     h.settings.quick_action(Target::EditPins);
     h.settle();
     assert_eq!(h.store.borrow().requests, [READ, BEGIN, PART, COMMIT, READ]);
-    assert_eq!(h.settings.pins(), [77]);
+    assert_eq!(h.settings.pins(), [79, 78, 91]);
     assert_eq!(h.settings.pin_state, crate::settings::PinState::Ready);
 }
 
@@ -241,7 +260,7 @@ fn edits_during_a_write_use_the_new_revision_and_never_lose_the_latest_order() {
     h.settings.quick_action(Target::Pin(0));
     h.settle();
     let store = h.store.borrow();
-    assert_eq!(store.value, b"PIN1N");
+    assert_eq!(store.value, [&b"PIN1"[..], &[79, 91, 77]].concat());
     assert_eq!(store.revision, 2);
     assert_eq!(
         store.requests,
@@ -257,7 +276,7 @@ fn guest_and_locked_shell_do_not_query_a_personal_binding() {
         for _ in 0..8 {
             assert!(!shell.update_personal_pins(&mut h.pins, Some(binding(1))));
         }
-        assert!(shell.settings().pins().is_empty());
+        assert_eq!(shell.settings().pins(), DEFAULTS);
         assert!(h.store.borrow().requests.is_empty());
         shell.lock();
     }

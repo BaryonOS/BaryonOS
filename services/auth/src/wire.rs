@@ -47,6 +47,9 @@ pub const TEST_SECRET: u8 = 1;
 pub const KEYS_LIVE: u8 = 2;
 /// Reply flag: this start tries an update and nobody signed in yet. For the text at sign-in only; it permits nothing.
 pub const UPDATE_TRIAL: u8 = 4;
+/// Reply flag: the recovery copy runs because no installed copy can start. For the page
+/// that says so; it permits nothing and refuses nothing.
+pub const RECOVERY_COPY: u8 = 8;
 
 pub const MAX_SECRET: usize = 128;
 pub const TICKET: usize = 32;
@@ -92,6 +95,8 @@ pub enum Cause {
     Records = 6,
     /// The disk does not answer.
     Disk = 7,
+    /// The computer does not give the random bytes that a key needs.
+    NoRandom = 8,
 }
 impl Cause {
     pub fn read(extra: &[u8]) -> Option<Self> {
@@ -103,6 +108,7 @@ impl Cause {
             [5] => Some(Self::TpmLockout),
             [6] => Some(Self::Records),
             [7] => Some(Self::Disk),
+            [8] => Some(Self::NoRandom),
             _ => None,
         }
     }

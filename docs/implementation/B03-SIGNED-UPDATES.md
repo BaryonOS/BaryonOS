@@ -85,29 +85,32 @@ exactly those 84 bytes. `key_id`'s must match the anchors; an
 unknown key ID is rejected as `UNKNOWN_KEY` without verifying a
 signature.
 
-### Slot store (`NOSSLOT1`, 512 B sectors)
+### Slot store (`BOSSLOT1`, 512 B sectors)
 
 | Sector | Content |
 |---|---|
-| 0 | header: magic, `format_version` u32 = 2, `active` u32 (0/1), `generation` u64, then for each region below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
-| 1–7 | slot A manifest (3 500 B in 7 sectors) |
-| 8–32775 | slot A image (16 MiB; the desktop image is approx. 5.5 MiB) |
-| 32776–32782 | slot B manifest |
-| 32783–65550 | slot B image |
-| 65551–65557 | inbox manifest |
-| 65558–98325 | inbox image |
-| 98326–98332 | recovery inbox manifest |
-| 98333–131100 | recovery inbox image |
-| 131101–131107 | recovery slot 0 manifest |
-| 131108–163875 | recovery slot 0 image |
-| 163876–163882 | recovery slot 1 manifest |
-| 163883–196650 | recovery slot 1 image |
-| 196651 | header copy, used only to find the store when sector 0 is lost |
+| 0–7 | header, in the first sector: magic, `format_version` u32 = 3, `active` u32 (0/1), `generation` u64, then for each region below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
+| 8–15 | slot A manifest (3 500 B in the first 7 of 8 sectors) |
+| 16–32783 | slot A image (16 MiB; the desktop image is approx. 5.5 MiB) |
+| 32784–32791 | slot B manifest |
+| 32792–65559 | slot B image |
+| 65560–65567 | inbox manifest |
+| 65568–98335 | inbox image |
+| 98336–98343 | recovery inbox manifest |
+| 98344–131111 | recovery inbox image |
+| 131112–131119 | recovery slot 0 manifest |
+| 131120–163887 | recovery slot 0 image |
+| 163888–163895 | recovery slot 1 manifest |
+| 163896–196663 | recovery slot 1 image |
+| 196664–196671 | header copy, used only to find the store when sector 0 is lost |
 
-Total 196 652 sectors (approx. 96 MiB). The update service's block grant ends
-at sector 131 100, so only the loader can write a recovery slot
+Total 196 672 sectors (approx. 96 MiB). Every range starts and ends on 4 096 bytes, so
+no range shares a block with its neighbour on a disk that the installer made: there the
+store starts on 4 096 bytes. The update service's block grant ends
+at sector 131 111, so only the loader can write a recovery slot
 and the service cannot remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
-The update service refuses a header of version 1. The loader reports it as
+A store with the older magic `NOSSLOT1` is no store. The update service refuses
+a header of another version. The loader reports it as
 `BOOT:HEADER:REJECTED:FORMAT` and tries slot A first, as for any unusable
 header; the image still has to verify.
 

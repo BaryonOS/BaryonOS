@@ -49,8 +49,13 @@ merged source.
   capabilities.
 - SDK and service do not repeat an IPC mutation already queued after a lost
   reply. A network TX slot is released only after actual NIC completion.
-- Each app has 12,768 disjoint, non-reused local TCP ports per boot; exhaustion
-  returns Status::Exhausted only for that app. No global service fault.
+- Each app has its own 12,768 local TCP ports. A connection gets a random one of
+  them, never the one of the connection before it (RFC 6056, #2304). The number of
+  connections of an app has no limit of its own.
+- The local ports and the TCP sequence numbers come from one ChaCha20 stream with a
+  seed of 32 bytes. Who sees some of them cannot work out the next. Earlier the
+  sequence numbers came from a generator of 64 bits whose state follows from a few
+  outputs.
 - A permanently lost app channel retires only that slot. An already published
   NIC transmission remains live until actual completion; the other app
   continues. Unrecoverable shared-device errors remain network-service errors.
@@ -291,14 +296,15 @@ physical-device reset trial or an automatic reconnection/restart guarantee.
 The source-bound execution receipt and the retained first failed run are
 described in [network-reset.md](../verification/issue43-20261114/network-reset.md).
 
-### Full per-owner port exhaustion
+### More connections than local ports
 
-`test-net-service-exhaustion` uses the unchanged production service allocator
-and all 12,768 non-reused local ports for owner A. Every open/close pair is
-an actual NET1 request/reply; the next open must return `Exhausted`. Only
-then may owner B successfully open, observe `Connecting` and close. A stays
+`test-net-service-exhaustion` uses the unchanged production service: owner A opens
+and closes 12,769 connections, one more than it has local ports. Every pair is
+an actual NET1 request/reply. Until #2304 a port was never used again and the
+last open had to return `Exhausted`; the name of the profile stems from that.
+Only then may owner B successfully open, observe `Connecting` and close. A stays
 registered until B has closed, so owner retirement cannot account for B's
-remaining allocation capacity. Both owners then retire and the ordinary
+remaining capacity. Both owners then retire and the ordinary
 service, capability, object, process, frame and NIC cleanup checks apply.
 
 This fixture composes the existing optional `ipc-wait` feature and checks
@@ -318,10 +324,9 @@ and strict boundary tests are recorded in [the timing receipt](../verification/i
 The bounded peer discards all input without replies. It streams actual framed
 bytes to `network-discard.bin`; independent rereading checks frame bounds,
 source/destination scope, count, size and SHA-256. Only this profile permits
-zero RX. Native service evidence requires exactly 25,544 decoded requests,
-12,769 opens and closes, four recorded rejections and retired mask 3.
-The two malformed requests are not decoded requests; the production
-`Exhausted` early return does not increment the rejection counter.
+zero RX. Native service evidence requires exactly 25,545 decoded requests,
+12,770 opens and closes, four recorded rejections and retired mask 3.
+The two malformed requests are not decoded requests.
 
 In this profile, app words 408/464 count completed open/close calls, word 544
 records A's actual `Exhausted` or B's completed close, and word 552 records A's

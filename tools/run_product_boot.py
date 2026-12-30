@@ -154,10 +154,12 @@ CASES = {
                                      tpm="update-provisioned", enroll="own", rng=True, recovery=("r2",),
                                      lines=(EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:DOWNGRADE", *FLOOR_1,
                                             "BOOT:RECOVERY:NOT_INSTALLED:3"), boots=True),
-    # Without firmware entropy there is no proof; the TPM is not used and no trial starts.
+    # Without the generator of the firmware the loader needs the processor and the TPM. This processor
+    # has no RDSEED, so there is no proof, the TPM is not used and no trial starts.
     "enrolled-no-rng": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                             tpm="update-provisioned", enroll="own",
-                            lines=("BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1), boots=True),
+                            lines=("BOOT:RNG_PROCESSOR:FAILED", "BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1),
+                            boots=True),
     "enrolled-absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False, enroll="other",
                             lines=(EMPTY_B, "BOOT:TPM:ABSENT:ENROLLED", *FLOOR_1), boots=True),
 }

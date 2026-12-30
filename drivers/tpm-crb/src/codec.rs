@@ -39,6 +39,9 @@ const ALG_KEYEDHASH: u16 = 0x0008;
 const ST_CREATION: u16 = 0x8021;
 /// Largest secret `Create` seals and `Unseal` returns (O2: one 32 B key).
 pub const MAX_SEALED: usize = 64;
+/// Most random bytes one `GetRandom` asks for: every TPM 2.0 with SHA-256 can
+/// give a whole digest in one answer.
+pub const MAX_RANDOM: usize = DIGEST;
 /// Largest `TPM2B_PRIVATE` body `Create` may return and `Load` accepts.
 pub const MAX_PRIVATE: usize = 256;
 /// `TPMT_PUBLIC` of an O2 sealed object: keyedHash, SHA-256, NULL scheme,
@@ -346,6 +349,10 @@ pub enum Request<'a> {
     },
     Properties {
         first: u32,
+        count: u8,
+    },
+    /// `count` is 1..=[`MAX_RANDOM`]. The TPM may answer with fewer bytes.
+    GetRandom {
         count: u8,
     },
     NvReadPublic {
@@ -671,6 +678,7 @@ pub(crate) enum Tail {
 pub(crate) enum Expectation {
     Empty,
     Properties { first: u32, count: u8 },
+    Random { count: u8 },
     Public { index: NvIndex },
     SessionEmpty,
     Counter,
@@ -809,6 +817,15 @@ impl Command<'_> {
         out[..data.len()].copy_from_slice(data);
         Ok(data.len())
     }
+    /// The bytes of a [`Request::GetRandom`] response, after every check. An
+    /// answer can be shorter than the request, also empty. The caller wipes
+    /// `response` after use.
+    pub fn decode_random<'r>(&self, response: &'r [u8]) -> Result<&'r [u8], Error> {
+        match self.expect {
+            Expectation::Random { count } => random(count, self.sessions, response),
+            _ => Err(Error::Input),
+        }
+    }
 }
 /// outPrivate and outPublic of a CreateSealed response, after every check.
 fn created<'r>(
@@ -891,13 +908,29 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
     }
     Ok(data)
 }
-/// Responses the transport hands over raw, for the caller's `decode_create`
-/// or `decode_unsealed`.
+/// TPM_RC_YIELDED, TPM_RC_TESTING and TPM_RC_RETRY: the TPM did nothing yet and asks for the
+/// same command again. Every other code is an answer.
+pub const fn asks_again(code: u32) -> bool {
+    matches!(code, 0x908 | 0x90a | 0x922)
+}
+/// randomBytes of a GetRandom response, after every check.
+fn random(count: u8, sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
+    let mut r = Reader::new(envelope(sessions, response)?);
+    let data = r.tpm2b()?;
+    r.end()?;
+    if data.len() > usize::from(count) {
+        return Err(Error::Length);
+    }
+    Ok(data)
+}
+/// Responses the transport hands over raw, for the caller's `decode_create`,
+/// `decode_unsealed` or `decode_random`.
 const fn raw(expect: Expectation) -> bool {
     matches!(
         expect,
         Expectation::Created { .. }
             | Expectation::Unsealed
+            | Expectation::Random { .. }
             | Expectation::PakCreated
             | Expectation::EaoCreated
     )
@@ -907,6 +940,7 @@ pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Re
     match expect {
         Expectation::Created { policy } => created(&policy, sessions, bytes).map(drop),
         Expectation::Unsealed => unsealed(sessions, bytes).map(drop),
+        Expectation::Random { count } => random(count, sessions, bytes).map(drop),
         Expectation::PakCreated => pak_created(sessions, bytes).map(drop),
         Expectation::EaoCreated => eao_created(sessions, bytes).map(drop),
         _ => validate(expect, sessions, bytes).map(drop),
@@ -1065,6 +1099,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
                 },
                 false,
             )
+        }
+        Request::GetRandom { count } => {
+            if !(1..=MAX_RANDOM).contains(&usize::from(*count)) {
+                return Err(Error::Input);
+            }
+            let expect = Expectation::Random { count: *count };
+            (12, 0x17b, Tail::None, expect, false)
         }
         Request::NvReadPublic { index } => (
             14,
@@ -1426,6 +1467,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(first);
             w.u32(count.into());
         }
+        Request::GetRandom { count } => w.u16(count.into()),
         Request::NvReadPublic { index } => w.u32(index.0),
         Request::NvDefineCounter {
             index,
@@ -1971,6 +2013,7 @@ pub(crate) fn validate(
         Expectation::Secret
             | Expectation::Created { .. }
             | Expectation::Unsealed
+            | Expectation::Random { .. }
             | Expectation::PakCreated
             | Expectation::EaoCreated
     ) {
@@ -1995,6 +2038,7 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
         Expectation::Secret
         | Expectation::Created { .. }
         | Expectation::Unsealed
+        | Expectation::Random { .. }
         | Expectation::PakCreated
         | Expectation::EaoCreated => Err(Error::Input),
         Expectation::Signature => {

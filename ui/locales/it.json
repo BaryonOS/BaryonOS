@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Ancora nessuna versione precedente.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Nessuna anteprima. Nulla ripristinato.",
    "source": "2d76e57d",
@@ -766,6 +771,31 @@
   "editor_save_or_return": {
    "text": "Salva le modifiche o torna indietro.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Trovato testo non salvato",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "L'app File si è fermata prima del salvataggio. Scartare è irreversibile.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Il file salvato è stato modificato dopo. Scartare è irreversibile.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Questo testo non ha un file salvato. Scartare è irreversibile.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Scarta testo",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1713,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Avviato dopo un aggiornamento",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Dopo l'aggiornamento",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS è stato aggiornato.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Se accedi, mantieni l'aggiornamento.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Disconnesso",
    "source": "80c6e7ca",
@@ -2293,6 +2343,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Nessuna tastiera o mouse funziona",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS non ha trovato tastiere o mouse che possa usare.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Collega una tastiera o un mouse direttamente a questo computer. Questa schermata si chiuderà da sola.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Per spegnere il computer, tieni premuto il pulsante di accensione finché lo schermo non diventa scuro.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "L'USB è disattivato. Baryon OS attiva l'USB solo quando il computer può tenere i dispositivi USB fuori dalla sua memoria.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Ora non puoi cambiare nulla. Una versione successiva di Baryon OS potrebbe supportare questo computer.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB disattivato. Vedi Impostazioni.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "L'USB è disattivato. Il motivo non è noto.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Questo computer non offre quella protezione. Potrebbe essere disattivata o mancare.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Apri le impostazioni del computer (firmware) e attiva VT-d per Intel o IOMMU per AMD. Se non lo trovi, chiedi al produttore del computer.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS non conosce ancora la protezione di questo computer.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "In questo computer l'USB potrebbe condividere quella protezione con lo schermo. Baryon OS non può ancora separarli.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Il firmware di questo computer riserva una parte della memoria per un altro dispositivo o per sé. Baryon OS non può separarla in modo sicuro.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "La protezione di questo computer non fa tutto ciò che serve a Baryon OS.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Quella protezione è già in uso e Baryon OS non ne prende il controllo.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "L'USB è disattivato perché il firmware non ha ceduto le porte USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "L'USB è disattivato. Le porte USB di questo computer sono collegate in un modo che Baryon OS non supporta ancora.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS non ha trovato porte USB di un tipo che supporta.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "La stessa protezione fermerebbe l'unità da cui funziona Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "L'USB è disattivato. Le porte USB usano indirizzi di memoria che Baryon OS non può raggiungere in modo sicuro.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notifiche · Alt+N",
    "source": "048f0339",
@@ -2757,6 +2907,11 @@
    "text": "Queste scelte restano dopo il riavvio.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Nessuna scelta è ancora salvata.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Informazioni sugli accessi non disponibili.",

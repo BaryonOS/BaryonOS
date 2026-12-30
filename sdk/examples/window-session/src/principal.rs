@@ -368,6 +368,9 @@ impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
     fn update_trial(&self) -> bool {
         self.auth.update_trial()
     }
+    fn recovery_copy(&self) -> bool {
+        self.auth.recovery_copy()
+    }
 }
 
 /// Native adapter over the runtime wrappers (kernel profiles with a sign-in).

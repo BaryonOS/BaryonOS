@@ -2939,3 +2939,61 @@ fn history_keeps_long_copy_names_distinguishable() {
         }
     });
 }
+
+#[test]
+fn a_document_without_earlier_versions_shows_its_current_text() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"Only");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(1120, 900, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        let versions = |ui: &mut Controller<'_, Port>, seq: &mut u64| {
+            for _ in 0..16 {
+                if ui.view().focus == Focus::FileVersions(0) {
+                    return key(ui, seq, PhysicalKey::Enter);
+                }
+                key(ui, seq, PhysicalKey::Tab);
+            }
+            panic!("View versions is not in the Tab order");
+        };
+        let mut seq = 0;
+        // From the editor: Escape leads back to the editor.
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let view = ui.view();
+        assert_eq!(view.status, Status::NoVersions);
+        assert_eq!(view.contents, Some("Only"));
+        assert_eq!(view.focus, Focus::HistoryVersion(3));
+        let restore = ui.restore_selected_history();
+        assert!(restore.is_err());
+        // Choosing the only version again keeps the explanation.
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().status, Status::NoVersions);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().status, Status::Opened);
+        ui.request_back().unwrap();
+        // From the list: Escape leads back to the row in the list.
+        versions(&mut ui, &mut seq);
+        assert_eq!(ui.view().screen, Screen::History);
+        assert_eq!(ui.view().status, Status::NoVersions);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Material);
+        // A real earlier version is shown as before.
+        host.borrow_mut().seed(0, b"Second");
+        ui.refresh().unwrap();
+        versions(&mut ui, &mut seq);
+        assert_eq!(ui.view().focus, Focus::HistoryVersion(1));
+        assert_ne!(ui.view().status, Status::NoVersions);
+    });
+}

@@ -9,7 +9,9 @@ import run_nvme as gate
 
 
 def serial(case: str) -> list[str]:
-    return ["BdsDxe: starting", *gate.BOOT, *gate.expected_lines(case), *gate.END]
+    boot = [gate.INTEL if line == gate.NO_INTEL and case.startswith("intel-") else line for line in gate.BOOT]
+    ready = [gate.READY] * gate.keyboard(case)
+    return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *ready, *gate.END]
 
 
 class Nvme(unittest.TestCase):
@@ -38,7 +40,7 @@ class Nvme(unittest.TestCase):
                 after = gate.expected_image(case, before)
                 first, end = gate.FIRST * 512, (gate.FIRST + 17) * 512
                 token = gate.TOKEN
-                self.assertEqual(token % sector, sector - 512)
+                self.assertEqual(token % sector, 0)
                 self.assertEqual(before[token:token + 16], b"BARYON-INSTALL-1")
                 self.assertEqual(after[token:token + 512], bytes(512))
                 for region in (slice(first), slice(end, token), slice(token + 512, None)):
@@ -77,7 +79,20 @@ class Nvme(unittest.TestCase):
             self.assertTrue(all("build/run/x/" in arg for arg in files))
             count = sum(arg.startswith("nvme,") for arg in args)
             self.assertEqual(count, {"no-device": 0, "two-disks": 2}.get(case, 1))
-            self.assertEqual(any("root-port" in arg for arg in args), case not in ("bus-512", "bus-4096", "no-device"))
+            direct = "-bus-" in f"-{case}" or case == "no-device"
+            self.assertEqual(any("root-port" in arg for arg in args), not direct)
+            self.assertEqual(sum("iommu" in arg for arg in args), case.startswith(("intel-", "amd-")))
+
+    def test_a_disk_that_was_not_stopped_fails(self):
+        for case in gate.IOMMU:
+            for line in ("IOMMU:DISK:CONTAINED", "NVME:OUTSIDE:STOPPED", "NVME:WITHHELD:NO_ANSWER",
+                         "NVME:WITHHELD:STOPPED", "NVME:STOPPED:NO_ACCESS"):
+                lines = serial(case)
+                if line not in lines:
+                    continue
+                lines[lines.index(line)] = "IOMMU:DISK:ABSENT"
+                with self.assertRaises(ValueError):
+                    gate.check_serial(case, "\n".join(lines), 33, False)
 
 
 class KernelCapacity(unittest.TestCase):
@@ -114,7 +129,7 @@ mod m2 {
 // Hardware access is deliberately absent; the production selector still has to call vm_slot.
 mod nvme {
  use super::*;
- pub fn vm_slot(last_bus:u8)->bool {last_bus!=255}
+ pub fn vm_slot(last_bus:u8)->Option<()> {(last_bus!=255).then_some(())}
  pub fn find(_:u8,_:Drive)->Result<(),()> {Ok(())}
  pub fn target(_:u8)->Result<(),()> {Ok(())}
 }

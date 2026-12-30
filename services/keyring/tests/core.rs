@@ -10,7 +10,8 @@ use keyring_core::health::{Health, HealthFailure, APT_CUTOFF, APT_WINDOW, RCT_CU
 use keyring_core::wire::{self, Header};
 use keyring_core::{
     Drbg, EntropySource, Service, State, Status, DOMAINS, KEYS_PER_DOMAIN, MAX_PLAINTEXT,
-    MAX_SEALED, RECOVERY_BLOB, RESEED_ENTROPY, RESEED_INTERVAL, SECRET_BYTES, STARTUP_ENTROPY,
+    MAX_SEALED, RECOVERY_BLOB, RESEED_ENTROPY, RESEED_INTERVAL, SECOND_ENTROPY, SECRET_BYTES,
+    STARTUP_ENTROPY,
 };
 use sha2::Sha256;
 
@@ -645,4 +646,164 @@ fn recovery_refuses_a_revocation_in_the_reserved_domain() {
         Err(Status::Invalid)
     );
     assert_eq!(fresh.snapshot_info(), before);
+}
+
+/// A computer in a test: the processor gives `first`, the TPM `second`. Never proof of the
+/// quality of real sources.
+struct Computer {
+    first: fn(usize) -> Option<u8>,
+    second: fn(usize) -> Option<u8>,
+    given: usize,
+}
+fn mixed(at: usize) -> Option<u8> {
+    Some((at as u32).wrapping_mul(0x9e37_79b1).rotate_left(11) as u8)
+}
+fn other(at: usize) -> Option<u8> {
+    mixed(at + 9000)
+}
+impl EntropySource for Computer {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+        for byte in out {
+            *byte = (self.first)(self.given).ok_or(Status::Entropy)?;
+            self.given += 1;
+        }
+        Ok(())
+    }
+    fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        for (at, byte) in out.iter_mut().enumerate() {
+            *byte = (self.second)(at).ok_or(Status::Entropy)?;
+        }
+        Ok(true)
+    }
+}
+fn computer(first: fn(usize) -> Option<u8>, second: fn(usize) -> Option<u8>) -> Computer {
+    Computer {
+        first,
+        second,
+        given: 0,
+    }
+}
+fn number(drbg: Option<Drbg>) -> [u8; 32] {
+    let mut out = [0; 32];
+    drbg.unwrap().fill(&mut out);
+    out
+}
+
+#[test]
+fn a_computer_needs_both_sources_and_names_the_one_that_fails() {
+    use HealthFailure::{Repetition, SecondRepetition, SecondSource, Source};
+    let absent = |_| None;
+    let zeros = |_| Some(0);
+    let ones = |_| Some(0xff);
+    let halfway = |at| mixed(at).filter(|_| at < 40);
+    let halves = |at| mixed(at % 32);
+    let early = |at| mixed(at).filter(|_| at < 20);
+    for (first, second, failure) in [
+        (
+            absent as fn(usize) -> Option<u8>,
+            other as fn(usize) -> Option<u8>,
+            Source,
+        ),
+        (zeros, other, Repetition),
+        (ones, other, Repetition),
+        (early, other, Source),
+        (mixed, absent, SecondSource),
+        (mixed, zeros, SecondRepetition),
+        (mixed, ones, SecondRepetition),
+        (mixed, halfway, SecondSource),
+        (mixed, halves, SecondRepetition),
+        (absent, absent, Source),
+    ] {
+        let mut drbg = None;
+        assert_eq!(
+            keyring_core::seed(&mut computer(first, second), &mut drbg),
+            Err(failure)
+        );
+        assert!(drbg.is_none());
+        let mut service = Service::new();
+        let mut source = computer(first, second);
+        assert_eq!(service.start(&mut source), Err(Status::Entropy));
+        assert_eq!(
+            (service.state(), service.reason()),
+            (State::Blocked, failure)
+        );
+        assert_eq!(service.generate(0, &mut source), Err(Status::NotReady));
+        // A later failure leaves the generator as it was.
+        let (mut kept, mut control) = (None, None);
+        for drbg in [&mut kept, &mut control] {
+            keyring_core::seed(&mut computer(mixed, other), drbg).unwrap();
+        }
+        assert_eq!(
+            keyring_core::seed(&mut computer(first, second), &mut kept),
+            Err(failure)
+        );
+        assert_eq!(number(kept), number(control));
+    }
+}
+
+#[test]
+fn each_source_changes_the_seed_and_so_does_what_was_there() {
+    let made = |first, second, times| {
+        let mut drbg = None;
+        for _ in 0..times {
+            keyring_core::seed(&mut computer(first, second), &mut drbg).unwrap();
+        }
+        number(drbg)
+    };
+    let all = [
+        made(mixed, other, 1),
+        made(other, other, 1),
+        made(mixed, mixed, 1),
+        made(mixed, other, 2),
+    ];
+    for (at, one) in all.iter().enumerate() {
+        assert!(all[..at].iter().all(|earlier| earlier != one));
+    }
+    let mut raw = [0; 96];
+    for (at, byte) in raw.iter_mut().enumerate() {
+        *byte = if at < 32 { mixed(at) } else { other(at - 32) }.unwrap();
+    }
+    assert_eq!(all[0], number(Some(Drbg::from_entropy(&raw))));
+}
+
+/// The random numbers of apps get new seeds from the first source alone. The share of the
+/// second one, from the start, must stay in them.
+#[test]
+fn random_numbers_for_apps_keep_the_share_of_the_second_source() {
+    use keyring_core::random::MAX_BYTES;
+    let numbers = |second| {
+        let mut source = computer(mixed, second);
+        let mut service = Service::new();
+        service.start(&mut source).unwrap();
+        let mut out = [[0; MAX_BYTES]; 2];
+        for (at, out) in out.iter_mut().enumerate() {
+            let request = 100 * at as u64 + 1;
+            for request in request..request + 65 {
+                service
+                    .random_at(0, request, 32, request * 100, &mut source, out)
+                    .unwrap();
+            }
+        }
+        out
+    };
+    let (one, two) = (numbers(other), numbers(mixed));
+    assert_ne!(one[0], two[0]);
+    assert_ne!(one[1], two[1]);
+    assert_eq!(one, numbers(other));
+}
+
+#[test]
+fn a_purpose_separates_two_generators_with_the_same_seed() {
+    let draw = |label: Option<&[u8]>| {
+        let mut drbg = Drbg::from_entropy(&[7; 96]);
+        if let Some(label) = label {
+            drbg.purpose(label);
+        }
+        let mut out = [0; 32];
+        drbg.fill(&mut out);
+        out
+    };
+    let all = [None, Some(&b"token"[..]), Some(&b"nonce"[..])].map(draw);
+    assert!(all[0] != all[1] && all[1] != all[2] && all[0] != all[2]);
+    assert_eq!(draw(Some(b"token")), all[1]);
 }

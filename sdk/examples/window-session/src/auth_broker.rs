@@ -73,6 +73,8 @@ struct Desk<C> {
     stopped: bool,
     /// The last reply said that this start tries an update.
     update_trial: bool,
+    /// A reply said that the recovery copy runs.
+    recovery_copy: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
 }
@@ -102,6 +104,7 @@ impl<C: Channel> Broker<C> {
             enrolling: None,
             stopped: false,
             update_trial: false,
+            recovery_copy: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
         }))
@@ -120,7 +123,7 @@ impl<C: Channel> Broker<C> {
             // The shell calls the broker again from an answer, so nothing is borrowed then.
             let answer = self.0.borrow_mut().turn(now_ms);
             changed |= match answer {
-                None => return changed,
+                None => return changed | shell.show_recovery_copy(),
                 Some(Answer::Broker(reply)) => shell.broker_reply(reply),
                 // Bytes that are no text are no key either: the shell refuses the reply.
                 Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
@@ -225,6 +228,7 @@ impl<C: Channel> Desk<C> {
             };
             self.stopped |= snapshot.state == STOPPED;
             self.update_trial = snapshot.flags & wire::UPDATE_TRIAL != 0;
+            self.recovery_copy |= snapshot.flags & wire::RECOVERY_COPY != 0;
             let retry = (snapshot.retry_after_ms != 0)
                 .then(|| RetryPolicy::new(now.saturating_add(snapshot.retry_after_ms)));
             let answer = self.answer(pending, status, retry, extra);
@@ -276,6 +280,7 @@ impl<C: Channel> Desk<C> {
             (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
             (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
             (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
+            (Some(Cause::NoRandom), _) => EnrolFailure::RandomUnavailable,
             (_, wire::UNAVAILABLE) if matches!(pending.ask, Ask::Enrol) => {
                 EnrolFailure::Unavailable
             }
@@ -394,6 +399,7 @@ fn stopped_by(cause: Cause) -> AuthFailure {
         Cause::TpmLockout => AuthFailure::ChipLocked,
         Cause::Records => AuthFailure::RecordsDamaged,
         Cause::Disk => AuthFailure::DriveUnavailable,
+        Cause::NoRandom => AuthFailure::RandomUnavailable,
     }
 }
 
@@ -407,6 +413,9 @@ impl<C: Channel> AuthBroker for &Broker<C> {
     }
     fn update_trial(&self) -> bool {
         self.0.borrow().update_trial
+    }
+    fn recovery_copy(&self) -> bool {
+        self.0.borrow().recovery_copy
     }
     fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure> {
         let mut desk = self.0.borrow_mut();
@@ -616,6 +625,34 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_of_the_recovery_copy_replaces_every_page() {
+        use crate::shell::Page;
+        use nieuw_os_graphics::text::labels::UI;
+        for flags in [0, wire::UPDATE_TRIAL, wire::RECOVERY_COPY] {
+            let broker = asked();
+            let mut shell = Shell::with_services(true, &broker, &broker, &[]);
+            // Also when the list itself could not be read.
+            answered_with(&mut broker.0.borrow_mut(), wire::UNAVAILABLE, flags);
+            let recovery = flags == wire::RECOVERY_COPY;
+            assert_eq!((&broker).recovery_copy(), recovery);
+            assert_eq!(broker.pump(3, &mut shell), recovery);
+            assert_eq!(shell.page() == Page::Auth, recovery);
+            assert_eq!(shell.heading() == UI.system_damaged(), recovery);
+            // It stays, and is not drawn again.
+            assert!(!broker.pump(4, &mut shell));
+            // A service that started again and says less changes nothing.
+            let mut desk = broker.0.borrow_mut();
+            (desk.pending, desk.list) = (None, false);
+            assert!(desk.ask(Ask::Enrol, |id| wire::enrol(id, b"name", b"a password")));
+            assert!(desk.turn(5).is_none());
+            answered_with(&mut desk, wire::UNAVAILABLE, wire::KEYS_LIVE);
+            assert!(desk.pending.is_none(), "the reply was read");
+            drop(desk);
+            assert_eq!((&broker).recovery_copy(), recovery);
+        }
+    }
+
+    #[test]
     fn extra_time_is_bound_to_the_original_enrolment_and_the_latest_request() {
         let broker = asked();
         let reply = |id, extra: &[u8]| {
@@ -696,7 +733,7 @@ mod tests {
     #[test]
     fn a_sign_in_tells_why_it_cannot_be_done_now() {
         use AuthFailure::*;
-        let seen: [_; 8] = core::array::from_fn(|byte| {
+        let seen: [_; 9] = core::array::from_fn(|byte| {
             Cause::read(&[byte as u8 + 1]).map(|cause| (cause as usize, stopped_by(cause)))
         });
         let expected = [
@@ -707,11 +744,12 @@ mod tests {
             ChipLocked,
             RecordsDamaged,
             DriveUnavailable,
+            RandomUnavailable,
         ];
         for (at, failure) in expected.into_iter().enumerate() {
             assert_eq!(seen[at], Some((at + 1, failure)));
         }
-        assert!(seen[7].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+        assert!(seen[8].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
     }
 
     #[test]
@@ -724,6 +762,7 @@ mod tests {
             (4, StartChanged),
             (5, ChipLocked),
             (7, DriveUnavailable),
+            (8, RandomUnavailable),
         ] {
             for ask in [Ask::Enrol, Ask::Confirm] {
                 let answer = told(ask, wire::UNAVAILABLE, &[cause]);

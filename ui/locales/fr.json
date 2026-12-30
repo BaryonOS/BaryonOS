@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Pas encore de version antérieure.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Pas d'aperçu. Rien de restauré.",
    "source": "2d76e57d",
@@ -766,6 +771,31 @@
   "editor_save_or_return": {
    "text": "Enregistrez vos modifications ou revenez en arrière.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Texte non enregistré trouvé",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Fichiers s'est arrêté trop tôt. L'abandon est irréversible.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Le fichier enregistré a été modifié après. L'abandon est irréversible.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Ce texte n'a pas de fichier enregistré. L'abandon est irréversible.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Abandonner le texte",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1713,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Démarré après une mise à jour",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Après la mise à jour",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS a été mis à jour.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Si vous vous connectez, la mise à jour est conservée.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Déconnecté",
    "source": "80c6e7ca",
@@ -2293,6 +2343,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Aucun clavier ni aucune souris ne fonctionne",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS n'a trouvé aucun clavier ni aucune souris utilisable.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Branchez un clavier ou une souris directement sur cet ordinateur. Cet écran se fermera alors tout seul.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Pour éteindre l'ordinateur, maintenez le bouton d'alimentation enfoncé jusqu'à ce que l'écran devienne noir.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "L'USB est désactivé. Baryon OS n'active l'USB que si l'ordinateur peut tenir les appareils USB à l'écart de sa mémoire.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Vous ne pouvez rien changer pour l'instant. Une version ultérieure de Baryon OS prendra peut-être en charge cet ordinateur.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB désactivé. Voir Paramètres.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "L'USB est désactivé. La raison n'est pas connue.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Cet ordinateur n'offre pas cette protection. Elle est peut-être désactivée ou absente.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Ouvrez les réglages de l'ordinateur (micrologiciel) et activez VT-d pour Intel ou IOMMU pour AMD. Si vous ne trouvez pas, demandez au fabricant de l'ordinateur.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS ne connaît pas encore la protection de cet ordinateur.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Sur cet ordinateur, l'USB partage peut-être cette protection avec l'écran. Baryon OS ne sait pas encore les séparer.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Le micrologiciel de cet ordinateur garde une partie de la mémoire pour un autre appareil ou pour lui-même. Baryon OS ne peut pas la séparer sans risque.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "La protection de cet ordinateur ne fait pas tout ce dont Baryon OS a besoin.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Cette protection est déjà utilisée et Baryon OS n'en prend pas le contrôle.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "L'USB est désactivé, car le micrologiciel n'a pas cédé les ports USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "L'USB est désactivé. Les ports USB de cet ordinateur sont connectés d'une façon que Baryon OS ne prend pas encore en charge.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS n'a trouvé aucun port USB d'un type qu'il prend en charge.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "La même protection arrêterait le disque à partir duquel Baryon OS fonctionne.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "L'USB est désactivé. Les ports USB utilisent des adresses de la mémoire que Baryon OS ne peut pas atteindre sans risque.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notifications · Alt+N",
    "source": "048f0339",
@@ -2757,6 +2907,11 @@
    "text": "Ces choix sont conservés après un redémarrage.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Aucun choix n’est encore enregistré.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Les informations d'accès sont indisponibles.",

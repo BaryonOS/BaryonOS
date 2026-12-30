@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "80074384f7020b6b9f9b4035dc8c11abde7d33fd",
+  "branch": "builder/store-layout-v3",
+  "task": "Give every range of the update store its own blocks of 4096 bytes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The update store has layout version 3: headers and manifests take whole blocks of 4096 bytes, so an interrupted write to one range cannot damage its neighbour on a disk that writes such blocks. TEST signing keys and virtual disks only; no criterion changes.",
+  "assessment_basis": "tested_commit"
+}

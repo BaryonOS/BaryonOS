@@ -18,6 +18,9 @@ rustflags = [
 rustflags = [
   "--cfg", "curve25519_dalek_backend=\"serial\"",
   "--cfg", "sha2_backend=\"soft\"",
+  # The seed of a computer goes through the generator of the Key Service.
+  "--cfg", "chacha20_backend=\"soft\"",
+  "--cfg", "poly1305_backend=\"soft\"",
   # B04 reproducibility: lld-link otherwise stamps the COFF TimeDateStamp with wall-clock
   # time and links a PDB (absolute target-dir paths) whose hash feeds the CodeView GUID.
   # /Brepro hashes the output instead (leaving one data-less REPRO debug entry);

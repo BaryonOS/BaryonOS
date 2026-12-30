@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Ei vielä aiempia versioita.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Ei esikatselua. Mitään ei palautettu.",
    "source": "2d76e57d",
@@ -766,6 +771,31 @@
   "editor_save_or_return": {
    "text": "Tallenna muutoksesi tai palaa takaisin.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Tallentamatonta tekstiä löytyi",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Tiedostot-sovellus pysähtyi ennen tallennusta. Hylkäämistä ei voi kumota.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Tallennettu tiedosto on uudempi. Hylkäämistä ei voi kumota.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Tällä tekstillä ei ole tallennettua tiedostoa. Hylkäämistä ei voi kumota.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Hylkää teksti",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1713,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Käynnistetty päivityksen jälkeen",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Päivityksen jälkeen",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS päivitettiin.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Kun kirjaudut sisään, päivitys säilyy.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Kirjauduttu ulos",
    "source": "80c6e7ca",
@@ -2293,6 +2343,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Mikään näppäimistö tai hiiri ei toimi",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS ei löytänyt näppäimistöä tai hiirtä, jota se voi käyttää.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Liitä näppäimistö tai hiiri suoraan tähän tietokoneeseen. Sitten tämä näyttö sulkeutuu itsestään.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Sammuta tietokone pitämällä virtapainiketta painettuna, kunnes näyttö pimenee.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB on pois käytöstä. Baryon OS ottaa USB:n käyttöön vain, kun tietokone pystyy pitämään USB-laitteet poissa muististaan.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Et voi nyt muuttaa mitään. Baryon OS:n myöhempi versio saattaa tukea tätä tietokonetta.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB ei käytössä. Syy on Asetuksissa.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB on pois käytöstä. Syytä ei tiedetä.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Tämä tietokone ei tarjoa tätä suojausta. Se voi olla pois käytöstä tai puuttua.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Avaa tietokoneen asetukset (laiteohjelmisto) ja ota käyttöön VT-d (Intel) tai IOMMU (AMD). Jos et löydä sitä, kysy tietokoneen valmistajalta.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS ei vielä tunne tämän tietokoneen suojausta.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Tässä tietokoneessa USB saattaa jakaa tämän suojauksen näytön kanssa. Baryon OS ei vielä osaa erottaa niitä.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Tämän tietokoneen laiteohjelmisto varaa osan muistista toiselle laitteelle tai itselleen. Baryon OS ei voi erottaa sitä turvallisesti.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Tämän tietokoneen suojaus ei tee kaikkea, mitä Baryon OS tarvitsee.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Tämä suojaus on jo käytössä, eikä Baryon OS ota sitä haltuunsa.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB on pois käytöstä, koska laiteohjelmisto ei luovuttanut USB-portteja.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB on pois käytöstä. Tämän tietokoneen USB-portit on kytketty tavalla, jota Baryon OS ei vielä tue.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS ei löytänyt USB-portteja, joiden tyyppiä se tukee.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Sama suojaus pysäyttäisi aseman, jolta Baryon OS toimii.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB on pois käytöstä. USB-portit käyttävät muistiosoitteita, joihin Baryon OS ei pääse turvallisesti.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Ilmoitukset · Alt+N",
    "source": "048f0339",
@@ -2757,6 +2907,11 @@
    "text": "Nämä valinnat säilyvät uudelleenkäynnistyksen jälkeen.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Valintoja ei ole vielä tallennettu.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Käyttöoikeustiedot eivät ole käytettävissä.",

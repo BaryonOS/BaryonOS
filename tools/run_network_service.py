@@ -246,7 +246,7 @@ def reset_sequence(found, network, exit_ticks, entropy):
 
 def exhaustion_sequence(found, network, exit_ticks, entropy, released):
     service = found["SERVICE"]
-    fixed = {424: 0, 432: 2 * PORT_BUDGET + 8, 440: 4, 448: 0, 456: 0, 464: PORT_BUDGET + 1,
+    fixed = {424: 0, 432: 2 * PORT_BUDGET + 7, 440: 4, 448: 0, 456: 0, 464: PORT_BUDGET + 1,
              472: 0, 480: 0, 488: PORT_BUDGET + 1, 496: 3, 504: 0,
              512: 0, 520: 0, 536: 0, 544: 0, 552: 0}
     if any(service[k] != v for k, v in fixed.items()) or service[408] < 1:

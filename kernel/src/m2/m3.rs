@@ -331,6 +331,11 @@ compile_error!("window session and legacy desktop manifests are separate profile
 mod tpm_fixture;
 #[cfg(feature = "native-window-session-net")]
 pub(super) use tpm_fixture::trial::take as take_trial;
+#[cfg(all(
+    feature = "native-window-session-try",
+    any(feature = "native-sign-in", feature = "test-window-session-projects")
+))]
+compile_error!("the start that tries the desktop has no sign-in and no keys");
 #[cfg(any(
     all(feature = "native-system-random", feature = "native-system-net"),
     all(feature = "native-system-random", feature = "native-system-images"),
@@ -2841,9 +2846,9 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        let supervisor_call = matches!(number, 0x60 | 0x61);
+        let supervisor_call = matches!(number, 0x60..=0x62);
         #[cfg(feature = "native-system")]
-        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
+        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60..=0x62)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
             || cfg!(feature = "native-window-session") && matches!(number, 0x53 | 0x55)
@@ -2979,7 +2984,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = 0;
         }
         #[cfg(feature = "native-keyring")]
-        if matches!(number, 0x60 | 0x61) {
+        if matches!(number, 0x60..=0x62) {
             let (rax, rdx) = keyring::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;

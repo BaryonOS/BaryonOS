@@ -95,6 +95,17 @@ request, not as a commit.
    true then. The
    card does not promise that the previous version comes back, because the loader does
    not tell whether that one can still start.
+   When neither copy of the installed system can start (`NO_VALID_SLOT`), the recovery
+   copy starts (issue 1845). For that reason only, the kernel then gives the service the value 3 in place of the two values of an
+   ordinary and a trial start, and every reply has the flag `RECOVERY_COPY` (8). At the
+   first reply, which comes after the lock page, the screen puts one page in the place of all others: what happened, that
+   nobody can sign in here, that this start did not change files, and Restart and Shut
+   down. The value is for that page only. With another value, or none, the ordinary
+   pages stay and the TPM refuses the password all the same: PCR 13 holds `P_RECOVERY`.
+   A recovery start for another reason, such as a cleared TPM, does not mean damage and
+   keeps the ordinary pages.
+   The kernel does not give the value 3 yet, because the loader does not tell it this
+   start. Until then such a start shows the accounts and refuses the password.
    The kernel can confirm a trial during a later sign-in: it ends the running operation of
    the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
    tries once more only when that went from the value of a trial start to the third one
@@ -162,7 +173,7 @@ flow is back in `CredentialEntry` with an empty field.
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
 | `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
-| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable`, `RandomUnavailable` | the TPM or the disk did not answer, or the TPM is locked out, or a source of random bytes is missing or fails | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
 | `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
@@ -238,6 +249,7 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | 5 | the TPM is locked out | `ChipLocked` | `ChipLocked` |
 | 6 | the records are damaged, or belong to another TPM | `RecordsDamaged` | `Rejected`, or `Unavailable` before the key is shown |
 | 7 | the disk does not answer | `DriveUnavailable` | `DriveUnavailable` |
+| 8 | the computer does not give the random bytes that a key needs | `RandomUnavailable` | `RandomUnavailable` |
 
 `DENIED` never has the byte. No byte may tell whether the password was right:
 after the TPM has accepted a password, any later failure of that `VERIFY` is a `LOCKED`

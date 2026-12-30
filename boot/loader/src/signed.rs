@@ -1,5 +1,5 @@
 //! B03 signed boot (ADR-049). Before ExitBootServices the loader looks for a
-//! `NOSSLOT1` store on a Block I/O device, verifies each slot manifest with
+//! `BOSSLOT1` store on a Block I/O device, verifies each slot manifest with
 //! BOTH pinned anchors (Ed25519 and ML-DSA-65), applies the firmware-held
 //! version floor, reads and hashes the chosen image into the caller's file
 //! buffer, raises the floor and only then returns the image length to the
@@ -289,7 +289,7 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         let Ok(media) = media(fw, handle) else {
             continue;
         };
-        // The store counts sectors of 512 bytes, and its parts share larger ones.
+        // The store counts sectors of 512 bytes.
         if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
             fail(b"SECTOR_SIZE");
         }
@@ -415,7 +415,7 @@ fn manifest(
     verify: impl Fn(&[u8; MANIFEST_LEN]) -> SlotResult,
 ) -> SlotResult {
     store.read(sector, MANIFEST_SECTORS, scratch)?;
-    // SAFETY: Seven sectors (3584 bytes) were written into our 4 KiB scratch page.
+    // SAFETY: Eight sectors (4096 bytes) were written into our 4 KiB scratch page.
     let bytes = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
     verify(bytes)
 }
@@ -1100,7 +1100,7 @@ fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scr
     };
     let sector = recovery_manifest_sector(slot);
     // SAFETY: Our own 4 KiB scratch page, written before every read; no other view exists.
-    let bytes = unsafe { &mut *(scratch as *mut [u8; MANIFEST_LEN]) };
+    let bytes = unsafe { &mut *(scratch as *mut [u8; MANIFEST_SECTORS as usize * SECTOR]) };
     bytes.fill(0);
     let erased = store.write(sector, MANIFEST_SECTORS, scratch)
         && store.read(sector, MANIFEST_SECTORS, scratch).is_ok()
@@ -1464,7 +1464,7 @@ fn bound(
     store
         .read(manifest_sector(slot), MANIFEST_SECTORS, scratch)
         .map_err(|reject| Some(reject.into()))?;
-    // SAFETY: Seven sectors (3584 bytes) were just written into our 4 KiB
+    // SAFETY: Eight sectors (4096 bytes) were just written into our 4 KiB
     // scratch page; nothing else reads it until this check returns.
     let manifest = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
     // SAFETY: `image` is the verified image `image()` left in the dedicated

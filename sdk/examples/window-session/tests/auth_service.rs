@@ -103,6 +103,7 @@ struct World {
     outstanding: Option<(usize, u64, Vec<u8>)>,
     entropy: Option<u64>,
     branch: Option<Branch>,
+    recovery_copy: bool,
     /// Operations of the TPM since the start, and what happens at one of them.
     operations: usize,
     event: Option<(usize, Event)>,
@@ -250,6 +251,24 @@ impl Session for Init {
     }
 }
 struct Clock(Shared);
+impl keyring_core::EntropySource for Clock {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), keyring_core::Status> {
+        let mut world = self.0.borrow_mut();
+        let seed = world
+            .entropy
+            .as_mut()
+            .ok_or(keyring_core::Status::Entropy)?;
+        *seed += 1;
+        let mut word = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for byte in out {
+            word ^= word << 13;
+            word ^= word >> 7;
+            word ^= word << 17;
+            *byte = (word >> 24) as u8;
+        }
+        Ok(())
+    }
+}
 impl Machine for Clock {
     fn wait(&mut self) -> Turn {
         let mut world = self.0.borrow_mut();
@@ -263,17 +282,11 @@ impl Machine for Clock {
             screen: world.screen,
         }
     }
-    fn entropy(&mut self, out: &mut [u8; 32]) -> bool {
-        let mut world = self.0.borrow_mut();
-        let Some(seed) = &mut world.entropy else {
-            return false;
-        };
-        *seed += 1;
-        out[..8].copy_from_slice(&seed.to_le_bytes());
-        true
-    }
     fn branch(&mut self) -> Option<Branch> {
         self.0.borrow().branch
+    }
+    fn recovery_copy(&mut self) -> bool {
+        self.0.borrow().recovery_copy
     }
 }
 
@@ -505,6 +518,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         outstanding: None,
         entropy: Some(0),
         branch: Some(Branch::Closed),
+        recovery_copy: false,
         operations: 0,
         event: None,
         steps: 0,
@@ -542,7 +556,7 @@ impl<T: Chip> Computer<T> {
         let decoded = replies.iter().map(|reply| {
             let (_, id, status, seen, extra) = wire::decode_reply(reply).expect("a reply");
             // This service has no Key Service and no public secret.
-            assert_eq!(seen.flags & !wire::UPDATE_TRIAL, 0);
+            assert_eq!(seen.flags & !(wire::UPDATE_TRIAL | wire::RECOVERY_COPY), 0);
             let extra = extra.to_vec();
             Answer {
                 id,
@@ -776,6 +790,53 @@ fn a_trial_start_signs_in_and_makes_no_account() {
         computer.world.borrow_mut().now += 100 * HZ;
         computer.sign_in(account, Method::Password, PASSWORD);
     }
+}
+
+/// The value for the page permits nothing: whatever the kernel says, the TPM of a start
+/// of the recovery copy gives no key.
+#[test]
+fn the_recovery_copy_signs_nobody_in_whatever_the_kernel_says() {
+    let mut computer = new(Model::default());
+    let (account, key) = computer.first_use();
+    for (branch, recovery_copy) in [
+        (None, true),
+        (None, false),
+        (Some(Branch::Closed), false),
+        (Some(Branch::Closed), true),
+        (Some(Branch::Open), true),
+    ] {
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.branch, world.recovery_copy) = (branch, recovery_copy);
+        }
+        computer.restart();
+        computer.tpm.phase = Some([0x5A; 32]);
+        assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+        for (method, secret, refused) in [
+            // The TPM says this, not the value of the kernel.
+            (
+                Method::Password,
+                PASSWORD,
+                (wire::LOCKED, vec![Cause::NotApproved as u8]),
+            ),
+            (Method::Recovery, &key[..], (wire::INVALID, vec![])),
+        ] {
+            let answer = computer.verify(account, method, secret);
+            let got = (answer.status, answer.extra);
+            assert_eq!(got, refused, "{branch:?} {recovery_copy}");
+            let told = answer.seen.flags & wire::RECOVERY_COPY != 0;
+            assert_eq!(told, recovery_copy);
+            computer.world.borrow_mut().now += 1000 * HZ;
+        }
+    }
+    // The account still works in an ordinary start.
+    {
+        let mut world = computer.world.borrow_mut();
+        (world.branch, world.recovery_copy) = (Some(Branch::Closed), false);
+    }
+    computer.restart();
+    computer.tpm.phase = None;
+    assert!(computer.is_whole());
 }
 
 /// The kernel confirms an update only while this holds.
@@ -1857,7 +1918,12 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     let mut computer = new(Model::default());
     computer.list().unwrap();
     computer.world.borrow_mut().entropy = None;
-    assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+    let answer = computer.enrol();
+    let no_random = vec![Cause::NoRandom as u8];
+    assert_eq!(
+        (answer.status, &answer.extra),
+        (wire::UNAVAILABLE, &no_random)
+    );
     computer.world.borrow_mut().entropy = Some(9);
     computer.world.borrow_mut().branch = None;
     let answer = computer.enrol();
@@ -1866,7 +1932,11 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.world.borrow_mut().branch = Some(Branch::Closed);
     let key = computer.enrol().extra;
     computer.world.borrow_mut().entropy = None;
-    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    let answer = computer.confirm(&key);
+    assert_eq!(
+        (answer.status, &answer.extra),
+        (wire::UNAVAILABLE, &no_random)
+    );
     // The read before the key, of the first and the third.
     assert_eq!(computer.world.borrow().steps, 2);
     computer.world.borrow_mut().entropy = Some(20);
@@ -1878,6 +1948,7 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.list().unwrap();
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    assert_eq!(answer.extra, no_random);
     computer.world.borrow_mut().entropy = Some(40);
     computer.world.borrow_mut().now += HZ;
     computer.sign_in(account, Method::Password, PASSWORD);

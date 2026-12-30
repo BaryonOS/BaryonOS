@@ -381,6 +381,35 @@ def awake(directory, done):
     os.close(place)
 
 
+class BadRandom:
+    """Spoils what the TPM answers to TPM2_GetRandom, between QEMU and swtpm. All else stays."""
+    COMMAND = (0x17b).to_bytes(4, "big")
+    KINDS = ("refused", "empty", "repeated", "halfway")
+
+    def __init__(self, kind: str):
+        if kind not in self.KINDS:
+            raise ValueError(f"unknown fault {kind}")
+        self.kind, self.asked, self.spoiled, self.good = kind, False, 0, 0
+
+    def request(self, data: bytes) -> bytes:
+        self.asked = data[6:10] == self.COMMAND
+        return data
+
+    def answer(self, data: bytes) -> bytes:
+        if not self.asked:
+            return data
+        self.asked = False
+        if self.kind == "halfway" and self.good == 0:
+            self.good = 1
+            return data
+        self.good = 0
+        self.spoiled += 1
+        if self.kind == "repeated":
+            return data[:12] + b"\x5a" * len(data[12:])
+        code, body = (0, bytes(2)) if self.kind == "empty" else (0x101, b"")  # TPM_RC_FAILURE
+        return b"\x80\x01" + (10 + len(body)).to_bytes(4, "big") + code.to_bytes(4, "big") + body
+
+
 @contextmanager
 def backend(report, directory=None, tpm2=True, *, base_env=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.

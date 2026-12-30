@@ -216,7 +216,7 @@ class InstalledDisk(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(
                 runner.net, "stopped_boot", return_value=result):
             bench = runner.Bench.__new__(runner.Bench)
-            bench.directory, bench.transport = Path(folder), "virtio"
+            bench.directory, bench.transport, bench.computer = Path(folder), "virtio", False
             bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
             for passed, control, expected in (
                 (True, "", "settle interval"),
@@ -260,11 +260,11 @@ class InstalledDisk(unittest.TestCase):
             base = medium.STORE_START * disk.SECTOR
             slot = (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS) * disk.SECTOR
             with path.open("r+b") as target:
-                digest = runner.hashlib.sha256(target.read(base + disk.SECTOR))
+                digest = runner.hashlib.sha256(target.read(base + disk.HEADER_SECTORS * disk.SECTOR))
                 target.seek(base + disk.INBOX_MANIFEST * disk.SECTOR)
                 digest.update(target.read(2 * slot))
                 target.seek(base + disk.HEADER_COPY * disk.SECTOR)
-                digest.update(target.read(disk.SECTOR))
+                digest.update(target.read(disk.HEADER_SECTORS * disk.SECTOR))
                 proof = bytearray(manifest)
                 struct.pack_into("<IIQ", proof, 12, 4, digest.digest_size, 7)
                 proof[36:68] = runner.hashlib.sha256(digest.digest()).digest()
@@ -398,6 +398,8 @@ class InstalledDisk(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
                 unittest.mock.patch.object(disk, "IMAGE_CAPACITY_SECTORS", 2), \
+                unittest.mock.patch.object(disk, "MANIFEST_SECTORS", 7), \
+                unittest.mock.patch.object(disk, "SLOT_A_MANIFEST", 1), \
                 unittest.mock.patch.object(disk, "RECOVERY_INBOX_MANIFEST", 15), \
                 unittest.mock.patch.object(disk, "RECOVERY_0_MANIFEST", 30), \
                 unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):
@@ -573,22 +575,25 @@ class InstalledDisk(unittest.TestCase):
         self.assertFalse(runner.desktop(ready + b"INSTALLER:START\n"))
 
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
-        def accepts(*events):
+        def accepts(target, *events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
-            return runner.disk_ready(data, False, nvme=True)
+            return runner.disk_ready(data, False, target=target)
 
-        off, installed, captured = b"USB:SUPPORT:U10", b"NVME:INSTALLED", b"DISK:CAPTURED"
-        self.assertTrue(accepts(off, installed, captured))
-        for usb in ((), (b"USB:SUPPORT:U1",), (b"USB:STARTED",), (off, b"USB:STARTED"), (off, off)):
-            with self.subTest(usb=usb):
-                self.assertFalse(accepts(*usb, installed, captured))
-        boot = self.desktop_trace(off, installed, captured)
-        self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
-        self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, nvme=True)[0])
-        self.assertFalse(accepts(off, captured))
-        self.assertFalse(accepts(off, captured, installed))
-        self.assertFalse(accepts(off, b"NVME:TARGET", captured))
-        self.assertFalse(accepts(off, b"INSTALL_TOKEN:ERASED", installed, captured))
+        on, off, contained = b"USB:STARTED", b"USB:SUPPORT:U10", b"IOMMU:DISK:CONTAINED"
+        installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
+        for target, usb, other in (("nvme", on, off), ("nvme-bridge", off, on)):
+            with self.subTest(target=target):
+                self.assertTrue(accepts(target, usb, contained, installed, captured))
+                for wrong in ((), (b"USB:SUPPORT:U1", contained), (other, contained), (usb,), (contained,),
+                              (off, on, contained), (usb, usb, contained), (usb, b"IOMMU:DISK:ABSENT"),
+                              (usb, b"IOMMU:DISK:REFUSED:0000000000000000")):
+                    self.assertFalse(accepts(target, *wrong, installed, captured))
+                boot = self.desktop_trace(usb, contained, installed, captured)
+                self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
+                self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, target=target)[0])
+                for wrong in ((captured,), (captured, installed), (b"NVME:TARGET", captured),
+                              (b"INSTALL_TOKEN:ERASED", installed, captured)):
+                    self.assertFalse(accepts(target, usb, contained, *wrong))
 
     def test_only_the_first_start_with_a_token_erases_it_before_access(self):
         erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"

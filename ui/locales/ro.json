@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Încă nu există versiuni anterioare.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Fără previzualizare. Nerestaurat.",
    "source": "2d76e57d",
@@ -766,6 +771,31 @@
   "editor_save_or_return": {
    "text": "Salvați modificările sau reveniți.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "S-a găsit text nesalvat",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Aplicația Fișiere s-a oprit înainte de salvare. Renunțarea este ireversibilă.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Fișierul salvat a fost modificat ulterior. Renunțarea este ireversibilă.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Acest text nu are un fișier salvat. Renunțarea este ireversibilă.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Renunțați la text",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1713,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Pornit după o actualizare",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "După actualizare",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS a fost actualizat.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Dacă vă conectați, actualizarea se păstrează.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "V-ați deconectat",
    "source": "80c6e7ca",
@@ -2293,6 +2343,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Nu funcționează nicio tastatură și niciun mouse",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS nu a găsit nicio tastatură și niciun mouse pe care să le poată folosi.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Conectați o tastatură sau un mouse direct la acest calculator. Acest ecran se închide apoi singur.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Pentru a opri calculatorul, țineți apăsat butonul de pornire până când ecranul se întunecă.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB este dezactivat. Baryon OS activează USB numai când calculatorul poate ține dispozitivele USB în afara memoriei sale.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Acum nu puteți schimba nimic. O versiune ulterioară de Baryon OS ar putea accepta acest calculator.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB dezactivat. Motivul e în Setări.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB este dezactivat. Motivul nu este cunoscut.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Acest calculator nu oferă acea protecție. Poate fi dezactivată sau poate lipsi.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Deschideți setările calculatorului (firmware) și activați VT-d pentru Intel sau IOMMU pentru AMD. Dacă nu găsiți opțiunea, întrebați producătorul calculatorului.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS nu cunoaște încă protecția din acest calculator.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "În acest calculator, USB poate împărți acea protecție cu ecranul. Baryon OS nu le poate separa încă.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Firmware-ul acestui calculator păstrează o parte din memorie pentru alt dispozitiv sau pentru sine. Baryon OS nu o poate separa în siguranță.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Protecția din acest calculator nu face tot ce îi trebuie lui Baryon OS.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Acea protecție este deja folosită, iar Baryon OS nu o preia.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB este dezactivat, deoarece firmware-ul nu a predat porturile USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB este dezactivat. Porturile USB ale acestui calculator sunt conectate într-un mod pe care Baryon OS nu îl acceptă încă.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS nu a găsit porturi USB de un tip pe care îl acceptă.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Aceeași protecție ar opri unitatea de pe care rulează Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB este dezactivat. Porturile USB folosesc adrese de memorie la care Baryon OS nu poate ajunge în siguranță.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notificări · Alt+N",
    "source": "048f0339",
@@ -2757,6 +2907,11 @@
    "text": "Aceste opțiuni se păstrează după repornire.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Nu există încă opțiuni salvate.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Informațiile despre acces sunt indisponibile.",

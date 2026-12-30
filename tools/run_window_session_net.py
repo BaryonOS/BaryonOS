@@ -1140,6 +1140,24 @@ def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
         publish(directory / name, original.read_bytes())
 
 
+# The instructions of a computer. The firmware takes its random numbers from RDRAND.
+COMPUTER = "+rdrand,+rdseed,enforce"
+
+
+def as_computer(command: list[str], processor: str = COMPUTER) -> None:
+    """Take the random device away and give the processor its own instructions."""
+    for option in ("rng-random,id=rng0", "virtio-rng-pci,"):
+        at = next(at for at, value in enumerate(command) if value.startswith(option))
+        del command[at - 1:at + 1]
+    command[command.index("-cpu") + 1] += f",{processor}"
+
+
+def check_sources(serial: bytes, computer: bool) -> None:
+    """A kernel that started must have used the sources of this machine and no other."""
+    if serial.splitlines().count(b"ENTROPY:SOURCES:PROCESSOR,TPM") != int(computer and b"WINDOW:" in serial):
+        raise ValueError("the kernel took other random sources than this machine has")
+
+
 def guest_command(qemu: Path, shape: str = "default", display_memory: int = 4) -> list[str]:
     """QEMU on the staged files and `volume.img`, without a network choice."""
     return [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",

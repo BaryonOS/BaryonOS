@@ -114,6 +114,24 @@ never hands keys to ordinary apps.
 
 ## 3. Entropy source and health tests
 
+This section describes a virtual machine with virtio-rng. In every other case
+([ADR-ENTROPY-SOURCES-20261230](../decisions/ADR-ENTROPY-SOURCES-20261230.md)) that device
+is not used and a seed needs both sources of a computer:
+
+- `0x62 entropy_sources(cap)` gives the set that a seed must have: 1 virtio-rng, or 2 + 4
+  the processor and the TPM.
+- `0x60 entropy_request(cap, len, source)`: `source` 0 virtio-rng, 1 processor, 2 TPM. A
+  source outside the required set is `-14 Offline`, so a holder that names none gets no
+  bytes on a computer. The TPM gives at most 64 bytes for one request.
+- Processor: RDSEED, 64-bit form, at most 128 tries for one word. TPM: `TPM2_GetRandom`, at
+  most 32 bytes for one command and eight commands for one request, after update
+  confirmation and sign-in, with a refusal after 128 ticks.
+- Zero, all ones or a repeated word of the processor, and a constant or repeated answer of
+  the TPM, are a fault of that source. No bytes of it are delivered.
+- The service tests the first share as below and the 64 bytes of the TPM with the
+  Repetition Count Test and a comparison of its halves; they are too few for the proportion
+  test. Reasons 4 (nothing from the second source) and 5 (it repeats itself) join 1 to 3.
+
 - Device: virtio-rng-pci (modern, PCI 00:06.0, `-object rng-random,
   filename=/dev/urandom`), own driver `drivers/virtio-rng` on `virtio-core`
   (capability parsing, one queue of 8, one device-writable buffer
