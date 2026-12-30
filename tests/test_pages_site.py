@@ -174,6 +174,12 @@ class PagesSiteTests(unittest.TestCase):
         for language in self.builder.active_languages():
             docs = SITE / language.prefix.strip("/") / "docs"
             page = self.pages[docs / "privacy/index.html"]
+            home = self.pages[docs.parent / "index.html"]
+            access = home.split('id="different"', 1)[1].split('</section>', 1)[0]
+            self.assertIn(f'href="{language.url("/docs/privacy/")}"', access)
+            intro = page.split('<h1 id="h1">', 1)[1].split('class="budget-card"', 1)[0]
+            self.assertIn("/docs/progress/assessments/2026-12-23-open-in-sheets.json", intro)
+            self.assertIn("/sdk/examples/volume-docs/src/document_probe.rs#L179-L187", intro)
             self.assertLess(page.index(language.html("access.boundary")), page.index(language.html("access.goal")))
             self.assertIn(language.html("access.limit"), page)
             viewers = page.split('<ul class="viewers"', 1)[1].split('</ul>', 1)[0]
@@ -251,6 +257,18 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn("h16-data-390-licht.webp", design)
         self.assertIn('href="/docs/functions/#graph"', design)
         self.assertIn('href="/nl/docs/testing/#example-2"', design)
+
+    def test_profiles_distinguish_input_and_account_evidence(self):
+        for language in self.builder.active_languages():
+            with self.subTest(language=language.prefix):
+                path = SITE / language.prefix.strip("/") / "docs/profiles/index.html"
+                main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
+                main = main.split("</article>", 1)[0]
+                keyboard = main.index("/2026-12-24-sticky-keys.json")
+                account = main.index("/2026-12-28-installed-sign-in.json")
+                self.assertLess(keyboard, account)
+                self.assertIn("/NATIVE-WINDOW-SESSION.md#L92-L", main[account:])
+                self.assertIn("/2026-12-30-sign-in-refusals.json", main[account:])
 
     def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
