@@ -15,8 +15,11 @@ Combined KVM TEST candidate `155d95d14dd1` passes USB-to-NVMe account installati
 two medium-free cold saves and recovery/refusal. Both cold starts show unavailable,
 then volume readiness and a confirmed defaulted read with the unavailable flag
 cleared. Manifest-matched release and recovery compositors use 1933/2016 pages.
-An existing saved SET1 record and hosted integration remain pending; these runs
-do not establish per-account preference isolation or hardware acceptance.
+A separate positive copy stores SET1 generation 1 and confirms the same record
+after a cold start, preserving both documents and the outside region. The first
+save's factory System-to-Dark mapping follows the existing Shell regression.
+Hosted integration remains pending; these runs do not establish per-account
+preference isolation or hardware acceptance.
 See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
 
 The preceding display and preferences deliveries are verified on main at
