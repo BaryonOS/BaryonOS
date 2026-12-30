@@ -1923,7 +1923,11 @@ python3() {
         concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
         self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
         # One pending run per group: a shared main group would still drop queued main scans.
-        self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
+        # The queue can reuse a ref for a different commit while the old scan still runs.
+        self.assertEqual(concurrency["group"],
+                         "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || "
+                         "(github.event_name == 'push' && github.sha) || "
+                         "github.ref }}${{ github.event_name == 'merge_group' && github.sha || '' }}")
 
     def test_codeql_premerge_filter_leaves_out_only_consistency_counts(self):
         """Pre-merge scans may skip CodeQL's own counts, never a security query; main skips nothing."""
