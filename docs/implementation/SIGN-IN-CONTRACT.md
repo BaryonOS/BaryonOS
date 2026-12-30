@@ -488,10 +488,11 @@ step yet (issue #1832). In that start:
    uses it once: `ticket[32] | secret_len u16 | secret (8..=128)`. A wrong ticket ends the
    attempt and counts as a failure.
 5. `GRANTED` to `RENEW` means that the new password counts. Until that is known every
-   request except a lock or a cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
+   request except the first lock or cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
    is one, means that the old password still counts. So does `LOCKED`: a lock came first.
-6. A lock, a cancel, another screen or the end of the 600 seconds erases the opened
-   secret at once. A write that was already sent completes; the lock is answered after it,
+6. A lock, a cancel, another screen or 600 seconds without a `RENEW` erases the opened
+   secret at once. A renewal that runs has no deadline here: the part that stores the
+   password must end it within a time of its own. A write that was already sent completes; the lock is answered after it,
    and that answer does not tell which password counts.
 
 **Rules for later changes of the records.** They keep room for several users,

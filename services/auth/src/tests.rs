@@ -1291,6 +1291,23 @@ fn a_used_up_budget_waits_for_the_outcome_of_a_renewal() {
 }
 
 #[test]
+fn a_used_up_budget_waits_for_the_outcome_of_a_first_use() {
+    for locked in [false, true] {
+        let mut s = empty();
+        copied(&mut s);
+        for _ in 0..MAX_FAILURES {
+            assert_eq!(reply_of(send(&mut s, 2, [0xFF; SIZE])).0, INVALID);
+        }
+        assert!(!s.stopped());
+        if locked {
+            assert!(matches!(send(&mut s, 2, lock_msg()), Step::Drop));
+        }
+        assert_eq!(decode(s.enrolled(3, Ok(43)).unwrap()).0, GRANTED);
+        assert_eq!(s.state(), State::Unavailable);
+    }
+}
+
+#[test]
 fn what_ends_an_accepted_recovery_key_erases_it() {
     let ends: [fn(&mut Service); 5] = [
         |s| assert_eq!(reply_of(send(s, 1, cancel_msg())).0, GRANTED),
