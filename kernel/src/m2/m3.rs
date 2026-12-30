@@ -2152,7 +2152,10 @@ impl State {
             ptr::addr_of_mut!(m3_idle_active).write(1);
             // STI's interrupt shadow closes the check-to-sleep race. CLI runs
             // before any Rust state access; omit nomem to keep the barrier.
+            probe::to(64);
             asm!("sti", "hlt", "cli", options(nostack));
+            probe::to(65);
+            probe::WAKES += 1;
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
         // resumption and observe the actual IRQ0 count once, without inferring
@@ -2693,8 +2696,26 @@ extern "C" fn m3_event(source: *const u64) -> *const u64 {
     #[cfg(feature = "native-smp-m3")]
     load_current();
     let next = event(source);
+    // SAFETY: measurement only, KERNEL held.
+    unsafe { probe::to((*ptr::addr_of!(STATE)).assume_init_ref().current) };
     kernel_leave();
     next
+}
+/// Measurement only: cycles per owner. 0..32 user, 32..64 kernel for a slot, 64 halted, 65 wake.
+pub(super) mod probe {
+    pub static mut SUM: [u64; 66] = [0; 66];
+    pub static mut CALLS: [[u32; 256]; 32] = [[0; 256]; 32];
+    pub static mut WAKES: u64 = 0;
+    static mut MARK: u64 = 0;
+    static mut NOW: usize = 65;
+    pub fn to(owner: usize) {
+        let t = super::clock();
+        unsafe {
+            SUM[NOW] += t - MARK;
+            MARK = t;
+            NOW = owner.min(65);
+        }
+    }
 }
 fn event(source: *const u64) -> *const u64 {
     let begin = clock();
@@ -2704,6 +2725,7 @@ fn event(source: *const u64) -> *const u64 {
     let state = unsafe { (&mut *ptr::addr_of_mut!(STATE)).assume_init_mut() };
     let current = state.current;
     assert!(current < state.amount);
+    probe::to(32 + current);
     // Fixtures can respawn a fresh process into `current` before selection.
     #[cfg(not(feature = "native-smp-m3"))]
     let entry_pid = state.processes[current].pid;
@@ -2809,6 +2831,7 @@ fn event(source: *const u64) -> *const u64 {
         window_session::silence::called(current, state.processes[current].cpu_ticks);
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
         let number = context[14];
+        unsafe { probe::CALLS[current & 31][(number & 255) as usize] += 1 };
         let args = [
             context[8],
             context[9],

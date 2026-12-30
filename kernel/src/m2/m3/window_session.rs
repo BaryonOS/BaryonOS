@@ -1869,6 +1869,28 @@ pub(super) fn poll(s: &mut State) {
             // Full frame-table scan once per sample; a cached counter would
             // need a hook in every Frames allocate/release path.
             let free = s.free_count() as u64;
+            // SAFETY: measurement only, KERNEL held.
+            unsafe {
+                use super::probe::{CALLS, SUM, WAKES};
+                let mut line = serial::Line::new();
+                line.push(b"PRB:T:").decimal(s.ticks).push(b":").decimal(SUM[64]).push(b":")
+                    .decimal(SUM[65]).push(b":").decimal(WAKES).push(b"\n");
+                serial::write(line.as_bytes());
+                for slot in 0..s.amount {
+                    let mut line = serial::Line::new();
+                    line.push(b"PRB:S:").decimal(slot as u64).push(b":").decimal(SUM[slot])
+                        .push(b":").decimal(SUM[32 + slot]).push(b"\n");
+                    serial::write(line.as_bytes());
+                    for n in 0..256 {
+                        if CALLS[slot][n] != 0 {
+                            let mut line = serial::Line::new();
+                            line.push(b"PRB:C:").decimal(slot as u64).push(b":").decimal(n as u64)
+                                .push(b":").decimal(CALLS[slot][n] as u64).push(b"\n");
+                            serial::write(line.as_bytes());
+                        }
+                    }
+                }
+            }
             for (slot, p) in s.processes[..s.amount].iter().enumerate() {
                 // C5: no resource line names the ASSIST broker.
                 if p.status == Status::Dead || slot == ASSIST_SLOT {
