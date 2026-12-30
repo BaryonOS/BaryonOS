@@ -2279,13 +2279,13 @@ fn versions_return_to_the_same_unfiltered_document() {
             }
             assert_eq!(
                 heading(ui.view()),
-                format!("{} · Minutes", UI.editor_versions())
+                format!("Minutes · {}", UI.editor_versions())
             );
             ui.activate_semantic(SemanticId::HistoryVersion(3), ui.view().generation)
                 .unwrap();
             assert_eq!(
                 heading(ui.view()),
-                format!("{} · Minutes", UI.editor_versions())
+                format!("Minutes · {}", UI.editor_versions())
             );
             assert!(ui
                 .activate_semantic(SemanticId::DuplicateDocument, ui.view().generation)
@@ -2788,6 +2788,60 @@ fn returning_from_a_copy_requires_its_confirmed_revision() {
                 assert_eq!(ui.view().contents, Some("Two"));
             }
             assert_eq!(mutations(&host.borrow()), before);
+        }
+    });
+}
+
+#[cfg(feature = "inter-atlas")]
+#[test]
+fn history_keeps_long_copy_names_distinguishable() {
+    run(|| {
+        for (width, height, scale) in [
+            (880, 510, Scale::Percent100),
+            (1120, 660, Scale::Percent200),
+        ] {
+            let pixels = |name: &[u8], inspect| {
+                let host = Host::new();
+                host.borrow_mut().seed_named(0, name, b"Earlier");
+                host.borrow_mut().seed_named(0, name, b"Current");
+                let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+                let mut ui = controller(
+                    &host,
+                    EditMode::ReadWrite,
+                    Buffers {
+                        draft: &mut d,
+                        original: &mut o,
+                        staging: &mut s,
+                    },
+                );
+                ui.resize(Viewport::new(width, height, scale, 2).unwrap())
+                    .unwrap();
+                ui.refresh().unwrap();
+                ui.open(0).unwrap();
+                ui.begin_history().unwrap();
+                let mut view = ui.view();
+                view.can_inspect = inspect;
+                let frame = Frame::new(view);
+                let layout = frame.layout();
+                let factor = scale.factor();
+                let mut result = Vec::new();
+                for y in (layout.workspace_panel.y * factor..layout.history_slot(1).y * factor)
+                    .step_by(8)
+                {
+                    for x in (layout.workspace_panel.x * factor..layout.list_previous.x * factor)
+                        .step_by(32)
+                    {
+                        let mut tile = [0; TILE_PIXELS];
+                        frame.render_tile(x, y, &mut tile).unwrap();
+                        result.push(tile);
+                    }
+                }
+                result
+            };
+            let first = b"WWWWWWWWWWWWWWWWWWW (copy).txt";
+            let second = b"WWWWWWWWWWWWWWWWWWW (copy 2).txt";
+            assert!(pixels(first, true) != pixels(second, true));
+            assert!(pixels(first, false) == pixels(second, false));
         }
     });
 }

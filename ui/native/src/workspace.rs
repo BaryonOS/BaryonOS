@@ -248,10 +248,11 @@ impl Workspace {
         if !deciding && self.comparison.total != 0 {
             let name = compared_names(&self.metadata, &self.draft_name, &self.history_name).0;
             if !name.is_empty() {
+                // Keep the document name and copy number ahead of any ellipsis.
                 self.history_heading
-                    .text(UI.editor_versions())
+                    .text(name)
                     .text(" · ")
-                    .text(name);
+                    .text(UI.editor_versions());
             }
         }
         self.comparison_summary = Label::new();
