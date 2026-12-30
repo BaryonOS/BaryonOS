@@ -90,7 +90,9 @@ request, not as a commit.
    for example with large letters. The line above the name then says it, unless a low
    screen has no room for that either; a screen reader still gets that line.
    Limits: the kernel keeps the update 10 seconds after the desktop came. Who locks or
-   shuts down sooner sees no card at the lock page, and the next start tries again. The
+   shuts down sooner sees no card at the lock page, and the next start tries again. If the
+   service itself starts again within those seconds, the card can come back; it is still
+   true then. The
    card does not promise that the previous version comes back, because the loader does
    not tell whether that one can still start.
    The kernel can confirm a trial during a later sign-in: it ends the running operation of
