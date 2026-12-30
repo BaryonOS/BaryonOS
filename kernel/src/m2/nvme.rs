@@ -219,7 +219,10 @@ impl Found {
     ) -> Result<NvmeDisk, Refused> {
         let mut pci = config();
         // `open` itself checks the windows of the other PCI devices.
-        let free = |place: &Registers| registers::free(memory, place.base, place.size);
+        let free = |place: &Registers| {
+            registers::free(memory, place.base, place.size)
+                && !discovery.names(place.base, place.size)
+        };
         let opened = match self.route.open(&mut pci, free) {
             Ok(_) if OPENED.swap(true, Ordering::AcqRel) => Err(Refused::Route),
             Ok(registers) => map_registers(frames, paging, registers).and_then(|bytes| {

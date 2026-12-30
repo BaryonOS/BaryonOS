@@ -8,8 +8,9 @@ controllers the kernel must refuse both before selecting either one.
 
 The cases intel- and amd- have an IOMMU and a USB keyboard beside the disk. Then the kernel
 gives the disk its own pages only. USB starts before the disk at the even places and after it
-at the odd ones. The trial ends with a disk that loses its pages and gives no answer, and with
-one that reaches for other memory: it is stopped and closed for good, and the keyboard works.
+at the odd ones. ENDS says how each trial ends: with a disk that reaches for other memory, which
+is then closed for good, with one that loses its pages, or with an orderly stop. The keyboard
+works afterwards.
 
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
@@ -49,13 +50,24 @@ BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
 PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
-# With an IOMMU before both, and USB at a place of bus 0. Name of the device: Intel or AMD.
-IOMMU = {**{f"intel-{name}": at for name, at in PASSING.items() if at != 2 or name == "port-512"},
-         "amd-bus-512": 0, "amd-bus-4096": 1}
+# With an IOMMU before the disk and USB: the place, and what the disk does at the end. It writes (w)
+# or reads (r) memory of the kernel, writes (o) its own page that it may only read, reads (n) an
+# address without a page, writes (W) or reads (R) a page of USB, loses its pages while it works (a),
+# or stops in order (c). On Intel it first loses its pages and gets them back, except as in (a).
+ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
+        for place, at, end, letter in (
+            ("bus-512", 0, "write", "w"), ("bus-4096", 1, "read", "r"), ("bus-512", 0, "own-page", "o"),
+            ("bus-4096", 1, "no-page", "n"), ("bus-512", 0, "usb-write", "W"), ("bus-4096", 1, "usb-write", "W"),
+            ("bus-512", 0, "usb-read", "R"), ("bus-4096", 1, "usb-read", "R"), ("bus-512", 0, "stop", "c"),
+            ("bus-4096", 1, "stop", "c"))}
+ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
+         "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a")}
+IOMMU = {case: at for case, (at, _) in ENDS.items()}
 PASSING |= IOMMU
 # The kernel has no AMD IOMMU before a bridge.
 UNCONTAINED = "amd-port-512"
 IOMMU[UNCONTAINED] = 2
+LAST = 6144 * 512
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
 CASES = (*PASSING, *REFUSED, UNCONTAINED, "no-device", "two-disks")
 VARIABLE = ("HANDOVER:MS:", "USB:PAGES:")
@@ -103,6 +115,8 @@ def image(case: str) -> bytes:
         elif case == "no-table":
             data[header:header + 8] = bytes(8)
     data[TOKEN:TOKEN + 512] = TOKEN_MAGIC + bytes(range(32)) + bytes(464)
+    if case in ENDS:
+        data[LAST:LAST + 512] = ENDS[case][1].encode().ljust(512, b"\0")
     return bytes(data)
 
 
@@ -144,7 +158,8 @@ def expected_lines(case: str) -> list[str]:
         if case.startswith("intel-"):
             lines += ["NVME:WITHHELD:NO_ANSWER", "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
         # An AMD IOMMU also records what a device without pages does, and that closes the disk.
-        lines.append("NVME:WITHHELD:STOPPED" if case == "amd-bus-4096" else "NVME:OUTSIDE:STOPPED")
+        lines.append({"a": "NVME:WITHHELD:STOPPED", "c": "NVME:STOPPED:NO_ACCESS"}.get(
+            ENDS[case][1], "NVME:OUTSIDE:STOPPED"))
         lines += ["NVME:USB_BESIDE:OK"] * keyboard(case)
     return [*lines, "NVME:CLOSED"]
 
@@ -288,7 +303,7 @@ def run_case(case: str, timeout: int) -> dict:
                   kernel_sha256=manifest["kernel"]["sha256"], loader_sha256=manifest["loader"]["sha256"],
                   run_directory=rel, **firmware_hashes, **stats,
                   scope="Emulated NVMe disk with a synthetic image, driven by the kernel alone. No process, "
-                        "physical disk, power cut or DMA isolation claim",
+                        "physical disk or power cut. The cases with an IOMMU show the isolation of the emulator only",
                   stdout=stdout, stderr=stderr, passed=False)
     try:
         check_output_bound(out, err)

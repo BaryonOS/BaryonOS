@@ -252,9 +252,9 @@ fn root_bridge(route: &Route) -> Option<[u8; 2]> {
 }
 
 /// Whether a unit can contain the controller at the end of this way. `disk`: the NVMe disk that
-/// the kernel is about to use. A device behind a bridge can send the number of another one, and
-/// the kernel does not make the bridge refuse that yet, so then the disk comes first and USB
-/// stays off.
+/// the kernel is about to use. The kernel uses one unit, and shares it only on bus 0: a device
+/// behind a bridge can send the number of another one, and the kernel does not make the bridge
+/// refuse that yet. Otherwise the disk comes first and USB stays off.
 fn containment(
     discovery: &Discovery,
     disk: Option<iommu::Place>,
@@ -280,12 +280,13 @@ fn containment(
         }
     };
     if let Some(disk) = disk {
-        let shares = if disk.bridged {
-            discovery.may_share_behind(unit, disk.root)
-        } else {
-            discovery.may_share(unit, disk.root)
-        };
-        if shares && (disk.bridged || root_bridge(route).is_some()) {
+        let [device, function] = disk.root;
+        let same =
+            |other: &boot_protocol::acpi::DmarUnit| other.register_base == unit.register_base;
+        if disk.bridged
+            || root_bridge(route).is_some()
+            || !discovery.intel_unit(device, function).is_ok_and(same)
+        {
             return Err(Error::Disk);
         }
     }
@@ -520,11 +521,11 @@ impl Live {
     }
     fn step(&mut self, now: u64) -> Result<bool, Error> {
         if self.state == State::Reset && self.controller.prepared() {
-            if !self.domain.translation_enabled() {
-                return Err(Error::Isolation);
-            }
             if self.route.unchanged(&mut Pci) != Ok(true) {
                 return Err(Error::Bridge);
+            }
+            if self.domain.allow().is_err() || !self.domain.translation_enabled() {
+                return Err(Error::Isolation);
             }
             self.route
                 .set_bus_mastering(&mut Pci, true)
@@ -590,6 +591,13 @@ pub(super) fn tick(now: u64) {
         }
         State::Off => {}
     }
+}
+/// For the trial of the disk: a page that only USB may read and write, by its number.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn own_page() -> Option<u64> {
+    let live = live()?;
+    let pages = (0..).map_while(|page| live.domain.iova(1, page).ok());
+    pages.last()
 }
 /// The next change of input.
 #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]

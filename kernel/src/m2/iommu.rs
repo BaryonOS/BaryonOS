@@ -41,8 +41,9 @@ pub(super) const IOVA_BASE: u64 = 0x10_0000;
 const MAX_PAGES: usize = 256;
 const _: () = assert!(IOVA_BASE as usize / PAGE as usize + MAX_PAGES <= 512);
 const LIMIT: usize = 1_000_000;
-/// For `deny` and `allow`, which run in the timer. The device is off by then, so an IOMMU that
-/// does not answer in this time costs no containment.
+/// For `deny` and `allow`, which run in the timer. The entry is already gone from memory when
+/// `deny` waits. An IOMMU that does not answer in time may still know it, so the pages are never
+/// used for anything else.
 const TIMER_LIMIT: usize = 1_000;
 /// The USB controller and the NVMe disk.
 const DEVICES: usize = 2;
@@ -319,7 +320,7 @@ pub(super) fn establish<'a>(
         requester,
         entry,
         grants: granted,
-        active: true,
+        active: false,
     })
 }
 
@@ -469,7 +470,7 @@ impl Intel {
         Ok(table[0])
     }
 
-    /// Lets one more device reach its pages, while translation is on.
+    /// Makes the tables of one more device, while translation is on. It stays refused.
     fn attach(
         &mut self,
         frames: &mut Frames<FRAME_COUNT>,
@@ -498,7 +499,8 @@ impl Intel {
         // TT=00: requests with an address that the device translated itself are refused.
         let depth = u64::from(self.levels) - 2;
         let entry = [tables[0] | 1, self.devices << 8 | depth];
-        self.change(requester, Some(entry))?;
+        // Also for the new table of its bus.
+        self.change(requester, None)?;
         Ok(entry)
     }
 
@@ -629,15 +631,18 @@ impl Domain<'_> {
         unit.change(number(self.requester), None)
     }
 
-    /// Gives the same pages back after `deny`, with bus mastering still off. Never after a
-    /// fault.
-    #[cfg(feature = "nvme-disk")]
+    /// Lets the device reach its pages: at the first start and again after `deny`, with bus
+    /// mastering still off. Never after a fault.
     pub(super) fn allow(&mut self) -> Result<(), Error> {
         if self.fault()?.is_some() {
             return Err(Error::Fault);
         }
         let unit = unit().ok_or(Error::Status)?;
-        unit.change(number(self.requester), Some(self.entry))?;
+        if let Err(error) = unit.change(number(self.requester), Some(self.entry)) {
+            // An entry that was not confirmed must not stay.
+            let _ = self.deny();
+            return Err(error);
+        }
         self.active = true;
         Ok(())
     }

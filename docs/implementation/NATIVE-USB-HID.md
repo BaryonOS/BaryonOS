@@ -78,7 +78,7 @@ device on a working controller does not produce a support code.
 | U7 | Firmware did not release the controller. |
 | U8 | The controller is behind a bridge that the kernel does not follow. |
 | U9 | No supported controller was found. |
-| U10 | The NVMe disk of the system or the USB controller is behind a bridge, and both may use the same unit. The disk goes first. |
+| U10 | The NVMe disk of the system goes first, and USB cannot share its unit: one of them is behind a bridge or has another unit. |
 | U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
 
 U11 can also stop a correct address: some firmware lists a large part of the PCI address

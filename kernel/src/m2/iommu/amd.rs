@@ -216,7 +216,7 @@ impl Iommu {
         self.registers.read64(CONTROL) & RUN == RUN
     }
 
-    /// Lets one more device reach its pages, while translation is on.
+    /// Makes the tables of one more device, while translation is on. It stays refused.
     pub(super) fn attach(
         &mut self,
         frames: &mut Frames<FRAME_COUNT>,
@@ -242,7 +242,7 @@ impl Iommu {
         }
         let entry = [third | VALID | level(3) | READ | WRITE, self.domain];
         self.domain += 1;
-        self.change(requester, Some(entry))?;
+        self.change(requester, None)?;
         Ok(entry)
     }
 

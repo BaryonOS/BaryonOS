@@ -9,15 +9,20 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 **Decision:** The kernel starts a unit once, with every device refused, and then adds devices: the USB controller, the NVMe disk, or both in either order. Each has its own tables, its own domain number and its own record of faults.
 
 - The disk reads its submission queues, writes its completion queues, and reads and writes one data page and one list page. There is no pass-through and no identity map.
-- The access exists only while the driver works. It ends before a stop, a restart, a fault or a close goes on, and comes back at a restart only when the unit recorded no fault.
-- An access outside these pages, or a fault that the kernel cannot assign to a device, closes the disk until the computer restarts. The request that was with it gets no result.
+- A device stays refused until the kernel has seen it stop, and gets its pages just before bus mastering goes on. The disk loses them at a stop, a restart and a close, and gets them back at a restart only when the unit recorded no fault.
+- An access outside these pages, or a fault that the kernel cannot assign to a device, closes the disk until the computer restarts. The kernel looks at each step, before it accepts a result, and at every tick while the disk has nothing to do.
 - An IOMMU that the kernel cannot use stops the disk (`NVME_ISOLATION`). There is no fallback to a disk without containment.
 - Without an IOMMU the disk works as before, because the kernel accepts only the emulated controller. This exception must go before the kernel accepts a physical controller.
 
 ## Limits
 
 - Two devices share a unit only on bus 0. Behind a bridge one device could use the name of another, and the kernel cannot reach the registers that turn on the check in the bridge. The disk then goes first and USB stays off with U10. Access to extended configuration space (ECAM) can lift this later.
+- The kernel uses one unit. When the disk and USB have different ones, the disk goes first and USB stays off with U10.
 - On AMD the disk must be on bus 0.
+- There is no interrupt remapping. On Intel a hostile disk can send interrupts of its choice. #1857 must come before a physical controller.
+- The first device turns the unit on, and every other device behind it then loses memory. USB checks that the picture does not need that unit; the disk does not. That check must come before a physical controller.
+- The record of a fault can appear later than the result of the same request. The result then gets through, and the next look closes the disk.
+- Power-off and restart of the computer do not close the disk first.
 - A unit is used up when its start fails; the kernel never tries again before a restart.
 - A fault record that is lost or unclear closes both devices, so one bad device can stop the other one. It cannot read or change its memory.
 - An Intel unit does not record what a device without an entry does.
@@ -25,7 +30,7 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 
 ## Evidence
 
-`tools/run_nvme.py` runs the disk and USB together in both starting orders, with 512-byte and 4,096-byte sectors, behind the Intel and the AMD IOMMU of QEMU 11.2. A disk that gets an address outside its pages is stopped, the guarded pages stay unchanged, and it does not start again. The access is absent after a stop, during a restart and after a fault. `tools/run_xhci.py` and `tools/run_usb_hid.py` cover USB on the same code. The code comparison with the specifications is in the module comments.
+`tools/run_nvme.py` runs the disk and USB together on bus 0, behind the Intel and the AMD IOMMU of QEMU 11.2. USB starts first beside a disk with 512-byte sectors and second beside one with 4,096-byte sectors. The disk reads and writes outside its pages: memory of the kernel, a page of USB, its own read-only page and an address without a page. Each time it is stopped, the guarded page stays unchanged, it does not start again, and the keyboard works. The entry is absent before the first start, during a restart, after an orderly stop and after a fault. That the unit enforces an absent entry is shown with bus mastering on; after an orderly stop only the entry itself is read. No trial has a fault while the installed disk has nothing to do, and none has two units. `tools/run_xhci.py` and `tools/run_usb_hid.py` cover USB on the same code. The code comparison with the specifications is in the module comments.
 
 This replaces, for the NVMe route, the sentence "This NVMe route has no IOMMU containment" of ADR-VM-NVME-CAPACITY-20261228. Its other conditions remain.
 

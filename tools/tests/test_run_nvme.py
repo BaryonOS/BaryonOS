@@ -79,14 +79,14 @@ class Nvme(unittest.TestCase):
             self.assertTrue(all("build/run/x/" in arg for arg in files))
             count = sum(arg.startswith("nvme,") for arg in args)
             self.assertEqual(count, {"no-device": 0, "two-disks": 2}.get(case, 1))
-            direct = ("bus-512", "bus-4096", "intel-bus-512", "intel-bus-4096", "amd-bus-512", "amd-bus-4096", "no-device")
-            self.assertEqual(any("root-port" in arg for arg in args), case not in direct)
+            direct = "-bus-" in f"-{case}" or case == "no-device"
+            self.assertEqual(any("root-port" in arg for arg in args), not direct)
             self.assertEqual(sum("iommu" in arg for arg in args), case.startswith(("intel-", "amd-")))
 
     def test_a_disk_that_was_not_stopped_fails(self):
         for case in gate.IOMMU:
             for line in ("IOMMU:DISK:CONTAINED", "NVME:OUTSIDE:STOPPED", "NVME:WITHHELD:NO_ANSWER",
-                         "NVME:WITHHELD:STOPPED"):
+                         "NVME:WITHHELD:STOPPED", "NVME:STOPPED:NO_ACCESS"):
                 lines = serial(case)
                 if line not in lines:
                     continue

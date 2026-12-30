@@ -4,8 +4,8 @@
 //! at a known fixture path before checking the synthetic disk and writing the test pattern.
 //! The host compares every image afterwards. This is no evidence for a physical disk.
 //!
-//! With an IOMMU the trial ends with a disk that loses its pages, and then with one that
-//! reaches for memory that is not its own. A USB controller runs beside it: started before the
+//! With an IOMMU the trial ends with a disk that loses its pages, one that reaches for memory
+//! that is not its own, or an orderly stop. A USB controller runs beside it: started before the
 //! disk at an even place and after it at an odd one.
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Refused};
@@ -30,6 +30,8 @@ const PLACES: [(&[u8], u32); 4] = [
 ];
 /// First sector of 512 bytes that the trial writes.
 const FIRST: u64 = 4096;
+/// Sector of 512 bytes with the end of the trial.
+const LAST: u64 = 6144;
 
 /// In the page that the disk may not reach.
 const GUARD: u8 = 0x3c;
@@ -212,6 +214,20 @@ impl Trial {
         serial::write(b"NVME:RESTART:SAME_DISK\n");
     }
 
+    /// What the disk has to do at the end. The host wrote it on the disk.
+    fn last(&mut self) -> u8 {
+        let mut bytes = [0; 512];
+        let operation = Operation::Read {
+            sector: LAST,
+            offset: 0,
+            length: 512,
+        };
+        if self.request(operation, None, &mut bytes) != Ok(Completion::Success) {
+            stop(b"LAST");
+        }
+        bytes[0]
+    }
+
     /// Without its pages the controller can do nothing, also with bus mastering on.
     fn withheld(&mut self) {
         if iommu::withhold(self.requester).is_err() {
@@ -239,15 +255,25 @@ impl Trial {
     }
 
     /// The disk goes to memory that is not its own, and is closed for good.
-    fn outside(&mut self) {
-        // Memory of the kernel, for its answers and for its commands; then its own page that it
-        // may only read, for its answers; then a number that no page has, for its commands.
-        let (page, address) = [
-            (Page::AdminCompletion, self.guard),
-            (Page::AdminSubmission, self.guard),
-            (Page::AdminCompletion, nvme::seen(Page::Submission)),
-            (Page::AdminSubmission, nvme::seen(Page::Kept)),
-        ][self.index];
+    fn outside(&mut self, last: u8) {
+        let usb = || xhci::own_page().unwrap_or_else(|| stop(b"USB_PAGE"));
+        let (page, address) = match last {
+            // Memory of the kernel, for its answers and for its commands.
+            b'w' => (Page::AdminCompletion, self.guard),
+            b'r' => (Page::AdminSubmission, self.guard),
+            // Its own page that it may only read, for its answers.
+            b'o' => (Page::AdminCompletion, nvme::seen(Page::Submission)),
+            // A number that no page has, for its commands.
+            b'n' => (Page::AdminSubmission, nvme::seen(Page::Kept)),
+            // A page that only USB may read and write.
+            b'W' => (Page::AdminCompletion, usb()),
+            b'R' => (Page::AdminSubmission, usb()),
+            _ => stop(b"UNKNOWN_END"),
+        };
+        // Beside a disk that has nothing there itself.
+        if last.is_ascii_uppercase() && address <= nvme::seen(Page::Kept) {
+            stop(b"USB_PAGE_SHARED");
+        }
         let writes = page == Page::AdminCompletion;
         nvme::astray(page, address);
         let now = self.now();
@@ -280,6 +306,7 @@ impl Trial {
         if !matches!(self.disk.poll(now), Err(Error::Io | Error::Offline))
             || self.disk.poll(now) != Err(Error::Offline)
             || self.disk.device().is_some()
+            || !self.disk.revoked()
         {
             stop(b"OPEN_AFTER_FAULT");
         }
@@ -414,6 +441,7 @@ pub fn run(
 }
 
 fn with_disk(mut trial: Trial) {
+    trial.reaches(false);
     if let Err(error) = trial.start() {
         serial::write(match error {
             Error::Invalid => b"NVME:REFUSED:OTHER_DISK\n",
@@ -428,6 +456,7 @@ fn with_disk(mut trial: Trial) {
         }
         return;
     }
+    trial.reaches(true);
     serial::write(b"NVME:READY\n");
     for sector in (FIRST..FIRST + 16).step_by(4) {
         trial.write(sector, 4, 1);
@@ -485,17 +514,21 @@ fn with_disk(mut trial: Trial) {
         stop(b"SECOND_FLUSH");
     }
     if trial.iommu != Iommu::Absent {
-        // On AMD either of the two closes the disk.
-        if trial.iommu == Iommu::Intel || trial.index % 2 == 1 {
+        let last = trial.last();
+        // On AMD that closes the disk, so it is an end of its own there.
+        if trial.iommu == Iommu::Intel || last == b'a' {
             trial.withheld();
         }
-        if trial.iommu == Iommu::Intel || trial.index % 2 == 0 {
-            trial.outside();
+        match last {
+            b'a' | b'c' => {}
+            _ => trial.outside(last),
         }
-        if xhci::starting() || xhci::running() {
-            trial.keyboard();
+        if last != b'c' {
+            if xhci::starting() || xhci::running() {
+                trial.keyboard();
+            }
+            return serial::write(b"NVME:CLOSED\n");
         }
-        return serial::write(b"NVME:CLOSED\n");
     }
     if trial.shut_down().is_err() {
         stop(b"SHUTDOWN");
@@ -507,6 +540,11 @@ fn with_disk(mut trial: Trial) {
         || trial.disk.poll(now) != Err(Error::Offline)
     {
         stop(b"OPEN_AFTER_CLOSE");
+    }
+    trial.reaches(false);
+    if trial.iommu != Iommu::Absent {
+        serial::write(b"NVME:STOPPED:NO_ACCESS\n");
+        trial.keyboard();
     }
     serial::write(b"NVME:CLOSED\n");
 }

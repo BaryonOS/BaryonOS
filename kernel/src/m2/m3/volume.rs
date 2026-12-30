@@ -4239,6 +4239,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     if r.lanes[index].offline != 0 || r.lanes[index].policy.phase() != Phase::Published {
+        // Closes a disk that reached for other memory while nobody asked it anything.
+        #[cfg(feature = "native-window-session-net")]
+        if let Some(port) = &mut r.lanes[index].nvme {
+            let _ = port.disk.device();
+        }
         return;
     }
     #[cfg(feature = "test-volume-o13-kill")]
