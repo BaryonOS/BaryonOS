@@ -8,8 +8,8 @@ variables and the TPM of that start:
   nothing, because nobody signed in; a wrong password changes nothing. The person signs in, the kernel confirms the
   release ten seconds after the desktop, and the person locks and signs in again. The next start is final; a wrong
   password is refused and the right one opens.
-- `fallback`: the power goes three times, once at the first page and twice while the release waits for somebody. The
-  loader then starts release 1, where the password still opens, and does not try the update again.
+- `fallback`: the power goes three times, once at the first page and twice while the release waits for somebody, the
+  last time after 150 seconds in which the kernel neither confirms nor restarts. The loader then starts release 1, where the password still opens, and does not try the update again.
 - `cut`: the power goes between the sign-in and the confirmation. The next start confirms after a new sign-in.
 - `tpm-lost` and `store-lost`: the TPM gives no answer to the password, or the settings service ends during the check
   of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
@@ -49,6 +49,7 @@ WAITS = "WAITS_FOR_SIGN_IN"
 WAITING = b"UPDATE:TRIAL:" + WAITS.encode()
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
 RECORDS = b"O2STATE02"  # services/keyring/src/o2/records.rs
+READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
@@ -127,6 +128,16 @@ class Nobody(PowerCut):
         self.cut()
 
 
+class Absent(Nobody):
+    """As `Nobody`, but longer than the 120 seconds in which a machine that is not good restarts."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield lambda: self.waited(150)
+        self.note("nobody came")
+        self.cut()
+
+
 class Arrived(PowerCut):
     """The power goes at the desktop: the ten seconds after the sign-in are not over."""
 
@@ -176,7 +187,13 @@ class Ended(rsi.Person):
         yield self.at(rsi.LOCK)
         self.note("first page")
         while True:
-            rsi.guest_memory(self.pid, rsi.END)
+            try:
+                rsi.guest_memory(self.pid, rsi.END)
+            except (OSError, RuntimeError):
+                # The reset that this case waits for can come first; `judge` checks how the machine ended.
+                if "VmSize:" in Path(f"/proc/{self.pid}/status").read_text():
+                    raise
+                return
             yield lambda: self.waited(2)
 
 
@@ -197,10 +214,13 @@ class StoreLost(rsi.Person):
     def steps(self):
         yield lambda: WAITING in self.serial
         yield from self.form()
-        rsi.guest_memory(self.pid, rsi.END_STORE)
+        # At the next request of the sign-in service to read, which the password asks for.
+        rsi.guest_memory(self.pid, 256 * READ + rsi.END_STORE)
         self.type(rsi.SECRET)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
+        if not re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % rsi.VERIFY, self.serial.partition(b"WINDOW:SIGN_IN:STORE_ENDED")[0]):
+            raise RuntimeError("the settings service ended before the password arrived")
         self.note("the settings service ended")
 
 
@@ -347,9 +367,9 @@ def update(computer: Computer) -> None:
 
 def fallback(computer: Computer) -> None:
     computer.update()
-    for number, person in enumerate((PowerCut, Nobody, Nobody), 1):
+    for number, person in enumerate((PowerCut, Nobody, Absent), 1):
         lines = [*(rpb.INSTALLED if number == 1 else ()), *rpb.trial(number + 1, number)]
-        result = computer.boot(person, lines, attempt(number, *[WAITS] * (person is Nobody)))
+        result = computer.boot(person, lines, attempt(number, *[WAITS] * issubclass(person, Nobody)))
         expect("the confirmation in the TPM", result["confirmed"], False)
     result = computer.boot(SignIn, [EXHAUSTED, *REFUSED])
     # A password in the old release does not bring the update back.

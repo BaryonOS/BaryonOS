@@ -46,6 +46,8 @@ const PAGE: u64 = 520;
 const DRAWN: u64 = 528;
 /// `shell::Page::Desktop`.
 const DESKTOP: u64 = 4;
+// The kernel writes the start records of the apps, 64 bytes each from 160, below them.
+const _: () = assert!(160 + 64 * super::APP_COUNT as u64 <= PAGE);
 /// For an update on trial. First: people can sign in. The accounts are read again at each
 /// sign-in, nothing starts the settings service again, and this screen drew a whole page.
 /// Second: somebody signed in and the desktop was drawn. A computer without an account
@@ -67,8 +69,9 @@ pub(super) fn trial(s: &State) -> [bool; 2] {
     let auth = read(AUTH_SLOT, AUTH_WORKS);
     let works =
         alive(s, settings::SLOT) && alive(s, COMP) && matches!(auth, 1 | 2) && link.drew == screen;
-    let nobody = auth == 2 && alive(s, VOLUME) && read(VOLUME, 224) >> 41 & 1 == 0;
-    [works, link.arrived || nobody]
+    // For the whole start: a later volume process can find that a save hid the damage.
+    link.damaged |= read(VOLUME, 224) >> 41 & 1 != 0;
+    [works, link.arrived || auth == 2 && !link.damaged]
 }
 
 struct Link {
@@ -96,6 +99,8 @@ struct Link {
     drew: u64,
     /// The desktop was drawn in this session.
     arrived: bool,
+    /// The volume said in this start that damage may hide the last change.
+    damaged: bool,
     #[cfg(feature = "test-window-session-sign-in")]
     /// The runner asked for a screen that never reports a page.
     blank: bool,
@@ -128,6 +133,7 @@ static mut LINK: Link = Link {
     lock_waits: false,
     drew: 0,
     arrived: false,
+    damaged: false,
     #[cfg(feature = "test-window-session-sign-in")]
     blank: false,
     #[cfg(feature = "test-window-session-sign-in")]

@@ -443,7 +443,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 };
                 if let Some(cause) = missing {
                     secret.wipe();
-                    self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
+                    // A person who withdraws ends the read too: that is no fault.
+                    if !self.desk.service.withdrawn() {
+                        self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
+                    }
                     let reply = self.desk.service.unchecked(self.desk.now(), cause);
                     self.desk.reply(reply);
                     self.desk.send(self.desk.now());
@@ -456,7 +459,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
-                if matches!(unsealed, Err(Error::Tpm(_))) {
+                if matches!(unsealed, Err(Error::Tpm(_))) && !self.desk.service.withdrawn() {
                     self.ready = Err(now.saturating_add(self.desk.hz));
                 }
                 let shown = !self.desk.unsealed;
