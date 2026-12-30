@@ -1,4 +1,4 @@
-# AHCI read descriptors
+# AHCI command descriptors and controller-local engine
 
 The `command` API constructs owned bytes only. It never accesses registers,
 changes input buffers, maps memory or grants device/DMA access. Its caller must
@@ -7,9 +7,11 @@ DMA aperture. Numeric containment, firmware windows and RAM bounds do not prove
 those rights. Command-list and received-FIS memory must be disjoint from table
 and data ranges, and all memory retained until DMA has stopped.
 
-Only IDENTIFY DEVICE and READ DMA EXT are supported: W=0, one PRDT, at most
-4096 bytes. Geometry exposes sector count and logical size only. Missing/invalid
-IDENTIFY word 106 is deliberately refused instead of assuming legacy 512-byte sectors.
+The default `Reader` supports IDENTIFY DEVICE and READ DMA EXT: W=0, one PRDT,
+at most 4096 bytes. The separate opt-in `Writer` adds WRITE DMA EXT and FLUSH
+CACHE EXT. Geometry exposes sector count, logical size and advertised write/flush
+support, never device identity or permission. Missing/invalid IDENTIFY word 106
+is deliberately refused instead of assuming legacy 512-byte sectors.
 ATAPI, non-LBA48, unsupported sizes and malformed checksummed responses are
 refused. Serial, model and firmware fields are never returned.
 
@@ -41,6 +43,34 @@ any disk change.
 This is host-prepared descriptor execution in a virtual HBA, **not** a native
 guest driver, Baryon OS boot, IOMMU enforcement, hardware compatibility or physical
 authorization. P3 remains held.
+
+## Opt-in writes and flushes
+
+`Writer::from_identified` consumes an identified `Reader` only when its trusted
+`WriteAccess` adapter reports an independent write grant and the device advertises
+FLUSH CACHE EXT support. Conversion refusal returns the unchanged Reader without
+new PCI, register or DMA mutations. The default Reader has no write method.
+The caller must enforce the exact target, grant, generation and exclusive resource
+lifetime; numeric geometry, BAR bounds and feature bits do not grant permission.
+
+Every write and flush checks the grant again. A write requires exactly the sector
+count's bytes, within the existing 4096-byte transfer limit. FLUSH always issues
+a real non-data command with no PRDT; an unreported cache does not make it a
+successful no-op. The existing bounded polling may expire on a slow device.
+
+Execution failures latch `Uncertain`, including failures before PxCI when safe
+controller or DMA reuse is unproven. This does not imply command submission or
+changed disk contents. Further read/write/flush calls refuse reuse; ownership
+remains retained until `finish` verifies quiescence and BME off. Failed finish and
+Drop retain the adapter. A refusal due to an existing latch is reported as
+`Refused(Error::Uncertain)` and does not establish a reusable controller.
+
+The additional stopped-CPU qtest performs denied conversion without mutation,
+WRITE, FLUSH, READBACK, grant revocation and verified quiescence on a disposable
+synthetic disk, then compares the entire disk with the expected result. The host
+model also checks partial staging, status/completion failures and retained
+ownership. These are controller-component tests, not native guest execution,
+power-loss durability, platform write authorization or physical compatibility.
 
 Sources consulted:
 
