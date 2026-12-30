@@ -3611,33 +3611,31 @@ impl Paint<'_> {
                     let slots = view.history_slots();
                     let count = slots.len();
                     let palette = self.colors.palette;
-                    let mut previous = 0;
-                    let mut ink = if workspace.selected_history() == 0 {
-                        palette.muted
-                    } else {
-                        palette.accent
-                    };
-                    for (at, &i) in slots.iter().enumerate() {
+                    // Walk from newest to oldest so only a visible selection
+                    // can start the accent segment.
+                    let mut right = 0;
+                    let mut ink = palette.muted;
+                    for (at, &i) in slots.iter().enumerate().rev() {
                         let mut r = l.history_target(at, count);
                         let track = r.height > d::ROW_HEIGHT;
                         let center = r.x + r.width / 2;
                         let selected = workspace.selected_history() == i;
-                        if track && at != 0 {
+                        if track && right != 0 {
                             self.fill(
                                 Rect {
-                                    x: previous,
+                                    x: center,
                                     y: l.preview.y - 10,
-                                    width: center - previous,
+                                    width: right - center,
                                     height: 5,
                                 },
                                 ink,
                             );
                         }
                         if selected {
-                            ink = palette.muted;
+                            ink = palette.accent;
                         }
                         let radius = if selected { 5 } else { 3 };
-                        previous = center + radius;
+                        right = center - radius;
                         r.x += d::GAP / 2;
                         r.width -= d::GAP;
                         r.height = d::ROW_HEIGHT;

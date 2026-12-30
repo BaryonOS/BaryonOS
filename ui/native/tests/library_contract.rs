@@ -742,8 +742,27 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
         let mut seq = 0;
         ui.open(0).unwrap();
         ui.begin_history().unwrap();
+        let segment = |view: nieuw_os_materiaal::controller::View<'_>| {
+            let layout = Layout::for_screen(view.viewport, Screen::History);
+            let mut tile = [0; TILE_PIXELS];
+            Frame::new(view)
+                .render_tile(
+                    layout.preview.x + layout.preview.width / 2,
+                    layout.preview.y - 8,
+                    &mut tile,
+                )
+                .unwrap();
+            tile[0]
+        };
+        let muted = segment(ui.view());
+        // With only one older revision, selector two has no marker.
+        ui.select_history(2).unwrap();
+        assert_eq!(ui.view().status, Status::PreviewUnavailable);
+        assert_eq!(segment(ui.view()), muted);
+        ui.select_history(1).unwrap();
         let requests = host.borrow().requests.len();
         key(&mut ui, &mut seq, PhysicalKey::Right);
+        assert_ne!(segment(ui.view()), muted);
         assert_eq!(host.borrow().requests.len(), requests);
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         host.borrow_mut().seed(0, b"Third");
