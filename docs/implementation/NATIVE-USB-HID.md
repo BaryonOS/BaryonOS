@@ -74,6 +74,9 @@ device on a working controller does not produce a support code.
 | U10 | The NVMe disk of the system may depend on the same unit. |
 | U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
 
+U11 can also stop a correct address: some firmware lists a large part of the PCI address
+space as reserved memory. NVMe refuses the same. Nobody has checked this on a real computer.
+
 With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
 --xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`
 for U2. Both retain numeric reason 9 and require the session to stop without
