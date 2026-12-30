@@ -460,3 +460,126 @@ fn the_assigned_bar_bounds_the_previous_window() {
     let route = model.route();
     route.open(&mut model, |_| true).unwrap();
 }
+
+/// Adds the capability of PCI Express, for this kind of device or port.
+fn express(function: &mut Function, kind: u32) {
+    let next = function.registers[0x34 / 4];
+    function.registers[0x34 / 4] = 0x80;
+    function.registers[0x80 / 4] = kind << 20 | 2 << 16 | next << 8 | 0x10;
+}
+
+#[test]
+fn only_whole_switches_behind_a_root_port_keep_the_requester() {
+    const ANY: u32 = 16;
+    for (kinds, good) in [
+        // On bus 0 the function stands before the unit itself.
+        (vec![ANY], true),
+        (vec![9], true),
+        (vec![4, 0], true),
+        (vec![4, 1], true),
+        (vec![4, 5, 6, 0], true),
+        (vec![4, 5, 6, 5, 6, 1], true),
+        // A bridge or device without PCI Express, a bridge to the older bus.
+        (vec![ANY, 0], false),
+        (vec![4, ANY], false),
+        (vec![4, 7, 0], false),
+        (vec![4, 5, 7, 0], false),
+        (vec![4, 5, 8, 0], false),
+        // Half a switch, the wrong order, two root ports, no root port.
+        (vec![4, 5, 0], false),
+        (vec![4, 6, 5, 0], false),
+        (vec![4, 5, 6, 5, 0], false),
+        (vec![4, 4, 0], false),
+        (vec![5, 6, 0], false),
+        (vec![6, 0], false),
+        // The function is not an ordinary one.
+        (vec![4, 9], false),
+        (vec![4, 4], false),
+    ] {
+        let mut model = Model::new(kinds.len() as u8 - 1);
+        for (function, &kind) in model.chain.iter_mut().zip(&kinds) {
+            if kind != ANY {
+                express(function, kind);
+            }
+        }
+        let route = model.route();
+        assert_eq!(route.keeps_requester(&mut model), Ok(good), "{kinds:?}");
+        assert!(model.commands.is_empty());
+        for fail_at in 1..=model.accesses {
+            model.accesses = 0;
+            model.fail_at = Some(fail_at);
+            let result = route.keeps_requester(&mut model);
+            assert!(matches!(result, Err(RouteError::Config(_))), "{kinds:?}");
+        }
+    }
+}
+
+#[test]
+fn a_loop_or_a_second_capability_of_pci_express_is_no_answer() {
+    for at in 0..2 {
+        let mut model = Model::new(1);
+        express(&mut model.chain[0], 4);
+        express(&mut model.chain[1], 0);
+        let route = model.route();
+        assert_eq!(route.keeps_requester(&mut model), Ok(true));
+        // The list leads back to its own start.
+        let good = model.chain[at].registers[0x80 / 4];
+        model.chain[at].registers[0x80 / 4] = good & !0xff00 | 0x8000;
+        assert_eq!(
+            route.keeps_requester(&mut model),
+            Err(RouteError::Capabilities)
+        );
+        model.chain[at].registers[0x80 / 4] = good & !0xff00 | 0x9000;
+        model.chain[at].registers[0x90 / 4] = good & !0xff00;
+        assert_eq!(route.keeps_requester(&mut model), Ok(false));
+    }
+}
+
+#[test]
+fn a_changed_bus_number_is_seen() {
+    let mut model = Model::new(3);
+    let route = model.route();
+    assert_eq!(route.unchanged(&mut model), Ok(true));
+    for bridge in 0..3 {
+        let old = model.chain[bridge].registers[6];
+        // The model still answers on the old bus: only the number in the bridge counts.
+        model.chain[bridge].registers[6] = old ^ 0x100;
+        assert_eq!(route.unchanged(&mut model), Ok(false), "{bridge}");
+        model.chain[bridge].registers[6] = old;
+    }
+    let mut model = Model::new(0);
+    let route = model.route();
+    assert_eq!(route.unchanged(&mut model), Ok(true));
+    assert_eq!(route.root_bridge(), None);
+}
+
+#[test]
+fn bridges_open_without_a_change_to_the_function() {
+    let mut model = Model::new(2);
+    for function in &mut model.chain {
+        function.registers[COMMAND] = 0;
+    }
+    let route = model.route();
+    let registers = Registers {
+        base: BASE,
+        size: 0x4000,
+    };
+    assert_eq!(route.passes_on(&mut model, registers), Ok(()));
+    let outside = Registers {
+        base: BASE + 0x0100_0000 * 2,
+        size: 0x4000,
+    };
+    assert_eq!(
+        route.passes_on(&mut model, outside),
+        Err(RouteError::Window)
+    );
+    assert!(model.commands.is_empty());
+    assert_eq!(route.open_bridges(&mut model), Ok(()));
+    assert_eq!(
+        model.commands.iter().map(|c| c.0).collect::<Vec<_>>(),
+        [0, 1]
+    );
+    assert_eq!(model.states()[2], 0, "the function stays off");
+    assert!(model.states()[..2].iter().all(|state| state & 7 == 2));
+    assert_eq!(route.root_bridge().map(|b| (b.bus, b.device)), Some((0, 1)));
+}

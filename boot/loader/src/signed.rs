@@ -145,8 +145,13 @@ impl Store {
                 buffer as *mut c_void,
             )
         };
-        // SAFETY: The same live protocol instance.
-        status == efi::Status::SUCCESS
+        status == efi::Status::SUCCESS && self.flush()
+    }
+
+    /// The disk confirms that everything written before is on its medium.
+    fn flush(&self) -> bool {
+        // SAFETY: Live Block I/O protocol from the firmware handle.
+        self.writable
             && unsafe { ((*self.protocol).flush_blocks)(self.protocol) } == efi::Status::SUCCESS
     }
 }
@@ -794,6 +799,7 @@ fn product(
     }
     let mut recovery: Option<[Option<Manifest>; 2]> = None;
     let mut recovery_printed = [false; 2];
+    let mut confirmed = false;
     let mut install_open = true;
     // A verified recovery manifest below the floor: a Retire is unfinished.
     let mut retire_open = (0..2u8).any(|slot| {
@@ -819,14 +825,21 @@ fn product(
             enrollment.is_some(),
             &views(&recovery.unwrap_or_default()),
             MIN_RECOVERY_VERSION,
+            confirmed,
         );
         let held = plan.markers.iter().find_map(|marker| match *marker {
             Marker::RecoveryNotInstalled(version) => Some(version),
             _ => None,
         });
+        let waits = plan.markers.iter().any(|m| matches!(m, Marker::RecoveryUnconfirmed(_)));
         let raises = plan.writes.iter().any(|w| matches!(w, Step::UefiFloor(_)));
         let halts = matches!(plan.outcome, Outcome::Halt(_));
-        if recovery.is_none() && (halts || raises || held.is_some() || retire_open) {
+        if recovery.is_none() && (halts || raises || waits || retire_open) {
+            // An earlier start may have left a copy only in the write cache of the disk
+            // (issue #2270). So the flush comes first, and only what is read after it
+            // lets the floor rise or a trial start. After a refusal a release at the
+            // floor or an installed recovery image starts; nothing is installed.
+            confirmed = store.flush();
             let mut slots = [None; 2];
             for slot in 0..2u8 {
                 match verified(&store, slot, true, scratch, file_address) {
@@ -999,6 +1012,9 @@ fn views(slots: &[Option<Manifest>; 2]) -> [Option<update_core::trial::SlotView>
 
 /// A pending first registration cannot complete without a recovery image at its
 /// floor. A cut leaves PENDING intact, so the verified copy is reused on retry.
+/// An earlier start may have ended between the write and its flush, with the copy
+/// only in the write cache of the disk. So the flush comes first, and a copy counts
+/// only as it reads after that. A refused flush leaves PENDING.
 #[cfg(feature = "product-boot-test")]
 fn first_recovery(
     store: &Store,
@@ -1006,6 +1022,9 @@ fn first_recovery(
     scratch: u64,
     file_address: u64,
 ) -> core::result::Result<(), &'static [u8]> {
+    if !store.flush() {
+        return Err(b"WRITE");
+    }
     let minimum = minimum.max(MIN_RECOVERY_VERSION);
     let mut slots = [None; 2];
     for slot in 0..2u8 {

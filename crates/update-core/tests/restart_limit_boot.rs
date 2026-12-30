@@ -155,9 +155,10 @@ fn load(w: &World, tpm: bool, limit: bool, unread: Option<usize>) -> (Plan, Opti
             true,
             &recovery.unwrap_or_default(),
             1,
+            recovery.is_some(), // The loader asks the disk just before it reads the slots.
         );
         let halts = matches!(plan.outcome, Outcome::Halt(_));
-        let held = |m: &Marker| matches!(m, Marker::RecoveryNotInstalled(_));
+        let held = |m: &Marker| matches!(m, Marker::RecoveryUnconfirmed(_));
         let raises = |w: &Write| matches!(w, Write::UefiFloor(_));
         if recovery.is_none()
             && (halts || plan.writes.iter().any(raises) || plan.markers.iter().any(held))

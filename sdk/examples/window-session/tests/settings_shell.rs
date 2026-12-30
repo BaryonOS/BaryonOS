@@ -792,6 +792,7 @@ fn synonyms_open_the_named_page_in_both_languages() {
     let categories = categories(&nieuw_os_graphics::text::labels::UI);
     let pages = [
         (expected("System", "Systeem"), ["restart", "afsluiten"]),
+        (expected("Devices", "Apparaten"), ["usb", "USB"]),
         (
             expected("Network and internet", "Netwerk en internet"),
             ["ethernet", "verbindingen"],
