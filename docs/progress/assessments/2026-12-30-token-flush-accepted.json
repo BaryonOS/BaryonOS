@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "9adc573e7c6931acc15dc6bdf62e69cb4095f81f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/token-flush-note",
+  "task": "Record why a refused flush of the erased installation token is not asked again (#2275)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: the next start after a refused flush can read the zeros from the write cache and goes on. The decision record now says why that is accepted. Checked by reading and with the real function in a host program."
+}
