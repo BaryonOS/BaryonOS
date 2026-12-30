@@ -195,6 +195,13 @@ the strict check and end in `BROKERS_NOT_IDLE`.
 disk one request is enough, and with a disk that refuses every write two are
 needed. No native case makes a disk fail completely while the system runs.
 
+Before the first process starts, the kernel waits for two ticks of the timer that
+everything else counts on, because programming it can give one by itself. Without
+them it writes `M1:FAIL:NO_CLOCK_TICK`,
+shows on the screen that the clock of the computer gives no signal, and restarts
+until the limit for restarts. The case `no-clock` of the same tool shows this on a
+machine without the timer chip. There is no second time source yet (issue 2287).
+
 The next record describes the behaviour before 23 December 2026, when a value
 other than 1 kept the session open.
 
