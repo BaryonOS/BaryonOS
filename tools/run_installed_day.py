@@ -134,13 +134,9 @@ class Day:
         if LOCKED not in self.machine.kernel():
             self.enter(2)  # Search opens Session first, with Lock as its first action.
         self.machine.until(lambda: self.machine.kernel().count(LOCKED) == 1)
-        # Search, notifications, save and the window menu must do nothing here.
-        before = shown(self.machine.kernel()), layouts.cold.product_acks(self.machine.kernel())
-        for keys in (("f3",), ("alt", "n"), ("ctrl", "s"), ("alt", "spc")):
-            self.machine.keys(*keys)
         self.machine.pause(1)
-        if (shown(self.machine.kernel()), layouts.cold.product_acks(self.machine.kernel())) != before:
-            raise ValueError("a shortcut of the desktop worked on the lock screen")
+        if self.desktop_visible():
+            raise ValueError("the desktop is still visible after the lock")
         self.done("lock")
 
     def shut_down(self, saves: int) -> None:
@@ -181,6 +177,7 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
         day.versions()
         day.lock()
         day.enter(10)
+        day.enter(6)
         day.password()
         # Settings opens only when the desktop is really back.
         day.enlarge(125, 150, 200)

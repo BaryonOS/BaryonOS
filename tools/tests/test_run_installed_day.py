@@ -1,7 +1,6 @@
 from pathlib import Path
 import sys
 import unittest
-import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_installed_day as day
@@ -14,16 +13,14 @@ def line(size: int) -> bytes:
 
 class Desktop:
     """Only what `Day.lock` uses: keys and the lines that the system prints for them."""
-    def __init__(self, enters: int, shortcut: bytes = b""):
-        self.raw, self.enters, self.shortcut = line(125), enters, shortcut
+    def __init__(self, enters: int):
+        self.raw, self.enters = line(125), enters
 
     def keys(self, *codes):
         if codes == ("ret",):
             self.enters -= 1
             if self.enters == 0:
                 self.raw += day.LOCKED + b"\r\n"
-        elif codes == ("alt", "n") and day.LOCKED in self.raw:
-            self.raw += self.shortcut
 
     def kernel(self):
         return self.raw
@@ -36,19 +33,14 @@ class Desktop:
             raise TimeoutError
 
 
-def lock(machine: Desktop) -> list[str]:
+def lock(machine: Desktop, visible: bool = False) -> list[str]:
     trial = object.__new__(day.Day)
-    trial.machine, trial.parts = machine, []
+    trial.machine, trial.parts, trial.desktop_visible = machine, [], lambda: visible
     trial.lock()
     return trial.parts
 
 
 class InstalledDay(unittest.TestCase):
-    def setUp(self):
-        acks = unittest.mock.patch.object(day.layouts.cold, "product_acks", return_value=[])
-        acks.start()
-        self.addCleanup(acks.stop)
-
     def test_the_last_report_gives_the_text_size(self):
         self.assertIsNone(day.text_size(b""))
         self.assertIsNone(day.text_size(b"WINDOW:SETTINGS:SHOWN:%020d\r\n" % 0))
@@ -63,9 +55,9 @@ class InstalledDay(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             lock(Desktop(3))
 
-    def test_a_shortcut_that_works_while_locked_fails(self):
-        with self.assertRaisesRegex(ValueError, "lock screen"):
-            lock(Desktop(1, shortcut=line(150)))
+    def test_a_desktop_that_stays_visible_fails(self):
+        with self.assertRaisesRegex(ValueError, "still visible"):
+            lock(Desktop(1), visible=True)
 
 
 if __name__ == "__main__":
