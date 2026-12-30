@@ -1019,7 +1019,6 @@ fn a_moment_without_reads_never_shows_an_older_state() {
         2 => client.delete(0, 1).map_err(|(status, _)| status),
         _ => client.purge(0, 1).map_err(|(status, _)| status),
     };
-    let mut hidden = 0;
     for operation in 0..4 {
         for more in [0, 1, 3, 7] {
             for number in 0.. {
@@ -1043,7 +1042,6 @@ fn a_moment_without_reads_never_shows_an_older_state() {
                     Err((status, revision)) => Some((status, revision)),
                 };
                 let shown = seen(again.stat(0));
-                hidden += usize::from(shown.is_none());
                 if let (Some((_, revision)), Ok(new)) = (shown, result) {
                     assert_eq!(revision, new, "{operation} {more} {number}");
                 }
@@ -1053,10 +1051,7 @@ fn a_moment_without_reads_never_shows_an_older_state() {
                     let real = seen(client(&mut service, &mut disk, 0, 50).stat(0)).unwrap();
                     real
                 };
-                assert!(
-                    shown.is_none_or(|shown| shown == real),
-                    "{operation} {more} {number}"
-                );
+                assert_eq!(shown, Some(real), "{operation} {more} {number}");
                 let last = save(&mut client(&mut service, &mut disk, 0, 40), 0, real.1, 30);
                 assert!(
                     last.is_ok(),
@@ -1068,7 +1063,137 @@ fn a_moment_without_reads_never_shows_an_older_state() {
             }
         }
     }
-    assert!(hidden > 0);
+}
+
+/// The save counts, and the reads behind it fail once. The document may not stay out of the list.
+#[test]
+fn a_document_is_back_in_the_list_when_the_disk_reads_again() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    for number in 0.. {
+        let mut disk = Sparse::of(first.durable.clone());
+        let mut service = mount(&mut disk);
+        (disk.fail_read, disk.fail_more) = (Some(number), 7);
+        let saved = save(&mut client(&mut service, &mut disk, 0, 10), 0, 1, 900);
+        let done = disk.fail_read.take().is_some_and(|left| left > 0);
+        disk.fail_more = 0;
+        let mut person = client(&mut service, &mut disk, 0, 30);
+        let mut found = [wire::ListEntry::EMPTY; PER_DOMAIN];
+        let (count, _) = person.list(0, &mut found).unwrap();
+        let revision = if saved.is_ok() { 2 } else { 1 };
+        assert_eq!((count, found[0].revision), (1, revision), "read {number}");
+        assert_eq!(person.stat(0).map(|stat| stat.revision), Ok(revision));
+        if done {
+            break;
+        }
+    }
+}
+
+/// Only the person changes the document, so a read that fails is never a conflict.
+#[test]
+fn a_failed_read_is_no_conflict() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    for more in [1, 3] {
+        for number in 0.. {
+            let mut disk = Sparse::of(first.durable.clone());
+            let mut service = mount(&mut disk);
+            (disk.fail_read, disk.fail_more) = (Some(number), more);
+            let saved = save(&mut client(&mut service, &mut disk, 0, 10), 0, 1, 900);
+            assert!(
+                matches!(saved, Ok(2) | Err(Status::Io | Status::Corrupt)),
+                "read {number}: {saved:?}"
+            );
+            if disk.fail_read.is_some_and(|left| left > 0) {
+                break;
+            }
+        }
+    }
+}
+
+/// The power goes in a save, and the next start has one more failure while it cleans up.
+#[test]
+fn one_failed_write_of_a_repair_does_not_refuse_the_next_save() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    // Into the second table copy that the save writes.
+    let mut probe = Sparse::of(first.durable.clone());
+    let mut again = mount(&mut probe);
+    let before = probe.changes;
+    save(&mut client(&mut again, &mut probe, 0, 10), 0, 1, 900).unwrap();
+    let mut cut = Sparse::of(first.durable.clone());
+    let mut service = mount(&mut cut);
+    cut.cut = Some(cut.changes + probe.changes - before - 5);
+    let lost = save(&mut client(&mut service, &mut cut, 0, 10), 0, 1, 900);
+    assert_eq!(lost, Err(Status::Unknown));
+    let image = cut.after(|_| true, None);
+    for number in 0.. {
+        let mut disk = Sparse::of(image.clone());
+        disk.fail_change = Some(number);
+        let mut service = mount(&mut disk);
+        let done = disk.fail_change.take().is_some();
+        if !service.uncertain() {
+            let saved = save(&mut client(&mut service, &mut disk, 0, 30), 1, 0, 900);
+            assert_eq!(saved, Ok(1), "change {number}");
+        }
+        if done {
+            break;
+        }
+    }
+}
+
+/// Reads that fail for a moment at the start do not keep the volume read-only until a restart.
+#[test]
+fn a_root_that_reads_again_makes_the_volume_writable_again() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    save(&mut client(&mut service, &mut first, 0, 10), 0, 1, 900).unwrap();
+    for newest in [false, true] {
+        let generation = service.table().generation - u64::from(!newest);
+        let mut disk = Sparse::of(first.durable.clone());
+        disk.unreadable
+            .insert(table::address_v7(Table::slot(generation), 3));
+        let mut service = mount(&mut disk);
+        let refused = save(&mut client(&mut service, &mut disk, 0, 20), 1, 0, 900);
+        assert_eq!(refused, Err(Status::Access));
+        disk.unreadable.clear();
+        let mut person = client(&mut service, &mut disk, 0, 30);
+        assert_eq!(save(&mut person, 1, 0, 900), Ok(1), "newest {newest}");
+        assert_eq!(person.stat(0).map(|stat| stat.revision), Ok(2));
+    }
+}
+
+/// The repair behind a purge that failed takes over its page when reads fail there as well.
+#[test]
+fn a_purge_that_failed_removes_nothing() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    let mut person = client(&mut service, &mut first, 0, 1);
+    save(&mut person, 0, 0, 900).unwrap();
+    person.delete(0, 1).unwrap();
+    for more in 4..7 {
+        for number in 0.. {
+            let mut disk = Sparse::of(first.durable.clone());
+            let mut service = mount(&mut disk);
+            (disk.fail_read, disk.fail_more) = (Some(number), more);
+            let purged = client(&mut service, &mut disk, 0, 10).purge(0, 2);
+            if disk.fail_read.is_some_and(|left| left > 0) {
+                assert_eq!(purged, Ok(3));
+                break;
+            }
+            if purged.is_ok() || purged == Err((Status::Unknown, 0)) {
+                continue;
+            }
+            let mut disk = Sparse::of(disk.durable);
+            let mut service = mount(&mut disk);
+            let restored = client(&mut service, &mut disk, 0, 30).restore(0, 2, 1);
+            assert_eq!(restored, Ok(3), "{purged:?}, read {number}, {more} more");
+        }
+    }
 }
 
 #[test]

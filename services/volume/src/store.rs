@@ -367,6 +367,15 @@ impl Store {
         page::load(disk, &self.layout, root, generation, number, page, spare)
     }
 
+    /// Whether the table copy that could not be read when this volume was opened reads now.
+    /// It may be the newest, so the volume must then be opened again.
+    pub(crate) fn unread_root_is_back(&self, disk: &mut impl Disk) -> bool {
+        let slot = 1 - Table::slot(self.table.generation);
+        self.table.root.unread
+            && (0..copy_sectors(VERSION_V7))
+                .all(|index| disk.read(address_v7(slot, index), &mut [0; SECTOR]).is_ok())
+    }
+
     /// Changes when content that was not saved yet may be gone from the disk.
     pub fn epoch(&self) -> u64 {
         self.epoch
@@ -853,7 +862,11 @@ impl Store {
         if page < self.table.root.records {
             self.current(disk, page)?;
         }
-        Ok(self.record(disk, document)?.0)
+        // This reads the page again, and that read can fail: an older record is no conflict.
+        match self.read_record(disk, document)? {
+            (record, false) => Ok(record),
+            _ => Err(self.record_error(Status::Io)),
+        }
     }
 
     /// Add a version whose blocks become free.
@@ -1141,15 +1154,17 @@ impl Store {
         let allocated = self
             .write_records(disk, &mut change, records)
             .and_then(|()| self.write_free(disk, &mut change, new, dropped))
-            .inspect_err(|_| {
-                // Pages above the root may be on the disk now.
-                if self.health == Health::Good {
-                    self.health = Health::Unclean;
-                }
-            })?;
+            .inspect_err(|_| self.not_published())?;
         self.publish(disk, &change, request_id)?;
         self.allocated = allocated;
         Ok(())
+    }
+
+    /// Pages above the root may be on the disk now. A repair that broke off stays needed.
+    fn not_published(&mut self) {
+        if self.health == Health::Good {
+            self.health = Health::Unclean;
+        }
     }
 
     /// Make a `Damaged` volume writable again. Afterwards every page is good, every version
@@ -1224,6 +1239,15 @@ impl Store {
     /// Write every record page that did not fit again, from its other place, or with
     /// `Lost` records when that is damaged as well.
     fn repair_records(&mut self, disk: &mut impl Disk, give_up: bool) -> Result<(), Status> {
+        // `scan` skips a page of which a read failed. A broken-off attempt that is still in its
+        // other place would count as the newest page after the first root below.
+        for page in 0..self.table.root.records {
+            match self.load(disk, page) {
+                Ok(Found::CurrentUnclean) => self.make_invalid(disk, page)?,
+                Ok(Found::Unread) | Err(Status::Io) if !give_up => return Err(Status::Io),
+                _ => {}
+            }
+        }
         let clock = self.table.clocks[0];
         let lost = Record {
             revision: clock,
@@ -1621,7 +1645,7 @@ impl Store {
         request_id: u64,
     ) -> Result<(), Status> {
         if let Err(status) = self.flush(disk) {
-            self.health = Health::Unclean;
+            self.not_published();
             return Err(status);
         }
         let mut clocks = self.table.clocks;
@@ -1646,7 +1670,7 @@ impl Store {
                 Ok(())
             }
             Err(Some(status)) => {
-                self.health = Health::Unclean;
+                self.not_published();
                 Err(status)
             }
             Err(None) => {

@@ -746,7 +746,8 @@ impl Service {
         for _ in 0..4 {
             match self.store.health() {
                 // A root that does not read back, or a clean-up after an answered removal.
-                Health::Uncertain => {
+                // Or the other root failed to read when the volume was opened, and reads now.
+                health if health == Health::Uncertain || self.store.unread_root_is_back(disk) => {
                     if self
                         .store
                         .open(disk, large.sectors, self.read_only)
@@ -1466,6 +1467,21 @@ impl Service {
             self.repair_large(disk);
             if self.uncertain {
                 return wire::error_reply(&request, self.epoch, Status::Unknown, 0);
+            }
+        }
+        // One failed read must not hide a document for good. Not before every READ, because
+        // a sector that stays bad resets the disk each time.
+        if rule.is_ok()
+            && self.is_large(domain)
+            && matches!(request.operation, wire::STAT | wire::LIST | wire::SEARCH)
+            && request.aux == 0
+        {
+            for object in 0..PER_DOMAIN {
+                if self.large.is_some_and(|large| large.unread[object])
+                    && (request.operation != wire::STAT || request.object == object as u64)
+                {
+                    self.refresh(object, disk);
+                }
             }
         }
         // Also a read: an empty list would hide that the disk is refused.
