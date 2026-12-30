@@ -174,6 +174,11 @@ impl<M: SettingsMedia> Service<M> {
         self.refresh();
     }
 
+    /// False when the medium did not answer: another question would only wait again.
+    pub fn is_readable(&self) -> bool {
+        self.view != View::Unavailable
+    }
+
     /// What the volume says about its last saved change; every later reply has it.
     pub fn set_change_lost(&mut self, lost: bool) {
         self.change_lost = lost;

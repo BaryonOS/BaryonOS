@@ -130,7 +130,8 @@ on the system domain and no native group restart with the service have run yet.
 
 Messages are 96 bytes (INP1 layout), tag `0x424f535345540001`: magic `SET1`,
 version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
-value at 32..40, remaining bytes zero. `value` is the full `Settings` report-word
+value at 32..40, remaining bytes zero, except byte 40 of a reply: 1 when the volume may
+miss the last saved change. `value` is the full `Settings` report-word
 encoding (theme bits 0–7, reduced motion bit 8, time zone 9–14, no motion
 bit 15, text scale 16–31, contrast bit 32, pointer size 40–47, keep-visible
 bit 48, right primary button bit 49, blank timer 50–52, lock timer 53–55,

@@ -584,7 +584,7 @@ fn a_change_that_may_be_missing_is_said_once_and_behind_the_lock() {
         let row = out[..count].iter().find(|n| n.id == MESSAGE).unwrap();
         assert_eq!(row.label, UI.files());
         assert_eq!(row.description, Some(UI.fs_change_lost_compact()));
-        // Every message at once has room, and a dismissed one stays away.
+        // A dismissed message stays away.
         scene.set_clipboard_notice(Notice::Copied);
         tap(&mut scene, &mut damage, PhysicalKey::Delete, false);
         assert!(!answer(&mut scene, 1));

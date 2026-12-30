@@ -272,8 +272,8 @@ impl Scene {
         }
     }
     /// Say once that the last saved change may be missing, when the settings service
-    /// reported it: the next save and restart remove every trace of it, so somebody
-    /// who does not open Files would never know. True if the message is new.
+    /// reported it: the next save replaces the damaged copy, so somebody who does
+    /// not open Files before it would never know. True if the message is new.
     pub fn note_lost_change(&mut self) -> bool {
         if self.notices.lost_change || !self.shell.change_lost() {
             return false;

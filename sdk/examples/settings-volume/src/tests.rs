@@ -307,6 +307,7 @@ mod service {
             let mut volume = VolumeMedia::new(super::Client::new(local, super::EPOCH, 100 * id), 0);
             let lost = volume.change_lost();
             service = Svc::new(volume, PEER);
+            assert!(service.is_readable());
             service.set_change_lost(lost);
             let request = Request {
                 op: OP_GET,
