@@ -408,7 +408,7 @@ def main() -> int:
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     try:
-        rpb.prepare(env)
+        rpb.prepare(env, seed_only=True)
         variables = rpb.seed(env, qemu, firmware()[1])
         build(SIGNED_DESKTOP_LOADER, FAILURE_FEATURE, "signed-failure")
         shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d5.elf")
