@@ -709,6 +709,50 @@ fn new_workspace_controls_stay_visible_and_tab_focus_has_a_semantic_node() {
 }
 
 #[test]
+fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"First");
+        host.borrow_mut().seed(0, b"Second");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let mut seq = 0;
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let requests = host.borrow().requests.len();
+        key(&mut ui, &mut seq, PhysicalKey::Right);
+        assert_eq!(host.borrow().requests.len(), requests);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        host.borrow_mut().seed(0, b"Third");
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let before = mutations(&host.borrow());
+        for (arrow, slot, text) in [
+            (PhysicalKey::Right, 2, "First"),
+            (PhysicalKey::Left, 1, "Second"),
+        ] {
+            key(&mut ui, &mut seq, arrow);
+            assert_eq!(ui.view().focus, Focus::HistoryVersion(slot));
+            assert_eq!(ui.view().proposed, Some(text));
+            let requests = host.borrow().requests.len();
+            key(&mut ui, &mut seq, arrow);
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().contents, Some("Third"));
+        assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+#[test]
 fn history_page_keys_expose_all_wrapped_preview_rows_without_editing() {
     run(|| {
         let host = Host::new();
@@ -2184,7 +2228,9 @@ fn versions_return_to_the_same_unfiltered_document() {
 fn files_preview_belongs_only_to_the_opened_revision() {
     run(|| {
         let host = Host::new();
+        host.borrow_mut().seed(0, b"Previous other");
         host.borrow_mut().seed(0, b"Other");
+        host.borrow_mut().seed_named(1, b"Match", b"Earlier match");
         host.borrow_mut()
             .seed_named(1, b"Match", b"Read this line\nSecond line");
         let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
@@ -2199,11 +2245,23 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         );
         ui.refresh().unwrap();
         fn tile(view: nieuw_os_materiaal::controller::View<'_>) -> [u32; TILE_PIXELS] {
+            line_tile(view, 0)
+        }
+        fn line_tile(
+            view: nieuw_os_materiaal::controller::View<'_>,
+            line: u32,
+        ) -> [u32; TILE_PIXELS] {
+            let scale = view.viewport.scale().factor();
             let frame = Frame::new(view);
             let layout = frame.layout();
             let mut pixels = [0; TILE_PIXELS];
             frame
-                .render_tile(layout.search.x + 19, layout.object(1).y + 100, &mut pixels)
+                .render_tile(
+                    (layout.search.x + 19) * scale,
+                    (layout.object(1).y + 100 + nieuw_os_materiaal::design::LINE_HEIGHT * line)
+                        * scale,
+                    &mut pixels,
+                )
                 .unwrap();
             pixels
         }
@@ -2215,6 +2273,32 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         let view = ui.view();
         assert_ne!(tile(view), empty);
         let mut other = view;
+        other.contents = Some("Read this line");
+        assert_ne!(line_tile(view, 1), line_tile(other, 1));
+        other.contents = Some("Read this line\nSecond line\nThird line\nFourth line");
+        assert_ne!(line_tile(view, 2), line_tile(other, 2));
+        assert_eq!(line_tile(view, 3), line_tile(other, 3));
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let f = scale.factor();
+            for (height, lines) in [(410, 1), (520, 3)] {
+                other.viewport = Viewport::new(800 * f, height * f, scale, 2).unwrap();
+                let mut blank = other;
+                blank.protected = true;
+                for line in 0..4 {
+                    assert_eq!(
+                        line_tile(other, line) != line_tile(blank, line),
+                        line < lines,
+                        "{height} at {f}x, line {line}"
+                    );
+                }
+            }
+        }
+        other = view;
+        other.contents = Some("This paragraph is deliberately wider than the detail column and continues on the following line.");
+        let mut blank = other;
+        blank.contents = None;
+        assert_ne!(line_tile(other, 1), line_tile(blank, 1));
+        other = view;
         other.protected = true;
         assert_eq!(tile(other), empty);
         other = view;
@@ -2248,6 +2332,34 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         assert_eq!(host.borrow().requests.len(), requests);
         key(&mut ui, &mut seq, PhysicalKey::Down);
         assert_ne!(tile(ui.view()), empty);
+        let selected = tile(ui.view());
+        for focus in [Focus::FileVersions(1), Focus::FileOpen(1)] {
+            key(&mut ui, &mut seq, PhysicalKey::Tab);
+            assert_eq!(ui.view().focus, focus);
+            assert_eq!(tile(ui.view()), selected);
+        }
+        key(&mut ui, &mut seq, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        assert_eq!(tile(ui.view()), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        // A list-level control must not silently retarget Alt+H to the first file.
+        send(
+            &mut ui,
+            &mut seq,
+            Event::Key(KeyboardEvent {
+                key: PhysicalKey::H,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_alt: true,
+                    ..Default::default()
+                },
+            }),
+        );
+        assert_eq!(ui.view().screen, Screen::History);
+        assert_eq!(ui.view().proposed, Some("Earlier match"));
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().focus, Focus::Object(1));
         // A newly typed query never inherits an excerpt from an earlier selection.
         ui.set_search_query("Match").unwrap();
         assert_eq!(ui.view().objects.len(), 1);
