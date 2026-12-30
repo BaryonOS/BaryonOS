@@ -39,6 +39,20 @@ checks remain required on this exact combination; earlier results keep their
 original source bindings. No criterion or score is accepted by this source join.
 See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
 
+## Fixed-RTC clock qualification — 30 December 2026
+
+The protected-Files gate now reads both hour digits, excluding colon and minutes,
+and accepts only the native 09/12 masks of its fixed RTC fixture. A covered or
+partial crop cannot become the cold-reopen reference. Zone persistence, two
+samples, cold reopening, UTC restoration and all 600-second limits remain intact.
+
+Meaningful regressions fail before the correction; all 20 host cases pass after.
+The original full local TCG gate passes 15 starts in 187.7 seconds, including both
+Athens observations and return to UTC; 235 retained artifacts were rehashed. The
+initial crops from the earlier failed CI run are absent, so its complete timing
+cause remains unproved. No product rendering or permission source changed.
+Hosted and full-release acceptance remain open. See the [assessment](progress/assessments/2026-12-30-display-clock-known-hour.json).
+
 ## Bounded display integration — 30 December 2026
 
 The current display candidate retains accepted main changes, a finite repaint
