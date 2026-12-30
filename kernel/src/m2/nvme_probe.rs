@@ -16,6 +16,7 @@ use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
 use boot_protocol::MemoryMap;
 use core::hint::spin_loop;
+use core::sync::atomic::Ordering;
 use kernel_core::{dma_faults::Fault, Frames, Owner, PAGE};
 use nvme_driver::{Completion, Error, Operation, Page, IDENTITY_BYTES};
 
@@ -523,6 +524,11 @@ pub fn run(
         let usb = |frames: &mut _, paging: &mut _| {
             xhci::start_session(discovery, Some(place), memory, frames, paging);
         };
+        for (device, pretend) in [(13, iommu::FORBIDDEN), (14, iommu::NO_ANSWER)] {
+            if nvme::marked(device) {
+                iommu::PRETEND.store(pretend, Ordering::Relaxed);
+            }
+        }
         let first = index % 2 == 0;
         if first {
             usb(frames, paging);

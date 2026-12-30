@@ -512,12 +512,27 @@ pub fn send_interrupts(requester: u16, address: u64) -> bool {
     false
 }
 
+/// The test device `edu`, which has no driver.
+#[cfg(feature = "native-nvme-probe")]
+const EDU: u32 = 0x11e8_1234;
+
+/// Whether the machine has a test device at this place on bus 0. The host asks for a trial so.
+#[cfg(feature = "native-nvme-probe")]
+pub fn marked(device: u8) -> bool {
+    let place = pci_core::PciAddress {
+        segment: 0,
+        bus: 0,
+        device,
+        function: 0,
+    };
+    config().read_u32(place, 0) == Ok(EDU)
+}
+
 /// Lets both test devices `edu` send their interrupt messages to the first entry of the table of
 /// the IOMMU, when the machine has them. They get no memory. Their registers go where those of a
 /// sound device would be.
 #[cfg(feature = "native-nvme-probe")]
 pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging) {
-    const EDU: u32 = 0x11e8_1234;
     const FIRST_ENTRY: u32 = 0xfee0_0010;
     let pci = &mut config();
     for (window, device) in [(0, 11), (PAGE, 12)] {
