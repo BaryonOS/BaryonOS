@@ -1,6 +1,6 @@
 {
   "date": "2026-12-30",
-  "source_commit": "949f78c5a4605c6cfc5a7401815298d06797890d",
+  "source_commit": "979b84c51d9969ddb876aebdc6c0989d25a3695b",
   "assessment_basis": "parent_commit",
   "branch": "claude/recovery-page",
   "task": "One page for a start of the recovery copy instead of the accounts (#1845)",

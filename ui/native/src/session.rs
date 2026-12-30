@@ -290,7 +290,7 @@ pub trait AuthBroker {
     fn update_trial(&self) -> bool {
         false
     }
-    /// Whether the recovery copy runs because the installed system is damaged. Nobody can
+    /// Whether the recovery copy runs because no installed copy can start. Nobody can
     /// sign in then.
     fn recovery_copy(&self) -> bool {
         false

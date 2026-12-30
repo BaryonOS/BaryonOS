@@ -612,6 +612,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub(crate) form_in_test: bool,
     #[cfg(test)]
     pub(crate) update_in_test: bool,
+    /// See `show_recovery_copy`.
+    recovery_shown: bool,
     caps_lock: bool,
     /// The account whose session was open last since the start.
     last_open: Option<AccountId>,
@@ -734,6 +736,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             form_in_test: false,
             #[cfg(test)]
             update_in_test: false,
+            recovery_shown: false,
             caps_lock: false,
             last_open: None,
             pressed: None,
@@ -1795,8 +1798,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// In a start of the recovery copy one page takes the place of all others, so that
     /// nobody types a password that cannot work. Returns whether it came now.
     pub fn show_recovery_copy(&mut self) -> bool {
-        let shows = self.broker.recovery_copy() && self.installer.is_none() && !self.ended();
+        let shows = self.broker.recovery_copy() && self.installer.is_none() && !self.recovery_shown;
         if shows {
+            self.recovery_shown = true;
+            // With a password that was being typed.
+            self.withdraw();
             self.open(Page::Auth);
         }
         shows
@@ -2979,6 +2985,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // even at the minimum 500 logical pixels of height.
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
+                    // The long text leaves less room for a notice below the buttons.
+                    Page::Auth if self.broker.recovery_copy() => 304,
                     Page::Auth if self.ended() => 376,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
                     Page::Auth if self.sign_in_form() => 376,
@@ -7758,8 +7766,17 @@ mod profile_input_tests {
                 let mut shell = entry();
                 shell.settings.text_percent = percent;
                 shell.broker.recovery_copy = true;
-                // The person was on the form when the answer came.
-                assert!(shell.show_recovery_copy() || shell.ended());
+                // The person was typing when the answer came.
+                shell.broker.recovery_copy = false;
+                type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+                assert_eq!(shell.flow.password_len(), 1);
+                shell.broker.recovery_copy = true;
+                let form = shell.controls(w, h, s);
+                assert!(form.iter().flatten().all(|c| matches!(c.action, 12 | 13)));
+                assert!((0..8).all(|index| shell.field(index).is_none()));
+                assert!(shell.show_recovery_copy());
+                assert_eq!((shell.flow.password_len(), shell.focus), (0, 3));
+                assert!(shell.local_account().is_none());
                 assert!(!shell.show_recovery_copy());
                 for page in [Page::Lock, Page::Users, Page::Welcome, Page::Desktop] {
                     shell.open(page);
@@ -7803,9 +7820,23 @@ mod profile_input_tests {
                 let [restart, stop] = [0, 1].map(|i| controls[i].unwrap().bounds);
                 assert!(end <= restart.y, "{w} {percent}: {end} {}", restart.y);
                 assert!(p.y >= 0, "{w} {percent}: {}", p.y);
-                assert!(stop.y + stop.height as i32 <= h as i32, "{w} {percent}");
+                for text in [UI.storage_busy(), UI.storage_unconfirmed()] {
+                    shell.notice.set(text);
+                    let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                    assert!(at.y >= stop.y + stop.height as i32, "{w} {percent}");
+                    assert!(at.y + at.height as i32 <= h as i32, "{w} {percent}: {at:?}");
+                }
             }
         }
+    }
+
+    #[test]
+    fn a_start_that_installs_keeps_its_own_page() {
+        let mut shell = entry();
+        shell.connect_installer(720, 1);
+        shell.broker.recovery_copy = true;
+        assert!(!shell.show_recovery_copy());
+        assert_eq!(shell.page(), Page::Installer);
     }
 
     #[test]

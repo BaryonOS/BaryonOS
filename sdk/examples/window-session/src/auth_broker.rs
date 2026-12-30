@@ -638,6 +638,15 @@ mod tests {
             assert_eq!(shell.heading() == UI.system_damaged(), recovery);
             // It stays, and is not drawn again.
             assert!(!broker.pump(4, &mut shell));
+            // A service that started again and says less changes nothing.
+            let mut desk = broker.0.borrow_mut();
+            (desk.pending, desk.list) = (None, false);
+            assert!(desk.ask(Ask::Enrol, |id| wire::enrol(id, b"name", b"a password")));
+            assert!(desk.turn(5).is_none());
+            answered_with(&mut desk, wire::UNAVAILABLE, wire::KEYS_LIVE);
+            assert!(desk.pending.is_none(), "the reply was read");
+            drop(desk);
+            assert_eq!((&broker).recovery_copy(), recovery);
         }
     }
 

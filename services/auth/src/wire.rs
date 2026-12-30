@@ -47,7 +47,7 @@ pub const TEST_SECRET: u8 = 1;
 pub const KEYS_LIVE: u8 = 2;
 /// Reply flag: this start tries an update and nobody signed in yet. For the text at sign-in only; it permits nothing.
 pub const UPDATE_TRIAL: u8 = 4;
-/// Reply flag: the recovery copy runs because the installed system is damaged. For the page
+/// Reply flag: the recovery copy runs because no installed copy can start. For the page
 /// that says so; it permits nothing and refuses nothing.
 pub const RECOVERY_COPY: u8 = 8;
 

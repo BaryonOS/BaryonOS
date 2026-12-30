@@ -95,13 +95,15 @@ request, not as a commit.
    true then. The
    card does not promise that the previous version comes back, because the loader does
    not tell whether that one can still start.
-   When neither copy of the installed system can start, the recovery copy starts (issue
-   1845). The kernel then gives the service the value 3 in place of the two values of an
+   When neither copy of the installed system can start (`NO_VALID_SLOT`), the recovery
+   copy starts (issue 1845). For that reason only, the kernel then gives the service the value 3 in place of the two values of an
    ordinary and a trial start, and every reply has the flag `RECOVERY_COPY` (8). At the
-   first reply the screen puts one page in the place of all others: what happened, that
+   first reply, which comes after the lock page, the screen puts one page in the place of all others: what happened, that
    nobody can sign in here, that this start did not change files, and Restart and Shut
    down. The value is for that page only. With another value, or none, the ordinary
    pages stay and the TPM refuses the password all the same: PCR 13 holds `P_RECOVERY`.
+   A recovery start for another reason, such as a cleared TPM, does not mean damage and
+   keeps the ordinary pages.
    The kernel does not give the value 3 yet, because the loader does not tell it this
    start. Until then such a start shows the accounts and refuses the password.
    The kernel can confirm a trial during a later sign-in: it ends the running operation of

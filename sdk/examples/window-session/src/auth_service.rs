@@ -128,7 +128,7 @@ pub trait Machine {
     /// Of the running boot, so that first use can refuse before it shows a recovery key.
     /// The TPM decides: an enrolment reads PCR 13 itself.
     fn branch(&mut self) -> Option<Branch>;
-    /// The recovery copy runs because the installed system is damaged. Only for the page
+    /// The recovery copy runs because no installed copy can start. Only for the page
     /// that says so: nothing is refused or permitted for it.
     fn recovery_copy(&mut self) -> bool;
 }
