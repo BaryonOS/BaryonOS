@@ -47,7 +47,7 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
     assert_eq!(image.segments[1].memory_size, 1024);
     assert!(image.segments[2].memory_size <= 512 * 1024);
     let data = image.segments[3];
-    assert!(data.memory_size >= 3 * 65536 && data.memory_size <= 512 * 1024);
+    assert!(data.memory_size >= 3 * 65536 && data.memory_size <= 256 * 1024);
     assert!(data.memory_size - data.file_size >= 3 * 65536);
     // The initial heap belongs to the window tile cache, outside the ELF.
     use nieuw_os_sdk_runtime::memory::{HEAP_BASE, INITIAL_HEAP_BYTES};
