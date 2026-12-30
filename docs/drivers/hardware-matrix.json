@@ -50,7 +50,7 @@
     },
     {
       "id": "OD-HW-CAPTURE",
-      "decision": "Output capture route: COM1 null-modem cable to a second computer, or an on-screen route that is not yet demonstrated.",
+      "decision": "Output capture route: COM1 null-modem cable to a second computer, or the on-screen route of HW-INV, which is demonstrated in an emulator only.",
       "status": "decided",
       "blocks": [
         "HW-INV",

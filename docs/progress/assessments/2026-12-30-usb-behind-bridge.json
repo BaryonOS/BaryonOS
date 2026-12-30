@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "37e5dccbe0064d2b0f76d097a8b9adf3c14d2cef",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/usb-behind-bridge",
+  "task": "USB controller behind PCI Express bridges, Intel (issue 1823, first part)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel starts an xHCI controller behind root ports and switches with an Intel IOMMU, refuses unclear layouts, and leaves USB off when the unit would stop the NVMe disk. QEMU evidence only. No criterion gained formal acceptance."
+}

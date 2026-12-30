@@ -114,6 +114,14 @@ fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
+/// The last bus of root bus 0, when the loader knows it. 0: no bridge is followed.
+#[cfg(feature = "usb-input")]
+fn last_bus() -> u8 {
+    match disk() {
+        BootDisk::Captured { last_bus, .. } | BootDisk::Installer { last_bus, .. } => last_bus,
+        BootDisk::Unavailable | BootDisk::Rejected => 0,
+    }
+}
 #[cfg(feature = "native-window-session")]
 pub(crate) fn volume_id() -> [u8; 16] {
     // SAFETY: As for DISK, only the boot processor writes this before scheduling.
@@ -285,6 +293,8 @@ extern "C" fn run() -> ! {
     paging.map(frames, paging::SCRATCH, nx_probe(), true, false);
     #[cfg(feature = "framebuffer")]
     crate::framebuffer::map(&mut paging, frames, &map);
+    #[cfg(feature = "native-hw-inventory")]
+    crate::screen::map(&mut paging, frames);
     // Needs the firmware identity map: may zero a new PT and writes the SIPI page.
     #[cfg(feature = "native-smp")]
     let smp_prepared = smp::prepare(frames, &mut paging, trampoline);
@@ -322,6 +332,11 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
+    #[cfg(feature = "native-hw-inventory")]
+    {
+        crate::screen::moved();
+        serial::require();
+    }
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);

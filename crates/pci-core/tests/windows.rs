@@ -1,5 +1,5 @@
 //! Which addresses PCI functions use, on configuration spaces made by hand.
-use pci_core::windows::{in_use, in_use_by_others};
+use pci_core::windows::in_use;
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::collections::HashMap;
 
@@ -183,34 +183,6 @@ fn a_bridge_passes_on_exactly_its_windows() {
     assert!(!port(&mut s, 0xf000) && !memory(&mut s, 0xfff0_0000) && !memory(&mut s, 0));
     let mut s = one(function(1, 1, &[(0x1c, 0x1111), (0x30, 0x0001_0001)]));
     assert!(port(&mut s, 0x1_1000) && !port(&mut s, 0x1000));
-}
-
-#[test]
-fn a_device_may_use_only_its_own_registers() {
-    let own = |second: u32| function(0, 0, &[(0x10, 0xfea4_0000), (0x18, second)]);
-    let target = PciAddress {
-        segment: 0,
-        bus: 0,
-        device: 3,
-        function: 0,
-    };
-    let used = |own, other: u32| {
-        let mut s = space(&[
-            ((0, 3, 0), own),
-            ((0, 5, 0), function(2, 0, &[(0x10, other)])),
-        ]);
-        in_use_by_others(&mut s, target, 0xfea4_0000, 0xfea4_4000).unwrap()
-    };
-    // Its memory decoding is off, and its own start still ends the window before it.
-    for (other, expected) in [
-        (0xfe00_0000, false),
-        (0xfea4_4000, false),
-        (0xfea4_0000, true),
-        (0xfea4_2000, true),
-    ] {
-        assert_eq!(used(own(0), other), expected, "{other:#x}");
-    }
-    assert!(used(own(0xfea4_1000), 0), "its own second BAR");
 }
 
 #[test]

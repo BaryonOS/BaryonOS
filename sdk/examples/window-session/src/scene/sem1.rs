@@ -81,6 +81,8 @@ pub const DISMISS: u32 = 812;
 pub const NEXT_NOTIFICATION: u32 = 813;
 /// Add the message source, not its changing position in the panel.
 pub const MESSAGE: u32 = 820;
+/// The message that USB is off; the numbers after the last app are taken.
+pub const USB_MESSAGE: u32 = 814;
 pub const SWITCHER: u32 = 830;
 /// Add the app slot, even when a closed window leaves a gap.
 pub const SWITCHER_CARD: u32 = 831;
@@ -446,9 +448,12 @@ impl Scene {
             }
             let mut selected = None;
             for (area, notice) in self.visible_notices() {
-                // The number after the last app is that of the switcher, so this
-                // message has the free one before the clipboard.
-                let id = MESSAGE + notice.source % super::notices::LOST_CHANGE;
+                // The number after the last app is that of the switcher, so the message
+                // about a lost change has the free one before the clipboard.
+                let id = match notice.source {
+                    super::notices::USB_OFF => USB_MESSAGE,
+                    source => MESSAGE + source % super::notices::LOST_CHANGE,
+                };
                 let mut states = States::ENABLED;
                 if notice.selected {
                     states = states | States::SELECTED;

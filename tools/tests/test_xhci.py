@@ -4,18 +4,31 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_xhci import BOOT, FEATURES, LEVELS, evaluate, markers
+from run import xhci_bridges
+from run_xhci import AMD, BOOT, FEATURES, LEVELS, REFUSED, evaluate, markers
 
 
 def transcript(case):
-    return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case not in ("fault", "readonly")
+    return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case in (*AMD, "no-dmar")
                       else "ACPI:DISCOVERY:MCFG_DMAR", *LEVELS.get(case, ()), *markers(case))) + "\n"
 
 
 class XhciOracleTests(unittest.TestCase):
     def test_all_distinct_cases(self):
         for case in FEATURES:
-            self.assertEqual(evaluate(case, transcript(case), 33, False)["dma"], case != "no-dmar")
+            self.assertEqual(evaluate(case, transcript(case), 33, False)["dma"],
+                             case not in (*REFUSED, "no-dmar"))
+
+    def test_a_refusal_and_a_start_behind_a_bridge_are_different_evidence(self):
+        for wanted, shown in (("port", "old-bridge"), ("old-bridge", "port"), ("beside", "switch"),
+                              ("amd-port", "port"), ("amd-port", "amd-fault"), ("old-bridge", "amd-port")):
+            with self.subTest(wanted=wanted), self.assertRaises(ValueError):
+                evaluate(wanted, transcript(shown), 33, False)
+
+    def test_only_the_bridge_cases_have_devices_above_the_controller(self):
+        above = {case: len(xhci_bridges(case)[0]) // 2 for case in FEATURES}
+        self.assertEqual({case: count for case, count in above.items() if count},
+                         {"port": 1, "switch": 3, "old-bridge": 2, "beside": 2, "amd-port": 1})
 
     def test_a_run_without_an_iommu_does_not_substitute_for_a_fault(self):
         for case, other in (("fault", "no-dmar"), ("no-dmar", "fault")):

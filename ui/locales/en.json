@@ -1606,6 +1606,10 @@
   "usb_later": {
    "text": "There is nothing you can change now. A later version of Baryon OS may support this computer."
   },
+  "usb_off_compact": {
+   "text": "USB is off. Settings tells you why.",
+   "context": "Notification from the page Devices of Settings, on one narrow line"
+  },
   "usb_u0_why": {
    "text": "USB is off. The reason is not known."
   },
