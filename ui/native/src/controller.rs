@@ -60,6 +60,7 @@ pub enum Focus {
     Object(usize),
     FileVersions(usize),
     FileOpen(usize),
+    FileRead(usize),
     Back,
     Document,
     Save,
@@ -80,6 +81,7 @@ pub enum Focus {
     FilterSlot(usize),
     HistoryVersion(usize),
     RestoreHistory,
+    CopyHistory,
     /// Conflict: put the draft on top of the stored version.
     KeepMine,
     /// Conflict: the stored version replaces the draft.
@@ -236,11 +238,45 @@ impl View<'_> {
             && name.len() > 4
             && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")
     }
+    pub(crate) fn history_slots(&self) -> &'static [usize] {
+        let Some(stat) = &self.workspace.metadata else {
+            return &[];
+        };
+        let latest = self.screen == Screen::History
+            && self.can_inspect
+            && !self.protected
+            && !self.document_dirty
+            && !self.saving
+            && self.contents.is_some()
+            && self.revision == stat.revision;
+        let n = stat.history_count.min(volume_core::HISTORY);
+        if n == 0 {
+            return &[];
+        }
+        &[2, 1, crate::workspace::CURRENT][2 - n..2 + usize::from(latest)]
+    }
+
+    pub(crate) fn showing_current(&self) -> bool {
+        self.workspace.selected_history == crate::workspace::CURRENT
+            && self.history_slots().last() == Some(&crate::workspace::CURRENT)
+    }
+
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
     #[inline(never)]
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !self.workspace.choose_again
+    }
+    pub(crate) fn can_copy_history(&self) -> bool {
+        self.screen == Screen::History
+            && self.can_restore()
+            && !self
+                .proposed
+                .is_some_and(|text| is_project(text.as_bytes()))
+            && !self.protected
+            && !self.document_dirty
+            && !self.saving
+            && self.can_inspect
     }
     /// The button in the place of Save does something.
     pub(crate) fn save_works(&self) -> bool {
@@ -436,6 +472,7 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::FormConfirm, Focus::FormConfirm),
     (SemanticId::FormCancel, Focus::FormCancel),
     (SemanticId::RestoreHistory, Focus::RestoreHistory),
+    (SemanticId::DuplicateDocument, Focus::CopyHistory),
     (SemanticId::KeepMine, Focus::KeepMine),
     (SemanticId::UseStored, Focus::UseStored),
     (SemanticId::DocumentTool, Focus::Tool),
@@ -914,6 +951,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         // Restoring can leave gaps. Bind both paint and SEM1 to the stored numbers.
         if self.screen == Screen::History {
             if let Some(stat) = &self.workspace.metadata {
+                let latest = &mut self.workspace.history_labels[crate::workspace::CURRENT - 1];
+                *latest = crate::render::RevisionLabel::new();
+                latest.revision(stat.revision);
                 for (label, entry) in self
                     .workspace
                     .history_labels
@@ -942,10 +982,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                 )
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
-                    // The row and both detail actions select the same list entry.
+                    // The row and the detail actions select the same list entry.
                     let preview = (matches!(
                         self.focus,
-                        Focus::Object(_) | Focus::FileVersions(_) | Focus::FileOpen(_)
+                        Focus::Object(_)
+                            | Focus::FileVersions(_)
+                            | Focus::FileOpen(_)
+                            | Focus::FileRead(_)
                     ) || (matches!(self.focus, Focus::Search)
                         && self.workspace.returned_hit))
                         && self.workspace.filter != ListFilter::Projects
@@ -960,8 +1003,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             None
         };
-        if (matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
-            && self.workspace.file_detail.is_none())
+        if (matches!(
+            self.focus,
+            Focus::FileVersions(_) | Focus::FileOpen(_) | Focus::FileRead(_)
+        ) && self.workspace.file_detail.is_none())
             || (self.focus == Focus::Documents && !self.workspace.can_return_to_documents())
         {
             self.focus = Focus::Refresh;
@@ -1013,7 +1058,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
-            } else if !can_save && matches!(self.focus, Focus::RestoreHistory) {
+            } else if !can_save && matches!(self.focus, Focus::RestoreHistory | Focus::CopyHistory)
+            {
                 self.focus = Focus::FormCancel;
             } else if matches!(self.focus, Focus::SaveAndBack)
                 && self.screen != Screen::ConfirmClose
@@ -1107,7 +1153,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
 
     #[inline(never)]
-    fn file_actions(&self, layout: &Layout) -> Option<[crate::render::FileAction; 2]> {
+    fn file_actions(&self, layout: &Layout) -> Option<[crate::render::FileAction; 3]> {
         layout.file_actions(&self.view())
     }
 
@@ -1398,7 +1444,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn refresh(&mut self) -> Result<(), Error> {
         self.workspace.clear_space();
         self.pressed = None;
-        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_)) {
+        if matches!(
+            self.focus,
+            Focus::FileVersions(_) | Focus::FileOpen(_) | Focus::FileRead(_)
+        ) {
             // A refreshed slot may refer to a different object or revision.
             self.focus = Focus::Refresh;
         }
@@ -1479,7 +1528,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.document.open(object) {
             Err(StorageError::ProjectDamaged) => self.recover(object, 1),
             Err(error) => Err(self.storage_failed(error)),
-            Ok(()) => self.finish_open(None),
+            Ok(()) => self.finish_open(None, DocumentTool::Write),
         }
     }
     /// Have the user decide if an older version replaces a damaged file.
@@ -1497,7 +1546,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
-    fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
+    fn finish_open(&mut self, expected: Option<u64>, tool: DocumentTool) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
         let previous = self.place;
@@ -1526,7 +1575,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.workspace.metadata = Some(metadata);
         self.show_draft();
-        self.tool = DocumentTool::Write;
+        self.tool = tool;
         self.back_after_save = false;
         self.app_close = AppClose::None;
         if self.contents().is_none() {
@@ -2017,6 +2066,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 top,
                 rows,
             ),
+            None if self.view().showing_current() => self.workspace.comparison.current(
+                current.unwrap_or(""),
+                text::Proportional::new(font, (layout.preview.width - 24) * scale.factor()),
+                top,
+                rows,
+            ),
             None => self.workspace.comparison = compare::Page::EMPTY,
         }
         self.workspace
@@ -2104,7 +2159,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Question::Recover(object, selector) = question {
             return match allowed.and_then(|_| self.document.recover(object, selector)) {
                 Ok(revision) => {
-                    self.finish_open(None)?;
+                    self.finish_open(None, DocumentTool::Write)?;
                     self.status = Status::Restored { revision };
                     Ok(())
                 }
@@ -2511,11 +2566,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                     visit(Focus::UseStored, l.history_slot(2), view.can_use_stored());
                     confirm = Some((Focus::FormConfirm, true));
                 } else {
-                    // history_count is a decoded reply byte; never exceed the two slots.
-                    let stat = self.workspace.metadata.as_ref();
-                    let count = stat.map_or(0, |s| s.history_count.min(volume_core::HISTORY));
-                    for i in 1..=count {
-                        visit(Focus::HistoryVersion(i), l.history_target(i, count), true);
+                    let slots = view.history_slots();
+                    for (at, &i) in slots.iter().enumerate() {
+                        visit(
+                            Focus::HistoryVersion(i),
+                            l.history_target(at, slots.len()),
+                            true,
+                        );
                     }
                     confirm = Some((Focus::RestoreHistory, view.can_restore()));
                 }
@@ -2548,6 +2605,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         visit(Focus::FormCancel, l.form_cancel, true);
         if let Some((focus, enabled)) = confirm {
             visit(focus, l.form_confirm, enabled);
+            if focus == Focus::RestoreHistory && !self.document.is_project() {
+                visit(
+                    Focus::CopyHistory,
+                    l.form_restore,
+                    self.view().can_copy_history(),
+                );
+            }
         }
     }
     // Inspect the same tree once without copying every node onto the input stack.
@@ -2611,11 +2675,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .ok_or(Error::InvalidInput)?,
             ),
             SemanticId::Save if self.document.is_saving() => Focus::CancelSave,
-            SemanticId::History | SemanticId::OpenDocument if self.screen == Screen::Material => {
-                let [versions, open] = self
+            SemanticId::History | SemanticId::OpenDocument | SemanticId::DocumentTool
+                if self.screen == Screen::Material =>
+            {
+                let [versions, open, read] = self
                     .file_actions(&Layout::new(self.viewport))
                     .ok_or(Error::InvalidInput)?;
-                if id == SemanticId::OpenDocument {
+                if id == SemanticId::DocumentTool {
+                    read.focus
+                } else if id == SemanticId::OpenDocument {
                     open.focus
                 } else {
                     versions.focus
@@ -2658,6 +2726,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::CancelSave => SemanticId::Save,
             Focus::FileVersions(_) => SemanticId::History,
             Focus::FileOpen(_) => SemanticId::OpenDocument,
+            Focus::FileRead(_) => SemanticId::DocumentTool,
             Focus::CollectionSlot(i) => SemanticId::CollectionSlot(i),
             Focus::FilterSlot(i) => SemanticId::FilterSlot(i),
             Focus::HistoryVersion(i) => SemanticId::HistoryVersion(i),
@@ -2906,14 +2975,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             .use_stored()
             .map_err(|e| self.storage_failed(e))?;
         self.decided();
-        self.finish_open(None)
+        self.finish_open(None, DocumentTool::Write)
     }
     /// The draft becomes a new file; the stored version is left alone.
     pub fn keep_both(&mut self) -> Result<(), Error> {
         if self.screen != Screen::Conflict {
             return Err(Error::InvalidInput);
         }
-        self.copy_draft()?;
+        self.copy_draft(false)?;
         self.history.clear();
         self.workspace.metadata = None;
         self.decided();
@@ -2925,7 +2994,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.clean_operation(true)? {
             return Ok(());
         }
-        self.copy_draft()?;
+        self.copy_draft(false)?;
         self.save()
     }
     /// The stored copy gets the groups of the file it was made of.
@@ -2939,7 +3008,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             _ => Ok(revision),
         };
         match grouped {
-            Ok(revision) => Status::Saved { revision },
+            Ok(revision) => {
+                self.place = self.document.draft().map(|d| (d.object, revision));
+                Status::Saved { revision }
+            }
             Err(error) => {
                 self.storage_failed(error);
                 self.copy_stored = self.document.is_uncertain();
@@ -2947,7 +3019,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
         }
     }
-    fn copy_draft(&mut self) -> Result<(), Error> {
+    fn copy_draft(&mut self, history: bool) -> Result<(), Error> {
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
             .document
@@ -2956,10 +3028,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         let object = self.free_object()?;
         let mut name = [0; volume_core::NAME];
         let draft = self.document.draft().ok_or(Error::InvalidInput)?;
-        let name = crate::workspace::suggested_name(Some(draft.name), &all[..count], &mut name);
-        self.document
-            .keep_both(object, name)
-            .map_err(|e| self.storage_failed(e))
+        let source = match &self.workspace.history_name {
+            Some((bytes, len)) if history => &bytes[..*len as usize],
+            _ => draft.name,
+        };
+        let name = crate::workspace::suggested_name(Some(source), &all[..count], &mut name);
+        if history {
+            self.document.copy_viewed_history(object, name)
+        } else {
+            self.document.keep_both(object, name)
+        }
+        .map_err(|e| self.storage_failed(e))
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
         // Even a refused/failed ABORT must not leave an automatic app close armed.
@@ -3038,10 +3117,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             let was_multiple = self.object_count > 1;
             self.refresh()?;
             // A refresh can move a document even without a search. Match its revision.
-            if self.editable && (was_multiple || self.workspace.query_len != 0) {
+            // A copy may have added the second row. Keep row focus off a search
+            // that became ambiguous while the document was open.
+            let select_row =
+                was_multiple || (self.workspace.query_len == 0 && self.object_count > 1);
+            if self.editable && (select_row || self.workspace.query_len != 0) {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
                     if self.opened_entry(entry) {
-                        if was_multiple {
+                        if select_row {
                             self.focus = Focus::Object(index);
                         } else if self.object_count == 1 {
                             // Keep typing focus without losing the explicitly opened result.
@@ -3089,15 +3172,28 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Rename => self.begin_rename(),
             Focus::Organize => self.begin_organize(),
             Focus::History => self.begin_history(),
-            Focus::Object(index) | Focus::FileVersions(index) | Focus::FileOpen(index) => {
+            Focus::Object(index)
+            | Focus::FileVersions(index)
+            | Focus::FileOpen(index)
+            | Focus::FileRead(index) => {
                 let entry = *self.objects[..self.object_count]
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
+                let reading = matches!(focus, Focus::FileRead(_));
                 match self.document.open_listed(&entry) {
-                    Err(StorageError::ProjectDamaged) => return self.recover(entry.object, 1),
+                    Err(StorageError::ProjectDamaged) if !reading => {
+                        return self.recover(entry.object, 1)
+                    }
                     opened => opened.map_err(|e| self.storage_failed(e))?,
                 }
-                self.finish_open(Some(entry.revision))?;
+                self.finish_open(
+                    Some(entry.revision),
+                    if reading {
+                        DocumentTool::Read
+                    } else {
+                        DocumentTool::Write
+                    },
+                )?;
                 if matches!(focus, Focus::FileVersions(_)) {
                     self.show_history()?;
                 }
@@ -3111,8 +3207,35 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::FormCancel => self.cancel_workspace(),
             Focus::CollectionSlot(i) => self.select_collection(i),
             Focus::FilterSlot(i) => self.choose_filter(i),
+            Focus::HistoryVersion(crate::workspace::CURRENT) => {
+                if !self
+                    .view()
+                    .history_slots()
+                    .contains(&crate::workspace::CURRENT)
+                {
+                    return Err(Error::InvalidInput);
+                }
+                self.end_press();
+                self.workspace.selected_history = crate::workspace::CURRENT;
+                self.forget_comparison();
+                self.focus = focus;
+                self.status = Status::Opened;
+                self.compare(0);
+                self.invalidate()
+            }
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),
+            Focus::CopyHistory => {
+                if !self.view().can_copy_history() {
+                    return Err(Error::InvalidInput);
+                }
+                self.copy_draft(true)?;
+                self.forget_comparison();
+                self.workspace.metadata = None;
+                self.history.clear();
+                self.show_draft();
+                self.save()
+            }
             Focus::KeepMine => self.keep_mine(),
             Focus::UseStored => self.use_stored(),
             Focus::New => self.create(),
@@ -3987,7 +4110,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && alt && !control && !logo {
-                if let Some([versions, _]) = self.file_actions(&Layout::new(self.viewport)) {
+                if let Some([versions, ..]) = self.file_actions(&Layout::new(self.viewport)) {
                     return self.activate_focus_semantically(versions.focus);
                 }
             }
@@ -4024,20 +4147,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             return self.cancel_workspace();
         }
         if press && self.screen == Screen::History && !(shift || control || alt || logo) {
-            // The two visible slots run from the newest retained version to the older one.
-            let count = self
-                .workspace
-                .metadata
-                .as_ref()
-                .map_or(0, |s| s.history_count);
-            match (self.focus, event.key) {
-                (Focus::HistoryVersion(1), PhysicalKey::Right) if count >= 2 => {
-                    return self.activate_focus_semantically(Focus::HistoryVersion(2));
+            if let Focus::HistoryVersion(i) = self.focus {
+                let slots = self.view().history_slots();
+                if let Some(at) = slots.iter().position(|&slot| slot == i) {
+                    let next = match event.key {
+                        PhysicalKey::Left => at.checked_sub(1),
+                        PhysicalKey::Right => Some(at + 1),
+                        _ => None,
+                    };
+                    if let Some(&slot) = next.and_then(|j| slots.get(j)) {
+                        return self.activate_focus_semantically(Focus::HistoryVersion(slot));
+                    }
                 }
-                (Focus::HistoryVersion(2), PhysicalKey::Left) => {
-                    return self.activate_focus_semantically(Focus::HistoryVersion(1));
-                }
-                _ => {}
             }
         }
         if matches!(self.screen, Screen::History | Screen::Conflict)

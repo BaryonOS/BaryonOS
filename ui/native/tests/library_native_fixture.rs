@@ -23,6 +23,20 @@ const RENAMED: &str = "Reisverslag";
 const BODY_WORD: &str = "duinen";
 const EDITED: &str = "een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee";
 
+// From the newest retained revision, Tab moves focus without changing the selection.
+fn restore(ui: &mut Controller<'_, Port>, seq: &mut u64) {
+    for expected in [
+        Focus::HistoryVersion(3),
+        Focus::FormCancel,
+        Focus::RestoreHistory,
+    ] {
+        plain(ui, seq, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, expected);
+        assert_eq!(ui.view().proposed, Some(ORIGINAL));
+    }
+    plain(ui, seq, PhysicalKey::Enter);
+}
+
 fn key(
     ui: &mut Controller<'_, Port>,
     sequence: &mut u64,
@@ -237,11 +251,7 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 snapshot(&ui, "library-revision-saved", directory.as_deref());
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
                 snapshot(&ui, "library-history", directory.as_deref());
-                // One earlier version: Version, Cancel, Restore (reading order, #447).
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                assert_eq!(ui.view().focus, Focus::RestoreHistory);
-                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                restore(&mut ui, &mut seq);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 assert!(!ui.document().is_dirty());
                 snapshot(&ui, "library-restored", directory.as_deref());
@@ -365,9 +375,7 @@ fn native_readonly_refusal_oracles() {
                 text(&mut ui, &mut seq, EDITED);
                 save(&mut ui, &mut seq);
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                restore(&mut ui, &mut seq);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 plain(&mut ui, &mut seq, PhysicalKey::Escape);
                 ctrl(&mut ui, &mut seq, PhysicalKey::F);
@@ -520,9 +528,7 @@ fn native_readonly_mode_oracles() {
                 text(&mut ui, &mut seq, EDITED);
                 save(&mut ui, &mut seq);
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                restore(&mut ui, &mut seq);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 plain(&mut ui, &mut seq, PhysicalKey::Escape);
                 ctrl(&mut ui, &mut seq, PhysicalKey::F);
