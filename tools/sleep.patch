@@ -1,8 +1,51 @@
+diff --git a/sdk/examples/calculator/src/app.rs b/sdk/examples/calculator/src/app.rs
+index fb7ba97c9..cbf049c00 100644
+--- a/sdk/examples/calculator/src/app.rs
++++ b/sdk/examples/calculator/src/app.rs
+@@ -51,6 +51,8 @@ pub struct App<I: Transport, S: Transport> {
+     evidence: Evidence,
+     input_responded: bool,
+     input_empty: bool,
++    /// The keyboard focus that the last empty answer named.
++    shown_focus: Option<bool>,
+     step_succeeded: bool,
+     input_failed: bool,
+     surface_failed: bool,
+@@ -100,6 +102,7 @@ impl<I: Transport, S: Transport> App<I, S> {
+             evidence: Evidence::default(),
+             input_responded: false,
+             input_empty: false,
++            shown_focus: None,
+             step_succeeded: false,
+             input_failed: false,
+             surface_failed: false,
+@@ -152,6 +155,13 @@ impl<I: Transport, S: Transport> App<I, S> {
+             && self.frame == self.model.generation()
+             && self.next_tile == self.geometry.tiles()
+     }
++    /// Before a sleep that only `can_idle` allows: where the compositor sends its message when
++    /// input or another focus waits. `None` when it was not asked.
++    pub fn wake_me(&mut self) -> Option<nieuw_os_sdk_runtime::ReceiveEndpoint> {
++        // A session that broke here shows it again at the next step.
++        let asked = self.input.wake_me(self.shown_focus).unwrap_or(false);
++        asked.then(|| self.input.binding().receive)
++    }
+     pub const fn viewport(&self) -> Viewport {
+         self.viewport
+     }
+@@ -212,6 +222,7 @@ impl<I: Transport, S: Transport> App<I, S> {
+         for _ in 0..4 {
+             let offer = match self.input.peek_with_focus() {
+                 Ok((Peek::Empty, focus)) => {
++                    self.shown_focus = focus;
+                     if let Some(visible) = focus {
+                         self.model.show_focus(visible);
+                     }
 diff --git a/sdk/examples/calculator/src/bootstrap.rs b/sdk/examples/calculator/src/bootstrap.rs
-index c59765802..19333b18d 100644
+index c59765802..a48ee251e 100644
 --- a/sdk/examples/calculator/src/bootstrap.rs
 +++ b/sdk/examples/calculator/src/bootstrap.rs
-@@ -267,6 +267,40 @@ pub mod presentation {
+@@ -267,6 +267,45 @@ pub mod presentation {
          Some(channels)
      }
  
@@ -26,13 +69,18 @@ index c59765802..19333b18d 100644
 +        {
 +            return end_turn(quiet, control);
 +        }
++        sleep_until_input(control, input.binding().receive)
++    }
++
++    /// Only after the compositor took the request of `Session::wake_me`.
++    pub fn sleep_until_input(
++        control: ReceiveEndpoint,
++        input: ReceiveEndpoint,
++    ) -> Result<(), Error> {
 +        let until = native::monotonic_ticks()?
 +            .checked_add(SLEEP_TICKS)
 +            .ok_or(Error::InvalidReturn)?;
-+        let conditions = [
-+            WaitCondition::receive(control),
-+            WaitCondition::receive(input.binding().receive),
-+        ];
++        let conditions = [control, input].map(WaitCondition::receive);
 +        match native::ipc_wait(&conditions, until) {
 +            Ok(_) => Ok(()),
 +            // The system took the channels of a display that ended. The next peek shows it.
@@ -43,6 +91,83 @@ index c59765802..19333b18d 100644
      /// End one turn of a format app. A `quiet` turn found no input and has a
      /// complete frame on screen: it sleeps until init speaks or the next clock
      /// tick, because input has no wake-up of its own (see `idle.rs`).
+diff --git a/sdk/examples/calculator/src/idle.rs b/sdk/examples/calculator/src/idle.rs
+index f23bd08b7..d5ac3c14c 100644
+--- a/sdk/examples/calculator/src/idle.rs
++++ b/sdk/examples/calculator/src/idle.rs
+@@ -24,7 +24,8 @@ pub struct Poll {
+ }
+ impl Poll {
+     /// PEEK is a pull protocol. A new input event need not enqueue a reply, so
+-    /// even an empty input observation may sleep only until the next PIT tick.
++    /// even an empty input observation may sleep only until the next PIT tick. Only a
++    /// compositor that took `Session::wake_me` allows a longer sleep.
+     /// The stable control grant survives presentation retirement/rebinding.
+     pub fn new(now: u64, control: ReceiveEndpoint) -> Option<Self> {
+         Some(Self {
+diff --git a/sdk/examples/calculator/src/main.rs b/sdk/examples/calculator/src/main.rs
+index 31f098969..93b3ee4fb 100644
+--- a/sdk/examples/calculator/src/main.rs
++++ b/sdk/examples/calculator/src/main.rs
+@@ -8,7 +8,11 @@ use nieuw_os_sdk_runtime::app_control;
+ mod support;
+ #[path = "../../window-session/src/probe.rs"]
+ mod window_probe;
+-use nieuw_os_calculator::{app::App, bootstrap::Bootstrap, idle};
++use nieuw_os_calculator::{
++    app::App,
++    bootstrap::{presentation::sleep_until_input, Bootstrap},
++    idle,
++};
+ use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
+ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+ use nieuw_os_surface_protocol::{
+@@ -301,9 +305,13 @@ pub extern "C" fn calculator_main() -> ! {
+             done(&config, true);
+         }
+         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
+-            let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
+-            let poll = idle::Poll::new(now, config.control).unwrap_or_else(|| fail(96));
+-            poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
++            if let Some(input) = app.wake_me() {
++                sleep_until_input(config.control, input).unwrap_or_else(|_| fail(97));
++            } else {
++                let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
++                let poll = idle::Poll::new(now, config.control).unwrap_or_else(|| fail(96));
++                poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
++            }
+         } else {
+             native::yield_now().unwrap_or_else(|_| fail(97));
+         }
+diff --git a/sdk/examples/calculator/tests/chain.rs b/sdk/examples/calculator/tests/chain.rs
+index 54e2ded99..0d7707d12 100644
+--- a/sdk/examples/calculator/tests/chain.rs
++++ b/sdk/examples/calculator/tests/chain.rs
+@@ -2165,6 +2165,24 @@ fn window_input(
+     }
+ }
+ 
++#[test]
++fn only_a_window_compositor_is_asked_to_wake_the_calculator() {
++    let h = Host::new();
++    assert_eq!(app(&h, 1).wake_me(), None);
++
++    let h = Host::new();
++    let focus = Rc::new(Cell::new(true));
++    let input = window_input(&h, Rc::new(RefCell::new(None)), Some(focus));
++    let receive = input.binding().receive;
++    let mut a = app_with_input(&h, 1, input);
++    finish(&mut a);
++    assert!(a.can_idle());
++    assert_eq!(a.wake_me(), Some(receive));
++    // It asks for input as before.
++    finish(&mut a);
++    assert!(a.can_idle());
++}
++
+ #[test]
+ fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
+     use input::Event;
 diff --git a/sdk/examples/diagnostics-help/src/main.rs b/sdk/examples/diagnostics-help/src/main.rs
 index 465c7d3ec..be62736b6 100644
 --- a/sdk/examples/diagnostics-help/src/main.rs
@@ -69,6 +194,44 @@ index 465c7d3ec..be62736b6 100644
                          app.set_visual_focus(focused).unwrap_or_else(|_| fail(33));
                      }
 @@ -318,7 +320,8 @@ pub extern "C" fn help_main() -> ! {
+             support::put(at, value);
+         }
+         support::put(400, u64::from(ready));
+-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
++        end_turn_until_input(ready && input_empty, config.control, &mut input, shown)
++            .unwrap_or_else(|_| fail(97));
+     }
+ }
+ 
+diff --git a/sdk/examples/image-viewer/src/main.rs b/sdk/examples/image-viewer/src/main.rs
+index ace532348..175e837b8 100644
+--- a/sdk/examples/image-viewer/src/main.rs
++++ b/sdk/examples/image-viewer/src/main.rs
+@@ -18,7 +18,7 @@ mod input;
+ mod lifecycle;
+ 
+ use bootstrap::{
+-    presentation::{end_turn, open, Channels},
++    presentation::{end_turn_until_input, open, Channels},
+     Bootstrap,
+ };
+ use core::{mem::MaybeUninit, ptr::addr_of_mut};
+@@ -233,12 +233,14 @@ pub extern "C" fn viewer_main() -> ! {
+         }
+         // At most four input offers per turn, like the calculator slot.
+         let mut input_empty = false;
++        let mut shown = None;
+         for _ in 0..4 {
+             if paused || lost {
+                 break;
+             }
+             let offer = match input.peek_with_focus() {
+                 Ok((Peek::Empty, focus)) => {
++                    shown = focus;
+                     if let Some(focused) = focus {
+                         viewer.visual_focus(focused).unwrap_or_else(|_| fail(31));
+                     }
+@@ -346,7 +348,8 @@ pub extern "C" fn viewer_main() -> ! {
              support::put(at, value);
          }
          support::put(400, u64::from(ready));
@@ -199,10 +362,10 @@ index 7e67abe5f..b1f89f6db 100644
 +    }
  }
 diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
-index cdb4f55eb..2f4a29965 100644
+index 4b968e820..7d2b6b0b5 100644
 --- a/sdk/examples/window-session/src/main.rs
 +++ b/sdk/examples/window-session/src/main.rs
-@@ -1458,6 +1458,20 @@ fn run() -> ! {
+@@ -1472,6 +1472,20 @@ fn run() -> ! {
                  );
              }
          }
@@ -223,7 +386,7 @@ index cdb4f55eb..2f4a29965 100644
          for _ in 0..16 {
              let message = match io.receive(boot.ingress) {
                  Ok(m) => m,
-@@ -1722,6 +1736,11 @@ fn run() -> ! {
+@@ -1736,6 +1750,11 @@ fn run() -> ! {
                  }
                  continue;
              }
