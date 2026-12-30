@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "9f1f54f51cd7df79e761c56da282bcba7744392b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/installed-day",
+  "task": "Use the installed account system for one day and start it again.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A runner continues from the installed disk of the account trial: sign in, save, versions, text size, lock, unlock, shutdown and a second start that keeps the document and the text size. It is a QEMU trial with a TEST account and does not establish hardware or release acceptance."
+}

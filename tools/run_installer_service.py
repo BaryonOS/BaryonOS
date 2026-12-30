@@ -798,6 +798,10 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
             if failures != number - 1:
                 raise ValueError("the virtual TPM did not count exactly the expected password failures")
             saves[-1]["failed_attempts"] = failures
+    if account:
+        # tools/run_installed_day.py continues from this disk, document and disposable TPM.
+        save_json(one.directory / "document.json", state)
+        shutil.copytree(one.tpm / "state", one.directory / "tpm-state")
     return saves
 
 
