@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "b7d32e29c097b9b9252d3221d8564fe85de4c8d9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-window-targets-30",
+  "task": "Reuse native build targets between sequential network checks in the window session workflow.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Each feature still builds before boot. Only completed native targets are reused within a runner. Host targets, staged images, tests and reports remain separate."
+}
