@@ -882,16 +882,13 @@ fn product(
             update_core::trial::copy_target(&observation, &plan, &found),
         ) {
             let copied = second_copy(&store, slot, scratch, file_address);
+            // The slot that was chosen is untouched and starts, whatever the result.
+            manifests[usize::from(slot)] = None;
             serial::write(b"BOOT:SLOT:");
             serial::write(slot_name(slot));
             match copied {
-                Ok(m) => {
-                    manifests[usize::from(slot)] = Some(m);
-                    serial::write(b":COPIED\n");
-                }
-                // The other slot is untouched and starts, whatever the reason.
+                Ok(()) => serial::write(b":COPIED\n"),
                 Err(reason) => {
-                    manifests[usize::from(slot)] = None;
                     serial::write(b":COPY_FAILED:");
                     serial::write(reason);
                     serial::write(b"\n");
@@ -1116,7 +1113,7 @@ fn second_copy(
     target: u8,
     scratch: u64,
     file_address: u64,
-) -> core::result::Result<Manifest, &'static [u8]> {
+) -> core::result::Result<(), &'static [u8]> {
     let write = |lba, count, buffer| {
         let written = store.write(lba, count, buffer);
         cut();
@@ -1132,7 +1129,7 @@ fn second_copy(
     write(image_sector(target), image_sectors(m.image_length), file_address)?;
     write(sector, MANIFEST_SECTORS, scratch)?;
     let copy = verified(store, target, false, scratch, file_address).map_err(reject_name)?;
-    (copy == m).then_some(copy).ok_or(b"DIGEST")
+    (copy == m).then_some(()).ok_or(b"DIGEST")
 }
 
 /// Retire (the same item): erase the verified manifest of a recovery image below

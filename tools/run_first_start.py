@@ -259,7 +259,8 @@ class Computer:
         elif any("BOOT:MODE:RECOVERY" in line for line in markers):
             raise ValueError("unexpected recovery handover")
         self.report["starts"][-1].update(recovery_transition(
-            before, (self.state / "store.img").read_bytes(), self.manifest, self.image, recovery))
+            rpb.with_copies(before, markers), (self.state / "store.img").read_bytes(), self.manifest, self.image,
+            recovery))
         return text
 
     def unchanged(self, code: int, *said: str) -> str:

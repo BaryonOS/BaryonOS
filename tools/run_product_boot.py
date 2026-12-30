@@ -54,6 +54,7 @@ FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
 EMPTY_A = "BOOT:SLOT:A:REJECTED:FORMAT"
+COPIED_A, COPIED_B = "BOOT:SLOT:A:COPIED", "BOOT:SLOT:B:COPIED"
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
 LOST_A = "BOOT:SLOT:A:REJECTED:DIGEST"
 EMPTY_R0, EMPTY_R1 = ("BOOT:RECOVERY:0:REJECTED:FORMAT", "BOOT:RECOVERY:1:REJECTED:FORMAT")
@@ -130,7 +131,7 @@ CASES = {
                                         "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
     # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
     "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
-                     enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
+                     enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
     # Only a verified identity may start a trial, and not without an installed recovery image.
     "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                                 tpm="update-provisioned", enroll="own", rng=True,
@@ -191,10 +192,10 @@ CUT, HALT, RUNS = 37, 35, 33
 START = (None, (*INSTALLED, *trial(2, 1)), RUNS)
 FINISH = (None, (RETIRED, *final(2)), RUNS)
 # The first start that writes no record gives the confirmed release its second copy.
-COPIED_A, COPIED_B = "BOOT:SLOT:A:COPIED", "BOOT:SLOT:B:COPIED"
 PLAIN = (None, (COPIED_A, *KNOWN_3), RUNS)
-TWICE = (None, KNOWN_3, RUNS)
 FROM_A = (*KNOWN_3[:2], "BOOT:SLOT:A:VERSION:3")
+# The header of these stores names slot A, so with two good copies that one starts.
+TWICE = (None, FROM_A, RUNS)
 # The disk refuses to confirm the new recovery image, and later anything at all: then nothing rises.
 UNWRITTEN = (None, (EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:WRITE", *FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:3"), RUNS)
 UNCONFIRMED = "BOOT:RECOVERY:UNCONFIRMED:3"
@@ -490,7 +491,7 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         else:
             report.update(boot(name, case["loader"], state_dir, qemu, env, **options))
         after, vars_after = (state_dir / "store.img").read_bytes(), vars_path.read_bytes()
-        report.update(store_sha256=disk.sha256(after), store_unchanged=after == bytes(store),
+        report.update(store_sha256=disk.sha256(after), store_unchanged=after == with_copies(store, case["lines"]),
                       floor_records_after=[[s, a, d.hex()] for s, a, d in floor_records(vars_after)])
         report["markers"] = evaluate(case["lines"], case["boots"], report["stdout"], report["raw_qemu_exit"],
                                      report["timed_out"])
@@ -512,6 +513,19 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
     if "error" in report:
         print(report["error"])
     return report
+
+
+def with_copies(store: bytes, lines) -> bytes:
+    """The store after the second copies that these loader lines report, and nothing else."""
+    after = bytearray(store)
+    for line, target, source in ((COPIED_A, "A", "B"), (COPIED_B, "B", "A")):
+        if line in lines:
+            (manifest, image), (to_manifest, to_image) = disk.REGIONS[source], disk.REGIONS[target]
+            data = disk.region(store, manifest, disk.MANIFEST_SECTORS * disk.SECTOR)
+            length = disk.parse_manifest(data[:disk.MANIFEST_LEN])["image_length"]
+            for at, part in ((to_manifest, data), (to_image, disk.region(store, image, -(-length // disk.SECTOR) * disk.SECTOR))):
+                after[at * disk.SECTOR:at * disk.SECTOR + len(part)] = part
+    return bytes(after)
 
 
 def bundle(store: bytes, name: str) -> bytes:
@@ -588,13 +602,10 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                     raise ValueError(f"floors went from {floors} to {now}")
                 floors = now
                 # Only a slot that is reported as copied, or cut on the way, may change.
-                for line, slot, source in ((COPIED_A, "A", "B"), (COPIED_B, "B", "A")):
-                    if line in lines and bundle(store, slot) != bundle(start, source):
-                        raise ValueError(f"slot {slot} is no copy of slot {source}")
-                    if line in lines or slot in partial:
-                        first, image = (sector * disk.SECTOR for sector in disk.REGIONS[slot])
-                        last = image + disk.MAX_IMAGE_LEN
-                        start[first:last] = store[first:last]
+                start = bytearray(with_copies(start, lines))
+                for slot in partial:
+                    first, image = (sector * disk.SECTOR for sector in disk.REGIONS[slot])
+                    start[first:image + disk.MAX_IMAGE_LEN] = store[first:image + disk.MAX_IMAGE_LEN]
                 same = [r for r in ("A", "B", "inbox", "recovery-inbox") if bundle(store, r) != bundle(start, r)]
                 if same or store[:disk.SECTOR] != start[:disk.SECTOR]:
                     raise ValueError(f"the loader changed {same or 'the header'}")
