@@ -1,7 +1,9 @@
 """The verdict and the machine of the shutdown cases with an absent or refusing device."""
+import hashlib
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_session_stop as stop  # noqa: E402
@@ -35,6 +37,17 @@ class SessionStopTest(unittest.TestCase):
         self.assertFalse(any("rng" in item for item in without))
         self.assertTrue(any("drive=volume" in item for item in without))
         self.assertEqual([a for a, b in zip(normal, refusing) if a != b], [stop.DRIVE])
+
+    def test_no_clock(self):
+        command = stop.command_for("no-clock", Path("qemu"))
+        self.assertTrue(command[command.index("-machine") + 1].endswith(",pit=off"))
+        self.assertFalse(any("debug-exit" in item for item in command))
+        stopped, picture = b"M1:FAIL:NO_CLOCK_TICK\nSESSION:RESTART\n", b"P6\n1 1\n255\nabc"
+        with mock.patch.object(stop, "NO_CLOCK_TEXT", hashlib.sha256(b"abc").hexdigest()):
+            self.assertIsNone(stop.evaluate_no_clock(stopped, picture))
+            for log, shown in ((b"", picture), (b"WINDOW:INIT_PID:1\n" + stopped, picture), (stopped, picture[:-1] + b"d")):
+                with self.subTest(log=log, shown=shown):
+                    self.assertIsNotNone(stop.evaluate_no_clock(log, shown))
 
     def test_picture(self):
         width, height = 40, 100
