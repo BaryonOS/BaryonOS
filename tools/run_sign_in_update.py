@@ -89,6 +89,9 @@ class Trial(rsi.Second):
         yield lambda: WAITING in self.serial
         self.note("waits for a sign-in")
         yield from self.form()
+        yield lambda: self.waited(3)
+        # The card about the update, for a person to look at.
+        self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "update-card.ppm")})
         self.type(rsi.WRONG)
         self.press("ret")
         yield lambda: re.search(rb"REPLY_STATUS:0*%d\r?\n" % (1 + 256 * rsi.VERIFY), self.serial)

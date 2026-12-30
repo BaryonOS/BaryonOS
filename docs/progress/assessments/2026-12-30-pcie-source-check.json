@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "a84d9bffc949083e78a7289a55762e9f06e2da50",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pcie-source-check",
+  "task": "PCI Express ports that check requester numbers",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. pci-core can make every root and downstream port above a function check the bus number of each request (ACS Source Validation), turn on the redirect bits that a port offers, read each setting back and check it again later. A port that passes other buses on than before counts as changed. It uses the extended configuration space only when device and bus numbers there equal those of the usual access. No ACS, another register layout, a bit that does not stay, a malformed list or a way that is not PCI Express is a refusal. Nothing in the kernel uses it yet: USB beside an NVMe disk behind a port stays off (U10). Host tests on a model and one case on the root port of QEMU pass. QEMU keeps the bits and does not act on them, so no test shows that a false number is stopped. No physical computer. A port checks the bus and not the device or function, and nothing checks a controller on bus 0."
+}

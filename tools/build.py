@@ -92,6 +92,8 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 # ADR-AUTOMATIC-RESET-20261222 TEST: the product net profile whose session fails on its own.
 WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
+# #2287 TEST: the product net profile whose second clock also runs without KVM and gets false interrupts.
+WINDOW_CLOCK_FEATURE = "test-window-session-net-second-clock"
 # ADR-SERVICE-RECOVERY-20261222 TEST: the product net profile with host-chosen process faults.
 # It takes the product loader, because the comparison with the product image needs an equal one.
 WINDOW_RECOVERY_FEATURE = "test-window-session-net-recovery"
@@ -111,7 +113,7 @@ WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
 # Issue 1623, TEST: an installer start with a probe in the place of the installer.
 WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
 WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
-                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
+                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE, WINDOW_CLOCK_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-ps2-late", "test-window-session-readonly", "test-window-session-readonly-mode")
