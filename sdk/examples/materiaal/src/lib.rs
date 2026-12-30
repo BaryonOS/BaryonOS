@@ -192,10 +192,15 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         cache: &'a mut [u64],
     ) -> Result<Self, Error> {
         let mut app = Self::new(controller, input, surface, geometry)?;
-        if (cache.len() as u64) >= geometry.tiles() {
-            app.damage = Some(cache);
-        }
+        app.use_damage_cache(cache, geometry);
         Ok(app)
+    }
+    /// `with_damage_cache` for an app that already is in its final memory: every move of an
+    /// app takes its whole size on the stack.
+    pub fn use_damage_cache(&mut self, cache: &'a mut [u64], geometry: Geometry) {
+        if (cache.len() as u64) >= geometry.tiles() {
+            self.damage = Some(cache);
+        }
     }
     pub fn controller(&self) -> &Controller<'a, V> {
         &self.controller
@@ -367,6 +372,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 Screen::Deleted => 8,
                 Screen::ConfirmPurge => 9,
                 Screen::Conflict => 10,
+                Screen::Kept => 11,
             },
             dirty: self.controller.document().is_dirty(),
             draft_length: draft.map_or(0, |d| d.contents.len() as u64),
@@ -998,6 +1004,12 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         self.evidence.presented_generation = 0;
         self.evidence.ready = false;
         Ok(())
+    }
+    /// Keep unsaved text for after a power cut, while no input is waiting.
+    pub fn keep_unsaved(&mut self, now: u64) {
+        if self.step_succeeded && self.input_empty && !self.controller.document().is_saving() {
+            self.controller.keep_unsaved(now);
+        }
     }
     pub fn stop_clean(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;

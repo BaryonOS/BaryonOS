@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "bbdcba80c7b1f7076dc66a8497d8dafbefcda34a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/inventory-on-screen",
+  "task": "Show the read-only hardware inventory on the screen",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Issue 2286. The HW-INV start now also shows its log on the picture of the firmware, so a computer without a serial port gives a result. Read back from the pixels in an emulator; nothing ran on a physical computer, and H06 stays open."
+}
