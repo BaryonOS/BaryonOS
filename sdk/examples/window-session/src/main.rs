@@ -35,7 +35,7 @@ use nieuw_os_window_session::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
     idle::{CompositorState, Idle, NativeIdle},
-    input::{PrimaryButton, Queue},
+    input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
@@ -608,7 +608,7 @@ fn run() -> ! {
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     // Nothing delivered yet: apps may have kept a value from a previous compositor.
-    let mut appearance = None;
+    let mut appearance: Option<Shown> = None;
     // Both existing clock samples must revoke old input before delivering
     // replies. Repaint itself can take the turn across the deadline.
     macro_rules! lock_if_idle {
@@ -1303,12 +1303,21 @@ fn run() -> ! {
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(shown) = scene.look_change(appearance, &mut damage) {
-            for queue in queues.iter_mut() {
+            let colours = appearance.is_some_and(|old| old.theme != shown.theme);
+            for (index, queue) in queues.iter_mut().enumerate() {
                 queue
                     .push_look(shown, appearance)
                     .unwrap_or_else(|_| fail(43));
+                // Not an app that gets no message of this change.
+                if colours && queue.look_waits() {
+                    scene.restyle(index, tick(), &mut damage);
+                }
             }
             appearance = Some(shown);
+        }
+        for (index, (queue, surface)) in queues.iter().zip(surfaces.iter()).enumerate() {
+            let frame = surface.completed_frame();
+            scene.follow_restyle(index, queue.look_waits(), frame, tick(), &mut damage);
         }
         scene.appear(tick(), &mut damage);
         repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
@@ -1641,7 +1650,8 @@ fn run() -> ! {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
-                                    if scene.size_is_bound(index) {
+                                    if scene.restyle_tile(index, now) || scene.size_is_bound(index)
+                                    {
                                         // Not on screen before the whole frame is there.
                                         return Ok(());
                                     }
