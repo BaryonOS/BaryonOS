@@ -1,15 +1,19 @@
-"""Trial for issue 2287, never merged: is the first tick seen under KVM, and does the start stop without the timer chip?"""
-import os, subprocess, sys, re, pathlib, time
-sys.path.insert(0, str(pathlib.Path(__file__).parent))
-B = [a for a in sys.argv[1:]]; roms = B[B.index("--bios-rom"):]
+"""Trial for issue 2287, never merged: the second clock under KVM, on the product and on the test image."""
+import os, subprocess, sys, pathlib, json, glob
+roms = sys.argv[sys.argv.index("--bios-rom"):]
 print(next(l for l in open("/proc/cpuinfo") if l.startswith("model name")), flush=True)
+print("host flags", [f for f in next(l for l in open("/proc/cpuinfo") if l.startswith("flags")).split() if f in ("constant_tsc", "nonstop_tsc", "arat", "x2apic", "tsc_deadline_timer")], flush=True)
 os.system("sudo chmod 666 /dev/kvm; ls -l /dev/kvm")
-os.environ["NOS_QEMU_ACCEL"] = "kvm"
+os.environ["NOS_QEMU_ACCEL"] = "kvm"; os.environ["CARGO_NET_OFFLINE"] = "true"
+py = [sys.executable, "-B", "-u"]
 bad = 0
-for n in range(5):
-    bad += subprocess.run([sys.executable, "-B", "tools/run_window_session_net.py", "--case", "default", *roms]).returncode != 0
-bad += subprocess.run([sys.executable, "-B", "tools/run_session_stop.py", *roms]).returncode != 0
-for n in range(4):
-    bad += subprocess.run([sys.executable, "-B", "tools/run_session_stop.py", "--case", "no-clock", *roms]).returncode != 0
+def go(*a):
+    global bad
+    code = subprocess.run([*py, *a]).returncode; bad += code != 0; print("RAN", a[0], a[1:3], code, flush=True)
+for n in range(5): go("tools/run_second_clock.py", *roms)
+go("tools/run_window_session_net.py", "--case", "default", *roms)
+go("tools/run_session_stop.py", *roms)
+go("tools/build.py", "--kernel-feature", "test-window-session-net-second-clock")
+go("tools/run_second_clock.py", "--seconds", "300", *roms)
 print("TRIAL-DONE bad", bad, flush=True)
 sys.exit(1)
