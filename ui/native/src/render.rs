@@ -2285,336 +2285,39 @@ impl<'a> Frame<'a> {
                         true,
                     );
                 }
-                if self.view.screen == Screen::Deleted {
-                    out.named_button(
-                        &(SemanticId::PurgeAll, Focus::PurgeAll, Key::fs_purge_all),
-                        &l.purge_all,
-                        self.view.editable && !workspace.deleted().is_empty(),
-                    );
-                    let scroll = workspace.deleted_scroll();
-                    for (i, entry) in workspace
-                        .deleted()
-                        .iter()
-                        .enumerate()
-                        .skip(scroll)
-                        .take(l.deleted_rows())
-                    {
-                        out.button(
-                            &(SemanticId::DeletedItem(entry.object), Focus::DeletedItem(i)),
-                            workspace.deleted_labels[i].as_str(),
-                            &l.deleted_slot(i - scroll),
-                            true,
-                        );
-                    }
-                    if workspace.deleted().is_empty() {
-                        out.push(
+                workspace_controls(&self.view, l, &mut |c| {
+                    match c.focus {
+                        Focus::RestoreDeleted if workspace.deleted().is_empty() => out.push(
                             &(SemanticId::HistoryPreview, Role::Status, None),
                             ui.fs_deleted_empty(),
                             None,
                             &l.deleted_slot(0),
                             true,
-                        );
+                        ),
+                        // The texts read after the versions and before the footer.
+                        Focus::FormCancel
+                            if matches!(self.view.screen, Screen::History | Screen::Conflict) =>
+                        {
+                            out.comparison()
+                        }
+                        _ => {}
                     }
-                }
-                if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     out.push(
                         &(
-                            SemanticId::FormInput,
-                            Role::TextEditor,
-                            Some(Focus::FormInput),
-                        ),
-                        if self.view.screen == Screen::Rename {
-                            ui.editor_name()
-                        } else {
-                            ui.project_name()
-                        },
-                        Some(workspace.form()),
-                        &l.form_input,
-                        true,
-                    );
-                }
-                if self.view.screen == Screen::Organize {
-                    for i in 0..volume_core::COLLECTIONS {
-                        let name = readable(Some(workspace.collections()[i].name()));
-                        out.button(
-                            &(SemanticId::CollectionSlot(i), Focus::CollectionSlot(i)),
-                            if name.is_empty() {
-                                ui.new_project()
+                            c.id,
+                            if c.focus == Focus::FormInput {
+                                Role::TextEditor
                             } else {
-                                name
+                                Role::Button
                             },
-                            &l.collection_slot(i),
-                            true,
-                        );
-                    }
-                }
-                if matches!(self.view.screen, Screen::History | Screen::Conflict) {
-                    let page = workspace.comparison();
-                    if page.top > 0 || page.more() {
-                        out.page_buttons(
-                            Key::compare_previous,
-                            Key::compare_next,
-                            page.top > 0,
-                            page.more(),
-                        );
-                    }
-                    if self.view.screen == Screen::Conflict {
-                        out.push(
-                            &(SemanticId::KeepMine, Role::Button, Some(Focus::KeepMine)),
-                            ui.conflict_mine(),
-                            Some(ui.conflict_mine_help()),
-                            &l.history_slot(1),
-                            self.view.can_keep_mine(),
-                        );
-                        out.push(
-                            &(SemanticId::UseStored, Role::Button, Some(Focus::UseStored)),
-                            ui.conflict_stored(),
-                            Some(ui.conflict_help()),
-                            &l.history_slot(2),
-                            self.view.can_use_stored(),
-                        );
-                    } else {
-                        let slots = self.view.history_slots();
-                        for (at, &i) in slots.iter().enumerate() {
-                            out.push(
-                                &(
-                                    SemanticId::HistoryVersion(i),
-                                    Role::Button,
-                                    Some(Focus::HistoryVersion(i)),
-                                ),
-                                workspace.history_labels[i - 1].as_str(),
-                                (i == workspace.selected_history()).then(|| {
-                                    if self.view.showing_current() {
-                                        ui.compare_current()
-                                    } else {
-                                        workspace.comparison_sides[1].as_str()
-                                    }
-                                }),
-                                &l.history_target(at, slots.len()),
-                                true,
-                            );
-                        }
-                    }
-                    let latest = self.view.showing_current();
-                    let current = self.view.contents.unwrap_or("");
-                    let texts = self
-                        .view
-                        .proposed
-                        .or(latest.then_some(current))
-                        .map(|proposed| (current, proposed));
-                    out.push(
-                        &(SemanticId::HistoryPreview, Role::Text, None),
-                        ui.compare(),
-                        Some(match texts {
-                            Some(_) => workspace.comparison_summary.as_str(),
-                            None => crate::workspace::no_preview(&self.view),
-                        }),
-                        &l.preview,
-                        true,
-                    );
-                    let pitch = l.comparison_line().0;
-                    let (stacked, _, width) = l.comparison();
-                    if texts.is_some() && !latest {
-                        for (side, label) in workspace.comparison_sides.iter().enumerate() {
-                            out.push(
-                                &(SemanticId::Comparison(2 * LINES + side), Role::Text, None),
-                                label.as_str(),
-                                None,
-                                &l.preview,
-                                true,
-                            );
-                        }
-                    }
-                    for (at, line) in page.lines().iter().enumerate() {
-                        let Some(texts) = texts else {
-                            break;
-                        };
-                        let row = Rect {
-                            y: l.preview.y
-                                + 4
-                                + (at as u32 + u32::from(!stacked && !latest)) * pitch,
-                            height: pitch,
-                            ..l.preview
-                        };
-                        let (same, [current, proposed]) = match line {
-                            Line::Text { row, .. } => (
-                                row.kind == Kind::Same,
-                                row.texts(texts, workspace.compared_names()).into(),
-                            ),
-                            // The comparison already says how many there are.
-                            Line::Differences => continue,
-                            Line::Whole | Line::Caption(_) => {
-                                out.push(
-                                    &(SemanticId::Comparison(at * 2), Role::Heading, None),
-                                    match line {
-                                        Line::Whole => ui.compare_whole(),
-                                        _ => workspace.comparison_captions[at].as_str(),
-                                    },
-                                    None,
-                                    &row,
-                                    true,
-                                );
-                                continue;
-                            }
-                        };
-                        for (side, text) in [current, proposed].into_iter().enumerate() {
-                            // An equal line is read once.
-                            if side == 1 && same {
-                                break;
-                            }
-                            let Some((first, last, span)) = page.part(at, side == 1) else {
-                                continue;
-                            };
-                            out.push(
-                                &(SemanticId::Comparison(at * 2 + side), Role::Text, None),
-                                if latest {
-                                    ui.compare_current()
-                                } else if same {
-                                    ui.compare_same()
-                                } else {
-                                    crate::workspace::side_names(
-                                        self.view.screen == Screen::Conflict,
-                                    )[side]
-                                },
-                                Some(if crate::compare::blank(&text[span.0..span.1]) {
-                                    ui.compare_empty()
-                                } else {
-                                    &text[span.0..span.1]
-                                }),
-                                &Rect {
-                                    x: if stacked || side == 0 {
-                                        row.x
-                                    } else {
-                                        row.x + 12 + width + COMPARE_GAP
-                                    },
-                                    y: row.y + (first - at) as u32 * pitch,
-                                    width: if stacked || same { row.width } else { width },
-                                    height: (last + 1 - first) as u32 * pitch,
-                                },
-                                true,
-                            );
-                        }
-                    }
-                }
-                if self.view.screen == Screen::Filter {
-                    for i in 0..crate::workspace::FILTER_SLOTS {
-                        let Some(label) = workspace.filter_label(i) else {
-                            continue;
-                        };
-                        out.button(
-                            &(SemanticId::FilterSlot(i), Focus::FilterSlot(i)),
-                            label,
-                            &l.filter_slot(i),
-                            true,
-                        );
-                    }
-                }
-                if self.view.screen == Screen::Deleted {
-                    let any = self.view.editable && !workspace.deleted().is_empty();
-                    out.named_button(
-                        &(
-                            SemanticId::RestoreDeleted,
-                            Focus::RestoreDeleted,
-                            Key::fs_restore,
+                            Some(c.focus),
                         ),
-                        &l.form_restore,
-                        any,
+                        c.label,
+                        c.value,
+                        &c.bounds,
+                        c.enabled,
                     );
-                    out.named_button(
-                        &(
-                            SemanticId::FormConfirm,
-                            Focus::FormConfirm,
-                            Key::fs_purge_short,
-                        ),
-                        &l.form_confirm,
-                        any,
-                    );
-                    let rows = l.deleted_rows();
-                    if workspace.deleted().len() > rows {
-                        let top = workspace.deleted_scroll();
-                        out.page_buttons(
-                            Key::fs_previous,
-                            Key::fs_next,
-                            top > 0,
-                            top + rows < workspace.deleted().len(),
-                        );
-                    }
-                }
-                out.button(
-                    &(SemanticId::FormCancel, Focus::FormCancel),
-                    match self.view.screen {
-                        Screen::ConfirmPurge => ui.editor_cancel(),
-                        Screen::Deleted => ui.back_files(),
-                        _ => ui.editor_return(),
-                    },
-                    &l.form_cancel,
-                    true,
-                );
-                if self.view.screen == Screen::ConfirmPurge {
-                    out.push(
-                        &(
-                            SemanticId::FormConfirm,
-                            Role::Button,
-                            Some(Focus::FormConfirm),
-                        ),
-                        ui.fs_purge(),
-                        workspace.purge_target().0,
-                        &l.form_confirm,
-                        true,
-                    );
-                }
-                // The footer reads Cancel (left) before Confirm/Restore (right).
-                if self.view.screen == Screen::History {
-                    out.named_button(
-                        &(
-                            SemanticId::RestoreHistory,
-                            Focus::RestoreHistory,
-                            Key::editor_restore,
-                        ),
-                        &l.form_confirm,
-                        self.view.can_restore(),
-                    );
-                    if !self.view.protected {
-                        out.push(
-                            &(
-                                SemanticId::DuplicateDocument,
-                                Role::Button,
-                                Some(Focus::CopyHistory),
-                            ),
-                            ui.fs_duplicate(),
-                            self.view
-                                .proposed
-                                .map(|_| workspace.comparison_sides[1].as_str()),
-                            &l.form_restore,
-                            self.view.can_copy_history(),
-                        );
-                    }
-                }
-                if self.view.screen == Screen::Conflict {
-                    out.push(
-                        &(
-                            SemanticId::FormConfirm,
-                            Role::Button,
-                            Some(Focus::FormConfirm),
-                        ),
-                        ui.conflict_both(),
-                        Some(ui.conflict_both_help()),
-                        &l.form_confirm,
-                        true,
-                    );
-                }
-                if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
-                    out.button(
-                        &(SemanticId::FormConfirm, Focus::FormConfirm),
-                        if self.view.screen == Screen::Rename {
-                            ui.editor_apply_name()
-                        } else {
-                            ui.save_project()
-                        },
-                        &l.form_confirm,
-                        self.view.can_save && !workspace.form().is_empty(),
-                    );
-                }
+                });
             }
             Screen::Kept => {
                 let (name, why) = kept_text(&self.view).unwrap_or_default();
@@ -2687,6 +2390,258 @@ impl<'a> Frame<'a> {
     }
 }
 
+/// One control of a page: what it is, where it is and what it says. The pointer,
+/// Tab, assistive technology and drawing all go through the same list.
+pub(crate) struct Control<'a> {
+    pub(crate) id: SemanticId,
+    pub(crate) focus: Focus,
+    pub(crate) label: &'a str,
+    pub(crate) value: Option<&'a str>,
+    pub(crate) bounds: Rect,
+    pub(crate) enabled: bool,
+}
+struct Controls<'v, 'a>(&'v mut dyn FnMut(&Control<'a>));
+impl<'a> Controls<'_, 'a> {
+    #[inline(never)]
+    fn add(
+        &mut self,
+        &(id, focus): &(SemanticId, Focus),
+        label: &'a str,
+        value: Option<&'a str>,
+        bounds: &Rect,
+        enabled: bool,
+    ) {
+        (self.0)(&Control {
+            id,
+            focus,
+            label,
+            value,
+            bounds: *bounds,
+            enabled,
+        });
+    }
+    #[inline(never)]
+    fn named(
+        &mut self,
+        &(id, focus, key): &(SemanticId, Focus, Key),
+        bounds: &Rect,
+        enabled: bool,
+    ) {
+        self.add(&(id, focus), UI.text(key), None, bounds, enabled);
+    }
+    #[inline(never)]
+    fn pages(&mut self, l: &Layout, (back, on): (Key, Key), before: bool, after: bool) {
+        self.named(
+            &(SemanticId::PreviousPage, Focus::Previous, back),
+            &l.list_previous,
+            before,
+        );
+        self.named(
+            &(SemanticId::NextPage, Focus::Next, on),
+            &l.list_next,
+            after,
+        );
+    }
+}
+/// The controls of a page with one panel, in reading order.
+#[inline(never)]
+pub(crate) fn workspace_controls<'a>(
+    view: &View<'a>,
+    l: &Layout,
+    visit: &mut dyn FnMut(&Control<'a>),
+) {
+    let ui: &'static Labels = &UI;
+    let workspace = view.workspace;
+    let mut out = Controls(visit);
+    let mut cancel = Key::editor_return;
+    match view.screen {
+        Screen::Rename | Screen::Organize => {
+            let rename = view.screen == Screen::Rename;
+            out.add(
+                &(SemanticId::FormInput, Focus::FormInput),
+                UI.text(if rename {
+                    Key::editor_name
+                } else {
+                    Key::project_name
+                }),
+                Some(workspace.form()),
+                &l.form_input,
+                true,
+            );
+            if !rename {
+                for (i, collection) in workspace.collections().iter().enumerate() {
+                    let name = readable(Some(collection.name()));
+                    out.add(
+                        &(SemanticId::CollectionSlot(i), Focus::CollectionSlot(i)),
+                        if name.is_empty() {
+                            ui.new_project()
+                        } else {
+                            name
+                        },
+                        None,
+                        &l.collection_slot(i),
+                        true,
+                    );
+                }
+            }
+        }
+        Screen::History | Screen::Conflict => {
+            let page = workspace.comparison();
+            if page.top > 0 || page.more() {
+                out.pages(
+                    l,
+                    (Key::compare_previous, Key::compare_next),
+                    page.top > 0,
+                    page.more(),
+                );
+            }
+            if view.screen == Screen::Conflict {
+                out.add(
+                    &(SemanticId::KeepMine, Focus::KeepMine),
+                    ui.conflict_mine(),
+                    Some(ui.conflict_mine_help()),
+                    &l.history_slot(1),
+                    view.can_keep_mine(),
+                );
+                out.add(
+                    &(SemanticId::UseStored, Focus::UseStored),
+                    ui.conflict_stored(),
+                    Some(ui.conflict_help()),
+                    &l.history_slot(2),
+                    view.can_use_stored(),
+                );
+            } else {
+                let slots = view.history_slots();
+                for (at, &i) in slots.iter().enumerate() {
+                    out.add(
+                        &(SemanticId::HistoryVersion(i), Focus::HistoryVersion(i)),
+                        workspace.history_labels[i - 1].as_str(),
+                        (i == workspace.selected_history()).then(|| {
+                            if view.showing_current() {
+                                ui.compare_current()
+                            } else {
+                                workspace.comparison_sides[1].as_str()
+                            }
+                        }),
+                        &l.history_target(at, slots.len()),
+                        true,
+                    );
+                }
+            }
+        }
+        Screen::Filter => {
+            for i in 0..crate::workspace::FILTER_SLOTS {
+                if let Some(label) = workspace.filter_label(i) {
+                    out.add(
+                        &(SemanticId::FilterSlot(i), Focus::FilterSlot(i)),
+                        label,
+                        None,
+                        &l.filter_slot(i),
+                        true,
+                    );
+                }
+            }
+        }
+        Screen::Deleted => {
+            cancel = Key::back_files;
+            let deleted = workspace.deleted();
+            let (scroll, rows) = (workspace.deleted_scroll(), l.deleted_rows());
+            let any = view.editable && !deleted.is_empty();
+            out.named(
+                &(SemanticId::PurgeAll, Focus::PurgeAll, Key::fs_purge_all),
+                &l.purge_all,
+                any,
+            );
+            for (i, entry) in deleted.iter().enumerate().skip(scroll).take(rows) {
+                out.add(
+                    &(SemanticId::DeletedItem(entry.object), Focus::DeletedItem(i)),
+                    workspace.deleted_labels[i].as_str(),
+                    None,
+                    &l.deleted_slot(i - scroll),
+                    true,
+                );
+            }
+            out.named(
+                &(
+                    SemanticId::RestoreDeleted,
+                    Focus::RestoreDeleted,
+                    Key::fs_restore,
+                ),
+                &l.form_restore,
+                any,
+            );
+            out.named(
+                &(
+                    SemanticId::FormConfirm,
+                    Focus::FormConfirm,
+                    Key::fs_purge_short,
+                ),
+                &l.form_confirm,
+                any,
+            );
+            if deleted.len() > rows {
+                out.pages(
+                    l,
+                    (Key::fs_previous, Key::fs_next),
+                    scroll > 0,
+                    scroll + rows < deleted.len(),
+                );
+            }
+        }
+        Screen::ConfirmPurge => cancel = Key::editor_cancel,
+        _ => return,
+    }
+    // The footer reads Cancel (left) before Confirm or Restore (right).
+    out.named(
+        &(SemanticId::FormCancel, Focus::FormCancel, cancel),
+        &l.form_cancel,
+        true,
+    );
+    let (key, value, enabled) = match view.screen {
+        Screen::Rename | Screen::Organize => (
+            if view.screen == Screen::Rename {
+                Key::editor_apply_name
+            } else {
+                Key::save_project
+            },
+            None,
+            view.can_save && !workspace.form().is_empty(),
+        ),
+        Screen::ConfirmPurge => (Key::fs_purge, workspace.purge_target().0, true),
+        Screen::Conflict => (Key::conflict_both, Some(ui.conflict_both_help()), true),
+        Screen::History => {
+            out.named(
+                &(
+                    SemanticId::RestoreHistory,
+                    Focus::RestoreHistory,
+                    Key::editor_restore,
+                ),
+                &l.form_confirm,
+                view.can_restore(),
+            );
+            if !view.protected {
+                out.add(
+                    &(SemanticId::DuplicateDocument, Focus::CopyHistory),
+                    ui.fs_duplicate(),
+                    view.proposed
+                        .map(|_| workspace.comparison_sides[1].as_str()),
+                    &l.form_restore,
+                    view.can_copy_history(),
+                );
+            }
+            return;
+        }
+        _ => return,
+    };
+    out.add(
+        &(SemanticId::FormConfirm, Focus::FormConfirm),
+        UI.text(key),
+        value,
+        &l.form_confirm,
+        enabled,
+    );
+}
+
 /// Passes the elements of a page on. Its functions stay calls, which keeps the
 /// code of `visit_semantics` within the budget of the app.
 /// They take the parts that are mostly constant by reference: the compiler
@@ -2719,6 +2674,110 @@ impl<'a> Outline<'_, 'a> {
             &self.frame.layout.list_next,
             can_next,
         );
+    }
+    /// What the versions or the two texts of a conflict say.
+    #[inline(never)]
+    fn comparison(&mut self) {
+        let ui: &'static Labels = &UI;
+        let frame = self.frame;
+        let (view, l) = (&frame.view, &frame.layout);
+        let workspace = view.workspace;
+        let page = workspace.comparison();
+        let latest = view.showing_current();
+        let current = view.contents.unwrap_or("");
+        let texts = view
+            .proposed
+            .or(latest.then_some(current))
+            .map(|proposed| (current, proposed));
+        self.push(
+            &(SemanticId::HistoryPreview, Role::Text, None),
+            ui.compare(),
+            Some(match texts {
+                Some(_) => workspace.comparison_summary.as_str(),
+                None => crate::workspace::no_preview(view),
+            }),
+            &l.preview,
+            true,
+        );
+        let pitch = l.comparison_line().0;
+        let (stacked, _, width) = l.comparison();
+        if texts.is_some() && !latest {
+            for (side, label) in workspace.comparison_sides.iter().enumerate() {
+                self.push(
+                    &(SemanticId::Comparison(2 * LINES + side), Role::Text, None),
+                    label.as_str(),
+                    None,
+                    &l.preview,
+                    true,
+                );
+            }
+        }
+        for (at, line) in page.lines().iter().enumerate() {
+            let Some(texts) = texts else {
+                break;
+            };
+            let row = Rect {
+                y: l.preview.y + 4 + (at as u32 + u32::from(!stacked && !latest)) * pitch,
+                height: pitch,
+                ..l.preview
+            };
+            let (same, [current, proposed]) = match line {
+                Line::Text { row, .. } => (
+                    row.kind == Kind::Same,
+                    row.texts(texts, workspace.compared_names()).into(),
+                ),
+                // The comparison already says how many there are.
+                Line::Differences => continue,
+                Line::Whole | Line::Caption(_) => {
+                    self.push(
+                        &(SemanticId::Comparison(at * 2), Role::Heading, None),
+                        match line {
+                            Line::Whole => ui.compare_whole(),
+                            _ => workspace.comparison_captions[at].as_str(),
+                        },
+                        None,
+                        &row,
+                        true,
+                    );
+                    continue;
+                }
+            };
+            for (side, text) in [current, proposed].into_iter().enumerate() {
+                // An equal line is read once.
+                if side == 1 && same {
+                    break;
+                }
+                let Some((first, last, span)) = page.part(at, side == 1) else {
+                    continue;
+                };
+                self.push(
+                    &(SemanticId::Comparison(at * 2 + side), Role::Text, None),
+                    if latest {
+                        ui.compare_current()
+                    } else if same {
+                        ui.compare_same()
+                    } else {
+                        crate::workspace::side_names(view.screen == Screen::Conflict)[side]
+                    },
+                    Some(if crate::compare::blank(&text[span.0..span.1]) {
+                        ui.compare_empty()
+                    } else {
+                        &text[span.0..span.1]
+                    }),
+                    &Rect {
+                        x: if stacked || side == 0 {
+                            row.x
+                        } else {
+                            row.x + 12 + width + COMPARE_GAP
+                        },
+                        y: row.y + (first - at) as u32 * pitch,
+                        width: if stacked || same { row.width } else { width },
+                        height: (last + 1 - first) as u32 * pitch,
+                    },
+                    true,
+                );
+            }
+        }
     }
     // Resolve static button names here so each call site passes one descriptor.
     #[inline(never)]
@@ -3654,249 +3713,35 @@ impl Paint<'_> {
         }
         let workspace = view.workspace;
         let deleted = workspace.deleted().len();
-        // The full label, the one for a narrow button, and what it does.
-        let confirm = match view.screen {
-            Screen::Rename | Screen::Organize => {
-                let rename = view.screen == Screen::Rename;
-                self.field(
-                    l.form_input,
-                    workspace.form(),
-                    if rename {
-                        ui.editor_name()
-                    } else {
-                        ui.project_name()
-                    },
-                    matches!(view.focus, Focus::FormInput),
-                    workspace.form_selected(),
-                );
-                if !rename {
-                    for i in 0..volume_core::COLLECTIONS {
-                        let name = readable(Some(workspace.collections()[i].name()));
-                        self.choice(
-                            l.collection_slot(i),
-                            if name.is_empty() { ui.new() } else { name },
-                            matches!(view.focus, Focus::CollectionSlot(at) if at == i),
-                            workspace.selected_collection() == i,
-                        );
-                    }
-                }
-                let (full, short) = if rename {
-                    (ui.editor_apply_name(), ui.editor_apply())
-                } else {
-                    (ui.save_project(), ui.editor_save())
-                };
-                let enabled = view.can_save && !workspace.form().is_empty();
-                Some((full, short, Focus::FormConfirm, enabled))
-            }
+        match view.screen {
             Screen::History | Screen::Conflict => {
-                let conflict = view.screen == Screen::Conflict;
-                if conflict {
-                    self.shaped(
-                        l.history_slot(1),
-                        ui.conflict_mine(),
-                        view.focus == Focus::KeepMine,
-                        view.can_keep_mine(),
-                        ButtonStyle::Secondary,
-                        d::ROW_RADIUS,
-                    );
-                    self.shaped(
-                        l.history_slot(2),
-                        ui.conflict_stored(),
-                        view.focus == Focus::UseStored,
-                        view.can_use_stored(),
-                        ButtonStyle::Secondary,
-                        d::ROW_RADIUS,
-                    );
-                } else if !view.history_slots().is_empty() {
-                    let slots = view.history_slots();
-                    let count = slots.len();
-                    let palette = self.colors.palette;
-                    // Walk from newest to oldest so only a visible selection
-                    // can start the accent segment.
-                    let mut right = 0;
-                    let mut ink = palette.muted;
-                    for (at, &i) in slots.iter().enumerate().rev() {
-                        let mut r = l.history_target(at, count);
-                        let track = r.height > d::ROW_HEIGHT;
-                        let center = r.x + r.width / 2;
-                        let selected = workspace.selected_history() == i;
-                        if track && right != 0 {
-                            self.fill(
-                                Rect {
-                                    x: center,
-                                    y: l.preview.y - 10,
-                                    width: right - center,
-                                    height: 5,
-                                },
-                                ink,
-                            );
-                        }
-                        if selected {
-                            ink = palette.accent;
-                        }
-                        let radius = if selected { 5 } else { 3 };
-                        right = center - radius;
-                        r.x += d::GAP / 2;
-                        r.width -= d::GAP;
-                        r.height = d::ROW_HEIGHT;
-                        self.choice(
-                            r,
-                            workspace.history_labels[i - 1].as_str(),
-                            matches!(view.focus, Focus::HistoryVersion(at) if at == i),
-                            selected,
-                        );
-                        if track {
-                            self.rounded(
-                                Rect {
-                                    x: center - radius,
-                                    y: l.preview.y - 8 - radius,
-                                    width: 2 * radius,
-                                    height: 2 * radius,
-                                },
-                                if selected {
-                                    palette.accent
-                                } else {
-                                    palette.muted
-                                },
-                                radius,
-                            );
-                        }
-                    }
-                }
+                self.timeline(view, l);
                 self.comparison(view, l);
-                let page = workspace.comparison();
-                if page.top > 0 || page.more() {
-                    self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
-                }
-                if !conflict && !view.protected {
-                    self.shaped(
-                        l.form_restore,
-                        ui.fs_duplicate(),
-                        view.focus == Focus::CopyHistory,
-                        view.can_copy_history(),
-                        ButtonStyle::Secondary,
-                        d::DIALOG_BUTTON_RADIUS,
-                    );
-                }
-                Some(if conflict {
-                    (
-                        ui.conflict_both(),
-                        ui.conflict_both(),
-                        Focus::FormConfirm,
-                        true,
-                    )
-                } else {
-                    (
-                        ui.editor_restore(),
-                        ui.fs_restore(),
-                        Focus::RestoreHistory,
-                        view.can_restore(),
-                    )
-                })
             }
-            Screen::Deleted => {
-                let scroll = workspace.deleted_scroll();
-                let rows = l.deleted_rows();
-                for i in scroll..deleted.min(scroll + rows) {
-                    self.choice(
-                        l.deleted_slot(i - scroll),
-                        workspace.deleted_labels[i].as_str(),
-                        matches!(view.focus, Focus::DeletedItem(at) if at == i),
-                        i == workspace.selected_deleted,
-                    );
-                }
-                if deleted == 0 {
-                    let r = l.deleted_slot(0);
-                    self.elided(
-                        r.x,
-                        r.y + 10,
-                        ui.fs_deleted_empty(),
-                        r.width,
-                        (Size::Body, Weight::Regular),
-                        palette.muted,
-                    );
-                }
-                let enabled = view.editable && deleted > 0;
-                self.dialog_button(
-                    l.purge_all,
-                    Key::fs_purge_all,
-                    view.focus == Focus::PurgeAll,
-                    enabled,
-                    ButtonStyle::Danger,
+            Screen::Deleted if deleted == 0 => {
+                let r = l.deleted_slot(0);
+                self.elided(
+                    r.x,
+                    r.y + 10,
+                    ui.fs_deleted_empty(),
+                    r.width,
+                    BODY,
+                    palette.muted,
                 );
-                self.dialog_button(
-                    l.form_restore,
-                    Key::fs_restore,
-                    matches!(view.focus, Focus::RestoreDeleted),
-                    enabled,
-                    ButtonStyle::Primary,
-                );
-                if deleted > rows {
-                    self.page_arrows(l, view.focus, scroll, rows, deleted);
-                }
-                Some((
-                    ui.fs_purge_short(),
-                    ui.fs_erase(),
-                    Focus::FormConfirm,
-                    enabled,
-                ))
             }
             Screen::ConfirmPurge => {
-                let Some(target) = workspace.purge_target().0 else {
-                    return;
-                };
                 self.elided(
                     l.form_input.x,
                     l.form_input.y + 10,
-                    target,
+                    workspace.purge_target().0.unwrap_or_default(),
                     l.form_input.width,
                     (Size::Body, Weight::Semibold),
                     palette.text,
                 );
-                Some((ui.fs_purge(), ui.fs_delete(), Focus::FormConfirm, true))
             }
-            _ => {
-                for i in 0..crate::workspace::FILTER_SLOTS {
-                    if let Some(label) = workspace.filter_label(i) {
-                        self.choice(
-                            l.filter_slot(i),
-                            label,
-                            matches!(view.focus, Focus::FilterSlot(at) if at == i),
-                            workspace.filter_slot() == Some(i),
-                        );
-                    }
-                }
-                None
-            }
-        };
-        if let Some((full, short, focus, enabled)) = confirm {
-            let fits = self.measure(full, Size::Body, Weight::Semibold)
-                <= l.form_confirm.width.saturating_sub(16);
-            self.shaped(
-                l.form_confirm,
-                if fits { full } else { short },
-                view.focus == focus,
-                enabled,
-                if matches!(view.screen, Screen::Deleted | Screen::ConfirmPurge) {
-                    ButtonStyle::Danger
-                } else {
-                    ButtonStyle::Primary
-                },
-                d::DIALOG_BUTTON_RADIUS,
-            );
+            _ => {}
         }
-        self.shaped(
-            l.form_cancel,
-            if view.screen == Screen::ConfirmPurge {
-                ui.editor_cancel()
-            } else {
-                ui.esc_back()
-            },
-            matches!(view.focus, Focus::FormCancel),
-            true,
-            ButtonStyle::Secondary,
-            d::DIALOG_BUTTON_RADIUS,
-        );
+        workspace_controls(view, l, &mut |c| self.control(view, c));
         self.elided(
             area.x,
             area.y,
@@ -3907,20 +3752,124 @@ impl Paint<'_> {
         );
     }
 
-    /// One row of a list from which the person chooses.
-    fn choice(&mut self, r: Rect, label: &str, focused: bool, chosen: bool) {
-        self.shaped(
-            r,
-            label,
-            focused,
-            true,
-            if chosen {
-                ButtonStyle::Primary
+    /// The line above the texts with a dot for each version.
+    #[inline(never)]
+    fn timeline(&mut self, view: &View<'_>, l: &Layout) {
+        let slots = view.history_slots();
+        let palette = self.colors.palette;
+        // Walk from newest to oldest so only a visible selection
+        // can start the accent segment.
+        let mut right = 0;
+        let mut ink = palette.muted;
+        for (at, &i) in slots.iter().enumerate().rev() {
+            let r = l.history_target(at, slots.len());
+            if r.height <= d::ROW_HEIGHT {
+                return;
+            }
+            let center = r.x + r.width / 2;
+            if right != 0 {
+                self.fill(
+                    Rect {
+                        x: center,
+                        y: l.preview.y - 10,
+                        width: right - center,
+                        height: 5,
+                    },
+                    ink,
+                );
+            }
+            let (radius, color) = if view.workspace.selected_history() == i {
+                ink = palette.accent;
+                (5, palette.accent)
             } else {
-                ButtonStyle::Secondary
-            },
-            d::ROW_RADIUS,
-        );
+                (3, palette.muted)
+            };
+            right = center - radius;
+            self.rounded(
+                Rect {
+                    x: right,
+                    y: l.preview.y - 8 - radius,
+                    width: 2 * radius,
+                    height: 2 * radius,
+                },
+                color,
+                radius,
+            );
+        }
+    }
+
+    /// Draw one control of a page with one panel.
+    #[inline(never)]
+    fn control(&mut self, view: &View<'_>, c: &Control<'_>) {
+        let workspace = view.workspace;
+        let focused = view.focus == c.focus;
+        let (mut r, mut label) = (c.bounds, c.label);
+        let erasing = matches!(view.screen, Screen::Deleted | Screen::ConfirmPurge);
+        let mut radius = d::DIALOG_BUTTON_RADIUS;
+        let mut chosen = None;
+        let mut style = ButtonStyle::Secondary;
+        match c.focus {
+            Focus::FormInput => {
+                return self.field(
+                    r,
+                    c.value.unwrap_or_default(),
+                    label,
+                    focused,
+                    workspace.form_selected(),
+                )
+            }
+            Focus::Previous | Focus::Next => {
+                return self.arrow(r, c.focus == Focus::Previous, focused, c.enabled)
+            }
+            Focus::FormCancel => {
+                if view.screen != Screen::ConfirmPurge {
+                    label = UI.esc_back();
+                }
+            }
+            Focus::FormConfirm | Focus::RestoreHistory => {
+                // A narrow button gets a shorter text.
+                if self.measure(label, Size::Body, Weight::Semibold) > r.width.saturating_sub(16) {
+                    label = UI.text(match view.screen {
+                        Screen::Rename => Key::editor_apply,
+                        Screen::Organize => Key::editor_save,
+                        Screen::History => Key::fs_restore,
+                        Screen::Deleted => Key::fs_erase,
+                        Screen::ConfirmPurge => Key::fs_delete,
+                        _ => Key::conflict_both,
+                    });
+                }
+                style = if erasing {
+                    ButtonStyle::Danger
+                } else {
+                    ButtonStyle::Primary
+                };
+            }
+            Focus::PurgeAll => style = ButtonStyle::Danger,
+            Focus::RestoreDeleted => style = ButtonStyle::Primary,
+            Focus::KeepMine | Focus::UseStored => radius = d::ROW_RADIUS,
+            Focus::HistoryVersion(i) => {
+                r.x += d::GAP / 2;
+                r.width -= d::GAP;
+                r.height = d::ROW_HEIGHT;
+                chosen = Some(i == workspace.selected_history());
+            }
+            Focus::CollectionSlot(i) => {
+                if workspace.collections()[i].name().is_empty() {
+                    label = UI.new();
+                }
+                chosen = Some(i == workspace.selected_collection());
+            }
+            Focus::FilterSlot(i) => chosen = Some(workspace.filter_slot() == Some(i)),
+            Focus::DeletedItem(i) => chosen = Some(i == workspace.selected_deleted),
+            _ => {}
+        }
+        if let Some(chosen) = chosen {
+            radius = d::ROW_RADIUS;
+            if chosen {
+                style = ButtonStyle::Primary;
+            }
+        }
+        self.shaped(r, label, focused, c.enabled, style, radius);
     }
     fn divider(&self) -> u32 {
         self.colors.palette.border

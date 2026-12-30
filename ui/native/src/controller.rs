@@ -2628,84 +2628,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
-        self.visit_workspace_controls(&mut visit);
+        self.visit_workspace_controls(&mut |c| visit(c.focus, c.bounds, c.enabled));
     }
-    // Keep a single traversal in Tab order, which pointer hit testing shares,
-    // within the native app's fixed executable budget.
-    fn visit_workspace_controls(&self, visit: &mut dyn FnMut(Focus, crate::Rect, bool)) {
+    #[inline(never)]
+    fn visit_workspace_controls(&self, visit: &mut dyn FnMut(&crate::render::Control<'_>)) {
         let l = Layout::for_workspace(self.viewport, self.screen, self.workspace.deleted_count);
-        let mut confirm = None;
-        match self.screen {
-            Screen::Rename | Screen::Organize => {
-                visit(Focus::FormInput, l.form_input, true);
-                if self.screen == Screen::Organize {
-                    for i in 0..volume_core::COLLECTIONS {
-                        visit(Focus::CollectionSlot(i), l.collection_slot(i), true);
-                    }
-                }
-                confirm = Some((Focus::FormConfirm, self.can_save()));
-            }
-            // The pages and version slots, then the footer: Cancel (left)
-            // before Restore (right), as in the semantic tree (#447).
-            Screen::History | Screen::Conflict => {
-                let view = self.view();
-                let page = &self.workspace.comparison;
-                if page.top > 0 || page.more() {
-                    visit(Focus::Previous, l.list_previous, page.top > 0);
-                    visit(Focus::Next, l.list_next, page.more());
-                }
-                if self.screen == Screen::Conflict {
-                    visit(Focus::KeepMine, l.history_slot(1), view.can_keep_mine());
-                    visit(Focus::UseStored, l.history_slot(2), view.can_use_stored());
-                    confirm = Some((Focus::FormConfirm, true));
-                } else {
-                    let slots = view.history_slots();
-                    for (at, &i) in slots.iter().enumerate() {
-                        visit(
-                            Focus::HistoryVersion(i),
-                            l.history_target(at, slots.len()),
-                            true,
-                        );
-                    }
-                    confirm = Some((Focus::RestoreHistory, view.can_restore()));
-                }
-            }
-            Screen::Filter => {
-                for i in 0..crate::workspace::FILTER_SLOTS {
-                    if self.workspace.filter_label(i).is_some() {
-                        visit(Focus::FilterSlot(i), l.filter_slot(i), true);
-                    }
-                }
-            }
-            Screen::Deleted => {
-                let scroll = self.workspace.deleted_scroll;
-                let count = self.workspace.deleted_count;
-                let any = self.editable && count > 0;
-                visit(Focus::PurgeAll, l.purge_all, any);
-                for i in scroll..count.min(scroll + l.deleted_rows()) {
-                    visit(Focus::DeletedItem(i), l.deleted_slot(i - scroll), true);
-                }
-                visit(Focus::RestoreDeleted, l.form_restore, any);
-                visit(Focus::FormConfirm, l.form_confirm, any);
-                if count > l.deleted_rows() {
-                    visit(Focus::Previous, l.list_previous, scroll > 0);
-                    visit(Focus::Next, l.list_next, scroll + l.deleted_rows() < count);
-                }
-            }
-            Screen::ConfirmPurge => confirm = Some((Focus::FormConfirm, true)),
-            _ => return,
-        }
-        visit(Focus::FormCancel, l.form_cancel, true);
-        if let Some((focus, enabled)) = confirm {
-            visit(focus, l.form_confirm, enabled);
-            if focus == Focus::RestoreHistory && !self.document.is_project() {
-                visit(
-                    Focus::CopyHistory,
-                    l.form_restore,
-                    self.view().can_copy_history(),
-                );
-            }
-        }
+        crate::render::workspace_controls(&self.view(), &l, visit);
     }
     // Inspect the same tree once without copying every node onto the input stack.
     #[inline(never)]
@@ -4025,14 +3953,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                         stops.add(Focus::DeletedItem(i), true);
                     }
                 }
-                let unnamed = matches!(self.screen, Screen::Rename | Screen::Organize)
-                    && self.workspace.form().is_empty();
                 self.workspace_controls(|focus, _, enabled| {
-                    let skip = match focus {
-                        Focus::DeletedItem(_) | Focus::PurgeAll => true,
-                        Focus::FormConfirm => unnamed,
-                        _ => false,
-                    };
+                    let skip = matches!(focus, Focus::DeletedItem(_) | Focus::PurgeAll);
                     stops.add(focus, enabled && !skip);
                 });
             }
