@@ -1412,13 +1412,16 @@ tar() { echo extracted; exit 99; }
             'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
             'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
             scan,
+            "# The same journey with the random sources of a computer, and the refusals when one of them fails.",
+            command.replace("nvme ", "nvme --computer --timeout 500 "),
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         self.assertLess(steps.index(account), steps.index(upload))
         report = "build/a/run/installer-kernel/account.json"
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
-                              if path.startswith("build/a/")], [report])
+                              if path.startswith("build/a/")],
+                             [report, report.replace("account", "account-computer")])
 
     def test_nightly_account_inventory_failure_stops_before_boot(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]

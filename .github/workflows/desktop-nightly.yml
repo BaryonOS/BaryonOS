@@ -100,6 +100,8 @@ jobs:
           test -s "$scan/EFI/BOOT/BOOTX64.EFI"
           cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"
           python3 -B tools/release_image_gate.py --esp "$scan" --enforce --account-evidence "$sbom" "$NOS_BUILD_DIR/run/installer-kernel/account.json"
+          # The same journey with the random sources of a computer, and the refusals when one of them fails.
+          python3 -B -u tools/run_installer_service.py --account --target nvme --computer --timeout 500 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Install on NVMe behind a root port, start the medium again and cut the power
         if: ${{ !cancelled() }}
         env:
@@ -120,9 +122,11 @@ jobs:
           full-evidence: 'false'
           required-paths: |
             build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/account-computer.json
             build/n/run/installer-kernel/service.json
           path: |
             build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/account-computer.json
             build/n/run/installer-kernel/service.json
             build/n/run/installer-kernel/*/*/*serial.txt
             build/desktop-nightly/manifest.json
@@ -287,7 +291,7 @@ jobs:
           NOS_QEMU_ACCEL: kvm
         run: |
           set -o pipefail
-          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen | tee build/sign-in.txt
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen computer computer-tpm-only computer-tpm-repeats | tee build/sign-in.txt
       - name: Sign-in across signed updates and recovery
         if: ${{ !cancelled() }}
         env:
