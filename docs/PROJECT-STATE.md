@@ -18,7 +18,10 @@ and [account](progress/assessments/2026-12-30-native-word-fill-account.json) ass
 A paired canonical Files link on candidate `f6ae1e42b569` changes `.text` from
 196562 to 196594 of 196608 bytes, leaving 14 bytes. Both links and three
 actual-source boundary harness cases pass. This is a candidate-specific build
-result, not a general margin guarantee. A separate bounded TCG scan with the
+result, not a general margin guarantee. The separate current product-input build
+at runtime `2bd6d2c992be` passes; retained release/recovery compositors use
+1935/2016 pages and Files executable loads use 193482/196608 bytes. These are
+build and embedded-byte checks, not a new native product pass. A bounded TCG scan with the
 retained word-fill account medium reads 564830208 bytes in 20.020937 seconds,
 with zero errors, writes or allocated target blocks. The guest source differs
 from the older R210 diagnostic, so no isolated speedup or complete installation
