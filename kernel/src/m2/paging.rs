@@ -1069,6 +1069,7 @@ impl Paging {
             self.count < 2 || self.artifact_entry() == 0,
             "L01: artifact window still linked at destroy"
         );
+        TABLE_WRITES.fetch_add(1, Ordering::Relaxed);
         for &table in &self.tables[..self.count] {
             frames
                 .free(table, Owner::PageTable(self.asid), zero_dynamic)
@@ -1376,9 +1377,18 @@ fn read(table: u64, index: usize) -> u64 {
         }
     }
 }
+/// How often an entry of any page table changed. Every entry except the scratch slots is set
+/// by `write`, and `destroy` counts the tables that it wipes, so an equal number means equal
+/// tables. Only the holder of KERNEL reads it.
+static TABLE_WRITES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+#[cfg(feature = "milestone-m3")]
+pub fn table_writes() -> u64 {
+    TABLE_WRITES.load(Ordering::Relaxed)
+}
 fn write(table: u64, index: usize, value: u64) {
     assert_eq!(table % PAGE, 0);
     assert!(index < 512);
+    TABLE_WRITES.fetch_add(1, Ordering::Relaxed);
     // SAFETY: Callers pass validated, exclusively owned PageTable pages; the
     // u64 slot is aligned and in bounds (asserted). Before the CR3 switch tables
     // are identity mapped by firmware, afterwards reached via our identity map or
