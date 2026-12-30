@@ -39,7 +39,7 @@ use nieuw_os_window_session::{
     idle::{CompositorState, Idle, NativeIdle, Quiet},
     input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
-    network, quantum, retirement,
+    network, no_input, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
@@ -779,6 +779,11 @@ fn run() -> ! {
                 support::put(network::REPORT, status.state as u64);
             }
         }
+        if let Some(report) =
+            scene.follow_input(support::word(no_input::FACT), turn_now, &mut damage)
+        {
+            support::put(no_input::REPORT, report);
+        }
         if turn_now.saturating_sub(clock_tick) >= 6000 {
             clock_tick = turn_now;
             if scene.shell.set_clock(wall_clock()) {
@@ -1335,6 +1340,7 @@ fn run() -> ! {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
+                changed |= scene.note_lost_change();
             }
         }
         if changed {
@@ -1991,7 +1997,7 @@ fn run() -> ! {
         if !quiet.follow(quiescent && !used, now) {
             input_calls = false;
         } else if !input_calls {
-            input_calls = input.wake_me(None).unwrap_or_else(|_| fail(15));
+            input_calls = input.wake_compositor().unwrap_or_else(|_| fail(15));
             called_at = now;
         }
         #[cfg(feature = "sign-in")]

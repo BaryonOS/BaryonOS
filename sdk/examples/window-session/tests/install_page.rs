@@ -1,6 +1,7 @@
 //! The installer as the only page of a start that installs. The screens
 //! themselves are in `install.rs`; host evidence only.
 use install_plan::{wire::Place, Classification, DiskEntry, DiskIdentity};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::{
     clipboard::Broker,
@@ -9,10 +10,10 @@ use nieuw_os_window_session::{
         render::view, Control, Drive, Installer, Left, Message, Name, Progress, Reason, Request,
         Screen, Stage, TAG,
     },
-    scene::{Damage, Scene},
+    scene::{sem1, Damage, Scene},
     shell::{Command, Effect, Page},
 };
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use ui_core::{semantics::Node, KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 const D: (u32, u32, u32) = (1280, 720, 1);
 
@@ -246,4 +247,34 @@ fn on_a_black_screen_nothing_counts() {
     start.installer().painted(now, false);
     start.click(Control::Install);
     assert!(!matches!(start.wish(), Some(Request::Install(_))));
+}
+#[test]
+fn the_page_without_input_does_not_say_to_turn_off_a_computer_that_installs() {
+    let mut start = Start::agreed();
+    let mut damage = Damage::new(D.0, D.1).unwrap();
+    let says = |start: &Start, text: &str| {
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let count = start.scene.sem1_nodes(&mut nodes).unwrap();
+        nodes[..count].iter().any(|n| n.label == text)
+    };
+    let missing = 0x10c;
+    start.service(Message::Working(Progress {
+        stage: Stage::Scan,
+        done: 1,
+        total: 4,
+    }));
+    let now = start.now;
+    start.scene.follow_input(missing, now, &mut damage);
+    start
+        .scene
+        .follow_input(missing, now + 3 * SECOND, &mut damage);
+    assert!(says(&start, UI.ins_leave_on()) && !says(&start, UI.no_input_off()));
+    assert!(says(&start, UI.no_input_connect()));
+    // USB that stops asks for a restart, but not now.
+    for (reason, restart) in [(0x100, UI.ins_off_and_on()), (0x101, UI.usb_u1_do())] {
+        start
+            .scene
+            .follow_input(reason, now + 3 * SECOND, &mut damage);
+        assert!(says(&start, UI.ins_leave_on()) && !says(&start, restart));
+    }
 }

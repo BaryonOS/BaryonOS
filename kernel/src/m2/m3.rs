@@ -1289,6 +1289,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         #[cfg(not(feature = "native-cap-digest-bench"))]
         {
             timer_init();
+            #[cfg(not(feature = "native-smp"))]
+            require_tick();
             resume(state.select());
         }
     }
@@ -1910,7 +1912,6 @@ impl State {
             self.refresh_kills();
             #[cfg(feature = "ipc-wait")]
             wait::refresh(self);
-unsafe { probe::step(6) };
             #[cfg(feature = "native-auth-tpm")]
             tpm_fixture::auth::supervise(self.auth.holder(), self.ticks);
             #[cfg(feature = "automatic-reset")]
@@ -1940,7 +1941,6 @@ unsafe { probe::step(6) };
                     true
                 }
             };
-unsafe { probe::step(7) };
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
             let candidate = continuation.take().filter(|&slot| {
@@ -2006,7 +2006,6 @@ unsafe { probe::step(7) };
                     }
                     (slot, continuing)
                 };
-unsafe { probe::step(8) };
                 if self.processes[slot].status == Status::Ready {
                     let p = &mut self.processes[slot];
                     let c = &p.context;
@@ -2117,9 +2116,7 @@ unsafe { probe::step(8) };
                     {
                         p.active |= 1 << cpu();
                     }
-unsafe { probe::step(10) };
                     arch::activate(p.paging.as_ref().unwrap().root);
-unsafe { probe::step(11) };
                     #[cfg(feature = "native-smp-m3-unmap")]
                     smp_unmap::before_dispatch(slot);
                     return c.as_ptr();
@@ -2167,10 +2164,7 @@ unsafe { probe::step(11) };
             ptr::addr_of_mut!(m3_idle_active).write(1);
             // STI's interrupt shadow closes the check-to-sleep race. CLI runs
             // before any Rust state access; omit nomem to keep the barrier.
-            probe::to(64);
             asm!("sti", "hlt", "cli", options(nostack));
-            probe::to(65);
-            probe::WAKES += 1;
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
         // resumption and observe the actual IRQ0 count once, without inferring
@@ -2710,64 +2704,9 @@ extern "C" fn m3_event(source: *const u64) -> *const u64 {
     kernel_enter();
     #[cfg(feature = "native-smp-m3")]
     load_current();
-    let entered = unsafe { (*ptr::addr_of!(STATE)).assume_init_ref().current };
-    unsafe { probe::step(0) };
     let next = event(source);
-    // SAFETY: measurement only, KERNEL held.
-    unsafe {
-        let s = (*ptr::addr_of!(STATE)).assume_init_ref();
-        if probe::KIND < 256 && (s.processes[entered].context[14] as i64) < 0 {
-            probe::KIND += 256;
-        }
-        probe::to(s.current)
-    };
     kernel_leave();
     next
-}
-/// Measurement only: cycles per owner. 0..32 user, 32..64 kernel for a slot, 64 halted, 65 wake.
-pub(super) mod probe {
-    pub static mut SUM: [u64; 66] = [0; 66];
-    pub static mut CALLS: [[u32; 256]; 32] = [[0; 256]; 32];
-    pub static mut WAKES: u64 = 0;
-    static mut MARK: u64 = 0;
-    static mut NOW: usize = 65;
-    /// Per call number, 256 more when it was refused; 512 interrupt, 513 after a halt.
-    pub static mut KIND: usize = 512;
-    pub static mut COST: [(u64, u64); 514] = [(0, 0); 514];
-    static mut BEGIN: u64 = 0;
-    static mut AT: [u64; 32] = [0; 32];
-    /// Clock reads only: cycles between two points of one call, and their number at 0.
-    pub static mut PART: [u64; 32] = [0; 32];
-    /// # Safety
-    /// Measurement only, KERNEL held.
-    pub unsafe fn step(i: usize) {
-        unsafe {
-            AT[i] = super::clock();
-            if i == 11 && KIND == 3 {
-                PART[0] += 1;
-                for n in (1..12).chain(13..32) { PART[n] += AT[n].saturating_sub(AT[n - 1]); }
-            }
-        }
-    }
-    pub fn to(owner: usize) {
-        let t = super::clock();
-        unsafe {
-            SUM[NOW] += t - MARK;
-            if NOW >= 32 && NOW != 64 && !(32..64).contains(&owner) && owner != 65 {
-                COST[KIND].0 += t - BEGIN;
-                COST[KIND].1 += 1;
-            }
-            if owner == 65 {
-                KIND = 513;
-                BEGIN = t;
-            } else if (32..64).contains(&owner) {
-                KIND = 512;
-                BEGIN = t;
-            }
-            MARK = t;
-            NOW = owner.min(65);
-        }
-    }
 }
 fn event(source: *const u64) -> *const u64 {
     let begin = clock();
@@ -2777,7 +2716,6 @@ fn event(source: *const u64) -> *const u64 {
     let state = unsafe { (&mut *ptr::addr_of_mut!(STATE)).assume_init_mut() };
     let current = state.current;
     assert!(current < state.amount);
-    probe::to(32 + current);
     // Fixtures can respawn a fresh process into `current` before selection.
     #[cfg(not(feature = "native-smp-m3"))]
     let entry_pid = state.processes[current].pid;
@@ -2788,7 +2726,6 @@ fn event(source: *const u64) -> *const u64 {
         ptr::copy_nonoverlapping(source, context.as_mut_ptr(), 22);
     }
     arch::activate(state.kernel.root);
-unsafe { probe::step(1) };
     // INV-4 (spec §6.3 step 5c): cleared only after the CR3 load.
     #[cfg(feature = "native-smp-m3-migrate")]
     let entry_active = state.processes[current].active;
@@ -2884,8 +2821,6 @@ unsafe { probe::step(1) };
         window_session::silence::called(current, state.processes[current].cpu_ticks);
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
         let number = context[14];
-        unsafe { probe::CALLS[current & 31][(number & 255) as usize] += 1; probe::KIND = (number & 255) as usize };
-unsafe { probe::step(2) };
         let args = [
             context[8],
             context[9],
@@ -3299,7 +3234,6 @@ unsafe { probe::step(2) };
                 state.observer_exit(current, counter);
             }
         }
-unsafe { probe::step(3) };
         state.syscall_calls += 1;
     } else {
         let cr2: u64;
@@ -3374,11 +3308,9 @@ unsafe { probe::step(3) };
     if vector == 128 && context[14] == 1 {
         state.migrate_fixture(current, entry_active);
     }
-unsafe { probe::step(4) };
     if let Some(next) = state.progress_observers() {
         return next;
     }
-unsafe { probe::step(5) };
     // Exercise an idle stack wipe on the first timer preemption. A busy
     // guest need never run out of work or reach idle on its own.
     #[cfg(feature = "test-window-session-key-gates")]
@@ -3562,6 +3494,45 @@ fn timer_init() {
     out8(0x43, 0x36);
     out8(0x40, 11932u16 as u8);
     out8(0x40, (11932u16 >> 8) as u8);
+}
+/// Everything that waits counts the interrupts of this timer. Firmware can leave the timer
+/// off or its interrupt closed, and then the screen would stay as it is without a word.
+#[cfg(not(feature = "native-smp"))]
+fn require_tick() {
+    /// Cycles of the time stamp counter: 2.8 s at 6 GHz. A tick takes 10 ms.
+    const LIMIT: u64 = 1 << 34;
+    let start = clock();
+    // SAFETY: CPL0 with IF=0 on the permanent service stack, before the first process. While
+    // the idle route is on, the IRQ0 stub only counts, confirms and returns, as in
+    // `wait_idle_once`; no other line of the 8259 is open. No HLT: without a tick nothing
+    // would end it.
+    let ticks = unsafe {
+        ptr::addr_of_mut!(m3_idle_wakeups).write(0);
+        ptr::addr_of_mut!(m3_idle_active).write(1);
+        asm!("sti", options(nostack));
+        while ptr::addr_of!(m3_idle_wakeups).read_volatile() == 0
+            && clock().wrapping_sub(start) < LIMIT
+        {
+            core::hint::spin_loop();
+        }
+        asm!("cli", options(nostack));
+        ptr::addr_of_mut!(m3_idle_active).write(0);
+        ptr::addr_of!(m3_idle_wakeups).read_volatile()
+    };
+    if ticks == 0 {
+        no_clock(b"NO_CLOCK_TICK");
+    }
+}
+#[cfg(not(feature = "native-smp"))]
+fn no_clock(code: &'static [u8]) -> ! {
+    #[cfg(feature = "native-window-session")]
+    crate::stop_screen::show(&[
+        b"Baryon OS did not start.",
+        b"The clock of this computer gives no signal.",
+        b"Switch the computer off and on again.",
+        b"If this comes back, this computer is not supported yet.",
+    ]);
+    serial::fail(code)
 }
 fn clock() -> u64 {
     let (lo, hi): (u32, u32);

@@ -786,10 +786,8 @@ pub extern "C" fn materiaal_main() -> ! {
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
             let now = current_ticks();
-            let looks = deferred || volume_pending || unsettled;
-            let (input, ticks) = app.wake_me(!looks);
-            let both = [config.control_receive, input].map(WaitCondition::receive);
-            let _ = native::ipc_wait(&both, now.saturating_add(ticks));
+            let poll = idle::Poll::new(now, config.control_receive).unwrap_or_else(|| fail(96));
+            poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
         } else {
             native::yield_now().unwrap_or_else(|_| fail(97));
         }

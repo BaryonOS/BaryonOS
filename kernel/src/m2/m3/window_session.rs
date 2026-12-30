@@ -27,6 +27,9 @@ mod erased_stacks;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
+#[cfg(feature = "usb-input")]
+#[path = "window_input.rs"]
+mod input;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
@@ -1702,33 +1705,25 @@ fn files_snapshot(s: &State) {
 }
 
 pub(super) fn poll(s: &mut State) {
-    unsafe { super::probe::step(12) };
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
     faults::poll(s);
     end_group(s);
-    unsafe { super::probe::step(13) };
     keyring::broker_tick(s);
-    unsafe { super::probe::step(14) };
     m5::broker_tick(s);
-    unsafe { super::probe::step(15) };
     installer::poll(s);
-    unsafe { super::probe::step(16) };
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
-    unsafe { super::probe::step(17) };
+    #[cfg(feature = "usb-input")]
+    input::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
-    unsafe { super::probe::step(18) };
     #[cfg(feature = "native-window-session-net")]
     language::poll(s);
-    unsafe { super::probe::step(19) };
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
-    unsafe { super::probe::step(20) };
     #[cfg(feature = "native-sign-in")]
     preferences::poll(s);
-    unsafe { super::probe::step(21) };
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);
     #[cfg(all(
@@ -1737,9 +1732,7 @@ pub(super) fn poll(s: &mut State) {
     ))]
     if !installer::installing() {
         volume::publish_ready(s);
-    unsafe { super::probe::step(22) };
         documents::poll(s);
-    unsafe { super::probe::step(23) };
     }
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
@@ -1749,11 +1742,9 @@ pub(super) fn poll(s: &mut State) {
     projects::disturb(s);
     #[cfg(feature = "native-key-gates")]
     system::settle(s);
-    unsafe { super::probe::step(24) };
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
-    unsafe { super::probe::step(25) };
     #[cfg(feature = "test-window-session-key-gates")]
     key_gates::poll(s);
     #[cfg(any(
@@ -1793,7 +1784,10 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 192) == 1
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
-            // Otherwise an update that nobody can sign in to is kept, without a way back.
+            // Otherwise an update that turns the input of this computer off is kept, and nobody
+            // can choose the old one (#1854). A keyboard that is not connected is no fault of it.
+            let healthy = healthy && matches!(ps2::missing(), 0 | ps2::NOTHING_CONNECTED);
+            // The same for an update that nobody can sign in to.
             #[cfg(feature = "native-sign-in")]
             let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);
@@ -1883,41 +1877,6 @@ pub(super) fn poll(s: &mut State) {
             // Full frame-table scan once per sample; a cached counter would
             // need a hook in every Frames allocate/release path.
             let free = s.free_count() as u64;
-            // SAFETY: measurement only, KERNEL held.
-            unsafe {
-                use super::probe::{CALLS, COST, PART, SUM, WAKES};
-                for n in 0..32 {
-                    let mut line = serial::Line::new();
-                    line.push(b"PART:").decimal(n as u64).push(b":").decimal(PART[n]).push(b"\n");
-                    serial::write(line.as_bytes());
-                }
-                let mut line = serial::Line::new();
-                line.push(b"PRB:T:").decimal(s.ticks).push(b":").decimal(SUM[64]).push(b":")
-                    .decimal(SUM[65]).push(b":").decimal(WAKES).push(b"\n");
-                serial::write(line.as_bytes());
-                for n in 0..514 {
-                    if COST[n].1 != 0 {
-                        let mut line = serial::Line::new();
-                        line.push(b"PRB:K:").decimal(n as u64).push(b":").decimal(COST[n].0)
-                            .push(b":").decimal(COST[n].1).push(b"\n");
-                        serial::write(line.as_bytes());
-                    }
-                }
-                for slot in 0..s.amount {
-                    let mut line = serial::Line::new();
-                    line.push(b"PRB:S:").decimal(slot as u64).push(b":").decimal(SUM[slot])
-                        .push(b":").decimal(SUM[32 + slot]).push(b"\n");
-                    serial::write(line.as_bytes());
-                    for n in 0..256 {
-                        if CALLS[slot][n] != 0 {
-                            let mut line = serial::Line::new();
-                            line.push(b"PRB:C:").decimal(slot as u64).push(b":").decimal(n as u64)
-                                .push(b":").decimal(CALLS[slot][n] as u64).push(b"\n");
-                            serial::write(line.as_bytes());
-                        }
-                    }
-                }
-            }
             for (slot, p) in s.processes[..s.amount].iter().enumerate() {
                 // C5: no resource line names the ASSIST broker.
                 if p.status == Status::Dead || slot == ASSIST_SLOT {

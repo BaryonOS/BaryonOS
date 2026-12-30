@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f9aa5cb76d0c40cd3e9145cbcd2bd90e756dcc3c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-scene-test-opts-30",
+  "task": "Reduce one-use host test compilation in the native window workflow.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The scene and protocol host tests keep line information, assertions, overflow checks and both feature variants. Native execution and separate coverage profiles are unchanged."
+}

@@ -46,9 +46,14 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
         desktop(2, 2),
         desktop(1, 5),
         sized_desktop(900, 540, 1, 5),
+        sized_desktop(800, 600, 1, 5),
+        sized_desktop(1280, 720, 1, 5),
+        sized_desktop(800, 540, 1, 5),
     ];
     // Constructing the settings fixture also installs its default language.
     let mut pointer = sized_desktop(900, 540, 1, 5);
+    let mut keyboard = sized_desktop(800, 540, 1, 5);
+    let mut click = sized_desktop(800, 540, 1, 5);
     let mut faults = Vec::new();
     let mut fallback = false;
     probe::in_every_language(|tag| {
@@ -64,6 +69,64 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
             if i >= 2 {
                 assert!(cards == 0 || cards == 5, "{tag} partial group");
                 fallback |= cards == 0;
+                if w == 1280 && tag == "nl" {
+                    let mut row = nodes[..n].iter().filter(|n| {
+                        (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).contains(&n.id)
+                    });
+                    assert_eq!(cards, 5);
+                    let first = row.next().unwrap();
+                    assert!(
+                        row.all(|card| card.bounds.y == first.bounds.y),
+                        "the five measured widths fit on one row"
+                    );
+                }
+                if w == 800 && h >= 540 {
+                    assert_eq!(cards, 5, "{tag} tall desktop {s}x");
+                }
+                if h == 540 && w == 800 && tag == "bg" {
+                    let card = |index| {
+                        nodes[..n]
+                            .iter()
+                            .find(|node| node.id == sem1::DESKTOP_WINDOW + index)
+                            .unwrap()
+                            .bounds
+                    };
+                    let last = card(4);
+                    assert!(card(0).y + card(0).height <= card(2).y);
+                    assert!(card(2).y + card(2).height <= last.y);
+                    let at = (last.x + last.width / 2, last.y + last.height / 2);
+                    click.shell.mouse(at, true, true, w, h, s);
+                    assert_eq!(
+                        click.shell.mouse(at, false, false, w, h, s).command,
+                        Command::Activate(4)
+                    );
+                    let press = |scene: &mut Scene, key| {
+                        let mut event = KeyboardEvent {
+                            key,
+                            action: KeyAction::Press,
+                            modifiers: Default::default(),
+                        };
+                        let command = scene.shell.key(event, w, h, s).command;
+                        event.action = KeyAction::Release;
+                        scene.shell.key(event, w, h, s);
+                        command
+                    };
+                    use PhysicalKey::{Down, Enter, Tab};
+                    for key in [Tab, Tab, Tab, Tab, Down, Down] {
+                        assert_eq!(press(&mut keyboard, key), Command::None);
+                    }
+                    let mut focused = [Node::default(); sem1::MAX_SHELL_NODES];
+                    let count = keyboard.sem1_nodes(&mut focused).unwrap();
+                    assert!(focused[..count]
+                        .iter()
+                        .any(|node| node.id == sem1::DESKTOP_WINDOW + 4
+                            && node.states.contains(States::FOCUSED)));
+                    assert_eq!(press(&mut keyboard, Enter), Command::Activate(4));
+                    for window in 0..5 {
+                        assert_eq!(keyboard.visible(window), click.visible(window));
+                    }
+                    assert!(keyboard.visible(0) && keyboard.visible(4));
+                }
                 if w == 900 && tag == "es" {
                     assert_eq!(cards, 5, "all five windows fit in two rows");
                     // Reach the last card on the short row using its announced bounds.

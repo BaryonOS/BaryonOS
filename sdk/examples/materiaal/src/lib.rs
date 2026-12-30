@@ -249,13 +249,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn surface_counts(&self) -> nieuw_os_surface_protocol::client::SurfaceCounts {
         self.surface.counts()
     }
-    /// Before a sleep that only `can_idle` allows: where the compositor sends its message when
-    /// input waits. `None` when it was not asked.
-    pub fn wake_me(&mut self, ask: bool) -> (nieuw_os_sdk_runtime::ReceiveEndpoint, u64) {
-        // A session that broke here shows it again at the next step.
-        let asked = ask && self.input.wake_me(None).unwrap_or(false);
-        (self.input.binding().receive, if asked { 100 } else { 1 })
-    }
     /// Only a completed, successful turn ending in PEEK Empty may park.
     /// Unsaved document contents alone are not pending work. The current
     /// render must be fully acknowledged; saving/uncertain/recovery states

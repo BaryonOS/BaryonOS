@@ -90,7 +90,7 @@ pub fn fits(height: u32, scale: u32) -> usize {
 }
 
 /// Lines of `text` that are at most `width` wide, broken at spaces.
-fn wrap<'t>(font: Font, text: &'t str, width: u32, mut each: impl FnMut(&'t str)) {
+pub(crate) fn wrap<'t>(font: Font, text: &'t str, width: u32, mut each: impl FnMut(&'t str)) {
     let mut rest = text;
     while !rest.is_empty() {
         let mut end = rest.len();

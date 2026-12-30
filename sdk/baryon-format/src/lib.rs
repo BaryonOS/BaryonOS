@@ -5,6 +5,7 @@
 extern crate alloc;
 use alloc::{boxed::Box, collections::BTreeMap, vec, vec::Vec};
 use chacha20poly1305::{aead::AeadInOut, ChaCha20Poly1305, KeyInit, Nonce, Tag};
+use core::ops::Range;
 use miniz_oxide::{
     deflate::core::{compress, CompressorOxide, TDEFLFlush, TDEFLStatus},
     inflate::{
@@ -590,12 +591,16 @@ impl Project {
         }
         Ok(h == old)
     }
-    fn decode(&self, k: &mut impl Keyring, r: &Row, mut data: Bytes) -> Result<Bytes> {
+    /// The authenticated payload of one record, still compressed if the row says so.
+    fn payload<'a>(&self, k: &mut impl Keyring, r: &Row, data: &'a mut [u8]) -> Result<&'a [u8]> {
         let key = k.key(&self.id, &self.env, domain(r.kind()))?;
         let mut aad = [0; 64];
         aad[..32].copy_from_slice(&self.header);
         aad[32..].copy_from_slice(&r.0[..32]);
-        let payload = decrypt_in_place(&key, &aad, &mut data, r.stored())?;
+        decrypt_in_place(&key, &aad, data, r.stored())
+    }
+    fn decode(&self, k: &mut impl Keyring, r: &Row, mut data: Bytes) -> Result<Bytes> {
+        let payload = self.payload(k, r, &mut data)?;
         let out = if r.0[2] == 1 {
             inflate(payload, r.plain())?
         } else {
@@ -615,12 +620,17 @@ impl Project {
         let r = self.find(kind, seq)?;
         self.read_row(s, k, r)
     }
-    fn read_row(&self, s: &mut impl Storage, k: &mut impl Keyring, r: &Row) -> Result<Bytes> {
+    /// The bytes of one record, exactly as the directory names them.
+    fn record(&self, s: &mut impl Storage, r: &Row) -> Result<Bytes> {
         let mut d = Zeroizing::new(vec![0; span(r.stored(), self.rs)]);
         s.read(r.at(), &mut d)?;
         if hash(&d) != r.digest() {
             return Err(Error::Integrity);
         }
+        Ok(d)
+    }
+    fn read_row(&self, s: &mut impl Storage, k: &mut impl Keyring, r: &Row) -> Result<Bytes> {
+        let d = self.record(s, r)?;
         self.decode(k, r, d)
     }
     pub fn search(&self, s: &mut impl Storage, k: &mut impl Keyring, term: &str) -> Result<bool> {
@@ -651,19 +661,45 @@ impl Project {
         })
     }
     pub fn replace_stream(
+        self,
+        s: &mut impl Storage,
+        k: &mut impl Keyring,
+        kind: u16,
+        next: impl FnMut(&mut [u8]) -> Result<Option<usize>>,
+    ) -> Result<Self> {
+        let all = 0..self.blocks(kind) as u32;
+        self.replace_blocks(s, k, kind, all, next)
+    }
+    /// Replace the blocks `range` of a part by the blocks that `next` gives: more, fewer
+    /// or none. An empty range inserts. The blocks before the range stay where they are.
+    /// Records of a kind have to follow each other in the file, so the blocks after the
+    /// range are checked and sealed again behind the new ones, without compressing them
+    /// again. If one of those is damaged the save fails and the confirmed version stays,
+    /// also when parity could repair the block: repair first, or replace the whole part.
+    pub fn replace_blocks(
         mut self,
         s: &mut impl Storage,
         k: &mut impl Keyring,
         kind: u16,
+        range: Range<u32>,
         mut next: impl FnMut(&mut [u8]) -> Result<Option<usize>>,
     ) -> Result<Self> {
         self.live(k)?;
-        check(s.extent()? == self.head.end && self.blocks(kind) > 0)?;
+        let blocks = self.blocks(kind) as u32;
+        check(s.extent()? == self.head.end && blocks > 0)?;
+        check(range.start <= range.end && range.end <= blocks)?;
         let old = self.head;
         let mut tx = Tx::new(old.end, old.revision.checked_add(1).ok_or(Error::Bounds)?);
-        self.rows.retain(|r| r.kind() != kind);
+        let mut after = Vec::new();
+        self.rows.retain(|r| {
+            let keep = r.kind() != kind || r.seq() < range.start;
+            if !keep && r.seq() >= range.end {
+                after.push(r.clone());
+            }
+            keep
+        });
         let mut buf = Zeroizing::new(vec![0; BLOCK]);
-        let mut seq = 0;
+        let mut seq = range.start;
         while let Some(n) = next(&mut buf)? {
             check(n <= BLOCK)?;
             tx.append(
@@ -676,6 +712,12 @@ impl Project {
                 },
                 seq,
             )?;
+            seq += 1;
+        }
+        for old in after {
+            let mut d = self.record(s, &old)?;
+            let payload = self.payload(k, &old, &mut d)?;
+            tx.put(&mut self, s, k, old, payload, seq)?;
             seq += 1;
         }
         check(seq > 0)?;
@@ -1116,7 +1158,7 @@ impl Tx {
     ) -> Result<()> {
         let Input { kind, data } = input;
         check_kind(p.rows.len(), kind)?;
-        if data.len() > BLOCK || p.rows.len() >= MAX_ROWS {
+        if data.len() > BLOCK {
             return Err(Error::TooLarge);
         }
         let mut r = Row([0; ROW]);
@@ -1132,15 +1174,31 @@ impl Tx {
             data
         };
         r.0[..2].copy_from_slice(&kind.to_le_bytes());
-        r.0[4..8].copy_from_slice(&seq.to_le_bytes());
         r.0[8..12].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        self.put(p, s, k, r, payload, seq)
+    }
+    /// Seal a payload at the end of the file. The row brings kind, length and compression.
+    fn put(
+        &mut self,
+        p: &mut Project,
+        s: &mut impl Storage,
+        k: &mut impl Keyring,
+        mut r: Row,
+        payload: &[u8],
+        seq: u32,
+    ) -> Result<()> {
+        if p.rows.len() >= MAX_ROWS {
+            return Err(Error::TooLarge);
+        }
+        r.0[4..8].copy_from_slice(&seq.to_le_bytes());
         r.0[12..16].copy_from_slice(&((payload.len() + 28) as u32).to_le_bytes());
         r.0[16..24].copy_from_slice(&self.revision.to_le_bytes());
         r.0[24..32].copy_from_slice(&self.pos.to_le_bytes());
         let mut aad = [0; 64];
         aad[..32].copy_from_slice(&p.header);
         aad[32..].copy_from_slice(&r.0[..32]);
-        let d = encrypt(&k.key(&p.id, &p.env, domain(kind))?, k, &aad, payload, p.rs)?;
+        let key = k.key(&p.id, &p.env, domain(r.kind()))?;
+        let d = encrypt(&key, k, &aad, payload, p.rs)?;
         r.0[32..].copy_from_slice(&hash(&d));
         s.write(self.pos, &d)?;
         self.digest.update(&d);
