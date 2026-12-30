@@ -1,4 +1,4 @@
-<!-- source: 17fbe824 status: ai-verified -->
+<!-- source: 2a1290a5 status: ai-verified -->
 <h2>Wat kan ik in de browser bekijken?</h2>
 <p>Je kunt de schermafbeelding hierboven vergroten zonder iets te installeren.</p>
 
@@ -15,7 +15,8 @@
 <h2>Hoe weet ik of het gelukt is?</h2>
 <p>QEMU sluit vanzelf af. Zoek in de uitvoer naar <code>M1:PASS</code>. Op de laatste regel horen <code>QEMU raw=33</code> en <code>expectation_pass=True</code> te staan. Het testscript zelf geeft afsluitcode <code>0</code>.</p>
 <p>Mislukt een opdracht? Noteer de bronversie en de opdracht. Verschijnt er een regel die begint met <code>QEMU raw=</code>? Aan het einde van die regel staat de map van deze proef. Bewaar <code>result.json</code> uit die map.</p>
-<p>Een geslaagde proef bevestigt alleen dat het systeem opstart. Of het bureaublad geschikt is voor dagelijks gebruik en of je hardware wordt ondersteund, blijft daarmee open.</p>
+<p>Een geslaagde proef bevestigt alleen dat het systeem in de virtuele machine opstartte. Je weet dan nog niet of het bureaublad geschikt is voor dagelijks gebruik, of je hardware wordt ondersteund en of je veilig met persoonsgegevens kunt werken.</p>
+<p>Een geslaagde proef is geen goedkeuring voor vrijgave. <a href="/docs/progress/">Bekijk de planning en het bewijs</a> om te zien aan welke eisen nog moet worden voldaan voordat een versie kan worden vrijgegeven.</p>
 <p><a href="/docs/testing/#example-2">Bekijk welke handelingen op het bureaublad apart zijn getest</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Ontwikkelomgeving inrichten <span aria-hidden="true">↗</span></a>

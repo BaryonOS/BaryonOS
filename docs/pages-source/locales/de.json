@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Ein Bildschirmfoto zeigt, welche Fenster geöffnet waren. Wie lässt sich prüfen, was beim Öffnen des Menüs geschah?",
-      "source": "87a97779",
+      "text": "Was wurde mit welcher Version gemessen und was ist noch offen?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {

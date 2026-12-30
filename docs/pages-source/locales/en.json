@@ -456,7 +456,7 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "A screenshot shows which windows were open. How can you check what happened when the menu opened?",
+      "text": "What did the tests measure, on which version, and what remains unproven?",
       "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },

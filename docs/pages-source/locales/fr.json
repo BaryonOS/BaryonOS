@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Une capture d’écran montre les fenêtres ouvertes. Comment vérifier ce qui s’est passé à l’ouverture du menu ?",
-      "source": "87a97779",
+      "text": "Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {

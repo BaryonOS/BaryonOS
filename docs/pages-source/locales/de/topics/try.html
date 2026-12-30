@@ -1,4 +1,4 @@
-<!-- source: 17fbe824 status: ai-verified -->
+<!-- source: 2a1290a5 status: ai-verified -->
 <h2>Was kann ich im Browser ansehen?</h2>
 <p>Sie können die Bildschirmaufnahme oben ohne Installation vergrößern.</p>
 
@@ -15,7 +15,8 @@
 <h2>Woran erkenne ich einen erfolgreichen Test?</h2>
 <p>QEMU beendet sich automatisch. Suchen Sie in der Ausgabe nach <code>M1:PASS</code>. In der letzten Zeile sollten <code>QEMU raw=33</code> und <code>expectation_pass=True</code> stehen. Das Testskript selbst gibt den Statuscode <code>0</code> zurück.</p>
 <p>Falls ein Befehl fehlschlägt, notieren Sie den Quellcodestand und den Befehl. Erscheint eine Zeile mit <code>QEMU raw=</code> am Anfang, steht das Testverzeichnis am Ende dieser Zeile. Bewahren Sie die Datei <code>result.json</code> aus diesem Verzeichnis auf.</p>
-<p>Ein bestandener Test bestätigt nur den Systemstart. Ob der Desktop alltagstauglich ist oder Ihre Hardware unterstützt wird, bleibt offen.</p>
+<p>Ein bestandener Test bestätigt nur, dass das System in der virtuellen Maschine gestartet ist. Ob der Desktop alltagstauglich ist, Ihre Hardware unterstützt wird und Sie personenbezogene Daten sicher verarbeiten können, bleibt offen.</p>
+<p>Ein erfolgreicher Start ist keine Freigabe der Version. <a href="/docs/progress/">Im Fahrplan mit den Nachweisen</a> sehen Sie, welche Voraussetzungen für eine Freigabe noch fehlen.</p>
 <p><a href="/docs/testing/#example-2">Welche Aktionen auf dem Desktop wurden gesondert getestet?</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Einrichtung der Entwicklungsumgebung <span aria-hidden="true">↗</span></a>

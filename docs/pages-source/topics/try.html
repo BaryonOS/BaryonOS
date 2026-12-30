@@ -14,7 +14,8 @@
 <h2>How do I know it worked?</h2>
 <p>QEMU exits automatically. Look for <code>M1:PASS</code> in the output. The final line should show <code>QEMU raw=33</code> and <code>expectation_pass=True</code>. The test script itself returns <code>0</code>.</p>
 <p>If a command fails, note the source revision and that command. If the script prints a line starting with <code>QEMU raw=</code>, the last field names the run directory. Keep <code>result.json</code> from that directory.</p>
-<p>A pass confirms startup only. It does not show that the desktop is ready for daily use or that your hardware is supported.</p>
+<p>A pass confirms only that the system started in the virtual machine. It does not show that the desktop is ready for daily use, that your hardware is supported or that it is safe to use personal data.</p>
+<p>A passing test does not mean the release has been approved. <a href="/docs/progress/">Check the roadmap and evidence</a> for the criteria that still have to be met before a release can be approved.</p>
 <p><a href="/docs/testing/#example-2">See which desktop actions were tested separately</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Development setup <span aria-hidden="true">↗</span></a>

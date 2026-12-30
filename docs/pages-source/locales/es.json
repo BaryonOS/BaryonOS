@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Una captura de pantalla muestra qué ventanas estaban abiertas. ¿Cómo puedes comprobar qué pasó al abrir el menú?",
-      "source": "87a97779",
+      "text": "¿Qué se midió, en qué versión y qué queda por demostrar?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {

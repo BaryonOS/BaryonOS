@@ -1,4 +1,4 @@
-<!-- source: 17fbe824 status: ai-verified -->
+<!-- source: 2a1290a5 status: ai-verified -->
 <h2>¿Qué puedo ver en el navegador?</h2>
 <p>Puedes ampliar la captura del escritorio de arriba sin instalar nada.</p>
 
@@ -15,7 +15,8 @@
 <h2>¿Cómo sé si la prueba ha funcionado?</h2>
 <p>QEMU se cierra automáticamente. Busca <code>M1:PASS</code> en la salida del terminal. La última línea debe mostrar <code>QEMU raw=33</code> y <code>expectation_pass=True</code>. El propio script de prueba devuelve el código <code>0</code>.</p>
 <p>Si falla un comando, anota la revisión del código fuente y el comando. Si aparece una línea que comienza por <code>QEMU raw=</code>, al final de esa línea encontrarás la ruta del directorio de la prueba. Conserva el archivo <code>result.json</code> de ese directorio.</p>
-<p>Una prueba satisfactoria solo confirma el arranque. No demuestra que el escritorio esté listo para el uso diario ni que el sistema sea compatible con tu equipo.</p>
+<p>Una prueba satisfactoria solo confirma que el sistema arrancó en la máquina virtual. No demuestra que el escritorio esté listo para el uso diario, que sea compatible con tu equipo ni que puedas usar datos personales de forma segura.</p>
+<p>Superar esta prueba no supone la aprobación de la versión. <a href="/docs/progress/">Consulta la hoja de ruta y las pruebas</a> para saber qué requisitos faltan para aprobar una versión.</p>
 <p><a href="/docs/testing/#example-2">Consulta qué acciones del escritorio se probaron por separado</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Preparación del entorno de desarrollo <span aria-hidden="true">↗</span></a>

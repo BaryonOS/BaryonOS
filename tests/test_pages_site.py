@@ -398,6 +398,14 @@ class PagesSiteTests(unittest.TestCase):
                 result = trial.split("tools/run.py --smoke", 1)[1]
                 for marker in ("M1:PASS", "QEMU raw=33", "expectation_pass=True", "QEMU raw=", "result.json"):
                     self.assertIn(f"<code>{marker}</code>", result)
+                limits = result.split('<code>result.json</code>', 1)[1].split('class="guide-links"', 1)[0]
+                root = "/" + prefix if prefix else ""
+                self.assertIn(f'href="{root}/docs/progress/"', limits)
+                self.assertIn(f'href="{root}/docs/testing/#example-2"', limits)
+                self.assertIn({
+                    "": "personal data", "de": "personenbezogene Daten", "nl": "persoonsgegevens",
+                    "fr": "données personnelles", "es": "datos personales",
+                }[prefix], limits)
                 recovery = self.pages[base / "recovery/index.html"]
                 testing = self.pages[base / "testing/index.html"]
                 self.assertIn('src="/assets/study-power.webp"', recovery)
