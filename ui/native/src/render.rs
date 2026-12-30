@@ -141,6 +141,7 @@ pub struct Layout {
     /// Material "Recent verwijderd" button in the bottom-right corner of the
     /// list area, so it reads after the rows and paging (FR-O03 Tab order).
     pub recently_deleted: Rect,
+    pub(crate) documents: Rect,
     width: u32,
     height: u32,
     content_left: u32,
@@ -323,6 +324,12 @@ impl Layout {
                 width: modal.width - 2 * d::PANEL_INSET,
                 height: d::DIALOG_BUTTON_HEIGHT,
             },
+            documents: Rect {
+                x: 0,
+                y: files::TOP,
+                width: 152,
+                height: files::TARGET,
+            },
             recently_deleted: Rect {
                 x: width - d::PAD - if width >= 560 { 168 } else { 104 },
                 y: height - if compact { 36 } else { 60 } - d::BUTTON_HEIGHT,
@@ -348,6 +355,7 @@ impl Layout {
             let top = files::TOP;
             layout.detail_x = Some(right + inset);
             layout.content_left = inset + files::LIST_PAD;
+            layout.documents.x = inset;
             layout.status.x = inset;
             layout.status.width = width - inset - d::PAD;
             layout.list_next = Rect {
@@ -650,6 +658,11 @@ impl Layout {
         } else {
             (64, 8)
         }
+    }
+    pub(crate) fn can_return_to_documents(&self, workspace: &crate::workspace::Workspace) -> bool {
+        self.detail_x.is_some()
+            && (workspace.query_len != 0
+                || workspace.filter() != nieuw_os_document_session::volume::ListFilter::All)
     }
     pub fn list_rows(&self) -> usize {
         let (height, gap) = self.row_metrics();
@@ -1873,24 +1886,28 @@ impl<'a> Frame<'a> {
                     },
                     true,
                 );
-                // Pagination sits on the title row, so it is read first.
+                if l.can_return_to_documents(self.view.workspace) {
+                    out.named_button(
+                        &(SemanticId::Documents, Focus::Documents, Key::documents),
+                        &l.documents,
+                        true,
+                    );
+                }
                 if self.view.list_scroll > 0 || self.view.objects.len() > l.list_rows() {
                     out.page_buttons(
-                        ui.fs_previous(),
-                        ui.fs_next(),
+                        Key::fs_previous,
+                        Key::fs_next,
                         self.view.list_scroll > 0,
                         self.view.list_scroll + l.list_rows() < self.view.objects.len(),
                     );
                 }
-                out.button(
-                    &(SemanticId::NewDocument, Focus::New),
-                    ui.new_document(),
+                out.named_button(
+                    &(SemanticId::NewDocument, Focus::New, Key::new_document),
                     &l.new,
                     self.view.editable,
                 );
-                out.button(
-                    &(SemanticId::Refresh, Focus::Refresh),
-                    ui.fs_refresh(),
+                out.named_button(
+                    &(SemanticId::Refresh, Focus::Refresh, Key::fs_refresh),
                     &l.refresh,
                     true,
                 );
@@ -1905,9 +1922,12 @@ impl<'a> Frame<'a> {
                     &l.search,
                     true,
                 );
-                out.button(
-                    &(SemanticId::CollectionFilter, Focus::Filter),
-                    ui.choose_project(),
+                out.named_button(
+                    &(
+                        SemanticId::CollectionFilter,
+                        Focus::Filter,
+                        Key::choose_project,
+                    ),
                     &l.filter,
                     true,
                 );
@@ -1976,9 +1996,12 @@ impl<'a> Frame<'a> {
                         out.button(&(id, action.focus), label, &action.bounds, true);
                     }
                 }
-                out.button(
-                    &(SemanticId::RecentlyDeleted, Focus::RecentlyDeleted),
-                    ui.fs_recent_hint(),
+                out.named_button(
+                    &(
+                        SemanticId::RecentlyDeleted,
+                        Focus::RecentlyDeleted,
+                        Key::fs_recent_hint,
+                    ),
                     &l.recently_deleted,
                     true,
                 );
@@ -1986,9 +2009,8 @@ impl<'a> Frame<'a> {
             Screen::Editor => {
                 // Reading order: Back, Tool, Save on the top row, then the
                 // Rename/Organize/History row with the menu button, then text.
-                out.button(
-                    &(SemanticId::Back, Focus::Back),
-                    ui.back_files(),
+                out.named_button(
+                    &(SemanticId::Back, Focus::Back, Key::back_files),
                     &l.back,
                     true,
                 );
@@ -2017,9 +2039,8 @@ impl<'a> Frame<'a> {
                 );
                 if self.view.viewport.logical_width() >= 700 {
                     let can_edit = self.view.can_save && !self.view.saving;
-                    out.button(
-                        &(SemanticId::Rename, Focus::Rename),
-                        ui.editor_rename_hint(),
+                    out.named_button(
+                        &(SemanticId::Rename, Focus::Rename, Key::editor_rename_hint),
                         &l.rename,
                         can_edit,
                     );
@@ -2033,16 +2054,22 @@ impl<'a> Frame<'a> {
                         &l.organize,
                         can_edit,
                     );
-                    out.button(
-                        &(SemanticId::History, Focus::History),
-                        ui.editor_history_hint(),
+                    out.named_button(
+                        &(
+                            SemanticId::History,
+                            Focus::History,
+                            Key::editor_history_hint,
+                        ),
                         &l.history,
                         self.view.can_inspect && !self.view.saving,
                     );
                 }
-                out.button(
-                    &(SemanticId::DocumentMenu, Focus::ContextMenu),
-                    ui.editor_open_actions(),
+                out.named_button(
+                    &(
+                        SemanticId::DocumentMenu,
+                        Focus::ContextMenu,
+                        Key::editor_open_actions,
+                    ),
                     &l.context_menu,
                     !self.view.saving,
                 );
@@ -2079,9 +2106,8 @@ impl<'a> Frame<'a> {
                     );
                 }
                 if self.view.screen == Screen::Deleted {
-                    out.button(
-                        &(SemanticId::PurgeAll, Focus::PurgeAll),
-                        ui.fs_purge_all(),
+                    out.named_button(
+                        &(SemanticId::PurgeAll, Focus::PurgeAll, Key::fs_purge_all),
                         &l.purge_all,
                         self.view.editable && !workspace.deleted().is_empty(),
                     );
@@ -2146,8 +2172,8 @@ impl<'a> Frame<'a> {
                     let page = workspace.comparison();
                     if page.top > 0 || page.more() {
                         out.page_buttons(
-                            ui.compare_previous(),
-                            ui.compare_next(),
+                            Key::compare_previous,
+                            Key::compare_next,
                             page.top > 0,
                             page.more(),
                         );
@@ -2298,15 +2324,21 @@ impl<'a> Frame<'a> {
                 }
                 if self.view.screen == Screen::Deleted {
                     let any = self.view.editable && !workspace.deleted().is_empty();
-                    out.button(
-                        &(SemanticId::RestoreDeleted, Focus::RestoreDeleted),
-                        ui.fs_restore(),
+                    out.named_button(
+                        &(
+                            SemanticId::RestoreDeleted,
+                            Focus::RestoreDeleted,
+                            Key::fs_restore,
+                        ),
                         &l.form_restore,
                         any,
                     );
-                    out.button(
-                        &(SemanticId::FormConfirm, Focus::FormConfirm),
-                        ui.fs_purge_short(),
+                    out.named_button(
+                        &(
+                            SemanticId::FormConfirm,
+                            Focus::FormConfirm,
+                            Key::fs_purge_short,
+                        ),
                         &l.form_confirm,
                         any,
                     );
@@ -2314,8 +2346,8 @@ impl<'a> Frame<'a> {
                     if workspace.deleted().len() > rows {
                         let top = workspace.deleted_scroll();
                         out.page_buttons(
-                            ui.fs_previous(),
-                            ui.fs_next(),
+                            Key::fs_previous,
+                            Key::fs_next,
                             top > 0,
                             top + rows < workspace.deleted().len(),
                         );
@@ -2346,9 +2378,12 @@ impl<'a> Frame<'a> {
                 }
                 // The footer reads Cancel (left) before Confirm/Restore (right).
                 if self.view.screen == Screen::History {
-                    out.button(
-                        &(SemanticId::RestoreHistory, Focus::RestoreHistory),
-                        ui.editor_restore(),
+                    out.named_button(
+                        &(
+                            SemanticId::RestoreHistory,
+                            Focus::RestoreHistory,
+                            Key::editor_restore,
+                        ),
                         &l.form_confirm,
                         self.view.can_restore(),
                     );
@@ -2394,21 +2429,26 @@ impl<'a> Frame<'a> {
                     &l.modal,
                     true,
                 );
-                out.button(
-                    &(SemanticId::SaveAndBack, Focus::SaveAndBack),
-                    ui.editor_save(),
+                out.named_button(
+                    &(
+                        SemanticId::SaveAndBack,
+                        Focus::SaveAndBack,
+                        Key::editor_save,
+                    ),
                     &l.modal_save,
                     self.view.can_save,
                 );
-                out.button(
-                    &(SemanticId::KeepEditing, Focus::KeepEditing),
-                    ui.editor_cancel(),
+                out.named_button(
+                    &(
+                        SemanticId::KeepEditing,
+                        Focus::KeepEditing,
+                        Key::editor_cancel,
+                    ),
                     &l.modal_cancel,
                     true,
                 );
-                out.button(
-                    &(SemanticId::Discard, Focus::Discard),
-                    ui.editor_discard(),
+                out.named_button(
+                    &(SemanticId::Discard, Focus::Discard, Key::editor_discard),
                     &l.modal_discard,
                     true,
                 );
@@ -2437,25 +2477,29 @@ impl<'a> Outline<'_, 'a> {
         );
     }
     #[inline(never)]
-    fn page_buttons(
-        &mut self,
-        previous: &'a str,
-        next: &'a str,
-        can_previous: bool,
-        can_next: bool,
-    ) {
+    fn page_buttons(&mut self, prev_key: Key, next_key: Key, can_previous: bool, can_next: bool) {
         self.button(
             &(SemanticId::PreviousPage, Focus::Previous),
-            previous,
+            UI.text(prev_key),
             &self.frame.layout.list_previous,
             can_previous,
         );
         self.button(
             &(SemanticId::NextPage, Focus::Next),
-            next,
+            UI.text(next_key),
             &self.frame.layout.list_next,
             can_next,
         );
+    }
+    // Resolve static button names here so each call site passes one descriptor.
+    #[inline(never)]
+    fn named_button(
+        &mut self,
+        &(id, focus, key): &(SemanticId, Focus, Key),
+        bounds: &Rect,
+        enabled: bool,
+    ) {
+        self.button(&(id, focus), UI.text(key), bounds, enabled);
     }
     #[inline(never)]
     fn button(
@@ -2622,6 +2666,7 @@ pub enum SemanticId {
     KeepEditing,
     Discard,
     LibrarySearch,
+    Documents,
     CollectionFilter,
     Rename,
     Organize,
@@ -3619,19 +3664,27 @@ impl Paint<'_> {
     fn file_details(&mut self, view: &View<'_>, layout: &Layout, divider: u32) {
         let ui: &'static Labels = &UI;
         let p = self.colors.palette;
-        let left = layout.content_left - files::LIST_PAD;
-        let nav = Rect {
-            x: left,
-            y: files::TOP,
-            width: 152,
-            height: files::TARGET,
-        };
-        let (fill, ink) = if self.high_contrast {
-            (p.accent_soft, p.background)
+        let nav = layout.documents;
+        let left = nav.x;
+        let ink = if layout.can_return_to_documents(view.workspace) {
+            self.shaped(
+                nav,
+                "",
+                view.focus == Focus::Documents,
+                true,
+                ButtonStyle::Secondary,
+                7,
+            );
+            self.control_text(nav, true)
         } else {
-            (self.colors.key_base, self.colors.key_ink)
+            let (fill, ink) = if self.high_contrast {
+                (p.accent_soft, p.background)
+            } else {
+                (self.colors.key_base, self.colors.key_ink)
+            };
+            self.rounded(nav, fill, 7);
+            ink
         };
-        self.rounded(nav, fill, 7);
         self.icon(
             Rect {
                 x: left + 10,

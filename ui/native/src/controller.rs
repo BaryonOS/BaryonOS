@@ -68,6 +68,7 @@ pub enum Focus {
     SaveAndBack,
     Discard,
     Search,
+    Documents,
     Filter,
     Rename,
     Organize,
@@ -425,6 +426,7 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::KeepEditing, Focus::KeepEditing),
     (SemanticId::Discard, Focus::Discard),
     (SemanticId::LibrarySearch, Focus::Search),
+    (SemanticId::Documents, Focus::Documents),
     (SemanticId::CollectionFilter, Focus::Filter),
     (SemanticId::Rename, Focus::Rename),
     (SemanticId::Organize, Focus::Organize),
@@ -921,8 +923,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             None
         };
-        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
-            && self.workspace.file_detail.is_none()
+        if (matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
+            && self.workspace.file_detail.is_none())
+            || (self.focus == Focus::Documents
+                && !Layout::new(self.viewport).can_return_to_documents(&self.workspace))
         {
             self.focus = Focus::Refresh;
             self.pressed = None;
@@ -2410,7 +2414,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Filter {
             return Err(Error::InvalidInput);
         }
-        self.workspace.filter = match slot {
+        let filter = match slot {
             0 => ListFilter::All,
             1 => ListFilter::Uncollected,
             crate::workspace::PROTECTED_SLOT if self.workspace.protected => ListFilter::Projects,
@@ -2421,6 +2425,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             _ => return Err(Error::InvalidInput),
         };
+        self.apply_filter(filter)
+    }
+    fn apply_filter(&mut self, filter: ListFilter) -> Result<(), Error> {
+        self.workspace.filter = filter;
         self.screen = Screen::Material;
         self.focus = Focus::Filter;
         self.refresh()
@@ -2999,6 +3007,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Search => {
                 self.focus = Focus::Search;
                 self.invalidate()
+            }
+            Focus::Documents => {
+                self.workspace.query.fill(0);
+                self.workspace.query_len = 0;
+                self.list_scroll = 0;
+                self.apply_filter(ListFilter::All)
             }
             Focus::Filter => {
                 self.load_collections()?;
@@ -3695,6 +3709,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let layout = Layout::new(self.viewport);
+                stops.add(
+                    Focus::Documents,
+                    layout.can_return_to_documents(&self.workspace),
+                );
                 stops.add(Focus::Previous, self.list_scroll > 0);
                 stops.add(
                     Focus::Next,
@@ -4154,6 +4172,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Screen::Material => {
                 let more = self.list_scroll + layout.list_rows() < self.object_count;
                 first(&[
+                    (
+                        &layout.documents,
+                        Focus::Documents,
+                        layout.can_return_to_documents(&self.workspace),
+                    ),
                     (&layout.search, Focus::Search, true),
                     (&layout.filter, Focus::Filter, true),
                     (&layout.recently_deleted, Focus::RecentlyDeleted, true),

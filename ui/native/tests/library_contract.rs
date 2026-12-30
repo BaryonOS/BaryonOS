@@ -1068,6 +1068,98 @@ fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
 }
 
 #[test]
+fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
+    use nieuw_os_document_session::volume::ListFilter;
+    use SemanticId::Documents;
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reis", b"Duinen");
+        host.borrow_mut().seed_named(1, b"Lijst", b"Brood");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        let button = |ui: &Controller<'_, Port>| {
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            nodes[..count]
+                .iter()
+                .find(|n| n.id == Documents && n.actions.activate)
+                .map(|n| {
+                    assert!(n.enabled);
+                    assert_eq!(n.label, UI.documents());
+                    (n.focused, n.bounds)
+                })
+        };
+        let mut seq = 0;
+        let writes = mutations(&host.borrow());
+        assert!(button(&ui).is_none());
+        for route in 0..3 {
+            if route == 1 {
+                for id in [SemanticId::CollectionFilter, SemanticId::FilterSlot(1)] {
+                    ui.activate_semantic(id, ui.view().generation).unwrap();
+                }
+                assert_eq!(ui.view().workspace.filter(), ListFilter::Uncollected);
+                assert!(button(&ui).is_some());
+            }
+            let stale = ui.view().generation;
+            ui.set_search_query("reis").unwrap();
+            assert_eq!(ui.view().objects.len(), 1);
+            let (_, b) = button(&ui).unwrap();
+            let requests = host.borrow().requests.len();
+            assert_eq!(
+                ui.activate_semantic(Documents, stale),
+                Err(Error::StaleInput)
+            );
+            assert_eq!(host.borrow().requests.len(), requests);
+            assert_eq!(ui.view().workspace.query(), "reis");
+            match route {
+                0 => ui
+                    .activate_semantic(Documents, ui.view().generation)
+                    .unwrap(),
+                1 => {
+                    for down in [1, 0] {
+                        send(
+                            &mut ui,
+                            &mut seq,
+                            mouse(b.x + b.width / 2, b.y + b.height / 2, down, 1),
+                        );
+                    }
+                }
+                _ => {
+                    for _ in 0..MAX_SEMANTIC_NODES {
+                        if button(&ui).unwrap().0 {
+                            break;
+                        }
+                        key(&mut ui, &mut seq, PhysicalKey::Tab);
+                    }
+                    assert!(button(&ui).unwrap().0);
+                    key(&mut ui, &mut seq, PhysicalKey::Enter);
+                }
+            }
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(ui.view().workspace.filter(), ListFilter::All);
+            assert!(ui.view().workspace.query().is_empty());
+            assert_eq!(ui.view().objects.len(), 2);
+            assert!(!ui.editable());
+            assert!(button(&ui).is_none());
+        }
+        ui.set_search_query("reis").unwrap();
+        ui.resize(Viewport::new(600, 500, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        assert!(button(&ui).is_none());
+        assert_eq!(mutations(&host.borrow()), writes);
+    });
+}
+
+#[test]
 fn projects_navigation_tracks_the_active_filter_and_returns_focus() {
     run(|| {
         let host = Host::new();
