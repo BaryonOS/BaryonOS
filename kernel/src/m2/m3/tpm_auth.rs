@@ -185,7 +185,10 @@ pub(super) fn begin(r: &mut Runtime, now: u64, deadline: u64) -> Step {
     service.core.begin();
     service.unanswered = false;
     if !matches!(r.step, Step::Ready) {
-        service.finish(Outcome::Unavailable);
+        service.finish(match r.step {
+            Step::Absent => Outcome::Absent,
+            _ => Outcome::Unavailable,
+        });
         return r.step;
     }
     match r.transport.acquire(now, deadline) {

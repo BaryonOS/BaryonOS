@@ -251,7 +251,6 @@ catalog! {
     minimized: "Minimized", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
-    window_unavailable: "Window unavailable", "Venster niet beschikbaar";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
@@ -528,7 +527,7 @@ catalog! {
     not_signed_in: "Not signed in yet", "Nog niet aangemeld";
     keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
     sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
-    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Aanmelden kan niet. De beveiligingschip reageert niet.";
+    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
@@ -709,7 +708,6 @@ catalog! {
     downloads_address: "Address (http:// only)", "Adres (alleen http://)";
     downloads_enter_address: "Enter an address and select Fetch.", "Voer een adres in en kies Ophalen.";
     downloads_fetch: "Fetch", "Ophalen";
-    downloads_cancel: "Cancel", "Annuleren";
     downloads_save: "Save to Files", "Opslaan in Bestanden";
     downloads_fetching: "Fetching...", "Bezig met ophalen...";
     downloads_fetched: "File fetched without opening it.", "Opgehaald. De inhoud wordt niet geopend.";
@@ -912,6 +910,11 @@ catalog! {
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
+    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
+    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
+    setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
+    drive_silent: "The drive does not respond.", "De schijf reageert niet.";
 }
 
 /// The words of the current language. Read them again for every frame.

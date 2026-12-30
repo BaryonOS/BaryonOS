@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Fenster nicht verfügbar",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Nicht verfügbar",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Die Anmeldung ist nicht verfügbar. Der Sicherheitschip reagiert nicht.",
-   "source": "9f7ae3dd",
+   "text": "Sicherheitschip reagiert nicht. Versuch es erneut oder starte neu.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Sicherheitschip gesperrt. Versuch es in 10 Minuten erneut. Nicht neu starten.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Dieser Computer wurde auf eine nicht genehmigte Weise gestartet.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Anmeldedaten beschädigt oder nicht von diesem Computer.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Ein Update wird erprobt. Starte neu und erstelle dann dein Profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Der Datenträger reagiert nicht.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -3296,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Abrufen",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Abbrechen",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

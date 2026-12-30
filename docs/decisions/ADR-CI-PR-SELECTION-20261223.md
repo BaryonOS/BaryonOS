@@ -54,3 +54,25 @@ Measured on 23 December 2026, over the 460 changes since 14 December that starte
 pull request skipped through this list. More than one such round a week, or one fault that the
 queue also misses, ends the selection: remove `unrelated` from the catalogue and the patterns from
 the workflows. Nothing else depends on them.
+
+## Amendment of 30 December 2026 — visitor site regression test
+
+Item 1 also permits one file, `tests/test_pages_site.py`, in `policy.unrelated.site`
+for `native-smp` and `signed-updates` on pull requests. This decision applies the
+[CI test selection mandate](../../.agents/roles/specialist_ci.md) to
+[the site change in #2194](https://github.com/BaryonOS/BaryonOS/pull/2194).
+That change touched 289 paths. Only this test was outside `docs/`. The
+[experimental SMP job](https://github.com/BaryonOS/BaryonOS/actions/runs/52695116263)
+needed a second attempt. Its failure has not been attributed to the site.
+
+The existing host-quality gate still checks the generated pages and runs the test.
+The workflow contract checks the Python and shell execution paths of automatic
+jobs for a dependency on this file. The compiler input check still applies.
+Any other path outside each workflow's existing exclusions starts that workflow.
+The queue ignores this additional exclusion. Replaying all 289 paths locally
+changed the expected pull request gate count from 65 to 59 and kept all 65
+merge group gates. This is a selection result only.
+
+Items 2–4 and the rollback thresholds above still apply. If either workflow
+starts consuming the test, remove its site exclusion from the trigger and both
+catalogues in the same change and update the contract tests.

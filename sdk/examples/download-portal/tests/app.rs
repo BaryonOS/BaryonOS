@@ -248,7 +248,7 @@ fn fetch_then_explicit_save() {
     type_text(&mut app, "example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
     assert_eq!(app.phase(), Phase::Fetching);
-    assert_eq!(app.semantics().action, UI.downloads_cancel);
+    assert_eq!(app.semantics().action, UI.editor_cancel);
     assert_eq!(app.semantics().status, UI.downloads_fetching);
     // The address is fixed while fetching.
     key(&mut app, PhysicalKey::B, false);

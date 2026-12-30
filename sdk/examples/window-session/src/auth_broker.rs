@@ -8,9 +8,9 @@ use crate::{
         AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
         RetryPolicy,
     },
-    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell},
+    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell, Unread},
 };
-use auth_core::wire::{self, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
+use auth_core::wire::{self, Cause, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
 use core::cell::RefCell;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -83,7 +83,7 @@ enum Answer {
     Created(AccountId),
     Failed(EnrolFailure),
     Accounts(Option<RetryPolicy>),
-    Unread,
+    Unread(Option<Cause>),
 }
 
 pub struct Broker<C>(RefCell<Desk<C>>);
@@ -126,7 +126,11 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Extension(answer)) => shell.extension_reply(answer),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
-                Some(Answer::Unread) => shell.accounts_reply(None),
+                Some(Answer::Unread(cause)) => shell.accounts_unknown(match cause {
+                    Some(Cause::Disk) => Unread::Drive,
+                    Some(Cause::Records) => Unread::Damaged,
+                    _ => Unread::Unknown,
+                }),
                 Some(Answer::Accounts(retry)) => {
                     let (accounts, count) = {
                         let desk = self.0.borrow();
@@ -255,8 +259,23 @@ impl<C: Channel> Desk<C> {
             wire::THROTTLED => {
                 AuthFailure::TemporarilyLocked(retry.unwrap_or(RetryPolicy::new(self.now)))
             }
-            wire::UNAVAILABLE => AuthFailure::Unavailable,
-            _ => AuthFailure::ServiceFailure,
+            _ => match Cause::read(extra) {
+                Some(cause) => stopped_by(cause),
+                None if status == wire::UNAVAILABLE => AuthFailure::Unavailable,
+                None => AuthFailure::ServiceFailure,
+            },
+        };
+        let not_made = match (Cause::read(extra), status) {
+            (Some(Cause::TrialStart), _) => EnrolFailure::TrialStart,
+            (Some(Cause::NoTpm), _) => EnrolFailure::NoChip,
+            (Some(Cause::TpmSilent), _) => EnrolFailure::ChipSilent,
+            (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
+            (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
+            (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
+            (_, wire::UNAVAILABLE) if matches!(pending.ask, Ask::Enrol) => {
+                EnrolFailure::Unavailable
+            }
+            _ => EnrolFailure::Rejected,
         };
         match (pending.ask, status) {
             (Ask::Verify(_) | Ask::Enrol | Ask::Extend | Ask::Confirm | Ask::List, wire::BUSY) => {
@@ -280,11 +299,7 @@ impl<C: Channel> Desk<C> {
             }
             (Ask::Enrol, _) => {
                 self.enrolling = None;
-                Some(Answer::Failed(if status == wire::UNAVAILABLE {
-                    EnrolFailure::Unavailable
-                } else {
-                    EnrolFailure::Rejected
-                }))
+                Some(Answer::Failed(not_made))
             }
             (Ask::Extend, wire::GRANTED) if !self.stopped => {
                 let [count @ 1..=10, ticks @ ..] = extra else {
@@ -311,7 +326,7 @@ impl<C: Channel> Desk<C> {
                 let account = extra.try_into().ok().map(u64::from_le_bytes);
                 Some(match account.and_then(AccountId::new) {
                     Some(id) if status == wire::GRANTED => Answer::Created(id),
-                    _ => Answer::Failed(EnrolFailure::Rejected),
+                    _ => Answer::Failed(not_made),
                 })
             }
             (Ask::List, wire::GRANTED) => match self.page(extra) {
@@ -320,9 +335,9 @@ impl<C: Channel> Desk<C> {
                     self.ask_list();
                     None
                 }
-                None => Some(Answer::Unread),
+                None => Some(Answer::Unread(None)),
             },
-            (Ask::List, _) => Some(Answer::Unread),
+            (Ask::List, _) => Some(Answer::Unread(Cause::read(extra))),
             // It is locked, or it has stopped.
             (Ask::Lock, wire::GRANTED | wire::UNAVAILABLE) => None,
             (Ask::Lock, _) => self.again(pending),
@@ -362,6 +377,19 @@ impl<C: Channel> Desk<C> {
             self.list = true;
         }
         self.pending.is_none() && self.peer != 0 && !self.stopped
+    }
+}
+
+fn stopped_by(cause: Cause) -> AuthFailure {
+    match cause {
+        // Only first use is refused for it.
+        Cause::TrialStart => AuthFailure::ServiceFailure,
+        Cause::NoTpm => AuthFailure::HardwareRemoved,
+        Cause::TpmSilent => AuthFailure::HardwareUnavailable,
+        Cause::NotApproved => AuthFailure::StartChanged,
+        Cause::TpmLockout => AuthFailure::ChipLocked,
+        Cause::Records => AuthFailure::RecordsDamaged,
+        Cause::Disk => AuthFailure::DriveUnavailable,
     }
 }
 
@@ -634,5 +662,57 @@ mod tests {
         assert!(desk.turn(2 + AGAIN_MS).is_none() && desk.channel.sent == 2);
         assert!(answered(desk, wire::DENIED).is_some());
         assert_eq!(desk.message, [0; SIZE], "refused");
+    }
+
+    /// What the desk makes of one reply, without a queue.
+    fn told(ask: Ask, status: i32, extra: &[u8]) -> Option<Answer> {
+        let broker = asked();
+        let desk = &mut *broker.0.borrow_mut();
+        let mut pending = desk.pending.take().unwrap();
+        pending.ask = ask;
+        desk.answer(pending, status, None, extra)
+    }
+
+    #[test]
+    fn a_sign_in_tells_why_it_cannot_be_done_now() {
+        use AuthFailure::*;
+        let seen: [_; 8] = core::array::from_fn(|byte| {
+            Cause::read(&[byte as u8 + 1]).map(|cause| (cause as usize, stopped_by(cause)))
+        });
+        let expected = [
+            ServiceFailure,
+            HardwareRemoved,
+            HardwareUnavailable,
+            StartChanged,
+            ChipLocked,
+            RecordsDamaged,
+            DriveUnavailable,
+        ];
+        for (at, failure) in expected.into_iter().enumerate() {
+            assert_eq!(seen[at], Some((at + 1, failure)));
+        }
+        assert!(seen[7].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+    }
+
+    #[test]
+    fn first_use_tells_why_nothing_was_made() {
+        use EnrolFailure::*;
+        for (cause, failure) in [
+            (1, TrialStart),
+            (2, NoChip),
+            (3, ChipSilent),
+            (4, StartChanged),
+            (5, ChipLocked),
+            (7, DriveUnavailable),
+        ] {
+            for ask in [Ask::Enrol, Ask::Confirm] {
+                let answer = told(ask, wire::UNAVAILABLE, &[cause]);
+                assert!(matches!(answer, Some(Answer::Failed(told)) if told == failure));
+            }
+        }
+        let answer = told(Ask::Enrol, wire::UNAVAILABLE, &[]);
+        assert!(matches!(answer, Some(Answer::Failed(Unavailable))));
+        let answer = told(Ask::Confirm, wire::UNAVAILABLE, &[]);
+        assert!(matches!(answer, Some(Answer::Failed(Rejected))));
     }
 }

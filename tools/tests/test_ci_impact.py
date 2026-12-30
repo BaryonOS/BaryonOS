@@ -1402,6 +1402,34 @@ class CatalogueValidationTests(TestCase):
         self.assertTrue(nonnative)
         self.assertTrue(all(planner.blocked(x, changed, catalogue["policy"]) for x in nonnative))
 
+    def test_site_regression_is_unrelated_only_before_the_queue(self):
+        with REAL_CATALOGUE.open("rb") as handle:
+            catalogue = tomllib.load(handle)
+        policy = catalogue["policy"]
+        # #2194 changed the generated site, its sources, assessment and visitor test.
+        site = ["docs/pages/index.html", "docs/pages-source/build_docs.py",
+                "docs/progress/assessments/site.json", "tests/test_pages_site.py"]
+        planner = ci_impact.Planner.__new__(ci_impact.Planner)
+        planner.event, planner.filter_uncertain = "pull_request", False
+        workflows = {Path(w["path"]).stem: w for w in catalogue["workflow"]}
+
+        def blocked(stem, paths):
+            return planner.blocked({"workflow": workflows[stem]}, paths, policy)
+
+        deferred = {"native-smp", "signed-updates"}
+        self.assertEqual({name for name in workflows if blocked(name, site) and not blocked(name, site + [
+            "tests/test_policy_ingress.py"])}, deferred)
+        self.assertFalse(blocked("ci", site))
+        for stem in deferred:
+            for path in ("boot/loader/src/signed.rs", "tests/test_pages_site_extra.py", "tools/build.py",
+                         "Cargo.lock", ".github/ci-impact.toml", workflows[stem]["path"]):
+                with self.subTest(stem=stem, path=path):
+                    self.assertFalse(blocked(stem, site + [path]))
+            self.assertNotIn(workflows[stem]["path"], ci_impact.pull_request_filter_blocked(catalogue, site, policy))
+        for planner.event in ("merge_group", "push"):
+            for stem in deferred:
+                self.assertFalse(blocked(stem, site))
+
     def test_desktop_part_holds_only_sources_and_starts_the_workflows_that_build_it(self):
         with REAL_CATALOGUE.open("rb") as handle:
             catalogue = tomllib.load(handle)
@@ -1420,7 +1448,7 @@ class CatalogueValidationTests(TestCase):
                     if not planner.blocked({"workflow": entry}, list(changed), policy)}
 
         skipping = {Path(entry["path"]).stem for entry in catalogue["workflow"]
-                    if "unrelated" in entry.get("trigger", {}).get("pull_request", {})}
+                    if "desktop" in entry.get("trigger", {}).get("pull_request", {}).get("unrelated", [])}
         # Run 51201058214: a font change broke the link of an app in native-hid-input.
         found = started("ui/graphics/scripts/generate_font.py", "ui/graphics/src/font.rs")
         self.assertLessEqual({"ci", "native-window-session", "native-hid-input", "native-display-input",
