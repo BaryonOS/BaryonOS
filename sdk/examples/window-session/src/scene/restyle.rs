@@ -4,14 +4,19 @@
 //! window shows the background of the new theme until then.
 use super::*;
 
-/// 100 Hz ticks. An app that draws nothing in this time shows what it has.
+/// 100 Hz ticks. An app that does not take the look, or stops halfway, shows what it has
+/// after this time.
 const LONGEST: u64 = 500;
+/// The same for an app that took the look and draws nothing. Its own setting for contrast can
+/// give it the same colours as before.
+const QUIET: u64 = 100;
 
 #[derive(Clone, Copy)]
 pub(super) struct Restyle {
     until: u64,
-    /// The last whole frame before the app took the new look; `None` while it draws one.
-    before: Option<u64>,
+    /// The frame of the app, whole or not, when it took the new look: still in the old
+    /// colours. `None` before that.
+    taken: Option<u64>,
 }
 
 impl Scene {
@@ -20,7 +25,7 @@ impl Scene {
         if index < self.active_count && !self.retired[index] && !self.is_starting(index) {
             self.restyles[index] = Some(Restyle {
                 until: now.saturating_add(LONGEST),
-                before: None,
+                taken: None,
             });
             self.mark_body(index, damage);
         }
@@ -37,23 +42,27 @@ impl Scene {
     pub fn is_restyling(&self, index: usize) -> bool {
         self.restyles.get(index).is_some_and(Option::is_some)
     }
-    /// Call it in every pass. `waits`: the app has not taken the new look yet. `frame`: the
-    /// last frame of the app when it is whole.
+    /// The app takes the new look now, at this `frame`.
+    pub fn take_look(&mut self, index: usize, frame: u64, now: u64) {
+        if let Some(Some(restyle)) = self.restyles.get_mut(index) {
+            *restyle = Restyle {
+                until: now.saturating_add(QUIET),
+                taken: Some(frame),
+            };
+        }
+    }
+    /// Call it in every pass. `frame`: the last frame of the app when it is whole.
     pub fn follow_restyle(
         &mut self,
         index: usize,
-        waits: bool,
         frame: Option<u64>,
         now: u64,
         damage: &mut Damage,
     ) {
-        let Some(Some(restyle)) = self.restyles.get_mut(index) else {
+        let Some(Some(restyle)) = self.restyles.get(index) else {
             return;
         };
-        if waits {
-            restyle.before = frame;
-        }
-        let drawn = !waits && frame.is_some() && frame != restyle.before;
+        let drawn = restyle.taken.is_some() && frame.is_some() && frame != restyle.taken;
         if drawn || now >= restyle.until || self.retired[index] {
             self.restyles[index] = None;
             self.mark_body(index, damage);

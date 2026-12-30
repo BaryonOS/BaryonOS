@@ -1315,9 +1315,8 @@ fn run() -> ! {
             }
             appearance = Some(shown);
         }
-        for (index, (queue, surface)) in queues.iter().zip(surfaces.iter()).enumerate() {
-            let frame = surface.completed_frame();
-            scene.follow_restyle(index, queue.look_waits(), frame, tick(), &mut damage);
+        for (index, surface) in surfaces.iter().enumerate() {
+            scene.follow_restyle(index, surface.completed_frame(), tick(), &mut damage);
         }
         scene.appear(tick(), &mut damage);
         repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
@@ -1694,6 +1693,7 @@ fn run() -> ! {
                     surface_reply,
                 )
             } else if message.tag() == wire::TAG {
+                let waited = queues[index].look_waits();
                 let reply = match queues[index].handle(message.sender(), message.payload()) {
                     Ok(r) => r,
                     Err(_) => {
@@ -1701,6 +1701,9 @@ fn run() -> ! {
                         continue;
                     }
                 };
+                if waited && !queues[index].look_waits() {
+                    scene.take_look(index, surfaces[index].frame(), now);
+                }
                 (
                     wire::TAG,
                     Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(32)),
