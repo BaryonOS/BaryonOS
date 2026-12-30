@@ -248,8 +248,9 @@ jobs:
                 --config-file "$config" --user-config-file "$config" --ignore-default-filter \
                 --test-threads=4 --retries 0 --no-fail-fast --status-level skip --no-tests=fail
             # The report had grown to its size limit below (#1837). Indentation goes, and so does each
-            # method: it repeats lines of its class. The empty list stays, as in the Python report.
-            sed -i -e 's/^ *//' -e '/^<method /,/^<\/method>$/d' build/coverage-raw/rust-cobertura.xml
+            # method: its lines are also in its class, only the count per function is lost. The empty
+            # list stays, as in the Python report.
+            sed -i -e 's/^ *//' -e '/^<method .*[^/]>$/,/^<\/method>$/d' build/coverage-raw/rust-cobertura.xml
             # Thread contention for coverage counters made these crash tests take most of this step (#494).
             CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 test --locked -p volume-core --test crash

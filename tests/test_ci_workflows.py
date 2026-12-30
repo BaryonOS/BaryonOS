@@ -736,8 +736,8 @@ tar() { echo extracted; exit 99; }
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
-        # The report leaves the step without indentation and without the methods, which repeat
-        # lines of their class. Every line of a class stays (#1837).
+        # The report leaves the step without indentation and without the methods, whose lines are
+        # also in their class. Every line of a class stays (#1837).
         report = "build/coverage-raw/rust-cobertura.xml"
         run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
                 if f"--output-path {report}" in step.get("run", ""))
@@ -755,6 +755,7 @@ tar() { echo extracted; exit 99; }
                             <lines>
                             </lines>
                         </method>
+                        <method name="three"/>
                     </methods>
                     <lines>
                         <line hits="1" number="2"/>
@@ -768,7 +769,7 @@ tar() { echo extracted; exit 99; }
             path.write_text(full)
             subprocess.run(["bash", "-euc", shorten], cwd=directory, check=True)
             self.assertEqual(path.read_text().split("\n"), [
-                '<class filename="a.rs">', "<methods>", "</methods>", "<lines>", '<line hits="1" number="2"/>',
+                '<class filename="a.rs">', "<methods>", '<method name="three"/>', "</methods>", "<lines>", '<line hits="1" number="2"/>',
                 '<line hits="0" number="3"/>', "</lines>", "</class>", ""])
 
     def test_net_tls_feature_suites_run_in_the_hosted_gate(self):
