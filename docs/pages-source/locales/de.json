@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Wie Baryon OS getestet wird und was ein Testergebnis zeigt und was nicht.",
-      "source": "a59bae9d",
+      "text": "Ein Bildschirmfoto zeigt, welche Fenster geöffnet waren. Wie lässt sich prüfen, was beim Öffnen des Menüs geschah?",
+      "source": "87a97779",
       "status": "ai-verified"
     },
     "group.project": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.",
-      "source": "943d1361",
+      "text": "Die Anzeige steht auf 0. Es wurde noch keine Rechnung eingegeben.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

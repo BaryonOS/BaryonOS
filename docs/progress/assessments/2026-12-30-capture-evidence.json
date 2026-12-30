@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "497943cf8f6a18768d54367c59180bb1edc43c2e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-try-smoke",
+  "task": "Follow the startup result to the original desktop capture, its failed motion test and the measurements on a later revision.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All five locales separate browser viewing, the startup check and the desktop results. The image matches the file introduced in #1911. All 69 site tests, eight focused Chromium checks and nine reflow checks passed. The two QEMU results remain tied to their respective source revisions. No new native or human evidence."
+}

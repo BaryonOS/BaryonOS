@@ -1,9 +1,10 @@
-<!-- source: 3dcec1a1 status: ai-verified -->
-<h2>¿Puedo ver Baryon OS sin instalar nada?</h2>
-<p>Puedes ampliar la captura del escritorio de arriba sin instalar nada. Todavía no hay una versión con soporte para el uso diario en un ordenador o teléfono. Los siguientes comandos comprueban si el núcleo arranca en una máquina virtual. No abren el escritorio.</p>
+<!-- source: 17fbe824 status: ai-verified -->
+<h2>¿Qué puedo ver en el navegador?</h2>
+<p>Puedes ampliar la captura del escritorio de arriba sin instalar nada.</p>
 
-<h2>Antes de empezar</h2>
-<p>Puedes consultar el código fuente libremente. Para compilarlo o ejecutarlo necesitas una <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licencia por escrito del responsable del proyecto</a>. Sigue la <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guía de desarrollo</a> para configurar QEMU, el firmware y las herramientas necesarias.</p>
+<h2>¿Qué necesito para probar el arranque?</h2>
+<p>Todavía no hay una versión con soporte para el uso diario en un ordenador o teléfono. Los siguientes comandos comprueban si el núcleo arranca en una máquina virtual. No abren el escritorio.</p>
+<p>Puedes consultar el código fuente libremente. Para compilarlo o ejecutarlo necesitas una <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licencia por escrito del responsable del proyecto</a>. Sigue la <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guía de desarrollo</a> para configurar QEMU, el firmware y las versiones de las herramientas que se indican en la guía.</p>
 <p>Usa solo discos virtuales que puedas descartar después de la prueba. Nunca conectes un disco físico. Ejecuta los comandos en orden desde la carpeta raíz del proyecto. Si falla algún paso, detente.</p>
 <ol class="guide-steps">
   <li>Comprobar las herramientas<br><code>python3 -B tools/preflight.py --strict</code></li>
@@ -13,7 +14,9 @@
 
 <h2>¿Cómo sé si la prueba ha funcionado?</h2>
 <p>QEMU se cierra automáticamente. Busca <code>M1:PASS</code> en la salida del terminal. La última línea debe mostrar <code>QEMU raw=33</code> y <code>expectation_pass=True</code>. El propio script de prueba devuelve el código <code>0</code>.</p>
-<p>Si la prueba falla, anota la revisión del código fuente y el comando que ha fallado. Conserva también el archivo <code>result.json</code> si aparece en el directorio indicado. Solo se verifica el arranque. <a href="/docs/testing/#example-2">Consulta qué acciones del escritorio se probaron por separado</a>.</p>
+<p>Si falla un comando, anota la revisión del código fuente y el comando. Si aparece una línea que comienza por <code>QEMU raw=</code>, al final de esa línea encontrarás la ruta del directorio de la prueba. Conserva el archivo <code>result.json</code> de ese directorio.</p>
+<p>Una prueba satisfactoria solo confirma el arranque. No demuestra que el escritorio esté listo para el uso diario ni que el sistema sea compatible con tu equipo.</p>
+<p><a href="/docs/testing/#example-2">Consulta qué acciones del escritorio se probaron por separado</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Preparación del entorno de desarrollo <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Qué demuestran las pruebas <span aria-hidden="true">↗</span></a>

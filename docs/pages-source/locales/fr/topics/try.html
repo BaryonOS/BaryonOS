@@ -1,9 +1,10 @@
-<!-- source: 3dcec1a1 status: ai-verified -->
-<h2>Puis-je découvrir Baryon OS sans rien installer ?</h2>
-<p>Vous pouvez agrandir la capture du bureau ci-dessus sans rien installer. Aucune version destinée à un usage quotidien sur ordinateur ou téléphone n’est encore prise en charge. Les commandes suivantes vérifient que le noyau démarre dans une machine virtuelle. Elles n’ouvrent pas le bureau.</p>
+<!-- source: 17fbe824 status: ai-verified -->
+<h2>Que puis-je voir dans le navigateur ?</h2>
+<p>Vous pouvez agrandir la capture du bureau ci-dessus sans rien installer.</p>
 
-<h2>Avant de commencer</h2>
-<p>Vous pouvez consulter librement le code source. Pour le compiler ou l’exécuter, il vous faut une <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence écrite du responsable du projet</a>. Suivez le <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guide de développement</a> pour configurer QEMU, le micrologiciel et les outils nécessaires.</p>
+<h2>De quoi ai-je besoin pour tester le démarrage ?</h2>
+<p>Aucune version destinée à un usage quotidien sur ordinateur ou téléphone n’est encore prise en charge. Les commandes suivantes vérifient que le noyau démarre dans une machine virtuelle. Elles n’ouvrent pas le bureau.</p>
+<p>Vous pouvez consulter librement le code source. Pour le compiler ou l’exécuter, il vous faut une <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence écrite du responsable du projet</a>. Suivez le <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guide de développement</a> pour configurer QEMU, le micrologiciel et les versions des outils indiquées dans le guide.</p>
 <p>Utilisez uniquement des disques virtuels que vous pouvez supprimer après le test. Ne connectez jamais de disque physique. Exécutez ces commandes dans l’ordre à la racine du projet. Arrêtez-vous dès qu’une étape échoue.</p>
 <ol class="guide-steps">
   <li>Vérifier les outils<br><code>python3 -B tools/preflight.py --strict</code></li>
@@ -13,7 +14,9 @@
 
 <h2>Comment savoir si le test a réussi ?</h2>
 <p>QEMU se ferme automatiquement. Cherchez <code>M1:PASS</code> dans la sortie du terminal. La dernière ligne doit afficher <code>QEMU raw=33</code> et <code>expectation_pass=True</code>. Le script de test lui-même renvoie le code <code>0</code>.</p>
-<p>En cas d’échec, notez la révision du code source et la commande qui a échoué. Conservez aussi le fichier <code>result.json</code> s’il figure dans le répertoire indiqué. Ce test porte uniquement sur le démarrage. <a href="/docs/testing/#example-2">Découvrez les actions testées séparément sur le bureau</a>.</p>
+<p>En cas d’échec, notez la révision du code source et la commande qui a échoué. Si une ligne commence par <code>QEMU raw=</code>, le chemin du répertoire du test figure à la fin de cette ligne. Conservez le fichier <code>result.json</code> de ce répertoire.</p>
+<p>Un test réussi confirme uniquement le démarrage. Il ne garantit ni que le bureau convient à un usage quotidien ni que votre matériel est pris en charge.</p>
+<p><a href="/docs/testing/#example-2">Découvrez les actions testées séparément sur le bureau</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Configuration pour le développement <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Ce que démontrent les tests <span aria-hidden="true">↗</span></a>

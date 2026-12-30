@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Comment Baryon OS est testé, et ce qu’un résultat montre ou ne montre pas.",
-      "source": "a59bae9d",
+      "text": "Une capture d’écran montre les fenêtres ouvertes. Comment vérifier ce qui s’est passé à l’ouverture du menu ?",
+      "source": "87a97779",
       "status": "ai-verified"
     },
     "group.project": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "La calculatrice reste à côté du document pendant que vous vérifiez un montant.",
-      "source": "943d1361",
+      "text": "L’écran affiche 0. Aucun calcul n’a encore été saisi.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

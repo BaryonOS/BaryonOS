@@ -443,8 +443,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Hoe Baryon OS wordt getest, en wat een testresultaat wel en niet laat zien.",
-      "source": "a59bae9d",
+      "text": "Op een schermafbeelding zie je welke vensters openstonden. Hoe controleer je wat er gebeurde toen het menu openging?",
+      "source": "87a97779",
       "status": "ai-verified"
     },
     "group.project": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "De rekenmachine blijft naast je document staan terwijl je een bedrag controleert.",
-      "source": "943d1361",
+      "text": "Op het scherm staat 0. Er is nog geen berekening ingevoerd.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

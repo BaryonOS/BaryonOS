@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Cómo se prueba Baryon OS, y qué demuestra y qué no demuestra un resultado.",
-      "source": "a59bae9d",
+      "text": "Una captura de pantalla muestra qué ventanas estaban abiertas. ¿Cómo puedes comprobar qué pasó al abrir el menú?",
+      "source": "87a97779",
       "status": "ai-verified"
     },
     "group.project": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "La calculadora permanece junto al documento mientras compruebas un importe.",
-      "source": "943d1361",
+      "text": "La pantalla muestra 0. Todavía no se ha introducido ningún cálculo.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

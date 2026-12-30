@@ -356,7 +356,7 @@ class PagesSiteTests(unittest.TestCase):
                     "python3 -B tools/run.py --smoke",
                 ])
                 result = trial.split("tools/run.py --smoke", 1)[1]
-                for marker in ("M1:PASS", "QEMU raw=33", "expectation_pass=True", "result.json"):
+                for marker in ("M1:PASS", "QEMU raw=33", "expectation_pass=True", "QEMU raw=", "result.json"):
                     self.assertIn(f"<code>{marker}</code>", result)
                 recovery = self.pages[base / "recovery/index.html"]
                 testing = self.pages[base / "testing/index.html"]
@@ -374,6 +374,13 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertNotRegex(proof, r"<button|\shidden\b")
                 self.assertIn('<code>native-window-session-net</code>', testing)
                 self.assertIn('/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f', testing)
+                # The still frame and the later motion results belong to different runs.
+                capture, later = testing.split('id="example-1"', 1)
+                self.assertIn('QEMU 11.2.0', capture)
+                self.assertIn('/pull/1911', capture)
+                self.assertNotIn('/pull/2221', capture)
+                self.assertIn('/commit/d9351e63237906462ad1f0e4aae37147db192851', later)
+                self.assertIn('/pull/2221', later)
                 for page in (testing, recovery):
                     self.assertLess(page.index('id="example-1"'), page.index('id="part-1"'))
 

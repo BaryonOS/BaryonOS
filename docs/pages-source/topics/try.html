@@ -1,8 +1,9 @@
-<h2>Can I see Baryon OS without installing it?</h2>
-<p>You can enlarge the desktop screenshot above without installing anything. There is no supported version for everyday use on a PC or phone yet. The commands below check whether the kernel starts in a virtual machine. They do not open the desktop.</p>
+<h2>What can I see in the browser?</h2>
+<p>You can enlarge the desktop screenshot above without installing anything.</p>
 
-<h2>Before you start</h2>
-<p>You can read the source code freely. To build or run it, you need a written <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence from the project owner</a>. Follow the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">development guide</a> to set up QEMU, the firmware and the required tools.</p>
+<h2>What do I need to run the startup test?</h2>
+<p>There is no supported version for everyday use on a PC or phone yet. The commands below check whether the kernel starts in a virtual machine. They do not open the desktop.</p>
+<p>You can read the source code freely. To build or run it, you need a written <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence from the project owner</a>. Follow the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">development guide</a> to set up QEMU, the firmware and the exact tool versions it specifies.</p>
 <p>Use only disposable virtual disks. Never attach a physical disk. Run these commands in order from the project root. Stop if a step fails.</p>
 <ol class="guide-steps">
   <li>Check the tools<br><code>python3 -B tools/preflight.py --strict</code></li>
@@ -12,7 +13,9 @@
 
 <h2>How do I know it worked?</h2>
 <p>QEMU exits automatically. Look for <code>M1:PASS</code> in the output. The final line should show <code>QEMU raw=33</code> and <code>expectation_pass=True</code>. The test script itself returns <code>0</code>.</p>
-<p>If the test fails, keep the source revision, the failed command and any <code>result.json</code> file in the indicated run directory. This check covers startup only. <a href="/docs/testing/#example-2">See which desktop actions were tested separately</a>.</p>
+<p>If a command fails, note the source revision and that command. If the script prints a line starting with <code>QEMU raw=</code>, the last field names the run directory. Keep <code>result.json</code> from that directory.</p>
+<p>A pass confirms startup only. It does not show that the desktop is ready for daily use or that your hardware is supported.</p>
+<p><a href="/docs/testing/#example-2">See which desktop actions were tested separately</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Development setup <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">What tests demonstrate <span aria-hidden="true">↗</span></a>

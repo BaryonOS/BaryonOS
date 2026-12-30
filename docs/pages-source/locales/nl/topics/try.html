@@ -1,9 +1,10 @@
-<!-- source: 3dcec1a1 status: ai-verified -->
-<h2>Kan ik Baryon OS bekijken zonder iets te installeren?</h2>
-<p>Je kunt de schermafbeelding hierboven vergroten zonder iets te installeren. Er is nog geen ondersteunde versie voor dagelijks gebruik op een pc of telefoon. Met de opdrachten hieronder controleer je of de kern van het systeem in een virtuele computer opstart. Je krijgt daarbij geen bureaublad te zien.</p>
+<!-- source: 17fbe824 status: ai-verified -->
+<h2>Wat kan ik in de browser bekijken?</h2>
+<p>Je kunt de schermafbeelding hierboven vergroten zonder iets te installeren.</p>
 
-<h2>Voordat je begint</h2>
-<p>Je kunt de broncode vrij lezen. Om Baryon OS te bouwen of uit te voeren heb je een schriftelijke <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licentie van de projecteigenaar</a> nodig. Volg de <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">ontwikkelgids</a> om QEMU, de firmware en het benodigde gereedschap in te stellen.</p>
+<h2>Wat heb ik nodig voor de opstarttest?</h2>
+<p>Er is nog geen ondersteunde versie voor dagelijks gebruik op een pc of telefoon. Met de opdrachten hieronder controleer je of de kern van het systeem in een virtuele computer opstart. Je krijgt daarbij geen bureaublad te zien.</p>
+<p>Je kunt de broncode vrij lezen. Om Baryon OS te bouwen of uit te voeren heb je een schriftelijke <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licentie van de projecteigenaar</a> nodig. Volg de <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">ontwikkelgids</a> om QEMU, de firmware en de voorgeschreven versies van het ontwikkelgereedschap in te stellen.</p>
 <p>Gebruik alleen virtuele schijven die je na de test kunt weggooien. Koppel nooit een fysieke schijf. Voer de opdrachten in deze volgorde uit vanuit de hoofdmap van het project. Stop zodra een stap mislukt.</p>
 <ol class="guide-steps">
   <li>Controleer het gereedschap<br><code>python3 -B tools/preflight.py --strict</code></li>
@@ -13,7 +14,9 @@
 
 <h2>Hoe weet ik of het gelukt is?</h2>
 <p>QEMU sluit vanzelf af. Zoek in de uitvoer naar <code>M1:PASS</code>. Op de laatste regel horen <code>QEMU raw=33</code> en <code>expectation_pass=True</code> te staan. Het testscript zelf geeft afsluitcode <code>0</code>.</p>
-<p>Mislukt de test? Noteer welke versie van de broncode je gebruikte en welke opdracht mislukte. Bewaar ook <code>result.json</code> als dat bestand in de aangegeven testmap staat. Deze controle gaat alleen over het opstarten. <a href="/docs/testing/#example-2">Bekijk welke handelingen op het bureaublad apart zijn getest</a>.</p>
+<p>Mislukt een opdracht? Noteer de bronversie en de opdracht. Verschijnt er een regel die begint met <code>QEMU raw=</code>? Aan het einde van die regel staat de map van deze proef. Bewaar <code>result.json</code> uit die map.</p>
+<p>Een geslaagde proef bevestigt alleen dat het systeem opstart. Of het bureaublad geschikt is voor dagelijks gebruik en of je hardware wordt ondersteund, blijft daarmee open.</p>
+<p><a href="/docs/testing/#example-2">Bekijk welke handelingen op het bureaublad apart zijn getest</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Ontwikkelomgeving inrichten <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Wat tests aantonen <span aria-hidden="true">↗</span></a>
