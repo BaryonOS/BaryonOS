@@ -2029,3 +2029,27 @@ fn choose_a_partner_other_than_the_last_window_in_either_direction() {
         assert_eq!(desk.scene.focused, 0);
     }
 }
+
+#[test]
+fn pairing_requires_room_for_both_focus_changes_before_any_resize() {
+    use PhysicalKey::{Down, Enter, Space};
+    for remaining in [0, 1] {
+        let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29]);
+        desk.scene.switches = u64::MAX - remaining;
+        let before = [0, 1].map(|i| desk.scene.frame(i));
+        desk.key(
+            Space,
+            KeyboardModifiers {
+                left_alt: true,
+                ..Default::default()
+            },
+        );
+        for key in [Down, Down, Enter] {
+            desk.key(key, KeyboardModifiers::default());
+        }
+        assert!(desk.scene.window_menu_is_open());
+        assert_eq!(desk.scene.switches, u64::MAX - remaining);
+        assert_eq!([0, 1].map(|i| desk.scene.frame(i)), before);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+    }
+}

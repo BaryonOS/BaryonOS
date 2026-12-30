@@ -977,8 +977,7 @@ impl Scene {
         let target = self.window_menu_target;
         if let Some((other, above)) = self.menu_pair(self.window_menu_selected) {
             if self.pair_fits(target, other, above) {
-                self.window_menu_open = false;
-                self.show_beside(target, other, above)?;
+                self.window_menu_open = !self.show_beside(target, other, above)?;
             }
             return Ok(());
         }
@@ -988,7 +987,7 @@ impl Scene {
             1 => self.arrange_positions(),
             2 => {
                 if let Ok((other, above)) = self.beside(target) {
-                    self.show_beside(target, other, above)?;
+                    self.window_menu_open = !self.show_beside(target, other, above)?;
                 }
             }
             6 => {

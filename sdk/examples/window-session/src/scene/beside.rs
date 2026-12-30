@@ -185,8 +185,18 @@ impl Scene {
         index: usize,
         other: usize,
         above: bool,
-    ) -> Result<(), Invalid> {
+    ) -> Result<bool, Invalid> {
+        // Both focus calls use this same order and counter. A resize must
+        // not begin if either call could fail after the split is cleared.
         let pair = [index, other];
+        let changes = 1 + u64::from(self.focused != other);
+        if self.switches.checked_add(changes).is_none()
+            || !pair
+                .iter()
+                .all(|i| self.order[..self.active_count].contains(i))
+        {
+            return Ok(false);
+        }
         let before = pair.map(|i| (self.coming_body(i), self.current_place(i)));
         let places = self.pair_places(index, above);
         let split = core::mem::take(&mut self.sizes.split);
@@ -201,11 +211,12 @@ impl Scene {
             for (i, (body, place)) in pair.into_iter().zip(before) {
                 self.want_body(i, body, place);
             }
-            return Ok(());
+            return Ok(false);
         }
         self.focus(other)?;
         // It can come from behind a third window without another frame or focus.
         self.sizes.raised = Some(other);
-        self.focus(index)
+        self.focus(index)?;
+        Ok(true)
     }
 }
