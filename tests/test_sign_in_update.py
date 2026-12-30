@@ -80,7 +80,12 @@ class SignInUpdate(TestCase):
                     self.assertEqual(computer.volume.count(rsu.RECORDS), 0 if name == "unreadable" else 2)
 
     def damaged_start(self, spoil=None, power=None):
-        """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing."""
+        """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing.
+
+        Not run here: the loader's choice of the recovery copy, the TPM's refusal of the password,
+        the real disk writes and the real end of the start. `--case both-damaged` checks them in a
+        virtual machine.
+        """
         computer = mock.Mock(state=(bytes(4096), b"variables"), volume=bytes(4096))
 
         def boot(person, lines, **_):
