@@ -78,6 +78,8 @@ enum Error {
     Protected,
     /// The clock stands still.
     Clock,
+    /// The kernel uses a disk that can be behind the same unit, which then stops the disk.
+    Disk,
 }
 impl From<Refusal> for Error {
     fn from(refusal: Refusal) -> Self {
@@ -248,8 +250,22 @@ fn root_bridge(route: &Route) -> Option<[u8; 2]> {
         .map(|bridge| [bridge.device, bridge.function])
 }
 
-/// The registers of the unit that can contain the controller at the end of this way.
-fn containment(discovery: &Discovery, route: &Route) -> Result<(u64, u64), Error> {
+/// Whether an NVMe disk can be behind this unit. A disk behind a bridge counts as behind it.
+fn disk_needs(discovery: &Discovery, unit: &boot_protocol::acpi::DmarUnit) -> Result<bool, Error> {
+    let mut needs = false;
+    pci_core::inventory(&mut Pci, |found| {
+        let place = found.address;
+        needs |= (found.class, found.subclass) == (1, 8)
+            && (place.bus != 0 || discovery.may_share(unit, [place.device, place.function]));
+    })
+    .map_err(|_| Error::Pci)?;
+    Ok(needs)
+}
+
+/// The registers of the unit that can contain the controller at the end of this way. `disk`:
+/// the kernel uses an NVMe disk. The unit refuses every other device behind it, and the disk
+/// has no pages of its own there yet, so without this refusal the computer does not start.
+fn containment(discovery: &Discovery, disk: bool, route: &Route) -> Result<(u64, u64), Error> {
     let address = route.function();
     let unit = match root_bridge(route) {
         // The kernel uses an AMD unit for bus 0 only.
@@ -257,11 +273,18 @@ fn containment(discovery: &Discovery, route: &Route) -> Result<(u64, u64), Error
         Some(bridge) => discovery.intel_unit_behind(bridge)?,
         None => {
             if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
+                // The only unit, so the disk is behind it too.
+                if disk {
+                    return Err(Error::Disk);
+                }
                 return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
             }
             discovery.intel_unit(address.device, address.function)?
         }
     };
+    if disk && disk_needs(discovery, unit)? {
+        return Err(Error::Disk);
+    }
     #[cfg(feature = "framebuffer")]
     if picture_needs(discovery, unit)? {
         return Err(Error::Picture);
@@ -604,6 +627,7 @@ pub(super) fn quiet() {
 fn start(
     discovery: &Discovery,
     last_bus: u8,
+    disk: bool,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -614,7 +638,7 @@ fn start(
     {
         return Err(Error::Memory);
     }
-    let prepared = prepare(discovery, last_bus, frames, paging, event_page);
+    let prepared = prepare(discovery, last_bus, disk, frames, paging, event_page);
     let off = controllers_off(None);
     prepared?;
     if let Err(error) = off {
@@ -632,6 +656,7 @@ fn start(
 fn prepare(
     discovery: &Discovery,
     last_bus: u8,
+    disk: bool,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -639,7 +664,8 @@ fn prepare(
     // Why the first controller that was found has no containment.
     let mut refusal = None;
     let found = nieuw_os_xhci::discover(Pci, |address| {
-        let result = route(address, last_bus).and_then(|route| containment(discovery, &route));
+        let result =
+            route(address, last_bus).and_then(|route| containment(discovery, disk, &route));
         refusal = refusal.or(result.err());
         result.is_ok()
     })
@@ -649,7 +675,7 @@ fn prepare(
     })?;
     let (address, bar) = (found.address(), found.bar0());
     let route = route(address, last_bus)?;
-    let (base, bytes) = containment(discovery, &route)?;
+    let (base, bytes) = containment(discovery, disk, &route)?;
     if bar.size() > paging::XHCI_BYTES
         || bar.base() < base + bytes && base < bar.base() + bar.size()
     {
@@ -782,14 +808,16 @@ fn prepare(
     Ok(())
 }
 
-/// USB for the desktop. Without it, the computer starts as before.
+/// USB for the desktop. Without it, the computer starts as before. `disk`: the kernel is
+/// about to use an NVMe disk.
 #[cfg(feature = "usb-input")]
 pub(super) fn start_session(
     discovery: &Discovery,
+    disk: bool,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
 ) {
-    match start(discovery, super::last_bus(), frames, paging, None) {
+    match start(discovery, super::last_bus(), disk, frames, paging, None) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
         Err(error) => {
             use boot_protocol::acpi::Availability;
@@ -812,6 +840,7 @@ pub(super) fn start_session(
                 Error::Firmware => b"USB:SUPPORT:U7\n",
                 Error::Bridge => b"USB:SUPPORT:U8\n",
                 Error::None => b"USB:SUPPORT:U9\n",
+                Error::Disk => b"USB:SUPPORT:U10\n",
                 _ => b"USB:SUPPORT:U0\n",
             });
         }
@@ -927,7 +956,7 @@ mod probe {
         // As firmware leaves them.
         let controllers = controllers_on(true);
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
-        let started = start(discovery, LAST_BUS, frames, paging, refused);
+        let started = start(discovery, LAST_BUS, false, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");

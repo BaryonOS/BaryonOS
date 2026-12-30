@@ -8,8 +8,14 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 
 ## Limits
 
-- The kernel uses only the first controller on PCI bus 0. It has at most 1 MiB of
-  registers.
+- The kernel uses only the first controller that an IOMMU can contain. It has at most
+  1 MiB of registers.
+- The controller is on PCI bus 0, or behind an Intel unit at the end of root ports and
+  switches of PCI Express, as the only device on its bus. An older bridge in between, or a
+  second function of the same device, is a refusal. So is every bridge on a computer with an
+  AMD IOMMU, or when the loader does not know the buses.
+- USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
+  disk has no memory of its own in the IOMMU yet, so the computer would not start.
 - USB works only behind an IOMMU that can contain the controller. Intel: one unit clearly
   stands before it, and no other device behind that unit has reserved memory. AMD: exactly
   one unit and no memory definitions. Otherwise USB stays off and the computer starts as
@@ -52,7 +58,7 @@ Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
 with the reason; `USB:STOPPED:` when the controller fails; `USB:OFF`.
 
-The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U9`
+The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U10`
 after a startup refusal or a controller failure. These codes describe the
 controller, independently of any working PS/2 input. A refusal of a single
 device on a working controller does not produce a support code.
@@ -67,8 +73,9 @@ device on a working controller does not produce a support code.
 | U5 | A required hardware function is unavailable. |
 | U6 | The protection is already in use. |
 | U7 | Firmware did not release the controller. |
-| U8 | The controller is behind a bridge. |
+| U8 | The controller is behind a bridge that the kernel does not follow. |
 | U9 | No supported controller was found. |
+| U10 | The NVMe disk of the system may depend on the same unit. |
 
 With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
 --xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`
@@ -104,6 +111,12 @@ application, a held key is released on unplug, and a second keyboard works. With
 
 `tools/run_signed_desktop.py --case usb` starts the signed product on a machine with an
 IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
+`tools/run_disk_layouts.py --case usb-switch` puts the controller behind a switch. The
+system starts from an installed disk there, and the keys save a note. The first case has
+no such disk, so the loader records no buses and a controller behind a bridge stays off.
+
+`tools/run_install.py --case usb-nvme` installs on an NVMe disk with an Intel IOMMU in the
+machine. USB must stay off with U10.
 
 `native-xhci.yml` runs the cases of `run_usb_hid.py` and `run_xhci.py`.
 `native-hid-input.yml` runs the host tests and four session runs: plain, `--av`,
