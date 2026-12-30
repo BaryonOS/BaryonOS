@@ -201,6 +201,35 @@ jobs:
             build/xhci-native/nvme/nvme-bus-4096-report.json
             build/xhci-native/nvme/nvme-port-512-report.json
             build/xhci-native/nvme/nvme-port-4096-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-write-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-read-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-own-page-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-no-page-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-usb-write-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-usb-write-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-later-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-later-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-usb-read-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-usb-read-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-stop-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-stop-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-write-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-read-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-own-page-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-no-page-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-usb-write-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-usb-write-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-later-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-later-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-usb-read-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-usb-read-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-stop-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-stop-report.json
+            build/xhci-native/nvme/nvme-intel-port-512-write-report.json
+            build/xhci-native/nvme/nvme-intel-port-4096-no-page-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-withheld-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-withheld-report.json
+            build/xhci-native/nvme/nvme-amd-port-512-report.json
             build/xhci-native/nvme/nvme-flush-error-report.json
             build/xhci-native/nvme/nvme-other-disk-report.json
             build/xhci-native/nvme/nvme-other-size-report.json

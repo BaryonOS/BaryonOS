@@ -32,9 +32,35 @@ only. The bus numbers come from configuration space, are bounded by what the loa
 of root bus 0, and are read again before bus mastering goes on. An AMD unit is used for
 bus 0 only.
 
-An IOMMU refuses every device without an entry, and an NVMe disk does not have one yet.
-When the kernel is about to use such a disk and it can be behind the same unit, USB stays
-off. Behind an AMD unit that is always so.
+## USB and an NVMe disk behind one unit
+
+The kernel starts a unit once, with every device refused. Each device then gets its own
+tables, its own domain number and its own record of faults; the order does not matter. A
+device stays refused until its driver has seen it stop, and gets its entry just before bus
+mastering goes on. The disk loses it at a stop, a restart, a close and as soon as the kernel
+sees a fault. USB loses it when its controller has stopped or the time for that is over.
+
+The disk reads its submission queues, writes its completion queues, and reads and writes its
+data page and its list page. Nothing else has an address for it. The page in which the driver keeps
+its own copy never gets one. When the unit records an access outside these pages, or cannot
+say which device did something, the disk is closed until the computer restarts. The kernel
+looks at each step, before it accepts a result, and at every tick while the disk has nothing
+to do. A result can still get through when the hardware shows the record later than the
+result; the next look then closes the disk. An AMD unit also records what a device without an entry does;
+an Intel unit does not, because the kernel turns those records off.
+
+The kernel uses one unit, and two devices share it only when both are on bus 0. PCI Express does not make a switch or
+a root port check the source address of a request, and the kernel cannot reach the registers
+that turn such a check on. So a device behind a bridge could use the name of the other one.
+The disk then goes first and USB stays off with U10, also when they have different units.
+
+| Machine | Disk | USB |
+|---|---|---|
+| No IOMMU | Works, not contained. The kernel accepts only the emulated controller there | Off |
+| IOMMU, both on bus 0 | Contained | Works |
+| Intel IOMMU, one of them behind a bridge or behind another unit | Contained | Off, U10 |
+| AMD IOMMU, disk behind a bridge | Refused, `NVME_ISOLATION` | Off, U10 |
+| IOMMU that the kernel cannot use | Refused, `NVME_ISOLATION` | Off |
 
 The native adapter holds the real lease and its opaque DMA grants. Its private
 domain constructor derives the requester from that lease, checks live pinned
@@ -102,9 +128,14 @@ allocator, disables the IOMMU or retries uncertain hardware state.
   off. From step 4 on the unit enforces it.
 - The unit trusts the address in a request. The kernel does not check that the ports before
   a device let it use only its own address. A device behind a bridge that lies can use the
-  address of another device with an entry. Today the controller is the only one with an entry.
+  address of another device with an entry. So a device behind a bridge is the only one with an
+  entry.
 - Requests from one device to the registers of another need not pass the unit.
-- A device that fills the fault records can make USB stop. That is the safe side.
+- A device that fills the fault records can make USB and the disk stop. That is the safe side.
+- On an Intel unit a device can still send interrupts of its choice, because those writes do
+  not pass the tables and there is no interrupt remapping (#1857).
+- The first device turns the unit on and every other device behind it then loses memory. USB
+  checks first that the picture does not need that unit (U3). The disk does not check it.
 
 ## AMD IOMMU
 

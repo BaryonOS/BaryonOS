@@ -198,7 +198,6 @@ compile_error!("nvme-disk is internal; select a profile that owns it");
         feature = "native-rtc",
         feature = "native-acpi-s5",
         feature = "native-acpi-s3",
-        feature = "native-xhci-probe",
         feature = "native-virtio-snd-probe",
         feature = "native-dispi-probe"
     )

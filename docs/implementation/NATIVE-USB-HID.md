@@ -78,7 +78,7 @@ device on a working controller does not produce a support code.
 | U7 | Firmware did not release the controller. |
 | U8 | The controller is behind a bridge that the kernel does not follow. |
 | U9 | No supported controller was found. |
-| U10 | The NVMe disk of the system may depend on the same unit. |
+| U10 | The NVMe disk of the system goes first, and USB cannot share its unit: one of them is behind a bridge or has another unit. |
 | U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
 
 U11 can also stop a correct address: some firmware lists a large part of the PCI address
@@ -124,8 +124,9 @@ as in `run_signed_desktop.py`, the loader records no buses and a controller behi
 stays off.
 
 Every installation test with an NVMe disk, on bus 0 or behind a root port, has an Intel
-IOMMU and a USB controller in the machine, also when it starts from the installed disk. USB
-must stay off with U10. The same refusal with an AMD IOMMU has no fixed test.
+IOMMU and a USB controller in the machine, also when it starts from the installed disk. On
+bus 0 both must work. With the disk behind a root port, USB must stay off with U10.
+`tools/run_nvme.py` tests both starting orders with an Intel and an AMD IOMMU.
 
 `native-xhci.yml` runs the cases of `run_usb_hid.py` and `run_xhci.py`.
 `native-hid-input.yml` runs the host tests and four session runs: plain, `--av`,

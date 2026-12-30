@@ -18,6 +18,10 @@ pub trait Host {
     /// `false`: that did not work.
     #[must_use]
     fn bus_mastering(&mut self, on: bool) -> bool;
+    /// `false`: the controller tried to reach memory that is not its own, or that is unknown.
+    /// The answer stays `false` from then on.
+    #[must_use]
+    fn contained(&mut self) -> bool;
     /// Takes DMA and the registers away from the controller for good. The pages stay
     /// reserved until the computer restarts. `false`: it may still reach memory.
     #[must_use]
@@ -77,9 +81,28 @@ impl<H: Host> Guarded<H> {
     }
 
     /// The disk, while it takes requests. It can still close itself after a fault: then call
-    /// [`Self::restart`].
+    /// [`Self::restart`]. A controller that tried to reach other memory is closed for good.
     pub fn device(&mut self) -> Option<&mut Device<H::Access>> {
+        if self.phase == Phase::Ready && !self.host.contained() {
+            // Nothing waits for this controller any more, so the time does not matter.
+            self.close(self.since);
+        }
         self.device.as_mut().filter(|_| self.phase == Phase::Ready)
+    }
+
+    /// The result of the request. A controller that tried to reach other memory gives none: the
+    /// sectors can be somewhere else than the result says.
+    pub fn completion(
+        &mut self,
+        now_ms: u64,
+        output: &mut [u8],
+    ) -> Result<Option<Completion>, Error> {
+        let device = self.device().ok_or(Error::Offline)?;
+        let result = device.poll_into(now_ms, output)?;
+        if result.is_some() && self.device().is_none() {
+            return Err(Error::Io);
+        }
+        Ok(result)
     }
 
     /// Stops the controller and starts it again. A request that was with the controller has
@@ -128,6 +151,7 @@ impl<H: Host> Guarded<H> {
             Phase::Ready => return Ok(true),
             Phase::Closed => return Err(Error::Offline),
             _ if now_ms.saturating_sub(self.since) >= self.limit_ms => return Err(Error::Timeout),
+            _ if !self.host.contained() => return Err(Error::Io),
             _ => {}
         }
         let Some(device) = &mut self.device else {
@@ -172,6 +196,9 @@ impl<H: Host> Guarded<H> {
                         let header = &header[..disk.sector_bytes as usize];
                         if *self.names.get_or_insert(names) != names {
                             return Err(Error::Invalid);
+                        }
+                        if !self.host.contained() {
+                            return Err(Error::Io);
                         }
                         if !self.host.expected(&disk, device.namespace(), header) {
                             self.rejected_sector_bytes = Some(disk.sector_bytes);
