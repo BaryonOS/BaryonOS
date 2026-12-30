@@ -18,7 +18,7 @@ mod support;
 mod bootstrap;
 
 use bootstrap::{
-    presentation::{end_turn_until_input, open, resize, Channels},
+    presentation::{end_turn, end_turn_until_input, open, resize, Channels},
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -505,9 +505,15 @@ pub extern "C" fn table_main() -> ! {
         }
         let ready = !lost && presented == editor.generation();
         support::put(400, u64::from(ready));
-        let idle = ready && input_empty && !editor.needs_turns();
-        // Another storage service shows within a second, and before any key or message counts.
-        end_turn_until_input(idle, config.control, &mut input, None).unwrap_or_else(|_| fail(97));
+        // A running save needs the next turn at once.
+        let idle = ready && input_empty && !editor.is_saving();
+        if editor.reads_again() {
+            end_turn(idle, config.control)
+        } else {
+            // Another storage service shows within a second, and before any key or message counts.
+            end_turn_until_input(idle, config.control, &mut input, None)
+        }
+        .unwrap_or_else(|_| fail(97));
     }
 }
 

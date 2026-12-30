@@ -263,10 +263,11 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn is_saving(&self) -> bool {
         self.session.as_ref().is_some_and(|s| s.is_saving())
     }
-    /// A save runs, or an uncertain one is read again after a number of turns: the
-    /// app must not sleep, because each `step` counts.
-    pub fn needs_turns(&self) -> bool {
-        self.is_saving() || self.retry_read != 0
+    /// An uncertain save is read again after a number of turns. Until then a turn must
+    /// last one tick: a longer sleep keeps the person from saving, a shorter one asks a
+    /// disk that fails without a pause.
+    pub fn reads_again(&self) -> bool {
+        self.retry_read != 0
     }
     pub fn name(&self) -> Option<&str> {
         let draft = self.session.as_ref()?.draft()?;

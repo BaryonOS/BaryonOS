@@ -883,15 +883,15 @@ fn renewed_table_retries_a_failed_read_without_another_commit() {
         sheets.step();
         assert_eq!(host.borrow().sent(wire::READ), reads);
         host.borrow_mut().lose = Lose::Nothing;
-        // The app stays awake until the read, and may sleep after it.
+        // The app counts ticks until the read, and may sleep after it.
         for _ in 0..256 {
             assert_eq!(
-                sheets.needs_turns(),
+                sheets.reads_again(),
                 host.borrow().sent(wire::READ) == reads
             );
             sheets.step();
         }
-        assert!(!sheets.needs_turns());
+        assert!(!sheets.reads_again());
         assert_eq!(sheets.notice(), Some(outcome));
         assert_eq!(sheets.can_save(), outcome == Notice::Unsaved);
         assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
@@ -912,9 +912,9 @@ fn renewed_table_stops_retrying_when_the_grant_ends() {
     host.borrow_mut().lose = Lose::ReadIo;
     sheets.open_again(FILE, 2);
     assert_eq!(sheets.notice(), Some(Notice::Uncertain));
-    assert!(sheets.needs_turns());
+    assert!(sheets.reads_again());
     sheets.right_ended();
-    assert!(!sheets.needs_turns());
+    assert!(!sheets.reads_again());
     let sent = host.borrow().sent.len();
     for _ in 0..256 {
         sheets.step();
