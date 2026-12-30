@@ -294,8 +294,9 @@ class MergeGroupTests(TestCase):
                 variables = payload["variables"]
                 self.assertEqual((variables["owner"], variables["name"]), ("o", "r"))
                 if payload["query"] == merge_hold.REPLACEMENT_QUERY:
-                    self.assertEqual(variables["ref"], "refs/heads/" + QUEUE_BRANCH)
-                    self.assertEqual(variables["number"], 8)
+                    ref = (env or GROUP_ENV)["MERGE_GROUP_HEAD_REF"]
+                    self.assertEqual(variables["ref"], ref)
+                    self.assertEqual(variables["number"], int(ref.split("/pr-")[1].split("-")[0]))
                     return replacement() if replacement else {"data": {"repository": {
                         "ref": {"id": "live"}, "pullRequest": None}}}
                 if answer is not None:
@@ -951,26 +952,28 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(self.reviews, [])
                 self.assertFalse(any(c.endswith("/labels") for c in calls))
 
-    def test_an_open_conversation_ends_the_group_during_the_core_wait(self):
+    def test_an_open_conversation_ends_the_core_wait_after_two_reads(self):
         def read(threads, oid=GROUP, **change):
             return {"data": {"repository": {"ref": {"id": "live"}, "pullRequest": {
                 "number": 8, "state": "OPEN", "baseRefName": "main", "reviewThreads": {"nodes": threads},
                 "mergeQueueEntry": {"headCommit": {"oid": oid}}, **change}}}}
 
-        done, still_open = {"isResolved": True}, {"isResolved": False}
-        running = [runs("in_progress"), runs("in_progress"), DONE]
-        code, out, calls = self.run_group(self.QUEUE, checks=running,
-                                          replacement=per_read(read([done]), read([done, still_open])))
+        done, waiting = read([{"isResolved": True}]), read([{"isResolved": True}, {"isResolved": False}])
+        failed = {"data": None}
+        running = [runs("in_progress")] * 4 + [DONE]
+        code, out, calls = self.run_group(self.QUEUE, checks=running, replacement=per_read(done, waiting, waiting))
         self.assertEqual(code, 1, out)
-        self.assertIn("1 review conversation(s) not resolved", out)
-        self.assertEqual(calls.count("sleep"), 1)
-        # Nothing else ends the wait: resolved, another commit or pull request, or a read without an answer.
-        for answer in (read([done]), read([still_open], oid=E), read([still_open], number=7),
-                       read([{"isResolved": None}]), read(None), {"errors": [{}], **read([still_open])}):
-            with self.subTest(answer=answer):
-                code, out, calls = self.run_group(self.QUEUE, checks=running, replacement=per_read(answer))
+        self.assertIn("::error::#8: 1 review conversation(s) not resolved", out)
+        self.assertNotIn("could not decide", out)
+        self.assertEqual(calls.count("sleep"), 2)
+        # One read, another commit or pull request, or a read without an answer does not end the wait.
+        for answers in ((waiting, done, waiting, done), (waiting, failed, waiting, done),
+                        (read([{"isResolved": False}], oid=E),) * 4, (read([{"isResolved": False}], number=7),) * 4,
+                        (read([{"isResolved": None}]),) * 4, (read(None),) * 4):
+            with self.subTest(answers=answers):
+                code, out, calls = self.run_group(self.QUEUE, checks=running, replacement=per_read(*answers))
                 self.assertEqual(code, 0, out)
-                self.assertEqual(calls.count("sleep"), 2)
+                self.assertEqual(calls.count("sleep"), 4)
 
     def test_retirement_requires_the_same_evidence_across_core_restarts(self):
         def retired(oid):
@@ -1215,6 +1218,16 @@ class MergeGroupTests(TestCase):
                 self.assertLabelsReadAfterWait(calls)
                 if expected:
                     self.assertIn(f"#{hold or withdraw}: ::error::", out)
+
+    def test_an_open_conversation_ends_the_wait_for_open_gates(self):
+        open_gate = {GROUP: [group_run(1, CI), group_run(2, LEAVES, status="in_progress", conclusion=None)]}
+        pull = {"number": 8, "state": "OPEN", "baseRefName": "main", "reviewThreads": {"nodes": [{"isResolved": False}]},
+                "mergeQueueEntry": {"headCommit": {"oid": GROUP}}}
+        code, out, calls = self.run_group(self.ONE, group_runs=open_gate, replacement=lambda: {
+            "data": {"repository": {"ref": {"id": "live"}, "pullRequest": pull}}})
+        self.assertEqual(code, 1, out)
+        self.assertIn("::error::#8: 1 review conversation(s) not resolved", out)
+        self.assertEqual(calls.count("sleep"), 1)
 
     def test_the_wait_polls_faster_only_while_few_gate_runs_are_open(self):
         extra = [f".github/workflows/extra{index}.yml" for index in range(merge_hold.TAIL_RUNS)]

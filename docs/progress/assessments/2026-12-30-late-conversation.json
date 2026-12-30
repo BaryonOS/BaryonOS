@@ -5,5 +5,5 @@
   "branch": "claude/late-conversation",
   "task": "End a merge group as soon as a review conversation opens on its own pull request.",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The conversation rule itself is the same; merge-hold applies it during the core checks instead of only after them. This changes queue time, not product evidence."
+  "summary": "49/100 unchanged. The conversation rule itself is the same; merge-hold applies it after two polls that see the open conversation, instead of only at the end. This changes queue time, not product evidence."
 }
