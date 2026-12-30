@@ -129,7 +129,10 @@ PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
 TYPED = "05f98c7f98e32bce"  # orchard notes, as `line` reads it in the editor
 ZONE = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d+)\r?$", re.M)
-HOURS = (1198, 690, 1212, 712)  # of the clock at the bottom, before the colon
+HOURS = (1190, 690, 1206, 712)  # both hour digits, excluding colon and minutes
+# shortcut: fixed 1280x720 Inter 100% RTC fixture; update these producer-bound masks if it changes.
+UTC_HOUR = "6122ee12b769e78e"  # 09, from the native fixed-RTC capture
+ATHENS_HOUR = "47c3cc74740cc841"  # 12, including the summer offset
 CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
 FIELD = (524, 176, 547, 200)  # the search text, without the caret
 LIST = (110, 226, 440, 350)  # the first two names in the list
@@ -625,8 +628,11 @@ def language(start, image: bytes) -> None:
 
 def time_zone(start, image: bytes) -> None:
     """The clock at the bottom follows the chosen zone, and still does after the next start."""
-    def hours(files) -> str:
-        return fingerprint(files.frame(), HOURS)
+    def hours(files) -> str | None:
+        frame = files.frame()
+        current = fingerprint(frame, HOURS)
+        # A covered or partial clock must not become the persisted-hour reference.
+        return current if current in (UTC_HOUR, ATHENS_HOUR) else None
 
     def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""
@@ -640,7 +646,7 @@ def time_zone(start, image: bytes) -> None:
         def observe():
             nonlocal previous
             current = hours(files)
-            if zone(files) != number or not matches(current):
+            if zone(files) != number or current is None or not matches(current):
                 previous = None
                 return None
             if previous == current:
@@ -655,7 +661,8 @@ def time_zone(start, image: bytes) -> None:
     with start("time zone", image, *clock) as files:
         files.ready(1)
         files.settle()  # the clock is painted last
-        universal = hours(files)
+        universal = UTC_HOUR
+        files.until("universal hour", lambda: hours(files) == universal)
         files.keys(*run_settings.ZONE_KEYS)
         files.until("Azores", lambda: zone(files) == 2)
         for number, city in enumerate(("Lisbon", "Berlin", "Athens"), 3):
@@ -668,7 +675,8 @@ def time_zone(start, image: bytes) -> None:
             files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
         files.settle()
-        athens = confirmed_hour(files, "the hour of Athens", 5, lambda hour: hour != universal)
+        athens = ATHENS_HOUR
+        confirmed_hour(files, "the hour of Athens", 5, lambda hour: hour == athens)
         changed = files.stop()
     with start("next start in the zone", changed, *clock) as files:
         files.ready(1)
