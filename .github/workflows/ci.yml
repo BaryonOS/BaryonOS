@@ -243,9 +243,15 @@ jobs:
             # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
             # Separate processes keep LLVM counters private. Do not inherit test filters or retries.
             config=$(mktemp --suffix=.toml)
+            # Start the two packages with long crash tests early, leaving short tests to fill idle slots.
+            cat >"$config" <<'PRIORITY'
+            [[profile.default.overrides]]
+            filter = 'package(=update-core) | package(=volume-core)'
+            priority = 1
+          PRIORITY
             CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 llvm-cov nextest --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml \
-                --config-file "$config" --user-config-file "$config" --ignore-default-filter \
+                --config-file "$config" --user-config-file none --ignore-default-filter \
                 --test-threads=4 --retries 0 --no-fail-fast --status-level skip --no-tests=fail
             # The report had grown to its size limit below (#1837). Indentation goes, and so does each
             # method: its lines are also in its class, only the count per function is lost. The empty

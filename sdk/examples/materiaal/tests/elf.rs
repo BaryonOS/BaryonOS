@@ -49,7 +49,7 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
     let data = image.segments[3];
     assert!(data.memory_size >= 3 * 65536 && data.memory_size <= 256 * 1024);
     assert!(data.memory_size - data.file_size >= 3 * 65536);
-    // The initial heap belongs to the window tile cache, outside the ELF.
+    // The loader supplies the private heap independently of the ELF segments.
     use nieuw_os_sdk_runtime::memory::{HEAP_BASE, INITIAL_HEAP_BYTES};
     let cache_bytes = 8 * nieuw_os_materiaal_app::DAMAGE_TILES as u64;
     assert!(cache_bytes <= INITIAL_HEAP_BYTES);
@@ -61,13 +61,23 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
     // Inspect actual symbols to bind the BSS storage, rather than inferring it
     // merely from enough blank space in a writable segment.
     let symbols = std::process::Command::new("nm")
-        .arg("-S")
+        .arg("-SC")
         .arg(&path)
         .output()
         .expect("nm available");
     assert!(symbols.status.success());
     let symbols = std::str::from_utf8(&symbols.stdout).unwrap();
     assert!(!symbols.contains("MATERIAAL_DAMAGE"));
+    let app = symbols
+        .lines()
+        .find(|line| line.ends_with(" materiaal_app::APP"))
+        .expect("Files state has a dedicated zero-filled slot");
+    let mut fields = app.split_whitespace();
+    let start = u64::from_str_radix(fields.next().unwrap(), 16).unwrap();
+    let bytes = u64::from_str_radix(fields.next().unwrap(), 16).unwrap();
+    assert_eq!(fields.next(), Some("b"));
+    assert!(start >= HEAP_BASE + cache_bytes);
+    assert!(bytes > 0 && start.checked_add(bytes).unwrap() <= HEAP_BASE + INITIAL_HEAP_BYTES);
     let line = symbols
         .lines()
         .find(|line| line.ends_with(" materiaal_document_buffers"))

@@ -2508,8 +2508,8 @@
       "status": "ai-verified"
     },
     "access.boundary": {
-      "text": "Dans la version de test, Fichiers peut ouvrir tous les documents et transmettre un seul tableau à Tableur. Tableur n’a alors accès qu’à ce tableau.",
-      "source": "e79f5492",
+      "text": "Un autre essai a utilisé des applications de test à la place de Fichiers et de Tableur. Une application a pu lire le document qui lui était confié. Quand elle a tenté de lire deux autres documents, le système a refusé les deux demandes.",
+      "source": "79dd8502",
       "status": "ai-verified"
     },
     "access.goalLabel": {
