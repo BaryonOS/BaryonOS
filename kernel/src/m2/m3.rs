@@ -1289,6 +1289,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         #[cfg(not(feature = "native-cap-digest-bench"))]
         {
             timer_init();
+            #[cfg(not(feature = "native-smp"))]
+            require_tick();
             resume(state.select());
         }
     }
@@ -3492,6 +3494,47 @@ fn timer_init() {
     out8(0x43, 0x36);
     out8(0x40, 11932u16 as u8);
     out8(0x40, (11932u16 >> 8) as u8);
+}
+/// Everything that waits counts the interrupts of this timer. Firmware can leave the timer
+/// off or its interrupt closed, and then the screen would stay as it is without a word.
+#[cfg(not(feature = "native-smp"))]
+fn require_tick() {
+    /// Programming the timer can give one interrupt by itself, also when the timer stands still.
+    const TICKS: u64 = 2;
+    /// Cycles of the time stamp counter: 2.8 s at 6 GHz. A tick takes 10 ms.
+    const LIMIT: u64 = 1 << 34;
+    let start = clock();
+    // SAFETY: CPL0 with IF=0 on the permanent service stack, before the first process. While
+    // the idle route is on, the IRQ0 stub only counts, confirms and returns, as in
+    // `wait_idle_once`; no other line of the 8259 is open. No HLT: without a tick nothing
+    // would end it.
+    let ticks = unsafe {
+        ptr::addr_of_mut!(m3_idle_wakeups).write(0);
+        ptr::addr_of_mut!(m3_idle_active).write(1);
+        asm!("sti", options(nostack));
+        while ptr::addr_of!(m3_idle_wakeups).read_volatile() < TICKS
+            && clock().wrapping_sub(start) < LIMIT
+        {
+            core::hint::spin_loop();
+        }
+        asm!("cli", options(nostack));
+        ptr::addr_of_mut!(m3_idle_active).write(0);
+        ptr::addr_of!(m3_idle_wakeups).read_volatile()
+    };
+    if ticks < TICKS {
+        no_clock(b"NO_CLOCK_TICK");
+    }
+}
+#[cfg(not(feature = "native-smp"))]
+fn no_clock(code: &'static [u8]) -> ! {
+    #[cfg(feature = "native-window-session")]
+    crate::stop_screen::show(&[
+        b"Baryon OS did not start.",
+        b"The clock of this computer gives no signal.",
+        b"Switch the computer off and on again.",
+        b"If this comes back, this computer is not supported yet.",
+    ]);
+    serial::fail(code)
 }
 fn clock() -> u64 {
     let (lo, hi): (u32, u32);
