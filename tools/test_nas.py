@@ -277,11 +277,15 @@ def safe_serial_evidence(serial: str) -> str:
     number = re.compile(
         r"NAS:(?:ADMIN_PID|GUEST_PID|ROLE_SLOT|RPC_OK|RPC_ERRORS|RIGHTS_DENIED|"
         r"STACK_TOUCHED|ENTROPY_BYTES|DISK_READS|DISK_WRITES|DISK_FLUSHES|STAGE_TICKS|"
-        r"ERROR:SLOT|ERROR:STEP|TIMEOUT:SLOT|TIMEOUT:STEP):[0-9]{20}\Z")
+        r"ERROR:SLOT|ERROR:STEP|ERROR:DETAIL|TIMEOUT:SLOT|TIMEOUT:STEP):[0-9]{20}\Z")
+    # The block broker's own report of a request that passed its deadline.
+    block = re.compile(
+        r"BLOCK:TIMEOUT:(?:OP:(?:READ|WRITE|FLUSH|IDENTITY)|(?:SECTOR|WAITED_TICKS|AVAILABLE_INDEX|"
+        r"USED_INDEX_TAKEN|USED_INDEX_DEVICE|DEVICE_STATUS):[0-9]{20})\Z")
     lines = serial.splitlines()
     safe = [
         line for line in lines
-        if line in markers or number.fullmatch(line)
+        if line in markers or number.fullmatch(line) or block.fullmatch(line)
         or (line.startswith("NAS:FAIL:") and line[9:] in failures)
     ]
     if len(safe) != len(lines):

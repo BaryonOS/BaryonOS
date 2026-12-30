@@ -324,6 +324,9 @@ const FAULTED: u64 = 3;
 /// Refusal stages: administrator word 40 once its request is out (10, 11)
 /// or its `Denied` reply checked (12). It then waits to be reaped.
 const REFUSED: u64 = 4;
+/// NAS word that names the error behind a failed startup step: its position in
+/// the NAS core `Error`, counted from 1. Printed on failure, never judged.
+const ERROR_DETAIL: u64 = 248;
 const WORDS: [u64; 8] = [40, 240, 400, 408, 416, 424, 448, 192];
 
 /// Exact boot-1 token replay (#110): private test handoff, never a product
@@ -1042,6 +1045,9 @@ pub(super) fn observe_exit(s: &mut State, slot: usize, _: u64) {
     } else if s.last_event.code != 0 || words[0] != 1 {
         print_number(b"NAS:ERROR:SLOT:", slot as u64);
         print_number(b"NAS:ERROR:STEP:", words[1]);
+        if slot == NAS {
+            print_number(b"NAS:ERROR:DETAIL:", word(s, slot, ERROR_DETAIL));
+        }
         fail(b"ROLE_RESULT");
     }
     require(evidence().roles[slot].is_none(), b"DUPLICATE_EXIT");

@@ -109,6 +109,10 @@ class NasRunnerTests(unittest.TestCase):
             "NAS:FAIL:ROLE_RESULT",
             "NAS:ERROR:SLOT:00000000000000000003",
             "NAS:ERROR:STEP:00000000000000000017",
+            "NAS:ERROR:DETAIL:00000000000000000011",
+            "BLOCK:TIMEOUT:OP:FLUSH",
+            "BLOCK:TIMEOUT:USED_INDEX_DEVICE:00000000000000000144",
+            "BLOCK:TIMEOUT:OP:" + PAYLOAD.hex().upper(),
             "NAS:TIMEOUT:SLOT:00000000000000000002",
             "NAS:TIMEOUT:STEP:00000000000000000123",
             "NAS:FAIL:" + PAYLOAD.hex().upper(),
@@ -121,6 +125,10 @@ class NasRunnerTests(unittest.TestCase):
         self.assertIn("NAS:FAIL:ROLE_RESULT\n", archived)
         self.assertIn("NAS:ERROR:SLOT:00000000000000000003\n", archived)
         self.assertIn("NAS:ERROR:STEP:00000000000000000017\n", archived)
+        self.assertIn("NAS:ERROR:DETAIL:00000000000000000011\n", archived)
+        self.assertIn("BLOCK:TIMEOUT:OP:FLUSH\n", archived)
+        self.assertIn("BLOCK:TIMEOUT:USED_INDEX_DEVICE:00000000000000000144\n", archived)
+        self.assertNotIn("BLOCK:TIMEOUT:OP:" + PAYLOAD.hex().upper(), archived)
         self.assertIn("NAS:TIMEOUT:SLOT:00000000000000000002\n", archived)
         self.assertIn("NAS:TIMEOUT:STEP:00000000000000000123\n", archived)
         self.assertNotIn(PAYLOAD.hex().upper(), archived)

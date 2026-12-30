@@ -96,6 +96,8 @@ const NAS_EXITED: u64 = 216;
 // retained history and recovered. Word 40 = 2 marks the fixture interruption.
 const REPAIRED: u64 = 208;
 const INTERRUPTED: u64 = 2;
+/// NAS word that names the error behind a failed startup step.
+const ERROR_DETAIL: u64 = 248;
 /// Interrupt stages only: PURGE requests left before the NAS process dies.
 /// P04-T1 arms 2 on an Evict of an Active namespace (revoke's PURGE, then
 /// evict's), so the process exits after evict's WRITE ACK and before its PURGE.
@@ -170,6 +172,12 @@ fn stack_mark() {
 fn fail(step: u64) -> ! {
     support::put(240, step);
     native::exit(1)
+}
+/// As [`fail`], and keeps why: word 248 is the position of the NAS error in
+/// `nieuw_os_nas_core::Error`, counted from 1. 0 means that no error was kept.
+fn fail_with(step: u64, error: NasError) -> ! {
+    support::put(ERROR_DETAIL, error as u64 + 1);
+    fail(step)
 }
 fn check(ok: bool, step: u64) {
     if !ok {
@@ -400,7 +408,7 @@ fn server(mode: u64) -> ! {
         }
         volume_storage(1 << 20)
             .finish_cleanup()
-            .unwrap_or_else(|_| fail(12));
+            .unwrap_or_else(|error| fail_with(12, error));
         support::put(REPAIRED, 1);
         Service::recover(volume_storage(2 << 20), &mut entropy, work)
     } else if recover {
@@ -413,7 +421,7 @@ fn server(mode: u64) -> ! {
             work,
         )
     }
-    .unwrap_or_else(|_| fail(4));
+    .unwrap_or_else(|error| fail_with(4, error));
     support::put(192, 1);
     // A refusal stage reaps this process, so record the stack depth now too.
     stack_mark();

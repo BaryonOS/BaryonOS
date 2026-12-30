@@ -158,6 +158,7 @@ stages' arm) and a `test-volume-fault` build alone reads it and writes word 200.
 | 96 | 0 | volume reply RECV | domain-1 volume reply RECV | 0 |
 | 112 | normal 0, cold 1, interrupt 2, repair 3, offline 4, resume 5, revoke interrupt 6, revoke repair 7, purge fault 8, commit fault 9, admin unbound 10, admin locked 11, recover other user 12, overview 13, unbound overview 14, invite refusal 15 | same | same | same |
 | 208 | 0 | repair: 1 after `finish_cleanup` | 0 | 0 |
+| 248 | 0 | failed start (step 4 or 12): position in the NAS core `Error`, counted from 1 | 0 | 0 |
 | 120 | 0 | 1 | 3 | 5 |
 | 160 | NAS PID | admin PID | NAS PID | Key Service PID |
 | 168 | guest PID | guest PID | admin PID | guest PID |
