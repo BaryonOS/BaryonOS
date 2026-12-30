@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f9aa5cb76d0c40cd3e9145cbcd2bd90e756dcc3c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-reuse-flush",
+  "task": "Count a reused recovery copy only after the disk confirmed it (#2263)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Before the first registration completes, the loader now asks the disk to confirm its write cache and reads the recovery copy after that. Three trials in a virtual machine with a disk that has a volatile write cache cut the power before, during and after the confirmation; without the change all three fail. All other first-start trials pass. TEST keys and an emulated TPM only; no physical disk."
+}
