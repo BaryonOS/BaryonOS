@@ -17,7 +17,7 @@ const ALIGN: u64 = 1024 * 1024 / SECTOR as u64;
 pub const FIRMWARE_SECTORS: u64 = 64 * ALIGN;
 /// `update_core::STORE_SECTORS`.
 #[cfg(not(test))]
-pub const STORE_SECTORS: u64 = 196_652;
+pub const STORE_SECTORS: u64 = 196_672;
 /// Smallest data partition: room for a larger volume than the present one.
 #[cfg(not(test))]
 pub const MIN_DATA_SECTORS: u64 = 64 * ALIGN;
@@ -32,7 +32,7 @@ const ALIGN: u64 = 40;
 #[cfg(test)]
 pub const FIRMWARE_SECTORS: u64 = 40;
 #[cfg(test)]
-pub const STORE_SECTORS: u64 = 44;
+pub const STORE_SECTORS: u64 = 64;
 #[cfg(test)]
 pub const MIN_DATA_SECTORS: u64 = 40;
 #[cfg(test)]
@@ -41,10 +41,12 @@ pub(crate) const FLUSH_SECTORS: u64 = 64;
 pub(crate) const FIRMWARE_AT: u64 = ALIGN;
 pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
+/// `update_core::HEADER_SECTORS`.
+pub(crate) const HEADER: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
 /// the recovery inbox, two recovery slots, and the second header.
-const SLOT: u64 = (STORE_SECTORS - 2) / 6;
-const SLOT_A: u64 = 1;
+const SLOT: u64 = (STORE_SECTORS - 2 * HEADER) / 6;
+const SLOT_A: u64 = HEADER;
 /// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
 pub const INBOX: u64 = SLOT_A + 2 * SLOT;
 /// `update_core::RECOVERY_INBOX_MANIFEST`: verified independently by the loader.
@@ -61,6 +63,8 @@ const BACK: u64 = ENTRIES + 1;
 pub const MIN_TARGET_SECTORS: u64 = DATA_AT + MIN_DATA_SECTORS + BACK;
 
 const _: () = assert!(FRONT <= FIRMWARE_AT && ALIGN.is_multiple_of(CHUNK as u64));
+// The store starts on 4096 bytes too, so its ranges share no block of the disk.
+const _: () = assert!(STORE_AT.is_multiple_of(8));
 
 /// The two ranges of the medium that are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,12 +79,12 @@ pub enum Part {
 /// of sectors. The loader puts these pieces in memory one after the other.
 pub const PIECES: [(Part, u64, u64); 5] = [
     (Part::Firmware, 0, FIRMWARE_SECTORS),
-    (Part::Store, 0, 1),
+    (Part::Store, 0, HEADER),
     (Part::Store, INBOX, SLOT),
     (Part::Store, RECOVERY_INBOX, SLOT),
-    (Part::Store, STORE_SECTORS - 1, 1),
+    (Part::Store, STORE_SECTORS - HEADER, HEADER),
 ];
-pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + 2 * SLOT + 2;
+pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + 2 * SLOT + 2 * HEADER;
 
 /// Where these sectors are among the pieces. `None` when one piece does not have them all.
 pub fn packed(part: Part, first: u64, count: u64) -> Option<u64> {
@@ -178,7 +182,7 @@ pub(crate) fn content<M: Medium>(
         STORE_AT,
         STORE_AT + SLOT_A,
         STORE_AT + RECOVERY_INBOX,
-        STORE_AT + STORE_SECTORS - 1,
+        STORE_AT + STORE_SECTORS - HEADER,
     ];
     for ((part, source, count), at) in PIECES.into_iter().zip(places) {
         let (from, to) = (first.max(at), end.min(at + count));

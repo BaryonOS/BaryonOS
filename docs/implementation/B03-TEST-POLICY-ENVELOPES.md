@@ -81,7 +81,7 @@ idempotence protocol or independently durable monotonic floor.
 These features are absent from defaults. The existing `signed-boot-test` and
 `native-update` paths retain their meaning; generic signed boot/service paths
 without an explicit signing policy retain their compile guards. The new probe
-does not grant another capability or change `NOSSLOT1`, its sector scope or its
+does not grant another capability or change `BOSSLOT1`, its sector scope or its
 **2,097,152-byte image limit**. The actual probe kernel is separately signed and
 ELF-validated through the existing boot path.
 

@@ -13,10 +13,10 @@ import run_installer_kernel as runner
 
 class MediumProof(unittest.TestCase):
     def test_digest_covers_only_the_five_pieces_in_order(self):
-        disk = SimpleNamespace(SECTOR=512, STORE_SIZE=4096, SLOT_A_MANIFEST=1,
-                               MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=2,
-                               RECOVERY_INBOX_MANIFEST=3, RECOVERY_0_MANIFEST=4, HEADER_COPY=7)
-        store = bytearray(b"h" * 512 + bytes(512) + b"i" * 512 + b"r" * 512 + b"x" * 1536 + b"c" * 512)
+        disk = SimpleNamespace(HEADER_SECTORS=2, SECTOR=512, STORE_SIZE=4096, SLOT_A_MANIFEST=2,
+                               MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=3,
+                               RECOVERY_INBOX_MANIFEST=4, RECOVERY_0_MANIFEST=5, HEADER_COPY=6)
+        store = bytearray(b"h" * 1024 + bytes(512) + b"i" * 512 + b"r" * 512 + b"x" * 512 + b"c" * 1024)
         image = bytes(512) + b"e" * 512
         signed = []
         with tempfile.TemporaryDirectory() as folder, \
@@ -32,15 +32,15 @@ class MediumProof(unittest.TestCase):
                 (Path(folder) / f"{name}.bin").write_bytes(b"proof123")
 
             with patch.object(runner.rpb, "sign", side_effect=sign):
-                for position in (None, 0, 1024, 1536, 2047, 3584, 2048):
+                for position in (None, 0, 1023, 1536, 2048, 2559, 3072, 4095, 2560):
                     changed = bytearray(store)
                     if position is not None:
                         changed[position] ^= 1
-                    wanted = hashlib.sha256(image[512:] + bytes(512) + changed[:512]
-                                            + changed[1024:2048] + changed[3584:4096]).digest()
+                    wanted = hashlib.sha256(image[512:] + bytes(512) + changed[:1024]
+                                            + changed[1536:2560] + changed[3072:4096]).digest()
                     runner.sign_copy({}, changed, image, 3)
                     self.assertEqual(signed[-1], wanted)
-                    self.assertEqual(changed[512:520], b"proof123")
+                    self.assertEqual(changed[1024:1032], b"proof123")
             self.assertEqual(signed[0], signed[-1])
             self.assertEqual(len(set(signed[:-1])), len(signed) - 1)
 

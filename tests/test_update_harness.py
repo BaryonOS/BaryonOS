@@ -160,8 +160,9 @@ class Layout(unittest.TestCase):
         self.assertEqual(int(re.search(r"const SECTORS: u64 = ([\d_]+);", kernel).group(1)), disk.SERVICE_SECTORS)
         self.assertEqual(disk.RECOVERY_0_MANIFEST, disk.SERVICE_SECTORS)
         self.assertEqual(int(re.search(r"const CUT_AFTER_WRITES: u64 = (\d+);", kernel).group(1)), 64)
-        self.assertEqual(disk.HEADER_COPY, 1 + 6 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
-        self.assertEqual(disk.STORE_SECTORS, disk.HEADER_COPY + 1)
+        self.assertEqual(disk.HEADER_COPY, disk.HEADER_SECTORS + 6 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
+        self.assertEqual(disk.STORE_SECTORS, disk.HEADER_COPY + disk.HEADER_SECTORS)
+        self.assertTrue(all(sector % 8 == 0 for sector in (*disk.TABLE, disk.HEADER_COPY, disk.STORE_SECTORS)))
 
     def test_header_parse_pins_the_table_and_hint(self):
         header = bytearray(disk.SECTOR)

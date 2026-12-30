@@ -13,7 +13,7 @@ pub const MEDIUM_OFFSET: u64 = INSTALL_OFFSET + INSTALL_SIZE as u64;
 /// Bytes of the record.
 pub const MEDIUM_SIZE: usize = 24;
 /// The copy in sectors of 512 bytes; the loader checks that `install-plan` agrees.
-pub const MEDIUM_SECTORS: u64 = 196_624;
+pub const MEDIUM_SECTORS: u64 = 196_640;
 const MAGIC: [u8; 8] = *b"BOSMEDI\0";
 const _: () = {
     assert!(MEDIUM_OFFSET.is_multiple_of(8));

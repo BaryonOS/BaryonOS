@@ -38,7 +38,7 @@ class Nvme(unittest.TestCase):
                 after = gate.expected_image(case, before)
                 first, end = gate.FIRST * 512, (gate.FIRST + 17) * 512
                 token = gate.TOKEN
-                self.assertEqual(token % sector, sector - 512)
+                self.assertEqual(token % sector, 0)
                 self.assertEqual(before[token:token + 16], b"BARYON-INSTALL-1")
                 self.assertEqual(after[token:token + 512], bytes(512))
                 for region in (slice(first), slice(end, token), slice(token + 512, None)):
