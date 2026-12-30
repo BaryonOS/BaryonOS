@@ -28,9 +28,12 @@ and no function waits: each step gets the time in milliseconds and has a limit.
 - A hub that fails starts again with all that is behind it. After three failures, each
   within 10 seconds of its start, it is refused.
 - Failed or timed-out enumeration EP0 transfers to an addressed low/full-speed child
-  clear both control directions in the nearest high-speed hub's transaction translator
-  before the child is removed and retried. The requests use the controller-assigned USB
-  address, not the xHCI slot ID. High-speed hubs must expose single-TT mode on alternate
+  stop the child's EP0 and validate its command completion and quiescent output endpoint
+  state before clearing both control directions in the nearest high-speed hub's
+  transaction translator. The child is then removed and retried. A missing stop
+  acknowledgement uses the existing command deadline and controller error/retention path;
+  an invalid stop result retires the translator without clearing it. The requests use the
+  controller-assigned USB address, not the xHCI slot ID. High-speed hubs must expose single-TT mode on alternate
   zero; its translator index is 1, including children behind intervening full-speed hubs.
   A failed, missing or disconnected cleanup retires the translator hub and its children
   through the existing stop/disable sequence before that translator can be reused.

@@ -174,6 +174,11 @@ struct World {
     clear_fault: Option<(u8, u8)>,
     clear_wrong_slot: bool,
     slot_context_override: Option<u32>,
+    stop_delay: u64,
+    stop_missing: bool,
+    stop_wrong_slot: bool,
+    stop_reply: Option<(u8, u32)>,
+    tt_stops: Vec<(usize, u32, u32, u64)>,
 }
 #[derive(Clone)]
 struct Model(Rc<RefCell<World>>);
@@ -225,6 +230,15 @@ impl World {
             let old = &mut self.memory[page][word];
             *old = *old & !(0xff << shift) | u32::from(*byte) << shift;
         }
+    }
+    fn endpoint_state_address(&self, slot: usize) -> u64 {
+        self.long(self.register64(OPERATIONAL + 0x30) + slot as u64 * 8) + 64
+    }
+    fn ep0_state(&self, slot: usize) -> u32 {
+        self.word(self.endpoint_state_address(slot)) & 7
+    }
+    fn ep0_set_state(&mut self, slot: usize, state: u32) {
+        self.bytes(self.endpoint_state_address(slot), &state.to_le_bytes());
     }
     fn register64(&self, offset: usize) -> u64 {
         u64::from(self.registers[offset / 4]) | u64::from(self.registers[offset / 4 + 1]) << 32
@@ -287,6 +301,29 @@ impl World {
     /// The answer of a hub to a request of its own kind.
     fn hub_answer(&mut self, hub: usize, setup: [u8; 8]) -> Vec<u8> {
         if setup[1] == 8 {
+            let active = self
+                .slots
+                .iter()
+                .flatten()
+                .any(|slot| slot.waiting[1].is_some() && is_behind(slot.port, hub));
+            // A live non-periodic TD can issue another split immediately after a clear.
+            if active {
+                if let Some((_, directions)) = self.tt_dirty.get_mut(&hub) {
+                    *directions = 0;
+                }
+            }
+            assert!(!active, "CLEAR_TT_BUFFER before active child EP0 stopped");
+            if self.tt_assert_clean {
+                let address = self.tt_dirty.get(&hub).map(|(address, _)| *address);
+                assert!(
+                    self.tt_stops.iter().any(|(slot, code, state, _)| {
+                        address == Some((36 + slot) as u8)
+                            && ((*code == 1 && *state == 3)
+                                || (*code == 19 && matches!(*state, 2..=4)))
+                    }),
+                    "CLEAR_TT_BUFFER before validated child STOP acknowledgement"
+                );
+            }
             if let Some((address, directions)) = self.tt_dirty.get_mut(&hub) {
                 let [lo, hi] = (u16::from(*address) << 4).to_le_bytes();
                 assert!(
@@ -452,8 +489,17 @@ impl World {
                 self.busy = self.clock + 3;
                 return self.event([at as u32, 24 << 24, 33 << 10]);
             }
+            let tt_stop =
+                entry[3] >> 10 & 63 == 15 && entry[3] >> 16 & 31 == 1 && !self.tt_dirty.is_empty();
+            if tt_stop && self.stop_delay != 0 {
+                self.busy = self.clock + std::mem::take(&mut self.stop_delay);
+                return;
+            }
             self.command = ring;
             self.commands += 1;
+            if tt_stop && std::mem::take(&mut self.stop_missing) {
+                continue;
+            }
             if self.dead_commands {
                 continue;
             }
@@ -466,6 +512,11 @@ impl World {
                 }
             }
             let (code, slot) = self.execute(entry);
+            let slot = if tt_stop && std::mem::take(&mut self.stop_wrong_slot) {
+                slot + 1
+            } else {
+                slot
+            };
             let slot = self.wrong_slot.unwrap_or(slot as u32);
             self.event([at as u32, code << 24, 33 << 10 | slot << 24]);
         }
@@ -552,6 +603,7 @@ impl World {
                         .slot_context_override
                         .unwrap_or(2u32 << 27 | (36 + slot) as u32);
                     self.bytes(output + 12, &context.to_le_bytes());
+                    self.ep0_set_state(slot, 1);
                 }
             }
             12 => {
@@ -580,7 +632,31 @@ impl World {
             13 => assert!(!strict || self.word(endpoint(1) + 4) >> 16 == 64),
             15 => {
                 let index = (entry[3] >> 16 & 31) as usize;
-                if let Some((at, _, length)) = state.waiting[index].take() {
+                if index == 1 {
+                    let recovery = !self.tt_dirty.is_empty();
+                    let (reply, endpoint_state) = if recovery {
+                        self.stop_reply.take().unwrap_or_else(|| {
+                            let state = self.ep0_state(slot);
+                            if state == 1 {
+                                (1, 3)
+                            } else {
+                                (19, state)
+                            }
+                        })
+                    } else {
+                        (1, 3)
+                    };
+                    code = u32::from(reply);
+                    self.ep0_set_state(slot, endpoint_state);
+                    if recovery {
+                        self.tt_stops.push((slot, code, endpoint_state, self.clock));
+                    }
+                    if matches!(endpoint_state, 2..=4) {
+                        if let Some((at, _, length)) = state.waiting[index].take() {
+                            self.event([at as u32, 26 << 24 | length, transfer_event(slot, index)]);
+                        }
+                    }
+                } else if let Some((at, _, length)) = state.waiting[index].take() {
                     self.event([at as u32, 26 << 24 | length, transfer_event(slot, index)]);
                 }
             }
@@ -614,8 +690,12 @@ impl World {
         let (mut length, mut fault, mut setup) = (0, None, [0; 8]);
         while let Some((at, entry)) = self.entry(&mut ring) {
             let buffer = u64::from(entry[0]) | u64::from(entry[1]) << 32;
+            let kind = entry[3] >> 10 & 63;
+            if kind == 2 {
+                self.ep0_set_state(slot, 1);
+            }
             let device = self.usb.get_mut(&state.port);
-            match entry[3] >> 10 & 63 {
+            match kind {
                 1 => state.waiting[target] = Some((at, buffer, entry[2] & 0x1_ffff)),
                 2 => {
                     setup = buffer.to_le_bytes();
@@ -670,8 +750,9 @@ impl World {
                     }
                 }
                 4 => match fault {
-                    Some(SILENT) => {}
+                    Some(SILENT) => state.waiting[1] = Some((at, 0, length as u32)),
                     Some(code) => {
+                        self.ep0_set_state(slot, 2);
                         self.event([at as u32, u32::from(code) << 24 | length as u32, event]);
                     }
                     None => {
@@ -831,6 +912,11 @@ impl Model {
             clear_fault: None,
             clear_wrong_slot: false,
             slot_context_override: None,
+            stop_delay: 0,
+            stop_missing: false,
+            stop_wrong_slot: false,
+            stop_reply: None,
+            tt_stops: Vec::new(),
         })))
     }
     fn set<T>(&self, change: impl FnOnce(&mut World) -> T) -> T {
@@ -2729,5 +2815,136 @@ fn hidden_child_disconnect_can_finish_cleanup_without_claiming_ready() {
         assert!(w.tt_dirty.is_empty());
         assert!(w.tt_resets.is_empty());
         assert!(!w.slots.iter().flatten().any(|s| s.port == child));
+    });
+}
+
+#[test]
+fn a_timed_out_td_stays_active_until_stop_executes_before_any_clear() {
+    let (mut run, child, sibling) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_delay = 250);
+    let mut delayed = false;
+    for _ in 0..4_000 {
+        run.events(1);
+        delayed = run.model.set(|w| w.stop_delay == 0 && w.busy > w.clock);
+        if delayed {
+            break;
+        }
+    }
+    assert!(
+        delayed,
+        "the recovery Stop Endpoint command was never submitted"
+    );
+    run.model.set(|w| {
+        let slot = w.slots.iter().flatten().find(|s| s.port == child).unwrap();
+        assert!(
+            slot.waiting[1].is_some(),
+            "silent EP0 TD was prematurely consumed"
+        );
+        assert!(w.tt_stops.is_empty());
+        assert!(w.tt_clears.is_empty());
+        assert!(w.report(sibling, 1, &KEY_A, 1, 0));
+    });
+    let events = run.events(100);
+    assert!(events.iter().any(|e| matches!(e, Event::Input { .. })));
+    run.model.set(|w| {
+        assert!(
+            w.tt_clears.is_empty(),
+            "cleanup raced the delayed Stop Endpoint"
+        );
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .find(|s| s.port == child)
+            .unwrap()
+            .waiting[1]
+            .is_some());
+    });
+    assert_eq!(ready(&run.events(5_000)), 1);
+    run.model.set(|w| {
+        assert_eq!(w.tt_clears.len(), 2);
+        assert_eq!((w.tt_stops[0].1, w.tt_stops[0].2), (1, 3));
+        assert!(w.tt_resets.is_empty());
+        assert!(w.tt_dirty.is_empty());
+    });
+}
+
+#[test]
+fn context_state_error_requires_a_proven_quiescent_output_endpoint() {
+    for state in [2, 3, 4] {
+        let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+        run.model.set(|w| w.stop_reply = Some((19, state)));
+        assert_eq!(ready(&run.events(5_000)), 1);
+        run.model.set(|w| {
+            assert_eq!(w.tt_clears.len(), 2);
+            assert!(w.tt_resets.is_empty());
+            assert!(w.tt_dirty.is_empty());
+            assert_eq!((w.tt_stops[0].1, w.tt_stops[0].2), (19, state));
+        });
+    }
+}
+
+#[test]
+fn failed_stop_or_inconsistent_endpoint_state_never_clears_the_tt() {
+    for (code, state) in [
+        (6, 1),
+        (6, 3),
+        (1, 2),
+        (1, 4),
+        (19, 0),
+        (19, 1),
+        (19, 5),
+        (19, 6),
+        (19, 7),
+    ] {
+        let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+        run.model.set(|w| w.stop_reply = Some((code, state)));
+        let events = run.events(8_000);
+        assert!(
+            removed(&events) >= 1,
+            "unproven stop reused its TT: {code}/{state}: {events:?}"
+        );
+        run.model.set(|w| {
+            assert!(
+                w.tt_clears.is_empty(),
+                "invalid stop result caused cleanup: {code}/{state}"
+            );
+            assert!(!w.tt_resets.is_empty());
+            assert!(w.tt_dirty.is_empty());
+        });
+    }
+}
+
+#[test]
+fn wrong_slot_stop_acknowledgement_never_authorizes_tt_cleanup() {
+    let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_wrong_slot = true);
+    let events = run.events(8_000);
+    assert!(removed(&events) >= 1);
+    run.model.set(|w| {
+        assert!(w.tt_clears.is_empty());
+        assert!(!w.tt_resets.is_empty());
+    });
+}
+
+#[test]
+fn a_missing_stop_acknowledgement_retains_the_active_td_and_fails_the_controller() {
+    let (mut run, child, _) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_missing = true);
+    // Enumeration's transfer timeout precedes the separate existing 5-second command bound.
+    assert_eq!(run.poll(10_000), Err(Error::Timeout));
+    assert_eq!(run.controller.poll(run.now), Err(Error::Stopped));
+    run.model.set(|w| {
+        assert!(w.tt_clears.is_empty());
+        assert!(w.tt_stops.is_empty());
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .find(|s| s.port == child)
+            .unwrap()
+            .waiting[1]
+            .is_some());
+        assert!(!w.tt_dirty.is_empty());
     });
 }

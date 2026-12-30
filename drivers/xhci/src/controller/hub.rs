@@ -306,12 +306,9 @@ impl<A: Access> Controller<A> {
             return false;
         }
         job.reason = Reason::Transfer;
-        job.step = Step::Hub(HubStep::ClearTt {
-            hub,
-            address,
-            input: false,
-        });
-        self.clear_tt_request(job, now, address, false);
+        // The timed-out TD can still issue splits until Stop Endpoint is acknowledged.
+        self.command(job, now, STOP_ENDPOINT, 0, 1 << 16);
+        job.step = Step::Hub(HubStep::StopTt { hub, address });
         true
     }
 
@@ -455,6 +452,31 @@ impl<A: Access> Controller<A> {
                     self.listen(index);
                     return Next::Done;
                 }
+            }
+            HubStep::StopTt { hub, address } => {
+                self.access.barrier();
+                let state = self.access.load32(
+                    FIRST_DEVICE + 2 * (usize::from(job.slot) - 1),
+                    self.context_bytes,
+                ) & 7;
+                // xHCI 4.6.9: Context State Error can race with a transition to Halted or
+                // Error. Only these quiescent states, or Stopped, can precede TT cleanup.
+                let stopped = match done.code {
+                    SUCCESS => state == 3,
+                    19 => matches!(state, 2..=4),
+                    _ => false,
+                };
+                if done.value != usize::from(job.slot) || !stopped || job.lost || self.leaves(hub) {
+                    self.hub_failed(hub);
+                    job.lost = true;
+                    return Next::Fail(Reason::Transfer);
+                }
+                job.step = Step::Hub(HubStep::ClearTt {
+                    hub,
+                    address,
+                    input: false,
+                });
+                self.clear_tt_request(job, now, address, false);
             }
             HubStep::ClearTt {
                 hub,
@@ -718,6 +740,8 @@ pub(super) enum HubStep {
     Wait(u8),
     Check(u8),
     Enabled,
+    // Quiesce child EP0 before touching the shared translator.
+    StopTt { hub: u8, address: u8 },
     // The failed child remains owned until both control directions are cleared.
     ClearTt { hub: u8, address: u8, input: bool },
     // The end of a device behind a hub.

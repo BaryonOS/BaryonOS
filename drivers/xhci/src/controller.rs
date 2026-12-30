@@ -1224,7 +1224,9 @@ impl<A: Access> Controller<A> {
         let elapsed = now.saturating_sub(job.since);
         let removing = matches!(
             job.step,
-            Step::Stop(_) | Step::Disable | Step::Hub(HubStep::Close | HubStep::ClearTt { .. })
+            Step::Stop(_)
+                | Step::Disable
+                | Step::Hub(HubStep::Close | HubStep::StopTt { .. } | HubStep::ClearTt { .. })
         );
         let control_pending = matches!(job.wait, Wait::Control { .. });
         let control_failed = control_pending
