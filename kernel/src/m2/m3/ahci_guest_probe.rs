@@ -149,7 +149,13 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         *page = frames
             .allocate(Owner::Kernel, paging::zero_dynamic)
             .unwrap();
-        kernel.map(frames, *page, *page, true, false);
+    }
+    // Allocate the complete pool before mapping can consume page-table frames.
+    // Actual adjacency and ownership are still checked, never inferred.
+    for (index, &page) in pages.iter().enumerate() {
+        assert_eq!(page, pages[0] + index as u64 * PAGE);
+        assert_eq!(frames.owner(page), Ok(Owner::Kernel));
+        kernel.map(frames, page, page, true, false);
     }
     assert_eq!(kernel.leaf(MMIO), 0);
     kernel.map_mmio(frames, MMIO, window.base).unwrap();
