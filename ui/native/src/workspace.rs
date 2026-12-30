@@ -1,6 +1,6 @@
 //! Bounded presentation state for real volume objects; never an authority.
 use crate::compare::{Kind, Line, Page, LINES};
-use crate::render::Label;
+use crate::render::{Label, RevisionLabel};
 use nieuw_os_document_session::volume::{CollectionInfo, Deleted, ListFilter, Stat};
 use nieuw_os_graphics::text::labels::UI;
 use volume_core::{COLLECTIONS, NAME, PER_DOMAIN};
@@ -38,6 +38,7 @@ pub struct Workspace {
     /// The selected version beside the current text.
     pub(crate) comparison: Page,
     pub(crate) history_heading: Label,
+    pub(crate) history_labels: [RevisionLabel; volume_core::HISTORY],
     pub(crate) comparison_summary: Label,
     /// What differs, for each visual line that is a caption.
     pub(crate) comparison_captions: [Label; LINES],
@@ -97,6 +98,7 @@ impl Workspace {
             selected_history: 1,
             comparison: Page::EMPTY,
             history_heading: Label::new(),
+            history_labels: [RevisionLabel::new(); volume_core::HISTORY],
             comparison_summary: Label::new(),
             comparison_captions: [Label::new(); LINES],
             comparison_sides: [Label::new(); 3],

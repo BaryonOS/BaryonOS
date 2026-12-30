@@ -18,6 +18,53 @@ selected emitted frames do not establish a complete stack bound. H03 remains
 partial, the score remains 49/100, and P3 HOLD remains. See the
 [assessment](progress/assessments/2026-12-30-shared-sound-controller.json).
 
+## Initial Settings read after delayed volume readiness — 30 December 2026
+
+The initial Settings GET could report unavailable before the volume mounted and
+never be repeated. The client now retries that initial read at the existing read
+interval, using a fresh request identity. Unavailable remains visible until a
+matching service confirmation; confirmed records and refused sends stop retries.
+SET requests are never replayed. Authentication, account binding, IPC, storage
+formats and admission limits are unchanged.
+
+Runtime `0dbdd706b8b6` passes 899 window-session host tests (two existing ignores),
+Clippy and formatting. The regression fails on the previous implementation.
+Combined KVM TEST candidate `155d95d14dd1` passes USB-to-NVMe account installation,
+two medium-free cold saves and recovery/refusal. Both cold starts show unavailable,
+then volume readiness and a confirmed defaulted read with the unavailable flag
+cleared. Manifest-matched release and recovery compositors use 1933/2016 pages.
+A separate positive copy stores SET1 generation 1 and confirms the same record
+after a cold start, preserving both documents and the outside region. The first
+save's factory System-to-Dark mapping follows the existing Shell regression.
+Hosted integration remains pending; these runs do not establish per-account
+preference isolation or hardware acceptance.
+See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
+
+The first hosted recovery run failed `storage-start-hang`: repeated unavailable
+reads requested full repaint even when the displayed notice did not change.
+Candidate `4ebe22421f8f` preserves the GET flow and reports repaint only for an
+actual notice or unsaved-state change. All 906 host tests pass (two existing
+ignores), with Clippy, formatting and progress validation passing. The unchanged
+240-second TEST case passes locally in 17.806 seconds on TCG: input advances
+from 0 to 2, the changed nonempty frame settles, and the complete seeded volume
+remains unchanged. Twelve retained artifacts, staged kernel/loader, source
+fingerprint and the canonical verdict are independently rechecked. The earlier
+hosted failure remains retained; a different local QEMU does not establish an
+exclusive timing cause. Final-head hosted acceptance remains pending.
+
+The repaired hosted merge `08c94228ec48` also passes the same case in 37.687
+seconds; all 174 retained receipt entries and the raw UART verdict are rechecked.
+That artifact contains compact reports and UART, rather than independently
+rehashable disk, frame or staged image binaries. A subsequent conflict-free join
+of accepted main `0f90b9a97a` preserves the Settings client and repair while adopting
+the accepted SDK and Files changes. The integrated workspace passes 914 host tests
+(two existing ignores), Clippy, formatting and progress validation. Its final
+hosted checks and queue-tree acceptance are still required.
+
+The preceding display and preferences deliveries are verified on main at
+`d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
+flash and leaf-loss evidence remains separate from this Settings change.
+
 ## Preferences and accepted UI catalog integration — 30 December 2026
 
 The actual preferences queue conflict is resolved by a normal join of accepted

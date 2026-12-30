@@ -620,10 +620,18 @@ share a workflow path, the report refreshes their attempts before comparing
 start times. Competing attempts require valid UTC timestamps. Only a first
 attempt can fall back to creation time. If the winning attempt or start time
 changes during job verification, a fresh report must determine the order.
-A regressing attempt, a changed binding or more than 32 competing runs
-across the report blocks the decision. The usual job and attempt checks
-apply to the winner. Wait polls make no additional requests. Merge-group
-checks are unchanged.
+A regressing attempt or a changed binding blocks the decision. Discovery
+and ordering share a maximum of 64 direct run reads per report. Each
+unlisted run consumes one read even outside the plan. Each competing run
+consumes one more for the refresh. If the remaining budget cannot cover
+all refreshes, the decision blocks before ordering. The usual job and
+attempt checks apply to the winner, including a newer cancellation.
+Wait polls and merge-group checks are unchanged.
+
+For stacked pull requests, settle the target branch before publishing a
+dependent head where possible. Avoid simultaneous retargeting and pushes
+that can trigger duplicate validation. Keep both runs subject to the same
+ordering rules if GitHub dispatches twice.
 
 A run counts only with the
 pull_request event, that head SHA, the pull request's head branch, this

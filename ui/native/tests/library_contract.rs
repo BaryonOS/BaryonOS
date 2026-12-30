@@ -746,6 +746,31 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
             key(&mut ui, &mut seq, arrow);
             assert_eq!(host.borrow().requests.len(), requests);
         }
+        let layout = Layout::for_screen(ui.view().viewport, Screen::History);
+        let y = layout.preview.y - 8;
+        let marker = |view: nieuw_os_materiaal::controller::View<'_>, slot| {
+            let r = layout.history_slot(slot);
+            let mut tile = [0; TILE_PIXELS];
+            Frame::new(view)
+                .render_tile(r.x + r.width / 2, y - 4, &mut tile)
+                .unwrap();
+            tile[0]
+        };
+        let active = marker(ui.view(), 1);
+        key(&mut ui, &mut seq, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::HistoryVersion(2));
+        assert_eq!(ui.view().proposed, Some("Second"));
+        assert_eq!(marker(ui.view(), 1), active);
+        assert_ne!(active, marker(ui.view(), 2));
+        for (slot, text) in [(2, "First"), (1, "Second")] {
+            let r = layout.history_slot(slot);
+            let x = r.x + r.width / 2;
+            send(&mut ui, &mut seq, mouse(x, y, 1, 1));
+            send(&mut ui, &mut seq, mouse(x, y, 0, 1));
+            assert_eq!(ui.view().proposed, Some(text));
+            assert_eq!(marker(ui.view(), slot), active);
+            assert_ne!(marker(ui.view(), 3 - slot), active);
+        }
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().contents, Some("Third"));
         assert_eq!(mutations(&host.borrow()), before);
@@ -1073,6 +1098,16 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
         assert_eq!(ui.view().title, b"Reis 2");
         ui.begin_history().unwrap();
         ui.select_history(2).unwrap();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        for (slot, revision) in [(1, 3), (2, 1)] {
+            let node = nodes[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::HistoryVersion(slot))
+                .unwrap();
+            assert_eq!(node.label, format!("{} {revision}", UI.editor_revision()));
+            assert_eq!(node.value.is_some(), slot == 2);
+        }
         let name = format!("{} · {}", UI.compare_name(), UI.compare_unknown());
         assert!(has(&ui, &name, ""), "{:?}", compared(&ui));
     });
@@ -2265,6 +2300,23 @@ fn files_preview_belongs_only_to_the_opened_revision() {
                 .unwrap();
             pixels
         }
+        fn subtitle(
+            view: nieuw_os_materiaal::controller::View<'_>,
+            row: usize,
+        ) -> [u32; TILE_PIXELS] {
+            let scale = view.viewport.scale().factor();
+            let frame = Frame::new(view);
+            let bounds = frame.layout().object(row);
+            let mut pixels = [0; TILE_PIXELS];
+            frame
+                .render_tile(
+                    (bounds.x + 56) * scale,
+                    (bounds.y + 40) * scale,
+                    &mut pixels,
+                )
+                .unwrap();
+            pixels
+        }
         let empty = tile(ui.view());
         ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
             .unwrap();
@@ -2282,6 +2334,28 @@ fn files_preview_belongs_only_to_the_opened_revision() {
             let f = scale.factor();
             for (height, lines) in [(410, 1), (520, 3)] {
                 other.viewport = Viewport::new(800 * f, height * f, scale, 2).unwrap();
+                // A short final visible line still needs a continuation mark
+                // when another paragraph exists below the preview.
+                let last = |contents| {
+                    let mut sample = other;
+                    sample.contents = Some(contents);
+                    let frame = Frame::new(sample);
+                    let l = frame.layout();
+                    let mut tile = [0; TILE_PIXELS];
+                    let y =
+                        l.object(1).y + 100 + (lines - 1) * nieuw_os_materiaal::design::LINE_HEIGHT;
+                    frame
+                        .render_tile((l.search.x + 19) * f, (y + 8) * f, &mut tile)
+                        .unwrap();
+                    tile
+                };
+                let (whole, longer, changed) = if lines == 1 {
+                    ("i", "i\nMore", "i\nOther")
+                } else {
+                    ("A\nB\ni", "A\nB\ni\nMore", "A\nB\ni\nOther")
+                };
+                assert_ne!(last(whole), last(longer), "{height} at {f}x");
+                assert_eq!(last(longer), last(changed));
                 let mut blank = other;
                 blank.protected = true;
                 for line in 0..4 {
@@ -2301,17 +2375,26 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         other = view;
         other.protected = true;
         assert_eq!(tile(other), empty);
+        assert_eq!(subtitle(other, 1), subtitle(blank, 1));
         other = view;
         other.document_dirty = true;
         assert_eq!(tile(other), empty);
+        assert_eq!(subtitle(other, 1), subtitle(blank, 1));
         other = view;
         other.saving = true;
         assert_eq!(tile(other), empty);
+        assert_eq!(subtitle(other, 1), subtitle(blank, 1));
         other = view;
         other.can_inspect = false;
         assert_eq!(tile(other), empty);
+        assert_eq!(subtitle(other, 1), subtitle(blank, 1));
         other = view;
         other.contents = Some("ZZZZZZZZ");
+        assert_ne!(subtitle(view, 1), subtitle(other, 1));
+        assert_eq!(subtitle(view, 0), subtitle(other, 0));
+        let mut next_line = view;
+        next_line.contents = Some("Read this line\nDifferent second line");
+        assert_eq!(subtitle(view, 1), subtitle(next_line, 1));
         assert_ne!(tile(view), tile(other));
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(other).semantics(&mut nodes).unwrap();
@@ -2371,6 +2454,9 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         let requests = host.borrow().requests.len();
         assert_ne!(tile(ui.view()), empty);
         assert_eq!(host.borrow().requests.len(), requests);
+        let mut no_text = ui.view();
+        no_text.contents = None;
+        assert_eq!(subtitle(ui.view(), 0), subtitle(no_text, 0));
         ui.set_search_query("Mat").unwrap();
         assert_eq!(ui.view().objects.len(), 1);
         assert_eq!(tile(ui.view()), empty);
