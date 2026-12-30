@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Snelknoppen laden…",
+   "source": "005b8049",
+   "status": "machine-translated"
+  },
+  "pins_saved": {
+   "text": "Je snelknoppen zijn opgeslagen in je account.",
+   "source": "c5fc8ac8",
+   "status": "machine-translated"
+  },
+  "pins_error": {
+   "text": "Snelknoppen niet bevestigd. Probeer opnieuw te laden.",
+   "source": "eac93b5f",
+   "status": "machine-translated"
+  },
+  "pins_reload": {
+   "text": "Opnieuw laden",
+   "source": "d08340b9",
+   "status": "machine-translated"
+  },
   "choose_pins": {
    "text": "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.",
    "source": "c5782d40",
