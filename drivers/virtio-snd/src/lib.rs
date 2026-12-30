@@ -3,12 +3,14 @@
 
 //! Bounded virtio-snd control codec (OASIS virtio 1.3, section 5.14).
 //!
-//! Pure byte encoding and validation only: no transport, queue, DMA, MMIO,
-//! device grant, broker, app permission or audio playback. Capture is never
-//! selected. Callers pass the device-written used-length bytes; the only
+//! Pure codecs plus an Access-generic extraction of the kernel polling controller.
+//! The controller requires a trusted caller's existing mapped device and pinned pool;
+//! it grants no device, DMA, broker or app permission. Capture is never selected.
+//! Codec callers pass the device-written used-length bytes; the only
 //! exception is the PCM_INFO header-only case documented in
 //! `queue::pcm_info_chain`, where the full zeroed response buffer is passed.
 
+pub mod controller;
 pub mod pcm;
 pub mod queue;
 
