@@ -247,6 +247,13 @@ there until the kernel has checked the memory map, a stop leaves the text of the
 as it was. It is assumed that the page tables of the firmware map the picture at its own
 address, which the kernel uses until it has its own tables.
 
+A complete result shows the maker of the processor, the Secure Boot state, whether there
+is an IOMMU, and the address, model numbers and class of each PCI function. It shows no
+serial number, UUID, MAC address, disk name or memory size; the emulated cases refuse any
+line of another form. The list of models can still help to recognise a computer, so a
+photo is raw evidence and stays private (stage 2 of the table in part B). Before the kernel starts, the
+screen can still show text of the firmware itself, such as the name of a disk.
+
 `python3 -B tools/hw_inventory.py --log <serial> --out <inventory.json>` turns
 one complete, passing `HWINV:` block into the schema-2 inventory JSON consumed
 by `tools/hw_evidence.py`; it rejects failure markers, reordered or duplicated

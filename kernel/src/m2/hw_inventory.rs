@@ -16,6 +16,10 @@ use boot_protocol::{
 use core::{arch::asm, ptr};
 use pci_core::{inventory, InventoryFunction, Mechanism1};
 
+// Every profile that runs a process, so every product kernel, has milestone-m3.
+#[cfg(feature = "milestone-m3")]
+compile_error!("native-hw-inventory is a kernel of its own, never part of a product kernel");
+
 /// Upper bound shared with `tools/hw_evidence.py` (inventory.pci <= 1024).
 const MAX_FUNCTIONS: u32 = 1024;
 

@@ -12,6 +12,10 @@ use r_efi::{
     protocols::{graphics_output as gop, simple_text_output::Protocol},
 };
 
+// Every product loader has one of these.
+#[cfg(any(feature = "framebuffer", feature = "signed-boot", feature = "smp-handoff"))]
+compile_error!("hw-inventory is a loader of its own, never part of a product loader");
+
 static CONSOLE: AtomicPtr<Protocol> = AtomicPtr::new(ptr::null_mut());
 const NO_PICTURE: &[u8] =
     b"This display cannot show the result. Only the serial port gets it.\r\n";

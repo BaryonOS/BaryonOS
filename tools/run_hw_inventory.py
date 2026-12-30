@@ -88,6 +88,13 @@ FIXTURES = {
 }
 KERNEL_SCREEN = ("panic", "m2-fault", "hwinv-fail")  # fixtures that end with a picture of the kernel
 REQUIRED = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M2:PASS", "HWINV:BEGIN", "HWINV:PASS")
+# All that the screen may show beside the lines that `hw_inventory.py` parses. People take a
+# photo of it, so a new line needs a look at what it tells about the computer.
+SCREEN_LINES = re.compile(
+    r"BOOT:EBS_OK|KERNEL:ENTRY|BOOTINFO:OK|KS-0[123]:PASS|ACPI:DISCOVERY:[A-Z_]+|"
+    r"DEVICE-EXECUTION:BLOCKED:[A-Z_]+|M[12]:PASS|HWINV:(BEGIN|PASS)|HWINV:CPUID:VENDOR=[A-Z]{12}:HYPERVISOR=[01]|"
+    r"HWINV:SECUREBOOT=(0|1|ABSENT)|HWINV:ACPI:DMAR=[A-Z]+:DRHD=[0-9]+|HWINV:PCI:COUNT=[0-9]+|"
+    r"HWINV:PCI:0000:[0-9A-F]{2}:[0-9A-F]{2}\.[0-7](:[0-9A-F]{4}){2}(:[0-9A-F]{2}){4}")
 TIMEOUT_S = 120  # protocol HW-INV step S4
 
 
@@ -187,6 +194,8 @@ def evaluate_screen(shown: tuple | None, text: str, status: str, qmp_pci: set | 
         return {"screen_readable": False}
     header, log = shown
     checks = {"screen_readable": True, "screen_status": header[1:] == [status, ""]}
+    if status == DONE:
+        checks["screen_shows_known_lines_only"] = all(SCREEN_LINES.fullmatch(line) for line in log)
     lines = text.replace("\r", "").splitlines()
     if lines:
         serial = [line.upper() for line in lines[lines.index("KERNEL:ENTRY"):]] if "KERNEL:ENTRY" in lines else None

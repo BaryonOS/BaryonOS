@@ -349,6 +349,7 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(failed(self.HEADER, log, qmp=QMP - {min(QMP)}), {"screen_pci_equals_qmp_query_pci"})
         lost = [line for line in log if "29C0" not in line]
         self.assertEqual(failed(self.HEADER, lost, text=""), {"screen_pci_equals_qmp_query_pci"})
+        self.assertEqual(failed(self.HEADER, [*log, "HWINV:DISK:NAME=EXAMPLE"], text=""), {"screen_shows_known_lines_only"})
         self.assertEqual(run_hw_inventory.evaluate_screen(None, LOG, run_hw_inventory.DONE, QMP),
                          {"screen_readable": False})
 
