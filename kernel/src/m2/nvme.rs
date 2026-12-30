@@ -489,11 +489,9 @@ pub fn read_past_the_driver(sector: u64, address: u64) {
         unsafe { ((queue + at * 4) as *mut u32).write_volatile(command[at as usize % 16]) };
     }
     fence(Ordering::SeqCst);
-    // One of the two is not where the queue ends now, so the controller reads at least one.
-    for end in [0, 1] {
-        // SAFETY: `map_registers` mapped this aligned register of the controller.
-        unsafe { ((NVME_MMIO + DOORBELL) as *mut u32).write_volatile(end) };
-    }
+    // Right after a start the queue is still in its first places, so there is work up to here.
+    // SAFETY: `map_registers` mapped this aligned register of the controller.
+    unsafe { ((NVME_MMIO + DOORBELL) as *mut u32).write_volatile(7) };
 }
 
 /// When another page has the address, the two change places: the driver wants them to differ.
