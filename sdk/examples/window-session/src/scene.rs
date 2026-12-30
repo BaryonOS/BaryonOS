@@ -1296,11 +1296,14 @@ impl Scene {
         if index >= self.active_count || self.shell.closed[index] {
             return Err(Invalid);
         }
+        self.preview_in_card(index, self.switcher_card(index))
+    }
+
+    fn preview_in_card(&self, index: usize, card: Rect) -> Result<Rect, Invalid> {
         let body = self.windows[index].body;
         if body.width == 0 || body.height == 0 {
             return Err(Invalid);
         }
-        let card = self.switcher_card(index);
         let s = self.scale;
         let (small, name) = self.taller();
         let (maxw, maxh) = (card.width - 32 * s, card.height - (62 + small + name) * s);
@@ -3400,6 +3403,24 @@ impl Scene {
         ))
     }
 
+    /// A cover or brightness transition invalidates the entire staged image.
+    pub fn needs_full_cover(&self) -> bool {
+        use crate::shell::Page;
+        self.blanked
+            || self.dimmed
+            || self.shell.ended()
+            || !matches!(self.shell.page(), Page::Desktop | Page::Search)
+    }
+
+    /// Keep interactive motion on the immediate path without forcing a full repaint.
+    pub fn batch_page(&self) -> Option<crate::shell::Page> {
+        (!self.needs_full_cover()
+            && self.drag.is_none()
+            && !self.sizing_is_active()
+            && !self.keyboard_move_is_active())
+        .then_some(self.shell.page())
+    }
+
     /// Render a viewport at the brightness that the idle timer asks for.
     pub fn render(&self, rect: Rect, pixels: &mut [u32], backing: &[u32]) -> Result<(), Invalid> {
         self.render_lit(rect, pixels, backing)?;
@@ -3542,6 +3563,21 @@ impl Scene {
                 {
                     return Err(Invalid);
                 }
+            }
+            // The open overview fills its entire bounds. Preserve the backing
+            // checks above even for tiles where no desktop pixel can show.
+            let r = self.switcher_bounds();
+            if self.switcher.is_some_and(|s| s.pending_since.is_none())
+                && rect.x >= r.x
+                && rect.y >= r.y
+                && i64::from(rect.x) + i64::from(rect.width) <= i64::from(r.x) + i64::from(r.width)
+                && i64::from(rect.y) + i64::from(rect.height)
+                    <= i64::from(r.y) + i64::from(r.height)
+            {
+                self.render_switcher(&mut c, backing)?;
+                self.render_sticky(&mut c);
+                self.pointer_foreground(&mut c);
+                return Ok(());
             }
         }
         let k = self.shell.chrome();
@@ -3717,15 +3753,25 @@ impl Scene {
             }
         }
         // Main's trusted header and dock are painted after every app pixel.
-        self.shell.render_with_hover(
-            &mut c,
-            self.width,
-            self.height,
-            self.scale,
-            self.focused,
-            self.hovered_task(),
-            self.frost_backdrop(backing),
-        );
+        if self.shell.blocks_apps()
+            || rect.y < (44 * self.scale) as i32
+            || self.dock().intersects(rect)
+            || self.app_board().is_some()
+            || self
+                .shell
+                .desktop_return(self.width, self.height, self.scale)
+                .is_some_and(|r| r.intersects(rect))
+        {
+            self.shell.render_with_hover(
+                &mut c,
+                self.width,
+                self.height,
+                self.scale,
+                self.focused,
+                self.hovered_task(),
+                self.frost_backdrop(backing),
+            );
+        }
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
         self.render_sticky(&mut c);
@@ -3737,40 +3783,42 @@ impl Scene {
     fn system_foreground(&self, c: &mut Canvas<'_>) {
         let s = self.scale;
         if !self.shell.blocks_apps() {
-            let font = self.shell.font(Size::Small, Weight::Regular, s);
-            let bounds = self.clipboard_notice_bounds();
-            let mut look = (self.shell.chrome().palette.muted, 0);
-            let label = if self.keyboard_move_is_active() {
-                if font.measure(UI.move_hint()).saturating_add(8 * s) <= bounds.width {
-                    UI.move_hint()
+            if c.bounds().y < (44 * s) as i32 {
+                let font = self.shell.font(Size::Small, Weight::Regular, s);
+                let bounds = self.clipboard_notice_bounds();
+                let mut look = (self.shell.chrome().palette.muted, 0);
+                let label = if self.keyboard_move_is_active() {
+                    if font.measure(UI.move_hint()).saturating_add(8 * s) <= bounds.width {
+                        UI.move_hint()
+                    } else {
+                        UI.move_hint_short()
+                    }
+                } else if self.keyboard_size_is_active() {
+                    let (full, short) = if self.sizing_divider() {
+                        (UI.divider_hint(), UI.divider_hint_short())
+                    } else {
+                        (UI.size_hint(), UI.size_hint_short())
+                    };
+                    if font.measure(full).saturating_add(8 * s) <= bounds.width {
+                        full
+                    } else {
+                        short
+                    }
                 } else {
-                    UI.move_hint_short()
-                }
-            } else if self.keyboard_size_is_active() {
-                let (full, short) = if self.sizing_divider() {
-                    (UI.divider_hint(), UI.divider_hint_short())
-                } else {
-                    (UI.size_hint(), UI.size_hint_short())
+                    look = self.appearing_look();
+                    self.header_status()
                 };
-                if font.measure(full).saturating_add(8 * s) <= bounds.width {
-                    full
-                } else {
-                    short
+                // A status label cannot overwrite Offline, time or system identity.
+                if font.measure(label).saturating_add(8 * s) <= bounds.width {
+                    let extra = (self.shell.taller(Size::Small, s) * s) as i32;
+                    c.text(
+                        300 * s as i32,
+                        12 * s as i32 - extra / 2 - look.1,
+                        label,
+                        font,
+                        look.0,
+                    );
                 }
-            } else {
-                look = self.appearing_look();
-                self.header_status()
-            };
-            // A status label cannot overwrite Offline, time or system identity.
-            if font.measure(label).saturating_add(8 * s) <= bounds.width {
-                let extra = (self.shell.taller(Size::Small, s) * s) as i32;
-                c.text(
-                    300 * s as i32,
-                    12 * s as i32 - extra / 2 - look.1,
-                    label,
-                    font,
-                    look.0,
-                );
             }
             for strip in self.outline() {
                 c.fill_rect(strip, self.shell.chrome().palette.accent);
@@ -3944,7 +3992,7 @@ impl Scene {
                     p.background
                 },
             );
-            let preview = self.switcher_preview(index)?;
+            let preview = self.preview_in_card(index, card)?;
             let body = self.windows[index].body;
             if self.retired[index] {
                 c.fill_rect(preview, p.background);
@@ -4237,6 +4285,11 @@ impl Scene {
 /// Fixed-capacity set of 32-by-8 physical-pixel regions awaiting repaint.
 pub struct Damage {
     bits: [u64; 128],
+    // Membership survives staging. Only a successful presentation retires it.
+    selected: [u64; 128],
+    batching: bool,
+    stage_budget: u32,
+    draining: bool,
     title_control: Option<(usize, Rect, bool)>,
     outline: [Rect; 4],
     legacy_theme: (settings::Theme, &'static str),
@@ -4247,7 +4300,63 @@ pub struct Damage {
 impl Damage {
     /// Inspect outstanding chrome/cursor tiles without consuming one.
     pub fn has_pending(&self) -> bool {
-        self.bits.iter().any(|word| *word != 0)
+        self.batching || self.bits.iter().any(|word| *word != 0)
+    }
+
+    /// Freeze current damage. Later unrelated marks belong to the next frame.
+    pub fn begin_batch(&mut self) -> bool {
+        if self.draining {
+            self.draining = self.selected.iter().any(|&word| word != 0);
+        }
+        if self.batching || self.draining || !self.has_pending() {
+            return false;
+        }
+        self.selected = self.bits;
+        // Allow one full redraw of the selection. Further churn drains directly.
+        self.stage_budget = 2 * self
+            .selected
+            .iter()
+            .map(|word| word.count_ones())
+            .sum::<u32>();
+        self.batching = true;
+        true
+    }
+
+    /// Drain the interrupted set once. Later app tiles must not extend it.
+    pub fn drain_interrupted(&mut self) {
+        debug_assert!(!self.batching);
+        self.draining = true;
+    }
+
+    /// Repaint any later marks on staged tiles before presentation.
+    pub fn batch_ready(&self) -> bool {
+        self.batching
+            && self
+                .bits
+                .iter()
+                .zip(&self.selected)
+                .all(|(a, b)| a & b == 0)
+    }
+
+    /// Check between repaint passes, after giving a complete frame priority.
+    pub fn restaging_exhausted(&self) -> bool {
+        self.batching && self.stage_budget == 0
+    }
+
+    /// Call only after a successful display commit.
+    pub fn finish_batch(&mut self) {
+        debug_assert!(self.batch_ready());
+        self.batching = false;
+    }
+
+    /// Restore even the tiles already removed by next_tile.
+    pub fn abort_batch(&mut self) {
+        if self.batching {
+            for (bits, selected) in self.bits.iter_mut().zip(&self.selected) {
+                *bits |= *selected;
+            }
+            self.batching = false;
+        }
     }
 
     /// Create an empty damage set for a nonzero viewport no larger than 1920×1080.
@@ -4257,6 +4366,10 @@ impl Damage {
         }
         Ok(Self {
             bits: [0; 128],
+            selected: [0; 128],
+            batching: false,
+            stage_budget: 0,
+            draining: false,
             title_control: None,
             outline: [Rect::default(); 4],
             legacy_theme: (settings::Theme::Dark, ""),
@@ -4296,7 +4409,8 @@ impl Damage {
             for x in left..right.div_ceil(32) {
                 let at = (y * columns + x) as usize;
                 if at < 8192 {
-                    self.bits[at / 64] |= 1 << (at % 64);
+                    let flag = 1 << (at % 64);
+                    self.bits[at / 64] |= flag;
                 }
             }
         }
@@ -4312,9 +4426,18 @@ impl Damage {
         let columns = self.width.div_ceil(32) as usize;
         let count = columns * self.height.div_ceil(8) as usize;
         for at in (self.cursor..count).chain(0..self.cursor) {
-            if self.bits[at / 64] & (1 << (at % 64)) != 0 {
+            let flag = 1 << (at % 64);
+            if self.bits[at / 64] & flag != 0
+                && (!self.batching || self.selected[at / 64] & flag != 0)
+            {
                 self.cursor = at + 1;
-                self.bits[at / 64] &= !(1 << (at % 64));
+                if self.batching {
+                    self.stage_budget = self.stage_budget.saturating_sub(1);
+                }
+                self.bits[at / 64] &= !flag;
+                if self.draining {
+                    self.selected[at / 64] &= !flag;
+                }
                 let (x, y) = ((at % columns) as u32 * 32, (at / columns) as u32 * 8);
                 return Some(Rect::new(
                     x as i32,
@@ -4559,8 +4682,10 @@ mod tests {
             None
         );
         s.mouse(800, 100, false, true).unwrap();
+        assert_eq!(s.batch_page(), None);
         assert_eq!(s.moves, 1);
         s.mouse(800, 100, false, false).unwrap();
+        assert!(s.batch_page().is_some());
         assert!(s.drag.is_none());
     }
     #[test]
