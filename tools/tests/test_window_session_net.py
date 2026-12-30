@@ -1143,6 +1143,31 @@ class Relink(unittest.TestCase):
         self.assertEqual(runner.evaluate_product("default", BEFORE), (True, None))
 
 
+
+
+class DrawingGuest:
+    """A QMP peer whose screen needs `draws` pictures to show each key."""
+    trace = []
+
+    def __init__(self, directory, sent, draws=1):
+        self.directory, self.sent, self.draws = directory, sent, draws
+        self.waiting = self.drawn = 0
+
+    def command(self, name, arguments):
+        if name == "send-key":
+            self.sent.append(arguments)
+            self.waiting += self.draws
+        else:
+            step = min(self.waiting, 1)
+            self.waiting -= step
+            self.drawn += step
+            (self.directory / arguments["filename"]).write_bytes(b"%d" % self.drawn)
+        return {}
+
+    def close(self):
+        pass
+
+
 MOTION = [{"type": "qcode", "data": key} for key in runner.run_settings.MOTION_KEYS]
 MOTION_CONTROL = {"actions": [{"keys": list(runner.run_settings.MOTION_KEYS)}], "trace": [
     {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
@@ -1208,25 +1233,31 @@ class SettingsRecovery(unittest.TestCase):
     def test_the_hook_sends_the_motion_path_once_after_the_defaults(self):
         sent = []
 
-        class Fake:
-            trace = []
-
-            def command(self, name, arguments):
-                sent.append((name, arguments))
-                return {}
-
-            def close(self):
-                pass
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
-            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None))
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent), None))
             hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
             self.assertEqual(sent, [])
             hook(BEFORE, None)
             hook(REFUSED, None)
             hook.close()
-        self.assertEqual([arguments["keys"] for _, arguments in sent], [[key] for key in MOTION])
+        self.assertEqual([arguments["keys"] for arguments in sent], [[key] for key in MOTION])
         self.assertEqual(len(hook.evidence()["actions"]), 1)
+
+    def test_the_next_key_waits_until_a_slow_guest_has_drawn_the_last_one(self):
+        for draws in (1, 40):  # 40 pictures: far longer than the 16 events that the input service holds
+            with self.subTest(draws=draws), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(runner.time, "sleep"), patch.object(runner.time, "monotonic", return_value=0):
+                guest = DrawingGuest(Path(temporary), [], draws)
+                for key in runner.run_settings.MOTION_KEYS:
+                    runner.press_drawn(guest, Path(temporary), key, 1)
+                    self.assertEqual(guest.waiting, 0)
+                self.assertEqual([arguments["keys"] for arguments in guest.sent], [[key] for key in MOTION])
+
+    def test_a_key_that_changes_nothing_ends_at_the_deadline(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"), \
+                self.assertRaisesRegex(TimeoutError, "after the key f3"):
+            runner.press_drawn(DrawingGuest(Path(temporary), [], 0), Path(temporary), "f3", 0)
 
 
 def served(serving: int, count: int) -> bytes:
@@ -1368,18 +1399,9 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_write_fail_hook_waits_for_the_seeded_record(self):
         sent = []
 
-        class Fake:
-            trace = []
-
-            def command(self, name, arguments):
-                sent.append(arguments)
-                return {}
-
-            def close(self):
-                pass
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
-            hook = runner.SettingsInput(Path(temporary), 0, connect=lambda *_: (Fake(), None),
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent), None),
                                         case="settings-write-fail")
             hook(BEFORE, None)
             self.assertEqual(sent, [])

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "c471af3b2f69577c11980710480457dc07da7b26",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "Settings checks wait until the screen shows each key; the weekly tool check repeats a failed request",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test harness only: no product code, criterion or limit changes. The input service holds 16 events and drops all of them when more wait. The refused-settings cases sent 21 keys at 0.2 s without looking, so a slow runner lost keys and the case ended at its deadline. Reproduced with three busy loops per CPU beside the guest: 0 of 4 passed before, 4 of 4 with the change. QEMU without KVM only.",
+  "assessment_basis": "Host unit tests, and local QEMU 8.2 runs without KVM of settings-full, settings-write-fail, session-stop and projects-end."
+}
