@@ -2798,6 +2798,11 @@
    "source": "6f3f31dd",
    "status": "ai-verified"
   },
+  "sign_in_warning": {
+   "text": "Aanmelden versleutelt je bestanden nog niet",
+   "source": "c078f92c",
+   "status": "machine-translated"
+  },
   "search_actions": {
    "text": "Zoeken en acties",
    "source": "c34e2978",

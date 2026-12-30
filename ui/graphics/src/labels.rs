@@ -512,6 +512,7 @@ catalog! {
     zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
+    sign_in_warning: "Signing in does not encrypt your files yet", "Signing in does not encrypt your files yet";
     search_actions: "Search & actions", "Zoeken en acties";
     on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
     system_keyboard: "System keyboard", "Systeemtoetsenbord";
