@@ -563,3 +563,37 @@ fn the_version_line_does_not_appear_under_the_conflict_choice() {
         }
     });
 }
+
+#[test]
+fn no_control_covers_the_focus_outline_in_a_low_window() {
+    run(EditMode::ReadWrite, |host, ui| {
+        ui.open(0).unwrap();
+        ui.insert("Mine ").unwrap();
+        host.borrow_mut()
+            .seed(0, "Other line\n".repeat(60).as_bytes());
+        assert!(ui.save().and_then(|()| finish_save(ui)).is_err());
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        ui.resize(Viewport::new(320, 240, Scale::Percent100, 9).unwrap())
+            .unwrap();
+        let mut controls = Vec::new();
+        ui.workspace_controls(|focus, r, _| controls.push((focus, r)));
+        assert!(controls.iter().any(|(focus, _)| *focus == Focus::Next));
+        for (focus, r) in controls {
+            let mut view = ui.view();
+            view.focus = focus;
+            let frame = Frame::new(view);
+            let mut tile = [0; TILE_PIXELS];
+            let mut pixel = |x, y| {
+                let at = frame.render_tile(x, y, &mut tile).unwrap();
+                tile[((y - at.y) * at.width + x - at.x) as usize]
+            };
+            let (x, y) = (r.x + r.width / 2, r.y + r.height / 2);
+            let beside = |pixel: &mut dyn FnMut(u32, u32) -> u32, n| pixel(r.x - n, y);
+            let outline = (1..6).find(|&n| {
+                beside(&mut pixel, n) == pixel(x, r.y + r.height - 1 + n)
+                    && beside(&mut pixel, n) != beside(&mut pixel, 7)
+            });
+            assert!(outline.is_some(), "{focus:?} {r:?}");
+        }
+    });
+}

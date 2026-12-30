@@ -3743,7 +3743,14 @@ impl Paint<'_> {
             }
             _ => {}
         }
-        workspace_controls(view, l, &mut |c| self.control(view, c));
+        // In a low window the outline of the focus crosses other controls, so it comes last.
+        for last in [false, true] {
+            workspace_controls(view, l, &mut |c| {
+                if (view.focus == c.focus) == last {
+                    self.control(view, c);
+                }
+            });
+        }
         self.elided(
             area.x,
             area.y,
