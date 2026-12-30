@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Quatre documents de la veille. Vous choisissez ceux à rouvrir, et l’accès est vérifié de nouveau.",
-      "source": "f32cdd8e",
+      "text": "Vous choisissez les éléments du projet d’exposition à rouvrir. Le système vérifie à nouveau les droits d’accès.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {

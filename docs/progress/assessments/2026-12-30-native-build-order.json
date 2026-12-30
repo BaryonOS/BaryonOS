@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "931f478d09cbfde20728772fa61eb28a812a9d71",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-materiaal-lanes-30",
+  "task": "Compile independent desktop inputs concurrently while serializing the shared document target.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Four available CPUs can run two bounded Cargo builds. Local output parity does not establish native acceptance or a reduction in queue time."
+}

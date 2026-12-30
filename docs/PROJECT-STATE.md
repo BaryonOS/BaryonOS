@@ -35,6 +35,110 @@ Signed account integration and full installation performance remain NOT RUN.
 See the [assessment](progress/assessments/2026-12-30-native-word-fill-component.json).
 
 
+
+## Preferences and accepted UI catalog integration — 30 December 2026
+
+The actual preferences queue conflict is resolved by a normal join of accepted
+main `9bbca807c64f`. Four Settings and shell conflicts retain account-bound pin
+persistence and authenticated labels while adopting the accepted text accessors.
+Eight preference/account functions remain source-equivalent; desktop geometry,
+SEM1 and the screen matrix preserve accepted main. No permission, format, timeout,
+flash threshold or image quota changes.
+
+Candidate `c612b6b4b7e6` passes 895 compositor and 107 graphics tests (two existing
+ignores in each group), both Clippy checks, formatting and a signed product build.
+Fifteen manifest-listed or staged input artifacts are rehashed; actual ELF usage
+is 1932/2016 compositor pages and 196132/196608 executable Files load bytes.
+Earlier installed preferences, lock/reissue and leaf-loss tests retain separate
+source bindings. The original flash runner passes all 24 scenes on display merge
+`d9351e632379`; two light transitions reach the existing maximum of three, so no
+additional margin is claimed. Current hosted integration remains pending.
+See the [assessment](progress/assessments/2026-12-30-ppr-catalog-integration.json).
+
+## Personal preferences with accepted display and bounded atlas — 30 December 2026
+
+Display PR #2182 is verified on main at `d9351e632379`. Its complete expected
+merge tree matches Git. A subsequent KVM run passes all 24 flash scenes with
+at least 29.9 frames/s; 69 retained hashes and equal runtime sources are checked.
+The earlier selected leaf-loss result remains bound to its recorded raw-exit-33
+source. These results do not establish physical scanout or full-release acceptance.
+
+The preferences branch now normally joins accepted main and the released public
+#2209 prerequisite. Only documentation and the clarified frame-receipt comment
+required manual conflict resolution. A failed intermediate signed account build
+exceeded the compositor quota before its VM; it remains retained. The existing
+lossless compact-atlas row sharing resolves that measured integration failure
+without changing quotas, external fonts, authentication or capability grants.
+
+Runtime candidate `a1fafa245f1c` passes 895 window-session tests, 107 graphics tests,
+both Clippy checks and formatting; each test group retains two existing ignores.
+The preceding unchanged workflow inputs pass 204 contract cases and actionlint.
+A source-equal installed KVM TEST candidate fits at 2010/2016 compositor pages and
+passes account installation, cold saves, recovery/refusal and the positive PPR
+copy. The pin record advances from absent to revision 1, then to revision 2 after
+cold reopening. Note/history, volume ID, both initially empty system records and
+outside data remain equal. All 24 supplied evidence hashes and the complete source
+tree match. Visual pin presentation, filled system records, multi-account,
+hardware and human acceptance are not inferred. Required current hosted checks,
+reviews and acceptance of parent #2209 remain integration conditions.
+See the [assessment](progress/assessments/2026-12-30-ppr-display-atlas-integration.json).
+
+## Personal-preferences review isolation — 30 December 2026
+
+The build-flag host tests now stub the native-build adapter before importing the
+actual builder. Eight existing tests, including the compiler-failure case, pass;
+the initial import failure remains recorded. The display client documents its
+existing attempt-consumes-receipt contract: a failed presentation requires abort
+and rebuild, since the kernel invalidates the batch on failure. No runtime or API
+change is introduced. All 15 display-client tests pass. Existing native evidence
+retains its original source binding; current hosted checks and review are required.
+See the [assessment](progress/assessments/2026-12-30-ppr-review-isolation.json).
+
+## Personal preferences with public integration prerequisites — 30 December 2026
+
+The producer-bound clock prerequisite is also joined; no production source changed
+from the validated PPR integration, and all 21 combined harness cases pass. Parent
+#2206 is verified on main. Independent source-matched PPR-path evidence confirms
+a saved Theme pin and cold toggle to its opposite stored state, preserving both
+initially empty system records. This is not a visual-pin or filled-record claim.
+
+The account-bound preferences candidate now joins the released display and Files
+prerequisites. Existing heap ownership, authentication, revocation, transaction
+and image-budget checks remain required. Only the documentation conflict needed
+manual resolution; both complete contributions are preserved. No private UI
+integration ancestry is published.
+
+Current source `1e5acdcccaad` passes 879 compositor tests (two ignored), Clippy,
+window/root formatting, 204 workflow tests and actionlint. The canonical signed
+TEST product build and actual Files ELF test pass: compositor 2016/2016 pages,
+Files text 196536/196608 bytes; all 13 app ELFs, kernel and loader match the manifest.
+Separate intermediate Files BSS and compositor-quota failures remain retained.
+
+A related cumulative installed TEST candidate passed cold note saves, recovery
+and a positive desktop copy; that evidence keeps its own source limits. Exact-
+head installed preferences, full multi-account, hardware, scanout and full-release
+acceptance are not inferred. PRs #2182 and #2206 plus required hosted checks and
+review remain prerequisites to normal main integration. See the [assessment](progress/assessments/2026-12-30-personal-preferences-public-parents.json).
+
+## Personal-preferences accepted-main integration — 29 December 2026
+
+The personal-preferences candidate now joins the accepted Files correction from
+public main and the released authenticated-session label correction. Session and
+Search display Lock only for an authenticated account; guest cover labels and
+warning remain, and the existing broker still performs locking.
+
+The Session subtitle also uses the existing profile display name for an
+authenticated account, preserving the public-session text for guests. Its actual
+host render test fails with the old detail arm (exit 101) and passes after the
+correction; all 185 library tests and Clippy pass. The unchanged workflow inputs
+retain the earlier 203-test/actionlint pass. After reservation capacity changed,
+the original 4 GiB signed product build passed on source `51e0a984bc`:
+compositor 2015/2016 pages and Files text 196536/196608 bytes. All 13 app ELFs,
+kernel and loader match their manifest. Native Sheets and installed preference
+checks remain required on this exact combination; earlier results keep their
+original source bindings. No criterion or score is accepted by this source join.
+See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
+
 ## Fixed-RTC clock qualification — 30 December 2026
 
 The protected-Files gate now reads both hour digits, excluding colon and minutes,

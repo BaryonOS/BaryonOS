@@ -811,6 +811,53 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Motion::Normal
         }
     }
+    fn accepts_pin_user(&self, user: u64) -> bool {
+        !self.held
+            && self.flow.phase() == Phase::Desktop
+            && !self.signs_in()
+            && self.page != Page::Installer
+            && !onboarding(self.page)
+            && matches!(self.flow.identity(), Some(SessionIdentity::Authenticated(id)) if id.get() == user)
+    }
+
+    /// Reconcile only the open account with the kernel's current PPR1 binding.
+    /// Returns whether the visible Settings page needs repainting.
+    pub fn update_personal_pins<T: nieuw_os_sdk_runtime::preferences::Transport>(
+        &mut self,
+        pins: &mut crate::personal_pins::PersonalPins<T>,
+        binding: Option<nieuw_os_sdk_runtime::preferences::Binding>,
+    ) -> bool {
+        let current = binding.filter(|b| self.accepts_pin_user(b.user));
+        let before = self.settings;
+        if !pins.turn(&mut self.settings, current) || self.page != Page::Settings {
+            return false;
+        }
+        self.reconcile_pin_focus(before);
+        true
+    }
+    fn reconcile_pin_focus(&mut self, before: Settings) {
+        let view = self.settings_view();
+        let was = before.targets(view).nth(self.focus);
+        let same = was.and_then(|target| self.settings.control_focus(target, view));
+        let next = same
+            .or_else(|| self.settings.control_focus(SettingTarget::EditPins, view))
+            .unwrap_or(0);
+        // Mouse release rechecks the action under the pointer. The edit
+        // button alone reuses its action for reload and for editing.
+        if same.is_none()
+            || (self.pressed == Some(SettingTarget::EditPins.action())
+                && !matches!(
+                    (before.pin_state, self.settings.pin_state),
+                    (
+                        settings::PinState::Saving,
+                        settings::PinState::Saving | settings::PinState::Ready
+                    )
+                ))
+        {
+            self.cancel_pointer();
+        }
+        self.focus = next;
+    }
     pub const fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -887,13 +934,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
         if changed && (closing || undoing) {
-            let last = self
-                .settings
-                .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
-                .iter()
-                .flatten()
-                .count()
-                - 1;
+            let last = self.settings.targets(self.settings_view()).count() - 1;
             // Without its row Undo leaves the focus on the row above, never on Close.
             self.focus = if closing {
                 last
@@ -1376,11 +1417,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Settings {
             return self
                 .settings
-                .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
-                .into_iter()
-                .flatten()
+                .targets(self.settings_view())
                 .nth(index)
-                .map_or(80, |entry| 80 + u32::from(entry.target.action() - 64));
+                .map_or(80, |target| 80 + u32::from(target.action() - 64));
         }
         40 + index as u32
     }
@@ -1612,6 +1651,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// flow ended. While the service makes the person wait, only the button is.
     pub fn enabled(&self, index: usize) -> bool {
         match self.page {
+            Page::Settings if self.settings.loading(SettingTarget::EditPins) => {
+                return self
+                    .settings
+                    .control_focus(SettingTarget::EditPins, self.settings_view())
+                    != Some(index);
+            }
             Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
             Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
@@ -1767,6 +1812,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .as_ref()
                     .is_some_and(settings::Client::persistent),
             ),
+            Page::Session if self.authenticated_session() => self.account_name(),
             Page::Session => UI.public_session(),
             Page::Capability => UI.permission_example(),
             Page::Question => UI.ask_detail(),
@@ -3027,7 +3073,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             status
         } else if self.closed[index] {
             UI.closed()
-        } else if self.hidden[index] {
+        } else if self.minimized(index) {
             UI.minimized()
         } else {
             UI.switch_open()
@@ -3332,7 +3378,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {} // Returned above from the shared settings layout.
             Page::Session => {
-                add(0, 96, ui.cover_preview(), Icon::Lock, 4);
+                add(
+                    0,
+                    96,
+                    if self.authenticated_session() {
+                        ui.lock()
+                    } else {
+                        ui.cover_preview()
+                    },
+                    Icon::Lock,
+                    4,
+                );
                 add(1, 152, ui.switch_user(), Icon::User, 1);
                 add(2, 208, ui.settings(), Icon::Settings, 11);
                 add(3, 264, ui.shutdown(), Icon::Power, 12);
@@ -3485,6 +3541,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some((current, blank::proposed(self.query(), current)?))
     }
 
+    fn authenticated_session(&self) -> bool {
+        matches!(
+            self.flow.identity(),
+            Some(SessionIdentity::Authenticated(_))
+        )
+    }
+
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
         let ui = &*UI;
         let mut out = [None; 5];
@@ -3543,7 +3606,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 11,
             ),
             (
-                ui.cover_screen(),
+                if self.authenticated_session() { ui.lock() } else { ui.cover_screen() },
                 "cover screen vergrendelen afschermen lock",
                 Icon::Lock,
                 4,
@@ -3836,6 +3899,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
         };
+        if self.settings.loading(target) {
+            return Command::None;
+        }
         // A search result opens the page, even if its compact title would
         // normally toggle the navigation list for the current category.
         let result = target.is_navigation() && !self.query().is_empty();
@@ -4547,6 +4613,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .enumerate()
             .find(|(_, c)| c.bounds.contains(x as i32, y as i32));
         let hit = control.map(|(i, _)| i);
+        if self.page == Page::Settings && hit.is_some_and(|i| !self.enabled(i)) {
+            self.pressed = None;
+            return Effect::take(true, Command::None);
+        }
         let action = control.map(|(_, c)| c.action).or_else(|| {
             (self.page == Page::Search
                 && search_close(self.panel(width, height, scale), scale)
@@ -4998,11 +5068,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let states: [State; MAX_APPS] = core::array::from_fn(|i| {
                 if self.closed[i] {
                     State::Closed
-                } else if self.hidden[i] && hovered == Some(i) {
+                } else if self.minimized(i) && hovered == Some(i) {
                     State::HiddenHovered
-                } else if self.hidden[i] {
+                } else if self.minimized(i) {
                     State::Hidden
-                } else if focused == i {
+                } else if focused == i && !self.hidden[i] {
                     State::Active
                 } else if hovered == Some(i) {
                     State::Hovered
@@ -5844,6 +5914,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(at.x, at.y + n as i32 * line, text, body, ink);
         }
     }
+    /// Where a person really signs in, the line names what that does not do yet.
+    fn footer_text(&self) -> &'static str {
+        if self.broker.guest_allowed() {
+            UI.guest_warning()
+        } else {
+            UI.sign_in_warning()
+        }
+    }
     fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
         let s = scale as i32;
         let pal = k.palette;
@@ -5852,7 +5930,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
         }
-        if setup_field_page(self.page) && self.keyboard.is_some() {
+        if self.authenticated_session() || (setup_field_page(self.page) && self.keyboard.is_some())
+        {
             return;
         }
         if self.text_percent() > 100
@@ -5871,7 +5950,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c.text(
             36 * s + sign as i32,
             height as i32 - 34 * s - (self.taller(Size::Small, scale) * scale) as i32 / 2,
-            UI.guest_warning(),
+            self.footer_text(),
             small,
             pal.muted,
         );
@@ -6668,6 +6747,195 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn late_pins_never_turn_close_into_a_preference_or_drop_a_stable_press() {
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        shell.open(Page::Settings);
+        shell.settings.select(0);
+        shell.settings.quick_action(SettingTarget::Quick);
+        shell.settings.pin_state = settings::PinState::Loading;
+        let row = |s: &Shell<PendingBroker>, target: SettingTarget| {
+            s.controls(1280, 720, 1)
+                .into_iter()
+                .flatten()
+                .position(|c| c.action == target.action())
+                .unwrap()
+        };
+        shell.focus = row(&shell, SettingTarget::Back);
+        let before = shell.settings;
+        shell.settings.pins[0] = SettingTarget::Theme.action();
+        shell.settings.pin_state = settings::PinState::Ready;
+        shell.reconcile_pin_focus(before);
+        assert_eq!(shell.focus, row(&shell, SettingTarget::Back));
+
+        shell.settings.quick_action(SettingTarget::EditPins);
+        shell.settings.quick_action(SettingTarget::Pin(1));
+        let target = SettingTarget::Pin(0);
+        let b = shell.controls(1280, 720, 1)[row(&shell, target)]
+            .unwrap()
+            .bounds;
+        let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+        shell.mouse(at, true, true, 1280, 720, 1);
+        assert_eq!(shell.pressed, Some(target.action()));
+        let before = shell.settings;
+        shell.settings.pin_state = settings::PinState::Ready;
+        shell.reconcile_pin_focus(before);
+        shell.mouse(at, false, false, 1280, 720, 1);
+        assert_eq!(shell.settings.pins(), &[SettingTarget::Motion.action()]);
+
+        let edit = SettingTarget::EditPins;
+        for state in [settings::PinState::Ready, settings::PinState::Failed] {
+            let b = shell.controls(1280, 720, 1)[row(&shell, edit)]
+                .unwrap()
+                .bounds;
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            shell.mouse(at, true, true, 1280, 720, 1);
+            assert_eq!(shell.pressed, Some(edit.action()));
+            let before = shell.settings;
+            if state == settings::PinState::Failed {
+                shell.settings.reset_personal(state);
+            } else {
+                shell.settings.pin_state = state;
+            }
+            shell.reconcile_pin_focus(before);
+            assert_eq!(shell.pressed.is_some(), state == settings::PinState::Ready);
+            shell.mouse(at, false, false, 1280, 720, 1);
+            assert_eq!(shell.settings.pin_state, state);
+        }
+    }
+
+    #[test]
+    fn compact_pins_keep_the_last_row_reachable_until_binding_loss() {
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        shell.open(Page::Settings);
+        shell.settings.text_percent = 200;
+        shell.settings.select(0);
+        shell.settings.quick_action(SettingTarget::Quick);
+        shell.settings.pins = settings::PINNABLE.map(|target| target.action());
+        shell.settings.pin_state = settings::PinState::Saving;
+        shell.focus = shell
+            .settings
+            .control_focus(SettingTarget::TimeZone, shell.settings_view())
+            .unwrap();
+        let press = |s: &mut Shell<PendingBroker>, target: SettingTarget| {
+            let c = s.controls(800, 500, 1)[s.focus].unwrap();
+            assert_eq!(c.action, target.action());
+            let b = c.bounds;
+            assert!(b.width > 0 && b.height > 0);
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            assert!(at.0 < 800 && at.1 < 500);
+            s.mouse(at, true, true, 800, 500, 1);
+            assert_eq!(s.pressed, Some(target.action()));
+            at
+        };
+        let before = shell.settings;
+        shell.settings.pin_state = settings::PinState::Ready;
+        shell.reconcile_pin_focus(before);
+        let at = press(&mut shell, SettingTarget::TimeZone);
+        let before = shell.settings;
+        shell.settings.reset_personal(settings::PinState::Local);
+        shell.reconcile_pin_focus(before);
+        assert!(shell.pressed.is_none());
+        shell.mouse(at, false, false, 800, 500, 1);
+        assert!(shell.settings.pins().is_empty());
+        press(&mut shell, SettingTarget::EditPins);
+    }
+
+    #[test]
+    fn pin_action_announces_availability_under_one_stable_id() {
+        use crate::scene::{sem1, Scene};
+        use ui_core::semantics::{Node, States};
+
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.open(Page::Settings);
+        scene.shell.settings.select(0);
+        scene.shell.settings.quick_action(SettingTarget::Quick);
+        let edit = scene
+            .shell
+            .settings
+            .control_focus(SettingTarget::EditPins, scene.shell.settings_view())
+            .unwrap();
+        let id = scene.shell.control_id(edit);
+        scene.shell.focus = edit;
+        for (state, label, enabled) in [
+            (settings::PinState::Loading, UI.pins_loading(), false),
+            (settings::PinState::Failed, UI.pins_reload(), true),
+            (settings::PinState::Ready, UI.edit_pins(), true),
+        ] {
+            scene.shell.settings.pin_state = state;
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let node = nodes[..count].iter().find(|node| node.id == id).unwrap();
+            assert_eq!(node.label, label);
+            assert!(node.states.contains(States::FOCUSED));
+            assert_eq!(node.states.contains(States::ENABLED), enabled);
+        }
+    }
+
+    #[test]
+    fn loading_pins_skip_edit_until_edit_or_reload_is_available() {
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        shell.open(Page::Settings);
+        shell.settings.select(0);
+        shell.settings.quick_action(SettingTarget::Quick);
+        shell.settings.pin_state = settings::PinState::Loading;
+        let row = |target| {
+            shell
+                .settings
+                .control_focus(target, shell.settings_view())
+                .unwrap()
+        };
+        let edit = row(SettingTarget::EditPins);
+        let back = row(SettingTarget::Back);
+        assert!(!shell.enabled(edit));
+        let modifiers = KeyboardModifiers::default();
+        shell.focus = edit - 1;
+        type_key(&mut shell, PhysicalKey::Tab, modifiers);
+        assert_eq!(shell.focus, back);
+        let b = shell.controls(1280, 720, 1)[edit].unwrap().bounds;
+        assert!(b.width > 0 && b.height > 0);
+        let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+        for down in [true, false] {
+            shell.mouse(at, down, down, 1280, 720, 1);
+            assert!(shell.pressed.is_none());
+            assert_eq!(shell.focus, back);
+            assert_eq!(shell.settings.pin_state, settings::PinState::Loading);
+        }
+        for state in [settings::PinState::Ready, settings::PinState::Failed] {
+            let before = shell.settings;
+            shell.settings.pin_state = state;
+            shell.reconcile_pin_focus(before);
+            assert!(shell.enabled(edit));
+            shell.focus = edit - 1;
+            type_key(&mut shell, PhysicalKey::Tab, modifiers);
+            assert_eq!(shell.focus, edit);
+        }
+        type_key(&mut shell, PhysicalKey::Enter, modifiers);
+        assert_eq!(shell.settings.pin_state, settings::PinState::Loading);
+        assert!(!shell.enabled(edit));
+    }
+
+    #[test]
+    fn personal_pins_require_the_open_authenticated_account() {
+        let (mut shell, request) = opening();
+        assert!(!shell.accepts_pin_user(1));
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(!shell.accepts_pin_user(1));
+        assert!(shell.finish_unlock());
+        assert!(shell.accepts_pin_user(1));
+        assert!(!shell.accepts_pin_user(2));
+        shell.open(Page::Settings);
+        assert!(shell.accepts_pin_user(1));
+        shell.lock();
+        assert!(!shell.accepts_pin_user(1));
+    }
+
+    #[test]
     fn a_granted_ticket_that_fails_returns_to_entry() {
         for scenario in 0..3 {
             let (mut shell, text) = if scenario == 0 {
@@ -6796,6 +7064,57 @@ mod profile_input_tests {
         let mut shell = entry();
         shell.activate(1);
         assert_eq!(shell.broker.locks, 0);
+    }
+
+    #[test]
+    fn account_and_guest_lock_labels_follow_the_open_session() {
+        use nieuw_os_graphics::probe;
+        let (mut account, request) = opening();
+        assert!(account.broker_reply(BrokerReply::opened(request)));
+        assert!(account.finish_unlock());
+        let mut guest = Shell::new(false);
+        guest.open(Page::Users);
+        guest.activate(2);
+        guest.activate(5);
+        assert!(guest.finish_unlock());
+
+        fn check<B: AuthBroker>(shell: &mut Shell<B>, page: Page, expected: &str, warning: bool) {
+            shell.open(page);
+            let controls = shell.controls(1280, 720, 1);
+            let action = controls.iter().flatten().find(|c| c.action == 4).unwrap();
+            assert_eq!(action.label, expected);
+            let mut pixels = std::vec![0; 1280*720];
+            let texts = probe::record(|| {
+                let mut canvas = Canvas::new(Rect::new(0, 0, 1280, 720), &mut pixels).unwrap();
+                shell.render(&mut canvas, 1280, 720, 1, 0);
+            });
+            assert_eq!(texts.iter().any(|t| t.text == UI.guest_warning()), warning);
+            if page == Page::Session {
+                let detail = if warning {
+                    UI.public_session()
+                } else {
+                    shell.account_name()
+                };
+                assert_eq!(shell.detail(), detail);
+                assert!(texts.iter().any(|t| t.text == detail));
+            }
+        }
+        for page in [Page::Session, Page::Search] {
+            check(&mut account, page, UI.lock(), false);
+            check(
+                &mut guest,
+                page,
+                if page == Page::Session {
+                    UI.cover_preview()
+                } else {
+                    UI.cover_screen()
+                },
+                true,
+            );
+        }
+        account.activate(4);
+        assert_eq!(account.page(), Page::Lock);
+        assert!(account.flow.identity().is_none());
     }
 
     #[test]
@@ -7069,7 +7388,7 @@ mod profile_input_tests {
                 for (action, command) in [(12, Command::Shutdown), (13, Command::Restart)] {
                     let b = at(action);
                     assert!(b.x - 5 * s as i32 >= area.x && b.y - 5 * s as i32 >= area.y);
-                    assert!(b.x as u32 > 52 * s + warning.measure(UI.guest_warning()));
+                    assert!(b.x as u32 > 52 * s + warning.measure(scene.shell.footer_text()));
                     assert!(controls.iter().all(|c| c.0 == action || !c.1.intersects(b)));
                     let hit = (b.x as u32 + 5, b.y as u32 + 5);
                     scene.shell.mouse(hit, true, true, w, h, s);
@@ -7147,6 +7466,17 @@ mod profile_input_tests {
         fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn the_line_below_a_sign_in_promises_nothing_about_files() {
+        let id = AccountId::new(1).unwrap();
+        for up in [true, false] {
+            let shell =
+                Shell::with_services(true, OneAccount { id, up }, UnavailableEnrolment, &[]);
+            assert_eq!(shell.footer_text(), UI.sign_in_warning());
+        }
+        assert_eq!(Shell::new(true).footer_text(), UI.guest_warning());
     }
 
     #[test]
@@ -7449,7 +7779,7 @@ mod profile_input_tests {
                         shell.render(&mut canvas, w, h, s, 0);
                     });
                     assert!(texts.iter().any(|t| t.text == UI.password()));
-                    assert!(board || texts.iter().any(|t| t.text == UI.guest_warning()));
+                    assert!(board || texts.iter().any(|t| t.text == shell.footer_text()));
                     let faults = probe::overlaps(&texts);
                     assert!(faults.is_empty(), "{percent} {board}: {faults:?}");
                     for t in texts {

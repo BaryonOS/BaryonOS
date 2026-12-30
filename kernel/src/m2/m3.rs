@@ -2218,6 +2218,10 @@ impl State {
     fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
         let code = system::lock(self, slot, args);
         #[cfg(feature = "native-sign-in")]
+        if matches!(code, 0 | -8) {
+            window_session::preferences::locked(self);
+        }
+        #[cfg(feature = "native-sign-in")]
         window_session::sign_in::lock_asked(code);
         // K6: the lock epoch advances only here, under the same KERNEL hold.
         #[cfg(feature = "native-auth-signal")]
@@ -2230,6 +2234,8 @@ impl State {
     }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
+        #[cfg(feature = "native-sign-in")]
+        window_session::preferences::leaving(self, slot);
         // `free` erases the pages of the process. The service stack can still hold bytes of a
         // message of it, such as a password.
         #[cfg(feature = "native-window-session-auth")]
