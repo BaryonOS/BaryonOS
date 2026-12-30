@@ -72,9 +72,9 @@ request, not as a commit.
    trial: PCR 13 then holds one of three values (`Branch::pcr13`). First use signs an
    approval of each, because the first start after an update is a trial. Any other
    start, also one for recovery or the installer, needs a value of its own there. The
-   loader does not give one yet: it hands a recovery image the value of an ordinary
-   start (`crates/update-core/src/trial.rs`). Until it does, no recovery image may have
-   the TPM call of this service.
+   loader gives a recovery image such a value (`P_RECOVERY`), and first use never
+   signs an approval of it: no password opens an account in a recovery start. No
+   recovery image has the TPM call of this service yet.
    Whoever later signs an approval for a state signs all three branches of that state
    and stores them in the same write. Approvals of another state stay beside them until
    the counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an
@@ -469,6 +469,27 @@ method is answered `INVALID` before any work on the key and without counting a f
 The service opens a recovery record in one case: at first use it checks the record that
 it just made.
 
+**A new password in a recovery start.** The state machine of the service has this part
+(`Service::for_recovery`); no image starts it yet, and nothing carries out its `Renew`
+step yet (issue #1832). In that start:
+
+1. `VERIFY` takes the recovery key only. A password, `ACTIVATE`, first use, `CONFIRM` and
+   `EXTEND` are answered `INVALID`, so no session opens.
+2. Every failure makes the next try wait at least 2 seconds, and later ones as long as a
+   wrong password does. The right key does not shorten a wait: during it `VERIFY` is
+   answered `THROTTLED` and the key is not examined. A right key does not reset the count,
+   and a check that the screen withdrew counts as a failure.
+3. A wrong key, an account that does not exist and a computer without an account get the
+   same answer, `DENIED` without a reason, after the same work.
+4. The right key gives a ticket for 600 seconds, the time to choose a password. `RENEW`
+   uses it once: `ticket[32] | secret_len u16 | secret (8..=128)`. A wrong ticket ends the
+   attempt and counts as a failure.
+5. `GRANTED` to `RENEW` means that the new password counts. Until that is known every
+   request except a lock or a cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
+   is one, means that the old password still counts.
+6. A lock, a cancel, another screen or the end of the 600 seconds erases the opened
+   secret at once. A write that was already sent completes; the lock is answered after it.
+
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.
 
@@ -488,7 +509,5 @@ administrators and companies without a change of the format now.
 
 ## 7. Not decided here
 
-Sign-in without a TPM. Fingerprint as a way to sign in. A new password after a sign-in
-with the recovery key.
-Several people signed in at once. Lockout that survives a restart is the TPM's;
+Sign-in without a TPM. Fingerprint as a way to sign in. Several people signed in at once. Lockout that survives a restart is the TPM's;
 the count of the service starts at 0 each time the service starts.
