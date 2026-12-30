@@ -309,7 +309,7 @@ class UiTextTests(unittest.TestCase):
             messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
             for key in keys:
                 initial = messages[key]["text"][0]
-                self.assertTrue(initial.isascii() or initial in folded, f"{path.stem} {key}: {initial}")
+                self.assertTrue("A" <= initial <= "Z" or initial in folded, f"{path.stem} {key}: {initial}")
 
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():

@@ -844,7 +844,7 @@
    "status": "ai-verified"
   },
   "fs_purge_count": {
-   "text": "Fichiers à supprimer :",
+   "text": "Fichiers à supprimer :",
    "source": "849f4b13",
    "status": "ai-verified"
   },
@@ -1894,7 +1894,7 @@
    "status": "ai-verified"
   },
   "recovery_extend": {
-   "text": "Temps presque écoulé. F3 : +10 min",
+   "text": "Temps presque écoulé. F3 : +10 min",
    "source": "2b3f36e0",
    "status": "ai-verified"
   },
@@ -2094,7 +2094,7 @@
    "status": "ai-verified"
   },
   "divider_hint": {
-   "text": "Séparation · Flèches : 5 % · Maj : petits pas · Début/Fin : limites · Entrée : conserver · Échap : annuler",
+   "text": "Séparation · Flèches : 5 % · Maj : petits pas · Début/Fin : limites · Entrée : conserver · Échap : annuler",
    "source": "32404a2e",
    "status": "ai-verified"
   },
@@ -3414,7 +3414,7 @@
    "status": "ai-verified"
   },
   "ins_code": {
-   "text": "Code pour obtenir de l'aide :",
+   "text": "Code pour obtenir de l'aide :",
    "source": "0961fa85",
    "status": "ai-verified"
   },
@@ -4424,22 +4424,22 @@
    "status": "ai-verified"
   },
   "text_size_100": {
-   "text": "Taille du texte · 100 %",
+   "text": "Taille du texte · 100 %",
    "source": "93bc5daa",
    "status": "ai-verified"
   },
   "text_size_125": {
-   "text": "Taille du texte · 125 %",
+   "text": "Taille du texte · 125 %",
    "source": "47ff7fe6",
    "status": "ai-verified"
   },
   "text_size_150": {
-   "text": "Taille du texte · 150 %",
+   "text": "Taille du texte · 150 %",
    "source": "c41a41cd",
    "status": "ai-verified"
   },
   "text_size_200": {
-   "text": "Taille du texte · 200 %",
+   "text": "Taille du texte · 200 %",
    "source": "1343b88a",
    "status": "ai-verified"
   },
