@@ -3576,3 +3576,22 @@ fn copy_viewed_requires_a_clean_live_writable_source() {
         }
     });
 }
+
+#[test]
+fn copying_a_text_shaped_project_signature_is_refused() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"BYUF\r\n\x1a\nPRV1");
+            host.borrow_mut().seed(0, b"Notes");
+            e.open(0).unwrap();
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            let writes = host.borrow().disk.writes;
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::ProtectedProject)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"Notes");
+            assert_eq!(host.borrow().disk.writes, writes);
+        })
+    });
+}

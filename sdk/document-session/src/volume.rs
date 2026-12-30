@@ -1251,7 +1251,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             if !unchanged {
                 return Err(Error::UnsavedChanges);
             }
-            let length = self.viewed_history().ok_or(Error::InvalidRequest)?.len();
+            let text = self.viewed_history().ok_or(Error::InvalidRequest)?;
+            if crate::byuf::is_project(text.as_bytes())
+                || crate::byuf::is_project(&self.buffers.draft[..loaded.length])
+            {
+                return Err(Error::ProtectedProject);
+            }
+            let length = text.len();
             if self.metadata()?.revision != loaded.revision {
                 return Err(Error::Conflict);
             }
