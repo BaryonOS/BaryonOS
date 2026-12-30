@@ -570,7 +570,9 @@ pub(super) fn input_ready() -> bool {
 }
 /// Why there is no USB: the number of the last `USB:SUPPORT` line (#1854).
 #[cfg(feature = "usb-input")]
-static SUPPORT: AtomicU8 = AtomicU8::new(0);
+static SUPPORT: AtomicU8 = AtomicU8::new(NOT_SAID);
+#[cfg(feature = "usb-input")]
+const NOT_SAID: u8 = u8::MAX;
 #[cfg(feature = "usb-input")]
 fn support(code: u8) {
     SUPPORT.store(code, Ordering::Relaxed);
@@ -580,15 +582,16 @@ fn support(code: u8) {
     }
     serial::write(&[b'0' + code % 10, b'\n']);
 }
-/// Why USB gives no input now: that number, or 12 when USB works and nothing usable is
-/// connected.
+/// Why USB gives no input now: that number, or 12 when USB starts or works and nothing
+/// usable is connected.
 #[cfg(feature = "usb-input")]
 pub(super) fn missing() -> u8 {
-    if running() {
-        12
-    } else {
-        SUPPORT.load(Ordering::Relaxed)
-    }
+    off().unwrap_or(12)
+}
+/// Why USB is off for good, as the same number. It never starts again without a restart.
+#[cfg(feature = "usb-input")]
+pub(super) fn off() -> Option<u8> {
+    Some(SUPPORT.load(Ordering::Relaxed)).filter(|code| *code != NOT_SAID)
 }
 /// Before the computer turns off or restarts.
 #[cfg(feature = "usb-input")]

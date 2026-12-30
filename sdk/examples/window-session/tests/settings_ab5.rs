@@ -612,7 +612,7 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
                         network_detail,
                         persistent: true,
                     };
-                    let [detail, note] = state.text_bounds(area, scale, view);
+                    let [detail, note, ..] = state.text_bounds(area, scale, view);
                     let end = |b: Rect| b.y + b.height as i32;
                     let display = category == 3 && query.is_empty();
                     assert_eq!(note.height > 0, display, "{category}");

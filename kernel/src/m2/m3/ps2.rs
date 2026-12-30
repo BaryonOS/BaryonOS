@@ -128,7 +128,7 @@ pub fn counts() -> [u64; 5] {
     let r = runtime();
     [r.started, r.ready, r.samples, r.denied, r.discarded]
 }
-/// USB runs, and nothing usable is connected.
+/// USB starts or runs, and nothing usable is connected.
 #[cfg(feature = "native-window-session-net")]
 pub const NOTHING_CONNECTED: u64 = 0x100 | 12;
 /// Zero while a keyboard or mouse works or can still turn up at the start; otherwise 256 and
