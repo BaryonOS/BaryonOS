@@ -228,6 +228,32 @@ class DocumentAppBuild(unittest.TestCase):
                 self.assertEqual(fixture.exists(), app == "image-viewer")
 
 
+    def test_serial_profiles_share_only_the_private_target_workspace_path(self):
+        with checkout_fixture() as tmp:
+            root = Path(tmp)
+            example = builder.ROOT / "sdk/examples/calculator"
+            inputs = {Path("sdk/examples/calculator/Cargo.toml")}
+            env = {"NOS_TARGET_DIR": str(root / "target")}
+            with patch.object(builder, "sources", return_value=inputs):
+                with patch.dict(os.environ, NOS_BUILD_DIR=str(root / "readonly")):
+                    with builder.native_workspace(example, env, "native") as first:
+                        with builder.native_workspace(example, env, "native") as concurrent:
+                            self.assertNotEqual(first, concurrent)
+                        self.assertTrue((first / "Cargo.toml").is_file())
+                self.assertFalse(first.exists())
+                with patch.dict(os.environ, NOS_BUILD_DIR=str(root / "documents")):
+                    with builder.native_workspace(example, env, "native") as second:
+                        self.assertEqual(second, first)
+                    with builder.native_workspace(example, {}, "native") as default:
+                        self.assertTrue(default.is_relative_to(root / "documents"))
+                    env["NOS_TARGET_DIR"] = str(root / "installer")
+                    with builder.native_workspace(example, env, "native") as isolated:
+                        self.assertNotEqual(isolated, first)
+                    (root / "link").symlink_to(root / "target", target_is_directory=True)
+                    env["NOS_TARGET_DIR"] = str(root / "link")
+                    with self.assertRaises(ValueError), builder.native_workspace(example, env, "native"):
+                        self.fail("accepted a symlinked target")
+
     def test_isolated_workspace_tracks_inputs_without_unrelated_kernel_edits(self):
         with checkout_fixture() as tmp:
             root = Path(tmp)
