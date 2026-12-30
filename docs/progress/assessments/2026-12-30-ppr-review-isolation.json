@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "2f6e26bc0f05c3700639ded383837d5417cbc25f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/personal-preferences-main-parent-20261229",
+  "task": "Isolate native build helper in preferences host tests and clarify frame receipt contract",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The real build script imports run_native from build_materiaal; partial common/build_users stubs previously caused eight import errors before assertions. The test now supplies an explicit native adapter stub, preserving command, compiler failure and inspection assertions. Initial import errors and the intermediate missing command-event failure are retained. All eight existing cases pass. The display-client documentation clarifies the existing consuming-attempt contract, matching kernel Batch::present failure invalidation and compositor abort/rebuild. No API, transport, permission or runtime behavior changes. All 15 existing display-client tests, including the compile-fail receipt test and refusal/cleanup cases, pass. Logs are build/publication/review-build-flags-{red,green}.log and review-display-client.log. No new native VM is required for these host-test and documentation changes; earlier native results remain source-bound. Required current hosted gates and unresolved reviews remain integration conditions."
+}

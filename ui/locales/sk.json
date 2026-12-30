@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Tento súbor vytvorila novšia verzia Baryon OS. Neotvoril sa.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Tento názov je príliš dlhý.",
    "source": "8a4da0ea",
@@ -453,6 +458,11 @@
    "source": "05f0217e",
    "status": "ai-verified"
   },
+  "fs_protected_newer_compact": {
+   "text": "Novšia verzia. Neotvorené.",
+   "source": "dfa8b7b3",
+   "status": "ai-verified"
+  },
   "fs_invalid_utf8_compact": {
    "text": "Neplatný text UTF-8.",
    "source": "3ea70867",
@@ -528,6 +538,16 @@
    "source": "40b732c9",
    "status": "ai-verified"
   },
+  "show_desktop": {
+   "text": "Zobraziť plochu",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Obnoviť okná",
+   "source": "774434d4",
+   "status": "ai-verified"
+  },
   "desktop": {
    "text": "Pracovná plocha",
    "source": "9bd88f24",
@@ -576,6 +596,16 @@
   "new_document": {
    "text": "Nový dokument",
    "source": "1b268440",
+   "status": "ai-verified"
+  },
+  "editor_column": {
+   "text": "Stĺpec",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Znaky",
+   "source": "6fac39e2",
    "status": "ai-verified"
   },
   "editor_back": {
@@ -698,6 +728,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "B",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "B",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Zahodiť zmeny",
    "source": "f9bfa3dc",
@@ -798,6 +838,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Vyprázdniť",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "Súbory na odstránenie:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Toto sa nedá vrátiť späť. Na disku môžu zostať stopy.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Vymazať",
    "source": "511a2da0",
@@ -806,6 +861,11 @@
   "fs_delete": {
    "text": "Odstrániť",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Duplikovať",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1228,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Nie je známe, či sa posledná zmena uložila.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Kópia je uložená, ale možno nie je v tom istom projekte.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Kópia uložená. Skontrolujte projekt.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "Projekt uložený. Dokument nezmenený. Pred ďalším pokusom ho znova otvorte.",
    "source": "639756a9",
@@ -1351,6 +1426,41 @@
   "arrange_windows": {
    "text": "Usporiadať okná",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Vedľa seba",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Nad sebou",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Vymeniť miesta",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Vybrať okno…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Žiadne druhé okno",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Pevná veľkosť",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Obe sa nezmestia",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1758,6 +1868,16 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Ukladanie trvá dlhšie ako zvyčajne. Nechajte počítač zapnutý.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Nie je známe, či sa profil uložil.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "Váš kľúč na obnovu",
    "source": "d419d274",
@@ -1771,6 +1891,21 @@
   "recovery_key_once": {
    "text": "Tento kľúč vám už nikto nemôže znova ukázať.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Čas sa kráti. F3: +10 min",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "Pridaných 10 minút.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Čas sa nepridal. Skúste to znova.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1866,7 +2001,7 @@
   "undo_change": {
    "text": "Vrátiť poslednú zmenu",
    "source": "1095dd19",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Predvolené hodnoty sa už používajú.",
@@ -1958,9 +2093,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Predel · Šípky 5 % · Shift: malé kroky · Home/End: hranice · Enter ponechá · Esc zruší",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Predel · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Veľkosť · Enter ponechá · Esc zruší",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Táto aplikácia sa zastavila.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "Neuložené zmeny sa mohli stratiť.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Znova otvoriť",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "Spúšťa sa…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Táto aplikácia sa nespustila.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Príliš veľa spustení. Počkajte minútu.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Najprv zmenšite iné okno.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2228,6 +2408,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Rýchle ovládanie",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Vybrať pripnuté",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Hotovo",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Pripnuté, kým nezamknete obrazovku alebo sa neodhlásite.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Načítavajú sa pripnuté…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Pripnuté položky sú uložené vo vašom účte.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Pripnuté položky sa nepodarilo potvrdiť. Načítajte ich znova.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Načítať znova",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Vyberte, ktoré nastavenia pripnúť alebo odopnúť. Hodnoty sa nezmenia.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "Informácie o Baryon OS",
    "source": "4195dcee",
@@ -2251,6 +2476,21 @@
   "contrast": {
    "text": "Motív · Vysoký kontrast",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Použiť bežný pohyb",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Zastaviť animácie",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Animácie vypnuté",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2316,6 +2556,61 @@
   "sticky_locked": {
    "text": "Zostane stlačený, kým ho nestlačíte znova",
    "source": "64a7e51d",
+   "status": "ai-verified"
+  },
+  "review_blank": {
+   "text": "Overiť časovač obrazovky",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Vypnutie obrazovky",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Ponechať · Nikdy",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Ponechať · 1 min",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Ponechať · 5 min",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Ponechať · 15 min",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Ponechať · 60 min",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Použiť · 1 min",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Použiť · 5 min",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Použiť · 15 min",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Použiť · 60 min",
+   "source": "4f8ddef8",
    "status": "ai-verified"
   },
   "blank_never": {
@@ -2488,6 +2783,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Časové pásmo · Svetový čas (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Časové pásmo · Azory",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Časové pásmo · Lisabon, Londýn",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Časové pásmo · Berlín, Paríž",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Časové pásmo · Atény, Helsinki",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Klávesnica a myš",
    "source": "91f8fd1b",
@@ -2496,6 +2816,11 @@
   "guest_warning": {
    "text": "Ukážka VM · Ovládanie obrazovky nezabezpečuje účet",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Prihlásenie zatiaľ nešifruje vaše súbory",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +2851,26 @@
   "hide_keyboard": {
    "text": "Skryť klávesnicu",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Posunúť nahor",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Posunúť nadol",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +2953,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "Posledná uložená zmena môže chýbať. Skontrolujte svoje najnovšie súbory.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "Posledná zmena môže chýbať.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Obnoviť staršiu verziu?",
    "source": "aba86fcc",
@@ -2683,6 +3038,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Nie je čo vrátiť",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Nie je čo zopakovať",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Pripnúť",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Odopnúť",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 pripnuté",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Nechať môj text otvorený",
    "source": "12ffdc75",
@@ -2726,6 +3106,31 @@
   "sheets_cell_too_long": {
    "text": "príliš dlhý text v bunke",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Zadať cieľ",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Zadajte požadovaný výsledok.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Bližšia hodnota sa nenašla.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Použiť",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Nechať",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -3018,6 +3423,136 @@
    "source": "18bcf363",
    "status": "ai-verified"
   },
+  "ins_cannot": {
+   "text": "Baryon OS sa teraz nedá nainštalovať",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "Čo môžete urobiť",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Uschovať kód",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Kód na pomoc:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Odfoťte stránku, zapíšte si kód alebo ho prečítajte nahlas. Na tejto stránke nie sú žiadne identifikátory zariadenia.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Počítač úplne vypnite, chvíľu počkajte a znova ho zapnite.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Ak Baryon OS stále nemôžete nainštalovať, uschovajte si kód a požiadajte o pomoc.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Nevymazávajte bezpečnostný čip. Môže v ňom byť jediný kľúč k súborom v tomto počítači.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "Baryon OS uchováva kľúč k vašim súborom v bezpečnostnom čipe.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "Inštalácia sa nemôže začať. Dôvod nie je známy.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Zapnite bezpečnostný čip v nastaveniach počítača (firmvéri). Môže sa volať TPM 2.0, PTT alebo fTPM. Ak tam nie je, opýtajte sa výrobcu počítača.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "Firmvér neponúka žiadny bezpečnostný čip (TPM 2.0). Môže byť vypnutý alebo môže chýbať.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "Ak chcete používať Baryon OS, ktorý je v tomto počítači, vytiahnite inštalačný disk a počítač znova spustite.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "Baryon OS už bol v tomto počítači nainštalovaný. Nie je známe, či tu ten disk ešte je.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Ak ešte máte disk s Baryon OS, spustite počítač z neho.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "V bezpečnostnom čipe sú stále záznamy predchádzajúcej inštalácie. Nie je známe, ku ktorému disku patria.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "Bezpečnostný čip nerobí to, čo inštalácia potrebuje. Príčinou môže byť heslo, nastavenie alebo primálo miesta. Nie je známe, ktorá z nich.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "Firmvér nevykonal krok, ktorý inštalácia potrebuje. Nie je známe prečo.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Vytvorte inštalačný disk znova s najnovšou verziou. Použite na to iný počítač.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "Na tomto inštalačnom disku nie je verzia, ktorá sa tu dá nainštalovať. Môže byť príliš starý, poškodený alebo zmenený.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Skontrolujte, či je disk pripojený. Pred otvorením počítač vypnite. Baryon OS možno tento disk ešte nepodporuje.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "Baryon OS v tomto počítači nenašiel žiadny disk, ktorý by mohol použiť.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Použite iný disk s logickými sektormi s veľkosťou 512 bajtov. Tento disk neformátujte.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Tento disk používa logické sektory s veľkosťou 4096 bajtov. Baryon OS sa naň zatiaľ nedá nainštalovať.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Vypnite počítač a pripojte iný, prázdny disk. Nevymazávajte žiadny z oboch diskov.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Iný disk má rovnaké ID ako inštalačný disk. Kópie majú rovnaké ID.",
+   "source": "4d4e6a3b",
+   "status": "ai-verified"
+  },
   "ins_part_scan": {
    "text": "Prečítať celý disk",
    "source": "42fc4ebb",
@@ -3159,14 +3694,14 @@
    "status": "ai-verified"
   },
   "sheets_saving": {
-   "text": "Tabuľky teraz nemôžu otvoriť ďalší súbor. Najprv ich skontrolujte.",
+   "text": "Tabuľky teraz nemôžu otvoriť iný súbor. Najprv sa pozrite tam.",
    "source": "6b8bd9cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_saving_compact": {
-   "text": "Tabuľky spracúvajú súbor.",
+   "text": "Tabuľky sú zaneprázdnené.",
    "source": "d57bb59b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Tabuľky sú zatvorené.",
@@ -3191,6 +3726,26 @@
   "calculator_history_clear": {
    "text": "Vymazať históriu",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Pamäť",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "Pamäť je prázdna",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Uložiť",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "Pamäť je plná. Najprv ju vymažte.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3266,22 +3821,22 @@
   "photos_zoom_in": {
    "text": "Priblížiť",
    "source": "0e47f09a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_zoom_out": {
    "text": "Oddialiť",
    "source": "bc7b631a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_rotate": {
    "text": "Otočiť",
    "source": "c3613b17",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_fit": {
    "text": "Prispôsobiť",
    "source": "9f872ed4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "downloads_title": {
    "text": "Portál na sťahovanie",
@@ -3894,24 +4449,39 @@
    "status": "ai-verified"
   },
   "text_size_100": {
-   "text": "Veľkosť textu · 100%",
+   "text": "Veľkosť textu · 100 %",
    "source": "93bc5daa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_125": {
-   "text": "Veľkosť textu · 125%",
+   "text": "Veľkosť textu · 125 %",
    "source": "47ff7fe6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_150": {
-   "text": "Veľkosť textu · 150%",
+   "text": "Veľkosť textu · 150 %",
    "source": "c41a41cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_200": {
-   "text": "Veľkosť textu · 200%",
+   "text": "Veľkosť textu · 200 %",
    "source": "1343b88a",
-   "status": "machine-translated"
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Obsadené",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Voľné",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Zostáva z kvóty",
+   "source": "2c338e96",
+   "status": "ai-verified"
   }
  }
 }

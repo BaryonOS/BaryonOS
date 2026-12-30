@@ -2,9 +2,9 @@
 
 This directory holds the text of the native interface: the English source and
 its translations. `ui/graphics/src/labels.rs` holds the English and the Dutch
-text, generated from these files; both are in every image. The other
-files are resources for later integration: no build reads them yet, so their
-presence does not make a language available in Baryon OS.
+text, generated from these files; both are in every image. An image with the
+settings service also holds one file with the 23 translations and their
+letters, which `tools/language_resource.py` makes from this directory.
 
 ## Current state
 
@@ -12,9 +12,9 @@ presence does not make a language available in Baryon OS.
 |---|---|
 | English | Source, `en.json`; the first language of every built image |
 | Dutch | `nl.json`, every message. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
-| Language choice by the user | English and Dutch, in Settings under Time and language; see `docs/implementation/DESKTOP-SHELL.md` |
-| The other 22 official languages of the European Union | Every message except the newest, which show in English until they are translated. `python3 -B tools/check_ui_text.py` prints the current counts for each language. The windows of Calculator, Photos, Sheets and Help and diagnostics, and the pages of the shell and Settings in the dark theme at five screen sizes, were drawn once in every language, on 24 December 2026: no text was cut off or hard to read. The automatic check of those windows draws English and Dutch only, that of the pages English only. A unit test adds up letter widths at normal and double text size: in every language the short status texts, the messages, the short state in the title (in Greek only without the symbol before it) and the two longest buttons of Sheets, with its undo and redo names, fit a screen of 320 points and the save-conflict warning one of 400. A formula reason was measured without the address of another cell, which can cut off its end, and the reasons for an arithmetic error were not measured. On a screen of 320 points that warning is cut off in every language, in Dutch inside the verb, and so are the Dutch names of its three choice buttons at normal text size and of two of them at double size. By the same letter widths, at normal text size and at a width of 504 points, no sentence of the installer takes more than one line more than its English or Dutch form. Every screen of the installer was drawn once in every language and theme at the same five sizes, on the same day, with no text cut off. On the smallest surface that it accepts, 600 by 440 points, the button that names the drive is too narrow in Bulgarian, German, Greek, Estonian and Finnish for the widest possible name of a drive. The warning about unconfirmed writes is longer in Bulgarian and Greek than the 96 bytes that the session menu holds |
-| Checks so far | Every current text in the 23 languages has status `ai-verified`, except the newest texts in Dutch: those are `machine-translated`. The critical texts that every language has also went through a back-translation and a comparison, and 2 more in Dutch. No text has been reviewed by a person |
+| Language choice by the user | In Settings under Time and language: English and Dutch, and the other languages where the image holds that file; see `docs/implementation/DESKTOP-SHELL.md` |
+| The other 22 official languages of the European Union | Every message; one that is added later shows in English until it is translated. `python3 -B tools/check_ui_text.py` prints the current counts for each language. The windows of Calculator, Photos, Sheets and Help and diagnostics, and the pages of the shell and Settings in the dark theme at five screen sizes, were drawn once in every language, on 24 December 2026: no text was cut off or hard to read. The automatic check of those windows draws English and Dutch only, that of the pages English only. A unit test adds up letter widths at normal and double text size: in every language the short status texts, the messages, the short state in the title (in Greek only without the symbol before it) and the two longest buttons of Sheets, with its undo and redo names, fit a screen of 320 points and the save-conflict warning one of 400. A formula reason was measured without the address of another cell, which can cut off its end, and the reasons for an arithmetic error were not measured. On a screen of 320 points that warning is cut off in every language, in Dutch inside the verb, and so are the Dutch names of its three choice buttons at normal text size and of two of them at double size. By the same letter widths, at normal text size and at a width of 504 points, no sentence of the installer takes more than one line more than its English or Dutch form. Every screen of the installer was drawn once in every language and theme at the same five sizes, on the same day, with no text cut off. On the smallest surface that it accepts, 600 by 440 points, the button that names the drive is too narrow in Bulgarian, German, Greek, Estonian and Finnish for the widest possible name of a drive. The texts added up to 30 December 2026 were measured or drawn on that day: Settings with its quick controls, pins, time zones and motion, the proposal for the screen timer, the installer pages that say why it cannot start, a stopped window, and the windows of Calculator, Photos, Sheets and Help and diagnostics fit in every language. The hint for moving the divider is always the short one on a screen of 800 points. The warning about unconfirmed writes is longer in Bulgarian and Greek than the 96 bytes that the session menu holds |
+| Checks so far | Every current text in the 23 languages has status `ai-verified`. The critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a
@@ -123,8 +123,8 @@ the characters that a message uses:
 
 The letter sets in `ui/graphics/assets` hold the missing letters, so the atlas
 does not have to grow; its size is bounded as described in
-[Typography](../../docs/design/TYPOGRAPHY.md). No text is drawn from a letter set
-yet.
+[Typography](../../docs/design/TYPOGRAPHY.md). When a language from the file is
+chosen, its text is drawn from its letter set.
 
 ## Wording
 

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "ad89f9fcdc02ffba346d51cb0b1a2c8295c570d1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-flash-bound",
+  "task": "Include input processing in desktop flash sampling intervals and report the longest gap between captures.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a local KVM run of native-window-session-net on pc-q35-8.2, all 24 scenes passed across dark, light and high contrast. The lowest scene average was 29.9 captures per second and the longest interval was 35.16 ms. The earlier hosted run 52725481480 on a different display build remains rejected for insufficient sampling. This does not establish physical display behaviour or resolve the separate light theme finding in #2199."
+}

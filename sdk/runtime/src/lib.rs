@@ -19,6 +19,9 @@ pub mod entropy;
 pub mod memory;
 pub mod network;
 pub mod peer;
+// Host codecs stay available; bare consumers explicitly select the PPR API.
+#[cfg(any(not(target_os = "none"), feature = "personal-preferences"))]
+pub mod preferences;
 pub mod tls_time;
 pub use network::{NetworkSource, NET_FRAME_MAX};
 

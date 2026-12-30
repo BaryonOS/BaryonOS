@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8b03c38974dbbb26b75c65cf2110459f68649561",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-window-state",
+  "task": "Distinguish temporarily hidden windows from minimized windows on the desktop",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Menu, Search, the window overview and Orbit preserve the minimized state when showing the desktop. The initial installed TEST image displayed five Orbit markers instead of one. At 1280 by 720 on the corrected USB to NVMe KVM installation, only Calculator retained its marker. Seven frames matched outside the clock and four corrected marker regions. The disk matched after shutdown. The combined source ec9ae574f9e8 also included the Files changes at 05e183bebb. The window session suite passed 884 host tests with two existing exclusions. Hardware and human accessibility testing remain open."
+}

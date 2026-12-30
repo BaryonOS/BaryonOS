@@ -5,6 +5,7 @@ PKCS#8 DER private key) and drive the real composite-action step. No network, no
 literals are assembled at run time so this file itself passes the diff privacy scan.
 """
 
+import contextlib
 import io
 import os
 import re
@@ -16,6 +17,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -95,6 +97,39 @@ class ScannerTests(unittest.TestCase):
                      "user.txt: windows-user-path"):
             self.assertIn(line, result.stdout)
         self.assert_withheld(result, NAME)
+
+    def test_large_member_keeps_each_rule_and_withholds_matched_values(self):
+        # The small and padded members have identical findings. No rule may miss a match inside the payload.
+        body = "\n".join([PERSONAL, "C:\\" + "Users\\" + NAME + "\\x", "/Us" + "ers/" + NAME,
+                          "mac=3c:22:fb" + ":4e:91:07", "peer 192." + "168." + "1.40",
+                          "serial" + ": WD-WX81A73K9C2P", "-----BEGIN " + "PRIVATE KEY-----"])
+        path = self.root / "sample.zip"
+        for padding in (0, 1024 * 1024):
+            with self.subTest(padding=padding):
+                with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+                    bundle.writestr("log", "\x00" * padding + body + "\x00" * padding)
+                result = scan(self.root)
+                self.assertEqual(result.returncode, 1)
+                self.assert_withheld(result, NAME, "4e:91:07", "1.40", "73K9C2P")
+                lines = [line.split("!/log: ")[1] for line in result.stdout.splitlines() if "!/log: " in line]
+                self.assertEqual(lines, ["home-path", "key-material", "mac-address (report-only)",
+                                         "macos-user-path", "private-ip (report-only)",
+                                         "serial-field (report-only)", "windows-user-path"])
+
+    @unittest.skipUnless(sys.platform == "linux", "only Linux uses worker processes")
+    def test_failed_rule_worker_blocks_an_otherwise_clean_upload(self):
+        with mock.patch.object(sys, "path", [str(SCANNER.parent), *sys.path]):
+            import privacy_artifact_scan
+        log = self.root / "large.log"
+        log.write_bytes(b"Z" * (2 * 1024 * 1024))
+        output = io.StringIO()
+        with (mock.patch.object(os, "process_cpu_count", return_value=4, create=True),
+              mock.patch("concurrent.futures.ProcessPoolExecutor.submit") as submit,
+              contextlib.redirect_stderr(output), contextlib.redirect_stdout(output)):
+            submit.return_value.result.side_effect = RuntimeError(NAME)
+            self.assertEqual(privacy_artifact_scan.main([str(log)]), 1)
+        self.assertIn("RuntimeError", output.getvalue())
+        self.assertNotIn(NAME, output.getvalue())
 
     def test_clean_and_runner_home_evidence_passes(self):
         clean = self.root / "clean"

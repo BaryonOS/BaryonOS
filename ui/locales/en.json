@@ -1624,6 +1624,18 @@
   "pins_scope": {
    "text": "Pins last until you lock or sign out."
   },
+  "pins_loading": {
+   "text": "Loading your pins…"
+  },
+  "pins_saved": {
+   "text": "Pins are saved to your account."
+  },
+  "pins_error": {
+   "text": "Could not confirm your pins. Reload to try again."
+  },
+  "pins_reload": {
+   "text": "Reload pins"
+  },
   "choose_pins": {
    "text": "Choose settings to pin or unpin. Values stay unchanged."
   },
@@ -1859,6 +1871,11 @@
   },
   "guest_warning": {
    "text": "VM preview · Screen controls do not secure an account",
+   "critical": true
+  },
+  "sign_in_warning": {
+   "text": "Signing in does not encrypt your files yet",
+   "context": "Security: small line below the sign-in page. It must not promise that files are protected on the disk",
    "critical": true
   },
   "search_actions": {

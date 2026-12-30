@@ -432,7 +432,8 @@ impl<T: FrameTransport> DisplayClient<T> {
             .display_stage_tile(self.source, &descriptor, pixels);
         self.frame_count(result, (pixels.len() / 4) as u64)
     }
-    /// A successful commit consumes this receipt; physical scanout/vblank is not promised.
+    /// Every attempt consumes the receipt; on failure abort and rebuild, never retry it.
+    /// A successful commit does not promise physical scanout/vblank.
     pub fn present_frame(&mut self, frame: FrameToken) -> Result<(), Error> {
         if self.poisoned {
             return Err(Error::Poisoned);

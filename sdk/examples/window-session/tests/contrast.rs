@@ -110,5 +110,28 @@ fn dock_and_header_roles_meet_wcag_on_the_actual_dark_desktop() {
         for role in [theme::SHELL_TEXT, theme::SHELL_MUTED] {
             assert!(contrast(role, header) >= 4.5);
         }
+
+        // Showing the desktop hides Files without minimizing it.
+        use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+        let key = KeyboardEvent {
+            key: PhysicalKey::D,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_super: true,
+                ..Default::default()
+            },
+        };
+        assert!(scene.shell.key(key, w, h, s).changed);
+        scene
+            .render_reference(Rect::new(0, 0, w, h), &mut pixels, &backing)
+            .unwrap();
+        let at = |x: i32, y: i32| pixels[(y as u32 * w + x as u32) as usize];
+        let marker = |b: Rect| at(b.x + b.width as i32 / 2, b.y + 29 * s as i32);
+        assert_ne!(marker(active), DOCK_MARKER);
+        assert_eq!(marker(hover), DOCK_MARKER);
+        assert_ne!(
+            at(active.x + active.width as i32 / 2, scene.dock().y),
+            DOCK_ACCENT
+        );
     }
 }
