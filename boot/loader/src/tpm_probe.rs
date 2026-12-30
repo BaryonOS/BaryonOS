@@ -208,8 +208,20 @@ impl<const N: usize> Drop for Wiped<N> {
     }
 }
 
+/// The product loader draws on every source that this machine must have.
+#[cfg(feature = "product-boot-test")]
+pub(super) use super::random::secret as random;
+/// The TEST loaders run on QEMU only.
+#[cfg(not(feature = "product-boot-test"))]
+pub(super) use firmware_random as random;
+
+#[cfg(feature = "product-boot-test")]
+pub(super) fn has_firmware_random(fw: &Firmware) -> bool {
+    matches!(locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID), Ok(Some(_)))
+}
+
 /// Firmware `EFI_RNG_PROTOCOL` (U25); all-zero output is refused.
-pub(super) fn random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
+pub(super) fn firmware_random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
     let protocol = locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID)?.ok_or((b"RNG_ABSENT" as &[u8], 0))?;
     // SAFETY: Firmware RNG call before EBS; null selects the default algorithm
     // and the length bounds the caller's live buffer.

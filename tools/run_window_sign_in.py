@@ -751,10 +751,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if processor := getattr(person, "processor", None):
         # The sources of a computer: no random device, and the instructions of the processor.
-        for option in ("rng-random,id=rng0", "virtio-rng-pci,"):
-            at = next(at for at, value in enumerate(command) if value.startswith(option))
-            del command[at - 1:at + 1]
-        command[command.index("-cpu") + 1] += f",{processor}"
+        net.as_computer(command, processor)
 
     def check(_case, serial, evidence):
         return bool(evidence) and evidence["done"], "the steps did not finish"
@@ -785,9 +782,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     for side in (b"FROM_AUTH", b"OF_OTHERS"):
         if not re.search(rb"SIGN_IN:MARKS_%s:0*[1-9]\d*\r?\n" % side, result["serial"]):
             raise ValueError(f"no message left a mark on the kernel stack: {side.decode()}")
-    of_computer = kernel.splitlines().count(b"ENTROPY:SOURCES:PROCESSOR,TPM")
-    if of_computer != (1 if processor else 0):
-        raise ValueError("the kernel took other random sources than this machine has")
+    net.check_sources(kernel, processor is not None)
     report["stack"] = max(int(used) for used in re.findall(rb"SIGN_IN:STACK:(\d+)", result["serial"]))
     if report["stack"] > STACK:
         raise ValueError(f"AUTH used {report['stack']} bytes of its stack")
@@ -802,11 +797,11 @@ class Physical:
 
 class ComputerFirst(First):
     """No random device: the processor and the TPM together make every seed. The firmware uses RDRAND."""
-    processor = "+rdrand,+rdseed,enforce"
+    processor = net.COMPUTER
 
 
 class ComputerSecond(Second):
-    processor = ComputerFirst.processor
+    processor = net.COMPUTER
 
 
 class NoProcessorSource(Look):
