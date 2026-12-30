@@ -498,10 +498,13 @@ fn synonym_matches(index: usize, query: &str) -> bool {
     query.len() >= 2
         && SYNONYMS
             .iter()
-            .filter(|&&(page, _)| page == index)
-            .flat_map(|(_, words)| words.split(','))
-            .filter_map(|word| word.as_bytes().get(..query.len()))
-            .any(|start| start.eq_ignore_ascii_case(query.as_bytes()))
+            .any(|&(page, words)| page == index && starts_word(words, query))
+}
+fn starts_word(words: &str, query: &str) -> bool {
+    words
+        .split(',')
+        .filter_map(|word| word.as_bytes().get(..query.len()))
+        .any(|start| start.eq_ignore_ascii_case(query.as_bytes()))
 }
 /// Name matches come first; a page that already matched by name is not repeated.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
@@ -516,44 +519,88 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
         return None;
     }
     [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
-        let actions: &[_] = match category {
-            0 if query.len() >= 3 => &[(Target::Quick, labels.quick_controls())],
-            TIME_LANGUAGE if query.len() >= 3 => &[
-                (Target::Language, labels.language()),
-                (Target::TimeZone, labels.zone_utc()),
-            ],
-            DISPLAY => &[
-                (Target::BlankTimer, labels.blank_never()),
-                (Target::LockTimer, labels.lock_5()),
-                (Target::TextSize, labels.text_size_100()),
-            ],
-            ACCESSIBILITY => {
-                if [labels.dark(), labels.light(), labels.contrast()]
-                    .into_iter()
-                    .any(|label| matches(label, query))
-                {
-                    return Some(Target::Theme);
-                }
-                &[
-                    (Target::Motion, labels.reduce()),
-                    (Target::Motion, labels.motion_normal()),
-                    (Target::StopMotion, labels.motion_stop()),
-                    (Target::StopMotion, labels.motion_stopped()),
-                    (Target::PointerSize, labels.pointer_standard()),
-                    (Target::KeepPointer, labels.keep_pointer()),
-                    (Target::PrimaryButton, labels.primary_left()),
-                    (Target::StickyKeys, labels.sticky_keys()),
-                ]
-            }
-            _ => return None,
-        };
-        actions.iter().find_map(|&(target, label)| {
-            let name = action_name(label);
+        CONTROLS
+            .iter()
+            .filter(|control| {
+                control.0 == category
+                    && (!matches!(category, 0 | TIME_LANGUAGE) || query.len() >= 3)
+            })
             // "Language" also occurs in the page title. Keep partial
             // title matches on the page, but focus the exact action.
-            label_matches(name, query, page).then_some(target)
-        })
+            .find(|control| control_matches(labels, control.1, query, page))
+            .map(|control| control.1)
     })
+}
+/// Every setting that Search can find: its page, and other words for it, written
+/// as in `SYNONYMS`.
+const CONTROLS: [(usize, Target, &str); 13] = [
+    (0, Target::Quick, "pins,shortcuts,vastgezet"),
+    (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
+    (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
+    (DISPLAY, Target::BlankTimer, "screen off,turn off screen,scherm uit"),
+    (DISPLAY, Target::LockTimer, "screen lock,schermvergrendeling"),
+    (DISPLAY, Target::TextSize, "font size,larger text,bigger text,zoom,lettergrootte,grotere tekst"),
+    (ACCESSIBILITY, Target::Theme, "appearance,dark mode,light mode,night,colors,colours,uiterlijk,donkere modus,lichte modus,nacht,kleuren"),
+    (ACCESSIBILITY, Target::Motion, "animations,animaties"),
+    (ACCESSIBILITY, Target::StopMotion, "animations,animaties"),
+    (ACCESSIBILITY, Target::PointerSize, "cursor,mouse,muis"),
+    (ACCESSIBILITY, Target::KeepPointer, "cursor,mouse,muis"),
+    (ACCESSIBILITY, Target::PrimaryButton, "left handed,lefthanded,mouse,muis,linkshandig"),
+    (ACCESSIBILITY, Target::StickyKeys, "sticky keys,keyboard,modifier,plaktoetsen,toetsenbord"),
+];
+fn control_matches(labels: &Labels, target: Target, query: &str, whole: bool) -> bool {
+    let names = match target {
+        // The value is a name here: "dark" finds the theme.
+        Target::Theme => {
+            return [labels.dark(), labels.light(), labels.contrast()]
+                .into_iter()
+                .any(|label| matches(label, query))
+        }
+        Target::Quick => [labels.quick_controls(); 2],
+        Target::Language => [labels.language(); 2],
+        Target::TimeZone => [labels.zone_utc(); 2],
+        Target::BlankTimer => [labels.blank_never(); 2],
+        Target::LockTimer => [labels.lock_5(); 2],
+        Target::TextSize => [labels.text_size_100(); 2],
+        Target::Motion => [labels.reduce(), labels.motion_normal()],
+        Target::StopMotion => [labels.motion_stop(), labels.motion_stopped()],
+        Target::PointerSize => [labels.pointer_standard(); 2],
+        Target::KeepPointer => [labels.keep_pointer(); 2],
+        Target::PrimaryButton => [labels.primary_left(); 2],
+        Target::StickyKeys => [labels.sticky_keys(); 2],
+        _ => return false,
+    };
+    names
+        .into_iter()
+        .any(|name| label_matches(action_name(name), query, whole))
+}
+/// The page that shows a setting which Search found.
+pub(super) fn page_of(target: Target) -> Option<usize> {
+    CONTROLS
+        .iter()
+        .find(|control| control.1 == target)
+        .map(|control| control.0)
+}
+/// What Search offers: pages with this name, then settings, then other pages.
+pub(super) fn search_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
+    let named = |target: &Target| match *target {
+        Target::Category(index) => category_matches(index, query),
+        _ => true,
+    };
+    let controls = CONTROLS
+        .iter()
+        .filter(move |&&(_, target, words)| {
+            query.len() >= 3
+                && (starts_word(words, query)
+                    || [&ENGLISH, &DUTCH, &*UI]
+                        .into_iter()
+                        .any(|labels| control_matches(labels, target, query, false)))
+        })
+        .map(|control| control.1);
+    navigation_targets(query)
+        .filter(named)
+        .chain(controls)
+        .chain(navigation_targets(query).filter(move |target| !named(target)))
 }
 
 /// Direct titles, including Dutch "Over", precede indirect action matches.
@@ -1410,7 +1457,7 @@ impl Settings {
         self.quick == Quick::Controls
             || matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
     }
-    fn label(&self, target: Target, view: View<'_>) -> &'static str {
+    pub(super) fn label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
             _ if self.loading(target) => UI.pins_loading(),
             Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),

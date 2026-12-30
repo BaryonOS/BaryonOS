@@ -1316,3 +1316,47 @@ fn another_click_after_a_text_size_change_never_reaches_another_setting() {
         assert_eq!(shell.settings().theme(), Theme::Light);
     }
 }
+
+#[test]
+fn search_names_the_setting_itself_and_enter_shows_it_unchanged() {
+    use PhysicalKey::*;
+    for d in DISPLAYS {
+        for (query, labels) in [
+            (&[F, O, N, T][..], &[UI.text_size_100()][..]),
+            (&[T, H, E, M, E], &[UI.dark()]),
+            (&[S, C, R, E, E, N, Space, L, O, C, K], &[UI.lock_5()]),
+            (&[S, T, I, C, K, Y], &[UI.sticky_keys()]),
+            (
+                &[C, U, R, S, O, R],
+                &[UI.pointer_standard(), UI.keep_pointer()],
+            ),
+            (
+                &[A, N, I, M, A, T, I, O, N],
+                &[UI.reduce(), UI.motion_stop()],
+            ),
+        ] {
+            for (row, label) in labels.iter().enumerate() {
+                let mut shell = enter(d);
+                let before = *shell.settings();
+                shell.open(Page::Search);
+                for &k in query {
+                    key(&mut shell, d, k);
+                }
+                let shown: Vec<_> = controls(&shell, d).iter().map(|c| c.label).collect();
+                let first = shown.iter().position(|l| *l == labels[0]);
+                assert_eq!(
+                    first.map(|first| shown[first + row]),
+                    Some(*label),
+                    "{query:?} {shown:?}"
+                );
+                click(&mut shell, d, label);
+                assert_eq!(shell.page(), Page::Settings, "{query:?}");
+                assert_eq!(controls(&shell, d)[shell.focus()].label, *label);
+                assert_eq!(shell.settings().theme(), before.theme());
+                assert_eq!(shell.settings().timers, before.timers);
+                assert_eq!(shell.settings().input, before.input);
+                assert_eq!(shell.text_percent(), 100);
+            }
+        }
+    }
+}

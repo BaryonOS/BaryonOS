@@ -3715,13 +3715,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 out[at] = Some((label, icon, action));
                 at += 1;
             }
-            // Search opens the matching page. Only Settings can apply a change.
+            // Search opens the page of a setting. Only Settings can apply a change.
+            let view = self.settings_view();
             for (row, target) in out[at..]
                 .iter_mut()
-                .zip(settings::navigation_targets(self.query()))
+                .zip(settings::search_targets(self.query()))
             {
                 *row = Some((
-                    target.label(self.settings.theme(), self.reduced_motion, self.pointer),
+                    self.settings.label(target, view),
                     target.icon(),
                     target.action(),
                 ));
@@ -3975,6 +3976,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => None,
         };
         if self.page == Page::Search {
+            if let Some(page) = settings::page_of(target) {
+                self.open(Page::Settings);
+                self.settings.select(page);
+                self.clear_query();
+                self.focus = self
+                    .settings
+                    .control_focus(target, self.settings_view())
+                    .unwrap_or_else(|| settings::category_focus(page));
+                return Command::None;
+            }
             if !target.is_navigation() {
                 return Command::None;
             }
