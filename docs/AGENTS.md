@@ -9,9 +9,10 @@ Write active public documentation in clear, professional English; technical iden
 
 Before changing text in `docs/pages-source/`, read the section on structure in
 [EDITORIAL-STANDARD.md](EDITORIAL-STANDARD.md) and `Text` and `Languages` in
-[pages-source/README.md](pages-source/README.md). Main pages open with facts, not with a
-question or a story, and keep working, designed and missing functions separate. Change all
-five languages together, and first check open pull requests for changes to the same pages.
+[pages-source/README.md](pages-source/README.md). The main pages open with facts, not with
+a question or a story, and keep working, designed and missing functions separate. A text
+change on a main page covers all five languages in one pull request; first check open pull
+requests for changes to the same pages.
 
 ## Token-efficient project documentation
 
