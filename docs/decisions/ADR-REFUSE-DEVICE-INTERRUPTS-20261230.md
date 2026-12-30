@@ -8,7 +8,7 @@
 
 The IOMMU limits which memory a device reaches. A write to the range `0xFEEx_xxxx` is not a memory access but an interrupt, and it does not pass the page tables. Without remapping the device itself chooses the vector and the kind of interrupt. An unexpected vector no longer ends the system (#1866), but a non-maskable interrupt, a system management interrupt or an INIT from a hostile controller is not covered by that.
 
-The kernel polls every device and gives no device an interrupt, so refusing all of them costs no function of a driver. On AMD the entry of each contained device already refuses them.
+The kernel polls every device and gives no device an interrupt, so refusing all of them costs no function of a driver. On AMD the entry of each device already refuses them, with two exceptions: a system management interrupt, which only a filter of the firmware can stop, and the interrupts of an interrupt controller, which are let through.
 
 ## Security design
 
@@ -44,6 +44,4 @@ The kernel polls every device and gives no device an interrupt, so refusing all 
 
 QEMU lets interrupts of the old form pass, whatever the kernel sets. Item 2 is therefore checked in the source only. The behaviour of real units, of their firmware and of the clock on them is not proven either. No result in an emulator may be presented as evidence for these points.
 
-## Rollback
-
-Leave the unit's interrupt remapping off, as on `main` today. Nothing is stored on a disk, so no data changes. The gap for hostile devices on Intel is then open again, and the text about USB and NVMe has to say so.
+**Rollback:** Leave the unit's interrupt remapping off, as on `main` today. Nothing is stored on a disk, so no data changes. The gap for hostile devices on Intel is then open again, and the text about USB and NVMe has to say so.
