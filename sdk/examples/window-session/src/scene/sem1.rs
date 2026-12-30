@@ -66,6 +66,9 @@ pub const WINDOW_MENU: u32 = 800;
 pub const WINDOW_MENU_ITEM: u32 = 801;
 pub const WINDOW_MENU_HINT: u32 = 806;
 pub const WINDOW_MENU_SWAP: u32 = 808;
+pub const WINDOW_MENU_CHOOSE: u32 = 809;
+/// Add twice the peer slot and one for a stacked arrangement.
+pub const WINDOW_MENU_PAIR: u32 = 850;
 pub const NOTIFICATIONS: u32 = 810;
 pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
@@ -355,9 +358,14 @@ impl Scene {
                     states = states | States::FOCUSED;
                 }
                 out.push(Node {
-                    id: match self.menu_action(index) {
-                        5 => WINDOW_MENU_SWAP,
-                        action => WINDOW_MENU_ITEM + action as u32,
+                    id: if let Some((other, above)) = self.menu_pair(index) {
+                        WINDOW_MENU_PAIR + 2 * other as u32 + u32::from(above)
+                    } else {
+                        match self.menu_action(index) {
+                            5 => WINDOW_MENU_SWAP,
+                            6 => WINDOW_MENU_CHOOSE,
+                            action => WINDOW_MENU_ITEM + action as u32,
+                        }
                     },
                     parent: WINDOW_MENU,
                     role: Role::MenuItem,
