@@ -2967,6 +2967,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 mandatory = {job["id"] for job in ci["job"]
                              if job["class"] == "core" and job["activation"] == "automatic"}
                 self.assertLessEqual(set(core), mandatory)
+                required = {job["id"] for job in ci["job"] if job.get("ruleset_required")}
+                self.assertEqual(required, set(core))
                 scan, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/codeql.yml"]
                 self.assertLessEqual({"pull_request", "merge_group"}, set(scan["events"]))
                 analyze, = [job for job in scan["job"] if job["id"] == "analyze"]
@@ -6061,7 +6063,7 @@ class MergeGroupGateTests(unittest.TestCase):
                 self.assertNotIn(record["class"], ("core", "publication"))
                 self.assertFalse(record.get("ruleset_required", False))
                 self.assertNotIn(self.workflows[key[0]]["jobs"][key[1]].get("name", key[1]),
-                                 ("host-quality", "qemu-smoke", "merge-hold"))
+                                 ("host-quality", "qemu-smoke", "merge-hold", "privacy-commits", "host-components"))
         required = {key for key, record in records.items() if record.get("ruleset_required")}
         self.assertTrue(required)
         self.assertFalse({path for path, _ in required} & self.gated)
