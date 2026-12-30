@@ -1,0 +1,155 @@
+diff --git a/kernel/src/m2/m3/window_documents.rs b/kernel/src/m2/m3/window_documents.rs
+index 68ffd8aad..f77c3da32 100644
+--- a/kernel/src/m2/m3/window_documents.rs
++++ b/kernel/src/m2/m3/window_documents.rs
+@@ -116,6 +116,7 @@ pub(super) fn connect(s: &State, place: usize) {
+ }
+ 
+ static CLOSED: AtomicBool = AtomicBool::new(false);
++static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
+ 
+ /// Replace the unused second ingress with one shared by init and the document apps.
+ pub(super) fn manifest(s: &State) {
+@@ -159,7 +160,9 @@ pub(super) fn manifest(s: &State) {
+ pub(super) fn poll(s: &State) {
+     #[cfg(feature = "test-window-session-documents")]
+     probe::poll(s);
+-    if s.processes[VOLUME].status != Status::Dead
++    // At every kernel entry, so only after the volume service itself ran or a tick passed.
++    if (LOOKED.swap(s.ticks, Relaxed) != s.ticks || s.current == VOLUME)
++        && s.processes[VOLUME].status != Status::Dead
+         && word(s, VOLUME, 192) == 2
+         && !CLOSED.swap(true, Relaxed)
+     {
+diff --git a/kernel/src/m2/m3/window_language.rs b/kernel/src/m2/m3/window_language.rs
+index edf8eaf69..be3813367 100644
+--- a/kernel/src/m2/m3/window_language.rs
++++ b/kernel/src/m2/m3/window_language.rs
+@@ -62,11 +62,16 @@ pub(in super::super) fn audit_process(slot: usize, paging: &Paging) {
+         "language file window"
+     );
+ }
++/// The tick of the last look at every reader; between two ticks only the process that just
++/// ran can have changed its own page.
++static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
+ /// An app that refuses the file goes on in English and sets its length to 0.
+ pub(super) fn poll(s: &State) {
++    let all = LOOKED.swap(s.ticks, Relaxed) != s.ticks;
+     for (slot, reader) in READERS.iter().enumerate() {
+         let p = &s.processes[slot];
+-        if reader.load(Relaxed) == p.pid
++        if (all || s.current == slot)
++            && reader.load(Relaxed) == p.pid
+             && p.status != Status::Dead
+             && word(s, slot, LENGTH_WORD) == 0
+         {
+diff --git a/kernel/src/m2/m3/window_net.rs b/kernel/src/m2/m3/window_net.rs
+index 6e015bf0f..fef1bee8e 100644
+--- a/kernel/src/m2/m3/window_net.rs
++++ b/kernel/src/m2/m3/window_net.rs
+@@ -112,6 +112,25 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
+     Ok(())
+ }
+ 
++/// The tick and the state of the link at the last sample.
++type Looked = (u64, Option<u64>, [bool; 3]);
++static mut LOOKED: Option<Looked> = None;
++/// This runs at every kernel entry, and reading a page of a process is slow. A sample can
++/// differ from the last one only when the service or the compositor just ran, the link
++/// changed or a tick passed. What the kernel itself does to these processes, such as an end,
++/// a replacement or giving up on the service, can wait for that tick.
++fn may_differ(s: &State) -> bool {
++    let link = [
++        network::online(),
++        network::cable_out(),
++        network::link_exhausted(),
++    ];
++    let now = (s.ticks, network::usable_link_epoch(), link);
++    // SAFETY: as for RECORD: KERNEL held with IF=0 in the nonreentrant poll, value only.
++    let before = unsafe { ptr::addr_of_mut!(LOOKED).replace(Some(now)) };
++    before != Some(now) || s.current == NET || s.current == COMP
++}
++
+ /// Samples the service's lease report when it is consistent (even sequence)
+ /// and prints the record on every change. Untrusted words may only change
+ /// what is displayed and the address offered to a replacement of the same
+@@ -119,6 +138,9 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
+ /// kernel action.
+ pub(super) fn poll(s: &mut State) {
+     tick(s);
++    if !may_differ(s) {
++        return;
++    }
+     if s.processes[NET].status == Status::Dead {
+         if *record() != Some(DOWN) {
+             *record() = Some(DOWN);
+diff --git a/kernel/src/m2/m3/window_settings.rs b/kernel/src/m2/m3/window_settings.rs
+index c7cd9f738..e2bd1c5ea 100644
+--- a/kernel/src/m2/m3/window_settings.rs
++++ b/kernel/src/m2/m3/window_settings.rs
+@@ -153,27 +153,35 @@ pub(super) fn unlink(s: &State) {
+     }
+ }
+ 
++/// The tick of the last look at every report word.
++static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
++/// This runs at every kernel entry, and reading a page of a process is slow. Only the process
++/// that just ran can have changed its own words; once per tick all of them are read.
++///
+ /// Prints the service's report words when they change: 40 = 1 once serving,
+ /// 480 requests answered, 488 requests dropped; and the compositor's SHOWN.
+ pub(super) fn poll(s: &State) {
+     if !alive(s) {
+         return;
+     }
+-    let now = [40, 480, 488].map(|at| word(s, SLOT, at));
+-    if now != state().1 {
+-        state().1 = now;
+-        print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
+-        print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
+-        print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
+-    }
+-    let incidents = [264, 272].map(|at| word(s, SLOT, at));
+-    if incidents != state().3 {
+-        state().3 = incidents;
+-        print_number(b"WINDOW:INCIDENTS:STORED:", incidents[0]);
+-        print_number(b"WINDOW:INCIDENTS:LOST:", incidents[1]);
++    let all = LOOKED.swap(s.ticks, Relaxed) != s.ticks;
++    if all || s.current == SLOT {
++        let now = [40, 480, 488].map(|at| word(s, SLOT, at));
++        if now != state().1 {
++            state().1 = now;
++            print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
++            print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
++            print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
++        }
++        let incidents = [264, 272].map(|at| word(s, SLOT, at));
++        if incidents != state().3 {
++            state().3 = incidents;
++            print_number(b"WINDOW:INCIDENTS:STORED:", incidents[0]);
++            print_number(b"WINDOW:INCIDENTS:LOST:", incidents[1]);
++        }
+     }
+     // A dead compositor slot has no mappings; its successor starts at 0.
+-    if s.processes[COMP].status != Status::Dead {
++    if (all || s.current == COMP) && s.processes[COMP].status != Status::Dead {
+         let shown = word(s, COMP, SHOWN);
+         if shown != state().2 {
+             state().2 = shown;
+diff --git a/kernel/src/m2/m3/window_volume.rs b/kernel/src/m2/m3/window_volume.rs
+index 4c5cacb84..318fe7533 100644
+--- a/kernel/src/m2/m3/window_volume.rs
++++ b/kernel/src/m2/m3/window_volume.rs
+@@ -341,8 +341,11 @@ pub(super) fn receiving_pid(s: &State) -> u64 {
+     not(feature = "test-window-session-net-resolve")
+ ))]
+ pub(super) fn publish_ready(s: &State) {
++    if !record().publication_pending {
++        return;
++    }
+     let peer = receiving_pid(s);
+-    if record().publication_pending && peer != 0 {
++    if peer != 0 {
+         publish(s, 2 * (epoch() - 1), peer);
+         record().publication_pending = false;
+     }
