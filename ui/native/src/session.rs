@@ -290,6 +290,11 @@ pub trait AuthBroker {
     fn update_trial(&self) -> bool {
         false
     }
+    /// Whether the recovery copy runs because the installed system is damaged. Nobody can
+    /// sign in then.
+    fn recovery_copy(&self) -> bool {
+        false
+    }
 }
 
 /// Safe native default until a real authenticated service adapter exists.
