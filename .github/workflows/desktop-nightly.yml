@@ -338,6 +338,15 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
+      - name: Try the desktop from USB without changing the computer (#667)
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/t
+        run: |
+          cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features try-session --lib
+          python3 -B -u tools/run_try_desktop.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Install the signed desktop, reopen documents and boot recovery on a damaged copy
         if: ${{ !cancelled() }}
         env:
@@ -375,6 +384,8 @@ jobs:
           path: |
             build/sign-in.txt
             build/sign-in-update.txt
+            build/t/run/try-desktop/report.json
+            build/t/run/try-desktop/*/serial.txt
             build/p/run/product-boot/desktop-release.json
             build/p/run/product-boot/install-empty.json
             build/p/run/product-boot/install-usb-nvme.json

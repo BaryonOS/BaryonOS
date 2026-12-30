@@ -331,6 +331,11 @@ compile_error!("window session and legacy desktop manifests are separate profile
 mod tpm_fixture;
 #[cfg(feature = "native-window-session-net")]
 pub(super) use tpm_fixture::trial::take as take_trial;
+#[cfg(all(
+    feature = "native-window-session-try",
+    any(feature = "native-sign-in", feature = "test-window-session-projects")
+))]
+compile_error!("the start that tries the desktop has no sign-in and no keys");
 #[cfg(any(
     all(feature = "native-system-random", feature = "native-system-net"),
     all(feature = "native-system-random", feature = "native-system-images"),
