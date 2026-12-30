@@ -2694,3 +2694,35 @@ fn files_read_opens_only_the_selected_revision_without_editing() {
         }
     });
 }
+
+#[test]
+fn history_actions_fit_the_native_library_surfaces() {
+    for (width, height, scale) in [
+        (880, 510, Scale::Percent100),
+        (1120, 660, Scale::Percent200),
+    ] {
+        let layout = Layout::for_screen(
+            Viewport::new(width, height, scale, 1).unwrap(),
+            Screen::History,
+        );
+        let font = Font::new(Size::Body, Weight::Semibold, scale == Scale::Percent200);
+        let mut last = 0;
+        for (r, label) in [
+            (layout.form_cancel, UI.esc_back()),
+            (layout.form_confirm, UI.editor_restore()),
+            (layout.form_restore, UI.fs_duplicate()),
+        ] {
+            assert!(
+                r.x > last
+                    && r.x + r.width <= layout.workspace_panel.x + layout.workspace_panel.width
+            );
+            assert!(
+                font.measure(label) <= (r.width - 16) * scale.factor(),
+                "{width}: {label} needs {} of {}",
+                font.measure(label),
+                (r.width - 16) * scale.factor()
+            );
+            last = r.x + r.width;
+        }
+    }
+}

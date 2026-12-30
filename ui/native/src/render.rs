@@ -464,13 +464,14 @@ impl Layout {
             height: d::DIALOG_BUTTON_HEIGHT,
         };
         if screen == Screen::History {
-            let third = (panel.width - 2 * (d::PANEL_INSET + d::BUTTON_GAP)) / 3;
-            layout.form_cancel.width = third;
-            layout.form_confirm.x = layout.form_cancel.x + third + d::BUTTON_GAP;
-            layout.form_confirm.width = third;
+            let available = panel.width - 2 * (d::PANEL_INSET + d::BUTTON_GAP);
+            let side = available * 3 / 10;
+            layout.form_cancel.width = side;
+            layout.form_confirm.x = layout.form_cancel.x + side + d::BUTTON_GAP;
+            layout.form_confirm.width = available - 2 * side;
             layout.form_restore = Rect {
-                x: layout.form_confirm.x + third + d::BUTTON_GAP,
-                ..layout.form_confirm
+                x: layout.form_confirm.x + layout.form_confirm.width + d::BUTTON_GAP,
+                ..layout.form_cancel
             };
         }
         if screen == Screen::Deleted {
@@ -3681,7 +3682,7 @@ impl Paint<'_> {
                 } else {
                     (
                         ui.editor_restore(),
-                        ui.editor_restore(),
+                        ui.fs_restore(),
                         Focus::RestoreHistory,
                         view.can_restore(),
                     )
