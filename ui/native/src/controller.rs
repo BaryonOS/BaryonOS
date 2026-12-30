@@ -1916,11 +1916,16 @@ impl<'a, T: Transport> Controller<'a, T> {
             .metadata
             .map_or(0, |s| usize::from(s.collection));
         self.screen = Screen::Organize;
-        self.select_collection(current.saturating_sub(1).min(volume_core::COLLECTIONS - 1))
+        // A document without a project starts at the new one: a name typed over the
+        // first project would rename that project.
+        self.select_collection(match current.checked_sub(1) {
+            Some(index) => index.min(volume_core::COLLECTIONS - 1),
+            None => self.workspace.new_collection().unwrap_or(0),
+        })
     }
     pub fn select_collection(&mut self, index: usize) -> Result<(), Error> {
         self.end_press();
-        if self.screen != Screen::Organize || index >= volume_core::COLLECTIONS {
+        if self.screen != Screen::Organize || !self.workspace.offers_collection(index) {
             return Err(Error::InvalidInput);
         }
         self.workspace.selected_collection = index;
@@ -4234,12 +4239,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             if self.screen == Screen::Organize
                 && matches!(event.key, PhysicalKey::Up | PhysicalKey::Down)
             {
-                let i = self.workspace.selected_collection;
-                return self.select_collection(if event.key == PhysicalKey::Up {
-                    (i + volume_core::COLLECTIONS - 1) % volume_core::COLLECTIONS
+                let step = if event.key == PhysicalKey::Up {
+                    volume_core::COLLECTIONS - 1
                 } else {
-                    (i + 1) % volume_core::COLLECTIONS
-                });
+                    1
+                };
+                let mut i = self.workspace.selected_collection;
+                loop {
+                    i = (i + step) % volume_core::COLLECTIONS;
+                    if self.workspace.offers_collection(i) {
+                        return self.select_collection(i);
+                    }
+                }
             }
             return self.edit_workspace_field(event, false);
         }

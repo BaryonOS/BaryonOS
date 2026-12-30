@@ -2470,6 +2470,9 @@ pub(crate) fn workspace_controls<'a>(
             );
             if !rename {
                 for (i, collection) in workspace.collections().iter().enumerate() {
+                    if !workspace.offers_collection(i) {
+                        continue;
+                    }
                     let name = readable(Some(collection.name()));
                     out.add(
                         &(SemanticId::CollectionSlot(i), Focus::CollectionSlot(i)),
@@ -3863,7 +3866,10 @@ impl Paint<'_> {
                 chosen = Some(i == workspace.selected_history());
             }
             Focus::CollectionSlot(i) => {
-                if workspace.collections()[i].name().is_empty() {
+                if workspace.collections()[i].name().is_empty()
+                    && self.measure(label, Size::Body, Weight::Semibold)
+                        > r.width.saturating_sub(16)
+                {
                     label = UI.new();
                 }
                 chosen = Some(i == workspace.selected_collection());
