@@ -231,6 +231,12 @@ def no_input_trace(raw: bytes, case: str) -> bool:
     return bool(absent) and lines == expected
 
 
+def one_colour(picture: Path) -> float:
+    """The part of a picture that has its most frequent colour."""
+    pixels = picture.read_bytes().split(b"\n255\n", 1)[1]
+    return Counter(pixels[at:at + 3] for at in range(0, len(pixels), 3)).most_common(1)[0][1] * 3 / len(pixels)
+
+
 def check_lost_input(control, process, directory, case, deadline):
     """Without PS/2 and USB the session stays, and the screen says why nothing reacts."""
     path = directory / "serial.txt"
@@ -258,8 +264,7 @@ def check_lost_input(control, process, directory, case, deadline):
         time.sleep(0.25)
     control.command("screendump", {"filename": "no-input.ppm"})
     # Text on one colour: no window, bar or wallpaper is left.
-    pixels = (directory / "no-input.ppm").read_bytes().split(b"\n255\n", 1)[1]
-    share = Counter(pixels[at:at + 3] for at in range(0, len(pixels), 3)).most_common(1)[0][1] * 3 / len(pixels)
+    share = one_colour(directory / "no-input.ppm")
     if not 0.8 < share < 0.995:
         raise ValueError(f"The screen without input is not the page with the reason: {share:.3f}")
     if case == "connect":
@@ -269,6 +274,10 @@ def check_lost_input(control, process, directory, case, deadline):
         wait(lambda: gone in b"".join(line + b"\n" for line in serial().split(b"\n")[:-1]
                                       if line.startswith((b"USB:READY", b"INPUT:"))),
              "The page stayed after a keyboard was connected")
+        time.sleep(3)
+        control.command("screendump", {"filename": "closed.ppm"})
+        if one_colour(directory / "closed.ppm") > 0.8:
+            raise ValueError("The page is still on the screen after a keyboard was connected")
     process.terminate()
     process.wait(timeout=10)
 

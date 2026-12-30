@@ -190,8 +190,8 @@ impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
         let screen = (self.width, self.height, self.scale);
-        if let Some(reason) = self.no_input() {
-            let (nodes, count) = crate::no_input::semantics(reason, screen);
+        if self.no_input().is_some() {
+            let (nodes, count) = crate::no_input::semantics(self.no_input, screen);
             out.get_mut(..count)
                 .ok_or(Error::Capacity)?
                 .copy_from_slice(&nodes[..count]);

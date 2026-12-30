@@ -23,15 +23,19 @@ pub struct NoInput {
     /// What the kernel says, and since when input is missing.
     fact: Option<(u8, u64)>,
     shown: Option<u8>,
+    /// An installation writes to a drive, so the computer has to stay on.
+    writing: bool,
 }
 impl NoInput {
     /// Follows the word of the kernel. Returns whether the picture changes.
-    pub fn follow(&mut self, word: u64, now: u64) -> bool {
+    pub fn follow(&mut self, word: u64, now: u64, writing: bool) -> bool {
         let reason = (word & !0xff == MISSING).then_some(word as u8);
         let since = self.fact.map_or(now, |(_, since)| since);
         self.fact = reason.map(|reason| (reason, since));
         let shown = reason.filter(|_| now.saturating_sub(since) >= PATIENCE_TICKS);
-        core::mem::replace(&mut self.shown, shown) != shown
+        let before = (self.shown, self.writing);
+        (self.shown, self.writing) = (shown, writing && shown.is_some());
+        before != (self.shown, self.writing)
     }
     pub fn shown(&self) -> Option<u8> {
         self.shown
@@ -42,8 +46,14 @@ impl NoInput {
 }
 
 /// The title, why, what to do, how to turn the computer off, and the code.
-fn paragraphs(reason: u8) -> [&'static str; 6] {
+fn paragraphs(NoInput { shown, writing, .. }: NoInput) -> [&'static str; 6] {
     let later = UI.usb_later();
+    let reason = shown.unwrap_or(0);
+    let off = if writing {
+        UI.ins_leave_on()
+    } else {
+        UI.no_input_off()
+    };
     let (why, what, code) = match reason {
         1 => (UI.usb_u1_why(), UI.usb_u1_do(), "U1"),
         2 => (UI.usb_u2_why(), later, "U2"),
@@ -64,7 +74,7 @@ fn paragraphs(reason: u8) -> [&'static str; 6] {
         1..=6 | 10 => UI.usb_rule(),
         _ => "",
     };
-    [UI.no_input(), rule, why, what, UI.no_input_off(), code]
+    [UI.no_input(), rule, why, what, off, code]
 }
 
 const MARGIN: u32 = 40;
@@ -73,11 +83,11 @@ const WIDEST: u32 = 640;
 
 /// Each line of the screen as large as fits: its paragraph, place, text and font.
 fn lines(
-    reason: u8,
+    page: NoInput,
     (width, height, scale): (u32, u32, u32),
     out: &mut dyn FnMut(usize, Rect, &'static str, Font),
 ) {
-    let texts = paragraphs(reason);
+    let texts = paragraphs(page);
     for percent in [200, 175, 150, 125, 100] {
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2).percent(percent);
         let body = Font::new(Size::Body, Weight::Regular, scale == 2).percent(percent);
@@ -114,16 +124,16 @@ fn lines(
     }
 }
 
-pub fn draw(reason: u8, c: &mut Canvas<'_>, screen: (u32, u32, u32), k: Chrome) {
+pub fn draw(page: NoInput, c: &mut Canvas<'_>, screen: (u32, u32, u32), k: Chrome) {
     c.fill_rect(Rect::new(0, 0, screen.0, screen.1), k.palette.background);
-    lines(reason, screen, &mut |_, at, text, font| {
+    lines(page, screen, &mut |_, at, text, font| {
         c.text(at.x, at.y, text, font, k.palette.text);
     });
 }
 
 /// The same screen for assistive technology: an alert, and one node for each paragraph.
-pub fn semantics(reason: u8, screen: (u32, u32, u32)) -> ([Node<'static>; 7], usize) {
-    let texts = paragraphs(reason);
+pub fn semantics(page: NoInput, screen: (u32, u32, u32)) -> ([Node<'static>; 7], usize) {
+    let texts = paragraphs(page);
     let mut nodes = [Node::default(); 7];
     nodes[0] = Node {
         id: 1,
@@ -140,7 +150,7 @@ pub fn semantics(reason: u8, screen: (u32, u32, u32)) -> ([Node<'static>; 7], us
     };
     let mut count = 1;
     let mut last = None;
-    lines(reason, screen, &mut |n, at, _, _| {
+    lines(page, screen, &mut |n, at, _, _| {
         let (x, y) = (at.x.max(0) as u32, at.y.max(0) as u32);
         if last == Some(n) {
             let bounds = &mut nodes[count - 1].bounds;

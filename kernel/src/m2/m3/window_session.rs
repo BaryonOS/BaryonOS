@@ -1784,7 +1784,10 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 192) == 1
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
-            // Otherwise an update that nobody can sign in to is kept, without a way back.
+            // Otherwise an update that turns the input of this computer off is kept, and nobody
+            // can choose the old one (#1854). A keyboard that is not connected is no fault of it.
+            let healthy = healthy && matches!(ps2::missing(), 0 | ps2::NOTHING_CONNECTED);
+            // The same for an update that nobody can sign in to.
             #[cfg(feature = "native-sign-in")]
             let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);

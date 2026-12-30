@@ -2657,10 +2657,10 @@ impl Scene {
         Ok(AckDecision::Forward(event))
     }
 
-    /// Every pixel is on the screen, which can be black.
+    /// Every pixel is on the screen, which can be black or say that no input works.
     pub fn question_painted(&mut self, now: u64) {
         self.late_keys.painted(now);
-        let visible = !self.blanked;
+        let visible = !self.blanked && self.no_input.shown().is_none();
         self.shell.warning_painted(now, visible);
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
@@ -3423,8 +3423,21 @@ impl Scene {
     /// Follows what the kernel says about input. Returns the report for the kernel when the
     /// screen that explains it opens, changes or closes.
     pub fn follow_input(&mut self, word: u64, now: u64, damage: &mut Damage) -> Option<u64> {
-        if !self.no_input.follow(word, now) {
+        let writing = self
+            .shell
+            .installer()
+            .is_some_and(|i| matches!(i.screen(), crate::install::Screen::Working(_)));
+        if !self.no_input.follow(word, now, writing) {
             return None;
+        }
+        if self.no_input.shown().is_some() {
+            // The time to read what the page covers starts again when it closes.
+            self.question_painted(now);
+        } else {
+            // The user just connected something: a black screen would look like a failure.
+            self.last_activity = Some(now);
+            self.dimmed = false;
+            self.blanked = false;
         }
         damage.mark(Rect::new(0, 0, self.width, self.height));
         Some(self.no_input.report())
@@ -3483,10 +3496,10 @@ impl Scene {
                 return Err(Invalid);
             }
         }
-        if let Some(reason) = self.no_input.shown() {
+        if self.no_input.shown().is_some() {
             let mut c = Canvas::new(rect, pixels).map_err(|_| Invalid)?;
             let screen = (self.width, self.height, self.scale);
-            crate::no_input::draw(reason, &mut c, screen, self.shell.chrome());
+            crate::no_input::draw(self.no_input, &mut c, screen, self.shell.chrome());
             return Ok(());
         }
         if self.blanked {
