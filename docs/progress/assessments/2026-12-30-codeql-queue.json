@@ -3,7 +3,7 @@
   "source_commit": "dd5d66a2aab4bc29e7fa02e72d55b6c3fb946e65",
   "assessment_basis": "parent_commit",
   "branch": "codex/f-codeql-queue-30",
-  "task": "Isolate CodeQL scheduling by merge group commit when the queue reuses a branch.",
+  "task": "Separate CodeQL scheduling for rebuilt groups and bound concurrent builds in the native packaging job.",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The concurrency key separates distinct merge commits. The scan matrix, cancellation policy, permissions and evidence requirements stay intact. Hosted timing depends on re-entry and capacity."
+  "summary": "49/100 unchanged. Each scanner, build and native trial retains its original inputs, checks and evidence. Timing depends on runner conditions. A missed settings response remains unexplained."
 }
