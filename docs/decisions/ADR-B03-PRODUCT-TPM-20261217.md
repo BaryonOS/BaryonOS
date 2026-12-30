@@ -555,3 +555,19 @@ remain in force. Missing or invalid proof, including an older medium without
 this record, leaves the installer without a token (C6). Rebuild the installation
 medium. Installed disks and updates keep their formats. The virtual tests use
 only TEST signers. This adds no trust anchor to physical firmware.
+
+## Amendment of 27 December 2026 — installation preview
+
+On the installation path the loader reads the medium and displays the
+preparation prompt on the firmware text console before switching graphics
+mode. It drains buffered input and waits without a timeout. Esc, a console
+error or an unusable input event stops setup. Only F8 continues to graphics
+validation and the existing TPM and registration checks. Choosing a target
+and confirming a disk write remain separate installer actions.
+
+Before F8 the loader must issue no TPM probes, PCR extensions or variable
+writes and must grant no installer access. Even a capacity probe can create
+and remove TPM indices. Verification therefore includes the command trace
+as well as the final variables, indices and disk contents for both an idle
+prompt and cancellation. Firmware measurements made independently of the
+loader remain possible. This preview provides no physical EFI trust anchor.

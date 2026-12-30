@@ -1,48 +1,35 @@
-<!-- source: b1ffc75f status: ai-verified -->
-<section class="open o-head o-byuf" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
-<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Tekst en foto in één bestand</h1>
-<p class="lead">Dan blijft er niets achter als je je uitnodiging verstuurt. Dit soort bestand heet .byuf.</p>
-<p class="label plan">Getest, maar nog niet in het gewone systeem</p></div></div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-who">Wat gaat er open, en voor wie?</h2>
-<p>In het bestand zitten drie enveloppen. Kies wie het opent.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Wie het bestand opent">
-<label><input type="radio" name="key" value="1" checked><span>Iemand anders</span></label>
-<label><input type="radio" name="key" value="2"><span>Zoeken</span></label>
-<label><input type="radio" name="key" value="3"><span>Een lijst met bestanden</span></label>
-<label><input type="radio" name="key" value="4"><span>Jij</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Een .byuf-bestand · 48 KB</span><span data-a="3 4">Oma wordt 80!</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Woorden om te zoeken</b><span class="veil">[[i-lock]]<span>op slot</span></span></li>
-<li class="e1">[[i-list]]<b>Naam en gegevens</b><span class="veil">[[i-lock]]<span>op slot</span></span></li>
-<li class="e2">[[i-doc]]<b>De tekst en de foto</b><span class="veil">[[i-lock]]<span>op slot</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Iemand anders ziet alleen het soort bestand, de grootte en wanneer het veranderde. Dat blijft altijd zichtbaar.</span><span data-a="2">Zoeken krijgt losse woorden, en vindt zo je uitnodiging. De tekst zelf blijft dicht.</span><span data-a="3">De lijst toont naam, datum en grootte. Wat je schreef, blijft dicht.</span><span data-a="4">Met jouw sleutel gaat alles open.</span></p></div>
-<div class="under">
-<p class="label plan">De beveiliging is nog door niemand buiten het project nagekeken</p>
-<details class="fold">
-<summary>Waar houdt de bescherming op?[[i-plus]]</summary>
-<div>
+<!-- source: ee9e9c6a status: ai-verified -->
+<header class="byuf-intro wrap">
+<h1 id="h1">Het bestandsformaat .byuf</h1>
+<p class="lead">Een .byuf-bestand houdt de onderdelen van een document bij elkaar, versleutelt ze en controleert elk onderdeel dat je opent. Het formaat is in ontwikkeling.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Hoe schade wordt gevonden</h2>
+<p>Elk onderdeel wordt vergeleken met de gegevens die bij het opslaan zijn vastgelegd. Zo is te zien welk onderdeel beschadigd is. Voor herstel is een leesbare kopie nodig, of genoeg herstelgegevens.</p>
+<p>Een herstelproef vergelijkt de herstelde inhoud byte voor byte met het origineel.</p>
+<div class="row"><a href="/docs/recovery/">Herstel na een storing [[i-fwd]]</a>
+<a href="/docs/testing/">Bewijs van een test [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">Wat anderen kunnen zien</h2>
+<p>In het ontwerp zijn de rechten op zoekwoorden, bestandsgegevens en inhoud gescheiden. Zo zou een zoekopdracht je verslag kunnen vinden zonder de tekst te openen.</p>
+<p>Iemand anders ziet alleen het soort bestand, de grootte en wanneer het veranderde. Dat blijft altijd zichtbaar.</p>
 <p>De huidige proef zoekt nog niet op deze manier.</p>
 <p>Wat je opvraagt, wordt gecontroleerd voordat je het ziet. Is ermee geknoeid, dan blijft het dicht.</p>
 <p>Tekst die je uit het bestand kopieert, zit niet meer op slot. Verwijder je een bestand, dan blijven versleutelde resten op de schijf staan tot de ruimte opnieuw wordt gebruikt.</p>
-<p>Een .byuf-bestand is nooit een programma: geen macro’s en geen code.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>Een .byuf-bestand is nooit een programma: geen macro’s en geen code.</p>
+<p class="label plan">De beveiliging is nog door niemand buiten het project nagekeken</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Waarom een eigen soort bestand?</h2>
+<h2 id="h-why">Waarom Baryon OS een eigen bestandsformaat heeft</h2>
 <p>Eén bestand voor één ding. Zijn delen reizen mee, en zijn sloten ook. Eerdere versies bewaart het systeem ernaast.</p>
+<p>Een bestandsformaat kan de onderdelen bij elkaar houden. Wat je ermee kunt doen, hangt af van het programma. Exporteer je de grafiek als afbeelding, dan ziet de ontvanger het resultaat. De getallen zijn in die afbeelding niet meer te bewerken. Bewaar dus ook het oorspronkelijke project.</p>
 <p>Andere systemen kennen een nieuw soort bestand niet. Daarom hoort exporteren naar een gewoon soort erbij. Een gewoon bestand is beter voor een tekst die iedereen moet kunnen openen, of een foto voor een ander programma.</p></header></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Je oude bestanden blijven zoals ze zijn</h2></header>
@@ -53,11 +40,11 @@
 <div class="under">
 <p class="label plan">Gepland. Zonder deze drie is de eerste versie niet klaar</p>
 <details class="fold">
-<summary>Hoe ver is het?[[i-plus]]</summary>
+<summary>Wat nu werkt[[i-plus]]</summary>
 <div>
 <p>Kleine bestanden tot ongeveer 65 KB, met de sloten erbij: tekst en hoogstens één PNG-afbeelding. Je kunt ze maken, lezen, controleren en herstellen, vooral op een ontwikkelcomputer, en in Bestanden ook in een testcomputer.</p>
 <p>Daarna moet .byuf de standaard worden voor bestanden in elke app van Baryon OS. Tabellen, dia’s, tekeningen, geluid en video komen er pas bij als elk zijn nut heeft bewezen.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Hierna</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">Hetzelfde, gemaakt voor één hand</h2><span>Wat gebeurt er met je werk als er iemand belt?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">Hetzelfde, gemaakt voor één hand</h2>[[i-fwd]]</a></div></section>

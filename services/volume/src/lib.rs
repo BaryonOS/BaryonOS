@@ -154,6 +154,10 @@ impl Status {
 /// `sector` is relative to the granted scope. Success of `write` means only
 /// that the device completed it; durability requires a later `flush`.
 pub trait Disk {
+    /// Maximum bytes that one read request can complete together.
+    fn read_batch_max(&self) -> usize {
+        CHUNK
+    }
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status>;
     /// Read whole sectors from `first` on. A disk that can read more than one
     /// per request does so here.
@@ -180,6 +184,9 @@ pub trait Disk {
 /// A borrowed disk is a disk, so owning adapters such as `DiskSource` also
 /// accept `&mut disk`.
 impl<D: Disk> Disk for &mut D {
+    fn read_batch_max(&self) -> usize {
+        (**self).read_batch_max()
+    }
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
         (**self).read(sector, buffer)
     }

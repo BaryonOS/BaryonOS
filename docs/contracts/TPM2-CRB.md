@@ -341,15 +341,16 @@ needs an amendment of that condition first.
 against a disposable swtpm (TEST evidence, no hosted job yet).
 
 Syscall `0x94 AUTH_TPM(op, pointer, length, 0, phase, 0)` runs one operation
-for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`; the
-product has none. Phase 0 submits the request and phase 1 collects the reply,
+for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`;
+`native-window-session-net` has none. Phase 0 submits the request and phase 1 collects the reply,
 both with the fixed length of the operation. The result is 0, the positive
 response code of a TPM that refused, or a negative kernel error: -1 no such
 operation, phase or argument, or a request that no TPM can take, -3 a buffer that
 the caller may not use, -4 nothing
 to collect, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
 unavailable, 10 s over (the operation can have taken effect) or an update trial
-that goes first, -11 length. The end of the AUTH process
+that goes first, -11 length, -12 this computer started without a TPM (nothing was
+sent). The end of the AUTH process
 or a LOCK discards the operation. The kernel wipes its own copy of the request and
 the reply at once. The bytes of a command that is under way stay in the shared
 buffer until the TPM has answered or the command is cancelled. After a hang they
@@ -359,7 +360,8 @@ buffer before its first command after the next start. That command can still tak
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
-the TEST profile `test-window-session-auth-tpm`. Its 11 cases run on GitHub in
+the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The 11 cases
+of the latter run on GitHub in
 `b03-product-boot`, against a disposable swtpm.
 
 `enrol` does not try the new set. The caller unlocks once with it before it
@@ -371,7 +373,8 @@ fits the running state, so a record with an altered or added approval can make
 an unlock fail, as any altered record can, but cannot open the account, move
 the counter or use up an attempt: the TPM refuses its signature.
 
-A product profile with `native-auth-tpm` needs the following first:
+`native-window-session-product` has `native-auth-tpm`, for a virtual TPM only: its kernel
+stops without a hypervisor (`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE`). Before it supports a real computer it needs the following:
 
 - **Encrypted and salted sessions.** Today every authValue, `U` and the unsealed
   `U` cross the TPM interface in clear, in password sessions. That is allowed for
@@ -380,8 +383,8 @@ A product profile with `native-auth-tpm` needs the following first:
 - **Condition C2.** The operations have no `MARK_VERIFY`.
 - **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
   principal that is the one holder, with the enrolment right, in a boot that the
-  loader marked with `P_RECOVERY`, and nothing gives AUTH that right in the first
-  setup of a device.
+  loader marked with `P_RECOVERY`. AUTH now has that right at every start, not only in
+  the first setup of a device.
 - **Amendment of condition C6** for `NV_UndefineSpace` (above).
 - **Cancel limit.** The kernel gives a cancelled command 100 ms to end and then
   gives the TPM up until a restart. No physical TPM was measured. One that needs
@@ -391,9 +394,8 @@ A product profile with `native-auth-tpm` needs the following first:
 - **Suspend** only while no operation is active, with the steps of "Orderly
   stop" below. No profile has both a TPM and suspend yet.
 
-No build profile has `native-auth-tpm` and the network product together yet. This
-command only checks that the two compile, including the rule that the update
-trial goes before AUTH:
+This command only checks that `native-auth-tpm` compiles with the network product
+without a sign-in, including the rule that the update trial goes before AUTH:
 
 ```sh
 for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do

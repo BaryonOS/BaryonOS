@@ -110,6 +110,7 @@ struct Host {
     fault: Fault,
     requests: Vec<wire::Header>,
     closed: Vec<u64>,
+    traffic: [usize; 3],
 }
 
 impl Host {
@@ -137,6 +138,7 @@ impl Host {
             fault: Fault::None,
             requests: Vec::new(),
             closed: Vec::new(),
+            traffic: [0; 3],
         }))
     }
 
@@ -344,6 +346,7 @@ impl Host {
 struct Port(Rc<RefCell<Host>>);
 impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        self.0.borrow_mut().traffic[0] += 1;
         if matches!(self.0.borrow().fault, Fault::BeforeEnqueue) {
             return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
         }
@@ -359,6 +362,7 @@ impl Transport for Port {
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.0.borrow_mut();
+        host.traffic[1] += 1;
         if matches!(host.fault, Fault::CrashOnReceive) {
             return Err(RuntimeError::Kernel(capability_core::Error::Closed.code()));
         }
@@ -374,6 +378,7 @@ impl Transport for Port {
         Received::from_bytes(bytes, message.len as u64)
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        self.0.borrow_mut().traffic[2] += 1;
         Ok(())
     }
     fn close(&mut self, handle: Handle) -> Result<(), RuntimeError> {
@@ -1394,6 +1399,54 @@ fn an_over_long_deleted_name_is_a_protocol_fault_not_a_panic() {
 }
 
 #[test]
+fn discovery_does_not_reserve_a_slot_against_another_writer() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let slot = e.first_free_object().unwrap().unwrap();
+            host.borrow_mut().seed(slot, b"other writer");
+            assert_eq!(e.create_available(slot, b"New"), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+            e.open(slot).unwrap();
+            assert_eq!(e.draft().unwrap().contents, b"other writer");
+        });
+    });
+}
+
+#[test]
+fn free_slot_stops_at_the_first_gap_and_checks_the_domain_clock() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().requests.clear();
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
+            let requests: Vec<_> = host
+                .borrow()
+                .requests
+                .iter()
+                .map(|h| (h.operation, h.object))
+                .collect();
+            assert_eq!(
+                requests,
+                [
+                    (wire::DOMAIN_STAT, 0),
+                    (wire::STAT, 0),
+                    (wire::STAT, 1),
+                    (wire::DOMAIN_STAT, 0),
+                ]
+            );
+            host.borrow_mut().fault = Fault::ConcurrentDelete;
+            assert_eq!(e.first_free_object(), Err(Error::Conflict));
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
+            for object in 1..PER_DOMAIN as u64 {
+                host.borrow_mut().seed(object, b"taken");
+            }
+            // The deleted first slot is still recoverable.
+            assert_eq!(e.first_free_object(), Ok(None));
+            assert_eq!(e.draft().unwrap().contents, b"first");
+        });
+    });
+}
+
+#[test]
 fn recovery_list_rejects_concurrent_delete_of_an_already_read_slot() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
@@ -1786,7 +1839,9 @@ fn delete_lists_undeletes_and_purges_recently_deleted() {
             assert_eq!(e.purge(&first), Err(Error::Conflict));
             assert_eq!(e.deleted(&mut deleted), Ok(1));
             let second = deleted[0];
+            assert_eq!(e.first_free_object(), Ok(Some(1)));
             assert_eq!(e.purge(&second), Ok(5));
+            assert_eq!(e.first_free_object(), Ok(Some(0)));
             assert_eq!(e.create_available(0, b"Replacement"), Ok(()));
             assert_eq!(e.draft().unwrap().loaded_revision, 5);
             e.discard_changes().unwrap();
@@ -3287,4 +3342,134 @@ fn a_silent_service_holds_the_app_for_a_time_and_only_a_read_may_end_early() {
         assert_eq!(*waits.borrow(), [name; 3]);
         assert!(e.is_closed());
     }
+}
+
+#[test]
+fn deferred_volume_has_no_effect_until_exact_document_activation() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"stored");
+        let writes = host.borrow().disk.writes;
+        let sectors = host.borrow().disk.sectors.clone();
+        let (send, receive) = {
+            let h = host.borrow();
+            (
+                SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+            )
+        };
+        let mut session = connection(&host, EPOCH);
+        assert_eq!(session.defer_initial(), Ok(()));
+        assert_eq!(session.stat(0), Err(Error::Busy));
+        assert_eq!(
+            session.list(&mut [ListEntry::EMPTY; PER_DOMAIN]),
+            Err(Error::Busy)
+        );
+        let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
+        let mut editor = DocumentSession::new(
+            session,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut draft,
+                original: &mut original,
+                staging: &mut staging,
+            },
+        )
+        .unwrap();
+        assert_eq!(editor.first_free_object(), Err(Error::Busy));
+        assert_eq!(editor.open(0), Err(Error::Busy));
+        assert_eq!(editor.rename_closed(0, 1, b"Renamed"), Err(Error::Busy));
+        assert_eq!(editor.delete_closed(0, 1), Err(Error::Busy));
+        assert_eq!(editor.open_in_app(0, 0, 1, true), Err(Error::Busy));
+        {
+            let h = host.borrow();
+            assert_eq!(h.traffic, [0; 3]);
+            assert!(h.requests.is_empty() && h.closed.is_empty());
+            assert_eq!(h.disk.writes, writes);
+            assert_eq!(h.disk.sectors, sectors);
+        }
+        assert_eq!(editor.activate_volume(EPOCH, 2, send, receive), Ok(()));
+        editor.open(0).unwrap();
+        assert_eq!(editor.draft().unwrap().contents, b"stored");
+        assert_eq!(host.borrow().requests[0].request_id, 1);
+        assert!(host.borrow().closed.is_empty());
+        editor.replace_contents(b"edited").unwrap();
+        assert_eq!(editor.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        assert!(host.borrow().disk.writes > writes);
+    });
+}
+
+#[test]
+fn initial_activation_refuses_every_changed_identity_without_closing() {
+    run(|| {
+        let host = Host::new();
+        let (send, receive) = {
+            let h = host.borrow();
+            (
+                SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+            )
+        };
+        let mut session = connection(&host, EPOCH);
+        assert_eq!(
+            session.activate_initial(EPOCH, 2, send, receive),
+            Err(Error::InvalidConfiguration)
+        );
+        session.defer_initial().unwrap();
+        assert_eq!(session.defer_initial(), Err(Error::InvalidRequest));
+        let other = Handle::from_raw(send.handle().raw() + (1 << 32)).unwrap();
+        for (epoch, service, sending, receiving) in [
+            (EPOCH + 1, 2, send, receive),
+            (EPOCH, 3, send, receive),
+            (EPOCH, 2, SendEndpoint::from_handle(other), receive),
+            (EPOCH, 2, send, ReceiveEndpoint::from_handle(other)),
+        ] {
+            assert_eq!(
+                session.activate_initial(epoch, service, sending, receiving),
+                Err(Error::InvalidConfiguration)
+            );
+            assert_eq!(session.stat(0), Err(Error::Busy));
+        }
+        assert_eq!(host.borrow().traffic, [0; 3]);
+        assert!(host.borrow().closed.is_empty());
+        session.activate_initial(EPOCH, 2, send, receive).unwrap();
+        assert!(matches!(session.stat(0), Err(Error::NotFound { .. })));
+        assert_eq!(host.borrow().requests[0].request_id, 1);
+        assert_eq!(session.defer_initial(), Err(Error::InvalidRequest));
+        assert_eq!(
+            session.activate_initial(EPOCH, 2, send, receive),
+            Err(Error::InvalidConfiguration)
+        );
+        assert!(!session.is_closed());
+    });
+}
+
+#[test]
+fn explicitly_closed_initial_volume_cannot_be_activated() {
+    run(|| {
+        let host = Host::new();
+        let (send, receive) = {
+            let h = host.borrow();
+            (
+                SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+            )
+        };
+        let mut session = connection(&host, EPOCH);
+        session.defer_initial().unwrap();
+        session.close().unwrap();
+        assert_eq!(
+            host.borrow().closed,
+            [send.handle().raw(), receive.handle().raw()]
+        );
+        assert_eq!(
+            session.activate_initial(EPOCH, 2, send, receive),
+            Err(Error::Closed)
+        );
+        assert_eq!(session.defer_initial(), Err(Error::Closed));
+        assert_eq!(session.stat(0), Err(Error::Closed));
+        session.close().unwrap();
+        assert_eq!(host.borrow().closed.len(), 2);
+        assert_eq!(host.borrow().traffic, [0; 3]);
+    });
 }

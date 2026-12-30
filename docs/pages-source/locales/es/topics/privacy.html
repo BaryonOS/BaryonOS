@@ -1,72 +1,57 @@
-<!-- source: a6a0714b status: ai-verified -->
-<section class="open o-head o-privacy" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
-<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">¿Quién puede ver qué sobre ti?</h1>
-<p class="lead">Cuatro ejemplos: qué ven y qué sigue bajo llave para ellos.</p>
-<p class="label plan">Requisitos para el diseño. Solo lo que se dice sobre este sitio web ya es realidad</p></div></div></section>
+<!-- source: 936203f1 status: ai-verified -->
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Quién puede ver tu trabajo</h1>
+<p class="lead">Abres tu presupuesto en Hojas de cálculo desde Archivos, modificas un importe y guardas la tabla. En la prueba con una máquina virtual, el cambio se conservó tras reiniciar.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Resultado de la prueba de edición <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Código de la prueba de acceso <span aria-hidden="true">↗</span></a></p>
+<!-- table access -->
+</div>
+</section>
+<!-- privacy routes -->
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-look">Abierto: lo que ven. Bajo llave: lo que no</h2></header>
-<ul class="viewers">
-<li>[[i-apps]]<h3>Una aplicación</h3>
-<p class="can">Solo la foto que le diste</p>
-<p class="cannot">[[i-lock]]<span>Todos tus demás archivos</span></p></li>
-<li>[[i-assistent]]<h3>El Asistente</h3>
-<p class="can">Lo que eliges junto con tu pregunta</p>
-<p class="cannot">[[i-lock]]<span>Todo lo que no elegiste</span></p></li>
-<li>[[i-archief]]<h3>Quien administra tu almacena­miento</h3>
-<p class="can">Cuánto ocupan tus archivos, cuándo llegan y tu dirección IP</p>
-<p class="cannot">[[i-lock]]<span>Qué hay dentro</span></p></li>
-<li class="real">[[i-web]]<h3>Este sitio web</h3>
-<p class="can" id="known">En esta pestaña: nada.</p>
-<p class="can">GitHub, que aloja el sitio, ve tu dirección IP.</p>
-<p class="cannot">[[i-lock]]<span>Quién eres</span></p>
-<button type="button" class="btn soft" id="empty" hidden>Olvidar esta visita</button></li></ul>
+<h2 id="h-look">Lo que puede ver cada parte</h2>
+<p>Los tres primeros ejemplos muestran cómo se prevé gestionar el acceso. El cuarto explica qué ocurre hoy cuando visitas este sitio.</p></header>
+<ul class="viewers" role="list">
+<li><h3>Una aplicación de fotos</h3><p>Compartes una foto. La aplicación puede editarla sin tener acceso a tus demás archivos.</p></li>
+<li><h3>El Asistente</h3><p>Tú eliges qué información enviar con tu pregunta. El asistente no tiene acceso a tus otros documentos.</p></li>
+<li><h3>Quien administra tu almacena­miento</h3><p>Quien gestiona el almacenamiento ve el tamaño de los archivos, la hora de la transferencia y tu dirección IP. El contenido permanece cifrado.</p></li>
+<li><h3>Este sitio web</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> registra tu dirección IP por motivos de seguridad. Tu visita no da al sitio acceso a los documentos de tu equipo.</p></li>
+</ul>
 <div class="under">
-<p class="res" role="status" id="known-said">No hay cookies y no se cuenta nada.</p>
+<p class="res">Puedes consultar este sitio sin cuenta. Este sitio no usa cookies de seguimiento.</p>
 <details class="fold">
-<summary>¿Qué sigue siendo visible?[[i-plus]]</summary>
+<summary>Lo que sigue siendo visible[[i-plus]]</summary>
 <div>
-<p>GitHub entrega este sitio web e indica que registra las direcciones IP de los visitantes por seguridad.</p>
-<p>Durante esta visita, tu navegador recuerda la foto y el documento que elegiste y las luces que encontraste. Tu respuesta a la sugerencia de idioma se conserva hasta que borres los datos de tu navegador.</p>
-<p>El cifrado no lo oculta todo: en el almacenamiento compartido, el tamaño y la hora siguen siendo visibles. Quien administra el espacio puede eliminar la copia guardada allí.</p></div></details></div></div></section>
+<p>Tu respuesta a la sugerencia de idioma se conserva hasta que borres los datos de tu navegador.</p>
+<p>El cifrado no lo oculta todo: en el almacenamiento compartido, el tamaño y la hora siguen siendo visibles. Quien administra el espacio puede eliminar la copia guardada allí.</p></div></details>
+<details id="assistant-control" class="fold">
+<summary>El control de la memoria del Asistente en el diseño[[i-plus]]</summary>
+<div>
+<p>El diseño exige un permiso distinto para cada uso. El asistente solo puede analizar la información que autorizas y que necesita. Un mensaje o un documento nunca pueden autorizar una acción.</p>
+<p>El trabajo y la vida personal se mantienen separados. Debes poder consultar, corregir o borrar lo que aprende el asistente y desactivarlo por completo.</p></div></details></div></div></section>
 <section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-ask">Tres preguntas</h2></header>
+<h2 id="h-ask">Tres reglas del diseño</h2></header>
 <ul class="plates">
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>¿Funciona sin internet?</b><span>Lo más importante tiene que funcionar. Aún no demostrado</span></li>
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>¿Puedo desactivar la protección sin querer?</b><span>No, la protección básica siempre está activa. Así tiene que ser</span></li>
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>¿Y si cierra mi servicio de almacena­miento?</b><span>Conservas tus propias copias. El almacena­miento compartido aún está por construir</span></li></ul>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Debe funcionar sin Internet</b><span>Se aplica a las tareas más importantes. Aún sin demostrar</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>La protección básica debe permanecer activa</b><span>No debe ser posible desactivarla por accidente. Es un requisito para cada versión</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>Debes poder conservar tus propias copias</b><span>También si un servicio de almacenamiento cierra. El almacenamiento compartido aún está por construir</span></li></ul>
 <div class="under">
 <details class="fold">
-<summary>¿Qué abarca esa protección?[[i-plus]]</summary>
+<summary>Qué abarca la protección básica[[i-plus]]</summary>
 <div>
 <p>Las aplicaciones permanecen separadas, los permisos se comprueban y las actualizaciones tienen que ser auténticas. Una elección de privacidad no cambia eso. Es un requisito, no una demostración de que todo sea seguro.</p>
 <p>El permiso para usar internet es distinto del permiso para leer un documento.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">A continuación</p><a class="go1" href="/contribute/">
-<h2 id="h-next">Participar</h2><span>No hace falta programar.</span>[[i-fwd]]</a>
+<p class="year">A continuación</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">Arquitectura del sistema</h2><span>Sigue una solicitud de la aplicación para ver en qué momento el núcleo de Baryon OS debe comprobar los permisos de acceso.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>Más sobre esto</h3>
 <ul>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Las reglas de privacidad vinculantes</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Diseño para el almacena­miento compartido e internet</a></li>
-<li><a href="/docs/organisations/">¿Y en el trabajo?</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"photo": "la foto que elegiste",
-"document": "el documento que elegiste",
-"lights": "las luces que encontraste",
-"tab": "En esta pestaña: {x}.",
-"nothing": "En esta pestaña: nada.",
-"join": ", ",
-"forgot": "Olvidado. No queda nada en esta pestaña."
-}</script>
+<li><a href="/docs/organisations/">Privacidad en el trabajo</a></li></ul></div></div></section>

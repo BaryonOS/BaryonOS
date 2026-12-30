@@ -55,6 +55,15 @@ pub const WINDOWS: usize = MAX_APPS;
 const TITLE_HEIGHT: u32 = chrome::HEIGHT;
 /// Two presses within this many ticks are a double press.
 const DOUBLE_PRESS: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ / 2;
+
+struct FramePress {
+    index: usize,
+    /// Zero for a title, otherwise the shared edges being resized.
+    edge: (i32, i32),
+    at: u64,
+    point: (u32, u32),
+}
+
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -183,6 +192,8 @@ struct Switcher {
     pending_since: Option<u64>,
 }
 impl Switcher {
+    const COLUMNS: usize = 3;
+
     fn heading(self) -> &'static str {
         if self.commit_on_alt_release {
             UI.switch_window
@@ -199,9 +210,11 @@ impl Switcher {
             UI.windows_hint
         }
     }
-    fn status(self, index: usize, retired: bool) -> &'static str {
-        if retired {
+    fn status(self, index: usize, scene: &Scene) -> &'static str {
+        if scene.retired[index] {
             UI.switch_unavailable
+        } else if scene.shell.hidden[index] {
+            UI.minimized
         } else if self.selected == Some(index) {
             UI.switch_selected
         } else {
@@ -314,8 +327,7 @@ pub struct Scene {
     pointer_drawn_scale: u32,
     pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
-    /// The last press on a title, when and where, for a double press.
-    title_press: Option<(usize, u64, (u32, u32))>,
+    frame_press: Option<FramePress>,
     sizes: size::Sizes,
     /// The app that a person asked to open again, until the end of the turn.
     open_request: Option<usize>,
@@ -341,6 +353,9 @@ pub struct Scene {
     cancelled_keys: [bool; PhysicalKey::Menu as usize + 1],
     window_menu_open: bool,
     window_menu_target: usize,
+    window_menu_peer: Option<usize>,
+    window_menu_partners: u8,
+    choosing_partner: bool,
     window_menu_selected: usize,
     close_request: Option<usize>,
     overlay_pointer: bool,
@@ -540,12 +555,15 @@ impl Scene {
             cancelled_keys: [false; PhysicalKey::Menu as usize + 1],
             window_menu_open: false,
             window_menu_target: 0,
+            window_menu_peer: None,
+            window_menu_partners: 0,
+            choosing_partner: false,
             window_menu_selected: 0,
             close_request: None,
             overlay_pointer: false,
             close_press: None,
             keyboard_move: None,
-            title_press: None,
+            frame_press: None,
             sizes: size::Sizes::default(),
             open_request: None,
             awaited: None,
@@ -691,6 +709,15 @@ impl Scene {
     }
     pub fn focused_visible(&self) -> bool {
         !self.retired[self.focused] && self.visible(self.focused)
+    }
+    /// Visual state only. The app receives no input or clipboard authority.
+    pub fn keyboard_focus_visible(&self, index: usize) -> bool {
+        index == self.focused
+            && self.focused_visible()
+            && matches!(self.shell.run[index], crate::shell::Run::Running)
+            && !self.shell.blocks_apps()
+            && !self.overlay_is_open()
+            && !self.switcher_is_open()
     }
     fn minimize_state(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count {
@@ -866,12 +893,32 @@ impl Scene {
     pub fn close_button(&self, index: usize) -> Rect {
         self.title_button(index, 0)
     }
+    fn menu_rows(&self) -> usize {
+        if self.choosing_partner {
+            return self.window_menu_partners.count_ones() as usize * 2;
+        }
+        5 + usize::from(self.window_menu_peer.is_some()) + usize::from(self.has_partner_choice())
+    }
+
+    fn has_partner_choice(&self) -> bool {
+        self.window_menu_partners.count_ones() > 1
+    }
+
+    fn menu_pair(&self, row: usize) -> Option<(usize, bool)> {
+        if !self.choosing_partner {
+            return None;
+        }
+        (0..WINDOWS)
+            .filter(|i| self.window_menu_partners & (1 << i) != 0)
+            .nth(row / 2)
+            .map(|i| (i, !row.is_multiple_of(2)))
+    }
     /// Physical pixels; the anchor survives closing for shadow damage repair.
     pub fn window_menu_bounds(&self) -> Rect {
         let s = self.scale;
         let button = self.window_menu_button(self.window_menu_target);
         let width = self.shell.wide(300).min(self.width / s - 24) * s;
-        let height = (52 + 5 * self.shell.row(s) + self.taller().0) * s;
+        let height = (52 + self.menu_rows() as u32 * self.shell.row(s) + self.taller().0) * s;
         Rect::new(
             button
                 .x
@@ -911,6 +958,10 @@ impl Scene {
             self.palette_close();
             self.cancel_pointer();
             self.window_menu_target = self.focused;
+            // Keep the target and row order stable until dismissal.
+            self.window_menu_peer = self.swap_peer(self.focused);
+            self.window_menu_partners = self.partners(self.focused);
+            self.choosing_partner = false;
             self.window_menu_selected = 0;
             self.window_menu_open = true;
         }
@@ -923,11 +974,29 @@ impl Scene {
         }
     }
     fn activate_window_menu(&mut self) -> Result<(), Invalid> {
+        let target = self.window_menu_target;
+        if let Some((other, above)) = self.menu_pair(self.window_menu_selected) {
+            if self.pair_fits(target, other, above) {
+                self.window_menu_open = !self.show_beside(target, other, above)?;
+            }
+            return Ok(());
+        }
         self.window_menu_open = false;
-        match self.window_menu_selected {
+        match self.menu_action(self.window_menu_selected) {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
-            2 => self.show_beside(self.window_menu_target)?,
+            2 => {
+                self.window_menu_open = match self.beside(target) {
+                    Ok((other, above)) => !self.show_beside(target, other, above)?,
+                    // Keep the disabled row and its explanation in focus.
+                    Err(_) => true,
+                };
+            }
+            6 => {
+                self.window_menu_open = true;
+                self.choosing_partner = true;
+                self.window_menu_selected = 0;
+            }
             3 => {
                 self.cancel_pointer();
                 self.mode = match self.mode {
@@ -936,6 +1005,11 @@ impl Scene {
                 };
             }
             4 => self.request_close(self.window_menu_target),
+            5 => {
+                if let Some(peer) = self.window_menu_peer {
+                    self.swap_places(self.window_menu_target, peer);
+                }
+            }
             _ => return Err(Invalid),
         }
         Ok(())
@@ -1077,7 +1151,7 @@ impl Scene {
     /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
-            || (self.desktop_control_at(x, y) && !self.shell.holds_a_key())
+            || (self.desktop_control_at(x, y) && !self.shell.holds_pointer())
             || self.switcher_owns_pointer()
             || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
                 && !self.shell.blocks_apps())
@@ -1085,6 +1159,15 @@ impl Scene {
 
     pub fn switcher_selected(&self) -> Option<usize> {
         self.switcher.and_then(|switcher| switcher.selected)
+    }
+
+    /// Open the persistent overview without activating a window.
+    pub fn show_windows(&mut self, damage: &mut Damage) {
+        if !self.shell.blocks_apps() && !self.overlay_is_open() && !self.switcher_is_open() {
+            self.open_windows();
+            damage.mark(self.switcher_bounds());
+            damage.mark(self.dock());
+        }
     }
 
     fn open_windows(&mut self) {
@@ -1105,18 +1188,42 @@ impl Scene {
         let taller = |size| self.shell.taller(size, self.scale);
         (taller(Size::Small), taller(Size::Body))
     }
+    fn switcher_windows(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.active_count).filter(|index| !self.shell.closed[*index])
+    }
+
+    fn switcher_row(&self, selected: usize, down: bool) -> Option<usize> {
+        let position = self
+            .switcher_windows()
+            .position(|index| index == selected)?;
+        let columns = Switcher::COLUMNS;
+        if !down {
+            return self.switcher_windows().nth(position.checked_sub(columns)?);
+        }
+        // Stop at the last card if the next row is shorter.
+        let first = (position / columns + 1) * columns;
+        self.switcher_windows()
+            .skip(first)
+            .take(position % columns + 1)
+            .last()
+    }
+
     pub fn switcher_bounds(&self) -> Rect {
         let s = self.scale;
-        let count = (0..self.active_count)
-            .filter(|index| !self.shell.closed[*index])
-            .count();
+        let count = self.switcher_windows().count();
         let width = if count <= 2 { 620 } else { 740 };
-        let width = self.shell.wide(width).min(self.width / s - 32);
+        // Grow the live grid beyond 720p without changing single-row cards.
+        let extra = if count > Switcher::COLUMNS {
+            (self.height / s).saturating_sub(720)
+        } else {
+            0
+        };
+        let width = (self.shell.wide(width) + extra).min(self.width / s - 32);
         let (small, name) = self.taller();
-        let height = if count <= 3 {
+        let height = if count <= Switcher::COLUMNS {
             292 + 3 * small + name
         } else {
-            (440 + 4 * small + 2 * name).min(self.height / s - 104)
+            (440 + extra / 2 + 4 * small + 2 * name).min(self.height / s - 104)
         };
         Rect::new(
             (self.width - width * s) as i32 / 2,
@@ -1126,16 +1233,42 @@ impl Scene {
         )
     }
 
+    fn panel_close_button(&self, r: Rect) -> Rect {
+        let s = self.scale;
+        let x = r.x + (r.width - 44 * s) as i32;
+        Rect::new(x, r.y + 12 * s as i32, 32 * s, 32 * s)
+    }
+
+    fn paint_panel_close(&self, c: &mut Canvas<'_>, close: Rect) {
+        let p = self.shell.chrome().palette;
+        let s = self.scale;
+        c.rounded_rect(close, 6 * s, p.background);
+        c.symbol(
+            Rect::new(
+                close.x + 8 * s as i32,
+                close.y + 8 * s as i32,
+                16 * s,
+                16 * s,
+            ),
+            Symbol::Close,
+            p.text,
+        );
+    }
+
+    fn switcher_close_button(&self) -> Option<Rect> {
+        self.switcher
+            .filter(|chooser| !chooser.commit_on_alt_release)
+            .map(|_| self.panel_close_button(self.switcher_bounds()))
+    }
+
     pub fn switcher_card(&self, index: usize) -> Rect {
         if index >= self.active_count || self.shell.closed[index] {
             return Rect::default();
         }
         let r = self.switcher_bounds();
         let s = self.scale;
-        let count = (0..self.active_count)
-            .filter(|index| !self.shell.closed[*index])
-            .count();
-        let columns = count.clamp(1, 3) as u32;
+        let count = self.switcher_windows().count();
+        let columns = count.clamp(1, Switcher::COLUMNS) as u32;
         let rows = (count as u32).div_ceil(columns);
         let position = (0..index)
             .filter(|other| !self.shell.closed[*other])
@@ -1163,11 +1296,14 @@ impl Scene {
         if index >= self.active_count || self.shell.closed[index] {
             return Err(Invalid);
         }
+        self.preview_in_card(index, self.switcher_card(index))
+    }
+
+    fn preview_in_card(&self, index: usize, card: Rect) -> Result<Rect, Invalid> {
         let body = self.windows[index].body;
         if body.width == 0 || body.height == 0 {
             return Err(Invalid);
         }
-        let card = self.switcher_card(index);
         let s = self.scale;
         let (small, name) = self.taller();
         let (maxw, maxh) = (card.width - 32 * s, card.height - (62 + small + name) * s);
@@ -1244,6 +1380,15 @@ impl Scene {
                 (PhysicalKey::Enter | PhysicalKey::KeypadEnter, KeyAction::Press) => {
                     self.close_switcher(true, damage)?;
                 }
+                (PhysicalKey::Up | PhysicalKey::Down, KeyAction::Press | KeyAction::Repeat) => {
+                    if let Some(target) = switcher.selected.and_then(|selected| {
+                        self.switcher_row(selected, key.key == PhysicalKey::Down)
+                    }) {
+                        switcher.selected = Some(target);
+                        self.switcher = Some(switcher);
+                        damage.mark(self.switcher_bounds());
+                    }
+                }
                 (PhysicalKey::Tab, KeyAction::Press)
                 | (PhysicalKey::Left | PhysicalKey::Right, KeyAction::Press | KeyAction::Repeat) => {
                     let reverse = key.key == PhysicalKey::Left
@@ -1275,19 +1420,23 @@ impl Scene {
             if key.modifiers.alt() || key.modifiers.shift() || self.overlay_is_open() {
                 return Ok(false);
             }
-            self.open_windows();
+            self.show_windows(damage);
             self.switcher_keys[index] = true;
             self.switcher_keys[PhysicalKey::LeftSuper as usize] = key.modifiers.left_super;
             self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
-            damage.mark(self.switcher_bounds());
-            damage.mark(self.dock());
             return Ok(true);
         }
-        if !key.modifiers.alt()
-            || (0..self.active_count)
-                .filter(|index| !self.shell.closed[*index])
-                .count()
-                < 2
+        if !key.modifiers.alt() {
+            return Ok(false);
+        }
+        let Some(selected) = self.next_window(self.focused, key.modifiers.shift(), false) else {
+            return Ok(false);
+        };
+        // With no visible app, returning from the desktop is itself a switch.
+        if self.switcher_windows().count() == 1
+            && (!self.shell.hidden[selected]
+                || self.retired[selected]
+                || self.shell.run[selected] != crate::shell::Run::Running)
         {
             return Ok(false);
         }
@@ -1300,7 +1449,7 @@ impl Scene {
         self.cancel_keyboard_move(damage);
         self.cancel_pointer();
         self.switcher = Some(Switcher {
-            selected: self.next_window(self.focused, key.modifiers.shift(), false),
+            selected: Some(selected),
             commit_on_alt_release: true,
             pending_since: self.last_activity,
         });
@@ -1565,7 +1714,6 @@ impl Scene {
         if self.keyboard_size_is_active() {
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
                 self.palette_keys[index] = true;
-                let step = (if key.modifiers.shift() { 1 } else { 16 }) * self.scale as i32;
                 match key.key {
                     PhysicalKey::Escape => self.finish_sizing(true),
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
@@ -1573,7 +1721,7 @@ impl Scene {
                     {
                         self.finish_sizing(false)
                     }
-                    arrow => self.size_key(arrow, step),
+                    key_code => self.size_key(key_code, key.modifiers.shift()),
                 }
             }
             if !self.keyboard_size_is_active() {
@@ -1606,7 +1754,7 @@ impl Scene {
                 self.palette_keys[index] = true;
                 self.cancel_pointer();
                 if size_chord {
-                    self.begin_sizing(self.focused, (1, 1), true);
+                    self.begin_sizing(self.focused, (1, 1), true, None);
                     damage.mark(self.header());
                     damage.mark(self.dock());
                 } else {
@@ -1634,12 +1782,19 @@ impl Scene {
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
                 self.palette_keys[index] = true;
                 match key.key {
+                    PhysicalKey::Escape if key.action == KeyAction::Repeat => {}
+                    PhysicalKey::Escape if self.choosing_partner => {
+                        self.choosing_partner = false;
+                        self.window_menu_selected =
+                            3 + usize::from(self.window_menu_peer.is_some());
+                    }
                     PhysicalKey::Escape => self.window_menu_open = false,
                     PhysicalKey::Up | PhysicalKey::Down | PhysicalKey::Tab => {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
-                        self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 4 } else { 1 }) % 5;
+                        self.window_menu_selected = (self.window_menu_selected
+                            + if reverse { self.menu_rows() - 1 } else { 1 })
+                            % self.menu_rows();
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -1651,6 +1806,8 @@ impl Scene {
             }
             if !self.window_menu_is_open() {
                 damage.mark(self.dock());
+            } else {
+                damage.mark(self.window_menu_paint_bounds());
             }
             self.mark_window_changes(frames, states, focus, mode, damage);
             return Ok(true);
@@ -2220,7 +2377,11 @@ impl Scene {
         if self.drag.is_some_and(|(leaf, _, _)| leaf == index) {
             self.cancel_pointer();
         }
-        if self.window_menu_is_open() && self.window_menu_target == index {
+        if self.window_menu_is_open()
+            && (self.window_menu_target == index
+                || self.window_menu_peer == Some(index)
+                || self.window_menu_partners & (1 << index) != 0)
+        {
             self.close_window_menu(damage);
         }
         if self
@@ -2615,8 +2776,10 @@ impl Scene {
             .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
-        if self.shell.signs_in() {
+        if self.shell.page() == crate::shell::Page::Lock {
             clipboard.clear(queues)
+        } else if self.shell.signs_in() {
+            clipboard.enter_sign_in(queues)
         } else {
             clipboard.revoke(queues)
         }
@@ -2881,6 +3044,35 @@ impl Scene {
     fn pointer_hotspot(&self) -> (i32, i32) {
         (self.pointer.0 as i32, self.pointer.1 as i32)
     }
+    fn double_press(
+        &mut self,
+        previous: Option<FramePress>,
+        index: usize,
+        edge: (i32, i32),
+    ) -> bool {
+        let Some(at) = self.last_activity else {
+            return false;
+        };
+        let point = self.pointer;
+        let near = 4 * self.scale;
+        if previous.is_some_and(|last| {
+            last.index == index
+                && last.edge == edge
+                && at.checked_sub(last.at).is_some_and(|dt| dt < DOUBLE_PRESS)
+                && last.point.0.abs_diff(point.0) <= near
+                && last.point.1.abs_diff(point.1) <= near
+        }) {
+            return true;
+        }
+        self.frame_press = Some(FramePress {
+            index,
+            edge,
+            at,
+            point,
+        });
+        false
+    }
+
     /// Mouse policy receives the already decoded global position. Only a
     /// trusted title bar starts movement; application pixels cannot start it.
     /// Returns a body recipient, never a caller-chosen process identifier.
@@ -2894,6 +3086,7 @@ impl Scene {
         if x >= self.width || y >= self.height {
             return Err(Invalid);
         }
+        let previous = if down { self.frame_press.take() } else { None };
         self.pointer = (x, y);
         if let Some(index) = self.close_press {
             // Swallow the entire gesture. A cover, lost focus, cancellation
@@ -2925,7 +3118,11 @@ impl Scene {
                 if let Some(index) = hit {
                     self.select(index)?;
                     self.switcher = None;
-                } else if !self.switcher_bounds().contains(x as i32, y as i32) {
+                } else if !self.switcher_bounds().contains(x as i32, y as i32)
+                    || self
+                        .switcher_close_button()
+                        .is_some_and(|r| r.contains(x as i32, y as i32))
+                {
                     self.switcher = None;
                 }
             }
@@ -2980,8 +3177,8 @@ impl Scene {
         if self.window_menu_is_open() {
             if down {
                 self.overlay_pointer = true;
-                if let Some(index) =
-                    (0..5).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                if let Some(index) = (0..self.menu_rows())
+                    .find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -3052,7 +3249,7 @@ impl Scene {
             }
             if let Some((index, edge)) = self.edge_at(x, y) {
                 self.select(index)?;
-                self.begin_sizing(index, edge, false);
+                self.begin_sizing(index, edge, false, previous);
                 return Ok(None);
             }
             for index in self.order.into_iter().take(self.active_count).rev() {
@@ -3094,18 +3291,7 @@ impl Scene {
                             self.overlay_pointer = true;
                             return Ok(None);
                         }
-                        // `last_activity` is the time of this press.
-                        let press = self.last_activity.map(|now| (index, now, (x, y)));
-                        let near = 4 * self.scale;
-                        let last = core::mem::replace(&mut self.title_press, press);
-                        let again = last.zip(press).is_some_and(|(a, b)| {
-                            a.0 == b.0
-                                && b.1.saturating_sub(a.1) < DOUBLE_PRESS
-                                && a.2 .0.abs_diff(x) <= near
-                                && a.2 .1.abs_diff(y) <= near
-                        });
-                        if again {
-                            self.title_press = None;
+                        if self.double_press(previous, index, (0, 0)) {
                             self.toggle_full(index);
                             self.overlay_pointer = true;
                             return Ok(None);
@@ -3215,6 +3401,24 @@ impl Scene {
             u32::from(rect.width),
             u32::from(rect.height),
         ))
+    }
+
+    /// A cover or brightness transition invalidates the entire staged image.
+    pub fn needs_full_cover(&self) -> bool {
+        use crate::shell::Page;
+        self.blanked
+            || self.dimmed
+            || self.shell.ended()
+            || !matches!(self.shell.page(), Page::Desktop | Page::Search)
+    }
+
+    /// Keep interactive motion on the immediate path without forcing a full repaint.
+    pub fn batch_page(&self) -> Option<crate::shell::Page> {
+        (!self.needs_full_cover()
+            && self.drag.is_none()
+            && !self.sizing_is_active()
+            && !self.keyboard_move_is_active())
+        .then_some(self.shell.page())
     }
 
     /// Render a viewport at the brightness that the idle timer asks for.
@@ -3360,6 +3564,21 @@ impl Scene {
                     return Err(Invalid);
                 }
             }
+            // The open overview fills its entire bounds. Preserve the backing
+            // checks above even for tiles where no desktop pixel can show.
+            let r = self.switcher_bounds();
+            if self.switcher.is_some_and(|s| s.pending_since.is_none())
+                && rect.x >= r.x
+                && rect.y >= r.y
+                && i64::from(rect.x) + i64::from(rect.width) <= i64::from(r.x) + i64::from(r.width)
+                && i64::from(rect.y) + i64::from(rect.height)
+                    <= i64::from(r.y) + i64::from(r.height)
+            {
+                self.render_switcher(&mut c, backing)?;
+                self.render_sticky(&mut c);
+                self.pointer_foreground(&mut c);
+                return Ok(());
+            }
         }
         let k = self.shell.chrome();
         let palette = k.palette;
@@ -3426,6 +3645,16 @@ impl Scene {
                 border,
             );
             c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
+            if self.show_resize_grip(index) {
+                // Keep the two logical rows beside the app clear during resize.
+                for offset in [14, 16] {
+                    for step in 0..4 {
+                        let x = frame.x + (frame.width - (offset - step) * s) as i32;
+                        let y = frame.y + (frame.height - (1 + step) * s) as i32;
+                        c.fill_rect(Rect::new(x, y, s, s), ink);
+                    }
+                }
+            }
             if focused && !contrast {
                 title_mist(&mut c, frame, s, &k);
             }
@@ -3524,15 +3753,25 @@ impl Scene {
             }
         }
         // Main's trusted header and dock are painted after every app pixel.
-        self.shell.render_with_hover(
-            &mut c,
-            self.width,
-            self.height,
-            self.scale,
-            self.focused,
-            self.hovered_task(),
-            self.frost_backdrop(backing),
-        );
+        if self.shell.blocks_apps()
+            || rect.y < (44 * self.scale) as i32
+            || self.dock().intersects(rect)
+            || self.app_board().is_some()
+            || self
+                .shell
+                .desktop_return(self.width, self.height, self.scale)
+                .is_some_and(|r| r.intersects(rect))
+        {
+            self.shell.render_with_hover(
+                &mut c,
+                self.width,
+                self.height,
+                self.scale,
+                self.focused,
+                self.hovered_task(),
+                self.frost_backdrop(backing),
+            );
+        }
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
         self.render_sticky(&mut c);
@@ -3544,35 +3783,42 @@ impl Scene {
     fn system_foreground(&self, c: &mut Canvas<'_>) {
         let s = self.scale;
         if !self.shell.blocks_apps() {
-            let font = self.shell.font(Size::Small, Weight::Regular, s);
-            let bounds = self.clipboard_notice_bounds();
-            let mut look = (self.shell.chrome().palette.muted, 0);
-            let label = if self.keyboard_move_is_active() {
-                if font.measure(UI.move_hint).saturating_add(8 * s) <= bounds.width {
-                    UI.move_hint
+            if c.bounds().y < (44 * s) as i32 {
+                let font = self.shell.font(Size::Small, Weight::Regular, s);
+                let bounds = self.clipboard_notice_bounds();
+                let mut look = (self.shell.chrome().palette.muted, 0);
+                let label = if self.keyboard_move_is_active() {
+                    if font.measure(UI.move_hint).saturating_add(8 * s) <= bounds.width {
+                        UI.move_hint
+                    } else {
+                        UI.move_hint_short
+                    }
+                } else if self.keyboard_size_is_active() {
+                    let (full, short) = if self.sizing_divider() {
+                        (UI.divider_hint, UI.divider_hint_short)
+                    } else {
+                        (UI.size_hint, UI.size_hint_short)
+                    };
+                    if font.measure(full).saturating_add(8 * s) <= bounds.width {
+                        full
+                    } else {
+                        short
+                    }
                 } else {
-                    UI.move_hint_short
+                    look = self.appearing_look();
+                    self.header_status()
+                };
+                // A status label cannot overwrite Offline, time or system identity.
+                if font.measure(label).saturating_add(8 * s) <= bounds.width {
+                    let extra = (self.shell.taller(Size::Small, s) * s) as i32;
+                    c.text(
+                        300 * s as i32,
+                        12 * s as i32 - extra / 2 - look.1,
+                        label,
+                        font,
+                        look.0,
+                    );
                 }
-            } else if self.keyboard_size_is_active() {
-                if font.measure(UI.size_hint).saturating_add(8 * s) <= bounds.width {
-                    UI.size_hint
-                } else {
-                    UI.size_hint_short
-                }
-            } else {
-                look = self.appearing_look();
-                self.header_status()
-            };
-            // A status label cannot overwrite Offline, time or system identity.
-            if font.measure(label).saturating_add(8 * s) <= bounds.width {
-                let extra = (self.shell.taller(Size::Small, s) * s) as i32;
-                c.text(
-                    300 * s as i32,
-                    12 * s as i32 - extra / 2 - look.1,
-                    label,
-                    font,
-                    look.0,
-                );
             }
             for strip in self.outline() {
                 c.fill_rect(strip, self.shell.chrome().palette.accent);
@@ -3722,6 +3968,9 @@ impl Scene {
             small,
             p.text,
         );
+        if let Some(close) = self.switcher_close_button() {
+            self.paint_panel_close(c, close);
+        }
         for index in 0..self.active_count {
             if self.shell.closed[index] {
                 continue;
@@ -3743,7 +3992,7 @@ impl Scene {
                     p.background
                 },
             );
-            let preview = self.switcher_preview(index)?;
+            let preview = self.preview_in_card(index, card)?;
             let body = self.windows[index].body;
             if self.retired[index] {
                 c.fill_rect(preview, p.background);
@@ -3789,7 +4038,7 @@ impl Scene {
             c.text(
                 card.x + 16 * s as i32,
                 card.y + card.height as i32 - ((22 + small_more) * s) as i32,
-                switcher.status(index, self.retired[index]),
+                switcher.status(index, self),
                 small,
                 p.muted,
             );
@@ -3804,7 +4053,21 @@ impl Scene {
         Ok(())
     }
     /// Label, additional text and availability in both the menu and its SEM1 tree.
-    fn window_menu_labels(&self) -> [(&'static str, Option<&'static str>, bool); 5] {
+    fn menu_action(&self, row: usize) -> usize {
+        let choose = 3 + usize::from(self.window_menu_peer.is_some());
+        if row < 3 {
+            row
+        } else if row < choose {
+            5 // Swap places
+        } else if row == choose && self.has_partner_choice() {
+            6 // Choose a window
+        } else {
+            3 + row - choose - usize::from(self.has_partner_choice())
+        }
+    }
+    fn window_menu_labels(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, Option<&'static str>, bool)> + '_ {
         let beside = self.beside(self.window_menu_target);
         let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
         let pair = if beside.is_ok_and(|(_, above)| above) {
@@ -3817,13 +4080,34 @@ impl Scene {
         } else {
             UI.focus_window
         };
-        [
+        let labels = [
             (UI.minimize_window, None, true),
             (UI.arrange_windows, None, true),
             (pair, Some(with), beside.is_ok()),
             (focus, None, true),
             (UI.close_window, None, true),
-        ]
+            (
+                UI.windows_swap,
+                None,
+                self.window_menu_peer
+                    .is_some_and(|peer| self.swap_peer(self.window_menu_target) == Some(peer)),
+            ),
+            (UI.windows_choose, None, true),
+        ];
+        (0..self.menu_rows()).map(move |row| {
+            if let Some((other, above)) = self.menu_pair(row) {
+                let target = self.window_menu_target;
+                let enabled = self.pair_fits(target, other, above);
+                let label = if above {
+                    UI.windows_above
+                } else {
+                    UI.windows_beside
+                };
+                (label, Some(app_name(other)), enabled)
+            } else {
+                labels[self.menu_action(row)]
+            }
+        })
     }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
@@ -3847,7 +4131,7 @@ impl Scene {
         );
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let body = self.shell.font(Size::Body, Weight::Regular, s);
-        for (index, (label, detail, enabled)) in self.window_menu_labels().into_iter().enumerate() {
+        for (index, (label, detail, enabled)) in self.window_menu_labels().enumerate() {
             let row = self.window_menu_row(index);
             if index == self.window_menu_selected {
                 c.fill_rect(row, p.accent_soft);
@@ -3881,7 +4165,7 @@ impl Scene {
         let r = self.window_menu_bounds();
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let mut x = r.x + 20 * s as i32;
-        let y = r.y + ((20 + 5 * self.shell.row(s)) * s) as i32;
+        let y = r.y + ((20 + self.menu_rows() as u32 * self.shell.row(s)) * s) as i32;
         let size = resizable(self.window_menu_target).then_some(UI.size_window);
         core::iter::once(UI.move_window)
             .chain(size)
@@ -4001,6 +4285,11 @@ impl Scene {
 /// Fixed-capacity set of 32-by-8 physical-pixel regions awaiting repaint.
 pub struct Damage {
     bits: [u64; 128],
+    // Membership survives staging. Only a successful presentation retires it.
+    selected: [u64; 128],
+    batching: bool,
+    stage_budget: u32,
+    draining: bool,
     title_control: Option<(usize, Rect, bool)>,
     outline: [Rect; 4],
     legacy_theme: (settings::Theme, &'static str),
@@ -4011,7 +4300,63 @@ pub struct Damage {
 impl Damage {
     /// Inspect outstanding chrome/cursor tiles without consuming one.
     pub fn has_pending(&self) -> bool {
-        self.bits.iter().any(|word| *word != 0)
+        self.batching || self.bits.iter().any(|word| *word != 0)
+    }
+
+    /// Freeze current damage. Later unrelated marks belong to the next frame.
+    pub fn begin_batch(&mut self) -> bool {
+        if self.draining {
+            self.draining = self.selected.iter().any(|&word| word != 0);
+        }
+        if self.batching || self.draining || !self.has_pending() {
+            return false;
+        }
+        self.selected = self.bits;
+        // Allow one full redraw of the selection. Further churn drains directly.
+        self.stage_budget = 2 * self
+            .selected
+            .iter()
+            .map(|word| word.count_ones())
+            .sum::<u32>();
+        self.batching = true;
+        true
+    }
+
+    /// Drain the interrupted set once. Later app tiles must not extend it.
+    pub fn drain_interrupted(&mut self) {
+        debug_assert!(!self.batching);
+        self.draining = true;
+    }
+
+    /// Repaint any later marks on staged tiles before presentation.
+    pub fn batch_ready(&self) -> bool {
+        self.batching
+            && self
+                .bits
+                .iter()
+                .zip(&self.selected)
+                .all(|(a, b)| a & b == 0)
+    }
+
+    /// Check between repaint passes, after giving a complete frame priority.
+    pub fn restaging_exhausted(&self) -> bool {
+        self.batching && self.stage_budget == 0
+    }
+
+    /// Call only after a successful display commit.
+    pub fn finish_batch(&mut self) {
+        debug_assert!(self.batch_ready());
+        self.batching = false;
+    }
+
+    /// Restore even the tiles already removed by next_tile.
+    pub fn abort_batch(&mut self) {
+        if self.batching {
+            for (bits, selected) in self.bits.iter_mut().zip(&self.selected) {
+                *bits |= *selected;
+            }
+            self.batching = false;
+        }
     }
 
     /// Create an empty damage set for a nonzero viewport no larger than 1920×1080.
@@ -4021,6 +4366,10 @@ impl Damage {
         }
         Ok(Self {
             bits: [0; 128],
+            selected: [0; 128],
+            batching: false,
+            stage_budget: 0,
+            draining: false,
             title_control: None,
             outline: [Rect::default(); 4],
             legacy_theme: (settings::Theme::Dark, ""),
@@ -4060,7 +4409,8 @@ impl Damage {
             for x in left..right.div_ceil(32) {
                 let at = (y * columns + x) as usize;
                 if at < 8192 {
-                    self.bits[at / 64] |= 1 << (at % 64);
+                    let flag = 1 << (at % 64);
+                    self.bits[at / 64] |= flag;
                 }
             }
         }
@@ -4076,9 +4426,18 @@ impl Damage {
         let columns = self.width.div_ceil(32) as usize;
         let count = columns * self.height.div_ceil(8) as usize;
         for at in (self.cursor..count).chain(0..self.cursor) {
-            if self.bits[at / 64] & (1 << (at % 64)) != 0 {
+            let flag = 1 << (at % 64);
+            if self.bits[at / 64] & flag != 0
+                && (!self.batching || self.selected[at / 64] & flag != 0)
+            {
                 self.cursor = at + 1;
-                self.bits[at / 64] &= !(1 << (at % 64));
+                if self.batching {
+                    self.stage_budget = self.stage_budget.saturating_sub(1);
+                }
+                self.bits[at / 64] &= !flag;
+                if self.draining {
+                    self.selected[at / 64] &= !flag;
+                }
                 let (x, y) = ((at % columns) as u32 * 32, (at / columns) as u32 * 8);
                 return Some(Rect::new(
                     x as i32,
@@ -4249,6 +4608,35 @@ mod tests {
         ));
     }
     #[test]
+    fn visual_focus_returns_only_to_the_uncovered_live_window() {
+        let mut scene = opened(false);
+        let index = scene.focused;
+        assert!(scene.keyboard_focus_visible(index));
+        assert!(!scene.keyboard_focus_visible(1 - index));
+        scene.shell.open(crate::shell::Page::Settings);
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.open(crate::shell::Page::Desktop);
+        assert!(scene.keyboard_focus_visible(index));
+        scene.window_menu_open = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.window_menu_open = false;
+        scene.shell.hidden[index] = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.hidden[index] = false;
+        scene.open_windows();
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.switcher = None;
+        scene.shell.run[index] = crate::shell::Run::Starting;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.shell.run[index] = crate::shell::Run::Running;
+        scene.retired[index] = true;
+        assert!(!scene.keyboard_focus_visible(index));
+        scene.retired[index] = false;
+        assert!(scene.keyboard_focus_visible(index));
+        scene.shell.lock();
+        assert!(!scene.keyboard_focus_visible(index));
+    }
+    #[test]
     fn full_hd_at_scale_one_holds_every_app_count() {
         // #1209 slice 1: the product may now select 1920x1080 at scale 1, a
         // logical desktop the hidpi profile (logical 960x540) never laid out.
@@ -4294,8 +4682,10 @@ mod tests {
             None
         );
         s.mouse(800, 100, false, true).unwrap();
+        assert_eq!(s.batch_page(), None);
         assert_eq!(s.moves, 1);
         s.mouse(800, 100, false, false).unwrap();
+        assert!(s.batch_page().is_some());
         assert!(s.drag.is_none());
     }
     #[test]

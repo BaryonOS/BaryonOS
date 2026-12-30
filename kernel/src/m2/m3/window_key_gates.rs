@@ -109,6 +109,8 @@ struct Test {
     others: [u64; 3],
     /// Steps of `ended_app`, and the old right of init on the compositor.
     app: (u8, u64),
+    /// Last locked prerequisite; fixed labels only, emitted solely on failure.
+    locked_wait: &'static [u8],
     /// Tick and processor clock of the first run, to turn clock counts into time.
     clock: (u64, u64),
     save: Save,
@@ -142,6 +144,7 @@ static mut TEST: Test = Test {
     early: false,
     others: [0; 3],
     app: (0, 0),
+    locked_wait: b"NOT_POLLED",
     clock: (0, 0),
     save: Save {
         stage: 0,
@@ -213,19 +216,34 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
     let slot = APPS[CALCULATOR];
     match t.app.0 {
         0 if !dead(s, slot) => {
-            end(s, slot);
+            t.locked_wait = if end(s, slot) {
+                b"CALC_EXIT"
+            } else {
+                b"CALC_WAIT"
+            };
         }
         0 => {
             require(start_app(s, CALCULATOR) == -28, b"GATES_APP_LOCKED");
             require(only(s, INIT, control, transfer), b"GATES_APP_INIT");
-            if end(s, COMP) {
+            t.locked_wait = b"COMP_WAIT";
+            if end_compositor(s) {
                 t.app = (1, control);
+                t.locked_wait = b"COMP_EXIT";
             }
         }
         1 => {
             let (e, init) = (m4::engine(), s.processes[INIT].pid);
             let new = s.processes[COMP].pid;
-            if dead(s, COMP) || new == t.others[2] || word(s, COMP, 472) != 1 {
+            if dead(s, COMP) {
+                t.locked_wait = b"COMP_DEAD";
+                return false;
+            }
+            if new == t.others[2] {
+                t.locked_wait = b"COMP_OLD";
+                return false;
+            }
+            if word(s, COMP, 472) != 1 {
+                t.locked_wait = b"COMP_BOOTSTRAP";
                 return false;
             }
             require(
@@ -236,6 +254,7 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
             );
             t.others[2] = new;
             t.app.0 = 2;
+            t.locked_wait = b"APP_DONE";
         }
         _ => return true,
     }
@@ -244,8 +263,17 @@ fn ended_app(s: &mut State, t: &mut Test) -> bool {
 /// The session is unlocked, so the ended Calculator starts again, once.
 fn app_again(s: &mut State, t: &Test) {
     let old = runtime().app_process[CALCULATOR];
+    let request = [runtime().group_launch, old, 4, 0, 0, 0];
+    let resources = held(s);
+    require(
+        restart(s, COMP, request) == (-5, 0)
+            && dead(s, APPS[CALCULATOR])
+            && runtime().app_process[CALCULATOR] == old
+            && held(s) == resources,
+        b"GATES_APP_CALLER",
+    );
     let before = clock();
-    let code = start_app(s, CALCULATOR);
+    let code = restart(s, INIT, request).0;
     if code != 0 {
         print_number(b"WINDOW:GATES:APP_CODE:", code.unsigned_abs());
     }
@@ -321,6 +349,16 @@ fn end(s: &mut State, slot: usize) -> bool {
         s.processes[slot].context[17] = 0;
     }
     waits
+}
+// TEST compositor retirement must not depend on observing a transient wait.
+fn end_compositor(s: &mut State) -> bool {
+    if s.processes[COMP].status == Status::Ready {
+        // Saved, non-running state still goes through the real return validator and cleanup.
+        s.processes[COMP].context[17] = 0;
+        true
+    } else {
+        end(s, COMP)
+    }
 }
 /// Fills the handle table of the Key Service until `left` places are free, with
 /// handles from init: the Key Service cannot make an endpoint of its own.
@@ -417,6 +455,9 @@ fn stuck(t: &Test) -> ! {
         .push(step);
     if t.step == Step::Save {
         line.push(b":").decimal(u64::from(t.save.stage));
+    }
+    if t.step == Step::Locked {
+        line.push(b":WAIT:").push(t.locked_wait);
     }
     fail(line.as_bytes());
 }
@@ -832,10 +873,15 @@ fn save(s: &mut State, t: &mut Test) {
 /// Gate 1, from the state that every LOCK leaves.
 fn locked(s: &mut State, t: &mut Test) {
     if !system::erased() {
+        t.locked_wait = b"ERASURE";
         return;
     }
     if t.run == NO_FILES && !dead(s, MATERIAL) {
-        end(s, MATERIAL);
+        t.locked_wait = if end(s, MATERIAL) {
+            b"FILES_EXIT"
+        } else {
+            b"FILES_WAIT"
+        };
         return;
     }
     if t.run == APP_RUN && !ended_app(s, t) {
@@ -856,12 +902,16 @@ fn locked(s: &mut State, t: &mut Test) {
             let (code, ticket) = keyring::syscall(s, AUTH_SLOT, 0x60, [handle, 32, 0, 0, 0, 0]);
             require(code == 0 && system::erased(), b"GATES_AUTH_RANDOM");
             t.entropy.1 = ticket;
+            t.locked_wait = b"ENTROPY_REQUESTED";
             return;
         }
         if ticket != u64::MAX {
             let answer = [handle, ticket, DATA + AUTH_BYTES, 32, 0, 0];
             match keyring::syscall(s, AUTH_SLOT, 0x61, answer) {
-                (-8, _) => return,
+                (-8, _) => {
+                    t.locked_wait = b"ENTROPY_PENDING";
+                    return;
+                }
                 result => require(result == (0, 32), b"GATES_AUTH_RANDOM"),
             }
             t.entropy.1 = u64::MAX;
@@ -909,7 +959,10 @@ fn locked(s: &mut State, t: &mut Test) {
     }
     match gate(s, 2, t.epoch) {
         0 => {}
-        -8 if matches!(t.run, 23 | 24) => return,
+        -8 if matches!(t.run, 23 | 24) => {
+            t.locked_wait = b"GATE2_BUSY";
+            return;
+        }
         -7 if t.run == LIMIT_RUN && !t.limited => {
             // A quiet interval resets the counters, never a terminal stop.
             services::forget();
@@ -919,6 +972,7 @@ fn locked(s: &mut State, t: &mut Test) {
             );
             services::reset_key_fixture();
             t.limited = true;
+            t.locked_wait = b"KEY_RESET";
             return;
         }
         _ => fail(b"GATES_START"),

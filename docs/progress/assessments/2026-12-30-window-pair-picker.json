@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "ca73f6206d2470191c426db56081fe942a2ec078",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-pair-picker",
+  "task": "Choose a visible window and split direction from the window menu",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Seven window suites passed 138 host tests. The adjusted semantic row test passed again with Clippy and formatting checks. The catalogue check and 15 text tests passed. Source 7e0a61b345e9 passed TEST USB installation to virtual NVMe with two cold document saves. On an isolated installed KVM copy at 1280 by 720, Escape returned to the menu and then the original work area. Selecting Spreadsheets alongside Files instead of the recent Calculator reproduced the quick pairing reference exactly in the work area. Restoring the windows recovered the original work area. No further save occurred. S5, TPM and full disk equality checks passed. Stacked selection, pointer and accessibility checks are host evidence only. No physical device or release acceptance claim."
+}

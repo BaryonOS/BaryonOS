@@ -116,6 +116,7 @@ pub(super) fn connect(s: &State, place: usize) {
 }
 
 static CLOSED: AtomicBool = AtomicBool::new(false);
+static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// Replace the unused second ingress with one shared by init and the document apps.
 pub(super) fn manifest(s: &State) {
@@ -159,7 +160,9 @@ pub(super) fn manifest(s: &State) {
 pub(super) fn poll(s: &State) {
     #[cfg(feature = "test-window-session-documents")]
     probe::poll(s);
-    if s.processes[VOLUME].status != Status::Dead
+    // At every kernel entry, so only after the volume service itself ran or a tick passed.
+    if (LOOKED.swap(s.ticks, Relaxed) != s.ticks || s.current == VOLUME)
+        && s.processes[VOLUME].status != Status::Dead
         && word(s, VOLUME, 192) == 2
         && !CLOSED.swap(true, Relaxed)
     {

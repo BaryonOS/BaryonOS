@@ -25,14 +25,17 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash,
 from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
+import install_order
 import run_product_boot as rpb
 import run_tpm
 from run_signed_desktop import TABLE_USED, table_machine
 import run_window_session_net as net
 import tpm_seed
 
-FEATURE = "test-window-session-installer"
+PROBE_FEATURE = "test-window-session-installer"
+FEATURE = PROBE_FEATURE
 PROJECTS_FEATURE = "test-window-session-key-gates"
+RELEASE_FEATURE = "native-window-session-product"  # What the medium installs.
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
@@ -93,6 +96,9 @@ SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisi
 # The power goes after this write of the loader: the five trial indices, then the two of the firmware.
 CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
+# Installers whose kernel has a service that no installer start may have.
+SERVICES = {"projects": "p2", "sign-in": "p3"}
+
 
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
 CASES = {
@@ -112,6 +118,9 @@ CASES = {
     "long-step": (KNOWN, "", "MEDIUM", sized(GIVEN, LONG_STEP)),
     # The kernel needs no driver for the medium: only the firmware reads it.
     "usb": (KNOWN, "", "MEDIUM", GIVEN),
+    "usb-preview": (KNOWN, "", "MEDIUM", []),
+    "usb-storage": (KNOWN, "", "MEDIUM", []),
+    "usb-cancel": (KNOWN, "", "MEDIUM", []),
     "nvme": (KNOWN, "", "MEDIUM", GIVEN),
     "usb-gone": (KNOWN, "", "MEDIUM", GIVEN),
     # The target is a copy of the medium, or has one of its two partition tables.
@@ -135,8 +144,8 @@ CASES = {
     **dict.fromkeys(CUTS, (KNOWN, "", "MEDIUM", GIVEN)),
     # The loader starts nothing.
     **dict.fromkeys(HALTS, (KNOWN, "", "MEDIUM", [])),
-    # An image with a sign-in, key and project service stops before it makes any process.
-    "projects": (KNOWN, "", "MEDIUM", []),
+    # An image with a sign-in, key or project service stops before it makes any process.
+    **dict.fromkeys(SERVICES, (KNOWN, "", "MEDIUM", [])),
 }
 
 
@@ -183,11 +192,89 @@ class Unplug(net.RelinkFault):
         self.actions.append(dict(removed="stick"))
 
 
+READY = b"BOOT:INSTALLER_PREVIEW:READY"
+CONTINUE = b"BOOT:INSTALLER_PREVIEW:CONTINUE"
+CANCELLED = b"BOOT:INSTALLER_PREVIEW:CANCELLED"
+
+
+def preview_markers(output: bytes) -> list[bytes] | None:
+    """Return complete preview lines, or None if preparation is unsafe."""
+    if b"BOOT:FAIL:" in output:
+        return None
+    prefix = b"BOOT:INSTALLER_PREVIEW:"
+    before, exited, after = output.partition(b"BOOT:EBS_OK")
+    complete, _, partial = before.rpartition(b"\n")
+    if prefix in partial or prefix in after:
+        return None
+    markers = [line.removesuffix(b"\r") for line in complete.split(b"\n") if prefix in line]
+    if exited and markers != [READY, CONTINUE]:
+        return None
+    return markers
+
+
+class Prepare(net.RelinkFault):
+    """Choose preparation once. The existing disk choice is a separate action."""
+
+    key = "f8"
+
+    def __call__(self, serial, process):
+        if self.actions or preview_markers(serial) != [READY]:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        try:
+            if self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": self.key}], "hold-time": 50}) != {}:
+                raise ValueError("could not select the firmware action")
+            self.actions.append(dict(key=self.key))
+        finally:
+            net.RelinkFault.close(self)
+            self.qmp = None
+
+    def evidence(self):
+        return dict(actions=self.actions)
+
+
+class Cancel(Prepare):
+    key = "esc"
+
+
+def preparing(hook):
+    if hook is None:
+        return Prepare
+
+    class WithPreview(Prepare):
+        def __init__(self, directory, deadline):
+            super().__init__(directory, deadline)
+            self.after = hook(directory, deadline)
+
+        def __call__(self, serial, process):
+            super().__call__(serial, process)
+            if self.actions and preview_markers(serial) == [READY, CONTINUE]:
+                self.after(serial, process)
+
+        def close(self):
+            super().close()
+            self.after.close()
+
+        def evidence(self):
+            return self.after.evidence()
+
+    return WithPreview
+
+
 HOOKS = {"changed": Resize, "screen": Screen, "usb-gone": Unplug}
 
 
 def lines(serial: bytes) -> list[str]:
     return [line.decode("ascii", "replace") for line in LINE.findall(serial)]
+
+
+def services_refused(serial: bytes) -> bool:
+    """KS-01 marks kernel startup, well before the first process."""
+    markers = [line for line in serial.splitlines()
+               if line.startswith((b"BOOT:INSTALLER:", b"BOOT:EBS_OK", b"BOOT:FAIL:", b"TEST:INSTALLER_"))
+               or LINE.match(line) or FAILURE.match(line)]
+    return b"KS-01:" not in serial and markers == [
+        b"BOOT:INSTALLER:TOKEN", b"BOOT:EBS_OK", b"WINDOW:FAIL:SERVICES_ON_MEDIUM"]
 
 
 def digest(path: Path, skip: int | None = None) -> str:
@@ -267,6 +354,7 @@ def change_byte(path: Path, sector: int) -> None:
 
 def inbox_store(name: str) -> bytearray:
     store = bytearray((rpb.OUT / "store.img").read_bytes())
+    rpb.place(store, "recovery-inbox", "a2" if name == "account" else "r2")
     if name != "no-release":
         rpb.place(store, "inbox", "i2")
     if name == "damaged-release":
@@ -289,6 +377,7 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
     with memoryview(store) as data:
         digest.update(data[:disk.SECTOR])
         digest.update(data[disk.INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR])
+        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_0_MANIFEST * disk.SECTOR])
         digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + 1) * disk.SECTOR])
     # Reuse the TEST signer without overwriting any of the desktop release files.
     with TemporaryDirectory(dir=rpb.OUT) as directory:
@@ -318,29 +407,44 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         rpb.place(store, "recovery-0", "r2")
         rpb.place(store, "recovery-1", "i2")
     else:
-        rpb.place(store, "recovery-0", {"old-release": "s3", "older-release": "s3", "projects": "p2"}.get(name, "s2"))
+        rpb.place(store, "recovery-0", {"old-release": "s3", "older-release": "s3", **SERVICES}.get(name, "s2"))
     normal = name == "installer-on-disk"
     if not normal and name != "release-only":
         start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
-        proof = name if name in SIGNED_CASES else esp
+        proof = name if name in (*SIGNED_CASES, "account") else esp
         store[start:start + rpb.disk.MANIFEST_LEN] = (rpb.OUT / f"copy-{proof}.bin").read_bytes()
     path.unlink(missing_ok=True)
     install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
                        medium=not normal)
 
 
-def prepare(env: dict, qemu: str) -> None:
+def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     from build import SIGNED_DESKTOP_LOADER, build
     rpb.prepare(env)
     build(SIGNED_DESKTOP_LOADER, FEATURE, "signed-installer")
     shutil.copytree(BUILD / "esp", rpb.OUT / "esp-installer")
-    for image, version, role in (("i1", 1, "release"), ("i2", 2, "release"), ("s2", 2, "installer"),
-                                 ("s3", 3, "installer")):
-        shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / f"{image}.elf")
-        rpb.sign(env, image, version, role)
+    kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
+    for image, version in (("s2", 2), ("s3", 3)):
+        shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
+        rpb.sign(env, image, version, "installer")
+    # Keep the existing disk and power-cut cases on their original release.
+    if account:
+        build(SIGNED_DESKTOP_LOADER, RELEASE_FEATURE, "signed-release")
+    for image, version in (("i1", 1), ("i2", 2)):
+        shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
+        rpb.sign(env, image, version, "release")
+    if account:
+        # Keep the sign-in profile under a separately signed recovery role.
+        shutil.copy2(rpb.OUT / "i2.elf", rpb.OUT / "a2.elf")
+        rpb.sign(env, "a2", 2, "recovery")
+    # The kernel probe also checks that a sign-in kernel refuses the installer role.
+    if FEATURE == PROBE_FEATURE:
+        build(SIGNED_DESKTOP_LOADER, RELEASE_FEATURE, "signed-release")
+        shutil.copy2(kernel, rpb.OUT / "p3.elf")
+        rpb.sign(env, "p3", 2, "installer")
     # The same installer with a kernel that has a sign-in, key and project service.
     build(SIGNED_DESKTOP_LOADER, PROJECTS_FEATURE, "signed-key-gates")
-    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "p2.elf")
+    shutil.copy2(kernel, rpb.OUT / "p2.elf")
     rpb.sign(env, "p2", 2, "installer")
     rpb.pack(env, rpb.OUT / "store.img", (), "A")
     shutil.rmtree(OUT, ignore_errors=True)
@@ -348,7 +452,9 @@ def prepare(env: dict, qemu: str) -> None:
     # Isolate the release check even when the medium signer accepted a bad inbox.
     for case in ("", *SIGNED_CASES):
         prepare_proof(env, "installer", case)
-    write_medium(OUT / "medium.img", "")
+    if account:
+        prepare_proof(env, "installer", "account")
+    write_medium(OUT / "medium.img", "account" if account else "")
     for name, writes in CUTS.items():
         esp = rpb.OUT / f"esp-{name}"
         shutil.copytree(rpb.OUT / "esp-cut", esp)
@@ -358,13 +464,18 @@ def prepare(env: dict, qemu: str) -> None:
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
     install_disk.write(OUT / "installed.img", bytes(store), esp_image.build_image(rpb.OUT / "esp-installer"), SIZE)
-    save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE))
+    save_json(OUT / "build.json", dict(source_sha256=source_hash(), kernel_feature=FEATURE,
+                                          release_feature=RELEASE_FEATURE if account else FEATURE))
 
 
-def require_build(frozen: str, feature: str) -> None:
+def require_build(frozen: str, feature: str, *, account: bool = False) -> None:
     """Different installer kernels can share the same source fingerprint."""
     build = json.loads((OUT / "build.json").read_text(encoding="utf-8"))
-    if build.get("source_sha256") != frozen or build.get("kernel_feature") != feature:
+    if not isinstance(build, dict):
+        raise RuntimeError("expected an installer build metadata object")
+    release = RELEASE_FEATURE if account else feature
+    if (build.get("source_sha256") != frozen or build.get("kernel_feature") != feature
+            or build.get("release_feature") != release):
         raise RuntimeError("run --build for this source and installer profile first")
 
 
@@ -394,7 +505,17 @@ def medium_device(bus: str, place: str, serial_number: str) -> list[str]:
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
     """A start that ends in the loader with this exit code; what it wrote to the serial port."""
     with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
-        code = subprocess.run(command, cwd=directory, env=env, timeout=120, stdout=subprocess.DEVNULL).returncode
+        deadline = time.monotonic() + 120
+        choose = Prepare(directory, deadline)
+        with subprocess.Popen(command, cwd=directory, env=env, stdout=subprocess.DEVNULL) as process:
+            try:
+                while process.poll() is None and not choose.actions and time.monotonic() < deadline:
+                    choose(net.serial_head(directory / "serial.txt"), process)
+                    time.sleep(0.05)
+                code = process.wait(timeout=max(0, deadline - time.monotonic()))
+            finally:
+                if process.poll() is None:
+                    process.kill()
     if code != expected:
         raise ValueError(f"the loader ended with {code}")
     return (directory / "serial.txt").read_bytes()
@@ -407,7 +528,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     medium = directory / "medium.img"
-    if name in (*SIGNED_CASES, "old-release", "older-release", "projects", *HALTS):
+    if name in (*SIGNED_CASES, "old-release", "older-release", *SERVICES, *HALTS):
         write_medium(medium, name)
     elif name.startswith("cut-"):
         write_medium(medium, name, name)
@@ -457,11 +578,27 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                   "inject-error.0.event=none,inject-error.0.iotype=read,inject-error.0.errno=5,inject-error.0.sector="
                   f"{install_disk.MIB + install_disk.FIRMWARE + install_disk.INBOX_MANIFEST + 9}")
     place = "0x8" if name == "occupied" else "0x9"
-    command += ["-drive", f"if=none,id=medium,{source}"]
+    if name == "usb-storage":
+        logs = [directory / f"{disk}.log" for disk in ("medium", "target", "sata")]
+        for log in logs:
+            log.touch(exist_ok=False)
+        command += ["-drive", install_order.drive("medium")]
+    else:
+        command += ["-drive", f"if=none,id=medium,{source}"]
     command += medium_device("usb" if name.startswith("usb") else name, place, serial_number)
     if name == "empty-bridge":
         command += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
-    if identity is not None:
+    if name == "usb-storage":
+        # Use the built-in AHCI controller of the Q35 machine alongside a 512e NVMe disk.
+        sata = directory / "sata.img"
+        with sata.open("xb") as file:
+            file.truncate(SIZE)
+        untouched = digest(sata)
+        command += ["-drive", install_order.drive("target"),
+                    "-device", "nvme,drive=target,serial=synthetic,addr=0x5,logical_block_size=512,physical_block_size=4096",
+                    "-drive", install_order.drive("sata"),
+                    "-device", "ide-hd,drive=sata,bus=ide.0"]
+    elif identity is not None:
         drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
         if name == "write-error":
             drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
@@ -485,6 +622,32 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
     report.update(expected=expected, command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
 
+    if name in ("usb-preview", "usb-cancel", "usb-storage"):
+        markers = [READY, CANCELLED] if name == "usb-cancel" else [READY]
+
+        def paused(_case, serial, _evidence):
+            return preview_markers(serial) == markers, "installation preview missing"
+
+        with run_tpm.backend(report, tpm, base_env=env):
+            result = net.stopped_boot("no-nic", command, directory, env, timeout, paused,
+                                      lambda data: b"BOOT:INSTALLER_PREVIEW:UNAVAILABLE" in data
+                                      or CONTINUE in data or FAILURE.search(data),
+                                      hook=Cancel if name == "usb-cancel" else None)
+        output = result["serial"]
+        report.update(duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+        if not result["alive"] or not result["settle_completed"] or result["control_error"]:
+            raise ValueError(result["control_error"] or "the preview did not remain stopped")
+        if (preview_markers(output) != markers
+                or any(step in output for step in (CONTINUE, b"BOOT:INSTALLER:", b"BOOT:EBS_OK", b"BOOT:FAIL:"))):
+            raise ValueError("unexpected handover or preparation during inspection")
+        if records(directory) != known or probes(tpm, env) or (digest(medium), digest(target)) != before[:2]:
+            raise ValueError("inspection changed the firmware, TPM indices or a disk")
+        if name == "usb-storage" and (digest(sata) != untouched or any(log.stat().st_size for log in logs)):
+            raise ValueError("storage inspection wrote to a disk")
+        expected = [b"BOOT:STORAGE:NVMe and SATA"] if name == "usb-storage" else []
+        if [line for line in output.splitlines() if line.startswith(b"BOOT:STORAGE:")] != expected:
+            raise ValueError("incorrect firmware storage report")
+        return
     if name in HALTS:
         serial = loader_ends(command, directory, env, report, tpm, 35)
         said = SAID.get(name, b"Reason: L4 (NO_INSTALLER)")
@@ -527,14 +690,15 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
-        if name == "projects":
-            # KS-01 is the first line of the kernel's own start, long before the first process.
-            good = b"WINDOW:FAIL:PROJECTS_ON_MEDIUM" in serial and b"KS-01:" not in serial
+        if name in SERVICES:
+            good = good and services_refused(serial)
         if name == "long-step":
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
-        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check,
+                                  (lambda _: False) if name in SERVICES else FAILURE.search,
+                                  hook=preparing(HOOKS.get(name)))
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
@@ -547,7 +711,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         progress = re.findall(rb"Reading the installation drive: (\d+) %", result["serial"])
         if [int(n) for n in progress] != list(range(0, 101, 10)) or "read_observed_s" not in report:
             raise ValueError("missing installation drive progress")
-    if name != "projects" and not (result["alive"] and result["settle_completed"]):
+    if name in SERVICES and result["returncode"] != 35:
+        raise ValueError("the forbidden service profile did not exit with the refusal code")
+    if name not in SERVICES and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
     if digest(directory / "medium.img") != before[0]:
         raise ValueError("the medium was written")

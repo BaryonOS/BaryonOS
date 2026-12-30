@@ -1,61 +1,26 @@
-<section class="open o-head o-status" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-status-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-status-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-status-light.webp">
-<img src="/assets/stage-status-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Not ready to install yet</h1>
-<p class="lead">Baryon OS runs in a test computer: a computer that is imitated inside another one. Do not trust it with your work or photos yet.</p></div></div></section>
-<section id="parts" class="chap wide" data-p aria-labelledby="h-parts">
+<header class="wrap app-intro">
+<h1 id="h1">What works and what does not</h1>
+<p class="lead">Baryon OS runs in virtual machines for testing. There is no release for everyday use on your PC yet.</p>
+<p>Keep your current system. A test in a virtual machine does not show whether it will work on your own hardware.</p>
+<p><a href="/docs/hardware/">Hardware requirements [[i-fwd]]</a></p>
+</header>
+<section id="parts" class="chap" aria-labelledby="h-parts">
+<div class="wrap">
+<h2 id="h-parts">The state of each part</h2>
+<p>All results below come from virtual machines. <a href="/docs/testing/#example-2">See the screenshot from the test [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Installation</dt><dd>A USB medium installs the system on an empty virtual disk. It then starts from that disk without the medium. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Account and sign-in</dt><dd>You create an account with a password on the first start. After a shutdown you sign in again and find your saved document. This needs a security chip; the tests used a virtual one. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Files</dt><dd>Write, arrange and search text documents, compare earlier versions and restore deleted documents. You save by hand. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a></span></dd></div><div><dt>Spreadsheets</dt><dd>Open one table (CSV) from Files, calculate with formulas and save. The app has access only to that table. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Desktop</dt><dd>Taskbar, menu, movable windows, light and dark, larger text and an on-screen keyboard. The new design is not in it yet.</dd></div><div><dt>Languages</dt><dd>24 languages. AI made and checked the translations; no person has reviewed them.</dd></div><div><dt>Recovery</dt><dd>With a damaged system image, the computer started from its recovery copy without writing to the disk. The test did not cover lost documents. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Failed services</dt><dd>The network, storage and display services are replaced when they fail, a limited number of times. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Network</dt><dd>The test build gets a network address in the virtual machine. Permission per app exists only in trials.</dd></div><div><dt>AI on your own device</dt><dd>A small calculation ran in a test build. No real AI model runs in the system yet.</dd></div></dl>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Recovery test · 103fecbbef · 2026-12-28</a></p>
+</div></section>
+<section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-parts">How far is each part?</h2>
-<p class="needs">Move the light. The parts that have come that far light up.</p></header>
-<div class="lamp5 needs"><input type="range" id="lamp" min="1" max="5" value="3" step="1" aria-label="How far" aria-describedby="lamp-said">
-<ol aria-hidden="true">
-<li>Design</li>
-<li>With us</li>
-<li>Test computer</li>
-<li>Real PC</li>
-<li>People</li></ol></div>
-<ul class="plates four parts7" id="parts7">
-<li data-far="3" data-lit>[[sys-key]]<b>The kernel</b><span>Starts by itself</span></li>
-<li data-far="3" data-lit>[[i-versies]]<b>Documents</b><span>Get an earlier version back</span></li>
-<li data-far="3" data-lit>[[try-undo]]<b>After a failure</b><span>A service restarts by itself</span></li>
-<li data-far="3" data-lit>[[i-window]]<b>Desktop and windows</b><span>With five simple apps</span></li>
-<li data-far="3" data-lit>[[i-internet]]<b>Network</b><span>An app without permission stays off it</span></li>
-<li data-far="3" data-lit>[[try-adjust]]<b>Settings</b><span>Opening and changing</span></li>
-<li data-far="3" data-lit>[[i-download]]<b>Installing</b><span>Only the installation medium starts</span></li>
-<li data-far="2">[[i-user]]<b>Signing in</b><span>Not possible yet</span></li>
-<li data-far="3" data-lit>[[sg-lang]]<b>Languages and keyboard</b><span>24 languages, and an on-screen keyboard</span></li>
-<li data-far="2">[[i-assistent]]<b>AI on your own device</b><span>No useful version yet</span></li></ul>
-<div class="under">
-<p class="res" role="status" id="lamp-said">Eight parts can be seen in a test computer.</p>
-<details class="fold">
-<summary>Where does each part stop?[[i-plus]]</summary>
-<div>
-<p><b>The kernel.</b> The proven parts do not yet form one complete system.</p>
-<p><b>Documents.</b> You still save by hand. Text you have not saved may be lost in a power cut.</p>
-<p><b>After a failure.</b> A failed network service is replaced, with a limit on how often. The full recovery that a release needs is still open.</p>
-<p><b>Desktop and windows.</b> The new design is not in it yet.</p>
-<p><b>Network.</b> This was shown in a test version. Windows that ask for your permission exist only in trials.</p>
-<p><b>Settings.</b> It has not been fully shown that they are kept after a restart.</p>
-<p><b>Installing.</b> An earlier version was copied to an empty disk and started from it. With the current version, the installation medium also starts on a virtual computer that is new to the system, but the installed system does not start yet. That computer needs a security chip (TPM). Nothing has been installed on a real computer.</p>
-<p><b>Signing in.</b> There are screens, a service and code for a security chip. The parts do not work together yet.</p>
-<p><b>Languages and keyboard.</b> Tried in part in a test computer. No person has reviewed the translations.</p>
-<p><b>AI on your own device.</b> A small calculation test ran in a test version. No real model runs in the system yet.</p></div></details></div></div></section>
-<section id="left" class="chap wide" data-p aria-labelledby="h-left">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-left">What is still needed for daily use?</h2>
-<p>No date: something counts only once it is proven.</p></header>
+<h2 id="h-left">Still needed for daily use</h2>
+<p>There is no date. A part counts only when it has been proven to work.</p></header>
 <ul class="plates six small">
 <li class="plan">[[i-device]]<b>Real computers</b></li>
 <li class="plan">[[i-apps]]<b>Everyday apps</b></li>
-<li class="plan">[[i-user]]<b>Signing in</b></li>
-<li class="plan">[[i-download]]<b>Installing safely</b></li>
+<li class="plan">[[i-user]]<b>Several people on one computer</b></li>
+<li class="plan">[[i-download]]<b>Installing on a real PC</b></li>
 <li class="plan">[[i-lock]]<b>Encrypted storage, across several devices</b></li>
 <li class="plan">[[try-undo]]<b>Full recovery</b></li>
 <li class="plan">[[v-mb-help]]<b>Usable for everybody</b></li>
@@ -67,31 +32,11 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Next</p><a class="go1" href="/docs/privacy/">
-<h2 id="h-next">Who can see what about you?</h2><span>An app, the Assistant, shared storage and this site.</span>[[i-fwd]]</a>
+<h2 id="h-next">Who can see what about you</h2><span>An app, the Assistant, shared storage and this site.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>More about this</h3>
 <ul>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Current state of the project</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Everything a release must pass</a></li>
 <li><a href="/docs/progress/">Roadmap and evidence</a></li>
-<li><a href="/docs/testing/">How we test</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"steps": [
-"been designed",
-"been shown, at least in part, on our own computer",
-"been shown in a test computer",
-"been shown on a real PC",
-"been tried with people"
-],
-"names": [
-"Design",
-"With us",
-"Test computer",
-"Real PC",
-"People"
-],
-"all": "All ten parts have {x}.",
-"some": "{n} parts have {x}.",
-"none": "Nothing has {x} yet.",
-"eight": "Eight"
-}</script>
+<li><a href="/docs/testing/">Test methods</a></li></ul></div></div></section>

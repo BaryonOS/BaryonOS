@@ -346,6 +346,12 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             self.controller.presented_generation() == Some(evidence.presented_generation);
         evidence
     }
+    /// Diagnostic only. The current frame is complete and the catalogue has loaded.
+    pub fn ready_with_list(&self) -> bool {
+        let view = self.controller.view();
+        // evidence() already rejects dirty and superseded generations.
+        view.list_loaded && self.evidence().ready
+    }
     pub fn observation(&self) -> Observation {
         let view = self.controller.view();
         let draft = self.controller.document().draft();
@@ -421,6 +427,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let Some(operation) = Operation::from_gesture(key) else {
             return Ok(None);
         };
+        // Check focus before requesting any text. The controller checks again after ACK.
+        if !self.controller.document_input_context() {
+            return Ok(None);
+        }
         let result = match operation {
             Operation::Copy => {
                 let cut = key.key == ui_core::PhysicalKey::X;
@@ -438,6 +448,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     }
                 })
             }
+            Operation::Paste if !self.controller.editable() => return Ok(None),
             Operation::Paste => self
                 .input
                 .clipboard_paste(offer)
@@ -697,7 +708,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let result = if retained != 0 {
             self.surface.retain(self.frame, self.next_tile, retained)
         } else {
-            let frame = Frame::new(view);
+            let frame = Frame::for_files(view);
             let last = self.geometry.tiles() - 1;
             let start = self.next_tile;
             let mut scanned = 0;

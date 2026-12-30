@@ -1,259 +1,49 @@
-<!-- source: bbcd65a1 status: ai-verified -->
-<section class="overview wrap" aria-labelledby="h1">
-<header>
+<!-- source: 17a70b7e status: ai-verified -->
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">En développement</p>
 <h1 id="h1">Baryon OS</h1>
-<p class="lead">Un système d’exploitation indépendant pour ordinateurs personnels. Baryon OS démarre avec son propre noyau et affiche son bureau dans une machine virtuelle.</p>
-<div class="row"><a class="btn" href="/docs/apps/">Découvrir les applications [[i-fwd]]</a><a href="/status/">État du projet</a></div>
-</header>
-<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" fetchpriority="high">
-<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a></figcaption></figure>
-</section>
-<div class="overview-text wrap">
-<section><h2>Travailler avec des documents</h2><p>Dans Fichiers, recherchez un nom ou du contenu. Gardez la calculatrice ouverte à côté de vos documents et passez d’une fenêtre à l’autre avec Alt+Tab.</p></section>
-<section><h2>Le bureau de demain</h2><div><p>Dans ce projet, les propositions dépendent de votre activité. Un message au sujet d’un rendez-vous pourrait suggérer une entrée dans votre agenda. Vous vérifiez l’heure et décidez de l’ajouter ou non.</p><a href="/docs/future/">Vision du projet [[i-fwd]]</a></div></section>
-<section><h2>Confidentialité et contrôle</h2><div><p>Fichiers a encore accès à tous les documents. À terme, vous pourrez limiter l’accès d’une autre application au seul document choisi.</p><div class="row"><a href="/docs/privacy/">Confidentialité</a><a href="/docs/architecture/">Architecture</a></div></div></section>
-<section id="far"><h2>Tests et distribution</h2><div><p>Le projet teste le démarrage, l’installation et la récupération sur des disques virtuels. Il n’existe pas encore de version pour un usage quotidien sur un PC physique.</p><p class="label plan">En développement, pas encore installable</p><a href="/docs/try/">Options de test [[i-fwd]]</a></div></section>
-</div>
-<details class="examples"><summary class="wrap">Explorer les concepts interactifs</summary>
-<section class="open o-home" data-p aria-labelledby="h-demo">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-home-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-home-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-home-light.webp">
-<img src="/assets/stage-home-dark.webp" alt="" width="1920" height="1080" loading="lazy"></picture>
-<fieldset class="world" id="panes"><legend class="sr">Choisissez ce que vous donnez</legend>
-<label class="pane p1" data-w="trou noir espace étoiles etoiles nuit fiche de paie bulletin salaire"><input type="radio" name="photo" value="1"><span class="turn"><span class="face front">
-<img src="/assets/foto-1.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Fiche de paie</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M8 20h20M8 30h44M8 36h44M8 42h44M40 26v20M8 52h44"/></svg></span></span></span><span class="sr"><span class="home">Trou noir</span><span class="work">Fiche de paie</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p2" data-w="vagues ressac surf plage mer contrat travail"><input type="radio" name="photo" value="2"><span class="turn"><span class="face front">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Contrat</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h30M8 22h44M8 27h44M8 32h44M8 37h30"/><path d="M32 52q4-9 6-2t6-3 8 1"/></svg></span></span></span><span class="sr"><span class="home">Vagues</span><span class="work">Contrat</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p3" data-w="aurore boréale boreale glace neige ciel planning horaires semaine"><input type="radio" name="photo" value="3"><span class="turn"><span class="face front">
-<img src="/assets/foto-3.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Planning</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span></span></span><span class="sr"><span class="home">Aurore boréale</span><span class="work">Planning</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p4" data-w="village colline lune nuit lumières lumieres liste de clients clientèle clientele"><input type="radio" name="photo" value="4"><span class="turn"><span class="face front">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Liste de clients</b><svg viewBox="0 0 60 62" aria-hidden="true"><circle cx="13" cy="18" r="4"/><circle cx="13" cy="33" r="4"/><circle cx="13" cy="48" r="4"/><path d="M23 18h29M23 33h24M23 48h29"/></svg></span></span></span><span class="sr"><span class="home">Village sur la colline</span><span class="work">Liste de clients</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p5" data-w="dunes plage mer herbe été ete plan dessin cuisine"><input type="radio" name="photo" value="5" checked><span class="turn"><span class="face front">
-<img src="/assets/foto-5.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Plan</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 12h44v40H8zM8 32h18M34 32h18M30 12v12M30 40v12M26 32a8 8 0 0 1 8-8"/></svg></span></span></span><span class="sr"><span class="home">Dunes</span><span class="work">Plan</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p6" data-w="collines montagnes brume brouillard gris devis prix"><input type="radio" name="photo" value="6"><span class="turn"><span class="face front">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Devis</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span></span></span><span class="sr"><span class="home">Collines dans la brume</span><span class="work">Devis</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p7" data-w="jetée jetee ponton soir mer coucher de soleil arrêt arret maladie malade"><input type="radio" name="photo" value="7"><span class="turn"><span class="face front">
-<img src="/assets/foto-7.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Arrêt maladie</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h24M8 24h44M8 30h44M8 36h26"/><path d="M42 42v12M36 48h12"/></svg></span></span></span><span class="sr"><span class="home">Jetée au couchant</span><span class="work">Arrêt maladie</span></span><span class="veil">[[i-lock]]</span></label>
-<label class="pane p8" data-w="maison eau lune nuit lac compte rendu réunion reunion"><input type="radio" name="photo" value="8"><span class="turn"><span class="face front">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" decoding="async"></span><span class="face back" aria-hidden="true"><span class="doc"><b>Compte rendu</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h34M12 24h40M12 31h32M12 38h40M12 45h26M8 24h.1M8 31h.1M8 38h.1M8 45h.1"/></svg></span></span></span><span class="sr"><span class="home">Maison au bord de l’eau</span><span class="work">Compte rendu</span></span><span class="veil">[[i-lock]]</span></label></fieldset>
-<div class="ring" id="ring">
-<div class="q">
-<p><span class="home">L’application de cartes de vœux demande une photo</span><span class="work">L’imprimeur demande un document</span></p>
-<button type="button" class="btn" id="give"><span class="home">Donner juste cette photo</span><span class="work">Donner juste ce document</span></button>
-<div class="out">
-<button type="button" class="btn soft" id="another">Choisir autre chose</button>
-<button type="button" class="btn soft" id="no">Non</button></div></div>
-<div class="choice">
-<p id="which">Choisissez, ou cherchez</p><input id="find-photo" type="search" aria-label="Chercher dans vos affaires" placeholder="plage" autocomplete="off" spellcheck="false" maxlength="30">
-<p class="hush">L’application ne regarde pas</p>
-<button type="button" class="btn soft" id="anyway">Finalement, ceci</button></div>
-<div class="a">
-<p id="got"></p>
-<button type="button" class="btn soft" id="back">[[try-undo]]Reprendre</button></div></div>
-<button type="button" class="spark red" data-spark="0"><span class="sr">Point lumineux rouge</span></button></div>
-<div class="wrap front-say"><h2 id="h-demo">Essayer de partager un seul fichier</h2>
-<p class="lead"><span>Donnez une photo, pas tout votre album.</span> <span>Un plan, pas tout le dossier du client.</span></p>
-<div class="seg" role="group" aria-label="Point de vue">
-<label><input type="radio" name="place" value="home" checked><span>[[i-huis]]À la maison</span></label>
-<label><input type="radio" name="place" value="work"><span>[[i-doc]]Au travail</span></label></div>
-</div>
-<p class="sr" role="status" id="said"></p></div></section>
-
-<section id="signs" class="chap signs" aria-labelledby="h-signs">
-<div class="wrap">
-<h2 id="h-signs">Le bord d’une photo montre son état</h2>
-<ul>
-<li><span class="t-may">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Vous attend</li>
-<li><span class="t-is">
-<img src="/assets/foto-2.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span>Fait</li>
-<li><span class="t-locked">[[i-lock]]</span>Sous clé</li></ul></div></section>
-<section id="doors" class="chap doors" aria-label="Pour qui">
-<div class="wrap two"><a class="door d1" href="#story"><span class="pics" aria-hidden="true">
-<img src="/assets/foto-4.webp" alt="" width="420" height="280" loading="lazy" decoding="async">
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<img src="/assets/foto-8.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><b>Pour vous</b><span>Vos photos, votre choix.</span>[[i-fwd]]</a><a class="door d2" href="/docs/organisations/"><span class="pics" aria-hidden="true"><i class="building"></i></span><b>Pour votre organisation</b><span>Votre propre serveur, vos propres clés.</span><em class="label plan">Proposition, pas réalisée</em>[[i-fwd]]</a></div></section>
-<section id="story" class="chap tall" data-p aria-labelledby="h-story">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-regret-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-regret-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-regret-light.webp">
-<img src="/assets/stage-regret-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo">
-<header class="say">
-<h2 id="h-story">Changé d’avis ? Revenez en arrière</h2>
-<p>Vous avez changé par erreur l’heure de votre propre invitation. Un geste, et la bonne heure revient.</p>
-<p class="label plan">Conception, simulée</p>
-<p class="sr" role="status" id="restored"></p>
-<details class="fold">
-<summary>Comment ça marche ?[[i-plus]]</summary>
-<div>
-<p>Les versions antérieures sont censées être gardées automatiquement. Dans l’ordinateur de test, vous enregistrez encore vous-même, avec deux versions antérieures au maximum.</p>
-<p>Un e-mail déjà parti ne peut pas être récupéré ainsi.</p></div></details></header>
-<div class="stack3" id="sheets">
-<div class="sheet s2" aria-hidden="true"><span class="tag">Comme c’était au début</span>
-<p>Samedi à <b data-old>trois heures</b></p></div>
-<div class="sheet s1"><span class="tag">[[i-user]]Votre invitation, à la famille</span>
-<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy">
-<p>Mamie fête ses 80 ans !<br>Samedi à <b data-now>quatre heures</b></p><small id="oops">Oups, la fête est à trois heures.</small>
-<button type="button" class="btn" id="restore">[[try-undo]]<span>Remettre trois heures</span></button></div></div></div></div></section>
-
-<section id="pc" class="chap wide" data-p aria-labelledby="h-pc">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-pc">Cela reste un ordinateur ordinaire</h2>
-<p>Des fenêtres, des dossiers et une barre des tâches. La nouveauté : une réponse que votre ordinateur prépare pour vous. Rowan ne reçoit rien tant que vous n’appuyez pas sur Envoyer.</p></header>
-<div class="desk" id="desk">
-<div class="d-top" aria-hidden="true"><b>Mercredi 23 décembre</b><span>[[i-plus]]Nouvelle note</span><span>[[i-zoeken]]Trouver un fichier</span></div>
-<div class="d-work" aria-hidden="true">
-<img src="/assets/foto-6.webp" alt="" width="420" height="280" loading="lazy">
-<div><small>Vous écriviez</small><b>Exposition de photos</b>
-<p>Les photos sont accrochées dans la salle. Commencez à gauche, près de la mer.</p></div></div>
-<section class="d-card" aria-label="Message de Rowan">
-<p class="d-from"><i aria-hidden="true">RV</i><span><b>Rowan</b> Peux-tu aller chercher les photos encadrées à l’atelier mardi à 14:00 ?</span></p>
-<div class="d-may"><small id="d-head">[[i-user]]<span>Rowan recevra ceci</span></small><blockquote id="d-text">Bonjour Rowan, oui, j’irai chercher les photos encadrées à l’atelier mardi à 14:00.</blockquote>
-<p class="d-day">[[i-klok]]<span id="d-agenda">Dans votre calendrier : chercher les photos, mardi 14:00, atelier</span></p>
-<div class="d-time" role="group" aria-label="Une autre heure" hidden>
-<button type="button" data-t="10:00">10:00</button>
-<button type="button" data-t="14:00" aria-pressed="true">14:00</button>
-<button type="button" data-t="16:00">16:00</button></div>
-<div class="d-do">
-<button type="button" class="btn" id="d-send">Envoyer</button>
-<button type="button" class="btn soft" id="d-other" aria-expanded="false">Une autre heure</button>
-<button type="button" class="btn soft" id="d-no">Non</button></div></div>
-<p class="sr" role="status" id="d-said"></p></section>
-<div class="d-bar" aria-hidden="true"><span class="playing">[[i-window]]Bureau</span><span>[[i-bestanden]]Fichiers</span><span>[[i-doc]]Notes</span><span class="clock">19:42</span></div></div>
-<div class="under">
-<p class="label plan">Une maquette. Vous pouvez l’essayer ici</p>
-<details class="fold">
-<summary>Quelles applications y aura-t-il ?[[i-plus]]</summary>
-<div>
-<p>La première version complète pour PC doit comprendre un navigateur, le courrier, un calendrier, des documents, des photos, de la vidéo et de la musique. Pour l’instant, cinq applications simples démarrent dans un ordinateur de test.</p>
-<p><a href="/docs/functions/">Ce que fait chaque application</a></p></div></details></div></div></section>
-
-<section id="core" class="chap tall" data-p aria-labelledby="h-core">
-<div class="stick">
-<picture class="ground">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-core-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-core-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-core-light.webp">
-<img src="/assets/stage-core-dark.webp" alt="" width="1600" height="900" loading="lazy"></picture>
-<div class="wrap duo flip">
-<header class="say">
-<h2 id="h-core">Notre propre travail, jusqu’au noyau</h2>
-<p>Le noyau est le gardien de votre ordinateur. Une application n’a accès qu’à ce qu’elle a reçu. Nous avons écrit le noyau nous-mêmes.</p>
-<p class="label is">Fonctionne dans un ordinateur de test</p>
-<details class="fold">
-<summary>Est-ce plus sûr ?[[i-plus]]</summary>
-<div>
-<p>Notre propre noyau ne prouve pas que le système soit plus sûr. Cela reste à montrer.</p>
-<p>Les fenêtres qui vous demandent une autorisation n’existent que dans des essais. L’application Fichiers a encore accès à tous les documents.</p>
-<p>Le noyau est écrit en Rust, avec des processus séparés, et tourne aujourd’hui dans un ordinateur de test (QEMU). Nous utilisons toutefois des standards publics et des bibliothèques examinées.</p>
-<p>Dans la version de test, Tableur ouvre un seul tableau CSV depuis Fichiers. L’accès prend fin à la fermeture du tableau.</p>
-<p><a href="/docs/architecture/">Comment les éléments s’assemblent</a></p></div></details></header>
-<div class="layers"><ol>
-<li class="l0"><span>[[i-user]]Vous</span></li>
-<li class="l1"><span>[[i-window]]Applications</span></li>
-<li class="l2"><span>[[v-swap]]Fichiers</span></li>
-<li class="l3"><span>[[sys-key]]Le gardien</span></li>
-<li class="l4"><span>[[sys-chip]]Votre ordinateur</span></li></ol><i class="drop yes">[[i-check]]<b>Donné</b></i><i class="drop no">[[i-lock]]<b>Non donné</b></i></div></div></div></section>
-
-</details>
-<section id="ask-all" class="chap wide" aria-labelledby="h-ask">
-<div class="wrap">
-<h2 id="h-ask">Questions fréquentes</h2>
-<div class="asks">
-<details class="fold big">
-<summary>[[i-klok]]<span>Puis-je l’utiliser aujourd’hui ?</span>[[i-plus]]</summary>
-<div>
-<p>Pas encore. Il tourne dans un ordinateur de test, pas sur le vôtre. Ne lui confiez pas encore votre travail ni vos photos. <a href="/status/">Où en est le projet</a></p></div></details>
-<details class="fold big">
-<summary>[[i-check]]<span>Qu’est-ce qui changera pour moi ?</span>[[i-plus]]</summary>
-<div>
-<p>La conception vous montre ce qui va changer avant que cela arrive, vous laisse retrouver ce qui était là, et montre qui a accès à vos affaires. <a href="/docs/choices/">Les choix derrière tout cela</a></p></div></details>
-<details class="fold big">
-<summary>[[i-loc]]<span>Où vont mes fichiers ?</span>[[i-plus]]</summary>
-<div>
-<p>Ils doivent rester sur votre propre appareil, jusqu’à ce que vous décidiez d’en mettre une copie ailleurs. <a href="/docs/storage/">Voir comment ça marche</a></p></div></details>
-<details class="fold big">
-<summary>[[i-doc]]<span>Et au travail ?</span>[[i-plus]]</summary>
-<div>
-<p>Le PC passe en premier, à la maison comme au travail. Gérer sans regarder dans les fichiers privés reste une proposition. <a href="/docs/organisations/">Pour les organisations</a></p></div></details>
-<details class="fold big">
-<summary>[[i-zoeken]]<span>À quoi ressemblera un PC en 2051 ?</span>[[i-plus]]</summary>
-<div>
-<p>Personne ne le sait. Nous avons cherché ce que la recherche permet vraiment d’affirmer. <a href="/docs/future/">Faites le parcours</a></p></div></details>
-<details class="fold big">
-<summary>[[v-near]]<span>Comment puis-je aider ?</span>[[i-plus]]</summary>
-<div>
-<p>Dites-nous quelle page n’est pas claire, ou ce qui ne marche pas avec votre lecteur d’écran ou votre clavier. <a href="/contribute/">Comment aider</a></p></div></details></div></div></section>
-<section class="chap next" aria-labelledby="h-next">
-<div class="wrap">
-<p class="year">Ensuite</p>
-<a class="go1" href="/docs/functions/">
-<h2 id="h-next">Les applications de Baryon OS</h2><span>Cinq s’ouvrent déjà. Voyez les limites de chacune.</span>[[i-fwd]]</a></div></section>
-<script type="application/json" id="say">{
-"docs": [
-"fiche de paie",
-"contrat",
-"planning",
-"liste de clients",
-"plan",
-"devis",
-"arrêt maladie",
-"compte rendu"
-],
-"gave": "La carte de Mamie n’a que cette photo.",
-"gavework": "L’imprimeur n’a que votre {doc}.",
-"kept": "Retenu pendant cette visite.",
-"took": "L’application n’y a plus accès. Une carte déjà envoyée ne revient pas.",
-"tookwork": "L’imprimeur n’y a plus accès. Ce qui est déjà imprimé reste chez lui.",
-"refused": "Rien n’a été donné.",
-"home": "plage",
-"work": "devis",
-"search": "Choisissez, ou cherchez",
-"found": "Résultats : {n}. Choisissez",
-"none": "Rien trouvé. Rien n’a été donné",
-"look": "Choisissez, ou cherchez. L’application ne regarde pas.",
-"wrong": [
-"Comme c’était au début",
-"Oups, la fête est à trois heures.",
-"Remettre trois heures"
-],
-"right": [
-"Conservée aussi",
-"C’est de nouveau juste. L’autre heure n’est pas perdue.",
-"Finalement, quatre heures"
-],
-"swapped": "Votre invitation indique maintenant {text}.",
-"desk": {
-"first": {
-"yes": "Bonjour Rowan, oui, j’irai chercher les photos encadrées à l’atelier mardi à 14:00.",
-"other": "Bonjour Rowan, mardi me convient. Serait-ce possible à {t} ?",
-"no": "Bonjour Rowan, mardi ne me convient pas. Un autre jour est-il possible ?"
-},
-"again": {
-"yes": "Bonjour Rowan, finalement, ça change : j’irai chercher les photos encadrées à l’atelier mardi à 14:00.",
-"other": "Bonjour Rowan, finalement, ça change : serait-ce possible mardi à {t} ?",
-"no": "Bonjour Rowan, finalement, ça change : mardi ne me convient pas. Un autre jour est-il possible ?"
-},
-"agenda": {
-"yes": "Dans votre calendrier : chercher les photos, mardi {t}, atelier",
-"other": "Dans votre calendrier jusqu’à la réponse de Rowan : peut-être mardi {t}",
-"no": "Rien n’est ajouté à votre calendrier"
-},
-"will": "Rowan recevra ceci",
-"sent": "Envoyé à Rowan",
-"send": "Envoyer",
-"change": "Changer d’avis",
-"decline": "Non",
-"accept": "Finalement, oui",
-"follow": "Rowan a déjà votre premier message. Choisissez une autre heure, ou « Non ».",
-"same": "Rowan a déjà cette réponse. Choisissez une autre heure, ou « Non »."
-}
-}</script>
+<p class="home-lead">Baryon OS est un nouveau système d’exploitation européen pour PC. Il a son propre noyau, écrit en Rust, son propre bureau et ses propres applications. Il est conçu pour qu’une application ne reçoive que les documents que vous choisissez.</p>
+<p class="home-availability">Il fonctionne dans des machines virtuelles. Il n’existe pas encore de version pour un usage quotidien sur votre PC.</p>
+<div class="row"><a class="btn" href="#state">Ce qui fonctionne aujourd’hui [[i-fwd]]</a><a href="/docs/functions/">Les applications [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Agrandir l’image</a>
+<span class="description">Le bureau avec la barre des tâches.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="#facts">En bref [[i-fwd]]</a><a href="#far">Le bureau [[i-fwd]]</a><a href="#keep">Stockage et récupération [[i-fwd]]</a><a href="/docs/hardware/">Quels ordinateurs [[i-fwd]]</a></div>
+<section id="facts" class="chapter-band"><div class="wrap"><h2>Baryon OS en bref</h2>
+<dl class="home-facts"><div><dt>Nature</dt><dd>Un système d’exploitation complet : noyau, pilotes, services système, bureau et applications. Ce n’est pas une distribution Linux.</dd></div><div><dt>Ordinateurs</dt><dd>Les PC dotés d’un processeur Intel ou AMD 64 bits et de l’UEFI. L’installation exige aussi une puce de sécurité TPM 2.0.</dd></div><div><dt>Applications de la version de test</dt><dd>Fichiers, Calculatrice, Tableur, Photos et Diagnostic.</dd></div><div><dt>Langues</dt><dd>24, même sans connexion à Internet. Traductions réalisées et vérifiées par IA.</dd></div><div><dt>Avancement</dt><dd>49 points sur 100 de la feuille de route publique au 30 décembre 2026. Il n’y a pas de date de sortie.</dd></div><div><dt>Code source</dt><dd>Lisible par tous. Le compiler ou l’exécuter exige une licence écrite.</dd></div></dl></div></section>
+<section id="state" class="chapter-band"><div class="wrap"><h2>Ce qui fonctionne et ce qui manque</h2>
+<div class="home-state">
+<div class="is"><h3>Fonctionne dans une machine virtuelle</h3><ul><li>Installer depuis un support USB sur un disque vide</li><li>Créer un compte et se reconnecter après un arrêt</li><li>Écrire des documents texte, y rechercher et les restaurer</li><li>Calculer et modifier un tableau (CSV)</li><li>Disposer les fenêtres à la souris ou au clavier</li><li>Démarrer depuis une copie de secours si l’image du système est endommagée</li></ul></div>
+<div class="may"><h3>Conçu, pas encore réalisé</h3><ul><li>Le nouveau design du bureau</li><li>Une application qui demande quel document elle peut utiliser</li><li>Reprendre tout un projet là où vous l’avez laissé</li><li>Des copies chiffrées sur votre propre stockage à la maison</li><li>Un assistant IA qui fonctionne sur votre propre appareil</li></ul></div>
+<div class="plan"><h3>Pas encore disponible</h3><ul><li>Une version pour votre propre PC</li><li>Des résultats de tests sur de vrais ordinateurs</li><li>Un navigateur, une messagerie et un agenda</li><li>L’ouverture de photos</li><li>Un lecteur d’écran</li><li>L’installation d’applications d’autres éditeurs</li><li>L’enregistrement automatique</li></ul></div></div>
+<div class="row"><a href="/status/">L’état de chaque partie [[i-fwd]]</a></div></div></section>
+<section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Version de test · machine virtuelle</p><h2>Le bureau de la version de test</h2><p>Fichiers et Calculatrice sont ouverts côte à côte sur le bureau de Baryon OS. C’est une vraie capture d’écran d’une version de test du 24 décembre 2026. Elle fonctionne dans QEMU, un programme qui imite un ordinateur.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Version du code source de la capture du bureau</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test associé à la capture et limites</a></p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Fichiers et Calculatrice sur le bureau natif" loading="lazy">
+<figcaption>Fichiers et Calculatrice sur le bureau natif · Version de test sous QEMU · <a href="/assets/native-desktop.png">Ouvrir la capture d’écran complète</a></figcaption></figure></div></section>
+<section id="different" class="chapter-band"><div class="wrap"><h2>Ce qui change à l’usage</h2>
+<dl class="home-facts"><div><dt>Accès</dt><dd>Dans la version de test, Fichiers peut ouvrir tous les documents. Il transmet le tableau sélectionné à Tableur. <a href="/docs/privacy/">Comprendre les droits d’accès [[i-fwd]]</a></dd></div><div><dt>Comptes</dt><dd>Votre compte se trouve sur votre propre ordinateur. Aucun compte chez un fournisseur n’est nécessaire.</dd></div><div><dt>Pannes</dt><dd>Si le service de réseau, de stockage ou d’affichage tombe en panne, le système en démarre un nouveau, un nombre limité de fois, et le bureau reste utilisable.</dd></div><div><dt>IA</dt><dd>L’IA est prévue comme facultative et doit fonctionner sur votre propre appareil, sans connexion réseau. Elle n’est pas encore réalisée.</dd></div><div><dt>Habitudes</dt><dd>La barre des tâches, le menu, les fenêtres et les raccourcis clavier fonctionnent comme vous en avez l’habitude.</dd></div></dl></div></section>
+<section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Fichiers et confidentialité</p><h2>Un seul tableau pour Tableur</h2><p>Vous ouvrez votre budget dans Tableur depuis Fichiers, modifiez un montant et enregistrez le tableau. Lors du test en machine virtuelle, la modification était toujours présente après le redémarrage.</p><p>Le design va plus loin. Lorsqu’une application a besoin d’un document, Baryon OS vous demande lequel vous voulez partager. Vous pouvez refuser ou garder la question pour plus tard.</p><a href="/docs/apps/">Fichiers et confidentialité [[i-fwd]]</a></div>
+<!-- document study --></div></section>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Tableur · design</p><h2>Voir de quoi un total est composé</h2><p>Le design montre quels postes entrent dans un total. Dans cet exemple, cinq postes et une réserve de dix pour cent donnent 1 901,90 €.</p><p>La version de test ouvre un tableau, calcule avec des formules, montre quelles cellules une formule utilise et enregistre vos modifications.</p><a href="/docs/functions/">Toutes les applications et leurs fonctions [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Agrandir l’image</a>
+<span class="description">Exemple de budget à cinq postes. 1 729 € + 172,90 € = 1 901,90 €.</span></figcaption></figure></div></section>
+<section id="keep" class="chapter-band"><div class="wrap"><h2>Stockage et récupération</h2>
+<dl class="home-facts"><div><dt>Emplacement</dt><dd>Vos fichiers se trouvent sur le disque de votre propre ordinateur. Vous pouvez travailler sans Internet.</dd></div><div><dt>Versions précédentes</dt><dd>Fichiers conserve jusqu’à deux versions précédentes d’un document. Vous pouvez les comparer et en restaurer une.</dd></div><div><dt>Système endommagé</dt><dd>L’ordinateur démarre depuis une copie de secours séparée. Cela ne restitue ni les documents perdus ni un mot de passe oublié.</dd></div><div><dt>Ce qui manque</dt><dd>Vous enregistrez vous-même. Une coupure de courant peut donc vous faire perdre du texte non enregistré. Le stockage chiffré sur plusieurs appareils n’est pas encore réalisé.</dd></div></dl>
+<div class="row"><a href="/docs/storage/">Stockage [[i-fwd]]</a><a href="/docs/recovery/">Récupération [[i-fwd]]</a></div></div></section>
+<section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Vision d’avenir · design</p><h2>Reprendre un projet là où vous l’avez laissé</h2><p>Dans la maquette, le système retient quels documents font partie de votre projet. À votre retour, vous choisissez ceux à rouvrir. L’accès est vérifié de nouveau pour chaque document. Ce n’est pas encore réalisé.</p><a class="go1" href="/docs/future/#travel">L’avenir du PC [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Étude de conception</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Agrandir l’image</a>
+<span class="description">Quatre documents de la veille. Vous choisissez ceux à rouvrir.</span></figcaption></figure></div></section>
+<section class="wrap next-read"><h2>Pour aller plus loin</h2><div><a href="/docs/fit/">À qui il s’adresse [[i-fwd]]</a><p>Ce à quoi il peut servir aujourd’hui, et qui devrait attendre.</p></div><div><a href="/docs/try/">Exécuter une version de test [[i-fwd]]</a><p>Ce qu’il vous faut : une licence, une machine virtuelle et les outils de développement.</p></div><div><a href="/docs/organisations/">Pour les organisations [[i-fwd]]</a><p>La proposition pour un essai et une migration par étapes.</p></div><div><a href="/docs/architecture/">Comment il est construit [[i-fwd]]</a><p>Le noyau, les services et le contrôle d’accès.</p></div><div><a href="/autoference/">Autoference [[i-fwd]]</a><p>Cherche des réglages adaptés à un modèle d’IA sur votre propre ordinateur.</p></div><div><a href="/docs/independence/">Pourquoi un système d’exploitation européen [[i-fwd]]</a><p>Ce que l’indépendance signifie ici, couche par couche.</p></div></section>
+<p class="home-promise wrap">Gardez le contact sans distractions.</p>
+</article>

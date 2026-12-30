@@ -43,6 +43,7 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
+TRIAL_START, NO_TPM, TPM_SILENT, TPM_LOCKOUT, DISK = 1, 2, 3, 5, 7  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED = range(1, 9)  # orders to the kernel; with 256 * operation: while AUTH handles that request
@@ -353,12 +354,12 @@ class Look(First):
     def order(self, number, operation=0):
         guest_memory(self.pid, 256 * operation + number)
 
-    def told(self, op, status):
-        """The last reply to a request `op` of the screen had this status."""
+    def told(self, op, status, cause=0):
+        """The last reply to a request `op` of the screen had this status and cause."""
         replies = [divmod(int(reply), 256) for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)]
-        codes = [code for asked, code in replies if asked == op]
-        if codes[-1:] != [status]:
-            raise RuntimeError(f"the replies to {op} had status {codes}, the last must be {status}")
+        codes = [(code, asked >> 8) for asked, code in replies if asked & 255 == op]
+        if codes[-1:] != [(status, cause)]:
+            raise RuntimeError(f"the replies to {op} had status and cause {codes}, not {status} and {cause} at last")
 
     def ended(self, count=1):
         return lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_ENDED") == count
@@ -407,7 +408,7 @@ class StoreEnded(EndedSaving):
         # The first list predates the fault. Wait for the next list reply, regardless
         # of its status, within the boot deadline. A save alone can take 105 seconds.
         yield lambda: any(
-            int(reply) // 256 == LIST
+            int(reply) // 256 % 256 == LIST
             for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n",
                                     self.serial.partition(b"WINDOW:SIGN_IN:STORE_ENDED")[2])
         )
@@ -417,7 +418,7 @@ class StoreEnded(EndedSaving):
         if b"SIGN_IN:REPLY_STATUS:%020d" % (256 * CONFIRM) in self.serial:
             raise RuntimeError("AUTH confirmed an account that was not saved")
         # The list, which a false account would be in, is not an empty one.
-        self.told(LIST, UNAVAILABLE)
+        self.told(LIST, UNAVAILABLE, DISK)
         self.gone(SECRET, key, key.replace("-", ""))
 
 
@@ -652,7 +653,7 @@ class Silent(Look):
                 raise RuntimeError("the desktop opened without an answer of the TPM")
             if not re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % VERIFY, self.serial):
                 raise RuntimeError("the password never reached the service")
-            self.told(VERIFY, LOCKED)
+            self.told(VERIFY, LOCKED, TPM_SILENT)
         finally:
             ANSWERS.set()
         self.gone(SECRET)
@@ -669,7 +670,22 @@ class Without(Look):
         yield from self.look("a password without the TPM")
         if self.page == DESKTOP:
             raise RuntimeError("the desktop opened without the TPM")
-        self.told(VERIFY, LOCKED)
+        self.told(VERIFY, LOCKED, NO_TPM)
+        self.gone(SECRET)
+
+
+class FirstWithout(Look):
+    """First use without the TPM: no recovery key, because no account can be made."""
+    tpm = False
+
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:REQUEST:%020d" % ENROL in self.serial and self.waited(5)
+        self.note(f"first use without the TPM: page {self.page}")
+        if self.key() is not None:
+            raise RuntimeError("a recovery key was made without the TPM")
+        self.told(ENROL, UNAVAILABLE, NO_TPM)
         self.gone(SECRET)
 
 
@@ -717,6 +733,7 @@ class LockedOut(Look):
         yield from self.look("the right password in a lockout of the TPM")
         if self.page != AUTH:
             raise RuntimeError(f"page {self.page} in a lockout of the TPM")
+        self.told(VERIFY, LOCKED, TPM_LOCKOUT)
         self.gone(SECRET, WRONG)
 
 
@@ -730,16 +747,28 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if person is Physical:
+        command[command.index("-cpu") + 1] += ",-hypervisor"
 
     def check(_case, serial, evidence):
         return bool(evidence) and evidence["done"], "the steps did not finish"
 
+    # Let the refusal finish through the exit device. Stopping QEMU as soon as
+    # the marker appears would make a later failure indistinguishable from it.
+    physical = person is Physical
     result = net.stopped_boot("sign-in", command, directory, env, timeout, check,
-                              lambda serial: net.FAILURE.search(rsd.split(serial)[1]), hook=person)
-    report.update(loader=rsd.split(result["serial"])[0], actions=result["evidence"]["actions"],
-                  duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+                              lambda serial: not physical and net.FAILURE.search(rsd.split(serial)[1]),
+                              hook=None if physical else person)
     if result["control_error"]:
         raise ValueError(result["control_error"])
+    loader, kernel = rsd.split(result["serial"])
+    report.update(loader=loader, actions=[] if physical else result["evidence"]["actions"],
+                  duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+    if physical:
+        if (result["returncode"] != 35 or b"KS-01:" in kernel
+                or kernel.splitlines().count(b"WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE") != 1):
+            raise ValueError("the kernel did not stop before its own start")
+        return state, volume
     passed, error = check(None, None, result["evidence"])
     if not passed or not result["settle_completed"]:
         failure = net.FAILURE.search(rsd.split(result["serial"])[1])
@@ -757,10 +786,16 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
         (directory / "volume.img").read_bytes()
 
 
+class Physical:
+    """A processor that names no hypervisor: the kernel stops before it makes any process."""
+    tpm = True
+
+
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
     "extend": (MoreTime, Second),
+    "physical": (Physical,),
     "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
@@ -776,7 +811,7 @@ CASES = {
     "cut-saving": (CutSaving, After),
     "cut-saved": (CutSaved, AfterSaved),
     "tpm-silent": (First, Silent, Again),
-    "tpm-absent": (First, Without),
+    "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
     "lockout": (First, LockedOut, StillLockedOut),
 }

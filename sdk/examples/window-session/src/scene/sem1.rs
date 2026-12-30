@@ -55,35 +55,43 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
+pub const RESTORE_DESKTOP: u32 = 59;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
 pub const STICKY: u32 = 70;
 // Settings controls use 80 plus their action offset.
 pub const WINDOW_MENU: u32 = 800;
-/// Five rows in the order of the window menu.
+/// The five original menu actions retain their identifiers.
 pub const WINDOW_MENU_ITEM: u32 = 801;
 pub const WINDOW_MENU_HINT: u32 = 806;
+pub const WINDOW_MENU_SWAP: u32 = 808;
+pub const WINDOW_MENU_CHOOSE: u32 = 809;
+/// Add twice the peer slot and one for a stacked arrangement.
+pub const WINDOW_MENU_PAIR: u32 = 850;
 pub const NOTIFICATIONS: u32 = 810;
 pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
+pub const NEXT_NOTIFICATION: u32 = 813;
 /// Add the message source, not its changing position in the panel.
 pub const MESSAGE: u32 = 820;
 pub const SWITCHER: u32 = 830;
 /// Add the app slot, even when a closed window leaves a gap.
 pub const SWITCHER_CARD: u32 = 831;
+pub const CLOSE_SWITCHER: u32 = 839;
 pub const PALETTE: u32 = 840;
 pub const PALETTE_FIELD: u32 = 841;
 /// Add the app slot, independent of how many preceding rows match.
 pub const PALETTE_ROW: u32 = 842;
 /// Open again, in the window of a stopped app; the slot is added.
 pub const OPEN_AGAIN: u32 = 900;
-/// Controls use offsets 0–9, with 10–12 for app modifiers.
+/// Controls use offsets 0–9, with 10–16 for app modifiers and navigation.
 /// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes up to 49 app keys or 47 keys alongside Search results,
-/// and four keys that stay down.
-pub const MAX_SHELL_NODES: usize = 68;
+/// The desktop can show root, clock and status, four sticky indicators,
+/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// Search and private panels replace the desktop and have fewer keys.
+pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -128,6 +136,10 @@ impl<'a> Out<'_, 'a> {
                 Key::Device => (1, UI.system_keyboard),
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
+                Key::Up => (13, UI.move_up),
+                Key::Down => (14, UI.move_down),
+                Key::Tab => (15, UI.tab_key),
+                Key::Escape => (16, UI.escape_key),
                 Key::Shift => (4, UI.shift),
                 Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
@@ -260,8 +272,19 @@ impl Scene {
                         States::ENABLED
                     },
                     label: app_name(index),
-                    description: Some(chooser.status(index, self.retired[index])),
+                    description: Some(chooser.status(index, self)),
                     bounds: rect(card)?,
+                    ..Node::default()
+                })?;
+            }
+            if let Some(close) = self.switcher_close_button() {
+                out.push(Node {
+                    id: CLOSE_SWITCHER,
+                    parent: SWITCHER,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.close,
+                    bounds: rect(close)?,
                     ..Node::default()
                 })?;
             }
@@ -325,9 +348,7 @@ impl Scene {
                 bounds: rect(self.window_menu_bounds())?,
                 ..Node::default()
             })?;
-            for (index, (label, description, enabled)) in
-                self.window_menu_labels().into_iter().enumerate()
-            {
+            for (index, (label, description, enabled)) in self.window_menu_labels().enumerate() {
                 let mut states = if enabled {
                     States::ENABLED
                 } else {
@@ -337,7 +358,15 @@ impl Scene {
                     states = states | States::FOCUSED;
                 }
                 out.push(Node {
-                    id: WINDOW_MENU_ITEM + index as u32,
+                    id: if let Some((other, above)) = self.menu_pair(index) {
+                        WINDOW_MENU_PAIR + 2 * other as u32 + u32::from(above)
+                    } else {
+                        match self.menu_action(index) {
+                            5 => WINDOW_MENU_SWAP,
+                            6 => WINDOW_MENU_CHOOSE,
+                            action => WINDOW_MENU_ITEM + action as u32,
+                        }
+                    },
                     parent: WINDOW_MENU,
                     role: Role::MenuItem,
                     states,
@@ -365,7 +394,7 @@ impl Scene {
                 role: Role::Dialog,
                 states: States::ENABLED | States::MODAL,
                 label: UI.system_notifications,
-                description: Some(UI.notice_hint),
+                description: Some(self.notification_hint()),
                 value: (!self.notification_is_present()).then_some(UI.no_notifications),
                 bounds: rect(self.notifications_bounds())?,
                 ..Node::default()
@@ -391,6 +420,15 @@ impl Scene {
                 rect(self.notification_close_button())?,
                 None,
             ))?;
+            if let Some(bounds) = self.notification_next_button() {
+                out.push(button(
+                    NEXT_NOTIFICATION,
+                    UI.setup_next,
+                    false,
+                    rect(bounds)?,
+                    None,
+                ))?;
+            }
             let mut selected = None;
             for (area, notice) in self.visible_notices() {
                 let id = MESSAGE + notice.source;
@@ -469,6 +507,18 @@ impl Scene {
                 out.keyboard(board)?;
                 return out.finish((self.width, self.height));
             }
+            if let Some(bounds) = shell.desktop_return(self.width, self.height, s) {
+                out.push(Node {
+                    id: RESTORE_DESKTOP,
+                    parent: ROOT,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.restore_windows,
+                    description: Some("Super+D"),
+                    bounds: rect(bounds)?,
+                    ..Node::default()
+                })?;
+            }
             let orbit = self.orbit();
             let dock = orbit.bar;
             out.push(Node {
@@ -493,7 +543,9 @@ impl Scene {
                 id: DESKTOP,
                 parent: DOCK,
                 role: Role::Button,
-                states: if shell.hidden[self.focused] || shell.closed[self.focused] {
+                states: if !shell.has_desktop_windows() {
+                    States::SELECTED
+                } else if shell.hidden[self.focused] || shell.closed[self.focused] {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED
@@ -642,6 +694,19 @@ impl Scene {
                 };
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
+                }
+                if shell.page() == Page::Settings
+                    && matches!(
+                        crate::settings::Target::from_action(control.action),
+                        Some(
+                            crate::settings::Target::Pin(_)
+                                | crate::settings::Target::Motion
+                                | crate::settings::Target::StopMotion
+                        )
+                    )
+                    && control.icon == nieuw_os_graphics::Icon::Check
+                {
+                    states = states | States::PRESSED;
                 }
                 if shell.selected_result(index) {
                     states = states | States::SELECTED;

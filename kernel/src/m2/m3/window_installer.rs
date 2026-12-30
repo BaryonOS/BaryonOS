@@ -40,6 +40,8 @@ mod start {
     // Page of the installer.
     const MEDIUM: u64 = 40;
     const TARGET: u64 = 48;
+    /// Target READ batching advisory only; the broker still validates every request.
+    const READ_LIMIT: u64 = 464;
     /// Why there is no token; 0 when there is one.
     const REASON: u64 = 248;
     /// The 32 bytes of the token.
@@ -96,7 +98,8 @@ mod start {
             length: usize,
             identity: [u8; MAX_IDENTITY],
         },
-        /// Also after init heard that the right was given, with `GIVEN`.
+        /// Init has collected the successful grant.
+        Answered,
         Refused(i64),
     }
     struct Install {
@@ -162,6 +165,7 @@ mod start {
             (32, 1),
             (MEDIUM, medium),
             (TARGET, target),
+            (READ_LIMIT, m5::read_limit()),
             (64, entropy),
             (88, init),
             (SIZE, identity.size().unwrap()),
@@ -325,11 +329,12 @@ mod start {
                 if question != Ok((l, i)) {
                     return Err(GIVEN);
                 }
-                install().right = Right::Refused(GIVEN);
+                install().right = Right::Answered;
                 #[cfg(feature = "test-window-session-installer")]
                 serial::write(b"TEST:INSTALLER_GRANT_ANSWERED\n");
                 Ok(())
             }
+            Right::Answered => Err(GIVEN),
             Right::Refused(code) => Err(code),
         }
     }
@@ -457,6 +462,9 @@ mod start {
             let value = u64::from_le_bytes(part.try_into().unwrap());
             put(s, VOLUME, IDENTITY + i as u64 * 8, value);
         }
+        // Discard reports left on the service page before the grant.
+        put(s, VOLUME, PHASE, 0);
+        put(s, VOLUME, WHY, 0);
         install::open();
         install().right = Right::Given { length, identity };
         serial::write(b"INSTALLER:WRITE_RIGHT\n");
@@ -470,10 +478,16 @@ mod start {
         decide(s);
         progress(s);
     }
+    fn granted() -> bool {
+        matches!(install().right, Right::Given { .. } | Right::Answered)
+    }
     fn progress(s: &State) {
+        // The installer can change its own page, including its copy of the handle.
+        if install().over || !granted() {
+            return;
+        }
         let phase = word(s, VOLUME, PHASE);
-        // Nothing the installer says counts before the right and after the end.
-        if word(s, VOLUME, WRITE) == 0 || install().over || phase <= install().phase {
+        if phase <= install().phase || word(s, VOLUME, WRITE) == 0 {
             return;
         }
         match phase {
@@ -502,7 +516,7 @@ mod start {
         progress(s);
         #[cfg(feature = "test-window-session-installer")]
         print_number(b"TEST:INSTALLER_EXIT:", s.last_event.code);
-        if word(s, VOLUME, WRITE) != 0 {
+        if granted() {
             over(Some(0));
         }
         install().links = [0; 2];

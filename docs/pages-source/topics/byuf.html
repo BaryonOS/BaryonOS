@@ -1,47 +1,34 @@
-<section class="open o-head o-byuf" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
-<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Text and photo in one file</h1>
-<p class="lead">Then nothing is left behind when you send your invitation. This kind of file is called .byuf.</p>
-<p class="label plan">Tested, but not in the ordinary system yet</p></div></div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-who">What opens, and for whom?</h2>
-<p>There are three envelopes in the file. Choose who opens it.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Who opens the file">
-<label><input type="radio" name="key" value="1" checked><span>Somebody else</span></label>
-<label><input type="radio" name="key" value="2"><span>Search</span></label>
-<label><input type="radio" name="key" value="3"><span>A list of files</span></label>
-<label><input type="radio" name="key" value="4"><span>You</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">A .byuf file · 48 KB</span><span data-a="3 4">Grandma is turning 80!</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Words for searching</b><span class="veil">[[i-lock]]<span>locked</span></span></li>
-<li class="e1">[[i-list]]<b>Name and details</b><span class="veil">[[i-lock]]<span>locked</span></span></li>
-<li class="e2">[[i-doc]]<b>The text and the photo</b><span class="veil">[[i-lock]]<span>locked</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</span><span data-a="2">Search gets separate words, and finds your invitation that way. The text itself stays shut.</span><span data-a="3">The list shows name, date and size. What you wrote stays shut.</span><span data-a="4">With your key, everything opens.</span></p></div>
-<div class="under">
-<p class="label plan">Nobody outside the project has checked the security yet</p>
-<details class="fold">
-<summary>Where does the protection stop?[[i-plus]]</summary>
-<div>
+<header class="byuf-intro wrap">
+<h1 id="h1">The .byuf file format</h1>
+<p class="lead">A .byuf file keeps the parts of a document together, encrypts them and checks each part you open. The format is in development.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">How damage is found</h2>
+<p>Each part is compared with the information recorded when you saved it. That shows which part was damaged. Repairing it requires a readable copy or enough recovery data.</p>
+<p>A recovery test compares the restored contents with the original byte by byte.</p>
+<div class="row"><a href="/docs/recovery/">Recovery after a failure [[i-fwd]]</a>
+<a href="/docs/testing/">Test evidence [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">What others can see</h2>
+<p>The design separates access to search terms, file details and the contents. A search could find your report without opening its text.</p>
+<p>Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</p>
 <p>The current test does not search this way yet.</p>
 <p>What you ask for is checked before it is shown. If it has been tampered with, it stays shut.</p>
 <p>Text that you copy out of the file is no longer locked. After you delete a file, encrypted remains stay on the disk until the space is used again.</p>
-<p>A .byuf file is never a program: no macros and no code.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>A .byuf file is never a program: no macros and no code.</p>
+<p class="label plan">Nobody outside the project has checked the security yet</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Why a file format of our own?</h2>
+<h2 id="h-why">Why Baryon OS has its own file format</h2>
 <p>One file for one thing. Its parts travel with it, and so do its locks. The system keeps earlier versions beside it.</p>
+<p>A format can keep related material together. What you can edit depends on the software. When you export a chart as an image, the recipient can see the result but cannot edit the numbers from that image alone. Keep the original project for later changes.</p>
 <p>Other systems do not know a new file format, so exporting to an ordinary format is part of it. An ordinary file is better for a text that everybody must be able to open, or a photo for another program.</p></header></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Your old files stay as they are</h2></header>
@@ -52,11 +39,11 @@
 <div class="under">
 <p class="label plan">Planned. Without these three, the first version is not finished</p>
 <details class="fold">
-<summary>How far along is it?[[i-plus]]</summary>
+<summary>What works now[[i-plus]]</summary>
 <div>
 <p>Small files of up to about 65 KB, with the locks included: text and at most one PNG image. They can be made, read, checked and restored, mostly on a development computer, and in Files also in a test computer.</p>
 <p>After that, .byuf should become the standard file format in every Baryon OS app. Tables, slides, drawings, sound and video are added only once each has proved useful.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Next</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">The same, made for one hand</h2><span>What happens to your work when somebody calls?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">The same, made for one hand</h2>[[i-fwd]]</a></div></section>

@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Prozor nije dostupan",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Nedostupno",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Prijava nije dostupna. Sigurnosni čip ne reagira.",
-   "source": "9f7ae3dd",
+   "text": "Sigurnosni čip ne reagira. Pokušajte ponovno ili ponovno pokrenite.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Sigurnosni čip je zaključan. Pokušajte za 10 minuta. Ne pokrećite ponovno.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ovo je računalo pokrenuto na način koji nije odobren.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Podaci za prijavu oštećeni su ili nisu s ovog računala.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Isprobava se ažuriranje. Ponovno pokrenite, a zatim izradite profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Disk ne reagira.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1842,6 +1862,11 @@
    "text": "Poništi vraćanje",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Poništi zadnju promjenu",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Zadane postavke već se koriste.",
@@ -3291,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Preuzmi",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Odustani",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

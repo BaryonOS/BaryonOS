@@ -1,0 +1,108 @@
+.xray-panel {
+  display: grid;
+  gap: 20px;
+  max-width: 52rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.xray-panel .fold {
+  max-width: none;
+  min-width: 0;
+}
+.xray-panel summary span {
+  flex: 1;
+  font-size: 1.15rem;
+}
+.xray-path {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  padding-block: 12px;
+}
+.xray-path li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  color: var(--text);
+  background: var(--solid);
+  border: 1px solid var(--rim);
+  box-shadow: 0 6px 12px -8px var(--rim);
+}
+.xray-path li::before {
+  position: absolute;
+  left: calc(-2rem - 1px);
+  top: 50%;
+  width: 2rem;
+  border-top: 3px var(--line-style, solid) var(--act);
+}
+.xray-path li + li::before {
+  content: "";
+}
+[data-grant="limited"] .xray-path li:last-child::before {
+  --line-style: dotted;
+}
+[data-grant="closed"] .xray-path li:last-child::before,
+[data-sync="closed"] .xray-path li:nth-child(2)::before {
+  content: "×";
+  display: grid;
+  place-items: center;
+  transform: var(--align, translateY(-50%));
+  color: var(--text);
+  font-size: 1.4rem;
+  border: 0;
+}
+@media (max-width: 40em) {
+  .xray-path {
+    grid-template-columns: 1fr;
+  }
+  .xray-path li {
+    display: flex;
+    text-align: start;
+  }
+  .xray-path li + li::before {
+    left: 50%;
+    top: calc(-2rem - 1px);
+    height: 2rem;
+    width: auto;
+    border-top: 0;
+    border-left: 3px var(--line-style, solid) var(--act);
+    --align: translateX(-50%);
+  }
+}
+.xray-panel dt {
+  color: var(--text);
+  font-weight: 650;
+}
+.xray-panel dd {
+  margin: 0 0 12px;
+}
+.xray-actions,
+.xray-actions [role="status"] {
+  display: grid;
+  gap: 12px;
+}
+.xray-actions p {
+  border-inline-start: 4px solid var(--act);
+  padding-inline-start: 14px;
+}
+.xray-actions [data-state="limited"] {
+  border-inline-start-style: dotted;
+}
+.xray-actions [data-state="closed"] {
+  border-color: var(--gold);
+}
+#xray .btn {
+  white-space: normal;
+}
+#xray .btn[aria-disabled="true"] {
+  color: var(--text);
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  cursor: default;
+  transform: none;
+}

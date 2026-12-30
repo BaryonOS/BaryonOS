@@ -80,5 +80,131 @@ class Nvme(unittest.TestCase):
             self.assertEqual(any("root-port" in arg for arg in args), case not in ("bus-512", "bus-4096", "no-device"))
 
 
+class KernelCapacity(unittest.TestCase):
+    """HOST_ONLY execution of both production admission predicates, without PCI I/O."""
+
+    def test_actual_kernel_capacity_and_recorded_identity(self):
+        import subprocess
+        import tempfile
+        root = Path(__file__).resolve().parents[2]
+
+        def braced(text, start):
+            end = text.index("{", start) + 1
+            depth = 1
+            while depth:
+                depth += (text[end] == "{") - (text[end] == "}")
+                end += 1
+            return text[start:end]
+
+        port = (root / "kernel/src/m2/nvme.rs").read_text()
+        expected = braced(port, port.index("fn expected("))
+        volume = (root / "kernel/src/m2/m3/volume_nvme.rs").read_text()
+        selected = braced(volume, volume.index("match crate::m2::disk()"))
+        harness = r'''
+use boot_protocol::boot_disk::{Drive,Guid,Identity,Kind,Path};
+use boot_protocol::disk::Range;
+#[derive(Clone,Copy)] enum BootDisk {
+ Captured {drive:Drive,data:Range,last_bus:u8}, Installer {last_bus:u8}, Rejected
+}
+mod m2 {
+ use super::*;
+ thread_local! {pub static DISK: std::cell::Cell<BootDisk> = const {std::cell::Cell::new(BootDisk::Rejected)};}
+ pub fn disk()->BootDisk {DISK.with(|v|v.get())}
+}
+// Hardware access is deliberately absent; the production selector still has to call vm_slot.
+mod nvme {
+ use super::*;
+ pub fn vm_slot(last_bus:u8)->bool {last_bus!=255}
+ pub fn find(_:u8,_:Drive)->Result<(),()> {Ok(())}
+ pub fn target(_:u8)->Result<(),()> {Ok(())}
+}
+mod serial {pub fn fail(_: &[u8])->! {panic!("fixture refused")}}
+struct Disk {sector_bytes:u32,capacity:u64,write_protected:bool}
+struct Port {drive:Option<Drive>}
+fn drive(capacity:u64)->Drive {
+ Drive {path:Path::new(&[5<<3]).unwrap(),kind:Kind::Nvme{namespace:1},
+ identity:Identity{sector_bytes:512,sectors:capacity,guid:Guid::new([1;16]).unwrap()}}
+}
+fn live(capacity:u64)->Disk {Disk{sector_bytes:512,capacity,write_protected:false}}
+fn captured(drive:Drive,count:u64,bus:u8)->bool {
+ m2::DISK.with(|v|v.set(BootDisk::Captured{drive,data:Range{first:100,count},last_bus:bus}));
+ std::panic::catch_unwind(selected).is_ok()
+}
+// A synthetic valid GPT header for the actual boot-protocol Identity::matches_disk.
+fn header(capacity:u64,guid:[u8;16])->[u8;512] {
+ let mut b=[0u8;512]; b[..8].copy_from_slice(b"EFI PART");
+ for (at,value) in [(8,0x10000u32),(12,92),(80,128),(84,128)] {b[at..at+4].copy_from_slice(&value.to_le_bytes());}
+ for (at,value) in [(24,1),(32,capacity-1),(40,34),(48,capacity-34),(72,2)] {b[at..at+8].copy_from_slice(&value.to_le_bytes());}
+ b[56..72].copy_from_slice(&guid);
+ let mut crc=!0u32;
+ for byte in &b[..92] {crc^=u32::from(*byte); for _ in 0..8 {crc=(crc>>1)^if crc&1!=0 {0xedb88320}else{0};}}
+ b[16..20].copy_from_slice(&(!crc).to_le_bytes()); b
+}
+#[test] fn unselected_accepts_only_the_three_approved_sizes() {
+ let mut p=Port{drive:None};
+ for cap in [131_072,524_288,67_108_864] {assert!(p.expected(&live(cap),1,&[]),"{cap}");}
+}
+#[test] fn unselected_rejects_adjacent_and_other_capacities() {
+ let mut p=Port{drive:None};
+ for cap in [0,131_071,131_073,524_287,524_289,67_108_863,67_108_865,u64::MAX] {
+ assert!(!p.expected(&live(cap),1,&[]),"{cap}");}
+}
+#[test] fn unselected_keeps_namespace_sector_and_write_protection_checks() {
+ let mut p=Port{drive:None};
+ for cap in [131_072,524_288,67_108_864] {
+  for ns in [0,2,u32::MAX] {assert!(!p.expected(&live(cap),ns,&[]));}
+  for size in [0,1024,4096] {let mut d=live(cap);d.sector_bytes=size;assert!(!p.expected(&d,1,&[]));}
+  let mut d=live(cap);d.write_protected=true;assert!(!p.expected(&d,1,&[]));
+ }
+}
+#[test] fn captured_accepts_256m_and_32g_but_not_64m_or_neighbors() {
+ for cap in [524_288,67_108_864] {assert!(captured(drive(cap),1,0),"{cap}");}
+ for cap in [0,131_072,524_287,524_289,67_108_863,67_108_865,u64::MAX] {
+  assert!(!captured(drive(cap),1,0),"{cap}");
+ }
+}
+#[test] fn captured_keeps_kind_sector_nonempty_data_and_route_checks() {
+ for cap in [524_288,67_108_864] {
+  let mut d=drive(cap);d.kind=Kind::Nvme{namespace:2};assert!(!captured(d,1,0));
+  d.kind=Kind::Virtio;assert!(!captured(d,1,0));
+  d=drive(cap);d.identity.sector_bytes=4096;assert!(!captured(d,1,0));
+  assert!(!captured(drive(cap),0,0));assert!(!captured(drive(cap),1,255));
+ }
+}
+#[test] fn recorded_drive_still_checks_actual_gpt_identity_and_geometry() {
+ for cap in [524_288,67_108_864] {
+  let mut p=Port{drive:Some(drive(cap))};let good=header(cap,[1;16]);
+  assert!(p.expected(&live(cap),1,&good));
+  assert!(!p.expected(&live(cap),2,&good));
+  assert!(!p.expected(&live(cap+1),1,&header(cap+1,[1;16])));
+  assert!(!p.expected(&live(cap),1,&header(cap,[2;16])));
+  let mut broken=good;broken[16]^=1;assert!(!p.expected(&live(cap),1,&broken));
+  assert!(!p.expected(&live(cap),1,&good[..511]));
+  let mut d=live(cap);d.sector_bytes=4096;assert!(!p.expected(&d,1,&good));
+ }
+}
+#[test] fn installer_selection_remains_without_a_recorded_drive() {
+ m2::DISK.with(|v|v.set(BootDisk::Installer{last_bus:0}));assert!(selected().is_none());
+}
+''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let (_found, drive) = " + selected + "; drive }\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            tool = ["rustup", "run", "1.100.0", "rustc", "--edition=2021"]
+            commands = [
+                [*tool, "--crate-name", "boot_protocol", "--crate-type=rlib",
+                 str(root / "crates/boot-protocol/src/lib.rs"), "-o", str(folder / "libboot_protocol.rlib")],
+                [*tool, "--test", "--cfg", 'feature="native-window-session-net"',
+                 "--extern", "boot_protocol=" + str(folder / "libboot_protocol.rlib"),
+                 str(folder / "test.rs"), "-o", str(folder / "test")],
+                [str(folder / "test")],
+            ]
+            (folder / "test.rs").write_text(harness)
+            for command in commands:
+                run = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                if run.stdout:
+                    print(run.stdout, end="")
+
+
 if __name__ == "__main__":
     unittest.main()

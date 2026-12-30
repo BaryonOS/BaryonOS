@@ -2,6 +2,7 @@
 //! the settings service and the document apps. A replacement (window_services.rs) gets
 //! the same ranges and rights as the first service (SERVICE-STATE-CONTRACT.md, Volume).
 use super::*;
+use boot_protocol::disk::Range;
 
 // Volume table v4 adds the system-domain extension (#1198), v5 the project
 // domain.
@@ -14,8 +15,12 @@ pub(super) const SECTORS: u64 = if cfg!(feature = "test-window-session-projects"
 };
 
 struct Record {
-    /// First sector of the disk part that the first service got.
-    start: Option<u64>,
+    /// Confirmed data range, including the four read-only head sectors.
+    data: Option<Range>,
+    /// Only this instance can exchange its read grant. The chosen limit
+    /// survives service replacement and cannot grow or shrink on restart.
+    probe: Option<u64>,
+    selected: Option<u64>,
     /// Requests that the disk got before the service of now.
     before: [u64; 3],
     /// The disk held a volume when a service of this session mounted it.
@@ -23,15 +28,19 @@ struct Record {
     epoch: u64,
     /// The handles of each client on its link, for a service that ends.
     held: [(usize, [u64; 2]); CLIENTS],
+    publication_pending: bool,
 }
 /// Files, init, the settings service and at most two document apps.
 const CLIENTS: usize = 5;
 static mut RECORD: Record = Record {
-    start: None,
+    data: None,
+    probe: None,
+    selected: None,
     epoch: 1,
     before: [0; 3],
     volume: false,
     held: [(0, [0; 2]); CLIENTS],
+    publication_pending: false,
 };
 fn record() -> &'static mut Record {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest/poll/syscall paths; no borrow
@@ -58,9 +67,74 @@ pub(super) fn serves(report: u64) {
     m5::settle();
 }
 
+const READ_ONLY: bool = cfg!(any(
+    feature = "test-system-recover",
+    feature = "test-window-session-readonly",
+    feature = "test-window-session-readonly-mode"
+));
+
+fn rights() -> u64 {
+    if READ_ONLY {
+        BLOCK_READ
+    } else {
+        BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
+    }
+}
+
+/// Only the live service can exchange its initial range once. The service
+/// recognises the format. Neither the device nor the starting sector is input.
+pub(in crate::m2::m3) fn select_volume(s: &State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
+    let [handle, count, 0, 0, 0, 0] = a else {
+        return Err(-1);
+    };
+    if slot != VOLUME || !alive(s) || record().probe != Some(handle) {
+        return Err(-5);
+    }
+    let data = record().data.ok_or(-5i64)?;
+    let scope = BlockScope {
+        device: 0,
+        first_sector: data.first + 4,
+        sector_count: data.count - 4,
+    };
+    if (count != SECTORS && count != scope.sector_count)
+        || record().selected.is_some_and(|size| size != count)
+    {
+        return Err(-5);
+    }
+    let pid = s.processes[slot].pid;
+    let e = m4::engine();
+    if e.check_block(pid, handle, BLOCK_READ)
+        .map_err(|e| e.code())?
+        .scope()
+        != scope
+    {
+        return Err(-5);
+    }
+    let selected = e
+        .create_block_device_with_rights(
+            pid,
+            BlockScope {
+                sector_count: count,
+                ..scope
+            },
+            rights(),
+        )
+        .map_err(|e| e.code())?;
+    // The checked handle cannot change while the kernel holds the engine.
+    e.close(pid, handle).unwrap();
+    record().probe = None;
+    record().selected = Some(count);
+    // A replacement on the short scope no longer needs the larger read probe.
+    record().data = Some(Range {
+        first: data.first,
+        count: count + 4,
+    });
+    Ok(selected)
+}
+
 /// The disk ranges and the link with Files.
-pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
-    record().start = start;
+pub(super) fn link(s: &State, data: Option<Range>, epoch: u64) {
+    record().data = data;
     record().epoch = epoch;
     let [init, volume, app] = [INIT, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
     // Files can have ended before the service. Then nobody sends or listens there.
@@ -84,31 +158,31 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
     // Material stays EditMode::ReadWrite so a real save reaches the service.
     // The separate client read-only mode leaf keeps this same grant and also
     // starts Material in EditMode::ReadOnly (word 112 below).
-    let readonly = cfg!(any(
-        feature = "test-system-recover",
-        feature = "test-window-session-readonly",
-        feature = "test-window-session-readonly-mode"
-    ));
     let mut grant = |first, sector_count, rights| {
-        start.map_or(0, |start| {
+        data.map_or(0, |range| {
             let scope = BlockScope {
                 device: 0,
-                first_sector: start + first,
+                first_sector: range.first + first,
                 sector_count,
             };
             e.create_block_device_with_rights(volume, scope, rights)
                 .unwrap()
         })
     };
+    // Only installed data ranges of at least 64 MiB use the large layout.
+    // The absolute-sector fallback covers exactly the original service scope.
+    let large = data.filter(|range| range.count >= 64 * 2048);
+    let sectors = large.map_or(SECTORS, |range| range.count - 4);
     let block = grant(
         4,
-        SECTORS,
-        if readonly {
+        sectors,
+        if large.is_some() {
             BLOCK_READ
         } else {
-            BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
+            rights()
         },
     );
+    record().probe = large.map(|_| block);
     // #1209: sectors 0 to 3 of the device or partition lie outside the volume
     // scope. A separate read-only grant lets the service see a partition table
     // or file system there and refuse to format; it can never write them.
@@ -124,12 +198,17 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         b"READONLY_GRANT",
     );
     require(
-        start.is_none()
+        data.is_none()
             || e.check_block(volume, probe, BLOCK_READ).is_ok()
                 && e.check_block(volume, probe, BLOCK_WRITE).is_err()
                 && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
         b"FOREIGN_PROBE_GRANT",
     );
+    // A public identifier for creating a volume. Existing roots carry their own.
+    let id = large.map_or(0, |_| u128::from_le_bytes(crate::m2::volume_id()));
+    if large.is_some() && id == 0 {
+        serial::write(b"WINDOW:VOLUME:NEW_ID:UNAVAILABLE\n");
+    }
     for (at, value) in [
         (32, epoch),
         (48, block),
@@ -137,12 +216,19 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         (80, other_doc),
         (88, volume_reply),
         (72, volume_reply),
-        (120, u64::from(readonly)),
+        (120, u64::from(READ_ONLY)),
         // The service takes no 0 for a client. No process has this number.
         (160, if app == files { app } else { u64::MAX }),
         (168, init),
         (176, volume),
         (216, probe),
+        (432, large.map_or(0, |_| sectors)),
+        (440, id as u64),
+        (448, (id >> 64) as u64),
+        // A missing Settings client does not change the partition layout.
+        (456, SECTORS),
+        // A batching hint, never a grant. Older manifests leave this zero.
+        (464, m5::read_limit()),
     ] {
         put(s, VOLUME, at, value);
     }
@@ -190,19 +276,16 @@ pub(super) fn epoch() -> u64 {
 ))]
 pub(super) fn reopened(s: &State, slot: usize) {
     let epoch = epoch();
+    let peer = receiving_pid(s);
+    if peer == 0 {
+        record().publication_pending = true;
+    }
     for (held, (client, words, base)) in record().held.iter_mut().zip(clients()) {
         if slot == client {
             let handles = words.map(|at| word(s, slot, at));
             *held = (slot, handles);
             put(s, slot, 32, epoch);
-            publish_link(
-                s,
-                slot,
-                base,
-                handles,
-                2 * (epoch - 1),
-                s.processes[VOLUME].pid,
-            );
+            publish_link(s, slot, base, handles, 2 * (epoch - 1), peer);
             return;
         }
     }
@@ -222,18 +305,72 @@ pub(super) fn hold(s: &State, epoch: u64) {
             *held = (slot, words.map(|at| word(s, slot, at)));
         }
     }
-    publish(s, 2 * (epoch - 1), s.processes[VOLUME].pid);
+    record().publication_pending = true;
+    publish(s, 2 * (epoch - 1), 0);
+    publish_ready(s);
     #[cfg(feature = "test-window-session-net-recovery")]
     for (slot, [send, receive], base) in clients() {
         if lives(s, slot) && word(s, slot, send) != 0 {
             require(
                 word(s, slot, base) == 2 * (epoch - 1)
-                    && word(s, slot, base + 8) == s.processes[VOLUME].pid
+                    && word(s, slot, base + 8) == receiving_pid(s)
                     && word(s, slot, base + 16) == word(s, slot, send)
                     && word(s, slot, base + 24) == word(s, slot, receive),
                 b"STORAGE_BINDING",
             );
         }
+    }
+}
+
+/// A failed mount still serves its existing refusal, without exposing volume data.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+pub(super) fn receiving_pid(s: &State) -> u64 {
+    if alive(s) && matches!(word(s, VOLUME, 192), 1 | 9) {
+        s.processes[VOLUME].pid
+    } else {
+        0
+    }
+}
+
+/// Publish retained kernel-owned handles only after mount has reached its receive loop.
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+pub(super) fn publish_ready(s: &State) {
+    if !record().publication_pending {
+        return;
+    }
+    let peer = receiving_pid(s);
+    if peer != 0 {
+        publish(s, 2 * (epoch() - 1), peer);
+        record().publication_pending = false;
+    }
+}
+/// Observation only: absent/offline, pending publication, or a receiving service.
+pub(super) fn publication_state(_s: &State) -> u64 {
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    {
+        if record().publication_pending {
+            1
+        } else if receiving_pid(_s) != 0 {
+            2
+        } else {
+            0
+        }
+    }
+    #[cfg(not(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    )))]
+    {
+        0
     }
 }
 
@@ -265,7 +402,7 @@ pub(super) fn ready(s: &State) -> Result<(), i64> {
 pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     drop_links(s);
     record().before = m5::broker_summary().0;
-    link(s, record().start, epoch);
+    link(s, record().data, epoch);
     // It must not take a blank disk for a new one after a volume was there.
     // A write that did not finish may have left it blank.
     let volume = record().volume || m5::wrote();
@@ -299,9 +436,16 @@ fn drop_links(s: &State) {
     not(feature = "test-window-session-net-resolve")
 ))]
 fn publish(s: &State, change: u64, pid: u64) {
+    let waiting = record().publication_pending;
     for ((slot, [send, receive]), (_, _, base)) in record().held.into_iter().zip(clients()) {
         if send != 0 && lives(s, slot) {
-            publish_link(s, slot, base, [send, receive], change, pid);
+            // A terminally closed link must not look like a mount still in progress.
+            let handles = if pid != 0 || waiting {
+                [send, receive]
+            } else {
+                [0; 2]
+            };
+            publish_link(s, slot, base, handles, change, pid);
         }
     }
 }
@@ -336,6 +480,7 @@ fn publish_link(
     not(feature = "test-window-session-net-resolve")
 ))]
 pub(super) fn stay_off(s: &State, epoch: u64) {
+    record().publication_pending = false;
     drop_links(s);
     // The number that the next service would have had.
     publish(s, 2 * epoch, 0);

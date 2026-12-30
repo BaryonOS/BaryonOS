@@ -5,7 +5,13 @@ edition = "2021"
 publish = false
 
 [features]
+arm64-guest = []
 test-device-reset = []
 
 [dependencies]
 virtio-core = { path = "../../crates/virtio-core" }
+
+[[example]]
+name = "arm64_net"
+required-features = ["arm64-guest"]
+test = false

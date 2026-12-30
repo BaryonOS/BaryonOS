@@ -10,10 +10,12 @@ text of that licence follows the list. A crate offered under the
 Unlicense or MIT is used under MIT. MIT, BSD-3-Clause and 0BSD crates are
 listed with their full licence text as published.
 
-Source commit: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
+Historical inventory baseline: 34de89f2880a5a4f908d4731d4b15dd8627c1e4e
+Reviewed addition: cipher 0.5.3 from 1d465d07a29ac1b955e6dbe75bce5606f69acb42.
+Archive and licence provenance: docs/legal/j20-cipher-0.5.3.json in the source repository.
 
 ========================================================================
-Included in every build
+Profile A inventory (the image SBOM identifies exact linked versions)
 ========================================================================
 
 r-efi 7.2.0
@@ -48,6 +50,9 @@ chacha20poly1305 0.11.0
   Copyright (c) 2019-2026 The RustCrypto Project Developers
 
 cipher 0.5.2
+  Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
+  Copyright (c) 2016-2025 RustCrypto Developers
+cipher 0.5.3
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0)
   Copyright (c) 2016-2025 RustCrypto Developers
 

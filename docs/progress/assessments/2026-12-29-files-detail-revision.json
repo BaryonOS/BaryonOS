@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "de0c4b78558e2117bb8282ee478eecd0b9e17f2a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-render-fit",
+  "task": "Keep Files details consistent with the visible revision within the native code limit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The stale revision tile regression failed before the change and passed afterwards. The default and Dutch host suites passed 386 tests each. Native Files used 196500 bytes of code in the standard build and 195843 in the conflict profile under the unchanged 196608-byte limit. A USB to NVMe account installation in QEMU completed two cold saves and two S5 shutdowns. The stale list was tested on the host."
+}

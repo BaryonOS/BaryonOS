@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "5713649a2da7184132ecb209c5ed2e2e1632939b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-amd-ir-codec",
+  "task": "Validate non-active AMD Basic32 interrupt entry encoding",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The separate AMD Basic32 module encodes checked eight-bit vector/destination fields and RqEoi while RemapEn, fault suppression, guest mode, destination mode, interrupt type and reserved bits remain zero. Thirteen host tests, Clippy, formatting and x86/ARM bare-target builds passed. The AMD-authored IOMMU specification 48882 revision 3.10 (February 2025), Figure 15/Table 20, was inspected from https://kib.kiev.ua/x86docs/AMD/IOMMU/48882-3.10.pdf with SHA-256 cd7559334b3f46a72d56e9f2fac786fcbf5d6a2c41e7770a46fcacc080bc8a12; official byte identity was not verified. These inactive bytes confer no routing, DTE, vector, CPU or table authority. Basic32 platform validation, kernel integration, publication, invalidation and hardware acknowledgments remain unimplemented here. No hardware, native interrupt-remapping or complete ARM-system acceptance; P3 HOLD."
+}

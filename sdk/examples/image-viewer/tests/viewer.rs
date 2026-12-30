@@ -1536,3 +1536,154 @@ fn text_size_reflows_the_controls_without_replacing_the_picture_or_load() {
     v.set_text_percent(100).unwrap();
     assert_eq!(frame(&v, 320, 260), before);
 }
+
+#[test]
+fn one_tab_press_selects_one_action_even_when_held() {
+    for shift in [false, true] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        press(&mut viewer, (PhysicalKey::Tab, shift, |m| m.clone()));
+        let selected = frame(&viewer, 320, 234);
+        viewer
+            .input(Event::Key(KeyboardEvent {
+                key: PhysicalKey::Tab,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers {
+                    right_shift: shift,
+                    ..Default::default()
+                },
+            }))
+            .unwrap();
+        assert!(
+            frame(&viewer, 320, 234) == selected,
+            "repeat moved focus, shift={shift}"
+        );
+    }
+}
+
+#[test]
+fn reverse_tab_does_not_turn_the_picture_until_shift_is_released() {
+    for button in [
+        PhysicalKey::Enter,
+        PhysicalKey::KeypadEnter,
+        PhysicalKey::Space,
+    ] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        press(&mut viewer, (PhysicalKey::Tab, true, |m| m.clone()));
+        press(&mut viewer, (button, true, |m| m.clone()));
+        assert_eq!(viewer.semantics().image_size, Some((250, 200)));
+        viewer.input(key(button, KeyAction::Release)).unwrap();
+        viewer.input(key(button, KeyAction::Press)).unwrap();
+        assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+    }
+}
+
+#[test]
+fn empty_focus_poll_restores_only_the_previous_toolbar_mark_without_acting() {
+    let mut viewer = showing(numbered(250, 200, None), 320, 234);
+    let enter = key(PhysicalKey::Enter, KeyAction::Press);
+    let plain = frame(&viewer, 320, 234);
+    viewer.visual_focus(true).unwrap();
+    viewer.input(enter).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+
+    // Mark Rotate, then open a shell overlay. Neither a cancellation nor
+    // pending input may use the old choice as an activation target.
+    press(&mut viewer, (PhysicalKey::Tab, true, |m| m.clone()));
+    let marked = frame(&viewer, 320, 234);
+    assert_ne!(plain, marked);
+    for reason in [CancelReason::Resync, CancelReason::FocusLost] {
+        viewer.input(Event::Cancel(reason)).unwrap();
+        viewer.visual_focus(false).unwrap();
+    }
+    viewer.input(enter).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+    viewer.visual_focus(true).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), marked);
+    viewer.visual_focus(false).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), plain);
+    viewer.visual_focus(true).unwrap();
+    assert_eq!(frame(&viewer, 320, 234), marked);
+    let generation = viewer.generation();
+    viewer.visual_focus(true).unwrap();
+    assert_eq!(viewer.generation(), generation);
+    viewer.input(enter).unwrap();
+    assert_eq!(viewer.semantics().image_size, Some((200, 250)));
+}
+
+#[test]
+fn tab_after_focus_loss_does_not_depend_on_an_intervening_empty_poll() {
+    for reverse in [false, true] {
+        let traverse = |poll| {
+            let mut viewer = showing(numbered(250, 200, None), 320, 234);
+            press(&mut viewer, (PhysicalKey::Tab, reverse, |m| m.clone()));
+            viewer
+                .input(Event::Cancel(CancelReason::FocusLost))
+                .unwrap();
+            if poll {
+                viewer.visual_focus(true).unwrap();
+            }
+            press(&mut viewer, (PhysicalKey::Tab, reverse, |m| m.clone()));
+            viewer.visual_focus(true).unwrap();
+            frame(&viewer, 320, 234)
+        };
+        assert!(traverse(false) == traverse(true), "reverse={reverse}");
+    }
+}
+
+#[test]
+fn suspended_action_expires_on_loading_resizing_or_becoming_unavailable() {
+    for case in ["load", "resize", "disabled"] {
+        let mut viewer = showing(numbered(250, 200, None), 320, 234);
+        viewer
+            .input(key(PhysicalKey::Tab, KeyAction::Press))
+            .unwrap();
+        viewer.input(Event::Cancel(CancelReason::Resync)).unwrap();
+        match case {
+            "load" => {
+                let ticket = viewer.begin(selection()).unwrap();
+                viewer.visual_focus(true).unwrap();
+                viewer
+                    .decoded(ticket, selection(), numbered(250, 200, None))
+                    .unwrap();
+            }
+            "resize" => {
+                viewer.detach_presentation().unwrap();
+                assert_eq!(viewer.visual_focus(true), Err(Error::Detached));
+                viewer
+                    .rebind_presentation(Geometry {
+                        epoch: 8,
+                        ..geometry(340, 250)
+                    })
+                    .unwrap();
+            }
+            _ => {
+                for _ in 0..8 {
+                    viewer.command(Command::ZoomIn).unwrap();
+                }
+                assert_eq!(viewer.semantics().zoom, Zoom::Percent(800));
+                viewer.visual_focus(true).unwrap();
+                viewer.command(Command::Fit).unwrap();
+            }
+        }
+        let generation = viewer.generation();
+        viewer.visual_focus(true).unwrap();
+        viewer
+            .input(key(PhysicalKey::Enter, KeyAction::Press))
+            .unwrap();
+        assert_eq!(viewer.generation(), generation, "{case}");
+        assert_eq!(viewer.semantics().zoom, Zoom::Fit);
+    }
+}
+
+#[test]
+fn returning_visual_focus_after_cancel_never_resumes_a_drag() {
+    let mut viewer = loaded();
+    viewer.command(Command::ZoomIn).unwrap();
+    viewer.input(mouse(150, 100, true, true)).unwrap();
+    let pan = viewer.pan();
+    viewer.input(Event::Cancel(CancelReason::Resync)).unwrap();
+    viewer.visual_focus(true).unwrap();
+    assert!(!viewer.semantics().focused);
+    viewer.input(mouse(140, 90, true, false)).unwrap();
+    assert_eq!(viewer.pan(), pan);
+}

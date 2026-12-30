@@ -29,7 +29,10 @@ use nieuw_os_sdk_runtime::{
     native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 use nieuw_os_surface_protocol::RESIZE_CONTROL;
-use nieuw_os_table_editor::{document::Document, document_view::View};
+use nieuw_os_table_editor::{
+    document::{Document, Target},
+    document_view::View,
+};
 use volume_core::notice::Notice;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -186,7 +189,13 @@ pub extern "C" fn table_main() -> ! {
     };
     // Again when the kernel replaced the service between the two reads.
     let (mut storage, session) = loop {
-        let (storage, session) = (Storage::read(support::word), volume());
+        let storage = Storage::read(support::word);
+        // Wait for the first publication in the event loop. Connecting the
+        // bootstrap pair now would make reconnect close those same handles.
+        if storage.there.is_none() && (storage.configured() || storage.epoch() != 1) {
+            break (storage, None);
+        }
+        let session = volume();
         if Storage::read(support::word) == storage {
             break (storage, session);
         }
@@ -197,6 +206,9 @@ pub extern "C" fn table_main() -> ! {
     // The person closes the window; it ends when nothing is unsaved any more.
     let mut closing = false;
     let mut confirmed = None;
+    let mut gap = None;
+    let mut gap_visible = false;
+    let mut target_visible = false;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     // Turns that the last step of a save waited for the picture.
     let mut save_wait_turns = 0;
@@ -343,7 +355,15 @@ pub extern "C" fn table_main() -> ! {
                         Event::Key(key) => {
                             keys += 1;
                             editor.set_window_size(width, height, config.scale);
-                            editor.key(key);
+                            if !(gap_visible
+                                && presented == editor.generation()
+                                && gap.as_ref().is_some_and(|shown| editor.gap_key(shown, key)))
+                            {
+                                editor.window_key(
+                                    key,
+                                    target_visible && presented == editor.generation(),
+                                );
+                            }
                         }
                         Event::Mouse { input, x, y } => {
                             mice += 1;
@@ -353,9 +373,21 @@ pub extern "C" fn table_main() -> ! {
                             // that is not drawn yet.
                             if (left || right) && presented == editor.generation() {
                                 // The view frees its results before a choice needs memory.
-                                let target =
-                                    View::new(&editor, width, height, config.scale).hit(x, y);
-                                editor.click(target, !left);
+                                let target = View::with_gap(
+                                    &editor,
+                                    width,
+                                    height,
+                                    config.scale,
+                                    gap.as_ref(),
+                                )
+                                .hit(x, y);
+                                match (target, gap.as_ref()) {
+                                    (
+                                        Some(choice @ (Target::UseGap | Target::LeaveGap)),
+                                        Some(shown),
+                                    ) if left && gap_visible => editor.answer_gap(shown, choice),
+                                    _ => editor.click(target, !left),
+                                }
                             }
                         }
                         Event::Cancel(_) => editor.cancel_input(),
@@ -407,7 +439,11 @@ pub extern "C" fn table_main() -> ! {
             next_tile = 0;
         }
         if !lost && presented != frame {
-            let view = View::new(&editor, width, height, config.scale);
+            // All tile batches must use the same calculation, including on retry.
+            if next_tile == 0 {
+                gap = editor.formula_gap();
+            }
+            let view = View::with_gap(&editor, width, height, config.scale, gap.as_ref());
             for _ in 0..8 {
                 let r = geometry.rectangle(next_tile).unwrap_or_else(|_| fail(40));
                 let mut pixels = [0u32; 256];
@@ -437,6 +473,8 @@ pub extern "C" fn table_main() -> ! {
                 next_tile += 1;
                 if next_tile == tiles_per_frame {
                     frames += 1;
+                    target_visible = view.target_visible();
+                    gap_visible = view.gap_visible();
                     presented = frame;
                     break;
                 }

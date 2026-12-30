@@ -4,7 +4,9 @@
 #[path = "../../system/src/support.rs"]
 mod support;
 use core::{cell::UnsafeCell, mem::MaybeUninit};
-use nieuw_os_display_client::{wire::Rectangle as NativeRect, DisplayClient, NativeTransport};
+use nieuw_os_display_client::{
+    wire::Rectangle as NativeRect, DisplayClient, FrameToken, NativeTransport,
+};
 use nieuw_os_graphics::{cursor, Rect};
 use nieuw_os_input_client::{
     clipboard as clip, AckOutcome, Binding, Event, Peek, Session as Input,
@@ -104,7 +106,7 @@ type PendingReply = Option<ReplyWork>;
 struct ReplyContext<'a> {
     boot: &'a Bootstrap,
     clipboard: &'a mut Clipboard,
-    focused: usize,
+    scene: &'a Scene,
 }
 const INPUT_POLL_TICKS: u64 = 2;
 /// Unanswered settings requests count as failed after this many ticks.
@@ -223,6 +225,7 @@ fn present(
     backing: &[u32],
     display: &mut DisplayClient<NativeTransport>,
     rect: Rect,
+    frame: Option<&FrameToken>,
 ) -> Result<(), ()> {
     if rect.x < 0 || rect.y < 0 || rect.width > 32 || rect.height > 8 {
         return Err(());
@@ -234,31 +237,145 @@ fn present(
     for (p, b) in colors.iter().zip(bytes[..length].chunks_exact_mut(4)) {
         b.copy_from_slice(&p.to_le_bytes());
     }
-    display
-        .blit(
-            NativeRect {
-                x: rect.x as u32,
-                y: rect.y as u32,
-                width: rect.width as u16,
-                height: rect.height as u16,
-            },
-            &bytes[..length],
-        )
-        .map_err(|_| ())
+    let tile = NativeRect {
+        x: rect.x as u32,
+        y: rect.y as u32,
+        width: rect.width as u16,
+        height: rect.height as u16,
+    };
+    match frame {
+        Some(token) => display.stage_tile(token, tile, &bytes[..length]),
+        None => display.blit(tile, &bytes[..length]),
+    }
+    .map_err(|_| ())
 }
+
+#[derive(Default)]
+struct Presentation {
+    frame: Option<(nieuw_os_window_session::shell::Page, FrameToken)>,
+}
+
+impl Presentation {
+    fn abort(
+        &mut self,
+        display: &mut DisplayClient<NativeTransport>,
+        damage: &mut Damage,
+    ) -> Result<(), ()> {
+        if self.frame.take().is_some() {
+            damage.abort_batch();
+            display.abort_frame().map_err(|_| ())?;
+        }
+        Ok(())
+    }
+
+    fn check_cover(
+        &mut self,
+        scene: &Scene,
+        display: &mut DisplayClient<NativeTransport>,
+        damage: &mut Damage,
+    ) -> Result<(), ()> {
+        if self
+            .frame
+            .as_ref()
+            .is_some_and(|(page, _)| Some(*page) != scene.batch_page())
+        {
+            self.abort(display, damage)?;
+            if scene.needs_full_cover() {
+                damage.mark(Rect::new(0, 0, scene.width, scene.height));
+            }
+        }
+        Ok(())
+    }
+
+    fn publish(
+        &mut self,
+        scene: &Scene,
+        display: &mut DisplayClient<NativeTransport>,
+        damage: &mut Damage,
+    ) -> Result<(), ()> {
+        self.check_cover(scene, display, damage)?;
+        if damage.batch_ready() {
+            if let Some((_, frame)) = self.frame.take() {
+                if display.present_frame(frame).is_err() {
+                    damage.abort_batch();
+                    let _ = display.abort_frame();
+                    return Err(());
+                }
+            }
+            damage.finish_batch();
+        } else if damage.restaging_exhausted() {
+            self.abort(display, damage)?;
+            damage.drain_interrupted();
+        }
+        Ok(())
+    }
+}
+// Everything on the working screen except the amount completed. Only Stop
+// can have focus or be pressed here. Unknown totals have no progress bar.
+#[derive(PartialEq)]
+struct ProgressFrame {
+    stage: install::Stage,
+    total: u64,
+    scale: u32,
+    focused: bool,
+    pressed: bool,
+}
+
+impl ProgressFrame {
+    fn current(installer: &install::Installer, scale: u32) -> Option<Self> {
+        let install::Screen::Working(progress) = installer.screen() else {
+            return None;
+        };
+        (progress.total != 0 && !installer.stopping()).then_some(Self {
+            stage: progress.stage,
+            total: progress.total,
+            scale,
+            focused: installer.focus().is_some(),
+            pressed: installer.pressed().is_some(),
+        })
+    }
+
+    fn mark(view: install::render::View<'_>, damage: &mut Damage) {
+        use install::render::Kind;
+        // The amount can wrap. Mark all its lines between the bar and the steps.
+        let mut amount = false;
+        view.items(&mut |item| match item.kind {
+            Kind::Progress { .. } => {
+                damage.mark(item.bounds);
+                amount = true;
+            }
+            Kind::Text { .. } if amount => damage.mark(item.bounds),
+            _ => amount = false,
+        });
+    }
+}
+
 fn repaint(
     scene: &Scene,
     backing: &[u32],
     display: &mut DisplayClient<NativeTransport>,
     damage: &mut Damage,
     count: usize,
+    presentation: &mut Presentation,
 ) -> Result<(), ()> {
     damage.track_title_controls(scene);
+    presentation.check_cover(scene, display, damage)?;
+    if presentation.frame.is_none() {
+        if let Some(page) = scene.batch_page() {
+            if damage.begin_batch() {
+                presentation.frame = Some((page, display.begin_frame().map_err(|_| ())?));
+            }
+        }
+    }
     for _ in 0..count {
         let Some(rect) = damage.next_tile() else {
             break;
         };
-        present(scene, backing, display, rect)?;
+        let token = presentation.frame.as_ref().map(|(_, token)| token);
+        if present(scene, backing, display, rect, token).is_err() {
+            presentation.abort(display, damage)?;
+            return Err(());
+        }
     }
     Ok(())
 }
@@ -338,7 +455,9 @@ fn flush_reply(
                 if u64::from_le_bytes(message.as_bytes()[8..16].try_into().unwrap()) == wire::TAG {
                     let mut prepared = [0u8; wire::SIZE];
                     prepared.copy_from_slice(&message.as_bytes()[64..64 + wire::SIZE]);
-                    let reply = queue.refresh(&prepared).unwrap_or_else(|_| fail(34));
+                    let reply = queue
+                        .refresh_for_window(&prepared, context.scene.keyboard_focus_visible(index))
+                        .unwrap_or_else(|_| fail(34));
                     *message = Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(35));
                 }
                 io.send(*to, message)
@@ -346,7 +465,9 @@ fn flush_reply(
             ReplyWork::Clipboard(to, request, _) => {
                 // Retain no plaintext while a reply queue is full. Every retry
                 // obtains a fresh bodyless denial if focus/offer was revoked.
-                let reply = context.clipboard.reply(request, context.focused, queue);
+                let reply = context
+                    .clipboard
+                    .reply(request, context.scene.focused, queue);
                 let status = reply.status;
                 let message = reply.outgoing().unwrap_or_else(|_| fail(38));
                 let result = io.send(*to, &message);
@@ -466,8 +587,10 @@ fn run() -> ! {
         scene.shell.connect_projects(service.pid());
     }
     if boot.installer.is_some() {
-        scene.shell.connect_installer(geometry.height, boot.scale);
+        let scale = install::render::installer_scale(geometry.width, geometry.height, boot.scale);
+        scene.shell.connect_installer(geometry.height, scale);
     }
+    let mut progress_frame = None;
     let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
     // A start that installs reads those of its own service.
@@ -533,7 +656,7 @@ fn run() -> ! {
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
     while let Some(rect) = damage.next_tile() {
-        present(scene, backing, &mut display, rect).unwrap_or_else(|_| fail(13));
+        present(scene, backing, &mut display, rect, None).unwrap_or_else(|_| fail(13));
         if (rect.y as u32).is_multiple_of(64) {
             let _ = native::yield_now();
         }
@@ -544,6 +667,7 @@ fn run() -> ! {
     support::put(472, 1);
     let mut opened = false;
     let mut io = NativeIpc;
+    let mut presentation = Presentation::default();
     let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let pending = &mut pending_slots[..boot.app_count];
     let mut close_requests = CloseRequests::default();
@@ -781,6 +905,7 @@ fn run() -> ! {
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
+                let switcher_before_shell = scene.switcher_is_open();
                 let was_panel = scene.shell_bounds();
                 let pass = nieuw_os_window_session::shell::Effect {
                     consumed: false,
@@ -896,6 +1021,8 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Notifications => scene.open_notifications(&mut damage),
+                    ShellCommand::Windows => scene.show_windows(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
                     ShellCommand::Type(key, modifiers) => {
                         scene.type_into_front(key, modifiers, queues);
@@ -1057,11 +1184,10 @@ fn run() -> ! {
                         &mut clipboard,
                     )
                     .unwrap_or_else(|_| fail(23));
-                // Keyboard-opened switchers already cancelled app input above.
-                let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
-                    && !palette_was_open
-                    && scene.switcher_is_open();
-                if (!overlay_was_open && scene.overlay_is_open()) || pointer_opened_switcher {
+                // Super+Tab already cancelled input above. Search and Orbit open later.
+                if (!overlay_was_open && scene.overlay_is_open())
+                    || (!switcher_before_shell && scene.switcher_is_open())
+                {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_shell_pointer(&mut damage);
@@ -1223,13 +1349,33 @@ fn run() -> ! {
                 }
             }
         }
-        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+        if let Some(installer) = scene.shell.installer() {
+            let now = installer.generation();
+            let frame = ProgressFrame::current(installer, scene.scale);
+            // Pending tiles can already show a different control state, even
+            // if it changes back before this frame completes.
+            if frame != progress_frame {
+                progress_frame = None;
+            }
             // Progress waits for the frame that is being drawn: reports that come
             // faster would keep every frame, and so every control, from counting.
-            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
+            let (drawn, previous) = installer_drawn;
+            if now.1 != drawn.1 || now != drawn && !damage.has_pending() {
                 let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
-                damage.mark(installer_drawn.1);
-                damage.mark(panel);
+                let progress = scene.shell.installer().and_then(|i| {
+                    (progress_frame.is_some() && now.1 == drawn.1 && previous == panel)
+                        .then(|| {
+                            install::render::view(i, geometry.width, geometry.height, scene.scale)
+                        })
+                        .flatten()
+                });
+                if let Some(view) = progress {
+                    ProgressFrame::mark(view, &mut damage);
+                } else {
+                    damage.mark(previous);
+                    damage.mark(panel);
+                }
+                progress_frame = frame;
                 installer_drawn = (now, panel);
             }
         }
@@ -1243,10 +1389,26 @@ fn run() -> ! {
             appearance = Some(shown);
         }
         scene.appear(tick(), &mut damage);
-        repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
-        // Deadlines in this pass use one non-decreasing time taken here, so a
-        // staged tile can expire at most one ingress batch late or early.
+        repaint(
+            scene,
+            backing,
+            &mut display,
+            &mut damage,
+            32,
+            &mut presentation,
+        )
+        .unwrap_or_else(|_| fail(25));
+        // A cover that became due while staging supersedes the unpublished frame.
+        let before_present = tick();
+        lock_if_idle!(before_present);
+        presentation
+            .publish(scene, &mut display, &mut damage)
+            .unwrap_or_else(|_| fail(25));
+        // Include display copy time in the original reply and idle deadlines.
         let now = tick();
+        if now != before_present {
+            lock_if_idle!(now);
+        }
         if !damage.has_pending() {
             scene.question_painted(now);
             if scene.shell.shuts_down(installer_drawn.0)
@@ -1260,7 +1422,6 @@ fn run() -> ! {
                 );
             }
         }
-        lock_if_idle!(now);
         for index in 0..scene.active_count() {
             if let Some(to) = boot.apps[index]
                 .surface_reply
@@ -1285,7 +1446,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
@@ -1317,6 +1478,9 @@ fn run() -> ! {
                 && message.tag() == CONTROL
                 && message.payload() == [5]
             {
+                presentation
+                    .abort(&mut display, &mut damage)
+                    .unwrap_or_else(|_| fail(25));
                 clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                 for reply in pending.iter_mut() {
                     *reply = None;
@@ -1336,6 +1500,9 @@ fn run() -> ! {
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
                     // Not a second time after a lock of the person: that asked for this one.
+                    presentation
+                        .abort(&mut display, &mut damage)
+                        .unwrap_or_else(|_| fail(25));
                     if scene.session_locked() {
                         damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     }
@@ -1542,7 +1709,7 @@ fn run() -> ! {
                     &mut ReplyContext {
                         boot: &boot,
                         clipboard: &mut clipboard,
-                        focused: scene.focused,
+                        scene,
                     },
                 ) {
                     retire_rejected(
@@ -1580,11 +1747,17 @@ fn run() -> ! {
                                     if scene.switcher_is_open() {
                                         damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
                                     }
-                                    present(scene, backing, &mut display, damaged)
+                                    // A large desktop frame can outlast the SUR reply deadline.
+                                    // Restore its damage before submitting this tile directly.
+                                    if presentation.frame.is_some() {
+                                        presentation.abort(&mut display, &mut damage)?;
+                                        damage.drain_interrupted();
+                                    }
+                                    present(scene, backing, &mut display, damaged, None)
                                 })
                                 .unwrap_or_else(|_| fail(30))
                             else {
-                                // A deferred batch tile: blitted, no reply until
+                                // A deferred batch tile: copied, no reply until
                                 // the batch's closing tile.
                                 commits += 1;
                                 continue;
@@ -1634,9 +1807,6 @@ fn run() -> ! {
             };
             let _ = tag;
             pending[index] = Some(ReplyWork::Message(to, payload, now));
-            // A COMMIT response exists only after the validated backing copy
-            // and real DisplayClient write above. Do not defer that ACK behind
-            // the next input RPC/main-loop yield when its queue is writable.
             if flush_reply(
                 index,
                 now,
@@ -1647,7 +1817,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
@@ -1720,7 +1890,7 @@ fn run() -> ! {
         for (at, v) in [
             (400, 1),
             (408, received),
-            // From SUR1 version 2 on, COMMITS counts blitted tiles, including
+            // From SUR1 version 2 on, COMMITS counts backing copies, including
             // deferred tiles of a batch that later fails: not confirmed tiles.
             (416, commits),
             (424, input_events),

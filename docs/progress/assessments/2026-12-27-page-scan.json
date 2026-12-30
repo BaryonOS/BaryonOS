@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "e240d501b22699ddbbe19c2e6d77d25599f7259b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/page-scan-1209",
+  "task": "Keep each installer scan read within one user page (#1209)",
+  "previous_score": 49,
+  "summary": "On three disposable 1 GiB guests per version, the median interval between the first two installer stages fell from 12.477 s to 11.069 s. The stack estimate rose by 4112 bytes. Ordinary guest trials cover recovery of interrupted content, independent starts, cold edits and refusal on foreign data. No full VM-FR or hardware acceptance."
+}

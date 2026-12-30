@@ -39,8 +39,12 @@ impl Takeover {
         let bytes = access.register_bytes();
         let caps = ControllerCapabilities::inspect(&mut Registers(access), bytes)
             .map_err(Error::Layout)?;
-        let legacy = extended(access, &caps, |offset, value| {
-            (value & 0xff == 1).then_some((offset, value))
+        let mut legacy = None;
+        extended(access, &caps, |offset, value, _| {
+            if value & 0xff == 1 && legacy.replace((offset, value)).is_some() {
+                return Err(Error::Unsupported);
+            }
+            Ok(())
         })?;
         if let Some((offset, value)) = legacy {
             access.write32(offset, value | SYSTEM_OWNS);

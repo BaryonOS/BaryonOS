@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "ecf449ba54e1788a9a2eaebbab62cfbec9c21ed2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-scan-status-28",
+  "task": "Separate private reads of known CodeQL status and analysis structure from ordinary CI monitoring.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic helper tests cannot establish live access, the state of any finding or product acceptance."
+}

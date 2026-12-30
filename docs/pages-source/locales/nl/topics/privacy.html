@@ -1,72 +1,57 @@
-<!-- source: a6a0714b status: ai-verified -->
-<section class="open o-head o-privacy" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
-<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Wat kan wie over jou zien?</h1>
-<p class="lead">Vier voorbeelden: wat ze zien, en wat voor hen op slot blijft.</p>
-<p class="label plan">Eisen aan het ontwerp. Alleen wat over deze website staat, is nu al zo</p></div></div></section>
+<!-- source: 936203f1 status: ai-verified -->
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Wie je werk kan zien</h1>
+<p class="lead">Je opent je begroting vanuit Bestanden in Spreadsheets, past een bedrag aan en slaat de tabel op. In de virtuele proef stond het nieuwe bedrag er na een herstart nog.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Testresultaat van de tabelbewerking <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Code van de toegangsproef <span aria-hidden="true">↗</span></a></p>
+<!-- table access -->
+</div>
+</section>
+<!-- privacy routes -->
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-look">Open: wat ze zien. Op slot: wat ze niet zien</h2></header>
-<ul class="viewers">
-<li>[[i-apps]]<h3>Een app</h3>
-<p class="can">Alleen de foto die jij gaf</p>
-<p class="cannot">[[i-lock]]<span>Al je andere bestanden</span></p></li>
-<li>[[i-assistent]]<h3>De Assistent</h3>
-<p class="can">Wat jij kiest bij je vraag</p>
-<p class="cannot">[[i-lock]]<span>Alles wat je niet koos</span></p></li>
-<li>[[i-archief]]<h3>Wie je opslag beheert</h3>
-<p class="can">Hoe groot je bestanden zijn, wanneer ze komen, en je IP-adres</p>
-<p class="cannot">[[i-lock]]<span>Wat erin staat</span></p></li>
-<li class="real">[[i-web]]<h3>Deze website</h3>
-<p class="can" id="known">In dit tabblad: niets.</p>
-<p class="can">GitHub, waar de site staat, ziet je IP-adres.</p>
-<p class="cannot">[[i-lock]]<span>Wie je bent</span></p>
-<button type="button" class="btn soft" id="empty" hidden>Vergeet dit bezoek</button></li></ul>
+<h2 id="h-look">Wat elke partij kan zien</h2>
+<p>De eerste drie voorbeelden laten zien hoe de toegang volgens het ontwerp zou werken. Het vierde gaat over je bezoek aan deze website vandaag.</p></header>
+<ul class="viewers" role="list">
+<li><h3>Een fotobewerker</h3><p>Je deelt één foto. De app kan die foto bewerken en heeft geen toegang tot je andere bestanden.</p></li>
+<li><h3>De Assistent</h3><p>Je kiest welke informatie je met je vraag meestuurt. De assistent heeft geen toegang tot je overige documenten.</p></li>
+<li><h3>Wie je opslag beheert</h3><p>De beheerder ziet de bestandsgrootte, het tijdstip van de overdracht en je IP-adres. De inhoud blijft versleuteld.</p></li>
+<li><h3>Deze website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> legt je IP-adres vast voor de beveiliging. Je bezoek geeft de website geen toegang tot de documenten op je computer.</p></li>
+</ul>
 <div class="under">
-<p class="res" role="status" id="known-said">Er zijn geen cookies, en er wordt niets geteld.</p>
+<p class="res">Je kunt deze website zonder account lezen. De site gebruikt geen volgcookies.</p>
 <details class="fold">
-<summary>Wat blijft wel zichtbaar?[[i-plus]]</summary>
+<summary>Wat zichtbaar blijft[[i-plus]]</summary>
 <div>
-<p>GitHub levert deze website, en zegt dat het voor de veiligheid het IP-adres van bezoekers vastlegt.</p>
-<p>Tijdens dit bezoek onthoudt je browser welke foto en welk document je koos en welke lichtpunten je vond. Je antwoord op het taalvoorstel blijft staan tot je de gegevens in je browser wist.</p>
-<p>Een slot verbergt niet alles: bij gedeelde opslag blijven grootte en tijd te zien. Wie de ruimte beheert, kan de kopie daar weghalen.</p></div></details></div></div></section>
+<p>Je antwoord op het taalvoorstel blijft staan tot je de gegevens in je browser wist.</p>
+<p>Een slot verbergt niet alles: bij gedeelde opslag blijven grootte en tijd te zien. Wie de ruimte beheert, kan de kopie daar weghalen.</p></div></details>
+<details id="assistant-control" class="fold">
+<summary>Zeggenschap over het geheugen van de Assistent in het ontwerp[[i-plus]]</summary>
+<div>
+<p>Het ontwerp vereist voor elk gebruik aparte toestemming. De assistent mag alleen informatie analyseren waarvoor je toestemming geeft en alleen wat nodig is. Een bericht of document kan nooit toestemming geven om iets te doen.</p>
+<p>Werk en privé blijven gescheiden. Je moet kunnen bekijken, corrigeren of wissen wat de assistent leert en hem helemaal kunnen uitschakelen.</p></div></details></div></div></section>
 <section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-ask">Drie vragen</h2></header>
+<h2 id="h-ask">Drie regels in het ontwerp</h2></header>
 <ul class="plates">
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Werkt het zonder internet?</b><span>De belangrijkste dingen moeten dat. Nog niet bewezen</span></li>
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>Kan ik de bescherming per ongeluk uitzetten?</b><span>Nee, de basisbescherming blijft altijd aan. Zo hoort het te worden</span></li>
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>En als mijn opslagdienst stopt?</b><span>Je eigen kopieën blijven. Gedeelde opslag moet nog gebouwd worden</span></li></ul>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Het moet werken zonder internet</b><span>Dit geldt voor de belangrijkste taken. Nog niet bewezen</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>De basisbeveiliging moet aan blijven</b><span>Het mag niet mogelijk zijn die per ongeluk uit te zetten. Dit is een eis voor elke uitgave</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>Je moet je eigen kopieën kunnen houden</b><span>Ook als een opslagdienst stopt. Gedeelde opslag moet nog worden gebouwd</span></li></ul>
 <div class="under">
 <details class="fold">
-<summary>Wat valt onder die bescherming?[[i-plus]]</summary>
+<summary>Wat de basisbeveiliging omvat[[i-plus]]</summary>
 <div>
 <p>Apps blijven gescheiden, toestemmingen worden gecontroleerd en updates moeten echt zijn. Een privacykeuze verandert dat niet. Het is een eis, geen bewijs dat alles veilig is.</p>
 <p>Toestemming voor internet staat los van toestemming om een document te lezen.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
-<p class="year">Hierna</p><a class="go1" href="/contribute/">
-<h2 id="h-next">Meehelpen</h2><span>Ook zonder programmeren.</span>[[i-fwd]]</a>
+<p class="year">Hierna</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">Systeemarchitectuur</h2><span>Volg één aanvraag van de app en zie waar de kernel, de kern van Baryon OS, de toegang moet controleren.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>Meer hierover</h3>
 <ul>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">De bindende privacyregels</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Ontwerp voor gedeelde opslag en internet</a></li>
-<li><a href="/docs/organisations/">En op het werk?</a></li></ul></div></div></section>
-<script type="application/json" id="say">{
-"photo": "welke foto je koos",
-"document": "welk document je koos",
-"lights": "welke lichtpunten je vond",
-"tab": "In dit tabblad: {x}.",
-"nothing": "In dit tabblad: niets.",
-"join": ", ",
-"forgot": "Vergeten. In dit tabblad staat niets meer."
-}</script>
+<li><a href="/docs/organisations/">Privacy op het werk</a></li></ul></div></div></section>

@@ -42,6 +42,8 @@ jobs:
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
       - name: Require usable hosted KVM
         run: |
           test -c /dev/kvm
@@ -75,6 +77,40 @@ jobs:
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery
           python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
           exit "$code"
+      - name: Install from USB, sign back in on NVMe and check the recovery copy
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          # Keep the separate installed profile and disposable TPM outside the desktop logs.
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        # A-R6 keeps the inventory in runner temp. Publish only its digest.
+        # Inspect the account medium's loader, installer, release and recovery inputs.
+        run: |
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --build
+          sbom=$(mktemp -d "$RUNNER_TEMP/account-sbom.XXXXXXXX")/inventory.json
+          python3 -B tools/image_sbom.py --account-medium --output "$sbom"
+          digest=$(sha256sum < "$sbom")
+          echo "account SBOM sha256 ${digest%% *}"
+          python3 -B -u tools/run_installer_service.py --account --target nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          product="$NOS_BUILD_DIR/run/product-boot"
+          scan=$(mktemp -d "$RUNNER_TEMP/account-image.XXXXXXXX")
+          cp -R "$product/esp-installer/." "$scan/"
+          test -s "$scan/EFI/BOOT/BOOTX64.EFI"
+          cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"
+          python3 -B tools/release_image_gate.py --esp "$scan" --enforce --account-evidence "$sbom" "$NOS_BUILD_DIR/run/installer-kernel/account.json"
+      - name: Install on NVMe behind a root port, start the medium again and cut the power
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/n
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        # The refusals that depend on the NVMe driver, and a fifth of the power cuts: five runs take all (#1755).
+        run: |
+          python3 -B -u tools/run_installer_service.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_installer_service.py --target nvme-bridge --night "$GITHUB_RUN_NUMBER" --timeout 900 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -82,7 +118,13 @@ jobs:
           job-status: ${{ job.status }}
           name: desktop-nightly-evidence
           full-evidence: 'false'
+          required-paths: |
+            build/a/run/installer-kernel/account.json
+            build/n/run/installer-kernel/service.json
           path: |
+            build/a/run/installer-kernel/account.json
+            build/n/run/installer-kernel/service.json
+            build/n/run/installer-kernel/*/*/*serial.txt
             build/desktop-nightly/manifest.json
             build/desktop-nightly/idle-rounds-report.json
             build/desktop-nightly/reopen-app-*-report.json
@@ -254,7 +296,7 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
-      - name: Install the signed desktop and reopen documents without the medium
+      - name: Install the signed desktop, reopen documents and boot recovery on a damaged copy
         if: ${{ !cancelled() }}
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -262,14 +304,18 @@ jobs:
           # The signed release rebuilds the ESP. Keep the prior installer evidence intact.
           NOS_BUILD_DIR: ${{ github.workspace }}/build/p
         # The generic ESP belongs to a different build. Scan copies of the verified inputs.
+        # VM-FR uses single-threaded TCG and a fresh 32 GiB sparse disk per start.
         run: |
           python3 -B -u tools/run_signed_desktop.py --case release --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
-          python3 -B -u tools/run_install.py --case empty --case usb-nvme --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+          python3 -B -u tools/run_install.py --case empty --case usb-nvme --check-recovery --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
           product="$NOS_BUILD_DIR/run/product-boot"
           scan=$(mktemp -d "$RUNNER_TEMP/signed-image.XXXXXXXX")
           cp -R "$product/esp-desktop/." "$scan/"
           cp "$product/d1.elf" "$scan/kernel.elf"
           python3 -B tools/release_image_gate.py --esp "$scan" --enforce
+          python3 -B -u tools/run_vm_fr_install.py --cancel
+          python3 -B -u tools/run_vm_fr_install.py
+          python3 -B -u tools/run_vm_fr_install.py --full-hd
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -281,12 +327,18 @@ jobs:
             build/p/run/product-boot/desktop-release.json
             build/p/run/product-boot/install-empty.json
             build/p/run/product-boot/install-usb-nvme.json
+            build/p/run/product-boot/vm-fr-cancel.json
+            build/p/run/product-boot/vm-fr-720.json
+            build/p/run/product-boot/vm-fr-1080.json
           path: |
             build/sign-in.txt
             build/sign-in-update.txt
             build/p/run/product-boot/desktop-release.json
             build/p/run/product-boot/install-empty.json
             build/p/run/product-boot/install-usb-nvme.json
+            build/p/run/product-boot/vm-fr-cancel.json
+            build/p/run/product-boot/vm-fr-720.json
+            build/p/run/product-boot/vm-fr-1080.json
             build/i/run/installer-kernel/*.json
             build/i/run/installer-kernel/*/*serial.txt
 

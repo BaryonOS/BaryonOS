@@ -5,7 +5,8 @@
 //! ended, a load fails, and a save whose last part was sent has no answer any more.
 use crate::auth_service::{Place, Presence, Records, StoreError, PLACE_MAX};
 use nieuw_os_settings_volume_example::records::{
-    parse_reply, Message, DAMAGED, DATA, DONE, OP_READ, OP_WRITE, SIZE, TAKEN, UNCERTAIN,
+    parse_reply, Message, DAMAGED, DATA, DONE, FAILED, OP_READ, OP_WRITE, PENDING, SIZE, TAKEN,
+    UNCERTAIN,
 };
 
 /// The two queues between this process and the settings service.
@@ -112,6 +113,19 @@ impl<Q: Queue> Store<Q> {
         while let Some(bytes) = queue.receive() {
             // An answer to something that is over does not fit.
             let Some(reply) = parse_reply(&bytes, &request) else {
+                // A malformed answer to this read is a failure, not silence.
+                // Other identities can be late answers and remain ignored.
+                // Mutation and uncertain-save settlement retain their old path.
+                if into.is_some()
+                    && bytes[8..16] == request.id.to_le_bytes()
+                    && bytes[16..24] == request.epoch.to_le_bytes()
+                {
+                    return Outcome::Answer {
+                        status: FAILED,
+                        revision: now.revision,
+                        total: now.total,
+                    };
+                }
                 continue;
             };
             if let Some(into) = into {
@@ -206,6 +220,11 @@ impl<Q: Queue> Records for Store<Q> {
                     total,
                 } => (status, revision, total),
             };
+            if status == PENDING {
+                // A new attempt starts at side zero. Neither partial bytes nor an
+                // earlier side may establish absence after publication changes.
+                return Some(Err(StoreError::Pending));
+            }
             place.revision = revision;
             place.presence = match status {
                 DAMAGED => Presence::Damaged,

@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Finestra non disponibile",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Non disponibile",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Accesso non disponibile. Il chip di sicurezza non risponde.",
-   "source": "9f7ae3dd",
+   "text": "Il chip di sicurezza non risponde. Riprova o riavvia.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Il chip di sicurezza è bloccato. Riprova tra 10 minuti. Non riavviare.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Questo computer è stato avviato in un modo non approvato.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Dati di accesso danneggiati o non di questo computer.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "È in prova un aggiornamento. Riavvia, poi crea il tuo profilo.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Il disco non risponde.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1842,6 +1862,11 @@
    "text": "Annulla ripristino",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Annulla l’ultima modifica",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Predefinite già in uso.",
@@ -3291,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Recupera",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Annulla",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
