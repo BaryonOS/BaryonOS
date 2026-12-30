@@ -1,7 +1,7 @@
 //! Canonical INP1 application replies. No unsafe enum casts or hardware decode.
 use super::{Binding, Offer, ProtocolError, Reply, ServiceError};
 use nieuw_os_input_core::{
-    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION},
+    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION, WAKE_TAG},
     CancelReason, Event,
 };
 use nieuw_os_sdk_runtime::Received;
@@ -175,22 +175,9 @@ fn modifiers(bits: u16) -> KeyboardModifiers {
     }
 }
 
-/// The late answer to a `Wait`: it may stand before the answer that the app now waits for,
-/// also from the epoch before another window size. Only a hint, so it gives no error.
-pub(super) fn is_wake(message: &Received, binding: Binding, before: u64) -> bool {
-    let b = message.payload();
-    message.sender() == binding.service_pid
-        && message.tag() == TAG
-        && message.cap_count() == 0
-        && b.len() == SIZE
-        && &b[..4] == b"INP1"
-        && u16::from_le_bytes([b[4], b[5]]) == VERSION
-        && u16::from_le_bytes([b[6], b[7]]) == Operation::Wait as u16 | REPLY
-        && u64at(b, 8) != 0
-        && (u64at(b, 16) < binding.epoch || u64at(b, 16) == binding.epoch && u64at(b, 8) < before)
-        && u64at(b, 32) == binding.client_id
-        && zeros(&b[24..32])
-        && zeros(&b[40..])
+/// It may stand before the answer that the app now waits for, also after another window size.
+pub(super) fn is_wake(message: &Received, binding: Binding) -> bool {
+    message.tag() == WAKE_TAG && message.sender() == binding.service_pid && message.cap_count() == 0
 }
 
 pub(super) fn decode(
@@ -688,12 +675,11 @@ mod tests {
             reply.data[..SIZE].copy_from_slice(&wire::response(request, 4, None));
             Received::from_bytes(reply.encode(), SIZE as u64).unwrap()
         }
-        let wake = |id, epoch| Request {
-            operation: Operation::Wait,
-            id,
-            epoch,
-            arg0: 0,
-            arg1: 0,
+        let wake = |sender| {
+            let mut message = Message::new();
+            message.sender_pid = sender;
+            message.tag = WAKE_TAG;
+            Received::from_bytes(message.encode(), 0).unwrap()
         };
         let session = |front: Option<Received>| {
             let window = Window {
@@ -709,40 +695,21 @@ mod tests {
         assert_eq!(app.peek(), Ok(Peek::Empty));
         assert_eq!(app.wake_me(Some(true)), Ok(true));
         assert_eq!(app.wake_me(None), Ok(true));
-        app.transport.front = Some(message_of(wake(3, 7)));
+        app.transport.front = Some(wake(10));
         assert_eq!(app.peek(), Ok(Peek::Empty));
         let sent: alloc::vec::Vec<_> = app.transport.sent.iter().map(|r| (r.id, r.arg0)).collect();
         assert_eq!(sent, [(1, 0), (2, 1), (3, wire::ANY_FOCUS), (4, 0)]);
         app.transport.full = true;
         assert_eq!(app.wake_me(None), Ok(false));
 
-        // One of the window size before is skipped; one that nobody asked for is not.
-        assert_eq!(
-            session(Some(message_of(wake(9, 6)))).peek(),
-            Ok(Peek::Empty)
-        );
-        for (id, epoch) in [(1, 7), (1, 8)] {
-            let mut app = session(Some(message_of(wake(id, epoch))));
-            assert!(app.peek().is_err());
-            assert!(app.is_closed());
-        }
+        // Only the compositor wakes an app.
+        let mut other = session(Some(wake(11)));
+        assert!(other.peek().is_err());
+        assert!(other.is_closed());
         // A session that peeks without the look has no compositor that would wake it.
         let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
         assert_eq!(plain.wake_me(None), Ok(false));
         assert!(plain.transport.sent.is_empty());
-
-        for (at, value) in [(0, 0), (4, 2), (6, 52), (24, 1), (32, 5), (40, 1), (95, 1)] {
-            let mut bad = response();
-            bad.data[..SIZE].copy_from_slice(&wire::response(wake(1, 7), 4, None));
-            assert!(is_wake(
-                &Received::from_bytes(bad.encode(), SIZE as u64).unwrap(),
-                binding(),
-                2
-            ));
-            bad.data[at] = value;
-            let bad = Received::from_bytes(bad.encode(), SIZE as u64).unwrap();
-            assert!(!is_wake(&bad, binding(), 2), "accepted byte {at}");
-        }
     }
     #[test]
     fn appearance_carries_only_the_contrast_bit() {

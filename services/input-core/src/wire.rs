@@ -3,6 +3,9 @@ use crate::{CancelReason, Error, Event};
 
 pub const SIZE: usize = 96;
 pub const TAG: u64 = 0x4e49_4e50_5554_0001;
+/// The late answer to `Operation::Wait`: a message without content. It is only a hint, so an
+/// app may get one that it no longer needs.
+pub const WAKE_TAG: u64 = 0x4e49_4e50_5554_0002;
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
 /// SYNC: from here on only changes of USB devices. The PS/2 controller is still being reset.

@@ -81,7 +81,7 @@ pub struct Queue {
     offered: Option<u64>,
     peek: Option<Operation>,
     /// The app sleeps until something waits for it.
-    sleeps: Option<Request>,
+    sleeps: Option<u64>,
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
@@ -432,16 +432,16 @@ impl Queue {
         });
         if let Some(request) = request {
             self.last_request = request.id;
-            self.sleeps = Some(request);
+            self.sleeps = Some(request.arg0);
         }
         request.is_some()
     }
-    /// The message that wakes the app, once something waits for it. `woken` ends the sleep;
-    /// until then a full queue is tried again.
-    pub fn wake(&self, focused: bool) -> Option<[u8; wire::SIZE]> {
-        let request = self.sleeps?;
-        let other_focus = request.arg0 != wire::ANY_FOCUS && request.arg0 != u64::from(focused);
-        (self.length != 0 || other_focus).then(|| wire::response(request, self.id, None))
+    /// The app sleeps and something waits for it. `woken` ends the sleep; until then a full
+    /// queue is tried again.
+    pub fn must_wake(&self, focused: bool) -> bool {
+        self.sleeps.is_some_and(|shown| {
+            self.length != 0 || shown != wire::ANY_FOCUS && shown != u64::from(focused)
+        })
     }
     pub fn woken(&mut self) {
         self.sleeps = None;
@@ -1090,38 +1090,32 @@ mod tests {
         assert!(!q.sleep(41, &req(Operation::Wait, 2, 0)));
         assert!(!q.sleep(42, &req(Operation::Wait, 1, 0)));
         assert!(!q.sleep(42, &req(peek, 2, 0)));
-        assert!(q.wake(true).is_none());
+        assert!(!q.must_wake(true));
 
         assert!(q.sleep(42, &req(Operation::Wait, 2, 0)));
-        assert!(q.wake(false).is_none());
-        assert!(q.wake(true).is_some());
+        assert!(!q.must_wake(false));
+        assert!(q.must_wake(true));
         q.push(Event::PointerLeave).unwrap();
-        let wake = q.wake(false).unwrap();
-        assert_eq!(
-            wake[6..8],
-            (Operation::Wait as u16 | wire::REPLY).to_le_bytes()
-        );
-        assert_eq!(word(&wake, 8), 2);
-        assert!(wake[40..].iter().all(|b| *b == 0));
+        assert!(q.must_wake(false));
         q.woken();
-        assert!(q.wake(true).is_none());
+        assert!(!q.must_wake(true));
 
         // Input that came before the app went to sleep wakes it too.
         assert!(q.sleep(42, &req(Operation::Wait, 3, wire::ANY_FOCUS)));
-        assert!(q.wake(true).is_some());
+        assert!(q.must_wake(true));
         // Every other request ends the sleep, and so do another size and the end of the app.
         q.handle(42, &req(peek, 4, 0)).unwrap();
-        assert!(q.wake(true).is_none());
+        assert!(!q.must_wake(true));
         assert!(q.sleep(42, &req(Operation::Wait, 5, 0)));
         q.renew();
-        assert!(q.wake(true).is_none());
+        assert!(!q.must_wake(true));
         let epoch = 7 + nieuw_os_surface_protocol::RESIZE_EPOCH;
         let mut later = req(Operation::Wait, 1, 0);
         assert!(!q.sleep(42, &later));
         later[16..24].copy_from_slice(&epoch.to_le_bytes());
         assert!(q.sleep(42, &later));
         q.retire();
-        assert!(q.wake(true).is_none());
+        assert!(!q.must_wake(true));
         assert!(!q.sleep(42, &later));
     }
 }
