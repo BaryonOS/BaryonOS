@@ -3897,7 +3897,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Damage includes the old row even when a window has just been revealed.
     pub(crate) fn desktop_row(&self, width: u32, scale: u32) -> Rect {
-        Rect::new(0, (68 * scale) as i32, width, self.row(scale) * scale)
+        // The title shares this row and is the taller of the two at 200 percent.
+        let title = self.font(Size::Title, Weight::Semibold, scale).height();
+        let height = (self.row(scale) * scale).max(title);
+        Rect::new(0, (68 * scale) as i32, width, height)
     }
 
     fn toggle_desktop(&mut self) -> bool {
@@ -5088,10 +5091,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(first) = actions[..3].iter().flatten().next() {
                 let row = first.bounds;
                 let label = UI.desktop();
-                if c.bounds().intersects(self.desktop_row(width, scale))
-                    && title.height() <= row.height
-                    && title.measure(label) + 48 * scale <= row.x as u32
-                {
+                let title = self
+                    .desktop_title(row, scale)
+                    .filter(|_| c.bounds().intersects(self.desktop_row(width, scale)));
+                if let Some(title) = title {
                     c.text(
                         24 * s,
                         row.y + ((row.height - title.height()) / 2) as i32,
