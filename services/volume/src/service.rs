@@ -592,6 +592,11 @@ impl Service {
         self.format_initialized
     }
 
+    /// Damage in a copy of the table may hide the last saved change.
+    pub fn change_lost(&self) -> bool {
+        self.store.change_lost
+    }
+
     /// True when every request gets the same refusal.
     pub fn refused(&self) -> bool {
         self.refused.is_some()
@@ -992,6 +997,10 @@ impl Service {
             return rejected(Status::Unknown);
         }
         if matches!(request.operation, wire::BEGIN | wire::INSTALL_BEGIN) {
+            if self.keeps_text(domain) {
+                self.sessions[domain] = None;
+                self.counters.aborted_sessions += 1;
+            }
             if self.sessions[domain].is_some() {
                 self.counters.rejected += 1;
                 return rejected(Status::Busy);
@@ -1167,7 +1176,17 @@ impl Service {
         if !permitted(binding, operation) {
             return Err(Status::Access);
         }
-        let owner = self.sessions[domain].as_ref().map(Staged::binding);
+        let mut owner = self.sessions[domain].as_ref().map(Staged::binding);
+        if matches!(operation, wire::BEGIN | wire::INSTALL_BEGIN) {
+            // Files keeps unsaved text without being asked: that ends no other save, and
+            // every other save goes before it.
+            if crate::KEPT.contains(&request.object) && owner.is_some_and(|owner| owner != 0) {
+                return Err(Status::Busy);
+            }
+            if self.keeps_text(domain) {
+                owner = None;
+            }
+        }
         match binding {
             Binding::ReadOnly => Ok(()),
             Binding::CreateOnly(id) => {
@@ -1243,6 +1262,12 @@ impl Service {
                 Ok(())
             }
         }
+    }
+
+    /// Whether the upload that runs in `domain` is one of `KEPT`.
+    fn keeps_text(&self, domain: usize) -> bool {
+        matches!(self.sessions[domain], Some(Staged::Upload(session))
+            if crate::KEPT.contains(&(session.object as u64)))
     }
 
     /// The create-only state rules of 4.2 (3.3 step 5), checked before the
@@ -1621,6 +1646,8 @@ impl Service {
         // people meet this limit.
         let spare = match binding {
             Binding::Object(_) => MAX_CHUNKS,
+            // Nor may text that nobody saved take the room for a save.
+            _ if crate::KEPT.contains(&request.object) => MAX_CHUNKS,
             _ => 0,
         };
         // Conservative: the replaced version stays in history, so committed

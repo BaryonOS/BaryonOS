@@ -437,6 +437,9 @@ impl Layout {
                 layout.editor.height = layout.editor.height.saturating_sub(56);
             }
         }
+        if screen == Screen::Kept {
+            layout.modal_save.width = layout.modal_discard.width;
+        }
         let (width, height) = (viewport.logical_width(), viewport.logical_height());
         let compact = height < 360;
         let max = match screen {
@@ -1519,6 +1522,7 @@ impl<'a> Frame<'a> {
             }
             Screen::Editor
             | Screen::ConfirmClose
+            | Screen::Kept
             | Screen::Rename
             | Screen::Organize
             | Screen::History
@@ -1805,7 +1809,8 @@ impl<'a> Frame<'a> {
                 (self.displayed_status_text(), self.status_area(), status_ink),
             );
         }
-        if self.view.screen == Screen::ConfirmClose {
+        let kept = kept_text(&self.view);
+        if kept.is_some() || self.view.screen == Screen::ConfirmClose {
             // Opaque application-local backdrop: no half-obscured controls or
             // text remain visible behind this modal. This grants no system-
             // dialog privilege and does not read a framebuffer/backbuffer.
@@ -1825,31 +1830,38 @@ impl<'a> Frame<'a> {
             } else {
                 body
             };
-            paint.label(layout.modal.x + 16, layout.modal.y + 16, title, p.text);
-            paint.wrapped(
-                layout.modal.x + 16,
-                layout.modal.y + 48,
-                body,
-                layout.modal.width - 32,
-                p.text,
-            );
+            let (x, y) = (layout.modal.x + 16, layout.modal.y);
+            let width = layout.modal.width - 32;
+            let (title, save, discard) = if let Some((name, why)) = kept {
+                let font = (Size::Body, Weight::Semibold);
+                paint.elided(x, y + 40, name, width, font, p.text);
+                // Two small lines fit above the choices.
+                paint.wrapped_in(SMALL, SMALL_PITCH, (x, y + 66), why, width, p.text);
+                (ui.kept_title(), Key::fs_restore, Key::kept_discard)
+            } else {
+                paint.wrapped(x, y + 48, body, width, p.text);
+                (title, Key::editor_save, Key::editor_discard)
+            };
+            paint.label(x, y + 16, title, p.text);
             paint.dialog_button(
                 layout.modal_save,
-                Key::editor_save,
+                save,
                 self.view.focus == Focus::SaveAndBack,
                 self.view.can_save,
                 ButtonStyle::Primary,
             );
-            paint.dialog_button(
-                layout.modal_cancel,
-                Key::editor_cancel,
-                self.view.focus == Focus::KeepEditing,
-                true,
-                ButtonStyle::Secondary,
-            );
+            if kept.is_none() {
+                paint.dialog_button(
+                    layout.modal_cancel,
+                    Key::editor_cancel,
+                    self.view.focus == Focus::KeepEditing,
+                    true,
+                    ButtonStyle::Secondary,
+                );
+            }
             paint.dialog_button(
                 layout.modal_discard,
-                Key::editor_discard,
+                discard,
                 self.view.focus == Focus::Discard,
                 true,
                 ButtonStyle::Danger,
@@ -2574,6 +2586,33 @@ impl<'a> Frame<'a> {
                         self.view.can_save && !workspace.form().is_empty(),
                     );
                 }
+            }
+            Screen::Kept => {
+                let (name, why) = kept_text(&self.view).unwrap_or_default();
+                out.push(
+                    &(SemanticId::CloseDialog, Role::Dialog, None),
+                    ui.kept_title(),
+                    Some(why),
+                    &l.modal,
+                    true,
+                );
+                out.push(
+                    &(SemanticId::Heading, Role::Heading, None),
+                    name,
+                    None,
+                    &l.modal,
+                    true,
+                );
+                out.named_button(
+                    &(SemanticId::SaveAndBack, Focus::SaveAndBack, Key::fs_restore),
+                    &l.modal_save,
+                    true,
+                );
+                out.named_button(
+                    &(SemanticId::Discard, Focus::Discard, Key::kept_discard),
+                    &l.modal_discard,
+                    true,
+                );
             }
             Screen::ConfirmClose => {
                 out.push(
@@ -5317,6 +5356,21 @@ impl Paint<'_> {
 pub(crate) fn readable(name: Option<&[u8]>) -> &str {
     name.and_then(|name| core::str::from_utf8(name).ok())
         .unwrap_or(UI.fs_unreadable_name())
+}
+/// Name of the text that `Screen::Kept` asks about, and what became of its file.
+#[inline(never)]
+fn kept_text<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
+    let kept = view.kept.filter(|_| view.screen == Screen::Kept)?;
+    Some((
+        view.workspace.form(),
+        if kept.missing {
+            UI.kept_missing()
+        } else if kept.changed {
+            UI.kept_changed()
+        } else {
+            UI.kept_why()
+        },
+    ))
 }
 fn workspace_heading<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
     let ui: &'static Labels = &UI;

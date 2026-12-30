@@ -2,8 +2,9 @@
 //!
 //! Reports CPUID, the loader's `SecureBoot` observation, the ACPI DMAR
 //! discovery result and the identity dwords of every segment-0 PCI function
-//! as `HWINV:` markers. Nothing is written to any device: no BAR is mapped, no
-//! command register or bus master is enabled and no driver starts. The profile
+//! as `HWINV:` markers. Nothing is written to any device, except pixels to the
+//! picture that the firmware already shows (`crate::screen`): no other BAR is mapped,
+//! no command register or bus master is enabled and no driver starts. The profile
 //! ends in a CLI/HLT loop instead of QEMU's isa-debug-exit port, which is
 //! undefined on physical PCs. A DMAR table is never evidence of containment.
 use crate::serial::{self, Line};
@@ -14,6 +15,10 @@ use boot_protocol::{
 };
 use core::{arch::asm, ptr};
 use pci_core::{inventory, InventoryFunction, Mechanism1};
+
+// Every profile that runs a process, so every product kernel, has milestone-m3.
+#[cfg(feature = "milestone-m3")]
+compile_error!("native-hw-inventory is a kernel of its own, never part of a product kernel");
 
 /// Upper bound shared with `tools/hw_evidence.py` (inventory.pci <= 1024).
 const MAX_FUNCTIONS: u32 = 1024;
@@ -164,6 +169,7 @@ fn push_hex(line: &mut Line, value: u32, digits: u32) {
 /// Writes `marker` and stops this CPU without touching port 0xF4.
 fn halt(marker: &[u8]) -> ! {
     serial::write(marker);
+    crate::screen::finish(marker.is_empty());
     loop {
         // SAFETY: Terminal CPL0 path of a read-only profile; IF stays clear.
         unsafe {

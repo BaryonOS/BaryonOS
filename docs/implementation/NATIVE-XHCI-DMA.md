@@ -7,9 +7,9 @@ evidence only.
 
 ## Platform and authority
 
-The kernel takes the first xHCI function on PCI segment 0, bus 0 that an IOMMU
-contains. After the start no controller has bus mastering, whatever went wrong; only the
-contained one gets it again.
+The kernel takes the first xHCI function on PCI segment 0 that an IOMMU contains. After
+the start no controller has bus mastering, whatever went wrong; only the contained one
+gets it again.
 
 For Intel, `Discovery::intel_unit` (`crates/boot-protocol/src/dmar.rs`) chooses the unit
 from the DMAR table of the firmware. The table may name more units and devices behind
@@ -20,6 +20,17 @@ A picture that comes from memory through the same unit is a refusal too, because
 would stop it; a card with its own memory is not. The discovery remains inventory only:
 `dma_execution_allowed()` still returns `false`. The ordinary `DeviceLease` bus-master
 model remains test-only.
+
+For a controller behind bridges, `Discovery::intel_unit_behind` chooses the unit for
+everything behind the bridge on bus 0. Only a unit that names that whole bridge counts, or
+the last one when nobody names anything there. A name of something deeper, a path from
+another bus, and memory that the firmware reserved behind the bridge are refusals, also
+when they can be about this controller. The way itself (`pci_core::route`) must be a root
+port, then whole switches, then an endpoint, all PCI Express, because an older bridge can
+put its own address on the requests of its devices. Each bus on the way holds one device
+only. The bus numbers come from configuration space, are bounded by what the loader knows
+of root bus 0, and are read again before bus mastering goes on. An AMD unit is used for
+bus 0 only.
 
 An IOMMU refuses every device without an entry, and an NVMe disk does not have one yet.
 When the kernel is about to use such a disk and it can be behind the same unit, USB stays
@@ -51,17 +62,17 @@ The time of step 2 and 3 is on the serial line (`HANDOVER:MS:`). An emulated con
 has no firmware owner, so no case in QEMU covers step 2; the tests of the driver do. No
 case covers step 5.
 
-The unit and its devices are separate: a device is added while translation is on. Three
-kernel-owned pages hold the root table, the context of bus 0 and one context for all
-other buses. An entry that is not in use refuses its device without a record, so that
-another device cannot fill the record of a fault. Each device has three or four pages of
-tables; three levels are used where the unit has both. Every table and every page must
-lie below the address width of the computer. At most 256 DMA pages in sixteen ranges are
-mapped from IOVA `0x100000`; duplicate physical pages and out-of-profile requests are
-rejected. The driver gets two ranges: one that the controller only reads, and one that
-it also writes (`written` in `drivers/xhci/src/controller.rs`). DMA pinning prevents
-ordinary free, reallocation, user aliases and executable aliases while the lease is
-live.
+The unit and its devices are separate: a device is added while translation is on. Two
+kernel-owned pages hold the root table and one context for all buses. An entry that is not
+in use refuses its device without a record, so that another device cannot fill the record
+of a fault. A bus gets its own context, with every device refused, when its first device
+is added. Each device has three or four pages of tables; three levels are used where the
+unit has both. Every table and every page must lie below the address width of the
+computer. At most 256 DMA pages in sixteen ranges are mapped from IOVA `0x100000`;
+duplicate physical pages and out-of-profile requests are rejected. The driver gets two
+ranges: one that the controller only reads, and one that it also writes (`written` in
+`drivers/xhci/src/controller.rs`). DMA pinning prevents ordinary free, reallocation, user
+aliases and executable aliases while the lease is live.
 
 Register mappings are supervisor-only, uncached and non-executable. Table
 updates use bounded scratch mappings, verified `CLFLUSH` support and fences;
@@ -90,7 +101,8 @@ allocator, disables the IOMMU or retries uncertain hardware state.
 - Before step 4 only the device itself says that it stopped and that its bus mastering is
   off. From step 4 on the unit enforces it.
 - The unit trusts the address in a request. The kernel does not check that the ports before
-  a device let it use only its own address.
+  a device let it use only its own address. A device behind a bridge that lies can use the
+  address of another device with an entry. Today the controller is the only one with an entry.
 - Requests from one device to the registers of another need not pass the unit.
 - A device that fills the fault records can make USB stop. That is the safe side.
 
@@ -145,6 +157,11 @@ The dedicated runner `tools/run_xhci.py` defines separate cases:
   every guard byte must remain unchanged after quiescence.
 - `readonly`: the event page is one that the controller may only read. This case uses
   tables of four levels, `fault` those of three.
+- `port` and `switch`: `fault` with the controller behind a root port, and behind a root
+  port and a switch. The record must name the controller on its own bus.
+- `old-bridge`, `beside` and `amd-port`: behind a bridge to the older PCI, beside another
+  function of the same device, and behind a root port with an AMD IOMMU. No controller has
+  bus mastering. The three give one reason, so they do not show which check refused.
 - `no-dmar`: without an IOMMU no controller has bus mastering.
 - `amd-fault` and `amd-readonly`: the first two cases on the AMD IOMMU. They need
   QEMU 11 or later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the

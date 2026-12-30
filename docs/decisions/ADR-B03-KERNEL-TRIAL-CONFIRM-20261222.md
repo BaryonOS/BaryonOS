@@ -21,11 +21,20 @@
 - The list does not show that the network, sound or an app works.
 - A damaged user volume makes every trial unhealthy. The old release then stays, also when the update is good.
 - A kernel that stops before the deadline does not reset by itself. The attempt was already counted, so a power cycle continues correctly. A watchdog is open (U12).
-- `HEALTH-LIST-2` describes a desktop without sign-in. When sign-in arrives (#564),
-  its checks must also hold at the lock screen. Otherwise a trial that nobody
-  signs in to fails three times and a good update is refused. The `SEAL` event
+- `HEALTH-LIST-2` describes a desktop without sign-in; the amendment below adds the
+  sign-in. The `SEAL` event
   changes PCR 13 during the session, so a key that is sealed to PCR 13 must be
   opened with that in mind.
 - Switching the machine off in the first seconds uses one of the three attempts.
+
+**Amendment, 30 December 2026 — an update counts only after a real sign-in (#1905). Proposed; it waits for Builder.** It replaces decisions 4 and 5 where they differ, and only in a build with sign-in. Builds without sign-in keep the rule above.
+
+1. **The machine.** The list of decision 4, plus: the sign-in service has read the accounts and the TPM answers it, the settings service runs, and the running compositor has reported one whole page on the screen. This must hold for 10 seconds, within 120 seconds. Otherwise the kernel sends the `SEAL` and resets, as before.
+2. **The person.** After that there is no time limit. An update can come at night, so nobody at the computer is neither good nor bad. The kernel confirms when somebody has signed in and that session has drawn the desktop, and the machine and this both hold for 10 seconds. A lock starts these 10 seconds again. A wrong password does nothing in either direction.
+3. **A fault while it waits.** When the machine fails after it was good, the 120 seconds start again. The disk or the TPM can fail during a sign-in; the release is then not confirmed, and the computer restarts unless they work again within that time. A sign-in after they work again confirms as usual. A machine that is good for 10 seconds, fails and works again each time within 120 seconds is never refused in that start.
+4. **No account.** A trial start makes no account, so nobody could ever sign in. When the records were read and hold no account, the machine alone confirms. Not when the volume reports that a damaged copy of its table can hide the last change: that change can be the account. Such a start waits until a restart, because nobody can sign in. Limit: a later save writes over the damaged copy, and the next start then no longer knows of the damage. The account is lost for the previous release too by then. Second limit, open for Builder: a release that looks for the accounts in the wrong place reads two empty places without a fault. It then says "no account", and the machine alone confirms it, although the previous release has an account. The trials do not show this, because both releases hold the same program. A mark that the previous release leaves outside the account records would close it. The counter in the TPM is not enough: it can come from an older installation.
+5. **Attempts.** The loader still counts each start of a trial. Three starts in which nobody signs in lead back to the previous release, also when the update is good. The version floor and the refused version in the TPM are those of the design above. Nothing here changes the loader or lowers a floor.
+
+Limits of the amendment: the network service stays in the list, as before. When it never starts, the computer restarts after 120 seconds, also while somebody is signed in and works. The sign-in service and the compositor report on themselves, so a compromised one can still help to confirm an authentic but broken release. That the page was drawn does not prove that a person can read it. `PCR 13` stays open until somebody signs in, which can now take days; section 7.5 already gives no process a way to use that. The record of the loader still names list 2, because another number needs a change of the loader; whether the list with sign-in gets a number of its own is a question for Builder.
 
 **Rollback:** Remove the record from the loader. The kernel then never confirms, and after three attempts the old release stays. No stored format changes.
