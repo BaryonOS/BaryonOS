@@ -183,6 +183,19 @@ class PagesSiteTests(unittest.TestCase):
             ):
                 self.assertIn(f'href="{ref}"', example)
 
+    def test_research_links_scenario_and_test_before_source_handoff(self):
+        for language in self.builder.active_languages():
+            docs = SITE / language.prefix.strip("/") / "docs"
+            page = self.pages[docs / "research/index.html"]
+            method = page.split('id="method"', 1)[1].split("</section>", 1)[0]
+            for topic, anchor in (("future", "study-example"), ("testing", "example-2")):
+                route = language.url(f"/docs/{topic}/")
+                self.assertIn(f'href="{route}#{anchor}"', method)
+                self.assertIn(f'id="{anchor}"', self.pages[docs / topic / "index.html"])
+            next_step = page.split('class="chap next"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(f'class="go1" href="{language.url("/docs/sources/")}"', next_step)
+            self.assertIn(f'href="{language.url("/docs/mission/")}"', next_step)
+
     def test_sources_lead_with_versioned_evidence(self):
         for language in self.builder.active_languages():
             path = SITE / language.prefix.strip("/") / "docs/sources/index.html"
