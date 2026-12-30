@@ -103,7 +103,7 @@ fn cut(text: &str) -> Text {
     shown(text, true, Side::Left)
 }
 fn error() -> Text {
-    typed(UI.sheets_error)
+    typed(UI.sheets_error())
 }
 fn shown(text: &str, cut: bool, side: Side) -> Text {
     let text = text.into();
@@ -170,7 +170,7 @@ fn warned(text: &str) -> Picture {
     })
 }
 fn refusal(reason: &str) -> Picture {
-    warned(&format!("{}: {reason}", UI.sheets_refused))
+    warned(&format!("{}: {reason}", UI.sheets_refused()))
 }
 
 #[test]
@@ -310,10 +310,10 @@ fn an_error_shows_a_word_and_the_line_says_why_and_where() {
 #[test]
 fn every_word_and_reason_fits() {
     for labels in [&ENGLISH, &DUTCH] {
-        let word = labels.sheets_error;
+        let word = labels.sheets_error();
         let font = font(1);
         assert!(font.measure(word) <= column(1) - 8, "{word}");
-        for word in [labels.sheets_no_undo, labels.sheets_add_row] {
+        for word in [labels.sheets_no_undo(), labels.sheets_add_row()] {
             assert!(font.measure(word) <= SIZE.0 - 12 - 18 - 8 - 12, "{word}");
         }
         for refusal in [
@@ -329,7 +329,7 @@ fn every_word_and_reason_fits() {
             Refusal::Table(Error::CellOutOfBounds),
         ] {
             let reason = render::reason(refusal, labels);
-            let text = format!("{}: {reason}", labels.sheets_refused);
+            let text = format!("{}: {reason}", labels.sheets_refused());
             assert!(font.measure(&text) <= SIZE.0 - 12 - 18 - 8 - 12, "{text}");
         }
     }
@@ -927,7 +927,7 @@ fn moving_the_cursor_does_not_calculate_again() {
     let (row, column) = editor.cursor();
     let formula = editor.table().cell(row, column).unwrap();
     let address = format!("{}{}", ["A", "B"][column], row + 1);
-    let said = said(&address, UI.sheets_out_of_memory, formula);
+    let said = said(&address, UI.sheets_out_of_memory(), formula);
     assert_eq!(line(&editor), said);
 }
 

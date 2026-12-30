@@ -32,8 +32,10 @@ END = ("DISPINPUT:DISPLAY:PASS", "DISPINPUT:INPUT:PASS", "DISPINPUT:ISOLATION:PA
 FIELDS = ("BLITS", "PIXELS", "DISPLAY_DENIED", "CAP_DENIED", "POINTER_DENIED", "OUTPUT_UNCHANGED",
           "RESETS", "READY", "SAMPLES", "RESET_PENDING", "RESET_DISCARDED", "CLOSED", "OLD_DENIED",
           "EXITS", "SLOT_REUSES", "DISPLAY_EPOCH", "INPUT_EPOCH", "INPUT_TICKET", "TIMER_IRQS",
-          "LIVE_PROCESSES", "FRAMES_RECOVERED")
-INPUT_BYTES = (0x1e, 0x9e, 0x09, 0x07, 0x03, 0x08, 0, 0)
+          "LIVE_PROCESSES", "FRAMES_RECOVERED", "FRAME_BEGINS", "FRAME_STAGES", "FRAME_PRESENTS",
+          "FRAME_ABORTS", "FRAME_DENIED", "FRAME_OLD_DENIED", "FRAME_PHASES", "FRAME_CLOSES")
+FRAME_PHASES = ("BEGUN", "STAGED", "ABORTED", "PRESENTED", "RESTORED")
+INPUT_BYTES = (0x1e, 0x9e, 0x08, 0x07, 0x03, 0x09, 0, 0, 0x08, 0, 0)
 DEV_PROFILE = "display-input-dev-800x600"
 DEV_WIDTH, DEV_HEIGHT = 800, 600
 SERIAL_LIMIT = 128 * 1024
@@ -133,6 +135,9 @@ def validate_sequence(stdout: str) -> dict:
             f"DISPINPUT:DISPLAY_READY:{generation:020d}", f"DISPINPUT:INPUT_READY:{generation:020d}"},
             "Missing/duplicate/wrong lifetime readiness")
         at += 2
+        phases = [f"DISPINPUT:FRAME_{phase}:{generation:020d}" for phase in FRAME_PHASES]
+        require(lines[at:at + len(FRAME_PHASES)] == phases, "Missing/duplicate/reordered batch phase")
+        at += len(FRAME_PHASES)
         samples = []
         for index, byte in enumerate(INPUT_BYTES):
             require(at + 1 < len(lines), "Truncated raw native samples")
@@ -152,10 +157,12 @@ def validate_sequence(stdout: str) -> dict:
     values = {name: numeric(line, name) for name, line in zip(FIELDS, lines[at:at + len(FIELDS)])}
     require(tuple(lines[at + len(FIELDS):]) == END, "Wrong final acceptance markers")
     fixed = {"BLITS": 2, "PIXELS": 512, "DISPLAY_DENIED": 22, "CAP_DENIED": 46,
-             "RESETS": 2, "READY": 2, "SAMPLES": 16, "CLOSED": 4, "OLD_DENIED": 2,
-             "EXITS": 6, "SLOT_REUSES": 3, "LIVE_PROCESSES": 0, "FRAMES_RECOVERED": 1}
+             "RESETS": 2, "READY": 2, "SAMPLES": 22, "CLOSED": 4, "OLD_DENIED": 2,
+             "EXITS": 6, "SLOT_REUSES": 3, "LIVE_PROCESSES": 0, "FRAMES_RECOVERED": 1,
+             "FRAME_BEGINS": 12, "FRAME_STAGES": 10, "FRAME_PRESENTS": 4, "FRAME_ABORTS": 2,
+             "FRAME_DENIED": 10, "FRAME_OLD_DENIED": 1, "FRAME_PHASES": 10, "FRAME_CLOSES": 2}
     require(all(values[name] == value for name, value in fixed.items()), "Incomplete native lifecycle/refusal counters")
-    require(18 <= values["POINTER_DENIED"] < 2_000_000
+    require(2 * (len(INPUT_BYTES) + 1) <= values["POINTER_DENIED"] < 2_000_000
             and values["OUTPUT_UNCHANGED"] == values["POINTER_DENIED"] + 29
             and 2 <= values["RESET_PENDING"] <= 16384
             and values["RESET_DISCARDED"] <= 512
@@ -195,16 +202,40 @@ def validate_frames(first: bytes, second: bytes) -> dict:
             "first_tile_preserved": True, "rejected_color_absent": True, "outside_second_tile_unchanged": True}
 
 
+def validate_batch_frames(baseline: bytes, staged: bytes, aborted: bytes, presented: bytes, restored: bytes) -> dict:
+    decoded = [ppm(raw) for raw in (baseline, staged, aborted, presented, restored)]
+    require(all(frame[:2] == (DEV_WIDTH, DEV_HEIGHT) for frame in decoded), "Wrong batch framebuffer geometry")
+    before, after_stage, after_abort, visible, after_restore = [frame[2] for frame in decoded]
+    require(before == after_stage == after_abort == after_restore, "Staging/abort/restoration changed framebuffer")
+    for y in range(DEV_HEIGHT):
+        start = y * DEV_WIDTH * 3
+        end = start + DEV_WIDTH * 3
+        if 64 <= y < 72:
+            left, right = start + 64 * 3, start + 96 * 3
+            require(before[start:left] == visible[start:left] and before[right:end] == visible[right:end],
+                    "Batch wrote outside authorized tile")
+            expected = bytes(value for x in range(32) for value in (0x11 + x, 0x88 + y - 64, 0xcc))
+            require(visible[left:right] == expected, "Batch present did not publish the complete tile")
+        else:
+            require(before[start:end] == visible[start:end], "Batch wrote outside authorized rows")
+    return {"staged_unchanged": True, "abort_unchanged": True, "present_exact": True,
+            "restored_exact": True, "outside_tile_unchanged": True}
+
+
 def qmp_requests(directory: Path) -> list[dict]:
     actions = [("qmp_capabilities", None)]
-    down = [{"type": "rel", "data": {"axis": "x", "value": 7}},
-            {"type": "rel", "data": {"axis": "y", "value": -3}},
-            {"type": "btn", "data": {"down": True, "button": "left"}}]
+    movement = [{"type": "rel", "data": {"axis": "x", "value": 7}},
+                {"type": "rel", "data": {"axis": "y", "value": -3}}]
+    down = [{"type": "btn", "data": {"down": True, "button": "left"}}]
     up = [{"type": "btn", "data": {"down": False, "button": "left"}}]
     for generation in (1, 2):
-        actions.extend((("screendump", {"filename": f"generation-{generation}.ppm"}),
-                        ("send-key", {"keys": [{"type": "qcode", "data": "a"}], "hold-time": 30}),
-                        ("input-send-event", {"events": down}), ("input-send-event", {"events": up})))
+        # Real movement and button packets separately acknowledge the extra pre-stage capture.
+        for phase, events in zip(FRAME_PHASES, (
+                [{"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "a"}}}],
+                [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "a"}}}], movement, down, up)):
+            filename = (f"generation-{generation}.ppm" if phase == "RESTORED"
+                        else f"generation-{generation}-{phase.lower()}.ppm")
+            actions.extend((("screendump", {"filename": filename}), ("input-send-event", {"events": events})))
     return [{"execute": name, "id": index, **({"arguments": arguments} if arguments is not None else {})}
             for index, (name, arguments) in enumerate(actions, 1)]
 
@@ -253,8 +284,11 @@ def geometry_contract() -> dict:
             "selection": "existing bounded QueryMode selection; GOP_800_600 on absence; no geometry fallback"}
 
 
-def frame_bytes(directory: Path, generation: int) -> bytes:
-    path = private_path(directory / f"generation-{generation}.ppm", regular=True)
+def frame_bytes(directory: Path, generation: int, phase: str = "RESTORED") -> bytes:
+    require(phase in FRAME_PHASES, "Unknown batch framebuffer phase")
+    filename = (f"generation-{generation}.ppm" if phase == "RESTORED"
+                else f"generation-{generation}-{phase.lower()}.ppm")
+    path = private_path(directory / filename, regular=True)
     maximum = 1920 * 1080 * 3 + 128
     require(path.stat().st_size <= maximum, "Oversized framebuffer artifact")
     with path.open("rb") as stream:
@@ -289,6 +323,8 @@ def validate_execution(report: dict, bound: dict, directory: Path, qemu: str, ma
     trace = load_json(private_path(directory / "qmp-trace.json", regular=True))
     validate_qmp_trace(trace, directory)
     observed["framebuffer"] = validate_frames(*(frame_bytes(directory, i) for i in (1, 2)))
+    observed["batches"] = [validate_batch_frames(*(frame_bytes(directory, i, phase) for phase in FRAME_PHASES))
+                           for i in (1, 2)]
     return observed
 
 
@@ -403,17 +439,26 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
                 requests = qmp_requests(directory)
                 for generation in (1, 2):
                     wait_ready(generation)
-                    for request in requests[1 + (generation - 1) * 4:1 + generation * 4]:
-                        if request["execute"] == "screendump":
-                            private_path(directory / f"generation-{generation}.ppm")
-                        control.command(request["execute"], request.get("arguments"))
-                        if request["execute"] == "screendump":
-                            raw = frame_bytes(directory, generation)
-                            require(ppm(raw)[:2] == (DEV_WIDTH, DEV_HEIGHT), "Wrong actual development-profile framebuffer geometry")
-                        else:
-                            remaining = deadline - time.monotonic()
-                            require(remaining > 0, "Shared QMP deadline exceeded")
-                            time.sleep(min(0.08, remaining))
+                    for phase_index, phase in enumerate(FRAME_PHASES):
+                        marker = f"DISPINPUT:FRAME_{phase}:{generation:020d}"
+                        while True:
+                            lines = serial_bytes(directory).decode("utf-8", "replace").splitlines()
+                            require(not any("FAIL" in line or "PANIC" in line for line in lines), "Guest batch failed")
+                            require(lines.count(marker) <= 1, "Duplicate batch phase")
+                            if marker in lines:
+                                break
+                            require(time.monotonic() < deadline and process.poll() is None, "Guest did not complete batch phase")
+                            time.sleep(0.01)
+                        at = 1 + (generation - 1) * len(FRAME_PHASES) * 2 + phase_index * 2
+                        for request in requests[at:at + 2]:
+                            control.command(request["execute"], request.get("arguments"))
+                            if request["execute"] == "screendump":
+                                raw = frame_bytes(directory, generation, phase)
+                                require(ppm(raw)[:2] == (DEV_WIDTH, DEV_HEIGHT), "Wrong actual development-profile framebuffer geometry")
+                            else:
+                                remaining = deadline - time.monotonic()
+                                require(remaining > 0, "Shared QMP deadline exceeded")
+                                time.sleep(min(0.08, remaining))
                 report["raw_qemu_exit"] = process.wait(timeout=max(0.01, deadline - time.monotonic()))
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Native run exceeded its shared deadline")

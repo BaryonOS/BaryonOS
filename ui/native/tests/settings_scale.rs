@@ -81,24 +81,24 @@ fn drawn_label<'a>(
     match node.id {
         SemanticId::Back => None,
         SemanticId::Refresh if wide => None,
-        SemanticId::NewDocument => Some(if wide { UI.new_document } else { UI.new }),
-        SemanticId::CollectionFilter => Some(UI.projects),
+        SemanticId::NewDocument => Some(if wide { UI.new_document() } else { UI.new() }),
+        SemanticId::CollectionFilter => Some(UI.projects()),
         SemanticId::DocumentMenu => Some("···"),
         SemanticId::RecentlyDeleted => {
             // Every caller renders at 200 %.
             let font = Font::new(Size::Body, Weight::Semibold, true);
-            let width = font.measure(UI.fs_recent).div_ceil(2);
+            let width = font.measure(UI.fs_recent()).div_ceil(2);
             Some(if width + 16 <= layout.recently_deleted.width {
-                UI.fs_recent
+                UI.fs_recent()
             } else {
-                UI.fs_recent_short
+                UI.fs_recent_short()
             })
         }
-        SemanticId::Rename => Some(UI.editor_rename),
-        SemanticId::Organize => Some(UI.editor_organize),
-        SemanticId::History => Some(UI.editor_history),
+        SemanticId::Rename => Some(UI.editor_rename()),
+        SemanticId::Organize => Some(UI.editor_organize()),
+        SemanticId::History => Some(UI.editor_history()),
         // Check the wider action on the narrow tool button.
-        SemanticId::DocumentTool if layout.tool.width < 156 => Some(UI.editor_write),
+        SemanticId::DocumentTool if layout.tool.width < 156 => Some(UI.editor_write()),
         _ => Some(node.label),
     }
 }
