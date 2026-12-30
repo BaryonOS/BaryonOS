@@ -601,7 +601,13 @@ fn menu_preview_follows_focus_and_never_samples_app_pixels() {
         let mut backing = vec![0; MAX_PIXELS];
         let first = render(&scene, &backing);
         backing.fill(0x00fe_23d8);
-        assert!(first == render(&scene, &backing));
+        // The apps show dimmed beside the panel, and never in it.
+        let other = render(&scene, &backing);
+        for y in panel.y as u32 + 26 * scale..panel.y as u32 + panel.height - 26 * scale {
+            let start = (y * w) as usize + panel.x as usize;
+            let row = start..start + panel.width as usize;
+            assert!(first[row.clone()] == other[row]);
+        }
         assert_eq!(press(&mut scene.shell, PhysicalKey::Tab), Command::None);
         let second = render(&scene, &backing);
         let changed = (panel.y as u32..panel.y as u32 + panel.height).any(|y| {
