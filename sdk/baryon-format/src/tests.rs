@@ -153,7 +153,7 @@ fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
 }
 fn swap_blocks(
     p: Project,
-    s: &mut Ram,
+    s: &mut impl Storage,
     k: &mut Ring,
     range: Range<u32>,
     new: &[Vec<u8>],
@@ -232,18 +232,71 @@ fn replacing_some_blocks_keeps_every_other_byte_of_the_part() {
 }
 #[test]
 fn a_damaged_block_after_the_change_is_never_sealed_again() {
-    let (mut s, mut k, p, _) = long_text(5, false);
-    let (at, _) = p.location(TEXT, 4).unwrap();
-    s.0[at as usize + 20] ^= 1;
-    let head = k.head;
-    let got = swap_blocks(p, &mut s, &mut k, 1..2, &[b"new".to_vec()]);
-    assert_eq!(got.err(), Some(Error::Integrity));
-    assert_eq!(k.head, head);
-    // The caller still has the whole text and can replace all of it.
-    s.0.truncate(head.unwrap().end as usize);
-    let p = Project::open(&mut s, &mut k).unwrap();
-    let p = swap_blocks(p, &mut s, &mut k, 0..5, &[b"all".to_vec()]).unwrap();
-    assert_eq!(&**p.read(&mut s, &mut k, TEXT, 0).unwrap(), b"all");
+    for parity in [false, true] {
+        let (mut s, mut k, p, _) = long_text(5, parity);
+        let (at, _) = p.location(TEXT, 4).unwrap();
+        s.0[at as usize + 20] ^= 1;
+        let head = k.head;
+        let got = swap_blocks(p, &mut s, &mut k, 1..2, &[b"new".to_vec()]);
+        assert_eq!(got.err(), Some(Error::Integrity));
+        assert_eq!(k.head, head);
+        // The caller still has the whole text and can replace all of it.
+        s.0.truncate(head.unwrap().end as usize);
+        let p = Project::open(&mut s, &mut k).unwrap();
+        let p = swap_blocks(p, &mut s, &mut k, 0..5, &[b"all".to_vec()]).unwrap();
+        assert_eq!(&**p.read(&mut s, &mut k, TEXT, 0).unwrap(), b"all");
+    }
+}
+#[test]
+fn a_partial_save_stopped_anywhere_leaves_the_old_or_the_new_text() {
+    let changes = [
+        (0..1, 1),
+        (2..3, 1),
+        (4..5, 1),
+        (1..4, 0),
+        (2..2, 2),
+        (5..5, 1),
+    ];
+    let (mut kept, mut later) = (0, 0);
+    for (parity, (range, add)) in [false, true]
+        .into_iter()
+        .flat_map(|parity| changes.clone().map(|c| (parity, c)))
+    {
+        for steps in 0.. {
+            let (s, mut k, p, old) = long_text(5, parity);
+            let put: Vec<_> = (0..add).map(|i| vec![b'N'; 300 + i]).collect();
+            let mut new = old.clone();
+            new.splice(range.start as usize..range.end as usize, put.clone());
+            let head = k.head;
+            let flushed = s.0.clone();
+            let mut s = Stops(s, steps, Some(flushed));
+            let done = swap_blocks(p, &mut s, &mut k, range.clone(), &put).is_ok();
+            assert!(done || k.head == head);
+            // The disk as written, and the disk without anything after the last flush.
+            for file in [s.0 .0, s.2.unwrap()] {
+                let (mut s, mut k) = (Ram(file), ring(k.head));
+                let p = match Project::recover(&mut s, &mut k) {
+                    Err(Error::Later(_)) => {
+                        later += 1;
+                        let p = Project::last_complete(&mut s, &mut k).unwrap();
+                        p.accept(&mut s, &mut k, None, false).unwrap()
+                    }
+                    p => p.unwrap(),
+                };
+                let text: Vec<_> = (0..p.blocks(TEXT) as u32)
+                    .map(|i| p.read(&mut s, &mut k, TEXT, i).unwrap().to_vec())
+                    .collect();
+                assert!(text == new || !done && text == old, "{range:?} {steps}");
+                kept += usize::from(text == old);
+                let p = swap_blocks(p, &mut s, &mut k, 0..1, &[b"again".to_vec()]).unwrap();
+                p.verify(&mut s, &mut k).unwrap();
+            }
+            if done {
+                break;
+            }
+        }
+    }
+    assert!(kept > 100 && later > 0);
 }
 #[test]
 fn a_range_outside_the_part_writes_nothing() {
@@ -540,8 +593,8 @@ fn interrupted(cut: usize) -> (Vec<u8>, Option<Head>, usize) {
     (third.0 .0[..end + cut].to_vec(), second.1, end)
 }
 /// Stops working after a number of operations. The write that fails is half done.
-/// Also remembers whether everything so far was flushed.
-struct Stops(Ram, usize, bool);
+/// Also keeps the file as it was at the last flush.
+struct Stops(Ram, usize, Option<Vec<u8>>);
 impl Stops {
     fn step(&mut self) -> Result<()> {
         self.1 = self.1.checked_sub(1).ok_or(Error::Io)?;
@@ -569,7 +622,7 @@ impl Storage for Stops {
     }
     fn flush(&mut self) -> Result<()> {
         self.step()?;
-        self.2 = true;
+        self.2 = Some(self.0 .0.clone());
         Ok(())
     }
 }
@@ -597,7 +650,7 @@ fn the_check_can_run_in_pieces_and_be_stopped_and_continued() {
     let (file, head, end) = interrupted(PAGE + 7);
     let total = end as u64;
     for pages in [0, 1, 2, 3, 7, 16, 1000] {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, false), ring(head));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, None), ring(head));
         let mut open = Project::resume(&mut s, &mut k).unwrap();
         assert_eq!(open.progress(), (0, total));
         loop {
@@ -659,7 +712,7 @@ fn a_second_interruption_at_any_step_loses_nothing() {
     };
     let mut unpublished = false;
     for steps in 0.. {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), steps, false), ring(head));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), steps, None), ring(head));
         let done = save(&mut s, &mut k).is_ok();
         assert_eq!(s.0 .0[..end], *confirmed, "step {steps}");
         s.1 = usize::MAX;
@@ -916,13 +969,13 @@ fn an_interrupted_accept_never_trusts_what_was_not_flushed() {
     let (file, _, end) = interrupted(PAGE + 7);
     let mut adopted = false;
     for steps in 0.. {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, false), ring(None));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, None), ring(None));
         let found = Project::last_complete(&mut s, &mut k).unwrap();
         let newest = found.head();
         s.1 = steps;
-        s.2 = false;
+        s.2 = None;
         let done = found.accept(&mut s, &mut k, None, false).is_ok();
-        assert!(k.head.is_none() || s.2, "step {steps}");
+        assert!(k.head.is_none() || s.2.is_some(), "step {steps}");
         assert_eq!(s.0 .0[..end], file[..end]);
         adopted |= !done && k.head == Some(newest);
         s.1 = usize::MAX;

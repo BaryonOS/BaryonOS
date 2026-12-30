@@ -674,7 +674,8 @@ impl Project {
     /// or none. An empty range inserts. The blocks before the range stay where they are.
     /// Records of a kind have to follow each other in the file, so the blocks after the
     /// range are checked and sealed again behind the new ones, without compressing them
-    /// again. If one of those is damaged the save fails and the confirmed version stays.
+    /// again. If one of those is damaged the save fails and the confirmed version stays,
+    /// also when parity could repair the block: repair first, or replace the whole part.
     pub fn replace_blocks(
         mut self,
         s: &mut impl Storage,
