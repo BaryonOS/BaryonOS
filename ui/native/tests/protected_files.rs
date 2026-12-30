@@ -531,7 +531,9 @@ fn a_new_service_ends_a_question_and_fills_the_list_again() {
         act(ui, SemanticId::Object(24));
         ui.begin_organize().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
+        assert!(ui.is_asking());
         restart(ui, host);
+        assert!(!ui.is_asking());
         let gone = Error::Storage(StorageError::ProjectsUnavailable);
         assert_eq!(ui.view().status, Status::Failed(gone));
         assert_eq!(ui.view().contents, Some("secret"));

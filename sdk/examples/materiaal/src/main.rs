@@ -806,11 +806,22 @@ pub extern "C" fn materiaal_main() -> ! {
             app.keep_unsaved(now);
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
-            let poll = idle::Poll::new(now, config.control_receive).unwrap_or_else(|| fail(96));
-            poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
-        } else {
-            native::yield_now().unwrap_or_else(|_| fail(97));
+            // The retries of the storage service count turns, and a message that was taken
+            // before its turn wakes nothing any more.
+            let more = deferred
+                || volume_pending
+                || unsettled
+                || INIT_ASKED.load(Relaxed) != 0
+                || RESIZE_ASKED.load(Relaxed)
+                || HELD_EPOCH.load(Relaxed) != 0;
+            let input = if more { None } else { app.wake_me() };
+            let poll =
+                idle::Poll::new(now, config.control_receive, input).unwrap_or_else(|| fail(96));
+            if poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97)) {
+                continue;
+            }
         }
+        native::yield_now().unwrap_or_else(|_| fail(97));
     }
 }
 #[panic_handler]
