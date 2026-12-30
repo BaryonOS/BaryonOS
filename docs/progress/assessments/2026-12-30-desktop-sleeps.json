@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "acfee7aec738bc70b96ab0b19d57c7afbb5837ee",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/desktop-sleeps",
+  "task": "The compositor, init and Spreadsheets sleep while nothing happens (#2195)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. After two seconds without activity the compositor waits for a message, at most 0.1 s, and init at most 0.05 s; the input service calls the compositor when there is input. Host tests and emulator runs passed. Files still asks every tick. No criterion gained formal acceptance."
+}
