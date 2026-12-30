@@ -82,7 +82,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub(crate) fn desktop_windows_band(&self, width: u32, height: u32, scale: u32) -> Rect {
-        let h = self.row(scale) * 2 * scale;
+        // Include the old row even when closing a window changes the wrap.
+        let h = (self.row(scale) * 4 + 12) * scale;
         Rect::new(
             0,
             Orbit::bounds(width, height, scale).y - (h + 24 * scale) as i32,
@@ -107,36 +108,58 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         actions[2] = restore;
         let band = self.desktop_windows_band(width, height, scale);
         let top = self.desktop_row(width, scale);
-        if band.y < top.y + (top.height + 24 * scale) as i32 {
-            return actions;
-        }
-        // Keep the entire group or leave navigation to Orbit. Never expose document pixels.
         let running =
             (0..self.app_count).filter(|&i| !self.closed[i] && self.run[i] == Run::Running);
-        let n = running.clone().count() as u32;
-        let gap = 12 * scale;
-        if n == 0 || width < n * (160 * scale + gap) + 36 * scale {
-            return actions;
-        }
-        let w = ((width - 36 * scale) / n - gap).min(208 * scale);
-        let mut x = (width - (n * (w + gap) - gap)) / 2;
         let name = self.font(Size::Body, Weight::Semibold, scale);
         let status = self.font(Size::Small, Weight::Regular, scale);
+        let mut minimum = 160 * scale;
+        let mut n = 0u32;
         for i in running {
             let label = super::APP_SLOTS[i].label();
             let description = self.window_status(i);
-            if name.measure(label).max(status.measure(description)) + 60 * scale > w {
-                actions[3..].fill_with(|| None);
-                break;
-            }
+            minimum =
+                minimum.max(name.measure(label).max(status.measure(description)) + 60 * scale);
+            n += 1;
             actions[3 + i] = Some(Action {
                 id: WINDOW + i as u8,
-                bounds: Rect::new(x as i32, band.y, w, band.height),
+                bounds: band,
                 label,
                 icon: crate::apps::symbol(i),
                 description,
             });
-            x += w + gap;
+        }
+        let gap = 12 * scale;
+        let room = width.saturating_sub(36 * scale);
+        let columns = if n * (minimum + gap) <= room {
+            n
+        } else {
+            n.div_ceil(2)
+        };
+        let h = (band.height - gap) / 2;
+        let mut y = if columns == n {
+            band.y + (h + gap) as i32
+        } else {
+            band.y
+        };
+        // Leave the whole group to Orbit if even two rows would clip.
+        if n == 0
+            || columns * (minimum + gap) > room
+            || y < top.y + (top.height + 24 * scale) as i32
+        {
+            actions[3..].fill_with(|| None);
+            return actions;
+        }
+        let w = (room / columns - gap).min(minimum.max(208 * scale));
+        let mut cards = actions[3..].iter_mut().flatten();
+        while n > 0 {
+            let count = n.min(columns);
+            let mut x = (width - (count * (w + gap) - gap)) / 2;
+            for card in cards.by_ref().take(count as usize) {
+                card.bounds = Rect::new(x as i32, y, w, h);
+                x += w + gap;
+            }
+            n -= count;
+            y += (h + gap) as i32;
         }
         actions
     }
