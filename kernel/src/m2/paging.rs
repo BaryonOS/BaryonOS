@@ -3,7 +3,7 @@
 use super::{zero, FRAME_COUNT};
 use core::{
     ptr,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{compiler_fence, AtomicU64, Ordering},
 };
 use kernel_core::{Alias, Frames, Owner, PAGE};
 const PRESENT: u64 = 1;
@@ -1480,6 +1480,11 @@ pub fn zero_dynamic(pa: u64) {
 /// callbacks. The caller owns the frame (or the allocator's unpublished zeroing
 /// transition). The PTE is removed and locally invalidated before ownership can
 /// be published or freed; no other CPU ever uses this slot's VA (K-2).
+///
+/// Writing the PTE needs no invalidation, here and in the readers below: the slot was
+/// empty and invalidated after its last use, and a processor never caches an entry whose
+/// present bit is 0 (Intel SDM vol. 3A, 4.10.4.3; AMD APM vol. 2, 5.5.3). The fence keeps
+/// the compiler from moving an access to the page before that write.
 pub fn physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
     assert_eq!(pa % PAGE, 0);
     assert!(pa != 0 && pa < PAGE * FRAME_COUNT as u64);
@@ -1500,7 +1505,7 @@ pub fn physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | WRITE | NX);
-        invalidate(va);
+        compiler_fence(Ordering::SeqCst);
         let result = operation(va as *mut u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1519,7 +1524,7 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | NX);
-        invalidate(va);
+        compiler_fence(Ordering::SeqCst);
         let result = operation(va as *const u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1541,7 +1546,7 @@ pub fn medium_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | NX);
-        invalidate(va);
+        compiler_fence(Ordering::SeqCst);
         let result = operation(va as *const u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1590,7 +1595,7 @@ pub fn weight_physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | WRITE | NX);
-        invalidate(va);
+        compiler_fence(Ordering::SeqCst);
         let result = operation(va as *mut u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1610,7 +1615,7 @@ pub fn weight_physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) 
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | NX);
-        invalidate(va);
+        compiler_fence(Ordering::SeqCst);
         let result = operation(va as *const u8);
         entry.write_volatile(0);
         invalidate(va);
