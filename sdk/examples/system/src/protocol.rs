@@ -213,7 +213,7 @@ impl Transport for VolumeTransport {
 pub fn code<T>(result: Result<T, Error>) -> i64 {
     match result {
         Ok(_) => 0,
-        Err(Error::Kernel(c)) => c,
+        Err(Error::Kernel(c)) => c.into(),
         Err(_) => 1,
     }
 }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "945ad45e4f6feaba354041ab9df86684086e424e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-documents-return",
+  "task": "Browse filtered Files results and return to all documents",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documents clears the query and project filter in wide and compact layouts. The 320 by 240 control failed before correction. A new search after a Sheets handoff now refreshes the listed revision. Enter still refuses a replacement after listing. Back follows an explicit choice by object and revision, leaving a newly ambiguous match unselected. The suite passed 394 host tests, formatting and Clippy. Files used 196500 of 196608 executable bytes. A single match retains its row subtitle while the side pane shows its revision. Multiple matches retain the listed sizes. The protected Files TCG gate passed 15 starts. Both search masks matched for intact and damaged media. On the earlier source 71e6d1bc58bf the native Sheets TCG runner passed four starts including revision 3 after closing Sheets. The retained editor and closed status masks matched. Earlier installed TEST checks on the wide layout covered paging, arrows, Escape and reopening. The compact button still needs installed interaction evidence."
+}

@@ -20,7 +20,7 @@ pub fn tick() {
 
 pub fn status(error: Error) -> Status {
     match error {
-        Error::Kernel(code) => Status::from_code(code),
+        Error::Kernel(code) => Status::from_code(code.into()),
         _ => Status::Protocol,
     }
 }

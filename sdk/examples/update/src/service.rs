@@ -75,7 +75,7 @@ fn tick() {
 
 fn code(error: Error) -> i64 {
     match error {
-        Error::Kernel(code) => code,
+        Error::Kernel(code) => code.into(),
         _ => -99,
     }
 }

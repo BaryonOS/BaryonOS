@@ -1791,6 +1791,8 @@ pub struct Client {
     pending: Option<(proto::Request, Kind, u64)>,
     /// When the last request went out.
     sent: u64,
+    /// Retry an initial unavailable GET at the ordinary read interval.
+    retry_get: Option<u64>,
     /// The `REPORT` word of the last applied reply.
     shown: u64,
 }
@@ -1805,6 +1807,7 @@ impl Client {
             committed: None,
             pending: None,
             sent: 0,
+            retry_get: None,
             shown: 0,
         }
     }
@@ -1825,6 +1828,7 @@ impl Client {
         };
         self.pending = Some((request, kind, deadline));
         self.sent = now;
+        self.retry_get = None;
         Some(request.encode())
     }
     pub fn get(&mut self, now: u64) -> Option<[u8; proto::SIZE]> {
@@ -1974,6 +1978,7 @@ impl Client {
         let Some(settings) = confirmed else {
             if status == proto::UNAVAILABLE && kind == Kind::Get && self.committed.is_none() {
                 self.shown = UNAVAILABLE;
+                self.retry_get = self.sent.checked_add(self.timeout);
             }
             return Some(Outcome::Failed(kind));
         };
@@ -2005,10 +2010,15 @@ impl Client {
         if self.pending.is_some_and(|(_, _, deadline)| now >= deadline) {
             return self.abort();
         }
+        if self.retry_get.is_some_and(|at| now >= at) {
+            self.retry_get = None;
+            return Some(Outcome::Failed(Kind::Get));
+        }
         None
     }
     /// The request could not be delivered; a late reply can no longer match.
     pub fn abort(&mut self) -> Option<Outcome> {
+        self.retry_get = None;
         self.pending
             .take()
             .map(|(_, kind, _)| Outcome::Failed(kind))

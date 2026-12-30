@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Cargando controles…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Tus controles fijados están guardados en tu cuenta.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Controles fijados sin confirmar. Vuelve a cargarlos.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Volver a cargar",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Elige qué ajustes fijar o soltar. Los valores no cambian.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Vista previa en VM · Los controles de pantalla no protegen una cuenta",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Iniciar sesión todavía no cifra tus archivos",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

@@ -456,7 +456,7 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "How Baryon OS is tested, and what a test result does and does not show.",
+      "text": "What did the tests measure, on which version, and what remains unproven?",
       "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },
@@ -2203,7 +2203,7 @@
       "critical": false
     },
     "study.sum": {
-      "text": "Calculator stays beside your document while you check a figure.",
+      "text": "The display reads 0. No calculation has been entered yet.",
       "context": "Native QEMU desktop screenshot and detail views.",
       "critical": false
     },

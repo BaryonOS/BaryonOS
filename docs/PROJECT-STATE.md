@@ -1,40 +1,77 @@
 # Current project status
 
-## Accepted display/preferences and native word-fill account evidence — 30 December 2026
+## Scalar x86 word fill and bounded scan observations — 30 December 2026
 
-Project main contains display `d9351e632379` and preferences `58e694ba8ea4`.
-Their expected complete merge trees and main ancestry are verified. The actual
-preferences merge source passes native leaf loss with raw33 in 186.470558 seconds;
-76 retained report/UART entries are rehashed. The original display flash matrix
-passes 24 scenes, with two light transitions at the existing maximum of three.
-Required queue checks passed before merge; later main-push checks are separate.
+The kernel and native SDK `memset` fill complete words and an exact byte tail.
+The existing ABI, zero-length behavior, unaligned ranges, low-byte value,
+returned destination and cleared direction flag are preserved. No SIMD, memory
+permission, DMA contract, timeout, scan policy or admission limit is changed.
 
-The separate word-fill branch candidate `158c4e518c5e`, based on accepted main
-`9bbca807c64f`, passes the original signed TEST account route on 256MiB NVMe:
-installation, two medium-free cold saves and S5, recovery and dual refusal.
-Build-only and actual native commands both exit 0 and are recorded separately.
-Nineteen input/raw hashes and enforced account/image checks pass. Independent
-embedded-ELF inspection confirms compositor usage of 1926/2016 installer pages
-and 1932/2016 release/recovery pages; Files executable loads use 196180/196608
-bytes. The SDK fill uses 48 bytes and exact word/byte-tail stores. This is native
-functional evidence, not whole R210 TCG32GiB speed, hardware or full-release proof.
-See the [assessment](progress/assessments/2026-12-30-native-word-fill-account.json).
+The earlier paired TCG component passes both raw-33 cases with the original
+oracles and restored disk region. Its loaded kernel symbol changes from 15 to
+46 bytes. The separately signed TEST account candidate passes installation,
+cold saves and recovery at source `dfd535e7f809`; its SDK symbol is 48 bytes.
+These results retain their original source bindings and are not current-head
+product acceptance. See the [component](progress/assessments/2026-12-30-native-word-fill-component.json)
+and [account](progress/assessments/2026-12-30-native-word-fill-account.json) assessments.
 
-## Bounded native word-fill component — 30 December 2026
+A paired canonical Files link on candidate `f6ae1e42b569` changes `.text` from
+196562 to 196594 of 196608 bytes, leaving 14 bytes. Both links and three
+actual-source boundary harness cases pass. This is a candidate-specific build
+result, not a general margin guarantee. A separate bounded TCG scan with the
+retained word-fill account medium reads 564830208 bytes in 20.020937 seconds,
+with zero errors, writes or allocated target blocks. The guest source differs
+from the older R210 diagnostic, so no isolated speedup or complete installation
+pass is claimed. Whole R210, hardware and full-release acceptance remain open;
+the score remains 49/100 and P3 HOLD remains. See the
+[current assessment](progress/assessments/2026-12-30-native-word-fill-current-files.json).
 
-The existing read-pair TEST probe passes with both the exact accepted byte-fill
-source and the word-fill candidate on the same TCG/1CPU/256MiB profile. Both
-canonical builds and native cases exit 0 with raw33; original device-rights,
-reset and disk oracles pass, the pair region is restored, and nine retained hashes
-per variant are independently rechecked. Only the memory implementation varies;
-both canonical fingerprints are reproducible and production source is restored.
-The loaded kernel memset grows from 15 to 46 bytes. Bounded sentinel-fill counts
-are lower with the word implementation; virtual TSC observations do not establish
-hardware cycles, statistical significance or complete R210 installation speed.
-Signed account integration and full installation performance remain NOT RUN.
-See the [assessment](progress/assessments/2026-12-30-native-word-fill-component.json).
+## Initial Settings read after delayed volume readiness — 30 December 2026
 
+The initial Settings GET could report unavailable before the volume mounted and
+never be repeated. The client now retries that initial read at the existing read
+interval, using a fresh request identity. Unavailable remains visible until a
+matching service confirmation; confirmed records and refused sends stop retries.
+SET requests are never replayed. Authentication, account binding, IPC, storage
+formats and admission limits are unchanged.
 
+Runtime `0dbdd706b8b6` passes 899 window-session host tests (two existing ignores),
+Clippy and formatting. The regression fails on the previous implementation.
+Combined KVM TEST candidate `155d95d14dd1` passes USB-to-NVMe account installation,
+two medium-free cold saves and recovery/refusal. Both cold starts show unavailable,
+then volume readiness and a confirmed defaulted read with the unavailable flag
+cleared. Manifest-matched release and recovery compositors use 1933/2016 pages.
+A separate positive copy stores SET1 generation 1 and confirms the same record
+after a cold start, preserving both documents and the outside region. The first
+save's factory System-to-Dark mapping follows the existing Shell regression.
+Hosted integration remains pending; these runs do not establish per-account
+preference isolation or hardware acceptance.
+See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
+
+The first hosted recovery run failed `storage-start-hang`: repeated unavailable
+reads requested full repaint even when the displayed notice did not change.
+Candidate `4ebe22421f8f` preserves the GET flow and reports repaint only for an
+actual notice or unsaved-state change. All 906 host tests pass (two existing
+ignores), with Clippy, formatting and progress validation passing. The unchanged
+240-second TEST case passes locally in 17.806 seconds on TCG: input advances
+from 0 to 2, the changed nonempty frame settles, and the complete seeded volume
+remains unchanged. Twelve retained artifacts, staged kernel/loader, source
+fingerprint and the canonical verdict are independently rechecked. The earlier
+hosted failure remains retained; a different local QEMU does not establish an
+exclusive timing cause. Final-head hosted acceptance remains pending.
+
+The repaired hosted merge `08c94228ec48` also passes the same case in 37.687
+seconds; all 174 retained receipt entries and the raw UART verdict are rechecked.
+That artifact contains compact reports and UART, rather than independently
+rehashable disk, frame or staged image binaries. A subsequent conflict-free join
+of accepted main `0f90b9a97a` preserves the Settings client and repair while adopting
+the accepted SDK and Files changes. The integrated workspace passes 914 host tests
+(two existing ignores), Clippy, formatting and progress validation. Its final
+hosted checks and queue-tree acceptance are still required.
+
+The preceding display and preferences deliveries are verified on main at
+`d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
+flash and leaf-loss evidence remains separate from this Settings change.
 
 ## Preferences and accepted UI catalog integration — 30 December 2026
 

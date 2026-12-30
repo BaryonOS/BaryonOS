@@ -71,6 +71,23 @@ fn word(s: &State, at: u64) -> u64 {
     }
     read_word(s.processes[NET].physical(DATA + at))
 }
+/// The words `STARTED` up to and including `EXPIRES`, read at once: to read a page of a
+/// process costs a mapping of its own.
+struct Report([u64; REPORT_WORDS]);
+const REPORT_WORDS: usize = ((EXPIRES - STARTED) / 8 + 1) as usize;
+impl Report {
+    const NONE: Self = Self([0; REPORT_WORDS]);
+    /// All zero once the service has ended and its memory is gone, as with `word`.
+    fn read(s: &State) -> Self {
+        if s.processes[NET].status == Status::Dead {
+            return Self::NONE;
+        }
+        Self(read_words(s.processes[NET].physical(DATA + STARTED)))
+    }
+    fn word(&self, at: u64) -> u64 {
+        self.0[((at - STARTED) / 8) as usize]
+    }
+}
 fn put(s: &State, at: u64, value: u64) {
     write_word(s.processes[NET].physical(DATA + at), value);
 }
@@ -146,26 +163,27 @@ pub(super) fn poll(s: &mut State) {
             *record() = Some(DOWN);
             print(&DOWN);
         }
-        publish_shell(s);
+        publish_shell(s, &Report::NONE);
         return;
     }
-    if !word(s, SEQUENCE).is_multiple_of(2) {
+    let r = Report::read(s);
+    if !r.word(SEQUENCE).is_multiple_of(2) {
         // Half-written words are not shown. A state that shows none of them still is, so a
         // service that never completes its report cannot keep an expired address on the screen.
-        if state(s) != CONNECTED {
-            publish_shell(s);
+        if state(s, &r) != CONNECTED {
+            publish_shell(s, &r);
         }
         return;
     }
     let mut next = Record {
         // The C4 TEST profiles end with the service's own exit, which
         // detaches the broker; their records keep the started-only meaning.
-        nic: word(s, STARTED) == 1 && (PROFILE != 3 || network::online()),
-        ipv4: word(s, ADDRESS) as u32,
-        gateway: word(s, GATEWAY) as u32,
-        prefix: word(s, PREFIX).min(32) as u8,
-        leases: word(s, LEASES),
-        withdrawals: word(s, WITHDRAWALS),
+        nic: r.word(STARTED) == 1 && (PROFILE != 3 || network::online()),
+        ipv4: r.word(ADDRESS) as u32,
+        gateway: r.word(GATEWAY) as u32,
+        prefix: r.word(PREFIX).min(32) as u8,
+        leases: r.word(LEASES),
+        withdrawals: r.word(WITHDRAWALS),
     };
     // A withdrawn device/address must not retain an old lease in the UI.
     if !next.nic || next.ipv4 == 0 {
@@ -177,7 +195,7 @@ pub(super) fn poll(s: &mut State) {
     // link generation counts. A stopped device keeps the last value, because
     // the kernel cannot see the link until the replacement has started it.
     if network::online() {
-        let current = network::usable_link_epoch() == Some(word(s, LINK_EPOCH));
+        let current = network::usable_link_epoch() == Some(r.word(LINK_EPOCH));
         // SAFETY: as for PUBLISHED.
         unsafe { ptr::addr_of_mut!(LEASED).write(if current { next.ipv4 } else { 0 }) };
     }
@@ -185,7 +203,7 @@ pub(super) fn poll(s: &mut State) {
         *record() = Some(next);
         print(&next);
     }
-    publish_shell(s);
+    publish_shell(s, &r);
 }
 
 // The destination is the current kernel-owned compositor slot, not a PID or
@@ -204,9 +222,9 @@ const CONNECTED: u64 = 6;
 /// The compositor's report of the state that it shows.
 const SHELL_SHOWN: u64 = 944;
 static mut SHOWN: u64 = 0;
-fn state(s: &State) -> u64 {
+fn state(s: &State, r: &Report) -> u64 {
     let link_epoch = network::usable_link_epoch();
-    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || word(s, STARTED) != 1 {
+    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || r.word(STARTED) != 1 {
         1 + u64::from(services::off(NET))
     } else if network::link_exhausted() {
         2
@@ -216,15 +234,14 @@ fn state(s: &State) -> u64 {
         4
     } else if link_epoch.is_none()
         || current().ipv4 == 0
-        || (PROFILE == 3
-            && (link_epoch != Some(word(s, LINK_EPOCH)) || word(s, EXPIRES) <= s.ticks))
+        || (PROFILE == 3 && (link_epoch != Some(r.word(LINK_EPOCH)) || r.word(EXPIRES) <= s.ticks))
     {
         WAITING
     } else {
         CONNECTED
     }
 }
-fn publish_shell(s: &State) {
+fn publish_shell(s: &State, r: &Report) {
     // Bootstrap::decode requires reserved words to be zero. Word 472 is set
     // only after the compositor has validated and copied its whole startup
     // record; replacement processes must perform the same handshake.
@@ -242,7 +259,7 @@ fn publish_shell(s: &State) {
     }
     // The serial record above describes the device lifetime. The shell shows a usable
     // link, so a carrier-down edge clears its lease before the service withdraws it.
-    let state = state(s);
+    let state = state(s, r);
     let lease = current();
     let shown = if state == CONNECTED {
         [
@@ -250,8 +267,8 @@ fn publish_shell(s: &State) {
             u64::from(lease.ipv4),
             u64::from(lease.gateway),
             u64::from(lease.prefix),
-            u64::from(word(s, NAME_SERVER) as u32),
-            word(s, EXPIRES),
+            u64::from(r.word(NAME_SERVER) as u32),
+            r.word(EXPIRES),
         ]
     } else {
         [state, 0, 0, 0, 0, 0]

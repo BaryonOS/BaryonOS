@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Nuppude laadimine…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Kinnitatud nupud on sinu kontole salvestatud.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Nuppe ei õnnestunud kontrollida. Laadi need uuesti.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Laadi uuesti",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Vali, millised seaded kinnitada või vabastada. Väärtused ei muutu.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM-i eelvaade · Ekraani juhtelemendid ei kaitse kontot",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Sisselogimine ei krüpteeri veel sinu faile",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

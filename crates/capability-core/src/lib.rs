@@ -833,6 +833,10 @@ pub struct Engine {
     sessions: [Session; MAX_SESSION_OBJECTS],
     last_pid: u64,
 }
+/// A shared `&Engine` is a proof that nothing changes only as long as no field can change
+/// behind it. A constant may not refer to such a field, so this line then stops the build.
+/// Every field is also copied as a `Copy` value in `snapshot_into`; none holds a reference.
+const _: &Engine = &Engine::new();
 /// Caller-owned comparison storage. Never used as an authority engine or
 /// restored into one. Initialize statically in a small-stack kernel.
 pub struct AuthoritySnapshot {
@@ -1980,6 +1984,10 @@ impl Engine {
             }))
     }
     pub fn check_endpoint(&self, pid: u64, handle: u64, required: u64) -> Result<(), Error> {
+        self.endpoint_for(pid, handle, required).map(|_| ())
+    }
+    /// The complete check of `check_endpoint`, with the place of the endpoint it was made for.
+    fn endpoint_for(&self, pid: u64, handle: u64, required: u64) -> Result<usize, Error> {
         let node = self.resolve(pid, handle)?;
         if self.nodes[node].object.index as usize >= MAX_ENDPOINTS {
             return Err(Error::Type);
@@ -1990,7 +1998,7 @@ impl Engine {
         {
             return Err(Error::Access);
         }
-        Ok(())
+        Ok(self.nodes[node].object.index as usize)
     }
     /// Whether `pid` may put a message in the queue. A sender that already has one there, or
     /// that owns the endpoint, leaves a free place for each other process that may send and
@@ -2049,12 +2057,10 @@ impl Engine {
         if interest != SEND && interest != RECV {
             return Err(Error::Invalid);
         }
-        self.check_endpoint(pid, handle, interest)?;
         // This immutable query cannot interleave an engine mutation. Reuse the
         // complete existing authority check rather than introducing a second
         // rights/type/lifetime policy or retaining an unchecked object index.
-        let node = self.resolve(pid, handle)?;
-        let ep = self.nodes[node].object.index as usize;
+        let ep = self.endpoint_for(pid, handle, interest)?;
         let endpoint = &self.endpoints[ep];
         Ok(if interest == SEND {
             self.place_for(ep, pid)
@@ -2080,9 +2086,7 @@ impl Engine {
         if interest != SEND && interest != RECV {
             return Err(Error::Invalid);
         }
-        self.check_endpoint(pid, handle, interest)?;
-        let node = self.resolve(pid, handle)?;
-        let ep = self.nodes[node].object.index as usize;
+        let ep = self.endpoint_for(pid, handle, interest)?;
         let endpoint = &self.endpoints[ep];
         Ok(if interest == SEND {
             self.place_for(ep, pid)

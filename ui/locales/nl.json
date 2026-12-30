@@ -2429,24 +2429,24 @@
    "status": "ai-verified"
   },
   "pins_loading": {
-   "text": "Snelknoppen laden…",
+   "text": "Knoppen laden…",
    "source": "005b8049",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pins_saved": {
-   "text": "Je snelknoppen zijn opgeslagen in je account.",
+   "text": "Je vastgezette knoppen zijn opgeslagen in je account.",
    "source": "c5fc8ac8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pins_error": {
-   "text": "Snelknoppen niet bevestigd. Probeer opnieuw te laden.",
+   "text": "Knoppen niet bevestigd. Probeer opnieuw te laden.",
    "source": "eac93b5f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pins_reload": {
    "text": "Opnieuw laden",
    "source": "d08340b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_pins": {
    "text": "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.",

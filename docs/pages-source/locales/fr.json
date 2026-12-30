@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Comment Baryon OS est testé, et ce qu’un résultat montre ou ne montre pas.",
-      "source": "a59bae9d",
+      "text": "Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "La calculatrice reste à côté du document pendant que vous vérifiez un montant.",
-      "source": "943d1361",
+      "text": "L’écran affiche 0. Aucun calcul n’a encore été saisi.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {
