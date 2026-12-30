@@ -53,9 +53,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             (1, FILES, UI.files, Symbol::Files, "Super+E"),
             (0, FIND, UI.search, Symbol::Search, "F3"),
         ] {
-            if id == FILES && (self.app_count == 0 || self.closed[0] || self.run[0] != Run::Running)
-            {
-                continue;
+            if id == FILES {
+                let available = match self.run[0] {
+                    Run::Running => self.app_count != 0 && !self.closed[0],
+                    Run::Ended => self.closed[0] && crate::apps::opens_again(0, self.app_count),
+                    _ => false,
+                };
+                if !available {
+                    continue;
+                }
             }
             let w = font.measure(label) + 60 * scale;
             left -= (w + gap) as i32;
@@ -75,4 +81,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         actions
     }
+}
+
+#[test]
+#[cfg(feature = "project-keys")]
+fn project_files_needs_fresh_links_before_it_can_restart() {
+    use crate::scene::{Damage, Scene};
+
+    let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3, 4, 5]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    assert!(scene.shell.toggle_desktop());
+    assert!(scene.shell.desktop_actions(1280, 720, 1)[1].is_some());
+    scene.close_leaf(0, &mut damage).unwrap();
+    assert!(scene.shell.desktop_actions(1280, 720, 1)[1].is_none());
 }

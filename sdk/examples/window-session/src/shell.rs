@@ -2953,6 +2953,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(crate) fn set_run(&mut self, index: usize, run: Run) {
+        // A press to reveal Files must not start another process on release.
+        if index == 0
+            && self.run[0] != run
+            && self.page == Page::Desktop
+            && self.pressed == Some(desktop::FILES)
+        {
+            self.pressed = None;
+        }
         self.run[index] = run;
         if matches!(self.page, Page::Launcher | Page::Search) {
             if let Some(status) = self.run_status(index) {
