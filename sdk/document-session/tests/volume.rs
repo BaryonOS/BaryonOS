@@ -348,7 +348,9 @@ impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
         self.0.borrow_mut().traffic[0] += 1;
         if matches!(self.0.borrow().fault, Fault::BeforeEnqueue) {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         }
         self.0
             .borrow_mut()
@@ -358,19 +360,21 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.0.borrow_mut();
         host.traffic[1] += 1;
         if matches!(host.fault, Fault::CrashOnReceive) {
-            return Err(RuntimeError::Kernel(capability_core::Error::Closed.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Closed.code() as i16
+            ));
         }
         host.pump();
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let mut bytes = message.encode();
         if matches!(host.fault, Fault::WrongPeer) {
             bytes[..8].copy_from_slice(&3u64.to_le_bytes());
@@ -386,7 +390,7 @@ impl Transport for Port {
         host.closed.push(handle.raw());
         host.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 
@@ -1165,14 +1169,14 @@ impl Transport for IndependentPort {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.host.borrow_mut();
         let request = host
             .engine
             .receive(2, self.request_receive)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let body: [u8; wire::SIZE] = request.data[..wire::SIZE].try_into().unwrap();
         host.requests.push(wire::header(&body));
         let h = &mut *host;
@@ -1187,7 +1191,7 @@ impl Transport for IndependentPort {
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         Received::from_bytes(message.encode(), message.len as u64)
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
@@ -1198,7 +1202,7 @@ impl Transport for IndependentPort {
             .borrow_mut()
             .engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 fn independent_editor<'a>(
@@ -3281,7 +3285,9 @@ impl Transport for Silent {
         Ok(())
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
-        Err(RuntimeError::Kernel(capability_core::Error::Again.code()))
+        Err(RuntimeError::Kernel(
+            capability_core::Error::Again.code() as i16
+        ))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
         panic!("a transport with a clock never counts turns")

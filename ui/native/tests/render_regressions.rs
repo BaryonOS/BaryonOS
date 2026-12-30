@@ -135,20 +135,20 @@ fn image(frame: &Frame<'_>, width: u32, height: u32) -> Vec<u32> {
 
 #[test]
 fn library_search_scope_is_visible_and_accessible_at_both_scales() {
-    assert_eq!(ENGLISH.search_hint, "Search by name or content · Ctrl+F");
-    assert_eq!(DUTCH.search_hint, "Zoek op naam of inhoud · Ctrl+F");
-    assert_eq!(ENGLISH.search_files, "Search by name or content");
-    assert_eq!(DUTCH.search_files, "Zoek op naam of inhoud");
-    assert_eq!(ENGLISH.search_compact, "Name/content");
-    assert_eq!(DUTCH.search_compact, "Naam/inhoud");
+    assert_eq!(ENGLISH.search_hint(), "Search by name or content · Ctrl+F");
+    assert_eq!(DUTCH.search_hint(), "Zoek op naam of inhoud · Ctrl+F");
+    assert_eq!(ENGLISH.search_files(), "Search by name or content");
+    assert_eq!(DUTCH.search_files(), "Zoek op naam of inhoud");
+    assert_eq!(ENGLISH.search_compact(), "Name/content");
+    assert_eq!(DUTCH.search_compact(), "Naam/inhoud");
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(|| {
             for (width, height, scale, expected) in [
-                (1280, 720, Scale::Percent100, UI.search_files),
-                (1920, 1080, Scale::Percent200, UI.search_files),
-                (320, 300, Scale::Percent100, UI.search_compact),
-                (640, 600, Scale::Percent200, UI.search_compact),
+                (1280, 720, Scale::Percent100, UI.search_files()),
+                (1920, 1080, Scale::Percent200, UI.search_files()),
+                (320, 300, Scale::Percent100, UI.search_compact()),
+                (640, 600, Scale::Percent200, UI.search_compact()),
             ] {
                 let host = common::Host::new();
                 let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -177,7 +177,7 @@ fn library_search_scope_is_visible_and_accessible_at_both_scales() {
                     let mut nodes = [SemanticNode::EMPTY; 16];
                     let count = frame.semantics(&mut nodes).unwrap();
                     let search = nodes[..count].iter().find(|node| node.id == SemanticId::LibrarySearch).unwrap();
-                    assert_eq!(search.label, UI.search_hint);
+                    assert_eq!(search.label, UI.search_hint());
                     assert!(search.actions.set_value);
                     let placeholder = image(&frame, width, height);
                     // Enter the expected hint through the real controller. Its
@@ -1356,9 +1356,9 @@ fn files_navigation_and_details_share_the_scaled_list_bounds() {
 fn the_details_show_the_size_whole_in_every_window_that_has_them() {
     use nieuw_os_graphics::probe;
     for (length, size) in [
-        (0, format!("0 {}", UI.fs_bytes)),
-        (1, format!("1 {}", UI.fs_byte)),
-        (999, format!("999 {}", UI.fs_bytes)),
+        (0, format!("0 {}", UI.fs_bytes())),
+        (1, format!("1 {}", UI.fs_byte())),
+        (999, format!("999 {}", UI.fs_bytes())),
         (1000, "1 KB".into()),
         (1499, "1 KB".into()),
         (1500, "2 KB".into()),
@@ -1371,7 +1371,7 @@ fn the_details_show_the_size_whole_in_every_window_that_has_them() {
         entry.name[..4].copy_from_slice(b"Reis");
         entry.name_length = 4;
         let objects = [entry];
-        let expected = format!("{} 9999  ·  {size}", UI.editor_revision);
+        let expected = format!("{} 9999  ·  {size}", UI.editor_revision());
         for (width, height, scale) in [
             (721, 360, Scale::Percent100),
             (880, 510, Scale::Percent100),
@@ -1465,12 +1465,13 @@ fn editor_position_yields_to_messages_and_save_progress() {
             state.anchor = 0;
             state.draw_pointer = false;
             let width = 320 - 2 * design::PAD;
+            // A long text can have a short form of one line for this screen.
             let multiline = every_status()
-                .find(|status| wrapped_lines(status_label(*status), width, scale) > 1)
+                .find(|status| {
+                    state.status = *status;
+                    wrapped_lines(Frame::new(state).status_text(), width, scale) > 1
+                })
                 .unwrap();
-            state.status = multiline;
-            let lines = wrapped_lines(Frame::new(state).status_text(), width, scale);
-            assert!(lines > 1);
             for status in [
                 multiline,
                 Status::Saving {

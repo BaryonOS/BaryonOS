@@ -540,8 +540,8 @@ fn a_screen_reader_can_tell_which_keys_stay_down() {
     assert_eq!(
         told,
         [
-            ("Ctrl", Some(UI.sticky_once), Live::Polite),
-            ("Alt", Some(UI.sticky_locked), Live::Polite)
+            ("Ctrl", Some(UI.sticky_once()), Live::Polite),
+            ("Alt", Some(UI.sticky_locked()), Live::Polite)
         ]
     );
 }

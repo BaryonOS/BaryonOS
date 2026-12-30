@@ -288,7 +288,7 @@ impl Transport for Port {
         let request = Message::decode(message.as_bytes()).unwrap();
         m.engine
             .send(CLIENT, endpoint.handle().raw(), &request)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         m.publications += 1;
         let root = m.roots[3];
         let actual = m.engine.receive(SERVER, root).unwrap();
@@ -308,9 +308,11 @@ impl Transport for Port {
         let actual = match m.engine.receive(CLIENT, endpoint.handle().raw()) {
             Err(capability_core::Error::Again) if matches!(m.fault, Fault::ExitPeer) => {
                 m.empty_after_peer_exit += 1;
-                return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+                return Err(RuntimeError::Kernel(
+                    capability_core::Error::Again.code() as i16
+                ));
             }
-            result => result.map_err(|e| RuntimeError::Kernel(e.code()))?,
+            result => result.map_err(|e| RuntimeError::Kernel(e.code() as i16))?,
         };
         let result = Received::from_bytes(actual.encode(), actual.len as u64)?;
         m.received_cap = result.cap(0).map(|cap| cap.handle.raw());
@@ -347,7 +349,7 @@ impl Transport for Port {
         m.closed.push(handle.raw());
         m.engine
             .close(CLIENT, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if m.close_failure == Some(handle.raw()) {
             Err(RuntimeError::InvalidReturn)
         } else {

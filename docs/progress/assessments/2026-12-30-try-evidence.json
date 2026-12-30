@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "5dbc3b56f567107c887fc232f6c64fa68e425633",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-try-smoke",
+  "task": "Distinguish viewing the desktop from running the basic virtual machine startup check in all five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The five Try pages identify the commands, the expected guest and runner results and the separate desktop evidence. All 69 site tests, nine reflow checks and four focused browser checks passed. The documented startup commands passed on 7c8173f783 in QEMU TCG. This covers M1 only. No desktop, hardware or release acceptance follows."
+}

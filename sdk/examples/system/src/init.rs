@@ -640,7 +640,7 @@ fn suspend_sequence(power: Handle, image: LaunchImage, forged: Handle, held: boo
     // re-init) or 24 (lane 0 quarantined after a refused re-init).
     let block = match support::word(632) {
         0 => -14,
-        magnitude => -(magnitude as i64),
+        magnitude => -(magnitude as i16),
     };
     check(
         native::block_read(BlockDevice::from_handle(power), 0, 0, 1) == Err(Error::Kernel(block)),

@@ -233,7 +233,7 @@ fn language_change_redraws_empty_text_without_invalidating_a_load() {
 #[test]
 fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     if cfg!(feature = "locale-nl") {
-        assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag, "nl");
+        assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag(), "nl");
     }
     let mut v = viewer();
     let empty = v.semantics().status;
@@ -251,15 +251,15 @@ fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     ];
     let ui = &nieuw_os_graphics::text::labels::UI;
     let expected = [
-        ui.photos_empty,
-        ui.photos_opening,
+        ui.photos_empty(),
+        ui.photos_opening(),
         if cfg!(feature = "locale-nl") {
             "Toegang tot deze afbeelding is geweigerd."
         } else {
             "Access to this image was denied."
         },
-        ui.photos_closed,
-        ui.photos_opened,
+        ui.photos_closed(),
+        ui.photos_opened(),
     ];
     assert_eq!(statuses, expected);
 }

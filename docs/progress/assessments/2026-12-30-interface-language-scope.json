@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "9772bb191238d210080a6e0257e65c2d23a6a0b6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-language-scope",
+  "task": "Explain the available interface languages and how to switch languages in each website locale.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The status and functions pages link to the language requirements and source for each build. The desktop specification reflects the existing Sheets language handler. These documentation changes establish no new native language coverage or human translation review."
+}

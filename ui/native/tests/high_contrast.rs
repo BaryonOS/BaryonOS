@@ -234,7 +234,7 @@ fn default_source_fingerprints() {
     // Duplicate and the size (24 Dec 2026): of 72 states only the open document
     // menu changed, with Duplicate beside Save, and the list where the details
     // show, with the size after the revision.
-    let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
+    let expected = match nieuw_os_graphics::text::labels::UI.language_tag() {
         "en" => [
             0xbe25c09f7fd88e2e,
             0xe8e255b0baca3c1d,
