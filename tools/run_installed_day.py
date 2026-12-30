@@ -16,6 +16,7 @@ import sys
 
 import run_installer_service as installer
 import run_settings as settings
+from run_session_stop import desktop_open
 
 layouts = installer.layouts
 LOCKED = b"SYSTEM:LOCK:LOCKED"
@@ -39,8 +40,9 @@ class Day:
         self.machine, self.parts = machine, parts
         machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)
-        self.enter(6)  # Wait for the list of accounts on the lock screen.
-        self.enter(2)
+        # The lock screen reports nothing while it loads the accounts; hosted machines can be five times slower.
+        self.enter(15)
+        self.enter(6)
         self.password()
         first = machine.wait_files()
         self.identity = first["PID"], first["BINDING_EPOCH"]
@@ -65,7 +67,14 @@ class Day:
     def password(self) -> None:
         import run_window_sign_in as auth
         self.type(auth.SECRET)
-        self.enter(10)
+        self.machine.keys("ret")
+        self.machine.until(self.desktop_visible)
+        self.machine.pause(3)  # Files takes keys a moment after the desktop shows.
+
+    def desktop_visible(self) -> bool:
+        path = self.machine.serial.parent / "look.ppm"
+        self.machine.control.command("screendump", {"filename": path.name})
+        return desktop_open(path.read_bytes())
 
     def screen(self, number: int) -> None:
         state = self.machine.wait_files(number, identity=self.identity, after_generation=self.generation)
@@ -171,7 +180,7 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
         day.add()
         day.versions()
         day.lock()
-        day.enter(4)
+        day.enter(10)
         day.password()
         # Settings opens only when the desktop is really back.
         day.enlarge(125, 150, 200)
