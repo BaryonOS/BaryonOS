@@ -3669,6 +3669,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            let session = [ui, &alternate].iter().any(|l| {
+                [l.session(), l.switch_user(), l.shutdown(), l.restart()]
+                    .into_iter()
+                    .any(matches)
+            });
+            if at < out.len() && session && !out[..at].iter().flatten().any(|row| row.2 == 4) {
+                out[at] = Some((ui.session(), Icon::Power, 4));
+                at += 1;
+            }
             if at < out.len() && (matches(ui.show_windows()) || matches(alternate.show_windows())) {
                 out[at] = Some((ui.show_windows(), Icon::Apps, OPEN_WINDOWS));
                 at += 1;
@@ -3750,6 +3759,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.open(Page::Auth);
                 }
             }
+            // Search opens the function; the person locks, or not, on that page.
+            4 if self.page == Page::Search => self.open(Page::Session),
             4 => self.lock(),
             5 => {
                 if self.flow.begin_guest().is_ok() {
@@ -7175,6 +7186,10 @@ mod profile_input_tests {
                 true,
             );
         }
+        // From Search the first press only opens Session; the account stays signed in.
+        account.activate(4);
+        assert_eq!(account.page(), Page::Session);
+        assert!(account.flow.identity().is_some());
         account.activate(4);
         assert_eq!(account.page(), Page::Lock);
         assert!(account.flow.identity().is_none());

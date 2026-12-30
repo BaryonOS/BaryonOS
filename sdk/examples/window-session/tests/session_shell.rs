@@ -120,6 +120,8 @@ fn search_finds_apps_material_settings_and_actions_without_network() {
         key(&mut s, k);
     }
     key(&mut s, PhysicalKey::Enter);
+    assert_eq!(s.page(), Page::Session);
+    key(&mut s, PhysicalKey::Enter);
     assert_eq!(s.page(), Page::Lock);
 }
 #[test]
