@@ -17,6 +17,8 @@ auth-principal = ["native", "dep:auth-core", "dep:keyring-core"]
 auth-tpm-test = ["auth-principal", "dep:nieuw-os-tpm-crb"]
 # The desktop opens only after a sign-in with this service.
 sign-in = ["auth-principal", "session-issue"]
+# The desktop to try from a USB drive: the bar says all the time that nothing is kept.
+try-session = ["nieuw-os-graphics/try-session"]
 # U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
 # own so the host tests can enable it; product compositors never set it.
 assist-link = []

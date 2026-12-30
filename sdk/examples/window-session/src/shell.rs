@@ -5202,6 +5202,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s
         {
             UI.password()
+        } else if TRY {
+            // The notices start at 300.
+            try_text(|text| bold.measure(text) <= 268 * scale)
         } else {
             UI.product()
         };
@@ -6175,7 +6178,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Where a person really signs in, the line names what that does not do yet.
     fn footer_text(&self) -> &'static str {
-        if self.broker.guest_allowed() {
+        if TRY {
+            UI.try_nothing_kept()
+        } else if self.broker.guest_allowed() {
             UI.guest_warning()
         } else {
             UI.sign_in_warning()
@@ -6216,6 +6221,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             small,
             pal.muted,
         );
+    }
+}
+
+/// The desktop to try from a USB drive.
+pub(crate) const TRY: bool = cfg!(feature = "try-session");
+/// The longest text about that which fits. It is in the bar of every page, also beside open windows.
+fn try_text(fits: impl Fn(&str) -> bool) -> &'static str {
+    let whole = UI.try_nothing_kept();
+    if fits(whole) {
+        whole
+    } else {
+        UI.try_nothing_kept_short()
     }
 }
 
@@ -7351,6 +7368,8 @@ mod profile_input_tests {
         assert_eq!(shell.broker.locks, 0);
     }
 
+    // The desktop to try has its own line there.
+    #[cfg(not(feature = "try-session"))]
     #[test]
     fn account_and_guest_lock_labels_follow_the_open_session() {
         use nieuw_os_graphics::probe;
@@ -7876,7 +7895,9 @@ mod profile_input_tests {
                         .join(" ")
                 };
                 assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
-                assert!(!all.contains(shell.footer_text()), "{all}");
+                // The bar of the start that tries the desktop says the same, and only the bar.
+                let said = all.matches(shell.footer_text()).count();
+                assert!(said <= usize::from(TRY), "{all}");
                 // The text ends above the first button, and both are on the screen.
                 let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
                 let font = shell.font(Size::Body, Weight::Regular, s);
@@ -7953,6 +7974,8 @@ mod profile_input_tests {
         }
     }
 
+    // The desktop to try has its own line there.
+    #[cfg(not(feature = "try-session"))]
     #[test]
     fn the_line_below_a_sign_in_promises_nothing_about_files() {
         let id = AccountId::new(1).unwrap();
@@ -8212,6 +8235,36 @@ mod profile_input_tests {
             press_key(&mut shell, Key::Text('?'), size);
             press_key(&mut shell, Key::Search, size);
             assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[cfg(feature = "try-session")]
+    #[test]
+    fn the_desktop_to_try_says_on_every_page_that_nothing_is_kept() {
+        use nieuw_os_graphics::probe;
+        for s in [1, 2] {
+            for percent in [100, 125, 150, 200] {
+                for page in [Page::Lock, Page::Session, Page::Search, Page::Desktop] {
+                    let mut shell = Shell::new(true);
+                    shell.settings.text_percent = percent;
+                    shell.open(page);
+                    let (w, h) = (800 * s, 500 * s);
+                    let mut pixels = std::vec![0; (w*h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    let said = texts.iter().find(|t| {
+                        [UI.try_nothing_kept(), UI.try_nothing_kept_short()]
+                            .contains(&t.text.as_str())
+                            && t.ink.y < 44 * s as i32
+                    });
+                    let said = said.unwrap_or_else(|| panic!("{s} {percent} {page:?}: {texts:?}"));
+                    assert_eq!(said.lost, 0);
+                    assert!(said.ink.x + said.ink.width as i32 <= 300 * s as i32);
+                    assert!(probe::overlaps(&texts).is_empty(), "{s} {percent} {page:?}");
+                }
+            }
         }
     }
 
