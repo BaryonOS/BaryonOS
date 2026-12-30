@@ -514,12 +514,14 @@ def check_replacement(token, repo, sha, number, queue_branch):
 def check_conversations(pull, number):
     """Raise while the group's own pull request has an open review conversation.
 
-    An unreadable listing is left to the decision after the wait, which fails closed on it.
+    Anything unreadable is left to the decision after the wait, which fails closed on it.
     """
-    if not pull or pull["number"] != number:
+    try:
+        waiting = pull["number"] == number and sum(
+            thread["isResolved"] is False for thread in pull["reviewThreads"]["nodes"])
+    except (KeyError, TypeError):
         return
-    threads = (pull.get("reviewThreads") or {}).get("nodes") or []
-    if waiting := sum(thread["isResolved"] is False for thread in threads):
+    if waiting:
         raise OpenConversations(f"#{number}: {waiting} review conversation(s) not resolved. Answer and "
                                 "resolve them, then queue this pull request again.")
 
@@ -563,12 +565,13 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
         return pending
     nodes, reviewed = queue_nodes(token, repo, number, review=True)
     _, position = own_position(nodes, sha, number)
-    check_conversations(reviewed, number)
-    if plan.get("policy_mode") != "shadow":
+    enforce = plan.get("policy_mode") != "shadow"
+    if enforce:
         newest = newest_gate_runs(token, repo, None, sha, plan, queue_branch)
         end_on_failed_gate(token, repo, sha, plan, queue_branch, done, newest, judged)
-        if waiting := open_gates(newest, plan):
-            return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
+    check_conversations(reviewed, number)  # After the gates: a failed one is reported first.
+    if enforce and (waiting := open_gates(newest, plan)):
+        return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
     ahead = [node for node in nodes if node["position"] < position]
     for node in sorted(ahead, key=lambda node: node["position"], reverse=True):
         oid = commit_oid(node)

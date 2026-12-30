@@ -308,7 +308,8 @@ class MergeGroupTests(TestCase):
                 if variables["review"]:
                     self.reviews.append(variables["number"])
                     reviewed = next((p for p in pulls if p.get("number") == variables["number"]), None)
-                    data["pullRequest"] = {**reviewed, **review_override} if review_override else reviewed
+                    change = review_override(len(self.reviews)) if callable(review_override) else review_override
+                    data["pullRequest"] = {**reviewed, **change} if change else reviewed
                 return {"data": {"repository": data}}
             sha = url.rsplit("/", 1)[1]
             return {"tree": {"sha": trees.get(sha, "1" * 40)}}
@@ -337,17 +338,35 @@ class MergeGroupTests(TestCase):
     def test_queue_polling_reads_the_reviews_of_its_own_pull_only(self):
         code, out, calls = self.run_group(self.QUEUE, ahead=[runs("completed", "completed", "queued"), DONE])
         self.assertEqual(code, 0, out)
-        self.assertIn("sleep", calls)
-        self.assertEqual(set(self.reviews), {8})
+        self.assertEqual(calls.count("sleep"), 1)
+        self.assertEqual(self.reviews, [8, 8, 8])
 
     def test_review_must_match_the_queue_entry_and_be_readable(self):
         for changed in ({"number": 7}, {"headRefOid": HEAD}, {"reviewThreads": None},
                         {"reviewThreads": {"nodes": {}}}, {"reviewThreads": {"nodes": ""}},
-                        {"reviewThreads": {"nodes": [{"isResolved": "false"}]}}):
+                        {"reviewThreads": {"nodes": [{"isResolved": "false"}]}}, {"reviewThreads": []},
+                        {"reviewThreads": {"nodes": [None]}}, {"reviewThreads": {"nodes": [{}]}}):
             with self.subTest(changed=changed):
                 code, out, _ = self.run_group(self.QUEUE, review_override=changed)
                 self.assertEqual(code, 1, out)
-                self.assertEqual(set(self.reviews), {8})
+                self.assertEqual(self.reviews, [8, 8])  # one poll and the decision: no waiting on it
+
+    def test_the_decision_reads_the_conversations_again(self):
+        for states, code in (((True, False), 1), ((False, True, True), 0)):
+            with self.subTest(states=states):
+                result, out, _ = self.run_group(self.QUEUE, review_override=lambda read: {
+                    "reviewThreads": {"nodes": [{"isResolved": states[read - 1]}]}})
+                self.assertEqual(result, code, out)
+                self.assertEqual(len(self.reviews), len(states))
+
+    def test_a_failed_gate_is_reported_before_an_open_conversation(self):
+        code, out, calls = self.run_group(
+            [entry(1, 8, GROUP, OTHER, threads=(False,))],
+            group_jobs={**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "failure")]},
+            group_runs={GROUP: [group_run(1, CI), group_run(2, LEAVES, conclusion="failure")]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("Failed: ", out)
+        self.assertNotIn("sleep", calls)
 
     def test_a_conversation_opened_after_queueing_blocks_only_its_own_group(self):
         for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 0)):
@@ -625,8 +644,8 @@ class MergeGroupTests(TestCase):
         polls = [i for i, url in enumerate(calls) if f"/commits/{GROUP}/check-runs?" in url]
         self.assertEqual(len(polls), 3)
         self.assertEqual(calls.count("sleep"), 2)
-        # Only queue identity may be read before the core checks finish.
-        self.assertEqual(set(self.reviews), {8})
+        # The queue is read only after the core checks: by the last poll and by the decision.
+        self.assertEqual(self.reviews, [8, 8])
         self.assertEqual(sum(url.endswith("/graphql") for url in calls[:polls[-1]]), 2)
         self.assertLabelsReadAfterWait(calls)
         poll = calls[polls[0]]
