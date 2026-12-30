@@ -1435,21 +1435,36 @@ fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
             .unwrap();
         ui.refresh().unwrap();
         // A lone match already has its revision in the side pane.
-        let wide_subtitle = |frame: Frame<'_>| {
-            let bounds = frame.layout().object(0);
-            let mut tile = [0; TILE_PIXELS];
-            frame
-                .render_tile(bounds.x + 56, bounds.y + 40, &mut tile)
-                .unwrap();
-            tile
+        let wide_subtitle = |frame: Frame<'_>, row| {
+            let bounds = frame.layout().object(row);
+            let mut pixels = Vec::new();
+            for x in (56..bounds.width - 40).step_by(nieuw_os_materiaal::TILE_WIDTH as usize) {
+                let mut tile = [0; TILE_PIXELS];
+                frame
+                    .render_tile(bounds.x + x, bounds.y + 40, &mut tile)
+                    .unwrap();
+                pixels.extend(tile);
+            }
+            pixels
         };
-        let original = wide_subtitle(Frame::new(ui.view()));
+        let original = wide_subtitle(Frame::new(ui.view()), 0);
+        // The second row has no side pane of its own. Its catalog metadata
+        // should be as useful before filtering as it is in a multi-hit search.
+        let requests = host.borrow().requests.len();
+        let unfiltered = wide_subtitle(Frame::new(ui.view()), 1);
+        let mut entries = ui.view().objects.to_vec();
+        let mut changed = ui.view();
+        entries[1].revision += 1;
+        changed.objects = &entries;
+        assert_ne!(wide_subtitle(Frame::new(changed), 1), unfiltered);
+        assert_eq!(host.borrow().requests.len(), requests);
         ui.set_search_query("reis 0").unwrap();
         assert_eq!(ui.view().objects.len(), 1);
-        assert_eq!(wide_subtitle(Frame::new(ui.view())), original);
+        assert_eq!(wide_subtitle(Frame::new(ui.view()), 0), original);
         ui.set_search_query("reis").unwrap();
         assert_eq!(ui.view().focus, Focus::Search);
         assert_eq!(ui.view().objects.len(), 6);
+        assert_eq!(wide_subtitle(Frame::new(ui.view()), 1), unfiltered);
         let rows = Layout::new(ui.view().viewport).list_rows();
         assert!(rows < 6);
         let requests = host.borrow().requests.len();

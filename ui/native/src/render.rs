@@ -1428,29 +1428,30 @@ impl<'a> Frame<'a> {
                             1,
                         );
                         let room = row.width.saturating_sub(96);
-                        if paint.file_name(
-                            row.x + 56,
-                            row.y + 6,
-                            name,
-                            room,
-                            (Size::Body, Weight::Regular),
-                            paint.selected(selected, p.text),
-                        ) {
+                        if row.physical(paint.scale).intersects(paint.rect)
+                            && paint.file_name(
+                                row.x + 56,
+                                row.y + 6,
+                                name,
+                                room,
+                                (Size::Body, Weight::Regular),
+                                paint.selected(selected, p.text),
+                            )
+                        {
                             let metadata;
-                            let subtitle = if self.view.workspace.query_len != 0
-                                && (focused
-                                    || (layout.detail_x.is_some() && self.view.objects.len() > 1))
-                                && layout.detail(&self.view).is_some()
+                            let filtered = self.view.workspace.query_len != 0;
+                            let subtitle = if (focused && filtered
+                                || (layout.detail_x.is_some() && self.view.objects.len() > 1))
+                                && layout
+                                    .detail(&self.view)
+                                    .is_some_and(|(at, _)| filtered || at != index)
                             {
                                 metadata = file_metadata(
                                     object.revision,
                                     self.view.workspace.size(object),
                                 );
                                 metadata.0.as_str()
-                            } else if layout.detail_x.is_some()
-                                && self.view.workspace.query_len == 0
-                                && row.physical(paint.scale).intersects(paint.rect)
-                            {
+                            } else if layout.detail_x.is_some() && !filtered {
                                 let font = (Size::Small, Weight::Regular);
                                 match layout.excerpt(&self.view, index) {
                                     Some(text) if !text.is_empty() && !text.starts_with('\n') => {
