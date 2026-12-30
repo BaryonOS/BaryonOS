@@ -39,6 +39,7 @@ use update_core::{choose, Choice};
 #[cfg(feature = "product-boot-test")]
 use update_core::{
     recovery_image_sector, recovery_manifest_sector, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST,
+    RECOVERY_REQUEST, REQUEST_SECTORS,
 };
 use update_core::{
     image_sector, image_sectors, manifest_sector, verify_image,
@@ -730,6 +731,7 @@ fn product(
 ) -> Result<Loaded> {
     use core::fmt::Write;
     use update_core::test_policy::verify_recovery;
+    use update_core::recovery_request::requested;
     use update_core::trial::{
         product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
         Write as Step,
@@ -801,6 +803,9 @@ fn product(
     let mut recovery_printed = [false; 2];
     let mut confirmed = false;
     let mut install_open = true;
+    // Asked for a recovery start; `asked` is that request after the disk lost it.
+    let mut request = recovery_request(&store, scratch);
+    let mut asked = None;
     // A verified recovery manifest below the floor: a Retire is unfinished.
     let mut retire_open = (0..2u8).any(|slot| {
         manifest(&store, recovery_manifest_sector(slot), scratch, verify_recovery)
@@ -827,6 +832,13 @@ fn product(
             MIN_RECOVERY_VERSION,
             confirmed,
         );
+        let recovery_views = views(&recovery.unwrap_or_default());
+        let wanted = |plan: &_, block: &_| {
+            requested(block, header.generation, &observation, plan, &recovery_views, MIN_RECOVERY_VERSION)
+        };
+        if let Some(start) = asked.as_ref().and_then(|block| wanted(&plan, block)) {
+            plan = start;
+        }
         let held = plan.markers.iter().find_map(|marker| match *marker {
             Marker::RecoveryNotInstalled(version) => Some(version),
             _ => None,
@@ -834,7 +846,7 @@ fn product(
         let waits = plan.markers.iter().any(|m| matches!(m, Marker::RecoveryUnconfirmed(_)));
         let raises = plan.writes.iter().any(|w| matches!(w, Step::UefiFloor(_)));
         let halts = matches!(plan.outcome, Outcome::Halt(_));
-        if recovery.is_none() && (halts || raises || waits || retire_open) {
+        if recovery.is_none() && (halts || raises || waits || retire_open || request.is_some()) {
             // An earlier start may have left a copy only in the write cache of the disk
             // (issue #2270). So the flush comes first, and only what is read after it
             // lets the floor rise or a trial start. After a refusal a release at the
@@ -869,6 +881,19 @@ fn product(
                     serial::write(reason);
                     serial::write(b"\n");
                 }
+            }
+            continue;
+        }
+        // Everything that the start needs is known, so the request goes before the
+        // handover: it counts once, or never.
+        if let Some(block) = request.take() {
+            let start = wanted(&plan, &block).is_some();
+            if !erase_request(&store, scratch) {
+                serial::write(b"BOOT:RECOVERY:REQUEST:ERASE_FAILED\n");
+            } else if start {
+                asked = Some(block);
+            } else {
+                serial::write(b"BOOT:RECOVERY:REQUEST:IGNORED\n");
             }
             continue;
         }
@@ -1114,6 +1139,31 @@ fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scr
     } else {
         serial::write(b":RETIRE_FAILED\n");
     }
+}
+
+/// The block of a request for a recovery start (issue #1832), unless it is empty. One
+/// that cannot be read asks nothing, and is erased like every other.
+#[cfg(feature = "product-boot-test")]
+fn recovery_request(store: &Store, scratch: u64) -> Option<[u8; SECTOR]> {
+    if store.read(RECOVERY_REQUEST, 1, scratch).is_err() {
+        return Some([0; SECTOR]);
+    }
+    // SAFETY: One sector of our own scratch page, just read; copied before any other use.
+    let block = unsafe { *(scratch as *const [u8; SECTOR]) };
+    block.iter().any(|byte| *byte != 0).then_some(block)
+}
+
+/// Whether the disk confirmed that the request is gone, and reads back that it is.
+#[cfg(feature = "product-boot-test")]
+fn erase_request(store: &Store, scratch: u64) -> bool {
+    // SAFETY: Our own 4 KiB scratch page; no other view exists.
+    let bytes = unsafe { &mut *(scratch as *mut [u8; REQUEST_SECTORS as usize * SECTOR]) };
+    bytes.fill(0);
+    if !store.write(RECOVERY_REQUEST, REQUEST_SECTORS, scratch) {
+        return false;
+    }
+    cut();
+    store.read(RECOVERY_REQUEST, REQUEST_SECTORS, scratch).is_ok() && bytes.iter().all(|byte| *byte == 0)
 }
 
 /// TEST fault injection (`product-cut-test`): persistent writes left before the

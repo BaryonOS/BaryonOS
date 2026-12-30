@@ -160,7 +160,11 @@ class Layout(unittest.TestCase):
         self.assertEqual(int(re.search(r"const SECTORS: u64 = ([\d_]+);", kernel).group(1)), disk.SERVICE_SECTORS)
         self.assertEqual(disk.RECOVERY_0_MANIFEST, disk.SERVICE_SECTORS)
         self.assertEqual(int(re.search(r"const CUT_AFTER_WRITES: u64 = (\d+);", kernel).group(1)), 64)
-        self.assertEqual(disk.HEADER_COPY, disk.HEADER_SECTORS + 6 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
+        self.assertEqual(disk.HEADER_COPY, disk.HEADER_SECTORS + disk.REQUEST_SECTORS
+                         + 6 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
+        self.assertEqual(disk.RECOVERY_REQUEST + disk.REQUEST_SECTORS, disk.SERVICE_SECTORS)
+        # The same bytes as in crates/update-core/tests/recovery_request.rs.
+        self.assertEqual(disk.recovery_request(5)[:48].hex(), "424f53524543563105000000000000001896d7df50a3c836151eb4e032ea935d8d945ab407bcc1858a145fd0e043bf6e")
         self.assertEqual(disk.STORE_SECTORS, disk.HEADER_COPY + disk.HEADER_SECTORS)
         self.assertTrue(all(sector % 8 == 0 for sector in (*disk.TABLE, disk.HEADER_COPY, disk.STORE_SECTORS)))
 

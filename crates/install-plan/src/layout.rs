@@ -17,7 +17,7 @@ const ALIGN: u64 = 1024 * 1024 / SECTOR as u64;
 pub const FIRMWARE_SECTORS: u64 = 64 * ALIGN;
 /// `update_core::STORE_SECTORS`.
 #[cfg(not(test))]
-pub const STORE_SECTORS: u64 = 196_672;
+pub const STORE_SECTORS: u64 = 196_680;
 /// Smallest data partition: room for a larger volume than the present one.
 #[cfg(not(test))]
 pub const MIN_DATA_SECTORS: u64 = 64 * ALIGN;
@@ -32,7 +32,7 @@ const ALIGN: u64 = 40;
 #[cfg(test)]
 pub const FIRMWARE_SECTORS: u64 = 40;
 #[cfg(test)]
-pub const STORE_SECTORS: u64 = 64;
+pub const STORE_SECTORS: u64 = 72;
 #[cfg(test)]
 pub const MIN_DATA_SECTORS: u64 = 40;
 #[cfg(test)]
@@ -44,8 +44,9 @@ pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN)
 /// `update_core::HEADER_SECTORS`.
 pub(crate) const HEADER: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
-/// the recovery inbox, two recovery slots, and the second header.
-const SLOT: u64 = (STORE_SECTORS - 2 * HEADER) / 6;
+/// the recovery inbox, the block of a recovery request, two recovery slots, and the
+/// second header. The request block is as long as a header.
+const SLOT: u64 = (STORE_SECTORS - 3 * HEADER) / 6;
 const SLOT_A: u64 = HEADER;
 /// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
 pub const INBOX: u64 = SLOT_A + 2 * SLOT;
