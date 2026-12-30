@@ -997,7 +997,7 @@ fn emptying_the_protected_list_leaves_documents_and_later_files_alone() {
 
 #[test]
 fn a_protected_file_shows_no_size() {
-    shown(|ui, _| {
+    shown(|ui, host| {
         let value = |ui: &Ui, object| {
             let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
@@ -1011,6 +1011,29 @@ fn a_protected_file_shows_no_size() {
         let bare = format!("{}  ·  {} 1", UI.device(), UI.editor_revision());
         // The list knows only how long the container is.
         assert_eq!(value(ui, 24), bare);
+
+        // The second row now has a subtitle even without focus.
+        host.borrow_mut().projects.add(25, "Pear.byuf", b"pear");
+        ui.refresh().unwrap();
+        let subtitle = |length, revision| {
+            let mut view = ui.view();
+            let mut entries = view.objects.to_vec();
+            assert_eq!(entries[1].object, 25);
+            entries[1].length = length;
+            entries[1].revision = revision;
+            view.objects = &entries;
+            let frame = Frame::new(view);
+            let row = frame.layout().object(1);
+            let mut pixels = Vec::new();
+            for x in (56..row.width - 40).step_by(nieuw_os_materiaal::TILE_WIDTH as usize) {
+                let mut tile = [0; nieuw_os_materiaal::TILE_PIXELS];
+                frame.render_tile(row.x + x, row.y + 40, &mut tile).unwrap();
+                pixels.extend(tile);
+            }
+            pixels
+        };
+        assert_eq!(subtitle(1, 1), subtitle(4096, 1));
+        assert_ne!(subtitle(1, 1), subtitle(1, 2));
         act(ui, SemanticId::CollectionFilter);
         ui.choose_filter(0).unwrap();
         assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes()));
