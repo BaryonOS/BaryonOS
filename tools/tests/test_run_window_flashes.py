@@ -132,6 +132,10 @@ class FlashTests(unittest.TestCase):
         self.assertAlmostEqual(times[1] - times[0], 1 / flashes.PHOTOS)
         self.assertGreaterEqual(times[2] - times[1], 0.080)
         self.assertAlmostEqual(times[3] - times[2], 1 / flashes.PHOTOS)
+        # The unchanged frames still expose the delay, even when the average passes.
+        result = flashes.judge(frames)
+        self.assertGreaterEqual(result["frames_per_second"], flashes.FEWEST)
+        self.assertEqual(result["longest_interval_ms"], 86.0)
 
     def test_the_next_key_waits_until_the_last_one_is_seen(self) -> None:
         class Keyboard:

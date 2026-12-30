@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from itertools import pairwise
 import json
 from pathlib import Path
 import shutil
@@ -122,8 +123,10 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
     anywhere = max(sum(0 <= end - start < 1 - 0.5 / PHOTOS for end in together)
                    for together in groups.values() for start in together or [0.0])
     seconds = frames[-1][0] - frames[0][0]
+    longest = max((b - a for (a, _), (b, _) in pairwise(frames)), default=0.0)
     return dict(frames=len(frames), changed=len(changed) - 1, seconds=round(seconds, 2),
                 frames_per_second=round((len(frames) - 1) / seconds, 1) if seconds else 0.0,
+                longest_interval_ms=round(longest * 1000, 2),
                 most_flashes=worst, pixels_too_often=too_often,
                 flash_groups_seconds=groups, most_flashes_anywhere=anywhere,
                 passed=too_often < AREA and anywhere <= LIMIT)
