@@ -1473,6 +1473,20 @@ fn run() -> ! {
                 );
             }
         }
+        // An app that sleeps hears once that something waits; it then asks as always. An end of
+        // the app shows at its next answer, so only a full queue counts here.
+        for (index, queue) in queues.iter_mut().enumerate() {
+            let Some(to) = boot.apps[index]
+                .input_reply
+                .filter(|_| queue.must_wake(scene.keyboard_focus_visible(index)))
+            else {
+                continue;
+            };
+            let message = Outgoing::new(wire::WAKE_TAG, &[]).unwrap_or_else(|_| fail(32));
+            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
+                queue.woken();
+            }
+        }
         for _ in 0..16 {
             let message = match io.receive(boot.ingress) {
                 Ok(m) => m,
@@ -1736,6 +1750,11 @@ fn run() -> ! {
                         &mut damage,
                     );
                 }
+                continue;
+            }
+            if message.tag() == wire::TAG
+                && queues[index].sleep(message.sender(), message.payload())
+            {
                 continue;
             }
             let (tag, payload, to) = if message.tag() == sur::TAG {

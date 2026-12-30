@@ -18,7 +18,7 @@ mod input;
 mod lifecycle;
 
 use bootstrap::{
-    presentation::{end_turn, open, Channels},
+    presentation::{end_turn_until_input, open, Channels},
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -233,12 +233,14 @@ pub extern "C" fn viewer_main() -> ! {
         }
         // At most four input offers per turn, like the calculator slot.
         let mut input_empty = false;
+        let mut shown = None;
         for _ in 0..4 {
             if paused || lost {
                 break;
             }
             let offer = match input.peek_with_focus() {
                 Ok((Peek::Empty, focus)) => {
+                    shown = focus;
                     if let Some(focused) = focus {
                         viewer.visual_focus(focused).unwrap_or_else(|_| fail(31));
                     }
@@ -346,7 +348,8 @@ pub extern "C" fn viewer_main() -> ! {
             support::put(at, value);
         }
         support::put(400, u64::from(ready));
-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
+        end_turn_until_input(ready && input_empty, config.control, &mut input, shown)
+            .unwrap_or_else(|_| fail(97));
     }
 }
 
