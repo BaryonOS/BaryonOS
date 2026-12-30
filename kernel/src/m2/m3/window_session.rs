@@ -1871,11 +1871,19 @@ pub(super) fn poll(s: &mut State) {
             let free = s.free_count() as u64;
             // SAFETY: measurement only, KERNEL held.
             unsafe {
-                use super::probe::{CALLS, SUM, WAKES};
+                use super::probe::{CALLS, COST, SUM, WAKES};
                 let mut line = serial::Line::new();
                 line.push(b"PRB:T:").decimal(s.ticks).push(b":").decimal(SUM[64]).push(b":")
                     .decimal(SUM[65]).push(b":").decimal(WAKES).push(b"\n");
                 serial::write(line.as_bytes());
+                for n in 0..514 {
+                    if COST[n].1 != 0 {
+                        let mut line = serial::Line::new();
+                        line.push(b"PRB:K:").decimal(n as u64).push(b":").decimal(COST[n].0)
+                            .push(b":").decimal(COST[n].1).push(b"\n");
+                        serial::write(line.as_bytes());
+                    }
+                }
                 for slot in 0..s.amount {
                     let mut line = serial::Line::new();
                     line.push(b"PRB:S:").decimal(slot as u64).push(b":").decimal(SUM[slot])

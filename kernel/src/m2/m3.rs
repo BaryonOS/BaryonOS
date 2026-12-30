@@ -2695,9 +2695,16 @@ extern "C" fn m3_event(source: *const u64) -> *const u64 {
     kernel_enter();
     #[cfg(feature = "native-smp-m3")]
     load_current();
+    let entered = unsafe { (*ptr::addr_of!(STATE)).assume_init_ref().current };
     let next = event(source);
     // SAFETY: measurement only, KERNEL held.
-    unsafe { probe::to((*ptr::addr_of!(STATE)).assume_init_ref().current) };
+    unsafe {
+        let s = (*ptr::addr_of!(STATE)).assume_init_ref();
+        if probe::KIND < 256 && (s.processes[entered].context[14] as i64) < 0 {
+            probe::KIND += 256;
+        }
+        probe::to(s.current)
+    };
     kernel_leave();
     next
 }
@@ -2708,10 +2715,25 @@ pub(super) mod probe {
     pub static mut WAKES: u64 = 0;
     static mut MARK: u64 = 0;
     static mut NOW: usize = 65;
+    /// Per call number, 256 more when it was refused; 512 interrupt, 513 after a halt.
+    pub static mut KIND: usize = 512;
+    pub static mut COST: [(u64, u64); 514] = [(0, 0); 514];
+    static mut BEGIN: u64 = 0;
     pub fn to(owner: usize) {
         let t = super::clock();
         unsafe {
             SUM[NOW] += t - MARK;
+            if NOW >= 32 && NOW != 64 && !(32..64).contains(&owner) && owner != 65 {
+                COST[KIND].0 += t - BEGIN;
+                COST[KIND].1 += 1;
+            }
+            if owner == 65 {
+                KIND = 513;
+                BEGIN = t;
+            } else if (32..64).contains(&owner) {
+                KIND = 512;
+                BEGIN = t;
+            }
             MARK = t;
             NOW = owner.min(65);
         }
@@ -2831,7 +2853,7 @@ fn event(source: *const u64) -> *const u64 {
         window_session::silence::called(current, state.processes[current].cpu_ticks);
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
         let number = context[14];
-        unsafe { probe::CALLS[current & 31][(number & 255) as usize] += 1 };
+        unsafe { probe::CALLS[current & 31][(number & 255) as usize] += 1; probe::KIND = (number & 255) as usize };
         let args = [
             context[8],
             context[9],
