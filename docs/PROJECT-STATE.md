@@ -34,6 +34,15 @@ fingerprint and the canonical verdict are independently rechecked. The earlier
 hosted failure remains retained; a different local QEMU does not establish an
 exclusive timing cause. Final-head hosted acceptance remains pending.
 
+The repaired hosted merge `08c94228ec48` also passes the same case in 37.687
+seconds; all 174 retained receipt entries and the raw UART verdict are rechecked.
+That artifact contains compact reports and UART, rather than independently
+rehashable disk, frame or staged image binaries. A subsequent conflict-free join
+of accepted main `0f90b9a97a` preserves the Settings client and repair while adopting
+the accepted SDK and Files changes. The integrated workspace passes 914 host tests
+(two existing ignores), Clippy, formatting and progress validation. Its final
+hosted checks and queue-tree acceptance are still required.
+
 The preceding display and preferences deliveries are verified on main at
 `d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
 flash and leaf-loss evidence remains separate from this Settings change.
