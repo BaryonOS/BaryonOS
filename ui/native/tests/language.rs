@@ -38,7 +38,7 @@ fn work(ui: &Controller<'_, Port>) -> String {
 
 /// To the other language and back: other words, the same work, no storage.
 fn there_and_back(ui: &mut Controller<'_, Port>, host: &std::cell::RefCell<Host>) {
-    let (own, other) = (UI.language_tag, next_language());
+    let (own, other) = (UI.language_tag(), next_language());
     let (before, first) = (work(ui), pixels(ui));
     let (requests, epoch) = (host.borrow().requests.len(), ui.view().viewport.epoch());
     let generation = ui.view().generation;
@@ -46,7 +46,7 @@ fn there_and_back(ui: &mut Controller<'_, Port>, host: &std::cell::RefCell<Host>
     ui.set_language(Some(own)).unwrap();
     assert!(!ui.view().dirty);
     ui.set_language(Some(other)).unwrap();
-    assert_eq!(UI.language_tag, other);
+    assert_eq!(UI.language_tag(), other);
     assert_eq!(ui.view().generation, generation + 1);
     let v = ui.view().viewport;
     for (x, y) in [(0, 0), (v.width() - 1, v.height() - 1)] {
@@ -80,13 +80,13 @@ fn check() {
     ui.activate_semantic(SemanticId::Refresh, ui.view().generation)
         .unwrap();
     let requests = host.borrow().requests.len();
-    let own = UI.language_tag;
+    let own = UI.language_tag();
     for tag in [own, next_language(), own] {
         ui.set_language(Some(tag)).unwrap();
-        assert_eq!(UI.language_tag, tag);
+        assert_eq!(UI.language_tag(), tag);
         assert_eq!(
             Frame::new(ui.view()).displayed_status_text(),
-            format!("{} 4 KiB · {} 156 KiB", UI.space_used, UI.quota_left)
+            format!("{} 4 KiB · {} 156 KiB", UI.space_used(), UI.quota_left())
         );
         assert_eq!(host.borrow().requests.len(), requests);
     }

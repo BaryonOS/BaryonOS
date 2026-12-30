@@ -1923,7 +1923,11 @@ python3() {
         concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
         self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
         # One pending run per group: a shared main group would still drop queued main scans.
-        self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
+        # The queue can reuse a ref for a different commit while the old scan still runs.
+        self.assertEqual(concurrency["group"],
+                         "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || "
+                         "(github.event_name == 'push' && github.sha) || "
+                         "github.ref }}${{ github.event_name == 'merge_group' && github.sha || '' }}")
 
     def test_codeql_premerge_filter_leaves_out_only_consistency_counts(self):
         """Pre-merge scans may skip CodeQL's own counts, never a security query; main skips nothing."""
@@ -3550,6 +3554,43 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             self.assertIn(report, upload["with"]["path"])
             self.assertIn(report, upload["with"]["required-paths"])
 
+    def test_project_builds_overlap_but_both_must_pass_before_the_first_boot(self):
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        step = next(s for s in steps if "tools/run_window_projects.py" in s.get("run", ""))
+        fixture = r'''
+python3() {
+    local profile="${NOS_BUILD_DIR##*/}"
+    [[ "$NOS_BUILD_DIR" == "$GITHUB_WORKSPACE/build/window-session-ci/$profile" &&
+       "$NOS_TARGET_DIR" == "$GITHUB_WORKSPACE/target/window-session-ci-$profile" &&
+       "$CARGO_TARGET_DIR" == "$NOS_TARGET_DIR-host" && "$CARGO_NET_OFFLINE" == true ]] || return 41
+    if [[ "$*" == *"tools/build.py --kernel-feature test-window-session-$profile" ]]; then
+        [[ "$CARGO_BUILD_JOBS" == 2 ]] || return 42
+        touch "$profile.build"
+        for i in {1..100}; do [[ -f projects.build && -f projects-end.build ]] && break; sleep 0.02; done
+        [[ -f projects.build && -f projects-end.build ]] || return 43
+        [[ "$FAIL" != "$profile" ]] || return 19
+        touch "$profile.done"
+    else
+        [[ "$*" == *tools/run_window_projects.py* && -f projects.done && -f projects-end.done ]] || return 44
+        echo "$profile" >> boots
+        [[ "$FAIL" != "boot-$profile" ]] || return 20
+    fi
+}
+'''
+        for fail in ("none", "projects", "projects-end", "boot-projects", "boot-projects-end"):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as root:
+                env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=root, CI_EVIDENCE_DIR=root, FAIL=fail)
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + step["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 20 if fail.startswith("boot-") else 19,
+                                 result.stderr)
+                boots = Path(root) / "boots"
+                if fail in ("projects", "projects-end"):
+                    self.assertFalse(boots.exists())
+                else:
+                    expected = ["projects"] if fail == "boot-projects" else ["projects", "projects-end"]
+                    self.assertEqual(boots.read_text().splitlines(), expected)
+
     def test_the_image_sbom_runs_on_the_product_image_and_stays_private(self):
         """R03 item 3 and A-R6: the product image gets an SBOM; only its digest is published."""
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
@@ -4656,6 +4697,11 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertLess(steps.index(step), steps.index(self.step(job, "tools/package_windows_qemu.py")))
         self.assertNotIn("continue-on-error", step)
         fixture = r'''
+nice() {
+    [[ "$1 $2 $3" == "-n 10 python3" && "$CARGO_BUILD_JOBS" == 2 ]] || return 43
+    shift 2
+    BACKGROUND_BUILD=1 "$@"
+}
 python3() {
     case "$*" in
         *"--kernel-feature test-window-session-net-relink"*) role=relink_build ;;
@@ -4665,6 +4711,10 @@ python3() {
         *"--case settings-write-fail"*) role=fault ;;
         *"--kernel-feature test-window-session-net-settings-fault"*) role=build ;;
         *) return 42 ;;
+    esac
+    case "$role" in
+        build|relink_build) [[ "$BACKGROUND_BUILD" == 1 ]] || return 44 ;;
+        *) [[ -z "$BACKGROUND_BUILD" ]] || return 45 ;;
     esac
     printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
     # The relink build must overlap the product checks, and its status must be joined.

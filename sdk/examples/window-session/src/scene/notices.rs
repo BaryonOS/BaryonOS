@@ -67,9 +67,9 @@ impl Scene {
     }
     pub(super) fn notification_hint(&self) -> &'static str {
         if self.notification_is_present() {
-            UI.notice_hint
+            UI.notice_hint()
         } else {
-            UI.esc_back
+            UI.esc_back()
         }
     }
     pub fn notifications_bounds(&self) -> Rect {
@@ -272,12 +272,12 @@ impl Scene {
         let view = self.notices.core.newest(row, self.shell.blocks_apps())?;
         let source = view.message.get();
         let (from, text) = match source {
-            CLIPBOARD => (UI.clipboard_title, self.clipboard_notice.label()),
+            CLIPBOARD => (UI.clipboard_title(), self.clipboard_notice.label()),
             app => {
                 let index = (app - APP) as usize;
                 let text = match self.shell.run.get(index)? {
-                    crate::shell::Run::Running => UI.not_responding,
-                    _ => UI.app_stopped,
+                    crate::shell::Run::Running => UI.not_responding(),
+                    _ => UI.app_stopped(),
                 };
                 (app_name(index), text)
             }
@@ -346,7 +346,7 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + 18 * s as i32,
-            UI.system_notifications,
+            UI.system_notifications(),
             self.shell.font(Size::Body, Weight::Semibold, s),
             p.text,
         );
@@ -372,7 +372,7 @@ impl Scene {
                 c.text(
                     next.x + 14 * s as i32,
                     next.y + 8 * s as i32,
-                    UI.setup_next,
+                    UI.setup_next(),
                     small,
                     p.text,
                 );
@@ -386,7 +386,7 @@ impl Scene {
             c.text(
                 dismiss.x + 14 * s as i32,
                 dismiss.y + 8 * s as i32,
-                UI.dismiss_notice,
+                UI.dismiss_notice(),
                 small,
                 p.text,
             );
@@ -394,7 +394,7 @@ impl Scene {
             c.text(
                 r.x + 24 * s as i32,
                 r.y + 88 * s as i32,
-                UI.no_notifications,
+                UI.no_notifications(),
                 body,
                 p.text,
             );

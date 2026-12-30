@@ -46,9 +46,9 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
             let drawn = probe::record(|| scene.shell.render(&mut canvas, w, h, s, scene.focused));
             let mut seen: Vec<Rect> = Vec::new();
             for (id, label) in [
-                (sem1::DESKTOP_SEARCH, UI.search),
-                (sem1::DESKTOP_FILES, UI.files),
-                (sem1::RESTORE_DESKTOP, UI.restore_windows),
+                (sem1::DESKTOP_SEARCH, UI.search()),
+                (sem1::DESKTOP_FILES, UI.files()),
+                (sem1::RESTORE_DESKTOP, UI.restore_windows()),
             ] {
                 let Some(node) = nodes[..n].iter().find(|node| node.id == id) else {
                     faults.push(format!("{tag} {s}x missing {label}"));

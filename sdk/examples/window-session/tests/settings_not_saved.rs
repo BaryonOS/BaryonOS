@@ -35,7 +35,7 @@ fn a_refused_change_on_a_corrupt_store_stays_reported_as_not_saved() {
     answer(&mut shell, proto::OP_GET, DEFAULTED);
     let defaulted = encode(proto::defaults()) | settings::SHOWN | settings::SHOWN_DEFAULTED;
     assert_eq!(shell.settings_report(), defaulted);
-    assert_eq!(shell.notice(), UI.settings_defaulted);
+    assert_eq!(shell.notice(), UI.settings_defaulted());
     // The same keys as the native leg: F3 "ins", Accessibility, Motion.
     let keys = [
         PhysicalKey::F3,
@@ -62,12 +62,12 @@ fn a_refused_change_on_a_corrupt_store_stays_reported_as_not_saved() {
         shell.reduced_motion,
         "the previous reduced-motion setting remains enabled"
     );
-    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert_eq!(shell.notice(), UI.settings_not_saved());
     assert_eq!(shell.settings_report(), defaulted | settings::NOT_SAVED);
     // The resync GET finds the store still corrupt; the failure stays visible.
     answer(&mut shell, proto::OP_GET, DEFAULTED);
     assert!(shell.reduced_motion);
-    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert_eq!(shell.notice(), UI.settings_not_saved());
     assert_eq!(shell.settings_report(), defaulted | settings::NOT_SAVED);
     assert!(shell.take_settings_request().is_none());
 }

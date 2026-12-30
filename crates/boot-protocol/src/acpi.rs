@@ -293,17 +293,23 @@ impl Discovery {
     pub fn claims(&self, page: u64) -> bool {
         let known = &self.mcfg[..usize::from(self.mcfg_count)];
         let amd = match &self.ivrs {
-            None if !self.has_ivrs => &[][..],
-            Some(table) if !table.has_other_blocks && !table.units().is_empty() => table.units(),
-            _ => return true,
+            None => !self.has_ivrs,
+            Some(table) => !table.has_other_blocks && !table.units().is_empty(),
         };
-        if known.is_empty() || known.iter().any(|region| region.segment != 0) {
-            return true;
-        }
-        let overlaps = |base: u64, bytes: u64| {
-            page < base.saturating_add(bytes) && base < page.saturating_add(4096)
+        !amd || known.is_empty()
+            || known.iter().any(|region| region.segment != 0)
+            || self.names(page, PAGE_SIZE)
+    }
+
+    /// Whether these `bytes` from `start` touch an IOMMU or the PCI configuration space of
+    /// any segment that the tables name. An AMD unit counts with the most registers that it
+    /// can have.
+    pub fn names(&self, start: u64, bytes: u64) -> bool {
+        let amd = self.ivrs.as_ref().map_or(&[][..], |table| table.units());
+        let overlaps = |base: u64, size: u64| {
+            start < base.saturating_add(size) && base < start.saturating_add(bytes)
         };
-        known
+        self.mcfg[..usize::from(self.mcfg_count)]
             .iter()
             .any(|region| overlaps(region.base, (u64::from(region.end_bus) + 1) << 20))
             || self.dmar[..usize::from(self.dmar_count)]
@@ -1040,6 +1046,9 @@ mod tests {
             let mut found = discovered;
             change(&mut found);
             assert!(found.claims(0));
+            // What the tables do name is still compared, in every segment.
+            assert!(!found.names(0, 0x1000) && found.names(0, 0x1001));
+            assert_eq!(found.names(0x8000_0000, 1), found.mcfg_count == 1);
         }
         // A whole table of AMD IOMMUs names the only pages that they take.
         const BASE: u64 = 0xfed8_0000;

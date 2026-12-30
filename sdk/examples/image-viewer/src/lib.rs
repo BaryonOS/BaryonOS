@@ -45,16 +45,16 @@ pub enum Failure {
 impl Failure {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Denied => UI.photos_denied,
-            Self::Revoked => UI.photos_revoked,
-            Self::Stale => UI.photos_changed,
-            Self::Io => UI.photos_read_failed,
-            Self::TooLarge => UI.photos_too_large,
-            Self::Corrupt => UI.photos_damaged,
-            Self::Unsupported => UI.photos_unsupported,
-            Self::OutOfMemory => UI.photos_memory,
-            Self::Cancelled => UI.photos_cancelled,
-            Self::Decoder(_) => UI.photos_failed,
+            Self::Denied => UI.photos_denied(),
+            Self::Revoked => UI.photos_revoked(),
+            Self::Stale => UI.photos_changed(),
+            Self::Io => UI.photos_read_failed(),
+            Self::TooLarge => UI.photos_too_large(),
+            Self::Corrupt => UI.photos_damaged(),
+            Self::Unsupported => UI.photos_unsupported(),
+            Self::OutOfMemory => UI.photos_memory(),
+            Self::Cancelled => UI.photos_cancelled(),
+            Self::Decoder(_) => UI.photos_failed(),
         }
     }
 }
@@ -465,11 +465,11 @@ impl<'a> Viewer<'a> {
         Semantics {
             state: self.state,
             status: match self.state {
-                State::Empty => UI.photos_empty,
-                State::Loading => UI.photos_opening,
-                State::Ready => UI.photos_opened,
+                State::Empty => UI.photos_empty(),
+                State::Loading => UI.photos_opening(),
+                State::Ready => UI.photos_opened(),
                 State::Failed(failure) => failure.label(),
-                State::Closed => UI.photos_closed,
+                State::Closed => UI.photos_closed(),
             },
             image_size: self.image_size(),
             zoom: self.zoom,
