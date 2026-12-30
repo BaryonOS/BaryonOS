@@ -614,6 +614,10 @@ K3 only, `UPDATE:TRIAL:UNHEALTHY` and a reset. Markers: `UPDATE:TRIAL:ATTEMPT:<n
 for every record, then `CONFIRMED`, `CONFIRM_UNKNOWN`, `UNHEALTHY` or
 `HEALTH_LIST_MISMATCH`.
 
+A build with sign-in checks more and also waits for a person, without a time limit; it
+then prints `UPDATE:TRIAL:WAITS_FOR_SIGN_IN`. See the amendment of 30 December 2026 in
+[the decision](../decisions/ADR-B03-KERNEL-TRIAL-CONFIRM-20261222.md).
+
 ## 10. TPM missing, faulty, cleared or replaced (O9)
 
 ### 10.1 Detection
