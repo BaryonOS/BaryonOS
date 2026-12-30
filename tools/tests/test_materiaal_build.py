@@ -349,6 +349,16 @@ class DocumentAppBuild(unittest.TestCase):
                                               "materiaal", "input-service", "calculator"})
                 self.assertNotEqual(calls["keyring"], calls["window-session"])
 
+                def fail_both(command, label, *, extra_env):
+                    overlap.wait()
+                    raise RuntimeError(label)
+
+                with patch.object(builder, "run_logged", side_effect=fail_both):
+                    with self.assertRaisesRegex(RuntimeError, "build-materiaal-window-session") as caught:
+                        builder.build_users(window_session=True, fault_injection=True)
+                    self.assertEqual(str(caught.exception.__context__), "build-materiaal-keyring")
+                    publish.assert_not_called()
+
                 # An explicit Cargo budget or a small CPU set keeps the serial path.
                 for documents in (True, False):
                     for cpus, env in ((4, {"CARGO_BUILD_JOBS": "1"}), (3, {})):

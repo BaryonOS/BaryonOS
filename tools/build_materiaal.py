@@ -286,8 +286,11 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         together = DOCUMENT_APPS | {"window-session"}
         with ThreadPoolExecutor(1) as pool:
             other = pool.submit(compile_packages, [p for p in targets if p in together])
-            compile_packages(p for p in targets if p not in together)
-            other.result()
+            try:
+                compile_packages(p for p in targets if p not in together)
+            finally:
+                # Chain simultaneous failures so both build errors reach the log.
+                other.result()
     else:
         compile_packages(dict.fromkeys(package for package, _, _ in specifications))
     applications = []
