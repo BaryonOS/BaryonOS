@@ -1482,7 +1482,9 @@ fn run() -> ! {
                 continue;
             };
             let message = Outgoing::new(wire::WAKE_TAG, &[]).unwrap_or_else(|_| fail(32));
-            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
+            // Counter-test: the message is lost.
+            let _ = (to, &message);
+            {
                 queue.woken();
             }
         }
