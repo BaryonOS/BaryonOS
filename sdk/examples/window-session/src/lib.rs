@@ -23,6 +23,7 @@ pub mod install;
 pub mod keyboard;
 pub mod network;
 pub mod orbit;
+pub mod personal_pins;
 #[cfg(any(test, feature = "session-issue"))]
 pub mod principal;
 #[cfg(any(test, feature = "project-keys"))]

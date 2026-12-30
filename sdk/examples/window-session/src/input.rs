@@ -52,7 +52,7 @@ impl Shown {
     pub fn new(theme: Theme, text_percent: u16, reduced_motion: bool) -> Self {
         Self {
             theme,
-            language: UI.language_tag,
+            language: UI.language_tag(),
             text_percent,
             reduced_motion,
         }

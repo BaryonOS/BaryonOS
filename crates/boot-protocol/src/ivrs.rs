@@ -61,7 +61,143 @@ pub struct Ivrs {
     pub has_other_blocks: bool,
 }
 
+/// IVHD special-device variety, AMD 48882 revision 3.11, table 109.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecialDeviceKind {
+    IoApic = 1,
+    Hpet = 2,
+}
+
+/// Firmware inventory only: no route, DTE, vector or DMA authority is conveyed.
+/// The handle identifies the MADT I/O APIC ID or HPET table number respectively.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpecialDevice {
+    pub segment: u16,
+    pub iommu_device_id: u16,
+    pub source_id: u16,
+    pub handle: u8,
+    pub kind: SpecialDeviceKind,
+}
+
+/// Borrows a completely validated table; no records are added to the boot ABI.
+/// Only the highest IVHD type for each unit is represented, as in [`Ivrs::parse`].
+#[repr(C)]
+#[derive(Clone, Debug)]
+pub struct SpecialDevices<'a> {
+    table: &'a [u8],
+    blocks: [u16; MAX_UNITS],
+    cursor: u16,
+    count: u8,
+    index: u8,
+}
+
+impl Iterator for SpecialDevices<'_> {
+    type Item = SpecialDevice;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.index < self.count {
+            let start = usize::from(self.blocks[usize::from(self.index)]);
+            let block = &self.table[start..];
+            let end = start + usize::from(u16::from_le_bytes([block[2], block[3]]));
+            let cursor = if self.cursor == 0 {
+                start + if block[0] == 0x10 { 24 } else { 40 }
+            } else {
+                usize::from(self.cursor)
+            };
+            if cursor == end {
+                self.index += 1;
+                self.cursor = 0;
+                continue;
+            }
+            // Construction validates every entry and retains an immutable borrow.
+            let (entry, _) =
+                device_entry(&self.table[cursor..end]).expect("validated IVHD device entry");
+            self.cursor = (cursor + entry.len()) as u16;
+            if entry[0] == 0x48 {
+                return Some(SpecialDevice {
+                    segment: u16::from_le_bytes([block[16], block[17]]),
+                    iommu_device_id: u16::from_le_bytes([block[4], block[5]]),
+                    source_id: u16::from_le_bytes([entry[5], entry[6]]),
+                    handle: entry[4],
+                    kind: if entry[7] == 1 {
+                        SpecialDeviceKind::IoApic
+                    } else {
+                        SpecialDeviceKind::Hpet
+                    },
+                });
+            }
+        }
+        None
+    }
+}
+
 impl Ivrs {
+    /// Validates a complete, unambiguous special-device inventory before exposing it.
+    ///
+    /// This opt-in path uses the loader's 4096-byte table budget. Unknown entries
+    /// in the selected IVHD units, unknown blocks, reserved special fields, and
+    /// repeated (kind, handle) keys are
+    /// refused, including identical repetitions. The original [`Self::parse`]
+    /// and its DMA-selection behaviour are unchanged. Shared source IDs under
+    /// distinct keys remain visible; inventory is not permission to bind them.
+    /// The caller must retain the table for the iterator's lifetime.
+    pub fn parse_with_special_devices(table: &[u8]) -> Result<(Self, SpecialDevices<'_>), Error> {
+        if table.len() > crate::acpi::MAX_TABLE_SIZE {
+            return Err(Error::TableLength);
+        }
+        let parsed = Self::parse(table)?;
+        if parsed.has_other_blocks || parsed.units().iter().any(|u| u.unknown_entries) {
+            return Err(Error::Ivrs);
+        }
+        let mut blocks = [0; MAX_UNITS];
+        let mut offset = HEADER;
+        while offset < table.len() {
+            let length = usize::from(read_u16(table, offset + 2)?);
+            let block = &table[offset..offset + length];
+            if matches!(block[0], 0x10 | 0x11 | 0x40) {
+                let id = read_u16(block, 4)?;
+                let segment = read_u16(block, 16)?;
+                if let Some(index) = parsed
+                    .units()
+                    .iter()
+                    .position(|u| u.kind == block[0] && u.device_id == id && u.segment == segment)
+                {
+                    blocks[index] = offset as u16;
+                    let mut rest = &block[if block[0] == 0x10 { 24 } else { 40 }..];
+                    while !rest.is_empty() {
+                        let (entry, next) = device_entry(rest)?;
+                        if entry[0] == 0x48
+                            && (entry[1] != 0 || entry[2] != 0 || !matches!(entry[7], 1 | 2))
+                        {
+                            return Err(Error::Ivrs);
+                        }
+                        rest = next;
+                    }
+                }
+            }
+            offset += length;
+        }
+        let sources = SpecialDevices {
+            table,
+            blocks,
+            cursor: 0,
+            count: parsed.units().len() as u8,
+            index: 0,
+        };
+        // At most 503 special entries fit this budget; do not silently deduplicate.
+        let mut earlier = sources.clone();
+        while let Some(a) = earlier.next() {
+            for b in earlier.clone() {
+                if a.kind == b.kind && a.handle == b.handle {
+                    return Err(Error::Ivrs);
+                }
+            }
+        }
+        Ok((parsed, sources))
+    }
+
     /// `table` is one whole table, its header included.
     pub fn parse(table: &[u8]) -> Result<Self, Error> {
         validate_table(table, b"IVRS")?;
@@ -179,15 +315,9 @@ impl Unit {
         }
         // First device of a range, and the ID that its requests carry.
         let mut range: Option<(u16, Option<u16>)> = None;
-        while let Some(&kind) = rest.first() {
-            let length = match kind {
-                0..=0x3f => 4,
-                0x40..=0x7f => 8,
-                // A device that ACPI names; the last bytes are its own name.
-                0xf0 => 22 + usize::from(*rest.get(21).ok_or(Error::Ivrs)?),
-                _ => return Err(Error::Ivrs),
-            };
-            let (entry, next) = rest.split_at_checked(length).ok_or(Error::Ivrs)?;
+        while !rest.is_empty() {
+            let (entry, next) = device_entry(rest)?;
+            let kind = entry[0];
             rest = next;
             if range.is_some() != (kind == 4) {
                 return Err(Error::Ivrs);
@@ -255,6 +385,17 @@ impl Unit {
             set(&mut self.shared_bus0, id);
         }
     }
+}
+
+fn device_entry(rest: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+    let length = match rest.first().ok_or(Error::Ivrs)? {
+        0..=0x3f => 4,
+        0x40..=0x7f => 8,
+        // A device that ACPI names; the last bytes are its own name.
+        0xf0 => 22 + usize::from(*rest.get(21).ok_or(Error::Ivrs)?),
+        _ => return Err(Error::Ivrs),
+    };
+    rest.split_at_checked(length).ok_or(Error::Ivrs)
 }
 
 fn memory_definition(block: &[u8]) -> Result<(), Error> {

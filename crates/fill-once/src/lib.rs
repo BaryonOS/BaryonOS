@@ -6,7 +6,7 @@
 //! letters of a language, for code that forbids `unsafe`.
 use core::{
     cell::UnsafeCell,
-    mem::{align_of, size_of, MaybeUninit},
+    mem::MaybeUninit,
     sync::atomic::{AtomicU8, Ordering},
 };
 
@@ -54,34 +54,6 @@ impl<T: Copy> FillOnce<T> {
         true
     }
 
-    /// As `set`, one field at a time and in place: a large value never comes on the stack.
-    /// Without one of the fields it is false too, and the place stays empty.
-    pub fn set_fields<F: Copy + 'static, const N: usize>(
-        &self,
-        mut field: impl FnMut(usize) -> Option<F>,
-    ) -> bool
-    where
-        T: Fields<F, N>,
-    {
-        const { check::<T, F, N>() };
-        if !self.claim() {
-            return false;
-        }
-        let start = self.value.get().cast::<F>();
-        for index in 0..N {
-            let Some(value) = field(index) else {
-                self.state.store(EMPTY, Ordering::Release);
-                return false;
-            };
-            // SAFETY: as in `set`, this is the only access. `check` found an `F` at each of
-            // the `N` multiples of its size, so this one is inside the value and aligned.
-            unsafe { start.add(index).write(value) };
-        }
-        // `check` also found that these fields are the whole value.
-        self.state.store(FULL, Ordering::Release);
-        true
-    }
-
     pub fn get(&self) -> Option<&T> {
         if self.state.load(Ordering::Acquire) != FULL {
             return None;
@@ -98,56 +70,9 @@ impl<T: Copy> Default for FillOnce<T> {
     }
 }
 
-/// A type of `N` fields of type `T` and nothing else, so that `set_fields` can fill it by
-/// their numbers. `set_fields` does not build when this is not so.
-pub trait Fields<T: Copy + 'static, const N: usize>: Copy + 'static {
-    const EXAMPLE: &'static Self;
-    /// References to all fields of `EXAMPLE`, in their order in memory.
-    const FIELDS: [&'static T; N];
-}
-
-/// Runs only while building: `set_fields` calls it in a `const` block.
-const fn check<S: Fields<T, N>, T: Copy + 'static, const N: usize>() {
-    assert!(size_of::<T>() != 0 && size_of::<S>() == N * size_of::<T>());
-    assert!(align_of::<S>() == align_of::<T>());
-    let start: *const S = S::EXAMPLE;
-    let mut index = 0;
-    while index < N {
-        let field: *const T = S::FIELDS[index];
-        // SAFETY: this must point into one object and a whole number of `T` apart. The
-        // compiler checks both, because this runs only while building.
-        assert!(unsafe { field.offset_from(start.cast::<T>()) } == index as isize);
-        index += 1;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fields_are_filled_in_order_or_not_at_all() {
-        #[derive(Clone, Copy)]
-        #[repr(C)]
-        struct Texts {
-            first: &'static str,
-            last: &'static str,
-        }
-        impl Fields<&'static str, 2> for Texts {
-            const EXAMPLE: &'static Self = &Texts {
-                first: "",
-                last: "",
-            };
-            const FIELDS: [&'static &'static str; 2] = [&Self::EXAMPLE.first, &Self::EXAMPLE.last];
-        }
-        let place = FillOnce::<Texts>::new();
-        assert!(!place.set_fields(|index| ["one"].get(index).copied()));
-        assert!(place.get().is_none());
-        assert!(place.set_fields(|index| ["one", "two"].get(index).copied()));
-        assert!(!place.set_fields(|_| Some("three")));
-        let texts = place.get().unwrap();
-        assert_eq!((texts.first, texts.last), ("one", "two"));
-    }
 
     #[test]
     fn the_first_value_stays() {

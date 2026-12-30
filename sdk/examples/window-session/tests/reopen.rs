@@ -227,9 +227,9 @@ fn a_screen_reader_finds_the_button_and_the_reason() {
     assert_eq!(find(&desk, sem1::OPEN_AGAIN + 1), None);
     desk.stop(1);
     let (label, _) = find(&desk, sem1::OPEN_AGAIN + 1).unwrap();
-    assert_eq!(label, UI.app_open_again);
+    assert_eq!(label, UI.app_open_again());
     let (_, reason) = find(&desk, sem1::FRAME + 1).unwrap();
-    assert_eq!(reason.as_deref(), Some(UI.app_stopped));
+    assert_eq!(reason.as_deref(), Some(UI.app_stopped()));
     desk.scene.ask_open(1);
     desk.request().unwrap();
     assert_eq!(find(&desk, sem1::OPEN_AGAIN + 1), None);
@@ -286,11 +286,11 @@ fn a_lock_wins_and_the_window_waits_behind_it() {
 fn a_refusal_says_why_and_can_be_repeated() {
     let mut desk = Desk::new(1);
     desk.close(1);
-    for (outcome, text) in [(1, UI.app_not_started), (2, UI.app_too_often)] {
+    for (outcome, text) in [(1, UI.app_not_started()), (2, UI.app_too_often())] {
         assert_eq!(desk.choose_in_menu(1), Command::Open(1));
         desk.scene.ask_open(1);
         assert_eq!(desk.request(), Some([25, 1]));
-        assert_eq!(desk.scene.shell.notice(), UI.app_starting);
+        assert_eq!(desk.scene.shell.notice(), UI.app_starting());
         desk.scene.open_refused(1, outcome, &mut desk.damage);
         assert_eq!(desk.scene.shell.notice(), text);
         assert!(desk.scene.shell.closed[1]);
@@ -352,7 +352,7 @@ fn a_start_that_works_leaves_another_message_alone() {
     desk.scene.open_refused(2, 1, &mut desk.damage);
     assert!(desk.reopen(1, EPOCH));
     assert_eq!(desk.scene.shell.page(), Page::Launcher);
-    assert_eq!(desk.scene.shell.notice(), UI.app_not_started);
+    assert_eq!(desk.scene.shell.notice(), UI.app_not_started());
 }
 
 #[test]
@@ -390,13 +390,13 @@ fn every_state_fits_the_smallest_window() {
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let room = (nieuw_os_window_session::window_size::MIN.0 - 32) * scale;
-        for text in [UI.app_stopped, UI.app_starting, UI.app_not_started] {
+        for text in [UI.app_stopped(), UI.app_starting(), UI.app_not_started()] {
             assert!(bold.measure(text) <= room, "{text}");
         }
-        for text in [UI.app_too_often, UI.app_no_room] {
+        for text in [UI.app_too_often(), UI.app_no_room()] {
             assert!(bold.measure(text) <= room, "{text} {}", bold.measure(text));
         }
-        assert!(small.measure(UI.app_loss) <= room);
+        assert!(small.measure(UI.app_loss()) <= room);
     }
 }
 

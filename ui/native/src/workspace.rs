@@ -127,6 +127,9 @@ impl Workspace {
     pub fn filter(&self) -> ListFilter {
         self.filter
     }
+    pub(crate) fn can_return_to_documents(&self) -> bool {
+        self.query_len != 0 || self.filter != ListFilter::All
+    }
     pub(crate) fn filter_slot(&self) -> Option<usize> {
         match self.filter {
             ListFilter::All => Some(0),
@@ -147,17 +150,17 @@ impl Workspace {
     /// heading says.
     pub(crate) fn list_heading(&self) -> (&'static str, &'static str) {
         if self.filter == ListFilter::Projects {
-            (UI.fs_protected_title, UI.fs_protected)
+            (UI.fs_protected_title(), UI.fs_protected())
         } else {
-            (UI.files, UI.files)
+            (UI.files(), UI.files())
         }
     }
     /// The label of one choice, or `None` when there is no such choice now.
     pub(crate) fn filter_label(&self, slot: usize) -> Option<&str> {
         match slot {
-            0 => Some(UI.editor_all),
-            1 => Some(UI.no_project),
-            PROTECTED_SLOT => self.protected.then_some(UI.fs_protected),
+            0 => Some(UI.editor_all()),
+            1 => Some(UI.no_project()),
+            PROTECTED_SLOT => self.protected.then_some(UI.fs_protected()),
             _ => {
                 let entry = self.collections.get(slot - 2)?;
                 entry
@@ -206,7 +209,7 @@ impl Workspace {
     pub(crate) fn mark_purge_all(&mut self) {
         let mut label = Label::new();
         label
-            .text(UI.fs_purge_count)
+            .text(UI.fs_purge_count())
             .text(" ")
             .number(self.deleted_count as u64);
         self.purge_all = Some(label);
@@ -214,12 +217,12 @@ impl Workspace {
     /// What the confirmed deletion takes, and its warning.
     pub(crate) fn purge_target(&self) -> (Option<&str>, &'static str) {
         match &self.purge_all {
-            Some(count) => (Some(count.as_str()), UI.fs_purge_all_warning),
+            Some(count) => (Some(count.as_str()), UI.fs_purge_all_warning()),
             None => (
                 self.deleted_labels[..self.deleted_count]
                     .get(self.selected_deleted)
                     .map(Label::as_str),
-                UI.fs_purge_warning,
+                UI.fs_purge_warning(),
             ),
         }
     }
@@ -234,9 +237,9 @@ impl Workspace {
         self.comparison_summary = Label::new();
         let summary = &mut self.comparison_summary;
         match self.comparison.differences {
-            _ if !readable => summary.text(UI.compare_unreadable),
-            0 => summary.text(UI.compare_none),
-            n => summary.text(UI.compare_count).text(" ").number(n as u64),
+            _ if !readable => summary.text(UI.compare_unreadable()),
+            0 => summary.text(UI.compare_none()),
+            n => summary.text(UI.compare_count()).text(" ").number(n as u64),
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];
@@ -262,7 +265,7 @@ impl Workspace {
             label
                 .text(side)
                 .text(" · ")
-                .text(UI.editor_revision)
+                .text(UI.editor_revision())
                 .text(" ")
                 .number(revision);
         }
@@ -271,7 +274,7 @@ impl Workspace {
             .text("-")
             .number((page.top + page.lines().len()) as u64)
             .text(" ")
-            .text(UI.editor_of)
+            .text(UI.editor_of())
             .text(" ")
             .number(page.total as u64)
             .text(" · PgUp/PgDn");
@@ -280,20 +283,20 @@ impl Workspace {
             *caption = Label::new();
             if let Some(Line::Caption(row)) = lines.get(at) {
                 let kind = match row.kind {
-                    Kind::Same => UI.compare_same,
-                    Kind::Changed => UI.compare_changed,
-                    Kind::Spacing => UI.compare_spacing,
-                    Kind::Unknown => UI.compare_unknown,
-                    Kind::OnlyCurrent if deciding => UI.conflict_only_yours,
-                    Kind::OnlyProposed if deciding => UI.conflict_only_stored,
-                    Kind::OnlyCurrent => UI.compare_only_current,
-                    Kind::OnlyProposed => UI.compare_only_proposed,
+                    Kind::Same => UI.compare_same(),
+                    Kind::Changed => UI.compare_changed(),
+                    Kind::Spacing => UI.compare_spacing(),
+                    Kind::Unknown => UI.compare_unknown(),
+                    Kind::OnlyCurrent if deciding => UI.conflict_only_yours(),
+                    Kind::OnlyProposed if deciding => UI.conflict_only_stored(),
+                    Kind::OnlyCurrent => UI.compare_only_current(),
+                    Kind::OnlyProposed => UI.compare_only_proposed(),
                 };
                 let place = if row.number == 0 {
-                    caption.text(UI.compare_name)
+                    caption.text(UI.compare_name())
                 } else {
                     caption
-                        .text(UI.compare_line)
+                        .text(UI.compare_line())
                         .text(" ")
                         .number(row.number as u64)
                 };
@@ -326,16 +329,16 @@ impl Workspace {
 /// What the two sides of the comparison are called.
 pub(crate) fn side_names(deciding: bool) -> [&'static str; 2] {
     if deciding {
-        [UI.conflict_yours, UI.conflict_theirs]
+        [UI.conflict_yours(), UI.conflict_theirs()]
     } else {
-        [UI.compare_current, UI.compare_proposed]
+        [UI.compare_current(), UI.compare_proposed()]
     }
 }
 pub(crate) fn no_preview(deciding: bool) -> &'static str {
     if deciding {
-        UI.conflict_gone
+        UI.conflict_gone()
     } else {
-        UI.editor_no_preview
+        UI.editor_no_preview()
     }
 }
 /// The name of a second file: a mark before the extension, with a number when a
@@ -345,7 +348,7 @@ pub(crate) fn copy_name(
     present: &[volume_core::wire::ListEntry],
     out: &mut [u8; NAME],
 ) -> usize {
-    let mark = UI.conflict_copy;
+    let mark = UI.conflict_copy();
     let name = core::str::from_utf8(name).unwrap_or("");
     // An extension leaves room for the numbered mark and one character.
     let dot = name.bytes().rposition(|b| b == b'.').filter(|dot| {

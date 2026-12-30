@@ -179,7 +179,10 @@ fn a_new_protected_file_is_made_renamed_and_deleted() {
                 ui.confirm_form(),
                 Err(Error::Storage(StorageError::NameTooLong))
             );
-            assert_eq!(label(ui, SemanticId::Status).unwrap(), UI.fs_name_too_long);
+            assert_eq!(
+                label(ui, SemanticId::Status).unwrap(),
+                UI.fs_name_too_long()
+            );
         }
         ui.set_form_value("Plums").unwrap();
         ui.confirm_form().unwrap();
@@ -233,7 +236,7 @@ fn a_service_that_ended_leaves_the_documents_usable() {
         assert!(names(ui).is_empty() && !ui.view().list_loaded);
         assert_eq!(
             label(ui, SemanticId::Status).unwrap(),
-            UI.fs_protected_unavailable
+            UI.fs_protected_unavailable()
         );
 
         act(ui, SemanticId::CollectionFilter);
@@ -270,7 +273,7 @@ fn without_a_service_there_is_no_choice_of_protected_files() {
     with(true, |ui, _| {
         act(ui, SemanticId::CollectionFilter);
         let slot = SemanticId::FilterSlot(PROTECTED);
-        assert_eq!(label(ui, slot).unwrap(), UI.fs_protected);
+        assert_eq!(label(ui, slot).unwrap(), UI.fs_protected());
         // The keyboard reaches it, and it lies inside the panel.
         let mut reached = false;
         ui.workspace_controls(|focus, rect, enabled| {
@@ -288,11 +291,11 @@ fn without_a_service_there_is_no_choice_of_protected_files() {
 #[test]
 fn a_refusal_names_its_reason_and_keeps_the_text() {
     for (refusal, message) in [
-        (Refusal::NotDurable, UI.fs_protected_read_only),
-        (Refusal::Damaged, UI.fs_protected_damaged),
-        (Refusal::TooLarge, UI.fs_content_too_large),
-        (Refusal::Stale, UI.fs_conflict),
-        (Refusal::Full, UI.fs_full),
+        (Refusal::NotDurable, UI.fs_protected_read_only()),
+        (Refusal::Damaged, UI.fs_protected_damaged()),
+        (Refusal::TooLarge, UI.fs_content_too_large()),
+        (Refusal::Stale, UI.fs_conflict()),
+        (Refusal::Full, UI.fs_full()),
     ] {
         shown(move |ui, host| {
             act(ui, SemanticId::Object(24));
@@ -605,12 +608,12 @@ fn the_list_says_where_a_new_file_goes() {
     shown(|ui, _| {
         assert_eq!(ui.view().status, Status::Ready);
         for id in [SemanticId::Heading, SemanticId::MaterialList] {
-            assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected));
+            assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected()));
         }
         act(ui, SemanticId::CollectionFilter);
         ui.choose_filter(0).unwrap();
         for id in [SemanticId::Heading, SemanticId::MaterialList] {
-            assert_eq!(label(ui, id).as_deref(), Some(UI.files));
+            assert_eq!(label(ui, id).as_deref(), Some(UI.files()));
             assert_eq!(ui.view().status, Status::Ready);
         }
     });
@@ -905,7 +908,7 @@ fn an_export_is_an_ordinary_copy_after_the_user_allowed_it() {
         act(ui, SemanticId::Object(24));
         assert_eq!(
             label(ui, SemanticId::Organize).as_deref(),
-            Some(UI.editor_export_hint)
+            Some(UI.editor_export_hint())
         );
         let before = host.borrow().projects.stored[&24].clone();
         let from = host.borrow().requests.len();
@@ -1005,11 +1008,11 @@ fn a_protected_file_shows_no_size() {
         };
         ui.resize(Viewport::new(1280, 720, Scale::Percent100, 2).unwrap())
             .unwrap();
-        let bare = format!("{}  ·  {} 1", UI.device, UI.editor_revision);
+        let bare = format!("{}  ·  {} 1", UI.device(), UI.editor_revision());
         // The list knows only how long the container is.
         assert_eq!(value(ui, 24), bare);
         act(ui, SemanticId::CollectionFilter);
         ui.choose_filter(0).unwrap();
-        assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes));
+        assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes()));
     });
 }

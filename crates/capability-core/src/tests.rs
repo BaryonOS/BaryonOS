@@ -2349,6 +2349,47 @@ fn session_fixture(e: &mut Engine) -> (u64, u64, u64) {
 }
 
 #[test]
+fn issuer_snapshot_never_observes_another_issuers_session() {
+    run(|e| {
+        let (issue, observe, key) = session_fixture(e);
+        assert_eq!(
+            e.issued_session_record(1, issue, key),
+            e.session_query(2, observe, key)
+        );
+        assert_atomic(e, Error::BadHandle, |e| {
+            e.issued_session_record(4, issue, key)
+        });
+        assert_atomic(e, Error::Type, |e| e.issued_session_record(2, observe, key));
+        let other_generation = key ^ (1 << 33);
+        assert_ne!(other_generation, 0);
+        for forged in [0, key + 1, other_generation, u64::MAX] {
+            assert_atomic(e, Error::Revoked, |e| {
+                e.issued_session_record(1, issue, forged)
+            });
+        }
+        e.session_set_state(1, issue, key, SESSION_LOCKED).unwrap();
+        assert_eq!(
+            e.issued_session_record(1, issue, key).unwrap().state,
+            SESSION_LOCKED
+        );
+        e.session_set_state(1, issue, key, SESSION_ACTIVE).unwrap();
+        assert_eq!(
+            e.issued_session_record(1, issue, key).unwrap().unlock_epoch,
+            1
+        );
+        e.session_retire(1, issue, key).unwrap();
+        assert_atomic(e, Error::Revoked, |e| {
+            e.issued_session_record(1, issue, key)
+        });
+    });
+    run(|e| {
+        let (issue, _, key) = session_fixture(e);
+        e.close(1, issue).unwrap();
+        let other = e.create_session_issue(4).unwrap();
+        assert_atomic(e, Error::Access, |e| e.issued_session_record(4, other, key));
+    });
+}
+#[test]
 fn session_of_reports_only_the_kernel_binding() {
     run(|e| {
         let (_issue, observe, key) = session_fixture(e);
@@ -2375,7 +2416,9 @@ fn session_of_reports_only_the_kernel_binding() {
         assert_eq!(e.session_of(2, observe, 99), Err(Error::Closed));
         assert_eq!(e.session_of(2, observe, 0), Err(Error::Closed));
         // Forged or malformed keys.
-        for forged in [0, key + 1, key ^ 1 << 32, 2 | 1 << 32, u64::MAX] {
+        let other_generation = key ^ (1 << 33);
+        assert_ne!(other_generation, 0);
+        for forged in [0, key + 1, other_generation, 2 | 1 << 32, u64::MAX] {
             assert_eq!(e.session_query(2, observe, forged), Err(Error::Revoked));
         }
     });
