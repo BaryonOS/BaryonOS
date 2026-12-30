@@ -1772,8 +1772,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.list_scroll = 0;
         self.focus = Focus::Search;
         // An older failure must not hide a protected file that is not searched.
-        if self.workspace.filter == ListFilter::Projects
-            && matches!(self.status, Status::Failed(e) if e != Error::Storage(StorageError::Uncertain))
+        if matches!(self.status, Status::Opened)
+            || (self.workspace.filter == ListFilter::Projects
+                && matches!(self.status, Status::Failed(e) if e != Error::Storage(StorageError::Uncertain)))
         {
             self.status = self.idle_status;
         }

@@ -12,7 +12,7 @@ use nieuw_os_materiaal::{
         presentation, scale_for_text_percent, Presentation, MAX_TEXT_SCALE_PERCENT,
         MIN_TEXT_SCALE_PERCENT, PERCENT200_THRESHOLD,
     },
-    controller::{Controller, Focus, InputEnvelope, Screen},
+    controller::{Controller, Focus, InputEnvelope, Screen, Status},
     render::{Frame, Role, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
     Scale, Viewport, TILE_PIXELS,
 };
@@ -369,5 +369,22 @@ fn files_reflows_the_focused_row_and_search_controls_with_the_text_setting() {
             .unwrap();
         }
         assert_eq!(ui.view().contents, Some("Text 4"));
+        ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence: 9,
+            generation: 1,
+            event: Event::Key(KeyboardEvent {
+                key: PhysicalKey::Escape,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            }),
+        })
+        .unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
+        ui.set_search_query("missing").unwrap();
+        let view = ui.view();
+        assert_eq!(view.focus, Focus::Search);
+        assert!(view.objects.is_empty());
+        assert_eq!(view.status, Status::Ready);
     });
 }
