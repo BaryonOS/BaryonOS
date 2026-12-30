@@ -120,7 +120,10 @@ class FlashTests(unittest.TestCase):
 
         camera = Camera()
 
+        inputs = []
+
         def act(now, frames):
+            inputs.append(now)
             camera.advance(0.080 if len(frames) == 2 else 0.015)
 
         with patch.object(flashes.time, "monotonic", lambda: camera.now), \
@@ -129,6 +132,7 @@ class FlashTests(unittest.TestCase):
 
         times = [at for at, _ in frames]
         self.assertLess(times[-1], 0.25)
+        self.assertEqual(len(inputs), len(times))
         self.assertAlmostEqual(times[1] - times[0], 1 / flashes.PHOTOS)
         self.assertGreaterEqual(times[2] - times[1], 0.080)
         self.assertAlmostEqual(times[3] - times[2], 1 / flashes.PHOTOS)

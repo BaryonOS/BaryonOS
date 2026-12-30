@@ -144,13 +144,17 @@ class Watched(Desktop):
         """Photos for `seconds`; `act` gets the time that has passed and the photos so far."""
         frames, start = [], time.monotonic()
         while (now := time.monotonic() - start) < seconds or len(frames) < 2:
+            # Do not send another key when the next photo is already out of time.
+            due = frames[-1][0] + 1 / PHOTOS if frames else 0.0
+            if len(frames) >= 2 and due >= seconds:
+                break
             self.serial()
             if act and act(now, frames):
                 break
             # Input and comparisons share the interval. Always pace from the last
             # actual capture so a slow frame cannot cause a burst of catch-up shots.
             if frames:
-                time.sleep(max(0.0, start + frames[-1][0] + 1 / PHOTOS - time.monotonic()))
+                time.sleep(max(0.0, start + due - time.monotonic()))
             taken = time.monotonic()
             if len(frames) >= 2 and taken - start >= seconds:
                 break
