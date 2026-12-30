@@ -945,6 +945,11 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    after_update: "Started after an update", "Gestart na een update";
+    after_update_group: "After the update", "Na de update";
+    updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
+    updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
+    previous_by_starts: "If no keyboard or mouse works: switch the computer off and on, up to three times. The previous version then comes back.", "Werkt geen toetsenbord of muis? Zet de computer uit en weer aan, hooguit drie keer. Dan komt de vorige versie terug.";
 }
 
 /// The words of the current language. Read them again for every frame.

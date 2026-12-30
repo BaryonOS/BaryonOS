@@ -190,6 +190,7 @@ pub struct Service {
     enrolling: Option<Name>,
     /// No Key Service exists, so no keys can live.
     keyless: bool,
+    update_trial: bool,
 }
 
 impl Service {
@@ -221,6 +222,7 @@ impl Service {
             draft: None,
             enrolling: None,
             keyless: false,
+            update_trial: false,
         }
     }
 
@@ -229,6 +231,14 @@ impl Service {
     pub fn without_keys(self) -> Self {
         Self {
             keyless: true,
+            ..self
+        }
+    }
+
+    /// Every reply of a start that tries an update says so.
+    pub fn in_update_trial(self, update_trial: bool) -> Self {
+        Self {
+            update_trial,
             ..self
         }
     }
@@ -275,7 +285,8 @@ impl Service {
                     KEYS_LIVE
                 } else {
                     0
-                },
+                }
+                | if self.update_trial { UPDATE_TRIAL } else { 0 },
             failures: self.failures,
             retry_after_ms: self.retry_at.saturating_sub(now).saturating_mul(1000) / self.hz.max(1),
         }
