@@ -79,7 +79,7 @@ class SignInUpdate(TestCase):
                     self.assertIs(computer.boot.call_args.kwargs["runs"], False)
                     self.assertEqual(computer.volume.count(rsu.RECORDS), 0 if name == "unreadable" else 2)
 
-    def damaged_start(self, spoil=None):
+    def damaged_start(self, spoil=None, power=None):
         """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing."""
         computer = mock.Mock(state=(bytes(4096), b"variables"), volume=bytes(4096))
 
@@ -90,7 +90,7 @@ class SignInUpdate(TestCase):
                     computer.state = changed, computer.state[1]
                 else:
                     computer.volume = changed
-            return dict(actions=[dict(step=f"asks to {getattr(person, 'power', '')}")], tpm_failed_attempts=0)
+            return dict(power=[power or getattr(person, "ends", b"").decode()], tpm_failed_attempts=0)
         computer.boot.side_effect = boot
         with mock.patch.object(rsu.rpb, "place"), mock.patch.object(rsu.rpb.ru, "mutate"), \
                 mock.patch.object(rsu.rpb, "live_floor", return_value=1):
@@ -102,6 +102,9 @@ class SignInUpdate(TestCase):
         for spoil, name in (("store", "update store"), ("volume", "volume")):
             with self.subTest(spoil), self.assertRaisesRegex(ValueError, rf"the {name} changed in sectors \[2\]"):
                 self.damaged_start(spoil)
+
+    def test_the_start_must_end_as_the_person_asked(self):
+        self.assertRaises(ValueError, self.damaged_start, power="POWER:RESET:WRITE")
 
     def test_changed_sectors_include_a_changed_length(self):
         self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 1024), [])

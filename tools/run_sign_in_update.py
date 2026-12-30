@@ -186,6 +186,7 @@ class Restarts(rsi.Look):
         yield from self.look("a password in the recovery copy", 60)
         if self.page != rsi.AUTH:
             raise RuntimeError(f"page {self.page} after a password in the recovery copy")
+        self.told(rsi.VERIFY, rsi.LOCKED, rsi.NOT_APPROVED)
         self.gone(rsi.SECRET)
         # Nothing has the focus at first: Restart is the first control and Shut down the second.
         for _ in range(1 if self.power == "restart" else 2):
@@ -352,6 +353,7 @@ class Computer:
         judge(result, boot, desktop, lines, trial, "cut" if cut else "runs" if runs else "resets")
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = (directory / "volume.img").read_bytes()
+        result["power"] = [line.decode() for line in re.findall(rb"^(POWER:(?:RESET|S5):WRITE)\r?$", desktop, re.M)]
         facts = self.facts()
         result["tpm_failed_attempts"] = facts["lockout_counter"]
         result["confirmed"] = facts["confirm"].get("value") is not None
@@ -449,7 +451,7 @@ def both_damaged(computer: Computer) -> None:
     before = computer.state[0], computer.volume
     for person in (Restarts, ShutsDown):
         result = computer.boot(person, RECOVERS, runs=False)
-        expect("the last step", result["actions"][-1]["step"], f"asks to {person.power}")
+        expect("the end of the start", result["power"], [person.ends.decode()])
         # The page tells the person that this start did not change the files.
         for name, old, new in zip(("update store", "volume"), before, (computer.state[0], computer.volume)):
             if changed := changes(old, new):
