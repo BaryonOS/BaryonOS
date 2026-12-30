@@ -2010,6 +2010,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn show_history(&mut self, from_list: bool) -> Result<(), Error> {
         self.screen = Screen::History;
         self.versions_from_list = from_list;
+        self.asking = None;
         if self
             .workspace
             .metadata
@@ -2017,7 +2018,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             // Nothing older exists, which is no damage: show the current text if it can be read.
             if !self.view().history_slots().is_empty() {
-                return self.show_current(Status::NoVersions);
+                return self.show_current();
             }
             self.workspace.selected_history = 0;
             self.forget_comparison();
@@ -2027,12 +2028,20 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.select_history(1)
     }
-    fn show_current(&mut self, status: Status) -> Result<(), Error> {
+    fn show_current(&mut self) -> Result<(), Error> {
         self.end_press();
         self.workspace.selected_history = crate::workspace::CURRENT;
         self.forget_comparison();
         self.focus = Focus::HistoryVersion(crate::workspace::CURRENT);
-        self.status = status;
+        self.status = if self
+            .workspace
+            .metadata
+            .is_some_and(|stat| stat.history_count == 0)
+        {
+            Status::NoVersions
+        } else {
+            Status::Opened
+        };
         self.compare(0);
         self.invalidate()
     }
@@ -2175,7 +2184,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn forget_comparison(&mut self) {
         if matches!(
             self.status,
-            Status::ComparedAgain | Status::VersionGone | Status::NoVersions
+            Status::ComparedAgain
+                | Status::VersionGone
+                | Status::NoVersions
+                | Status::PreviewUnavailable
         ) {
             self.status = Status::Opened;
         }
@@ -3299,7 +3311,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 {
                     return Err(Error::InvalidInput);
                 }
-                self.show_current(Status::Opened)
+                self.show_current()
             }
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),

@@ -2976,6 +2976,9 @@ fn a_document_without_earlier_versions_shows_its_current_text() {
         assert_eq!(view.focus, Focus::HistoryVersion(3));
         let restore = ui.restore_selected_history();
         assert!(restore.is_err());
+        // Choosing the only version again keeps the explanation.
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().status, Status::NoVersions);
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().screen, Screen::Editor);
         assert_eq!(ui.view().status, Status::Opened);

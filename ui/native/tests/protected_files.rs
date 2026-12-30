@@ -1021,3 +1021,32 @@ fn a_protected_file_shows_no_size() {
         assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes()));
     });
 }
+
+#[test]
+fn versions_of_a_protected_file_opened_from_the_list_leave_no_notice_behind() {
+    shown(|ui, host| {
+        ui.resize(Viewport::new(1120, 900, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        let older = |older| {
+            let mut host = host.borrow_mut();
+            host.projects.stored.get_mut(&24).unwrap().older = older;
+        };
+        let back = |ui: &mut Ui<'_>| {
+            act(ui, SemanticId::FormCancel);
+            assert_eq!(ui.view().screen, Screen::Material);
+        };
+        act(ui, SemanticId::Object(24));
+        ui.request_back().unwrap();
+        // Without earlier versions there is nothing wrong with the file.
+        older(vec![]);
+        act(ui, SemanticId::History);
+        assert_eq!(ui.view().status, Status::NoVersions);
+        back(ui);
+        assert_ne!(ui.view().status, Status::NoVersions);
+        older(vec![(3, b"damaged".to_vec())]);
+        act(ui, SemanticId::History);
+        assert_eq!(ui.view().status, Status::PreviewUnavailable);
+        back(ui);
+        assert_ne!(ui.view().status, Status::PreviewUnavailable);
+    });
+}

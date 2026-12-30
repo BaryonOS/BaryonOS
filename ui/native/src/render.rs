@@ -1486,7 +1486,6 @@ impl<'a> Frame<'a> {
                         p.accent,
                         1,
                     );
-                    let (title, body) = self.empty_library_copy(available);
                     // shortcut: at the smallest heights the empty state shares
                     // rows with "Recent verwijderd" and is elided before it;
                     // a dedicated compact empty state is a follow-up.
@@ -1499,6 +1498,12 @@ impl<'a> Frame<'a> {
                             .x
                             .saturating_sub(8 + layout.content_left + 52)
                     };
+                    // Large text stays on one line, so it needs more of that width.
+                    let (title, body) = self.empty_library_copy(if large {
+                        beside * 100 / u32::from(layout.text_percent)
+                    } else {
+                        available
+                    });
                     let x = layout.content_left + 52;
                     let y = top + if large { layout.documents.height } else { 32 };
                     paint.elided(
@@ -2402,9 +2407,7 @@ impl<'a> Frame<'a> {
                         ui.compare(),
                         Some(match texts {
                             Some(_) => workspace.comparison_summary.as_str(),
-                            None => {
-                                crate::workspace::no_preview(self.view.screen == Screen::Conflict)
-                            }
+                            None => crate::workspace::no_preview(&self.view),
                         }),
                         &l.preview,
                         true,
@@ -3414,7 +3417,7 @@ impl Paint<'_> {
         let current = view.contents.unwrap_or("");
         let latest = view.showing_current();
         let Some(proposed) = view.proposed.or(latest.then_some(current)) else {
-            let message = crate::workspace::no_preview(view.screen == Screen::Conflict);
+            let message = crate::workspace::no_preview(view);
             let room = l.preview.width - 24;
             let lines = wrapped_lines(message, room, view.viewport.scale());
             if lines * d::LINE_HEIGHT + 24 > l.preview.height {
