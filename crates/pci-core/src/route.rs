@@ -48,25 +48,13 @@ impl From<ConfigError> for RouteError {
 }
 
 /// Physical addresses of the registers behind BAR 0. This module knows neither the memory
-/// map nor the registers of other devices: the caller checks the ranges that it must not touch
-/// with [`Self::apart_from`].
+/// map nor the registers of the platform: the caller checks those.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Registers {
     /// First address, a multiple of `size`.
     pub base: u64,
     /// A power of two, at least 4096.
     pub size: u64,
-}
-
-impl Registers {
-    /// The registers touch none of these ranges of `start..end`. An empty or reversed range
-    /// touches nothing.
-    pub fn apart_from(&self, ranges: impl IntoIterator<Item = (u64, u64)>) -> bool {
-        let last = self.base.saturating_add(self.size - 1);
-        ranges
-            .into_iter()
-            .all(|(start, end)| start >= end || end <= self.base || start > last)
-    }
 }
 
 /// The function at one path and the bridges above it.
