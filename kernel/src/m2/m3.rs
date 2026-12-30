@@ -2020,9 +2020,12 @@ impl State {
                             && p.returns.allows(writes, c[17], user::ReturnUse::Code, code)
                             && p.returns
                                 .allows(writes, c[20], user::ReturnUse::Stack, stack);
-                    // The gates of the kernel itself compare every remembered answer with
-                    // the page tables.
-                    #[cfg(not(feature = "native-window-session"))]
+                    // The gates of the kernel itself, and one of the desktop, compare every
+                    // remembered answer with the page tables.
+                    #[cfg(any(
+                        not(feature = "native-window-session"),
+                        feature = "test-window-session-net-recovery"
+                    ))]
                     assert!(!valid || (code() && stack()), "stale return page");
                     if !valid {
                         // Invalid saved user state is a process failure, never a
