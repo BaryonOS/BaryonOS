@@ -17,7 +17,7 @@
 use super::paging::{Paging, NVME_BYTES, NVME_MMIO};
 use super::FRAME_COUNT;
 use boot_protocol::boot_disk::{Drive, Kind};
-use boot_protocol::MemoryMap;
+use boot_protocol::{registers, MemoryMap};
 use kernel_core::{Frames, Owner, PAGE};
 use nvme_driver::{Disk, Guarded, Host, Mapped, Page, DMA_PAGES};
 use pci_core::bridge::PciPath;
@@ -28,8 +28,6 @@ use pci_core::Mechanism1;
 const CLASS: [u8; 3] = [1, 8, 2];
 /// Longest start, whatever the controller asks for.
 pub const START_LIMIT_MS: u64 = 30_000;
-/// Interrupt controllers, timers and firmware of the platform: no place for a BAR.
-const PLATFORM: (u64, u64) = (0xfec0_0000, 0x1_0000_0000);
 
 /// Six required pages and a read tail, mapped at their physical address.
 pub struct Pages {
@@ -191,7 +189,9 @@ impl Found {
         now_ms: u64,
     ) -> Result<NvmeDisk, Refused> {
         let mut pci = config();
-        let opened = match self.route.open(&mut pci, |place| apart(memory, place)) {
+        // `open` itself checks the windows of the other PCI devices.
+        let free = |place: &Registers| registers::free(memory, place.base, place.size);
+        let opened = match self.route.open(&mut pci, free) {
             Ok(registers) => map_registers(frames, paging, registers),
             Err(RouteError::Place) => Err(Refused::Overlap),
             Err(_) => Err(Refused::Route),
@@ -220,17 +220,6 @@ fn close(route: &Route, pci: &mut Mechanism1) -> bool {
         crate::serial::write(b"NVME:ROUTE_STILL_OPEN\n");
     }
     closed
-}
-
-/// Protect RAM, firmware and platform ranges. Route::open separately checks
-/// the windows claimed by other PCI devices before enabling memory access.
-fn apart(memory: &MemoryMap, registers: &Registers) -> bool {
-    let described = (0..memory.len()).filter_map(|index| {
-        let d = memory.descriptor(index)?;
-        let bytes = d.number_of_pages.saturating_mul(PAGE);
-        Some((d.physical_start, d.physical_start.saturating_add(bytes)))
-    });
-    registers.apart_from(described.chain([PLATFORM]))
 }
 
 /// Maps the registers and gives the mapped length.

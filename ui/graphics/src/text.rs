@@ -258,6 +258,100 @@ pub fn draw_built_in() {
     ACTIVE.store(0, Ordering::Release);
 }
 
+// Each built-in glyph starts with one bit per row. A set bit reuses the
+// preceding encoded row within the same glyph. External letter sets stay raw.
+#[cfg(feature = "compact-atlas")]
+const ROW_BYTES: usize = 197_929;
+#[cfg(feature = "compact-atlas")]
+static PACKED: ([u8; ROW_BYTES], [u32; atlas::GLYPHS.len()]) = {
+    let mut bytes = [0; ROW_BYTES];
+    let mut offsets = [0; atlas::GLYPHS.len()];
+    let mut out = 0;
+    let mut i = 0;
+    while i < offsets.len() {
+        let g = atlas::GLYPHS[i];
+        let mask = out;
+        offsets[i] = mask as u32;
+        out += (g.height as usize).div_ceil(8);
+        let mut start = g.offset as usize;
+        let mut previous = start;
+        let mut y = 0;
+        while y < g.height as usize {
+            let mut end = start;
+            let mut width = 0;
+            let mut same = y != 0;
+            while width < g.width {
+                let run = atlas::DATA[end];
+                width += (run >> 4) + 1;
+                same = same && run == atlas::DATA[previous + (end - start)];
+                end += 1;
+            }
+            assert!(width == g.width);
+            if same && end - start == start - previous {
+                bytes[mask + y / 8] |= 1 << (y % 8);
+            } else {
+                let mut j = start;
+                while j < end {
+                    bytes[out] = atlas::DATA[j];
+                    j += 1;
+                    out += 1;
+                }
+            }
+            previous = start;
+            start = end;
+            y += 1;
+        }
+        i += 1;
+    }
+    assert!(out == bytes.len());
+    (bytes, offsets)
+};
+
+// Only the built-in Inter metrics have these bounds. Keep external records full-width.
+#[cfg(feature = "compact-atlas")]
+fn built_in_glyph(index: usize) -> crate::Glyph {
+    // Store the four-byte span and three remaining metric bytes without padding.
+    #[derive(Clone, Copy)]
+    #[repr(C, packed)]
+    struct Metric {
+        span: u32,
+        top: i8,
+        advance: u16,
+    }
+    static METRICS: [Metric; atlas::GLYPHS.len()] = {
+        let mut table = [Metric {
+            span: 0,
+            top: 0,
+            advance: 0,
+        }; atlas::GLYPHS.len()];
+        let mut i = 0;
+        while i < table.len() {
+            let g = atlas::GLYPHS[i];
+            assert!(g.offset < 1 << 18 && g.width < 64 && g.height < 64);
+            assert!(g.left >= -3 && g.left <= 0 && g.top == g.top as i8 as i16);
+            table[i] = Metric {
+                span: PACKED.1[i]
+                    | ((g.width as u32) << 18)
+                    | ((g.height as u32) << 24)
+                    | ((-g.left as u32) << 30),
+                top: g.top as i8,
+                advance: g.advance,
+            };
+            i += 1;
+        }
+        table
+    };
+    let Metric { span, top, advance } = METRICS[index];
+    crate::Glyph {
+        offset: span & 0x3_ffff,
+        left: -((span >> 30) as i16),
+        top: top.into(),
+        width: ((span >> 18) & 63) as u8,
+        height: ((span >> 24) & 63) as u8,
+        advance,
+    }
+}
+
 /// One record of the letters in use.
 struct Face {
     set: Option<&'static LetterSet<'static>>,
@@ -289,13 +383,64 @@ impl Face {
     fn glyph(&self, character: char) -> crate::Glyph {
         match self.set {
             Some(set) => set.draws(self.record, character),
+            #[cfg(feature = "compact-atlas")]
+            None => built_in_glyph(self.record + index(character)),
+            #[cfg(not(feature = "compact-atlas"))]
             None => atlas::GLYPHS[self.record + index(character)],
         }
     }
-    /// The encoded data of a glyph and everything after it.
-    fn encoded(&self, glyph: crate::Glyph) -> &'static [u8] {
+    fn encoded(&self, glyph: crate::Glyph) -> Rows {
+        let start = glyph.offset as usize;
+        #[cfg(feature = "compact-atlas")]
+        if self.set.is_none() {
+            static DATA: [u8; ROW_BYTES] = PACKED.0;
+            let (mask, rest) = DATA[start..].split_at(usize::from(glyph.height).div_ceil(8));
+            let mut bits = [0; 8];
+            bits[..mask.len()].copy_from_slice(mask);
+            return Rows {
+                repeats: u64::from_le_bytes(bits),
+                ..Rows::raw(rest)
+            };
+        }
+        #[cfg(feature = "compact-atlas")]
+        let data = self.set.map_or(&[][..], LetterSet::rows);
+        #[cfg(not(feature = "compact-atlas"))]
         let data = self.set.map_or(atlas::DATA, LetterSet::rows);
-        data.get(glyph.offset as usize..).unwrap_or(&[])
+        Rows::raw(data.get(start..).unwrap_or(&[]))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Rows {
+    rest: &'static [u8],
+    #[cfg(feature = "compact-atlas")]
+    repeats: u64,
+    #[cfg(feature = "compact-atlas")]
+    previous: &'static [u8],
+}
+
+impl Rows {
+    fn raw(rest: &'static [u8]) -> Self {
+        Self {
+            rest,
+            #[cfg(feature = "compact-atlas")]
+            previous: &[],
+            #[cfg(feature = "compact-atlas")]
+            repeats: 0,
+        }
+    }
+
+    fn next(&mut self, width: u8) -> &'static [u8] {
+        #[cfg(feature = "compact-atlas")]
+        {
+            if self.repeats & 1 == 0 {
+                self.previous = next_row(&mut self.rest, width);
+            }
+            self.repeats >>= 1;
+            self.previous
+        }
+        #[cfg(not(feature = "compact-atlas"))]
+        next_row(&mut self.rest, width)
     }
 }
 /// Splits the next row off the data of a glyph. A row ends where its runs fill
@@ -315,13 +460,13 @@ fn next_row(rest: &mut &'static [u8], width: u8) -> &'static [u8] {
 // Two adjacent rows, each padded by one transparent sample at both edges.
 // The atlas bounds test below checks the 96-pixel maximum for both faces.
 type ClockRow = [u8; 98];
-fn clock_row(mut rest: &'static [u8], glyph: crate::Glyph, row: usize, out: &mut ClockRow) {
+fn clock_row(mut rest: Rows, glyph: crate::Glyph, row: usize, out: &mut ClockRow) {
     out.fill(0);
     let width = usize::from(glyph.width);
     // Smooth quantized source edges before enlarging their coverage. The
     // separable [1,2,1] filter sums at most 16 * 15, fitting in one byte.
     for r in 0..usize::from(glyph.height).min(row + 1) {
-        let encoded = next_row(&mut rest, glyph.width);
+        let encoded = rest.next(glyph.width);
         let weight = match row - r {
             0 | 2 => 1,
             1 => 2,
@@ -497,7 +642,7 @@ pub(crate) fn draw(
             if r.intersects(canvas.bounds()) {
                 let mut rest = face.encoded(glyph);
                 for row in 0..i32::from(glyph.height) {
-                    let encoded = next_row(&mut rest, glyph.width);
+                    let encoded = rest.next(glyph.width);
                     let py = gy.saturating_add(row * factor as i32);
                     if i64::from(py) + i64::from(factor) <= i64::from(canvas.bounds().y)
                         || i64::from(py)
@@ -541,6 +686,41 @@ pub(crate) fn draw(
 mod tests {
     extern crate std;
     use super::*;
+
+    #[cfg(feature = "compact-atlas")]
+    #[test]
+    fn every_inter_metric_matches_the_generated_atlas() {
+        let fields = |g: crate::Glyph| (g.offset, g.left, g.top, g.width, g.height, g.advance);
+        let face = Face {
+            set: None,
+            record: 0,
+            em: 0,
+            height: 0,
+        };
+        let mut decoded = 0;
+        let mut packed = 0;
+        for (i, glyph) in atlas::GLYPHS.iter().enumerate() {
+            let mut actual = built_in_glyph(i);
+            assert_eq!(actual.offset as usize, packed);
+            let mut rows = face.encoded(actual);
+            actual.offset = decoded as u32;
+            assert_eq!(fields(actual), fields(*glyph), "glyph {i}");
+            let mut original = &atlas::DATA[decoded..];
+            for y in 0..glyph.height {
+                let row = rows.next(actual.width);
+                assert_eq!(
+                    row,
+                    next_row(&mut original, glyph.width),
+                    "glyph {i} row {y}"
+                );
+                decoded += row.len();
+            }
+            packed = PACKED.0.len() - rows.rest.len();
+        }
+        assert_eq!(decoded, atlas::DATA.len());
+        assert_eq!(packed, PACKED.0.len());
+        assert!(packed < decoded);
+    }
 
     #[test]
     fn built_in_indices_match_the_atlas_and_fallback() {
@@ -731,7 +911,12 @@ mod tests {
         };
         let mut out = [0; 98];
         for row in 0..usize::from(glyph.height) + 2 {
-            clock_row(&atlas::DATA[glyph.offset as usize..], glyph, row, &mut out);
+            clock_row(
+                Rows::raw(&atlas::DATA[glyph.offset as usize..]),
+                glyph,
+                row,
+                &mut out,
+            );
             for (column, &value) in out.iter().enumerate().take(width + 2) {
                 // Source row and column 0 are the transparent sample in front of the glyph.
                 let (r, c) = (row as isize - 1, column as isize - 1);
