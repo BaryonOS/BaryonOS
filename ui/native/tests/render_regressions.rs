@@ -1465,12 +1465,13 @@ fn editor_position_yields_to_messages_and_save_progress() {
             state.anchor = 0;
             state.draw_pointer = false;
             let width = 320 - 2 * design::PAD;
+            // A long text can have a short form of one line for this screen.
             let multiline = every_status()
-                .find(|status| wrapped_lines(status_label(*status), width, scale) > 1)
+                .find(|status| {
+                    state.status = *status;
+                    wrapped_lines(Frame::new(state).status_text(), width, scale) > 1
+                })
                 .unwrap();
-            state.status = multiline;
-            let lines = wrapped_lines(Frame::new(state).status_text(), width, scale);
-            assert!(lines > 1);
             for status in [
                 multiline,
                 Status::Saving {
