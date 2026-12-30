@@ -88,8 +88,8 @@ def changed(one: bytes, other: bytes) -> int:
     return sum(a != b for a, b in zip(zip(*[iter(before)] * 3), zip(*[iter(after)] * 3)))
 
 
-# A key that shows in the app. Photos without a picture has none, and Spreadsheets does not sleep. An app that sleeps through its wake message answers half a second later on
-# average; with KVM the median was 150 ms.
+# A key that shows in the app. Photos without a picture has none, and Spreadsheets does not sleep. An app that
+# sleeps through its wake message answers half a second later on average; with KVM the median was 150 ms.
 APPS = (("the calculator", "7"), ("Photos", None), ("Spreadsheets", None), ("Diagnostics", "tab"))
 ANSWER_MS = 400
 # From the desktop to the choice of theme, which is the first control of Accessibility.
@@ -142,7 +142,7 @@ class Worked(Desktop):
                     raise ValueError(f"{key} changes nothing on the screen")
             spent.append(round(1000 * (time.monotonic() - begin)))
         self.settle()
-        return sorted(spent)
+        return spent
 
     def idle(self) -> dict:
         """A sample that began at least one whole sample after the screen stood still."""
@@ -198,7 +198,7 @@ def main() -> int:
                     continue
                 spent = report["answers_ms"][name] = desktop.answers(key)
                 # Without acceleration one frame alone can take that long.
-                if env.get("NOS_QEMU_ACCEL") == "kvm" and spent[len(spent) // 2] > ANSWER_MS:
+                if env.get("NOS_QEMU_ACCEL") == "kvm" and sorted(spent)[len(spent) // 2] > ANSWER_MS:
                     raise ValueError(f"{name} answers late: {spent} ms")
         report["passed"] = True
         for screen in root.glob("desktop/screen-*.ppm"):  # 600 MB in ten rounds; only a failure needs them
