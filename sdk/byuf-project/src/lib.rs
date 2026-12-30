@@ -615,7 +615,7 @@ impl<T: Transport> Broker<T> {
             .iter()
             .position(|v| v.revision == version)
             .ok_or(StorageError::NotFound {
-                object,
+                object: object as u32,
                 revision: version,
             })?
             + 1;

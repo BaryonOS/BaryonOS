@@ -34,7 +34,17 @@ pub mod m2 { pub mod session {
     pub fn resetting() -> bool { crate::RESETTING.load(crate::Relaxed) }
     pub fn end(_: crate::session::State, _: &[u8]) {}
 } }
-mod screen { pub fn stopped(_: &[u8]) {} }
+/// Whether HW-INV has a picture (issue 2286), which then replaces the port.
+static PICTURE: AtomicBool = AtomicBool::new(PRODUCT);
+mod screen {
+    pub fn stopped(_: &[u8]) {}
+    pub fn write(_: &[u8]) {}
+    pub fn replaces_serial() -> bool { crate::PICTURE.load(crate::Relaxed) }
+}
+mod inventory_screen {
+    pub fn stopped(_: &[u8]) {}
+    pub fn handed_over() -> bool { crate::PICTURE.load(crate::Relaxed) }
+}
 fn read_port(port: u16) -> u8 {
     assert_eq!(port, 0x3fd);
     let n = READS.fetch_add(1, Relaxed);
@@ -67,6 +77,12 @@ fn main() {
         RESETTING.store(false, Relaxed);
         terminal(|| serial::write(b"B"));
         assert_eq!(READS.load(Relaxed), 2_000_000);
+    } else if mode == 4 {
+        // The port died before it was known that there is no picture.
+        serial::write(b"A");
+        REQUIRE
+        PICTURE.store(false, Relaxed);
+        terminal(|| { REQUIRE });
     } else if PRODUCT {
         serial::write(b"AB");
         assert_eq!(READS.load(Relaxed), 1_000_000 + usize::from(mode == 2));
@@ -105,7 +121,8 @@ class SerialProductTests(unittest.TestCase):
             src = path / "main.rs"
             helpers = ('serial::hex(b"HOST", 42); serial::write_terminal(b"HOST");'
                        if relative.startswith("kernel/") else 'serial::hex(42); serial::bytes_hex(b"HOST");')
-            src.write_text(f"const PRODUCT: bool = {str(product).lower()};\n" + HARNESS.replace("CALL_HELPERS", helpers)
+            src.write_text(f"const PRODUCT: bool = {str(product).lower()};\n" + HARNESS.replace("CALL_HELPERS", helpers).replace(
+                               "REQUIRE", "serial::require();" if "native-hw-inventory" in features else "")
                            + "\nmod serial {\n" + source + "\n}\n")
             args = [str(RUSTC), "--edition=2021", "-Awarnings", str(src), "-o", str(path / "probe")]
             for feature in features:
@@ -132,6 +149,10 @@ class SerialProductTests(unittest.TestCase):
         for features in [[], ["desktop-product", "product-boot-test"],
                          ["desktop-product", "signed-boot-test"], ["hw-inventory"]]:
             self.run_profile("boot/loader/src/serial.rs", features, False, [0, 1, 2])
+
+    def test_inventory_with_a_picture_survives_and_latches_a_stuck_uart(self):
+        self.run_profile("kernel/src/serial.rs", ["native-hw-inventory"], True, [0, 1, 2, 4])
+        self.run_profile("boot/loader/src/serial.rs", ["hw-inventory"], True, [0, 1, 2])
 
     def test_automatic_reset_exception_still_returns_only_while_resetting(self):
         self.run_profile("kernel/src/serial.rs", ["automatic-reset"], False, [3])

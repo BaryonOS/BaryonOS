@@ -592,3 +592,41 @@ fn a_change_that_may_be_missing_is_said_once_and_behind_the_lock() {
         assert!(!scene.notification_is_present());
     }
 }
+
+/// #1854
+#[test]
+fn one_message_says_that_usb_is_off() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::no_input::{MISSING, NOTHING_CONNECTED, USB_OFF};
+    use nieuw_os_window_session::scene::sem1::{MAX_SHELL_NODES, USB_MESSAGE};
+    use ui_core::semantics::Node;
+
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let off = |reason: u64| USB_OFF | reason;
+    // A controller that starts, and one that works without any device.
+    for word in [0, MISSING | u64::from(NOTHING_CONNECTED), USB_OFF | 12] {
+        scene.follow_input(word, 100, &mut damage);
+        assert!(!scene.notification_is_present());
+        assert_eq!(scene.shell.usb_off(), None);
+    }
+    // No ports of a known kind: only Settings says so.
+    scene.follow_input(off(9), 100, &mut damage);
+    assert!(!scene.notification_is_present());
+    assert_eq!(scene.shell.usb_off(), Some(9));
+    scene.follow_input(off(1), 100, &mut damage);
+    assert!(scene.notification_is_present());
+    tap(&mut scene, &mut damage, PhysicalKey::N, true);
+    let mut nodes = [Node::default(); MAX_SHELL_NODES];
+    let count = scene.sem1_nodes(&mut nodes).unwrap();
+    let row = nodes[..count].iter().find(|n| n.id == USB_MESSAGE).unwrap();
+    assert_eq!(row.label, UI.devices());
+    assert_eq!(row.description, Some(UI.usb_off_compact()));
+    // The same reason again, also when the last keyboard goes away, is no news.
+    tap(&mut scene, &mut damage, PhysicalKey::Delete, false);
+    assert!(!scene.notification_is_present());
+    for word in [off(1), MISSING | 1, off(1)] {
+        scene.follow_input(word, 200, &mut damage);
+        assert!(!scene.notification_is_present());
+    }
+}
