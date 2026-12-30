@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 62
+revision = 63
 
 [policy]
 mode = "select"
@@ -698,7 +698,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md", anchor = "Entropy and key management**" }, { cite = "AGENTS.md", anchor = "**Merge conditions:**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -865,7 +865,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "AGENTS.md", anchor = "For M1 use `python3 -B tools/test.py`" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -961,7 +961,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "drivers/AGENTS.md", anchor = "Native gates: `native-rtc.yml`, `native-power.yml`, `native-display-input.yml` and `native-system.yml`" }, { cite = "ui/AGENTS.md", anchor = "Native UI gates: `native-display-input.yml` and `native-window-session.yml`" }, { cite = "tests/test_ci_workflows.py", anchor = "(\"native-display-input.yml\", \"native-display-input\", \"ui/native/Cargo.toml\")" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -990,7 +990,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "kernel/AGENTS.md", anchor = "native gate is the workflow job that builds its feature" }, { cite = "AGENTS.md", anchor = "**Merge conditions:**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1061,7 +1061,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md", anchor = "Physical support matrix**" }, { cite = "AGENTS.md", anchor = "**Merge conditions:**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1090,7 +1090,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "drivers/AGENTS.md", anchor = "Native gates: `native-rtc.yml`, `native-power.yml`, `native-display-input.yml` and `native-system.yml`" }, { cite = "docs/PROGRESS.md", anchor = "Power management and sleep/wake**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1129,7 +1129,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "drivers/AGENTS.md", anchor = "Native gates: `native-rtc.yml`, `native-power.yml`, `native-display-input.yml` and `native-system.yml`" }, { cite = "AGENTS.md", anchor = "**Merge conditions:**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1419,7 +1419,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "ui/AGENTS.md", anchor = "Native UI gates: `native-display-input.yml` and `native-window-session.yml`" }, { cite = "docs/PROGRESS.md", anchor = "| Native keyboard, pointer and focus operation |" }, { cite = "tests/test_ci_workflows.py", anchor = "workflow = self.workflows[\".github/workflows/native-window-session.yml\"]" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1549,7 +1549,7 @@ owner = "ci-owner"
 granularity = "job"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "services/AGENTS.md", anchor = "(`net-broker-quality.yml`, `component-leaves.yml`)" }, { cite = "docs/PROGRESS.md", anchor = "Native packet and transport stack**" }, { cite = "tests/test_ci_workflows.py", anchor = "service = self.workflows[\".github/workflows/net-broker-quality.yml\"]" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1759,7 +1759,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md", anchor = "General process and service management**" }, { cite = "AGENTS.md", anchor = "**Merge conditions:**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
